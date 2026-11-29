@@ -59,7 +59,7 @@ class TimetableSharingService {
     await _firestore.collection(FirestoreCollections.sharedTimetables).doc(code).set({
       'name': timetable.name,
       'ownerName': ownerName,
-      'ownerId': _authService.userDocId,
+      'ownerId': _authService.bitsDocId,
       'campus': campus,
       'sections': sectionsJson,
       // Without this the receiver rebuilds a 2026-batch timetable as a units

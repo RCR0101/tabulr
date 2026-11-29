@@ -135,7 +135,7 @@ class AuthService {
       // Firebase UID.
       RemoteLogSink().setUserId(userDocId);
       _authSub ??= authStateChanges.listen((user) {
-        RemoteLogSink().setUserId(deriveUserDocId(user?.email));
+        RemoteLogSink().setUserId(docIdFor(user));
       });
     } catch (e) {
       SecureLogger.error('AUTH', 'Failed to initialize AuthService', e);
@@ -308,12 +308,21 @@ class AuthService {
     return _cachedPhotoImage;
   }
 
-  /// Derives the Firestore document ID for the current user from their email.
-  /// Format: {username}{campusLetter} e.g. "f20220123H" for Hyderabad.
-  String? get userDocId {
-    final email = currentUser?.email;
-    if (email == null) return null;
-    return deriveUserDocId(email);
+  /// The users/{id} document for the signed-in account: the BITS id
+  /// ("f20220123H") or, for any other Google account, `ext_<firebase uid>`.
+  /// Mirrors userDocId()/isOwner() in firestore.rules. Use [bitsDocId] for
+  /// features the rules keep to BITS accounts.
+  String? get userDocId => docIdFor(currentUser);
+
+  /// The BITS id, or null for a non-BITS account: shared, campus-wide
+  /// features (sharing, bug reports, announcements, calendar feeds) key on it.
+  String? get bitsDocId => deriveUserDocId(currentUser?.email);
+
+  bool get isBitsAccount => bitsDocId != null;
+
+  static String? docIdFor(User? user) {
+    if (user == null) return null;
+    return deriveUserDocId(user.email) ?? 'ext_${user.uid}';
   }
 
   static String? deriveUserDocId(String? email) {

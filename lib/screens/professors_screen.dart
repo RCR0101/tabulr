@@ -806,7 +806,7 @@ class _ProfessorDetailDialog extends StatelessWidget {
   /// A report waits for an admin before anyone else sees it.
   Future<void> _suggestChamber(BuildContext context) async {
     final email = AuthService().userEmail;
-    if (email == null || AuthService().isGuest) {
+    if (email == null || !AuthService().isBitsAccount) {
       ToastService.showInfo('Sign in with your BITS email to suggest a chamber.');
       return;
     }

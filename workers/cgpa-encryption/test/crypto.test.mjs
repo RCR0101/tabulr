@@ -21,13 +21,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(here, '..', 'src', 'index.js'), 'utf8');
 
 const EXPORTS =
-  '\nexport { deriveKey, encrypt, decrypt, deriveUserDocId, verifyFirebaseToken, validateBatch };\n';
+  '\nexport { deriveKey, encrypt, decrypt, deriveUserDocId, userIdFor, verifyFirebaseToken, validateBatch };\n';
 const mod = await import(
   'data:text/javascript;base64,' +
     Buffer.from(source + EXPORTS, 'utf8').toString('base64')
 );
 
-const { deriveKey, encrypt, decrypt, deriveUserDocId, validateBatch } = mod;
+const { deriveKey, encrypt, decrypt, deriveUserDocId, userIdFor, validateBatch } = mod;
 
 const SECRET = 'test-encryption-secret-not-the-real-one';
 const ALICE = 'f20220123H';
@@ -120,6 +120,24 @@ await test('rejects non-BITS domains instead of defaulting to Dubai', () => {
   assert.equal(deriveUserDocId('nonsense'), null);
   assert.equal(deriveUserDocId(''), null);
   assert.equal(deriveUserDocId(null), null);
+});
+
+await test('a non-BITS Google account gets its own ext_ key id', () => {
+  const google = { firebase: { sign_in_provider: 'google.com' } };
+  assert.equal(
+    userIdFor({ ...google, sub: 'abc123', email: 'jane@gmail.com' }),
+    'ext_abc123',
+  );
+  // A BITS account keeps its f-number id, so existing ciphertext still opens.
+  assert.equal(
+    userIdFor({ ...google, sub: 'abc123', email: 'f20220123@goa.bits-pilani.ac.in' }),
+    'f20220123G',
+  );
+  // Mirrors isOwner() in firestore.rules: no ext_ id for other providers.
+  assert.equal(
+    userIdFor({ firebase: { sign_in_provider: 'password' }, sub: 'x', email: 'a@b.com' }),
+    null,
+  );
 });
 
 await test('is case-insensitive on the domain only', () => {

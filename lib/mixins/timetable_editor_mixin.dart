@@ -1126,6 +1126,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   Future<void> shareTimetable() async {
     final tt = currentTimetable;
     if (tt == null) return;
+    if (!authService.isBitsAccount) {
+      ToastService.showInfo('Sign in with your BITS email to share timetables.');
+      return;
+    }
     if (tt.selectedSections.isEmpty) {
       ToastService.showWarning('Add some courses before sharing');
       return;
@@ -1220,7 +1224,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   /// holidays and their exam room arrive without re-exporting.
   Future<void> subscribeToCalendar() async {
     final tt = currentTimetable;
-    final owner = authService.userDocId;
+    final owner = authService.bitsDocId;
     if (owner == null || !authService.isAuthenticated) {
       ToastService.showInfo('Sign in with your BITS email to get a live calendar link.');
       return;
@@ -2183,7 +2187,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
-              if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
+              if (authService.isBitsAccount && !ConfigService().calendarFeedsOff)
                 const PopupMenuItem(
                   value: 'calendar_feed',
                   child: ListTile(

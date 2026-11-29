@@ -113,11 +113,95 @@ class CGPAService {
     }).toList();
   }
 
+  /// Where a record's semesters live: the main record keeps its original
+  /// path, so data saved before profiles existed needs no migration.
+  CollectionReference<Map<String, dynamic>> _semestersOf(
+    String uid,
+    String? profileId,
+  ) {
+    final user = _firestore.collection(FirestoreCollections.users).doc(uid);
+    return profileId == null
+        ? user.collection(FirestoreCollections.cgpaSemesters)
+        : user
+            .collection(FirestoreCollections.cgpaProfiles)
+            .doc(profileId)
+            .collection(FirestoreCollections.cgpaSemesters);
+  }
+
+  CollectionReference<Map<String, dynamic>> _profilesOf(String uid) => _firestore
+      .collection(FirestoreCollections.users)
+      .doc(uid)
+      .collection(FirestoreCollections.cgpaProfiles);
+
+  /// The account's extra records, oldest first. The main record is not listed.
+  Future<List<CgpaProfile>> listProfiles() async {
+    final uid = _authService.userDocId;
+    if (uid == null) return const [];
+    try {
+      final snap = await _profilesOf(uid).orderBy('createdAt').get();
+      return [
+        for (final d in snap.docs)
+          (id: d.id, name: d.data()['name'] as String? ?? 'Untitled'),
+      ];
+    } catch (e) {
+      SecureLogger.error('CGPA', 'Failed to list CGPA profiles', e);
+      return const [];
+    }
+  }
+
+  Future<String?> createProfile(String name) async {
+    final uid = _authService.userDocId;
+    if (uid == null) return null;
+    try {
+      final ref = await _profilesOf(uid).add({
+        'name': name,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      return ref.id;
+    } catch (e) {
+      SecureLogger.error('CGPA', 'Failed to create CGPA profile', e);
+      return null;
+    }
+  }
+
+  Future<bool> renameProfile(String profileId, String name) async {
+    final uid = _authService.userDocId;
+    if (uid == null) return false;
+    try {
+      await _profilesOf(uid).doc(profileId).update({'name': name});
+      return true;
+    } catch (e) {
+      SecureLogger.error('CGPA', 'Failed to rename CGPA profile', e);
+      return false;
+    }
+  }
+
+  /// Deletes the profile and every semester in it. Firestore does not cascade
+  /// to subcollections, so the semesters go first, in the same batch.
+  Future<bool> deleteProfile(String profileId) async {
+    final uid = _authService.userDocId;
+    if (uid == null) return false;
+    try {
+      final semesters = await _semestersOf(uid, profileId).get();
+      final batch = _firestore.batch();
+      for (final d in semesters.docs) {
+        batch.delete(d.reference);
+      }
+      batch.delete(_profilesOf(uid).doc(profileId));
+      await batch.commit();
+      return true;
+    } catch (e) {
+      SecureLogger.error('CGPA', 'Failed to delete CGPA profile', e);
+      return false;
+    }
+  }
+
   // Save semester data to Firestore (encrypted)
   Future<bool> saveSemesterData(
     String semesterName,
-    SemesterData semesterData,
-  ) async {
+    SemesterData semesterData, {
+    String? profileId,
+  }) async {
     invalidateCache();
     try {
       final user = _authService.currentUser;
@@ -132,12 +216,8 @@ class CGPAService {
       // Encrypt the data
       final encryptedData = await _encryptData(jsonData);
 
-      // Save to Firestore
-      final docRef = _firestore
-          .collection(FirestoreCollections.users)
-          .doc(_authService.userDocId!)
-          .collection(FirestoreCollections.cgpaSemesters)
-          .doc(semesterName);
+      final docRef =
+          _semestersOf(_authService.userDocId!, profileId).doc(semesterName);
 
       await docRef.set({
         'encryptedData': encryptedData,
@@ -153,17 +233,17 @@ class CGPAService {
     }
   }
 
-  Future<bool> saveAllSemesters(Map<String, SemesterData> semesters) async {
+  Future<bool> saveAllSemesters(
+    Map<String, SemesterData> semesters, {
+    String? profileId,
+  }) async {
     invalidateCache();
     try {
       final user = _authService.currentUser;
       if (user == null || _authService.userDocId == null) return false;
 
       final batch = _firestore.batch();
-      final colRef = _firestore
-          .collection(FirestoreCollections.users)
-          .doc(_authService.userDocId!)
-          .collection(FirestoreCollections.cgpaSemesters);
+      final colRef = _semestersOf(_authService.userDocId!, profileId);
 
       // One request for every semester. This was already parallel, so latency
       // was fine, but it spent one worker invocation per semester.
@@ -240,14 +320,17 @@ class CGPAService {
     await loadAllCGPAData();
   }
 
-  Future<CGPAData> loadAllCGPAData() async {
+  /// Loads the main record, or [profileId]'s. Only the main record is cached:
+  /// it is what AcademicRecordService reads on every screen.
+  Future<CGPAData> loadAllCGPAData({String? profileId}) async {
     final uid = _authService.userDocId;
     if (uid == null) {
       SecureLogger.warning(
           'CGPA', 'Load all CGPA data operation attempted without authentication');
       return CGPAData();
     }
-    final cached = _cachedData.read(uid);
+    final useCache = profileId == null;
+    final cached = useCache ? _cachedData.read(uid) : null;
     if (cached != null) return cached;
     try {
       final user = _authService.currentUser;
@@ -256,16 +339,12 @@ class CGPAService {
         return CGPAData();
       }
 
-      final snapshot = await _firestore
-          .collection(FirestoreCollections.users)
-          .doc(uid)
-          .collection(FirestoreCollections.cgpaSemesters)
-          .get();
+      final snapshot = await _semestersOf(uid, profileId).get();
 
       if (snapshot.docs.isEmpty) {
         SecureLogger.info('CGPA', 'No semester data found for user');
         final empty = CGPAData();
-        _cachedData.write(uid, empty);
+        if (useCache) _cachedData.write(uid, empty);
         return empty;
       }
 
@@ -316,7 +395,7 @@ class CGPAService {
       });
       
       final data = CGPAData(semesters: semesters);
-      _cachedData.write(uid, data);
+      if (useCache) _cachedData.write(uid, data);
       return data;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to load all CGPA data', e);
@@ -325,7 +404,10 @@ class CGPAService {
   }
 
   // Delete semester data
-  Future<bool> deleteSemesterData(String semesterName) async {
+  Future<bool> deleteSemesterData(
+    String semesterName, {
+    String? profileId,
+  }) async {
     invalidateCache();
     try {
       final user = _authService.currentUser;
@@ -334,10 +416,7 @@ class CGPAService {
         return false;
       }
 
-      await _firestore
-          .collection(FirestoreCollections.users)
-          .doc(_authService.userDocId!)
-          .collection(FirestoreCollections.cgpaSemesters)
+      await _semestersOf(_authService.userDocId!, profileId)
           .doc(semesterName)
           .delete();
 

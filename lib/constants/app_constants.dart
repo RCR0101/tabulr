@@ -45,6 +45,7 @@ abstract final class FirestoreCollections {
   static const String calendarFeeds = 'calendar_feeds';
   static const String examSeatingPrefs = 'exam_seating_prefs';
   static const String cgpaSemesters = 'cgpa_semesters';
+  static const String cgpaProfiles = 'cgpa_profiles';
   static const String archivedTimetables = 'archivedTimetables';
   static const String minors = 'minors';
   static const String bugReports = 'bug_reports';

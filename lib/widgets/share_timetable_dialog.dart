@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/timetable.dart';
+import '../services/data/auth_service.dart';
 import '../services/data/timetable_sharing_service.dart';
 import '../utils/app_routes.dart';
 import '../services/ui/toast_service.dart';
@@ -283,7 +284,12 @@ class ImportTimetableDialog extends StatefulWidget {
   static Future<SharedTimetableData?> show(
     BuildContext context, {
     String? initialCode,
-  }) {
+  }) async {
+    // shared_timetables is BITS-only in the rules.
+    if (!AuthService().isBitsAccount) {
+      ToastService.showInfo('Sign in with your BITS email to open shared timetables.');
+      return null;
+    }
     return showDialog<SharedTimetableData>(
       context: context,
       builder: (_) => ImportTimetableDialog(initialCode: initialCode),

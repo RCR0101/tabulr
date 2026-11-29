@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/cgpa_data.dart';
 import '../services/ui/responsive_service.dart';
-import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import '../constants/app_constants.dart';
 import '../utils/page_info_helper.dart';
@@ -22,7 +21,14 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
   final TextEditingController _maxCreditsController = TextEditingController();
   List<_RepeatCandidate> _candidates = [];
   List<_BoostResult> _results = [];
-  bool _isCalculating = false;
+
+  /// Why there are no results yet, shown where the results would be.
+  String? _status = 'Enter a target CG to see which retakes get you there.';
+
+  /// The best grade the student expects in a retake. Combinations never plan
+  /// above it, so "repeat it and get an A" stops being the only answer.
+  String _bestGrade = 'A';
+  int get _capIdx => _grades.indexOf(_bestGrade);
 
   static final _grades = GradeConstants.normal;
   static final _gradePoints = GradeConstants.points;
@@ -60,67 +66,66 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
         ),
     };
 
+    final history = widget.cgpaData.attemptHistory();
     _candidates =
         latest.values
             .where(
               (c) => c.entry.gradePoints < 10.0 && c.entry.gradePoints > 0.0,
             )
-            .map(
-              (c) => _RepeatCandidate(
+            .map((c) {
+              final taken = history[c.entry.courseCode] ?? [c.semester];
+              return _RepeatCandidate(
                 courseCode: c.entry.courseCode,
                 courseTitle: c.entry.courseTitle,
                 credits: c.entry.credits,
                 currentGrade: c.entry.grade!,
                 currentGradePoints: c.entry.gradePoints,
                 semester: c.semester,
-                selected: true,
-              ),
-            )
+                takenIn: taken,
+                selected: taken.length - 1 < CGPAData.maxRepeats,
+              );
+            })
             .toList()
           ..sort(
             (a, b) => a.currentGradePoints.compareTo(b.currentGradePoints),
           );
   }
 
-  void _calculate() {
+  /// Re-runs the search on every input change. At most 2^8 subsets, so this
+  /// is instant and the page needs no "calculate" button.
+  void _recalculate() {
     final targetText = _targetController.text.trim();
-    if (targetText.isEmpty) {
-      ToastService.showError('Enter a target CG');
-      return;
-    }
     final targetCG = double.tryParse(targetText);
-    if (targetCG == null || targetCG <= 0 || targetCG > 10) {
-      ToastService.showError('Target CG must be between 0 and 10');
-      return;
-    }
-    if (targetCG <= _currentCGPA) {
-      ToastService.showInfo('Your current CG already meets the target');
-      return;
-    }
-
-    final maxCreditsText = _maxCreditsController.text.trim();
     final maxCredits =
-        maxCreditsText.isEmpty
-            ? double.infinity
-            : (double.tryParse(maxCreditsText) ?? double.infinity);
-
+        double.tryParse(_maxCreditsController.text.trim()) ?? double.infinity;
     final selected = _candidates.where((c) => c.selected).toList();
-    if (selected.isEmpty) {
-      ToastService.showError('Select at least one course to repeat');
-      return;
+
+    String? status;
+    var results = <_BoostResult>[];
+    if (targetText.isEmpty) {
+      status = 'Enter a target CG to see which retakes get you there.';
+    } else if (targetCG == null || targetCG <= 0 || targetCG > 10) {
+      status = 'Target CG must be between 0 and 10.';
+    } else if (targetCG <= _currentCGPA) {
+      status = 'You are already at ${_currentCGPA.toStringAsFixed(2)}.';
+    } else if (selected.isEmpty) {
+      status = 'Tick at least one course to consider.';
+    } else {
+      results = _findRepeatCombinations(
+        targetCG: targetCG,
+        maxCredits: maxCredits,
+        candidates: selected,
+      );
+      if (results.isEmpty) {
+        status =
+            _bestGrade == 'A'
+                ? 'No mix of the ticked courses reaches $targetText.'
+                : 'No mix reaches $targetText with grades up to $_bestGrade.';
+      }
     }
-
-    setState(() => _isCalculating = true);
-
-    final results = _findRepeatCombinations(
-      targetCG: targetCG,
-      maxCredits: maxCredits,
-      candidates: selected,
-    );
-
     setState(() {
       _results = results;
-      _isCalculating = false;
+      _status = status;
     });
   }
 
@@ -247,14 +252,15 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
         (gp) => gp == c.currentGradePoints,
       );
       final minBetterIdx = currentIdx >= 1 ? currentIdx - 1 : -1;
-      if (minBetterIdx < 0) return null;
+      // Already at or above the cap: a retake can't improve it.
+      if (minBetterIdx < _capIdx) return null;
       gradeIndices.add(minBetterIdx);
     }
 
-    // Check if achievable even with all A's
+    // Check if achievable even with every course at the cap
     double maxGP = baseGP;
     for (final c in subset) {
-      maxGP += c.credits * 10.0;
+      maxGP += c.credits * _gradePoints[_capIdx];
     }
     if (maxGP < requiredTotalGP) return null;
 
@@ -272,7 +278,7 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
       int worstIdx = -1;
       int worstGrade = -1;
       for (int i = 0; i < gradeIndices.length; i++) {
-        if (gradeIndices[i] > 0 && gradeIndices[i] > worstGrade) {
+        if (gradeIndices[i] > _capIdx && gradeIndices[i] > worstGrade) {
           worstGrade = gradeIndices[i];
           worstIdx = i;
         }
@@ -300,29 +306,53 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
       body:
           _candidates.isEmpty
               ? _buildEmptyState(scheme)
-              : SingleChildScrollView(
-                padding: EdgeInsets.all(isMobile ? 16 : 24),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 900),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildCurrentCGCard(scheme),
-                        const SizedBox(height: 16),
-                        _buildInputSection(scheme),
-                        const SizedBox(height: 16),
-                        _buildCandidatesList(scheme),
-                        const SizedBox(height: 16),
-                        _buildCalculateButton(scheme),
-                        if (_results.isNotEmpty) ...[
-                          const SizedBox(height: 24),
-                          _buildResults(scheme),
-                        ],
-                      ],
+              : LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 840;
+                  final target = _buildTargetPanel(scheme);
+                  final results = _buildResults(scheme);
+                  final courses = _buildCandidatesList(scheme);
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.all(isMobile ? 12 : 24),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1100),
+                        child:
+                            wide
+                                // Setup left, answer right: nothing to scroll
+                                // past to see what a change did.
+                                ? Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          target,
+                                          const SizedBox(height: 12),
+                                          courses,
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 16),
+                                    Expanded(child: results),
+                                  ],
+                                )
+                                // Phone: the answer sits right under the
+                                // question; the course list is for tuning.
+                                : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    target,
+                                    const SizedBox(height: 12),
+                                    results,
+                                    const SizedBox(height: 12),
+                                    courses,
+                                  ],
+                                ),
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
     );
   }
@@ -340,14 +370,14 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
           const SizedBox(height: 16),
           Text(
             'No graded courses found',
-            style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.6)),
+            style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.7)),
           ),
           const SizedBox(height: 8),
           Text(
             'Import your grades in the CGPA calculator first.',
             style: TextStyle(
               fontSize: 13,
-              color: scheme.onSurface.withValues(alpha: 0.4),
+              color: scheme.onSurface.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -355,82 +385,62 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
     );
   }
 
-  Widget _buildCurrentCGCard(ColorScheme scheme) {
+  /// Current CG → target on one line; the knobs most people never touch
+  /// fold away under Advanced.
+  Widget _buildTargetPanel(ColorScheme scheme) {
+    final unit = widget.cgpaData.isInCreditHours == true ? 'hours' : 'units';
     return TabulrSurface(
       level: TabulrSurfaceLevel.panel,
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Icon(Icons.analytics_outlined, color: scheme.primary),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Current CG',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: scheme.onSurface.withValues(alpha: 0.6),
-                ),
-              ),
-              Text(
-                _currentCGPA.toStringAsFixed(2),
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: scheme.primary,
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                'Credits',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: scheme.onSurface.withValues(alpha: 0.6),
-                ),
-              ),
-              Text(
-                _totalCredits.toStringAsFixed(0),
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInputSection(ColorScheme scheme) {
-    return TabulrSurface(
-      level: TabulrSurfaceLevel.panel,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Configuration',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 12),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Now',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  Text(
+                    _currentCGPA.toStringAsFixed(2),
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: scheme.onSurface,
+                      height: 1.1,
+                    ),
+                  ),
+                  Text(
+                    'over ${_totalCredits.toStringAsFixed(0)} $unit',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurface.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Icon(Icons.arrow_forward_rounded, color: scheme.primary),
+              ),
               Expanded(
                 child: TextField(
                   controller: _targetController,
+                  onChanged: (_) => _recalculate(),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
+                  ),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: scheme.primary,
                   ),
                   decoration: AppDesign.inputDecoration(
                     context,
@@ -439,31 +449,93 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
+            ],
+          ),
+          Theme(
+            // ExpansionTile draws divider lines that clash with the panel.
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 12),
+              title: Text(
+                'Advanced settings',
+                style: TextStyle(fontSize: 14, color: scheme.onSurface),
+              ),
+              subtitle: _advancedSummary(scheme),
+              children: [
+                TextField(
                   controller: _maxCreditsController,
+                  onChanged: (_) => _recalculate(),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   decoration: AppDesign.inputDecoration(
                     context,
-                    label: 'Max credits to repeat',
-                    hint: 'optional',
+                    label: 'Most $unit you would repeat',
+                    hint: 'No limit',
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _bestGrade,
+                  decoration: AppDesign.inputDecoration(
+                    context,
+                    label: 'Best grade you expect in a retake',
+                  ),
+                  items: [
+                    // E can't improve anything, so it is no use as a cap.
+                    for (final g in _grades.where((g) => g != 'E'))
+                      DropdownMenuItem(
+                        value: g,
+                        child: Text(
+                          '$g (${_gradePoints[_grades.indexOf(g)].toStringAsFixed(0)} points)',
+                        ),
+                      ),
+                  ],
+                  onChanged: (g) {
+                    if (g == null) return;
+                    _bestGrade = g;
+                    _recalculate();
+                  },
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Plans only use grades up to this. Courses where you '
+                  'already have it or better are skipped.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurface.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
+  /// Says which advanced settings are on, so a folded panel can't hide why
+  /// the results look the way they do.
+  Widget? _advancedSummary(ColorScheme scheme) {
+    final parts = [
+      if (_bestGrade != 'A') 'grades up to $_bestGrade',
+      if (double.tryParse(_maxCreditsController.text.trim()) case final m?)
+        'at most ${m.toStringAsFixed(0)} to repeat',
+    ];
+    if (parts.isEmpty) return null;
+    return Text(
+      parts.join(' · '),
+      style: TextStyle(fontSize: 12, color: scheme.primary),
+    );
+  }
+
   Widget _buildCandidatesList(ColorScheme scheme) {
+    final open = _candidates.where((c) => !c.atRepeatLimit).toList();
+    final ticked = open.where((c) => c.selected).length;
     return TabulrSurface(
       level: TabulrSurfaceLevel.panel,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -471,7 +543,7 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Courses eligible for repeat',
+                  'Courses to consider · $ticked of ${open.length}',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: scheme.onSurface,
@@ -480,145 +552,187 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
               ),
               TextButton(
                 onPressed: () {
-                  final allSelected = _candidates.every((c) => c.selected);
-                  setState(() {
-                    for (final c in _candidates) {
-                      c.selected = !allSelected;
-                    }
-                  });
+                  final allSelected = open.every((c) => c.selected);
+                  for (final c in open) {
+                    c.selected = !allSelected;
+                  }
+                  _recalculate();
                 },
                 child: Text(
-                  _candidates.every((c) => c.selected)
-                      ? 'Deselect all'
-                      : 'Select all',
+                  open.every((c) => c.selected) ? 'Deselect all' : 'Select all',
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
           ..._candidates.map((c) => _buildCandidateRow(c, scheme)),
         ],
       ),
     );
   }
 
-  Widget _buildCandidateRow(_RepeatCandidate candidate, ColorScheme scheme) {
+  /// "Repeated once (2-1)" style note, or the reason it can't be retaken.
+  Widget? _repeatNote(_RepeatCandidate c, ColorScheme scheme) {
+    final repeats = c.takenIn.length - 1;
+    if (repeats <= 0) return null;
+    final when = c.takenIn.skip(1).join(', ');
+    final times =
+        repeats == 1 ? 'once' : (repeats == 2 ? 'twice' : '$repeats times');
+    final text =
+        c.atRepeatLimit
+            ? 'Repeated $times ($when) · no more retakes allowed'
+            : 'Repeated $times ($when)';
+    final color = c.atRepeatLimit ? scheme.error : scheme.tertiary;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: InkWell(
-        borderRadius: AppDesign.buttonBorderRadius(context),
-        onTap: () => setState(() => candidate.selected = !candidate.selected),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: Checkbox(
-                  value: candidate.selected,
-                  onChanged:
-                      (v) => setState(() => candidate.selected = v ?? false),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  candidate.courseCode,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w500,
-                    color:
-                        candidate.selected
-                            ? scheme.onSurface
-                            : scheme.onSurface.withValues(alpha: 0.4),
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: Text(
-                  candidate.courseTitle,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color:
-                        candidate.selected
-                            ? scheme.onSurface.withValues(alpha: 0.7)
-                            : scheme.onSurface.withValues(alpha: 0.3),
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              SizedBox(
-                width: 40,
-                child: Text(
-                  '${candidate.credits.toStringAsFixed(0)}'
-                  '${widget.cgpaData.isInCreditHours == true ? ' ch' : ' cr'}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              Container(
-                width: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: _gradeColor(
-                    candidate.currentGrade,
-                  ).withValues(alpha: 0.15),
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                ),
-                child: Text(
-                  candidate.currentGrade,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: _gradeColor(candidate.currentGrade),
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        children: [
+          Icon(
+            c.atRepeatLimit ? Icons.block : Icons.replay,
+            size: 12,
+            color: color,
           ),
-        ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: color,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildCalculateButton(ColorScheme scheme) {
-    return FilledButton.icon(
-      onPressed: _isCalculating ? null : _calculate,
-      icon:
-          _isCalculating
-              ? const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-              : const Icon(Icons.bolt),
-      label: Text(_isCalculating ? 'Calculating...' : 'Find combinations'),
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+  Widget _buildCandidateRow(_RepeatCandidate candidate, ColorScheme scheme) {
+    final locked = candidate.atRepeatLimit;
+    final note = _repeatNote(candidate, scheme);
+    // Locked rows stay readable; the red note says why.
+    final dim = !candidate.selected && !locked;
+    void toggle() {
+      candidate.selected = !candidate.selected;
+      _recalculate();
+    }
+
+    return InkWell(
+      borderRadius: AppDesign.buttonBorderRadius(context),
+      onTap: locked ? null : toggle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Checkbox(
+                value: candidate.selected,
+                onChanged: locked ? null : (_) => toggle(),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${candidate.courseCode}  ',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        TextSpan(
+                          text: candidate.courseTitle,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurface.withValues(
+                              alpha: dim ? 0.4 : 0.7,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: TextStyle(
+                      color: scheme.onSurface.withValues(alpha: dim ? 0.5 : 1),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (note != null) note,
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${candidate.credits.toStringAsFixed(0)}'
+              '${widget.cgpaData.isInCreditHours == true ? ' ch' : ' cr'}',
+              style: TextStyle(
+                fontSize: 12,
+                color: scheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              width: 36,
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              decoration: BoxDecoration(
+                color: _gradeColor(
+                  candidate.currentGrade,
+                ).withValues(alpha: 0.15),
+                borderRadius: AppDesign.cardBorderRadius(context),
+              ),
+              child: Text(
+                candidate.currentGrade,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: _gradeColor(candidate.currentGrade),
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildResults(ColorScheme scheme) {
+    final status = _status;
+    if (status != null) {
+      return TabulrSurface(
+        level: TabulrSurfaceLevel.panel,
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(Icons.bolt, color: scheme.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                status,
+                style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.8)),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '${_results.length} combination${_results.length != 1 ? 's' : ''} found',
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 16,
-            color: scheme.onSurface,
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text(
+            _results.length == 1
+                ? '1 way to get there'
+                : '${_results.length} ways to get there, fewest ${widget.cgpaData.isInCreditHours == true ? 'hours' : 'units'} first',
+            style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurface),
           ),
         ),
-        const SizedBox(height: 12),
         ..._results.asMap().entries.map(
           (e) => _buildResultCard(e.key, e.value, scheme),
         ),
@@ -629,8 +743,8 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
   Widget _buildResultCard(int index, _BoostResult result, ColorScheme scheme) {
     final cgDelta = result.resultingCG - _currentCGPA;
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
       decoration: AppDesign.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -657,7 +771,7 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
               ),
               const SizedBox(width: 12),
               Text(
-                'CG: ${result.resultingCG.toStringAsFixed(2)}',
+                'CG ${result.resultingCG.toStringAsFixed(2)}',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
@@ -682,7 +796,8 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
               ),
               const Spacer(),
               Text(
-                '${result.totalRepeatCredits.toStringAsFixed(0)} credits',
+                '${result.totalRepeatCredits.toStringAsFixed(0)} '
+                '${widget.cgpaData.isInCreditHours == true ? 'hours' : 'units'}',
                 style: TextStyle(
                   fontSize: 13,
                   color: scheme.onSurface.withValues(alpha: 0.6),
@@ -778,7 +893,13 @@ class _RepeatCandidate {
   final String currentGrade;
   final double currentGradePoints;
   final String semester;
+
+  /// Semesters it was registered in, oldest first (see
+  /// [CGPAData.attemptHistory]).
+  final List<String> takenIn;
   bool selected;
+
+  bool get atRepeatLimit => takenIn.length - 1 >= CGPAData.maxRepeats;
 
   _RepeatCandidate({
     required this.courseCode,
@@ -787,6 +908,7 @@ class _RepeatCandidate {
     required this.currentGrade,
     required this.currentGradePoints,
     required this.semester,
+    required this.takenIn,
     this.selected = true,
   });
 }

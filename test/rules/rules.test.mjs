@@ -402,6 +402,42 @@ await test('a gmail lookalike cannot reach a Dubai student\'s data', async () =>
 });
 
 // ───────────────────────────────────────────────────────────────────────────
+group('users/ext_<uid>: a personal Google account owns only its own data');
+
+// user() makes the uid the email's local part, so this account is ext_jane.
+const GMAIL = 'jane@gmail.com';
+
+await test('a gmail account saves and reads its own timetable', async () => {
+  const ref = doc(user(GMAIL), 'users/ext_jane/timetables/t1');
+  await assertSucceeds(setDoc(ref, { timetableData: { name: 'Mine' } }));
+  await assertSucceeds(getDoc(ref));
+});
+
+await test("it cannot reach another account's ext_ doc", async () => {
+  await assertFails(getDoc(doc(user(GMAIL), 'users/ext_bob/timetables/t1')));
+});
+
+await test("another gmail account cannot read it", async () => {
+  await assertFails(getDoc(doc(user('bob@gmail.com'), 'users/ext_jane/timetables/t1')));
+});
+
+await test('a BITS account cannot claim an ext_ doc either', async () => {
+  // HYD's uid is f20220123; its data lives at f20220123H only.
+  await assertFails(setDoc(doc(user(HYD), 'users/ext_f20220123/timetables/t1'), { x: 1 }));
+});
+
+await test('a non-Google sign-in gets no ext_ doc', async () => {
+  await assertFails(setDoc(
+    doc(user(GMAIL, { firebase: { sign_in_provider: 'password' } }), 'users/ext_jane/timetables/t2'),
+    { x: 1 },
+  ));
+});
+
+await test('a gmail account still cannot share a timetable', async () => {
+  await assertFails(setDoc(doc(user(GMAIL), 'shared_timetables/abc'), { ownerId: 'ext_jane' }));
+});
+
+// ───────────────────────────────────────────────────────────────────────────
 group('public reads still work without the kill-switch lookup');
 
 await seed(async (db) => {

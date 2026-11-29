@@ -18,6 +18,30 @@ CourseEntry _entry(String code, double credits, String grade, {CourseType type =
 }
 
 void main() {
+  group('attemptHistory', () {
+    test('lists repeats oldest first, ignoring W and RC', () {
+      final data = CGPAData(semesters: {
+        // Map order is deliberately not chronological (Firestore sorts ids).
+        '3-1': SemesterData(semesterName: '3-1', courses: [_entry('MATH F111', 4, 'B')]),
+        '1-1': SemesterData(semesterName: '1-1', courses: [_entry('MATH F111', 4, 'E')]),
+        '2-1': SemesterData(semesterName: '2-1', courses: [_entry('MATH F111', 4, 'W')]),
+        'ST 1': SemesterData(semesterName: 'ST 1', courses: [_entry('MATH F111', 4, 'D')]),
+      });
+      // W in 2-1 is not an attempt; ST 1 falls between 2-2 and 3-1.
+      expect(data.attemptHistory()['MATH F111'], ['1-1', 'ST 1', '3-1']);
+    });
+
+    test('an ungraded entry counts, as a repeat in progress', () {
+      final data = CGPAData(semesters: {
+        '1-1': SemesterData(semesterName: '1-1', courses: [_entry('CS F111', 4, 'C')]),
+        '2-1': SemesterData(semesterName: '2-1', courses: [
+          CourseEntry(courseCode: 'CS F111', courseTitle: 'CP', credits: 4, courseType: CourseType.normal),
+        ]),
+      });
+      expect(data.attemptHistory()['CS F111'], ['1-1', '2-1']);
+    });
+  });
+
   group('credit hours', () {
     test('an hours course weights the grade, instead of vanishing', () {
       // The leak this closes: courses_master has no unit count for these, so

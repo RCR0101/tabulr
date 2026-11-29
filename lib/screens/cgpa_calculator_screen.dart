@@ -160,6 +160,173 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     super.dispose();
   }
 
+  /// Switches between the main record and the account's profiles. Each is a
+  /// separate set of semesters, e.g. a what-if copy, or a sibling's grades.
+  Widget _buildProfileMenu() {
+    final active = _controller.profileId;
+    return PopupMenuButton<String>(
+      tooltip: 'Switch record',
+      onSelected: _onProfileAction,
+      itemBuilder:
+          (_) => [
+            CheckedPopupMenuItem(
+              value: 'open:',
+              checked: active == null,
+              child: const Text(CGPACalculatorController.mainProfileName),
+            ),
+            for (final p in _controller.profiles)
+              CheckedPopupMenuItem(
+                value: 'open:${p.id}',
+                checked: active == p.id,
+                child: Text(p.name, overflow: TextOverflow.ellipsis),
+              ),
+            const PopupMenuDivider(),
+            const PopupMenuItem(
+              value: 'new',
+              child: ListTile(
+                leading: Icon(Icons.add_rounded),
+                title: Text('New profile'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+            if (active != null) ...[
+              const PopupMenuItem(
+                value: 'rename',
+                child: ListTile(
+                  leading: Icon(Icons.edit_outlined),
+                  title: Text('Rename this profile'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'delete',
+                child: ListTile(
+                  leading: Icon(Icons.delete_outline),
+                  title: Text('Delete this profile'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.person_outline,
+              size: 18,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                _controller.profileName,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.arrow_drop_down,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onProfileAction(String action) async {
+    if (action.startsWith('open:')) {
+      final id = action.substring(5);
+      final target = id.isEmpty ? null : id;
+      if (target == _controller.profileId) return;
+      if (!await _confirmDiscardEdits()) return;
+      await _controller.switchProfile(target);
+      if (mounted) setState(() => _rebuildTabController(initialIndex: 0));
+      return;
+    }
+    switch (action) {
+      case 'new':
+        final name = await _askProfileName(
+          title: 'New profile',
+          confirmLabel: 'Create',
+        );
+        if (name == null || !await _confirmDiscardEdits()) return;
+        if (await _controller.createProfile(name)) {
+          if (mounted) setState(() => _rebuildTabController(initialIndex: 0));
+          ToastService.showSuccess('Created "$name". It starts empty.');
+        } else {
+          ToastService.showError('Could not create the profile. Try again.');
+        }
+      case 'rename':
+        final name = await _askProfileName(
+          title: 'Rename profile',
+          initialValue: _controller.profileName,
+          confirmLabel: 'Rename',
+        );
+        if (name == null) return;
+        if (!await _controller.renameProfile(name)) {
+          ToastService.showError('Could not rename the profile. Try again.');
+        }
+      case 'delete':
+        final name = _controller.profileName;
+        final ok = await AppDialog.confirm(
+          context: context,
+          title: 'Delete "$name"?',
+          message:
+              'Every semester and grade in this profile is deleted. '
+              '${CGPACalculatorController.mainProfileName} is not affected.',
+          confirmLabel: 'Delete',
+          isDangerous: true,
+        );
+        if (!ok) return;
+        if (await _controller.deleteProfile()) {
+          if (mounted) setState(() => _rebuildTabController(initialIndex: 0));
+          ToastService.showSuccess('Deleted "$name"');
+        } else {
+          ToastService.showError('Could not delete the profile. Try again.');
+        }
+    }
+  }
+
+  /// Switching record drops edits that were never saved, so ask first.
+  Future<bool> _confirmDiscardEdits() async {
+    if (!_controller.hasUnsavedChanges) return true;
+    return AppDialog.confirm(
+      context: context,
+      title: 'Discard unsaved grades?',
+      message: 'Some semesters have changes you have not saved.',
+      confirmLabel: 'Discard',
+      isDangerous: true,
+    );
+  }
+
+  Future<String?> _askProfileName({
+    required String title,
+    String? initialValue,
+    required String confirmLabel,
+  }) async {
+    final raw = await AppDialog.input(
+      context: context,
+      title: title,
+      initialValue: initialValue,
+      hint: 'e.g. What-if, or a friend\'s grades',
+      confirmLabel: confirmLabel,
+    );
+    final name = raw?.trim() ?? '';
+    if (name.isEmpty) return null;
+    if (name.length > 40) {
+      ToastService.showError('Keep the name under 40 characters.');
+      return null;
+    }
+    return name;
+  }
+
   Future<void> _loadData() async {
     await _controller.loadData();
     if (_controller.semesters.isNotEmpty) {
@@ -1187,6 +1354,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
+                _buildProfileMenu(),
                 TextButton.icon(
                   icon: const Icon(Icons.flag_outlined, size: 18),
                   label: const Text('Future grades'),
@@ -1757,9 +1925,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             ? CGPAService.atcGrades
             : CGPAService.normalGrades;
     final isMobile = ResponsiveService.isMobile(context);
-    final superseded =
-        course.courseType == CourseType.normal &&
-        _controller.isSuperseded(semesterName, course.courseCode);
+    final supersededBy =
+        course.courseType == CourseType.normal
+            ? _controller.supersededBy(semesterName, course.courseCode)
+            : null;
 
     final scheme = Theme.of(context).colorScheme;
     return Container(
@@ -1850,7 +2019,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                       ),
                     ),
                   ),
-                  if (superseded)
+                  if (supersededBy != null)
                     Padding(
                       padding: const EdgeInsets.only(left: 6),
                       child: Container(
@@ -1863,7 +2032,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                           borderRadius: AppDesign.chipBorderRadius(context),
                         ),
                         child: Text(
-                          'Superseded',
+                          'Superseded by $supersededBy',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w500,

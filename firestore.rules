@@ -10,8 +10,13 @@ service cloud.firestore {
              request.auth.token.email.matches('.*@(hyderabad|pilani|goa|dubai)[.]bits-pilani[.]ac[.]in$');
     }
 
+    // A non-BITS Google account owns users/ext_<uid> (AuthService.docIdFor):
+    // its own timetables, CGPA, profile and settings, nothing shared.
     function isOwner(userId) {
-      return isBitsEmail() && userId != '' && userId == userDocId();
+      return (isBitsEmail() && userId != '' && userId == userDocId())
+        || (request.auth != null && !isBitsEmail()
+            && request.auth.token.firebase.sign_in_provider == 'google.com'
+            && userId == 'ext_' + request.auth.uid);
     }
 
     // Admins are identified by email via the `admin_emails` collection

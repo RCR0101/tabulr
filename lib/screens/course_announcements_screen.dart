@@ -718,7 +718,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     CourseAnnouncement announcement,
     ThemeData theme,
   ) {
-    final isAuthor = announcement.authorUid == _authService.userDocId;
+    final isAuthor = announcement.authorUid == _authService.bitsDocId;
     final authorTier = _authorTiers[announcement.authorUid];
 
     return Padding(

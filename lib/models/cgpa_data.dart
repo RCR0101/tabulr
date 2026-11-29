@@ -153,6 +153,10 @@ class SemesterData {
 /// A course's most recent attempt and the semester it was taken in.
 typedef CourseAttempt = ({String semester, CourseEntry entry});
 
+/// A named, separate CGPA record on the same account. The main record has no
+/// profile; these sit beside it (`users/{id}/cgpa_profiles/{id}`).
+typedef CgpaProfile = ({String id, String name});
+
 /// One point on the CGPA trajectory: a semester's SGPA and the cumulative CGPA
 /// standing after it.
 typedef CgpaTrajectoryPoint = ({
@@ -237,6 +241,25 @@ class CGPAData {
       }
     }
     return latest;
+  }
+
+  /// A course may be repeated at most this many times (taken 1 + this).
+  /// House rule from current BITS practice; the 2023 regulations (3.25 II)
+  /// state no cap.
+  static const maxRepeats = 2;
+
+  /// Every semester each course was registered in, oldest first. W and RC
+  /// entries are left out: the regulations ignore them when reading a course's
+  /// history. An ungraded entry counts, since it is a repeat in progress.
+  Map<String, List<String>> attemptHistory() {
+    final history = <String, List<String>>{};
+    for (final entry in _chronologicalSemesters) {
+      for (final course in entry.value.courses) {
+        if (course.grade == 'W' || course.grade == 'RC') continue;
+        (history[course.courseCode] ??= []).add(entry.key);
+      }
+    }
+    return history;
   }
 
   // Returns one CourseEntry per course code, keeping only the latest semester's attempt.

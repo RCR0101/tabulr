@@ -1,4 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/firebase_bootstrap_options.dart';
@@ -59,4 +61,22 @@ void main() {
     );
     expect(AuthService.deriveUserDocId('student@example.com'), isNull);
   });
+
+  test('a non-BITS Google account gets an ext_ id keyed on its uid', () {
+    User user(String email) {
+      final u = _MockUser();
+      when(() => u.email).thenReturn(email);
+      when(() => u.uid).thenReturn('abc123');
+      return u;
+    }
+
+    expect(AuthService.docIdFor(user('jane@gmail.com')), 'ext_abc123');
+    expect(
+      AuthService.docIdFor(user('f20220001@goa.bits-pilani.ac.in')),
+      'f20220001G',
+    );
+    expect(AuthService.docIdFor(null), isNull);
+  });
 }
+
+class _MockUser extends Mock implements User {}

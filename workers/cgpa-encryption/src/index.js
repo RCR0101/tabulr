@@ -32,9 +32,9 @@ export default {
         return Response.json({ error: 'Invalid token' }, { status: 401, headers: corsHeaders });
       }
 
-      const userId = deriveUserDocId(payload.email);
+      const userId = userIdFor(payload);
       if (!userId) {
-        return Response.json({ error: 'Unrecognized email domain' }, { status: 403, headers: corsHeaders });
+        return Response.json({ error: 'Unsupported sign-in' }, { status: 403, headers: corsHeaders });
       }
 
       const { action, data, items } = await request.json();
@@ -223,6 +223,15 @@ function deriveUserDocId(email) {
   if (d === 'goa.bits-pilani.ac.in') return `${username}G`;
   if (d === 'dubai.bits-pilani.ac.in') return `${username}D`;
   return null;
+}
+
+// The users/{id} doc id, as AuthService.docIdFor and isOwner() in
+// firestore.rules: the BITS id, else ext_<firebase uid> for a Google account.
+function userIdFor(payload) {
+  const bits = deriveUserDocId(payload.email);
+  if (bits) return bits;
+  if (payload.firebase?.sign_in_provider !== 'google.com') return null;
+  return `ext_${payload.sub}`;
 }
 
 // --- Encryption ---

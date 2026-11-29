@@ -33,7 +33,7 @@ class BugReportService {
     required String subCategory,
     required String description,
   }) async {
-    final uid = _auth.userDocId;
+    final uid = _auth.bitsDocId;
     final email = _auth.userEmail;
     if (uid == null || email == null) return false;
 
@@ -59,7 +59,7 @@ class BugReportService {
   /// Live stream of the signed-in user's own reports, newest first. Emits an
   /// empty list when signed out.
   Stream<List<BugReport>> myReports() {
-    final uid = _auth.userDocId;
+    final uid = _auth.bitsDocId;
     if (uid == null) return Stream.value(const []);
     return _col
         .where('authorUid', isEqualTo: uid)
@@ -103,7 +103,7 @@ class BugReportService {
     required String body,
     required bool asAdmin,
   }) async {
-    final uid = _auth.userDocId;
+    final uid = _auth.bitsDocId;
     final trimmed = body.trim();
     if (uid == null || trimmed.isEmpty) return false;
 

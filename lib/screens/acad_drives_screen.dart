@@ -942,6 +942,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 
   Future<void> _showSubmitDialog() async {
+    if (!AuthService().isBitsAccount) {
+      ToastService.showInfo('Sign in with your BITS email to submit a drive link.');
+      return;
+    }
     _submitCourse = _selectedCourse;
     _submitType = null;
     return AppDialog.adaptive(

@@ -95,7 +95,7 @@ class CourseAnnouncementService {
       eventDate: eventDate,
       startTime: startTime,
       endTime: endTime,
-      authorUid: _authService.userDocId!,
+      authorUid: _authService.bitsDocId!,
       authorName: user.displayName ?? 'Anonymous',
       createdAt: DateTime.now(),
       source: source,
@@ -107,7 +107,7 @@ class CourseAnnouncementService {
     if (source.isHighOrMedium) {
       try {
         await _reputationService.addEvent(
-          uid: _authService.userDocId!,
+          uid: _authService.bitsDocId!,
           type: 'source_attached',
           points: 2,
           description: 'Attached ${source.label} to announcement',
@@ -125,7 +125,7 @@ class CourseAnnouncementService {
     }
 
     try {
-      await _reputationService.touchActivity(_authService.userDocId!);
+      await _reputationService.touchActivity(_authService.bitsDocId!);
     } catch (e) {
       SecureLogger.error(
         'ANNOUNCEMENTS',
@@ -162,7 +162,7 @@ class CourseAnnouncementService {
   /// the user's own activity instead of the size of the feed.
   Future<Map<String, AnnouncementUserState>> fetchUserStates(
       List<String> announcementIds) async {
-    final uid = _authService.userDocId;
+    final uid = _authService.bitsDocId;
     if (uid == null || announcementIds.isEmpty) return {};
 
     final wanted = announcementIds.toSet();
@@ -215,7 +215,7 @@ class CourseAnnouncementService {
   }
 
   Stream<int?> watchUserVote(String announcementId) {
-    final uid = _authService.userDocId;
+    final uid = _authService.bitsDocId;
     if (uid == null) return Stream.value(null);
 
     return _firestore
@@ -254,7 +254,7 @@ class CourseAnnouncementService {
   }
 
   Stream<AnnouncementFlag?> watchUserFlag(String announcementId) {
-    final uid = _authService.userDocId;
+    final uid = _authService.bitsDocId;
     if (uid == null) return Stream.value(null);
     return _firestore
         .collection(FirestoreCollections.announcements)
@@ -296,7 +296,7 @@ class CourseAnnouncementService {
 
   Stream<AnnouncementVerification?> watchUserVerification(
       String announcementId) {
-    final uid = _authService.userDocId;
+    final uid = _authService.bitsDocId;
     if (uid == null) return Stream.value(null);
     return _firestore
         .collection(FirestoreCollections.announcements)

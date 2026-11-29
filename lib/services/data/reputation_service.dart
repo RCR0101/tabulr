@@ -66,13 +66,13 @@ class ReputationService {
   }
 
   Stream<UserReputation> watchCurrentUserReputation() {
-    final uid = _authService.userDocId;
+    final uid = _authService.bitsDocId;
     if (uid == null) return Stream.value(UserReputation.empty(''));
     return watchReputation(uid);
   }
 
   Future<UserReputation> getCurrentUserReputation() async {
-    final uid = _authService.userDocId;
+    final uid = _authService.bitsDocId;
     if (uid == null) return UserReputation.empty('');
     return getReputation(uid);
   }

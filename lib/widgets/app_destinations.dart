@@ -37,7 +37,9 @@ bool isSignedIn() {
 /// Kept as data rather than an `if` at each call site so the sidebar and the
 /// command palette can't gate the same screen differently — they used to, and
 /// nobody would notice until a guest saw an entry that led nowhere.
-enum DestinationAccess { everyone, signedIn, hyderabad, admin }
+/// [bits] is for screens built on collections the rules keep to BITS accounts;
+/// a personal Google account is signed in but never sees them.
+enum DestinationAccess { everyone, signedIn, bits, hyderabad, admin }
 
 /// One navigable screen, described once.
 @immutable
@@ -79,6 +81,7 @@ class AppDestination {
     try {
       return switch (access) {
         DestinationAccess.everyone || DestinationAccess.signedIn => true,
+        DestinationAccess.bits => AuthService().isBitsAccount,
         DestinationAccess.hyderabad =>
           CourseAnnouncementService().isHyderabadUser(),
         DestinationAccess.admin => AdminService().isAdmin,
@@ -184,6 +187,7 @@ abstract final class AppDestinations {
       icon: Icons.bug_report_outlined,
       label: 'Bug Report',
       description: 'File and track bug reports',
+      access: DestinationAccess.bits,
     ),
     DrawerScreen.admin => const AppDestination(
       screen: DrawerScreen.admin,

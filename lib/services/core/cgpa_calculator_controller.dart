@@ -40,6 +40,24 @@ class CGPACalculatorController extends ChangeNotifier {
   /// the unsaved flag for others.
   final Set<String> _dirtySemesters = {};
 
+  /// The record being edited: null is the main one, else a profile id.
+  String? _profileId;
+  List<CgpaProfile> _profiles = [];
+
+  String? get profileId => _profileId;
+  List<CgpaProfile> get profiles => _profiles;
+
+  /// Name of the record on screen.
+  String get profileName {
+    if (_profileId == null) return mainProfileName;
+    for (final p in _profiles) {
+      if (p.id == _profileId) return p.name;
+    }
+    return mainProfileName;
+  }
+
+  static const mainProfileName = 'My record';
+
   List<String> get semesters => _semesters;
   CGPAData get cgpaData => _cgpaData;
   List<AllCourse> get allCourses => _allCourses;
@@ -55,12 +73,19 @@ class CGPACalculatorController extends ChangeNotifier {
 
     final results = await Future.wait([
       _courses.fetchAllCourses(),
-      _cgpa.loadAllCGPAData(),
+      _cgpa.loadAllCGPAData(profileId: _profileId),
+      _cgpa.listProfiles(),
     ]);
 
     final cgpaData = results[1] as CGPAData;
     _allCourses = results[0] as List<AllCourse>;
     _cgpaData = cgpaData;
+    _profiles = results[2] as List<CgpaProfile>;
+    // Deleted on another device: fall back to the main record.
+    if (_profileId != null && !_profiles.any((p) => p.id == _profileId)) {
+      _profileId = null;
+      return loadData();
+    }
 
     if (cgpaData.semesters.isNotEmpty) {
       final savedKeys = cgpaData.semesters.keys.toSet();
@@ -85,7 +110,11 @@ class CGPACalculatorController extends ChangeNotifier {
     _isSaving = true;
     notifyListeners();
 
-    final success = await _cgpa.saveSemesterData(semesterName, semesterData);
+    final success = await _cgpa.saveSemesterData(
+      semesterName,
+      semesterData,
+      profileId: _profileId,
+    );
 
     if (success) _dirtySemesters.remove(semesterName);
     _isSaving = false;
@@ -154,7 +183,44 @@ class CGPACalculatorController extends ChangeNotifier {
     updatedSemesters.remove(semesterName);
     _cgpaData = _cgpaData.copyWith(semesters: updatedSemesters);
     notifyListeners();
-    await _cgpa.deleteSemesterData(semesterName);
+    await _cgpa.deleteSemesterData(semesterName, profileId: _profileId);
+  }
+
+  /// Opens another record. Unsaved edits in the current one are dropped, so
+  /// the screen asks first.
+  Future<void> switchProfile(String? profileId) async {
+    _profileId = profileId;
+    await loadData();
+  }
+
+  /// Creates a profile and opens it. False when the write failed.
+  Future<bool> createProfile(String name) async {
+    final id = await _cgpa.createProfile(name);
+    if (id == null) return false;
+    await switchProfile(id);
+    return true;
+  }
+
+  Future<bool> renameProfile(String name) async {
+    final id = _profileId;
+    if (id == null) return false;
+    final ok = await _cgpa.renameProfile(id, name);
+    if (ok) {
+      _profiles = [
+        for (final p in _profiles) p.id == id ? (id: id, name: name) : p,
+      ];
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Deletes the open profile and returns to the main record.
+  Future<bool> deleteProfile() async {
+    final id = _profileId;
+    if (id == null) return false;
+    final ok = await _cgpa.deleteProfile(id);
+    if (ok) await switchProfile(null);
+    return ok;
   }
 
   /// The regular semester to offer next: the first **gap** in the progression,
@@ -228,19 +294,23 @@ class CGPACalculatorController extends ChangeNotifier {
     return partial.cgpa;
   }
 
-  bool isSuperseded(String semesterName, String courseCode) {
+  /// The later semester whose grade for [courseCode] now counts instead of
+  /// this one, or null if this attempt still stands. When a course was
+  /// repeated more than once, every earlier attempt points at the latest.
+  String? supersededBy(String semesterName, String courseCode) {
     final currentIdx = _semesters.indexOf(semesterName);
-    if (currentIdx == -1) return false;
+    if (currentIdx == -1) return null;
+    String? by;
     for (var i = currentIdx + 1; i < _semesters.length; i++) {
       final later = _cgpaData.semesters[_semesters[i]];
       if (later != null &&
           later.courses.any(
             (c) => c.courseCode == courseCode && c.countsTowardCgpa,
           )) {
-        return true;
+        by = _semesters[i];
       }
     }
-    return false;
+    return by;
   }
 
   int importCoursesFromTimetable(
@@ -296,7 +366,8 @@ class CGPACalculatorController extends ChangeNotifier {
       final data = _cgpaData.semesters[semName];
       if (data != null) semestersToSave[semName] = data;
     }
-    final success = await _cgpa.saveAllSemesters(semestersToSave);
+    final success =
+        await _cgpa.saveAllSemesters(semestersToSave, profileId: _profileId);
     // These were just persisted; drop any prior dirty flags for them.
     if (success) _dirtySemesters.removeAll(semestersToSave.keys);
 

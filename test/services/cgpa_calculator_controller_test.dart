@@ -2,10 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:timetable_maker/services/core/cgpa_calculator_controller.dart';
 import 'package:timetable_maker/services/data/cgpa_service.dart';
+import 'package:timetable_maker/services/core/course_catalog_service.dart';
 import 'package:timetable_maker/models/all_course.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
+import 'package:timetable_maker/models/campus.dart';
 
 class MockCGPAService extends Mock implements CGPAService {}
+
+class _NoCourses extends Mock implements CourseCatalogService {
+  @override
+  Future<List<AllCourse>> fetchAllCourses({bool forceRefresh = false, Campus? campus}) async =>
+      const [];
+}
 
 void main() {
   group('CGPACalculatorController', () {
@@ -239,7 +247,7 @@ void main() {
         expect(controller.cumulativeCgpa('1-2'), 9.0);
       });
 
-      test('isSuperseded detects repeated course', () {
+      test('supersededBy names the semester that replaced the grade', () {
         controller.addSemester('1-1');
         controller.addSemester('1-2');
 
@@ -250,8 +258,20 @@ void main() {
         controller.updateGrade('1-1', 0, 'D');
         controller.updateGrade('1-2', 0, 'A');
 
-        expect(controller.isSuperseded('1-1', 'CS F111'), isTrue);
-        expect(controller.isSuperseded('1-2', 'CS F111'), isFalse);
+        expect(controller.supersededBy('1-1', 'CS F111'), '1-2');
+        expect(controller.supersededBy('1-2', 'CS F111'), isNull);
+      });
+
+      test('every earlier attempt points at the grade that now counts', () {
+        final c1 = AllCourse(courseCode: 'CS F111', courseTitle: 'CP', creditValue: 4, type: 'Normal');
+        for (final (i, s) in ['1-1', '2-1', '3-1'].indexed) {
+          controller.addSemester(s);
+          controller.addCourseToSemester(s, c1);
+          controller.updateGrade(s, 0, ['E', 'D', 'A'][i]);
+        }
+        expect(controller.supersededBy('1-1', 'CS F111'), '3-1');
+        expect(controller.supersededBy('2-1', 'CS F111'), '3-1');
+        expect(controller.supersededBy('3-1', 'CS F111'), isNull);
       });
 
       test('a pending repeat does not supersede the earlier grade', () {
@@ -269,7 +289,7 @@ void main() {
         controller.updateGrade('3-2', 0, 'D');
         controller.addCourseToSemester('ST 2', course);
 
-        expect(controller.isSuperseded('3-2', 'CS F111'), isFalse);
+        expect(controller.supersededBy('3-2', 'CS F111'), isNull);
       });
     });
 
@@ -360,6 +380,46 @@ void main() {
 
         expect(await c.saveSemester('1-1'), SemesterSaveResult.saved);
         c.dispose();
+      });
+
+      test('saves and loads go to the open profile', () async {
+        final mock = MockCGPAService();
+        when(() => mock.loadAllCGPAData(profileId: any(named: 'profileId')))
+            .thenAnswer((_) async => CGPAData());
+        when(() => mock.listProfiles())
+            .thenAnswer((_) async => [(id: 'p1', name: 'What-if')]);
+        when(() => mock.saveSemesterData(any(), any(),
+            profileId: any(named: 'profileId'))).thenAnswer((_) async => true);
+        final c = CGPACalculatorController(
+          cgpaService: mock,
+          coursesService: _NoCourses(),
+        );
+        addTearDown(c.dispose);
+
+        await c.switchProfile('p1');
+        expect(c.profileName, 'What-if');
+        verify(() => mock.loadAllCGPAData(profileId: 'p1')).called(1);
+
+        c.addCourseToSemester('1-1', sampleCourse());
+        await c.saveSemester('1-1');
+        verify(() => mock.saveSemesterData('1-1', any(), profileId: 'p1'))
+            .called(1);
+      });
+
+      test('a profile deleted elsewhere falls back to the main record', () async {
+        final mock = MockCGPAService();
+        when(() => mock.loadAllCGPAData(profileId: any(named: 'profileId')))
+            .thenAnswer((_) async => CGPAData());
+        when(() => mock.listProfiles()).thenAnswer((_) async => const []);
+        final c = CGPACalculatorController(
+          cgpaService: mock,
+          coursesService: _NoCourses(),
+        );
+        addTearDown(c.dispose);
+
+        await c.switchProfile('gone');
+        expect(c.profileId, isNull);
+        expect(c.profileName, CGPACalculatorController.mainProfileName);
       });
 
       test('returns failed when the service write fails', () async {

@@ -27,6 +27,7 @@ CGPACalculatorController createTestController({
 MockCGPAService _defaultMockCGPAService() {
   final mock = MockCGPAService();
   when(() => mock.loadAllCGPAData()).thenAnswer((_) async => CGPAData());
+  when(() => mock.listProfiles()).thenAnswer((_) async => const []);
   when(() => mock.saveSemesterData(any(), any())).thenAnswer((_) async => true);
   when(() => mock.saveAllSemesters(any())).thenAnswer((_) async => true);
   when(() => mock.loadSemesterData(any())).thenAnswer((_) async => null);
