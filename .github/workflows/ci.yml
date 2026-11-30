@@ -49,6 +49,12 @@ jobs:
         env:
           FIREBASE_OPTIONS: ${{ secrets.FIREBASE_OPTIONS_DART }}
 
+      # index.html starts Firebase Auth before the app boots; this gives it the
+      # same options as firebase_options.dart. Must match the build's
+      # FIREBASE_AUTH_DOMAIN below.
+      - name: Write web Firebase config
+        run: dart run tool/web_firebase_config.dart --auth-domain tabulr.net
+
       # The auth-domain override is origin-guarded in Dart, so this one artifact
       # works on the preview channel and becomes same-origin on tabulr.net.
       - name: Build release web app

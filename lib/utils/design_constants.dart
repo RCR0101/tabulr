@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../services/ui/responsive_service.dart';
 import '../services/ui/theme_service.dart';
 import '../widgets/workspace_navigation_scope.dart';
 
@@ -115,6 +116,19 @@ class AppDesign {
   // ── Standardized input decoration ──────────────────────────────────
   /// Standard field decoration. Pass [dense] for a compact (smaller radius,
   /// tighter padding) variant used in toolbars/inline forms.
+  /// Text inside a compact form field: [size] on wider screens, 16px on
+  /// phones. Flutter web copies this size onto the real <input>, and iOS Safari
+  /// zooms the whole page in when an input under 16px takes focus, which left
+  /// admin forms zoomed and scrolled sideways after every tap.
+  static TextStyle fieldText(
+    BuildContext context, {
+    double size = 13,
+    FontWeight? weight,
+  }) => TextStyle(
+    fontSize: ResponsiveService.isMobile(context) ? 16 : size,
+    fontWeight: weight,
+  );
+
   static InputDecoration inputDecoration(
     BuildContext context, {
     String? label,

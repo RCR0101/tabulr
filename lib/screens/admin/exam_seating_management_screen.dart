@@ -145,7 +145,7 @@ class _ExamSeatingManagementScreenState
                       Expanded(
                         child: TextField(
                           controller: roomCtrl,
-                          style: const TextStyle(fontSize: 13),
+                          style: AppDesign.fieldText(context, size: 13),
                           decoration: const InputDecoration(
                             hintText: 'Room No',
                             isDense: true,
@@ -164,7 +164,7 @@ class _ExamSeatingManagementScreenState
                         child: TextField(
                           controller: countCtrl,
                           keyboardType: TextInputType.number,
-                          style: const TextStyle(fontSize: 13),
+                          style: AppDesign.fieldText(context, size: 13),
                           decoration: const InputDecoration(
                             hintText: 'Count',
                             isDense: true,
@@ -199,7 +199,7 @@ class _ExamSeatingManagementScreenState
                       Expanded(
                         child: TextField(
                           controller: fromCtrl,
-                          style: const TextStyle(fontSize: 12),
+                          style: AppDesign.fieldText(context, size: 12),
                           decoration: const InputDecoration(
                             hintText: 'ID From',
                             isDense: true,
@@ -222,7 +222,7 @@ class _ExamSeatingManagementScreenState
                       Expanded(
                         child: TextField(
                           controller: toCtrl,
-                          style: const TextStyle(fontSize: 12),
+                          style: AppDesign.fieldText(context, size: 12),
                           decoration: const InputDecoration(
                             hintText: 'ID To',
                             isDense: true,
@@ -258,7 +258,7 @@ class _ExamSeatingManagementScreenState
                         child: TextField(
                           controller: codeCtrl,
                           readOnly: !isNew,
-                          style: const TextStyle(fontSize: 13),
+                          style: AppDesign.fieldText(context, size: 13),
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             label: 'Course Code',
@@ -272,7 +272,7 @@ class _ExamSeatingManagementScreenState
                         ),
                         child: TextField(
                           controller: dateCtrl,
-                          style: const TextStyle(fontSize: 13),
+                          style: AppDesign.fieldText(context, size: 13),
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             label: 'Exam Date',
@@ -455,7 +455,7 @@ class _ExamSeatingManagementScreenState
                     child: TextField(
                       controller: _searchController,
                       onChanged: _onSearchChanged,
-                      style: const TextStyle(fontSize: 14),
+                      style: AppDesign.fieldText(context, size: 14),
                       decoration: AppDesign.inputDecoration(
                         context,
                         label: 'Search',

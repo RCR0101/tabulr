@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/course_type.dart';
 import 'package:timetable_maker/screens/cg_booster_screen.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 
 import '../helpers/preview_harness.dart';
 
@@ -76,15 +77,14 @@ void main() {
       expect(find.textContaining('Repeated once (2-1)'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, '8.4');
-      await tester.tap(find.text('Advanced settings'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(AppDropdown<String>));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('A- (9 points)').last);
+      await tester.tap(find.text('A-').last);
       await tester.pumpAndSettle();
 
       // Results update live; no button to press.
-      expect(find.textContaining('ways to get there'), findsOneWidget);
+      expect(find.textContaining('found · fewest'), findsOneWidget);
       // Capped at A-: no plan may ask for an A.
       expect(find.text('A'), findsNothing);
 

@@ -70,6 +70,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   List<ExamSeating> _allExams = [];
   final List<ExamSeating> _selectedCourses = [];
   Map<String, ExamRoom?> _searchResults = {};
+
+  /// The ID [_searchResults] were looked up for. Rooms belong to that ID only.
+  String? _searchedId;
   bool _isLoading = true;
   bool _isSearching = false;
   bool _isSaving = false;
@@ -123,7 +126,15 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   void _markDirty() =>
       PageLeaveWarningService().setUnsaved('examSeating', true);
 
-  void _onIdChanged() => _markDirty();
+  void _onIdChanged() {
+    _markDirty();
+    // Editing the ID used to leave the previous ID's rooms on screen, under
+    // the new ID: on a shared phone, someone else's seats. Clear them.
+    if (_searchResults.isNotEmpty &&
+        _idController.text.trim() != _searchedId) {
+      setState(() => _searchResults = {});
+    }
+  }
 
   void _attachIdListener() {
     if (_idListenerAttached) return;
@@ -304,6 +315,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
     setState(() {
       _searchResults = results;
+      _searchedId = studentId;
       _isSearching = false;
     });
   }

@@ -196,6 +196,7 @@ class _BranchGroupManagementScreenState
                         ),
                         const SizedBox(height: 16),
                         Autocomplete<CourseMasterEntry>(
+                          initialValue: TextEditingValue(text: codeCtrl.text),
                           optionsBuilder: (v) {
                             if (v.text.isEmpty) return const [];
                             final q = v.text.toUpperCase();
@@ -253,15 +254,13 @@ class _BranchGroupManagementScreenState
                                   ),
                                 ),
                               ),
+                          // No writes or listeners: this runs per keystroke.
                           fieldViewBuilder: (_, textCtrl, focusNode, __) {
-                            textCtrl.text = codeCtrl.text;
-                            textCtrl.addListener(
-                              () => codeCtrl.text = textCtrl.text,
-                            );
                             return TextField(
                               controller: textCtrl,
                               focusNode: focusNode,
-                              style: const TextStyle(fontSize: 14),
+                              onChanged: (v) => codeCtrl.text = v,
+                              style: AppDesign.fieldText(context, size: 14),
                               decoration: AppDesign.inputDecoration(
                                 ctx,
                                 label: 'Course Code',

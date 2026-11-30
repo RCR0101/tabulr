@@ -126,7 +126,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
               ),
         ),
         CommandPaletteEntry(
-          label: 'Load CDCs',
+          label: 'Load required courses (CDCs)',
           subtitle: 'Auto-load compulsory courses',
           icon: Icons.school_outlined,
           category: CommandCategory.context,
@@ -1323,7 +1323,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                     value: 'load_cdcs',
                     child: ListTile(
                       leading: Icon(Icons.school_outlined),
-                      title: Text('Load CDCs'),
+                      title: Text('Load required courses (CDCs)'),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
@@ -1675,23 +1675,37 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                       final crossAxisCount =
                           isMobile ? 1 : (constraints.maxWidth > 1200 ? 3 : 2);
 
-                      return GridView.builder(
+                      // Rows of cards at their natural height. A grid with a
+                      // fixed 2.8 aspect ratio gave a phone card ~120px for
+                      // ~146px of content (header, grade selector, points
+                      // strip), so graded cards overflowed.
+                      final gap = isMobile ? 8.0 : 12.0;
+                      final rows = (courses.length / crossAxisCount).ceil();
+                      return ListView.separated(
                         padding: EdgeInsets.symmetric(
                           horizontal: isMobile ? 12 : 16,
                           vertical: 8,
                         ),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          childAspectRatio: isMobile ? 2.8 : 2.8,
-                          crossAxisSpacing: isMobile ? 8 : 12,
-                          mainAxisSpacing: isMobile ? 8 : 12,
-                        ),
-                        itemCount: courses.length,
-                        itemBuilder: (context, index) {
-                          return _buildCourseCard(
-                            semesterName,
-                            index,
-                            courses[index],
+                        itemCount: rows,
+                        separatorBuilder: (_, _) => SizedBox(height: gap),
+                        itemBuilder: (context, row) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var c = 0; c < crossAxisCount; c++) ...[
+                                if (c > 0) SizedBox(width: gap),
+                                Expanded(
+                                  child:
+                                      row * crossAxisCount + c < courses.length
+                                          ? _buildCourseCard(
+                                            semesterName,
+                                            row * crossAxisCount + c,
+                                            courses[row * crossAxisCount + c],
+                                          )
+                                          : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ],
                           );
                         },
                       );
@@ -1990,10 +2004,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                           index,
                         ),
                     tooltip: 'Remove course',
+                    // Small icon, full 48px touch area: this was ~30px.
                     style: IconButton.styleFrom(
                       padding: const EdgeInsets.all(6),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
                 ],

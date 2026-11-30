@@ -50,6 +50,8 @@ jobs:
           test -f build/web/index.html
           test -f build/web/main.dart.wasm
           test -f build/web/flutter_service_worker.js
+          # Without it index.html silently skips early Firebase Auth.
+          test -f build/web/firebase-config.js
 
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:

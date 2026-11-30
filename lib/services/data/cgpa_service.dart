@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import '../../models/cgpa_data.dart';
 import '../core/account_scoped_cache.dart';
@@ -28,56 +29,57 @@ class CGPAService {
     return token;
   }
 
-  Future<String> _encryptData(String data) async {
-    final token = await _getIdToken();
-    final response = await http.post(
-      Uri.parse(AppUrls.cgpaEncryptionWorker),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
+  /// One round trip to the encryption worker, retried once on a transport
+  /// failure. Encrypt/decrypt have no side effects, so a retry is safe; an
+  /// HTTP error from the worker is not retried (it would just fail again).
+  ///
+  /// Why: the first save after a while spent editing could fail with no request
+  /// ever reaching the worker (2026-11-30: worker logged only 200s, Firestore no
+  /// denies, yet "Failed to save semester" on the first click and the re-click
+  /// worked). An idle connection can go stale, and a browser does not resend a
+  /// POST that dies on one.
+  Future<Map<String, dynamic>> _callWorker(Map<String, dynamic> body) async {
+    final response = await sendWithOneRetry(
+      () async {
+        final token = await _getIdToken();
+        return http.post(
+          Uri.parse(AppUrls.cgpaEncryptionWorker),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode(body),
+        );
       },
-      body: jsonEncode({'action': 'encrypt', 'data': data}),
+      onRetry: (e) => SecureLogger.warning(
+        'CGPA',
+        'Encryption worker unreachable, retrying',
+        {'action': body['action'], 'error': e.toString()},
+      ),
     );
     if (response.statusCode != 200) {
-      throw Exception('Encryption failed: ${response.statusCode}');
+      throw Exception(
+        '${body['action']} failed: ${response.statusCode} ${response.body}',
+      );
     }
-    return (jsonDecode(response.body) as Map<String, dynamic>)['result'] as String;
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
-  Future<String> _decryptData(String encryptedData) async {
-    final token = await _getIdToken();
-    final response = await http.post(
-      Uri.parse(AppUrls.cgpaEncryptionWorker),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({'action': 'decrypt', 'data': encryptedData}),
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Decryption failed: ${response.statusCode} ${response.body}');
-    }
-    return (jsonDecode(response.body) as Map<String, dynamic>)['result'] as String;
-  }
+  Future<String> _encryptData(String data) async =>
+      (await _callWorker({'action': 'encrypt', 'data': data}))['result']
+          as String;
+
+  Future<String> _decryptData(String encryptedData) async =>
+      (await _callWorker({'action': 'decrypt', 'data': encryptedData}))['result']
+          as String;
 
   /// Encrypts several payloads in one request. Unlike [_decryptBatch] a partial
   /// failure throws — writing a semester with no ciphertext would drop grades.
   Future<List<String>> _encryptBatch(List<String> payloads) async {
     if (payloads.isEmpty) return const [];
-    final token = await _getIdToken();
-    final response = await http.post(
-      Uri.parse(AppUrls.cgpaEncryptionWorker),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({'action': 'encryptBatch', 'items': payloads}),
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Encryption failed: ${response.statusCode}');
-    }
     final results =
-        (jsonDecode(response.body) as Map<String, dynamic>)['results'] as List;
+        (await _callWorker({'action': 'encryptBatch', 'items': payloads}))['results']
+            as List;
     return results.map<String>((r) {
       final entry = r as Map<String, dynamic>;
       if (entry['ok'] != true) throw Exception('Encryption failed for one item');
@@ -93,20 +95,9 @@ class CGPAService {
   /// unreadable semester doesn't lose the rest.
   Future<List<String?>> _decryptBatch(List<String> blobs) async {
     if (blobs.isEmpty) return const [];
-    final token = await _getIdToken();
-    final response = await http.post(
-      Uri.parse(AppUrls.cgpaEncryptionWorker),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({'action': 'decryptBatch', 'items': blobs}),
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Decryption failed: ${response.statusCode} ${response.body}');
-    }
     final results =
-        (jsonDecode(response.body) as Map<String, dynamic>)['results'] as List;
+        (await _callWorker({'action': 'decryptBatch', 'items': blobs}))['results']
+            as List;
     return results.map<String?>((r) {
       final entry = r as Map<String, dynamic>;
       return entry['ok'] == true ? entry['result'] as String : null;
@@ -456,5 +447,21 @@ class CGPAService {
       SecureLogger.error('CGPA', 'Failed to delete all CGPA data', e);
       return false;
     }
+  }
+}
+
+/// Runs [send] and, if it throws (the request never got a response), runs it
+/// once more. A response of any status is returned as is: only transport
+/// failures are retried. Only for requests that are safe to repeat.
+@visibleForTesting
+Future<http.Response> sendWithOneRetry(
+  Future<http.Response> Function() send, {
+  void Function(Object error)? onRetry,
+}) async {
+  try {
+    return await send();
+  } catch (e) {
+    onRetry?.call(e);
+    return send();
   }
 }

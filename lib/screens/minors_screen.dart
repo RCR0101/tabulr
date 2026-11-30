@@ -360,7 +360,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
     // Not meetsCourseCount: enough courses with a core group still missing is
     // not done, and a tick there would be a lie.
     final done = progress.meetsCoursework;
-    final color = done ? Colors.green.shade600 : scheme.primary;
+    final color = done ? AppDesign.success(context) : scheme.primary;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -563,11 +563,13 @@ class _MinorsScreenState extends State<MinorsScreen> {
               // "2/3" needs a denominator; without one, say what is known.
               : required == null
               ? '${done.cleared} done  ·  $demand'
-              : '${done.cleared}/$required  ·  $demand',
+              // The word, not just the green, says the group is satisfied.
+              : '${done.cleared}/$required  ·  $demand'
+                  '${done.isSatisfied == true ? '  ·  met' : ''}',
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
             color:
                 done?.isSatisfied == true
-                    ? Colors.green.shade600
+                    ? AppDesign.success(context)
                     : scheme.onSurface.withValues(alpha: 0.5),
             fontWeight:
                 done?.isSatisfied == true ? FontWeight.w600 : FontWeight.w400,

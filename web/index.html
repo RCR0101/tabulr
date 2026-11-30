@@ -45,6 +45,84 @@
   </script>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 
+  <!--
+    Early Firebase Auth. Firebase.initializeApp does not return until Auth has
+    restored the saved session, which for a signed-in user means network calls
+    to Google (account lookup, token refresh). Done from Dart, they start only
+    after main.dart.wasm has downloaded and booted, and runApp waits on them:
+    firebase_init was a 2.0s median of a 2.1s startup in the perf logs. Started
+    here they overlap the wasm download instead.
+
+    FlutterFire then reuses this work: it skips loading the SDK when
+    window.firebase_core is set, reuses a default app with the same options,
+    and gets this same Auth back from initializeAuth because the options below
+    are exactly its own (firebase_auth_web getAuthInstance).
+
+    Every step is optional. No config file, an old browser, a failed import or
+    FlutterFire getting there first all leave Firebase to FlutterFire, as before.
+    test/web/early_firebase_auth_test.dart pins the SDK version, the module list
+    and these options to the packages actually resolved.
+  -->
+  <script src="firebase-config.js"></script>
+  <script type="module">
+    // Kill switch. false restores the old boot path exactly.
+    const EARLY_AUTH = true;
+    // Must equal firebase_core_web's supportedFirebaseJsSdkVersion.
+    const FIREBASE_SDK = '11.9.1';
+    // One module per FlutterFire web plugin, keyed by the window global
+    // FlutterFire's loader would have set for it.
+    const MODULES = {
+      firebase_core: 'app',
+      firebase_auth: 'auth',
+      firebase_firestore: 'firestore',
+      firebase_functions: 'functions',
+      firebase_storage: 'storage',
+    };
+    (async () => {
+      try {
+        const cfg = window.TABULR_FIREBASE;
+        const host = location.hostname.toLowerCase();
+        // Off on localhost unless asked for: the debug Auth-emulator hookup
+        // must run before Auth is first used, which this would pre-empt.
+        const local = host === 'localhost' || host === '127.0.0.1';
+        let optIn = false;
+        try { optIn = localStorage.getItem('tabulr_early_auth') === '1'; } catch (_) {}
+        if (!EARLY_AUTH || !cfg || !cfg.options || (local && !optIn)) return;
+
+        const names = Object.keys(MODULES);
+        const mods = await Promise.all(names.map((g) => import(
+          `https://www.gstatic.com/firebasejs/${FIREBASE_SDK}/firebase-${MODULES[g]}.js`)));
+        // FlutterFire already loaded the SDK itself: leave it to it.
+        if (window.firebase_core) return;
+        const m = Object.fromEntries(names.map((g, i) => [g, mods[i]]));
+
+        // Same rule as resolveFirebaseOptions: the custom auth domain only
+        // when the page is really served from it.
+        const options = Object.assign({}, cfg.options);
+        if (cfg.authDomainOverride && host === cfg.authDomainOverride) {
+          options.authDomain = cfg.authDomainOverride;
+        }
+        const app = m.firebase_core.initializeApp(options);
+        const a = m.firebase_auth;
+        a.initializeAuth(app, {
+          errorMap: a.debugErrorMap,
+          persistence: [
+            a.indexedDBLocalPersistence,
+            a.browserLocalPersistence,
+            a.browserSessionPersistence,
+          ],
+          popupRedirectResolver: a.browserPopupRedirectResolver,
+        });
+
+        // firebase_core last: FlutterFire takes it to mean all are loaded.
+        for (const g of names) if (g !== 'firebase_core') window[g] = m[g];
+        window.firebase_core = m.firebase_core;
+      } catch (e) {
+        console.warn('Early Firebase Auth skipped:', e);
+      }
+    })();
+  </script>
+
   <!-- PWA theme color -->
   <meta name="theme-color" content="#58A6FF">
   <meta name="color-scheme" content="dark light">

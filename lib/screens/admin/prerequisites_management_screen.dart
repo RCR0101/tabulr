@@ -394,6 +394,7 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
                     ),
                     const SizedBox(height: 16),
                     Autocomplete<CourseMasterEntry>(
+                      initialValue: TextEditingValue(text: ctrl.text),
                       optionsBuilder: (v) {
                         if (v.text.isEmpty) return const [];
                         final q = v.text.toUpperCase();
@@ -446,13 +447,13 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
                               ),
                             ),
                           ),
+                      // No writes or listeners: this runs per keystroke.
                       fieldViewBuilder: (_, textCtrl, focusNode, __) {
-                        textCtrl.text = ctrl.text;
-                        textCtrl.addListener(() => ctrl.text = textCtrl.text);
                         return TextField(
                           controller: textCtrl,
                           focusNode: focusNode,
-                          style: const TextStyle(fontSize: 14),
+                          onChanged: (v) => ctrl.text = v,
+                          style: AppDesign.fieldText(context, size: 14),
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             label: 'Course Code',

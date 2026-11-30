@@ -2,53 +2,135 @@ import 'package:flutter/material.dart';
 import '../../models/cgpa_data.dart';
 
 /// SGPA-per-semester bars with the cumulative CGPA drawn as a line on top, on a
-/// shared 0–10 grade scale. An optional [targetCgpa] adds a dashed goal line.
+/// shared 0–10 grade scale (one axis: both are grade averages). An optional
+/// [targetCgpa] adds a dashed goal line.
 ///
-/// Self-contained CustomPaint (no charting dependency); colours are resolved
-/// from the theme by the widget and handed to the painter.
-class CgpaTrajectoryChart extends StatelessWidget {
+/// No number is printed on the plot: with eight-plus semesters on a phone the
+/// per-point labels collided with each other and the target. Instead one
+/// readout line above the plot gives the selected semester's figures; it
+/// starts on the latest semester, and tapping or hovering a semester moves it.
+///
+/// Self-contained CustomPaint (no charting dependency). Colours come from
+/// [barColorOf] etc. so the screen's legend uses exactly the same ones.
+class CgpaTrajectoryChart extends StatefulWidget {
   const CgpaTrajectoryChart({
     super.key,
     required this.points,
     this.targetCgpa,
+    this.unit = 'units',
     this.height = 240,
   });
 
   final List<CgpaTrajectoryPoint> points;
   final double? targetCgpa;
+
+  /// What credits are counted in, for the readout ('units' or 'hours').
+  final String unit;
   final double height;
+
+  static Color barColorOf(ColorScheme s) => s.primary.withValues(alpha: 0.38);
+  static Color lineColorOf(ColorScheme s) => s.tertiary;
+  static Color targetColorOf(ColorScheme s) =>
+      s.onSurface.withValues(alpha: 0.6);
+
+  @override
+  State<CgpaTrajectoryChart> createState() => _CgpaTrajectoryChartState();
+}
+
+class _CgpaTrajectoryChartState extends State<CgpaTrajectoryChart> {
+  /// The semester the readout describes; null means the latest.
+  int? _selected;
+
+  int get _index =>
+      (_selected ?? widget.points.length - 1).clamp(0, widget.points.length - 1);
+
+  void _selectAt(double dx, double width) {
+    final i = _TrajectoryPainter.slotAt(dx, width, widget.points.length);
+    if (i != null && i != _selected) setState(() => _selected = i);
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    if (points.isEmpty) {
+    final text = Theme.of(context).textTheme;
+    if (widget.points.isEmpty) {
       return SizedBox(
-        height: height,
+        height: widget.height,
         child: Center(
-          child: Text('Add graded semesters to see your trajectory.',
-              style: TextStyle(
-                  color: scheme.onSurface.withValues(alpha: 0.5))),
+          child: Text(
+            'Add graded semesters to see your trajectory.',
+            style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.7)),
+          ),
         ),
       );
     }
-    return SizedBox(
-      height: height,
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _TrajectoryPainter(
-          points: points,
-          targetCgpa: targetCgpa,
-          barColor: scheme.primary.withValues(alpha: 0.28),
-          barTopColor: scheme.primary.withValues(alpha: 0.55),
-          lineColor: scheme.tertiary,
-          dotColor: scheme.tertiary,
-          gridColor: scheme.onSurface.withValues(alpha: 0.08),
-          axisTextColor: scheme.onSurface.withValues(alpha: 0.55),
-          valueTextColor: scheme.onSurface.withValues(alpha: 0.8),
-          targetColor: scheme.error,
-          fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+    final p = widget.points[_index];
+    final muted = scheme.onSurface.withValues(alpha: 0.7);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // The readable values: text inks, never the series colours.
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: p.semester,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              TextSpan(text: '  SGPA ', style: TextStyle(color: muted)),
+              TextSpan(
+                text: p.sgpa.toStringAsFixed(2),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              TextSpan(text: '  ·  CGPA ', style: TextStyle(color: muted)),
+              TextSpan(
+                text: p.cumulativeCgpa.toStringAsFixed(2),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              TextSpan(
+                text: '  ·  ${p.credits.toStringAsFixed(0)} ${widget.unit}',
+                style: TextStyle(color: muted),
+              ),
+            ],
+          ),
+          style: text.bodyMedium,
         ),
-      ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, c) {
+            final w = c.maxWidth;
+            return MouseRegion(
+              onHover: (e) => _selectAt(e.localPosition.dx, w),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // A whole column is the hit target, not the 8px dot.
+                onTapDown: (d) => _selectAt(d.localPosition.dx, w),
+                onHorizontalDragUpdate: (d) => _selectAt(d.localPosition.dx, w),
+                child: SizedBox(
+                  height: widget.height,
+                  width: w,
+                  child: CustomPaint(
+                    painter: _TrajectoryPainter(
+                      points: widget.points,
+                      selected: _index,
+                      targetCgpa: widget.targetCgpa,
+                      barColor: CgpaTrajectoryChart.barColorOf(scheme),
+                      lineColor: CgpaTrajectoryChart.lineColorOf(scheme),
+                      targetColor: CgpaTrajectoryChart.targetColorOf(scheme),
+                      surfaceColor: scheme.surfaceContainerLow,
+                      gridColor: scheme.onSurface.withValues(alpha: 0.08),
+                      guideColor: scheme.onSurface.withValues(alpha: 0.06),
+                      axisTextColor: muted,
+                      strongTextColor: scheme.onSurface,
+                      fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }
@@ -56,35 +138,43 @@ class CgpaTrajectoryChart extends StatelessWidget {
 class _TrajectoryPainter extends CustomPainter {
   _TrajectoryPainter({
     required this.points,
+    required this.selected,
     required this.targetCgpa,
     required this.barColor,
-    required this.barTopColor,
     required this.lineColor,
-    required this.dotColor,
-    required this.gridColor,
-    required this.axisTextColor,
-    required this.valueTextColor,
     required this.targetColor,
+    required this.surfaceColor,
+    required this.gridColor,
+    required this.guideColor,
+    required this.axisTextColor,
+    required this.strongTextColor,
     required this.fontFamily,
   });
 
   final List<CgpaTrajectoryPoint> points;
+  final int selected;
   final double? targetCgpa;
   final Color barColor;
-  final Color barTopColor;
   final Color lineColor;
-  final Color dotColor;
-  final Color gridColor;
-  final Color axisTextColor;
-  final Color valueTextColor;
   final Color targetColor;
-
+  final Color surfaceColor;
+  final Color gridColor;
+  final Color guideColor;
+  final Color axisTextColor;
+  final Color strongTextColor;
   final String? fontFamily;
 
   static const double _maxScale = 10.0;
-  static const double _topPad = 18;
-  static const double _bottomPad = 34;
-  static const double _leftPad = 26;
+  static const double _topPad = 8;
+  static const double _bottomPad = 22;
+  static const double _leftPad = 24;
+
+  /// Which semester column [dx] falls in, or null left of the plot.
+  static int? slotAt(double dx, double width, int count) {
+    if (count == 0 || dx < _leftPad) return null;
+    final slot = (width - _leftPad) / count;
+    return ((dx - _leftPad) / slot).floor().clamp(0, count - 1);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -93,115 +183,140 @@ class _TrajectoryPainter extends CustomPainter {
     if (chartH <= 0 || chartW <= 0) return;
 
     double yFor(double v) => _topPad + chartH * (1 - v / _maxScale);
+    final slot = chartW / points.length;
+    double cx(int i) => _leftPad + slot * (i + 0.5);
 
-    // Gridlines + left labels at 0/2/4/6/8/10.
-    final gridPaint = Paint()..color = gridColor..strokeWidth = 1;
+    // Selected column: a faint full-height band, behind everything.
+    canvas.drawRect(
+      Rect.fromLTRB(
+        cx(selected) - slot / 2,
+        _topPad,
+        cx(selected) + slot / 2,
+        yFor(0),
+      ),
+      Paint()..color = guideColor,
+    );
+
+    // Recessive solid gridlines + axis labels at 0/2/4/6/8/10.
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
     for (var g = 0; g <= 10; g += 2) {
       final y = yFor(g.toDouble());
       canvas.drawLine(Offset(_leftPad, y), Offset(size.width, y), gridPaint);
-      _text(canvas, '$g', Offset(0, y - 6), axisTextColor, 9, align: TextAlign.left, width: _leftPad - 4);
+      _text(canvas, '$g', Offset(0, y - 7), axisTextColor, 10,
+          width: _leftPad - 6, align: TextAlign.right);
     }
 
-    final slot = chartW / points.length;
-    final barW = (slot * 0.5).clamp(6.0, 40.0);
-
-    // SGPA bars.
+    // SGPA bars: anchored to the baseline, 4px rounded data end. The
+    // selected one is full strength so the readout has a visible subject.
+    final barW = (slot * 0.56).clamp(6.0, 40.0);
     for (var i = 0; i < points.length; i++) {
-      final cx = _leftPad + slot * (i + 0.5);
-      final top = yFor(points[i].sgpa);
-      canvas.drawRect(
-          Rect.fromLTRB(cx - barW / 2, top, cx + barW / 2, yFor(0)),
-          Paint()..color = barColor);
-      // A brighter cap so the bar top reads clearly against the fill.
+      final color = i == selected ? barColor.withValues(alpha: 0.75) : barColor;
       canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTRB(cx - barW / 2, top, cx + barW / 2, top + 3),
-            topLeft: const Radius.circular(4),
-            topRight: const Radius.circular(4),
+        RRect.fromRectAndCorners(
+          Rect.fromLTRB(
+            cx(i) - barW / 2,
+            yFor(points[i].sgpa),
+            cx(i) + barW / 2,
+            yFor(0),
           ),
-          Paint()..color = barTopColor);
-      // Semester label.
-      _text(canvas, _shortSem(points[i].semester),
-          Offset(cx - slot / 2, size.height - _bottomPad + 6), axisTextColor, 9,
-          align: TextAlign.center, width: slot);
-      _text(canvas, points[i].sgpa.toStringAsFixed(2),
-          Offset(cx - slot / 2, size.height - _bottomPad + 18), axisTextColor, 8,
-          align: TextAlign.center, width: slot);
+          topLeft: const Radius.circular(4),
+          topRight: const Radius.circular(4),
+        ),
+        Paint()..color = color,
+      );
+      _text(
+        canvas,
+        points[i].semester.replaceAll(' ', ''),
+        Offset(cx(i) - slot / 2, size.height - _bottomPad + 6),
+        i == selected ? strongTextColor : axisTextColor,
+        10,
+        width: slot,
+        align: TextAlign.center,
+        bold: i == selected,
+      );
     }
 
-    // Target line (dashed).
-    if (targetCgpa != null && targetCgpa! > 0 && targetCgpa! <= _maxScale) {
-      final y = yFor(targetCgpa!);
+    // Target: a dashed reference line; its value is in the legend.
+    final target = targetCgpa;
+    if (target != null && target > 0 && target <= _maxScale) {
+      final y = yFor(target);
       final p = Paint()
-        ..color = targetColor.withValues(alpha: 0.8)
+        ..color = targetColor
         ..strokeWidth = 1.5;
       const dash = 6.0, gap = 4.0;
-      var x = _leftPad;
-      while (x < size.width) {
-        canvas.drawLine(Offset(x, y), Offset((x + dash).clamp(0, size.width), y), p);
-        x += dash + gap;
+      for (var x = _leftPad; x < size.width; x += dash + gap) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset((x + dash).clamp(0, size.width), y),
+          p,
+        );
       }
-      _text(canvas, 'target ${targetCgpa!.toStringAsFixed(2)}',
-          Offset(_leftPad + 2, y - 12), targetColor, 9,
-          align: TextAlign.left, width: chartW);
     }
 
-    // Cumulative CGPA line + dots + values.
-    final linePaint = Paint()
-      ..color = lineColor
-      ..strokeWidth = 2.4
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
+    // Cumulative CGPA: 2px line, dots with a 2px surface ring so they sit
+    // cleanly on bars in either theme.
     final path = Path();
-    final centers = <Offset>[];
     for (var i = 0; i < points.length; i++) {
-      final cx = _leftPad + slot * (i + 0.5);
-      final o = Offset(cx, yFor(points[i].cumulativeCgpa));
-      centers.add(o);
-      if (i == 0) {
-        path.moveTo(o.dx, o.dy);
-      } else {
-        path.lineTo(o.dx, o.dy);
-      }
+      final o = Offset(cx(i), yFor(points[i].cumulativeCgpa));
+      i == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
     }
-    canvas.drawPath(path, linePaint);
-    for (var i = 0; i < centers.length; i++) {
-      canvas.drawCircle(centers[i], 4, Paint()..color = dotColor);
-      canvas.drawCircle(centers[i], 4, Paint()
-        ..color = Colors.white.withValues(alpha: 0.9)
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = lineColor
+        ..strokeWidth = 2
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4);
-      _text(canvas, points[i].cumulativeCgpa.toStringAsFixed(2),
-          Offset(centers[i].dx - 18, centers[i].dy - 16), valueTextColor, 9,
-          align: TextAlign.center, width: 36);
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
+    );
+    for (var i = 0; i < points.length; i++) {
+      final o = Offset(cx(i), yFor(points[i].cumulativeCgpa));
+      final r = i == selected ? 5.5 : 4.0;
+      canvas.drawCircle(o, r + 2, Paint()..color = surfaceColor);
+      canvas.drawCircle(o, r, Paint()..color = lineColor);
     }
   }
 
-  void _text(Canvas canvas, String s, Offset at, Color color, double size,
-      {TextAlign align = TextAlign.left, double width = 40}) {
+  void _text(
+    Canvas canvas,
+    String s,
+    Offset at,
+    Color color,
+    double size, {
+    required double width,
+    TextAlign align = TextAlign.left,
+    bool bold = false,
+  }) {
     final tp = TextPainter(
       text: TextSpan(
-          text: s,
-          style: TextStyle(
-              color: color,
-              fontSize: size,
-              fontWeight: FontWeight.w500,
-              fontFamily: fontFamily)),
+        text: s,
+        style: TextStyle(
+          color: color,
+          fontSize: size,
+          fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+          fontFamily: fontFamily,
+        ),
+      ),
       textAlign: align,
       textDirection: TextDirection.ltr,
+      maxLines: 1,
     )..layout(maxWidth: width);
-    final dx = align == TextAlign.center
-        ? at.dx + (width - tp.width) / 2
-        : at.dx;
+    final dx = switch (align) {
+      TextAlign.center => at.dx + (width - tp.width) / 2,
+      TextAlign.right => at.dx + width - tp.width,
+      _ => at.dx,
+    };
     tp.paint(canvas, Offset(dx, at.dy));
   }
-
-  static String _shortSem(String s) => s.replaceAll(' ', '');
 
   @override
   bool shouldRepaint(_TrajectoryPainter old) =>
       old.points != points ||
+      old.selected != selected ||
       old.targetCgpa != targetCgpa ||
       old.fontFamily != fontFamily ||
+      old.barColor != barColor ||
       old.axisTextColor != axisTextColor;
 }

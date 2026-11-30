@@ -580,13 +580,16 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         .take(5);
                   },
                   onSelected: (v) => ctrl.text = v,
+                  // Runs on every keystroke (Autocomplete rebuilds to refresh
+                  // its options), so it must not write the text or add a
+                  // listener: either reset the cursor and the keyboard's
+                  // in-progress word, and listeners piled up per keystroke.
                   fieldViewBuilder: (_, textCtrl, focusNode, onSubmit) {
-                    textCtrl.text = ctrl.text;
-                    textCtrl.addListener(() => ctrl.text = textCtrl.text);
                     return TextField(
                       controller: textCtrl,
                       focusNode: focusNode,
-                      style: const TextStyle(fontSize: 13),
+                      onChanged: (v) => ctrl.text = v,
+                      style: AppDesign.fieldText(context, size: 13),
                       decoration: AppDesign.inputDecoration(
                         ctx,
                         label: label,
@@ -604,7 +607,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                 readOnly: readOnly,
                 keyboardType: keyboardType,
                 onChanged: onChanged,
-                style: const TextStyle(fontSize: 13),
+                style: AppDesign.fieldText(context, size: 13),
                 decoration: AppDesign.inputDecoration(
                   ctx,
                   label: label,
@@ -759,15 +762,15 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
             final idCtrl = TextEditingController(
               text: s['sectionId']?.toString() ?? '',
             );
-            final instrCtrl = TextEditingController(
-              text: s['instructor']?.toString() ?? '',
-            );
             final roomCtrl = TextEditingController(
               text: s['room']?.toString() ?? '',
             );
             final typeStr = s['type']?.toString() ?? 'SectionType.L';
 
             return Container(
+              // Keyed to the section, so deleting one doesn't hand its
+              // Autocomplete state (the instructor text) to the next card.
+              key: ObjectKey(s),
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
@@ -793,9 +796,9 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         width: 60,
                         child: TextField(
                           controller: idCtrl,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                          style: AppDesign.fieldText(
+                            context,
+                            weight: FontWeight.w600,
                           ),
                           decoration: const InputDecoration(
                             hintText: 'L1',
@@ -848,7 +851,9 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                   ),
                   const SizedBox(height: 4),
                   Autocomplete<String>(
-                    initialValue: instrCtrl.value,
+                    initialValue: TextEditingValue(
+                      text: s['instructor']?.toString() ?? '',
+                    ),
                     optionsBuilder: (v) {
                       if (v.text.isEmpty) return const [];
                       final q = v.text.toLowerCase();
@@ -856,20 +861,14 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                           .where((n) => n.toLowerCase().contains(q))
                           .take(5);
                     },
-                    onSelected: (v) {
-                      instrCtrl.text = v;
-                      s['instructor'] = v;
-                    },
+                    onSelected: (v) => s['instructor'] = v,
+                    // No writes or listeners here: see the note in field().
                     fieldViewBuilder: (_, tc, fn, __) {
-                      tc.text = instrCtrl.text;
-                      tc.addListener(() {
-                        instrCtrl.text = tc.text;
-                        s['instructor'] = tc.text;
-                      });
                       return TextField(
                         controller: tc,
                         focusNode: fn,
-                        style: const TextStyle(fontSize: 13),
+                        onChanged: (v) => s['instructor'] = v,
+                        style: AppDesign.fieldText(context, size: 13),
                         decoration: const InputDecoration(
                           hintText: 'Instructor',
                           isDense: true,
@@ -885,7 +884,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: roomCtrl,
-                    style: const TextStyle(fontSize: 13),
+                    style: AppDesign.fieldText(context, size: 13),
                     decoration: const InputDecoration(
                       hintText: 'Room',
                       isDense: true,

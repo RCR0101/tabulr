@@ -467,8 +467,8 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
       runSpacing: 8,
       children: [
         _legendItem(
-          Colors.green.withValues(alpha: 0.2),
-          Colors.green.withValues(alpha: 0.5),
+          AppDesign.success(context).withValues(alpha: 0.2),
+          AppDesign.success(context).withValues(alpha: 0.5),
           'Free — tap to select',
           scheme,
         ),
@@ -716,7 +716,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     if (isSelected) {
       cellColor = scheme.primary.withValues(alpha: 0.25);
     } else if (isFree) {
-      cellColor = Colors.green.withValues(alpha: 0.12);
+      cellColor = AppDesign.success(context).withValues(alpha: 0.12);
     } else {
       cellColor = scheme.error.withValues(alpha: 0.08);
     }
@@ -743,7 +743,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                 : isFree
                     ? Icon(Icons.add_circle_outline,
                         size: isMobile ? 14 : 18,
-                        color: Colors.green.withValues(alpha: 0.5))
+                        color: AppDesign.success(context).withValues(alpha: 0.5))
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: busySources

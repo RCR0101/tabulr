@@ -67,7 +67,14 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CgpaTrajectoryChart(points: points, targetCgpa: _target),
+                CgpaTrajectoryChart(
+                  points: points,
+                  targetCgpa: _target,
+                  unit:
+                      widget.cgpaData.isInCreditHours == true
+                          ? 'hours'
+                          : 'units',
+                ),
                 const SizedBox(height: 8),
                 _legend(context, scheme),
               ],
@@ -322,6 +329,7 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
   }
 
   Widget _legend(BuildContext context, ColorScheme scheme) {
+    // Colours come from the chart itself so the key can't drift from it.
     Widget item(Color c, String label, {bool line = false}) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -346,8 +354,18 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
       spacing: 16,
       runSpacing: 6,
       children: [
-        item(scheme.primary.withValues(alpha: 0.5), 'SGPA (bar)'),
-        item(scheme.tertiary, 'CGPA (line)', line: true),
+        item(CgpaTrajectoryChart.barColorOf(scheme), 'SGPA, that semester'),
+        item(
+          CgpaTrajectoryChart.lineColorOf(scheme),
+          'CGPA, overall',
+          line: true,
+        ),
+        if (_target case final t? when t > 0 && t <= 10)
+          item(
+            CgpaTrajectoryChart.targetColorOf(scheme),
+            'Target ${t.toStringAsFixed(2)}',
+            line: true,
+          ),
       ],
     );
   }

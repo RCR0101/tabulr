@@ -125,7 +125,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
               child: TextField(
                 controller: ctrl,
                 keyboardType: keyboardType,
-                style: const TextStyle(fontSize: 13),
+                style: AppDesign.fieldText(context, size: 13),
                 decoration: AppDesign.inputDecoration(
                   ctx,
                   label: label,

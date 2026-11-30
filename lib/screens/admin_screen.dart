@@ -715,90 +715,68 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Widget _buildExamYearField() {
     final scheme = Theme.of(context).colorScheme;
+    final labelStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: scheme.onSurface.withValues(alpha: AppDesign.opacityHigh),
+    );
+    // Wrap, not Row: on a phone the three groups drop to new lines instead of
+    // squeezing the term preview (the thing that catches a wrong year) to "…".
     return Padding(
       padding: const EdgeInsets.only(bottom: AppDesign.spacingSm + 4),
-      child: Row(
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppDesign.spacingMd,
+        runSpacing: AppDesign.spacingSm,
         children: [
-          Text(
-            'Exam Year',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: scheme.onSurface.withValues(alpha: AppDesign.opacityHigh),
-            ),
-          ),
-          const SizedBox(width: AppDesign.spacingSm + 4),
-          SizedBox(
-            width: 80,
-            child: TextField(
-              controller: _examYearController,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 13),
-              onChanged:
-                  (_) => setState(() {}), // keeps the term preview honest
-              decoration: InputDecoration(
-                hintText: '2026',
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppDesign.spacingSm + 4,
-                  vertical: AppDesign.spacingSm + 2,
-                ),
-                filled: true,
-                fillColor: scheme.surfaceContainerHighest.withValues(
-                  alpha: 0.3,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: AppDesign.inputBorderRadius(context),
-                  borderSide: BorderSide(
-                    color: scheme.outline.withValues(alpha: 0.15),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Exam Year', style: labelStyle),
+              const SizedBox(width: AppDesign.spacingSm + 4),
+              SizedBox(
+                width: 88,
+                child: TextField(
+                  controller: _examYearController,
+                  keyboardType: TextInputType.number,
+                  style: AppDesign.fieldText(context),
+                  onChanged:
+                      (_) => setState(() {}), // keeps the term preview honest
+                  decoration: AppDesign.inputDecoration(
+                    context,
+                    hint: '2026',
+                    dense: true,
                   ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: AppDesign.inputBorderRadius(context),
-                  borderSide: BorderSide(
-                    color: scheme.outline.withValues(alpha: 0.15),
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: AppDesign.inputBorderRadius(context),
-                  borderSide: BorderSide(color: scheme.primary, width: 1.5),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(width: AppDesign.spacingMd),
-          Text(
-            'Semester',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: scheme.onSurface.withValues(alpha: AppDesign.opacityHigh),
-            ),
-          ),
-          const SizedBox(width: AppDesign.spacingSm + 4),
-          AppDropdown<int>(
-            value: _uploadSemester,
-            items: const [
-              DropdownMenuItem(value: 1, child: Text('1')),
-              DropdownMenuItem(value: 2, child: Text('2')),
             ],
-            onChanged: (value) {
-              if (value != null) setState(() => _uploadSemester = value);
-            },
           ),
-          const SizedBox(width: AppDesign.spacingSm + 4),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Semester', style: labelStyle),
+              const SizedBox(width: AppDesign.spacingSm + 4),
+              AppDropdown<int>(
+                value: _uploadSemester,
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('1')),
+                  DropdownMenuItem(value: 2, child: Text('2')),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _uploadSemester = value);
+                },
+              ),
+            ],
+          ),
           // The term the exam year and semester resolve to, spelled out before
           // the upload rather than only in the confirmation dialog.
-          Flexible(
-            child: Text(
-              'files as ${_derivedTerm()}',
-              style: TextStyle(
-                fontSize: 12,
-                color: scheme.onSurface.withValues(
-                  alpha: AppDesign.opacityMedium,
-                ),
+          Text(
+            'files as ${_derivedTerm()}',
+            style: TextStyle(
+              fontSize: 12,
+              color: scheme.onSurface.withValues(
+                alpha: AppDesign.opacityMedium,
               ),
-              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
@@ -829,7 +807,11 @@ class _AdminScreenState extends State<AdminScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          // Wrap so the note drops to the next line on a phone.
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppDesign.spacingXs,
+            runSpacing: 2,
             children: [
               Text(
                 'Page range',
@@ -841,7 +823,6 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: AppDesign.spacingXs),
               Text(
                 '(optional — leave empty for all pages)',
                 style: TextStyle(
@@ -861,7 +842,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 child: TextField(
                   controller: _pageFromControllers[campus]!,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(fontSize: 13),
+                  style: AppDesign.fieldText(context, size: 13),
                   decoration: inputDeco('From'),
                 ),
               ),
@@ -883,14 +864,18 @@ class _AdminScreenState extends State<AdminScreen> {
                 child: TextField(
                   controller: _pageToControllers[campus]!,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(fontSize: 13),
+                  style: AppDesign.fieldText(context, size: 13),
                   decoration: inputDeco('To'),
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppDesign.spacingMd),
-          Row(
+          // Wrap so the note drops to the next line on a phone.
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppDesign.spacingXs,
+            runSpacing: 2,
             children: [
               Text(
                 'Academic calendar pages',
@@ -902,7 +887,6 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: AppDesign.spacingXs),
               Text(
                 '(optional — refreshes the calendar)',
                 style: TextStyle(
@@ -922,7 +906,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 child: TextField(
                   controller: _calFromControllers[campus]!,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(fontSize: 13),
+                  style: AppDesign.fieldText(context, size: 13),
                   decoration: inputDeco('From'),
                 ),
               ),
@@ -944,7 +928,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 child: TextField(
                   controller: _calToControllers[campus]!,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(fontSize: 13),
+                  style: AppDesign.fieldText(context, size: 13),
                   decoration: inputDeco('To'),
                 ),
               ),
@@ -996,7 +980,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 Expanded(
                   child: TextField(
                     controller: controllers[i],
-                    style: const TextStyle(fontSize: 13),
+                    style: AppDesign.fieldText(context, size: 13),
                     decoration: InputDecoration(
                       hintText: 'e.g. COMP CODE, SEATING ARRANGEMENT...',
                       hintStyle: TextStyle(

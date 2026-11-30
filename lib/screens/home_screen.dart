@@ -218,10 +218,17 @@ class _HomeScreenState extends State<HomeScreen>
               context,
               titleWidget: AppDesign.appLogo(context),
             ),
-            body: const EmptyStateWidget(
+            body: EmptyStateWidget(
               icon: Icons.error_outline,
               title: 'Failed to load timetable',
-              subtitle: 'Please try again or check your connection',
+              subtitle: 'Check your connection, then try again.',
+              actionLabel: 'Try again',
+              actionIcon: Icons.refresh_rounded,
+              onAction: () {
+                // Show the skeleton again so the tap visibly does something.
+                setState(() => _isLoading = true);
+                _loadTimetable();
+              },
             ),
           );
         }
