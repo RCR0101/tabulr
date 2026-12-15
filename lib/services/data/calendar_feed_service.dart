@@ -36,5 +36,14 @@ class CalendarFeedService {
     return ref.id;
   }
 
-  Future<void> turnOff(String token) => _col.doc(token).delete();
+  /// Deletes every link for this timetable, not just the one on screen:
+  /// [tokenFor] checks then creates, so two quick taps can mint two live
+  /// links, and deleting one left the other serving the timetable.
+  Future<void> turnOff({required String owner, required String timetableId}) async {
+    final links = await _col
+        .where('owner', isEqualTo: owner)
+        .where('timetableId', isEqualTo: timetableId)
+        .get();
+    await Future.wait(links.docs.map((d) => d.reference.delete()));
+  }
 }

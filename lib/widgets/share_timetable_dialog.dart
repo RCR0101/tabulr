@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/timetable.dart';
@@ -349,7 +350,13 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Error looking up that link';
+          // Shares are readable by BITS accounts only (firestore.rules); a
+          // personal Google account gets a denial, not a missing link.
+          _error =
+              e is FirebaseException && e.code == 'permission-denied'
+                  ? 'Shared timetables open only for BITS accounts. Sign out '
+                      'and sign in with your BITS Google account to add it.'
+                  : 'Error looking up that link';
           _isLoading = false;
         });
       }

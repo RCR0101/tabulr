@@ -119,7 +119,12 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
     await _generate(result);
   }
 
+  /// A newer pick supersedes an older one still generating: landing last,
+  /// the old result showed under the new pick's name and saved as it.
+  int _generateSeq = 0;
+
   Future<void> _generate(AutoLoadCDCResult pick) async {
+    final seq = ++_generateSeq;
     setState(() {
       _generating = true;
       _result = null;
@@ -138,14 +143,14 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
                 availableCourses: _courses,
                 chosen: pick.chosen,
               );
-      if (!mounted) return;
+      if (!mounted || seq != _generateSeq) return;
       setState(() {
         _result = result;
         _generating = false;
       });
       if (_pageController.hasClients) _pageController.jumpToPage(0);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _generateSeq) return;
       setState(() {
         _generating = false;
         _error = e.toString().replaceFirst('Exception: ', '');

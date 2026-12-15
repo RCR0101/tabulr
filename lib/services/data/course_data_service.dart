@@ -39,9 +39,9 @@ class CourseDataService {
   String? _cachedVersion;
   Completer<List<Course>>? _loadCompleter;
 
-  /// Persistent cache key. The in-memory cache above only survives one session;
-  /// this one survives page reloads, which is what actually drives read cost.
-  String get _cacheKey => 'courses_${CampusService.campusId}';
+  /// The campus [_loadCompleter] is loading. A caller for another campus must
+  /// not join it: it would be handed the wrong campus's courses.
+  Campus? _loadCampus;
 
   /// Key used to stash the doc id inside the cached payload so [Course.fromJson]
   /// can be given the same courseCode it would get from the live doc.
@@ -114,6 +114,7 @@ class CourseDataService {
   Future<List<Course>> fetchCourses() async {
     final perfSw = Stopwatch()..start();
     bool cacheHit = false;
+    String? missReason;
     try {
       final currentCampus = CampusService.currentCampus;
 
@@ -125,11 +126,24 @@ class CourseDataService {
         return _cachedCourses!;
       }
       
-      if (_loadCompleter != null) {
+      if (_loadCompleter != null && _loadCampus == currentCampus) {
         return _loadCompleter!.future;
       }
 
-      _loadCompleter = Completer<List<Course>>();
+      // Everything below is pinned to [currentCampus]. A campus switch
+      // mid-load starts a second load; this one still finishes and persists
+      // under its own campus's key, but only touches the in-memory cache if
+      // its campus is still the current one.
+      final completer = _loadCompleter = Completer<List<Course>>();
+      _loadCampus = currentCampus;
+      final campusId = currentCampus.code;
+      // Persistent cache key. The in-memory cache only survives one session;
+      // this one survives page reloads, which is what actually drives reads.
+      final cacheKey = 'courses_$campusId';
+      bool stillCurrent() => CampusService.currentCampus == currentCampus;
+      void release() {
+        if (identical(_loadCompleter, completer)) _loadCompleter = null;
+      }
 
       try {
         // Persistent cache first: costs 1 metadata read instead of a full
@@ -140,19 +154,22 @@ class CourseDataService {
         // _getCurrentMetadata() right after — two serial reads for one field.
         Map<String, dynamic>? freshMetadata;
         final cachedMaps = await _localCache.readIfFresh(
-          _cacheKey,
-          metadataRef: CampusService.metadataDocRef(_firestore),
+          cacheKey,
+          metadataRef: CampusService.metadataDocRef(_firestore, campusId),
           onMetadata: (m) => freshMetadata = m,
+          onMiss: (r) => missReason = r,
         );
         if (cachedMaps != null && cachedMaps.isNotEmpty) {
           final cachedCourses = await _coursesFromCachedChunked(cachedMaps);
-          _cachedCourses = cachedCourses;
-          _lastFetchTime = DateTime.now();
-          _cachedCampus = currentCampus;
-          _cachedVersion = freshMetadata?['version'] as String?;
+          if (stillCurrent()) {
+            _cachedCourses = cachedCourses;
+            _lastFetchTime = DateTime.now();
+            _cachedCampus = currentCampus;
+            _cachedVersion = freshMetadata?['version'] as String?;
+          }
           cacheHit = true;
-          _loadCompleter!.complete(cachedCourses);
-          _loadCompleter = null;
+          completer.complete(cachedCourses);
+          release();
           return cachedCourses;
         }
 
@@ -163,6 +180,10 @@ class CourseDataService {
         // Started before the scan, awaited after: the version stamp doesn't
         // depend on the course docs, so a serial trip after it was wasted.
         final metadataFuture = _getCurrentMetadata(currentCampus);
+        // The cache is stamped with when this read began, not when it ended:
+        // an upload landing mid-scan is newer than the stamp, so the next
+        // readIfFresh refetches instead of trusting a pre-upload copy.
+        final readAt = DateTime.now();
 
         final allCourses = <Course>[];
         final rawDocs = <Map<String, dynamic>>[];
@@ -170,7 +191,7 @@ class CourseDataService {
         bool hasMore = true;
 
         while (hasMore) {
-          Query query = CampusService.timetableRef(_firestore)
+          Query query = CampusService.timetableRef(_firestore, campusId)
               .limit(AppLimits.coursePageSize);
           
           if (lastDocument != null) {
@@ -206,29 +227,25 @@ class CourseDataService {
         // Version stamp, requested in parallel with the scan above.
         final currentVersion = (await metadataFuture)?['version'] as String?;
         
-        // Update cache with current campus and version
-        _cachedCourses = allCourses;
-        _lastFetchTime = DateTime.now();
-        _cachedCampus = currentCampus;
-        _cachedVersion = currentVersion;
+        if (stillCurrent()) {
+          _cachedCourses = allCourses;
+          _lastFetchTime = DateTime.now();
+          _cachedCampus = currentCampus;
+          _cachedVersion = currentVersion;
+        }
 
         // Persist so the next page load costs 1 read instead of a full scan.
-        await _localCache.write(_cacheKey, rawDocs);
+        await _localCache.write(cacheKey, rawDocs, readAt: readAt);
 
-        _loadCompleter!.complete(allCourses);
-        _loadCompleter = null;
+        completer.complete(allCourses);
+        release();
         return allCourses;
       } catch (e) {
-        _loadCompleter!.completeError(e);
-        _loadCompleter = null;
+        if (!completer.isCompleted) completer.completeError(e);
+        release();
         rethrow;
       }
     } catch (e) {
-      if (_loadCompleter != null && !_loadCompleter!.isCompleted) {
-        _loadCompleter!.completeError(e);
-        _loadCompleter = null;
-      }
-      
       // If it's a network/connection error, provide a clearer message
       if (e.toString().contains('PERMISSION_DENIED')) {
         throw Exception('Permission denied. Please check Firestore security rules.');
@@ -241,7 +258,10 @@ class CourseDataService {
       throw Exception('Failed to fetch courses: $e');
     } finally {
       perfSw.stop();
-      SecureLogger.performance('fetch_courses', perfSw.elapsed, {'cache_hit': cacheHit});
+      SecureLogger.performance('fetch_courses', perfSw.elapsed, {
+        'cache_hit': cacheHit,
+        if (missReason != null) 'miss_reason': missReason,
+      });
     }
   }
 
@@ -293,7 +313,8 @@ class CourseDataService {
   /// Get metadata for the current campus
   Future<Map<String, dynamic>?> _getCurrentMetadata(Campus campus) async {
     try {
-      final DocumentSnapshot doc = await CampusService.metadataDocRef(_firestore).get();
+      final DocumentSnapshot doc =
+          await CampusService.metadataDocRef(_firestore, campus.code).get();
       if (doc.exists) {
         return doc.data() as Map<String, dynamic>;
       }

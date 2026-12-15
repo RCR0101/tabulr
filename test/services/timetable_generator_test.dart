@@ -538,6 +538,94 @@ void main() {
       expect(ms, lessThan(10000));
     });
 
+    // The best week can sit at the very end of the product order. The loop
+    // used to stop after 90 candidates, which on 2-1 CS meant none of the 156
+    // best trade-offs ever reached the user.
+    test('finds the best week even when it is the last combination built', () async {
+      // Five courses, four sections each, every section on different days
+      // (sections sharing a timing would count once) and each course at its
+      // own hour so none clash. Only the last section of each avoids Friday,
+      // so the one week with a free day is the 1,024th of 1,024 combinations.
+      const days = [
+        [DayOfWeek.M, DayOfWeek.T, DayOfWeek.W, DayOfWeek.F],
+        [DayOfWeek.M, DayOfWeek.T, DayOfWeek.Th, DayOfWeek.F],
+        [DayOfWeek.M, DayOfWeek.W, DayOfWeek.Th, DayOfWeek.F],
+        [DayOfWeek.M, DayOfWeek.T, DayOfWeek.W],
+      ];
+      final courses = [
+        for (var i = 0; i < 5; i++)
+          makeCourse(
+            courseCode: 'C F10$i',
+            sections: [
+              for (var k = 0; k < 4; k++)
+                makeSection(sectionId: 'L${k + 1}', days: days[k], hours: [i + 1]),
+            ],
+          ),
+      ];
+      final results = await TimetableGenerator.generateTimetables(
+        courses,
+        TimetableConstraints(mandatoryCourses: courses.map((c) => c.courseCode).toList()),
+        maxTimetables: 10,
+      );
+
+      expect(results, isNotEmpty);
+      expect(results.any((t) => t.hoursPerDay[DayOfWeek.F] == 0), isTrue,
+          reason: 'the Friday-free week exists and should be among the options');
+    });
+
+    // Ten lecture sections in the same hour used to be ten options, so ties
+    // came out as reshuffles of one course's instructors on a single week.
+    test('parallel sections of one timing do not crowd out other weeks', () async {
+      final tut = makeCourse(courseCode: 'T F101', sections: [
+        for (var k = 0; k < 3; k++)
+          makeSection(sectionId: 'T${k + 1}', type: SectionType.T, days: const [DayOfWeek.W], hours: [k + 2]),
+      ]);
+      final lec = makeCourse(courseCode: 'L F101', sections: [
+        for (var k = 0; k < 10; k++)
+          makeSection(sectionId: 'L${k + 1}', instructor: 'Prof $k', days: const [DayOfWeek.M], hours: const [1]),
+      ]);
+      final results = await TimetableGenerator.generateTimetables(
+        [tut, lec],
+        TimetableConstraints(mandatoryCourses: const ['T F101', 'L F101']),
+        maxTimetables: 3,
+      );
+
+      String pick(GeneratedTimetable t, String code) =>
+          t.sections.firstWhere((s) => s.courseCode == code).sectionId;
+      expect(results.map((t) => pick(t, 'T F101')).toSet(), {'T1', 'T2', 'T3'});
+      expect(results.map((t) => pick(t, 'L F101')).toSet(), hasLength(3),
+          reason: 'the options should spread across the parallel lecture sections');
+    });
+
+    // One best week (tutorial straight after the lecture, no gap) and five
+    // worse ones. Slots past the best week used to go all to worse weeks
+    // (2026-12-01) and before that all to instructor copies of the best week.
+    // The user asked for a mix.
+    test('spare slots mix next-best weeks with copies of the best week', () async {
+      final tut = makeCourse(courseCode: 'T F101', sections: [
+        for (final (k, h) in [2, 4, 5, 6, 7, 8].indexed)
+          makeSection(sectionId: 'T${k + 1}', type: SectionType.T, days: const [DayOfWeek.M], hours: [h]),
+      ]);
+      final lec = makeCourse(courseCode: 'L F101', sections: [
+        for (var k = 0; k < 4; k++)
+          makeSection(sectionId: 'L${k + 1}', instructor: 'Prof $k', days: const [DayOfWeek.M], hours: const [1]),
+      ]);
+      final results = await TimetableGenerator.generateTimetables(
+        [tut, lec],
+        TimetableConstraints(mandatoryCourses: const ['T F101', 'L F101']),
+        maxTimetables: 5,
+      );
+
+      final tuts = [
+        for (final t in results) t.sections.firstWhere((s) => s.courseCode == 'T F101').sectionId,
+      ];
+      expect(tuts.first, 'T1', reason: 'the best week leads');
+      expect(tuts.where((t) => t == 'T1').length, greaterThanOrEqualTo(2),
+          reason: 'some spare slots should be the best week with another lecturer');
+      expect(tuts.where((t) => t != 'T1').length, greaterThanOrEqualTo(2),
+          reason: 'some spare slots should be other weeks');
+    });
+
     tearDownAll(() async {
       final perfMetrics = _results
           .where((r) => r['name'].toString().contains('time') || r['name'].toString().contains('completes'))

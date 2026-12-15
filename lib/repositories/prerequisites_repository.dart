@@ -57,10 +57,16 @@ class PrerequisitesRepository {
           .doc(FirestoreCollections.prerequisites);
 
   List<CoursePrerequisites>? _cache;
+  Future<List<CoursePrerequisites>>? _inflight;
 
-  Future<List<CoursePrerequisites>> _loadAll() async {
-    if (_cache != null) return _cache!;
+  /// Single-flight: the search box calls this per keystroke, and before the
+  /// first load lands each call used to start its own full collection scan.
+  Future<List<CoursePrerequisites>> _loadAll() {
+    if (_cache != null) return Future.value(_cache!);
+    return _inflight ??= _fetchAll().whenComplete(() => _inflight = null);
+  }
 
+  Future<List<CoursePrerequisites>> _fetchAll() async {
     final cached = await _localCache.readIfFresh(
       _cacheKey,
       metadataRef: _metadataRef,
@@ -72,12 +78,13 @@ class PrerequisitesRepository {
       return _cache!;
     }
 
+    final readAt = DateTime.now();
     final snapshot = await _prereqsRef.get();
     final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
     _cache = rawDocs
         .map((m) => CoursePrerequisites.fromMap(m))
         .toList();
-    await _localCache.write(_cacheKey, rawDocs);
+    await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
     return _cache!;
   }
 

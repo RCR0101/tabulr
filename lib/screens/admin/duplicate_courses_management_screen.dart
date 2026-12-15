@@ -56,9 +56,15 @@ class _DuplicateCoursesManagementScreenState
   /// Single choke point for dirty state: keeps the Save button and the web
   /// refresh/close prompt in lockstep so neither can be armed without the other.
   void _setDirty(bool value) {
+    if (value) _edits++;
     if (_dirty != value) setState(() => _dirty = value);
     PageLeaveWarningService().setUnsaved(_leaveSource, value);
   }
+
+  /// Counts edits. Editing stays open while a save is in flight, and an edit
+  /// made then isn't in what was written, so the save only clears the dirty
+  /// flag when this hasn't moved.
+  int _edits = 0;
 
   Future<bool> _confirmDiscard() => AppDialog.confirm(
     context: context,
@@ -94,11 +100,16 @@ class _DuplicateCoursesManagementScreenState
   Future<void> _save() async {
     // Drop any group that ended up with < 2 codes.
     final cleaned = _groups.where((g) => g.toSet().length >= 2).toList();
+    final edits = _edits;
     setState(() => _saving = true);
     try {
       await _service.saveGroups(cleaned);
-      setState(() => _groups = cleaned);
-      _setDirty(false);
+      if (!mounted) return;
+      // Swapping in the cleaned list would also wipe edits made mid-save.
+      if (edits == _edits) {
+        setState(() => _groups = cleaned);
+        _setDirty(false);
+      }
       ToastService.showSuccess('Mappings saved');
     } catch (e) {
       ToastService.showError('Save failed');

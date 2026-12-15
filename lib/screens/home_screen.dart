@@ -6,6 +6,8 @@ import '../services/core/timetable_service.dart';
 import '../services/data/auth_service.dart';
 import '../services/ui/page_leave_warning_service.dart';
 import '../services/ui/toast_service.dart';
+import '../utils/app_routes.dart';
+import '../widgets/common/app_dialog.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/course_data_service.dart';
 import '../services/data/courses_master_service.dart';
@@ -103,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
     if (_isStandalone) {
       _loadTimetable();
+      _offerSignInForSharedLink();
       _campusSubscription = CampusService.campusChangeStream.listen((_) {
         _loadTimetable();
       });
@@ -142,6 +145,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void onCampusChanged(Campus campus) async {
+    // The timetable is about to be replaced with another campus's. Undo
+    // snapshots hold the old campus's sections, and undoing restored them into
+    // the new timetable.
+    undoRedoService.clear();
     CourseDataService().clearCache();
     CoursesMasterService().clear();
     CoursesMasterService().loadForCampus(forceRefresh: true);
@@ -178,6 +185,35 @@ class _HomeScreenState extends State<HomeScreen>
         ToastService.showError('Error switching campus: $e');
       }
     }
+  }
+
+  /// A guest who arrived on a `/s/<code>` link cannot read it (shares are
+  /// BITS-only in firestore.rules), and only the signed-in timetable list
+  /// imports one. Say so instead of dropping the link. The code is left in
+  /// place either way, so signing in later this visit still imports it.
+  void _offerSignInForSharedLink() {
+    if (AppRoutes.pendingShareCode == null || !_authService.isGuest) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final signIn = await AppDialog.confirm(
+        context: context,
+        icon: Icons.group_add_outlined,
+        title: 'A friend shared a timetable with you',
+        message:
+            'Shared timetables open only for BITS Google accounts. Sign in '
+            'to add it to your timetables. Anything you made as a guest '
+            'stays on this device.',
+        confirmLabel: 'Sign in',
+        cancelLabel: 'Not now',
+      );
+      // Signing out of guest mode is how a guest reaches the sign-in page.
+      if (!signIn || !mounted) return;
+      try {
+        await _authService.signOut();
+      } catch (_) {
+        ToastService.showError("Couldn't open the sign-in page. Try again.");
+      }
+    });
   }
 
   Future<void> _loadTimetable() async {

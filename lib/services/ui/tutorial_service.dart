@@ -104,13 +104,12 @@ class TutorialService {
       UserSettingsService().isTutorialCompleted(_globalSkipFlag);
 
   bool _shouldShow(String section) {
-    final auth = AuthService();
-    if (!auth.isAuthenticated) return false;
     final settings = UserSettingsService();
     // Settings not loaded for this account yet. Every flag below would read
     // false — "never seen it" — which is how a finished tour came back on the
     // next launch. [_autoStart] retries, so the tour still runs if it should.
     if (!settings.isReady) return false;
+    if (!AuthService().isAuthenticated) return false;
     if (_onboardingSkipped) return false;
     if (_dismissedThisSession.contains(section)) return false;
     return !settings.isTutorialCompleted(section) &&

@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 
 const admin = require('firebase-admin');
-const { S3Client, ListObjectsV2Command, DeleteObjectsCommand, PutObjectCommand, HeadObjectCommand, DeleteObjectCommand, CopyObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, ListObjectsV2Command, DeleteObjectsCommand, PutObjectCommand, DeleteObjectCommand, CopyObjectCommand } = require('@aws-sdk/client-s3');
 const { google } = require('googleapis');
-const Fuse = require('fuse.js');
-const stringSimilarity = require('string-similarity');
 const fs = require('fs').promises;
 const fsSync = require('fs');
 const path = require('path');
@@ -14,6 +12,7 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { classifyResource } = require('./classify');
+const { CourseMatcher, crossValidate } = require('./match');
 
 const execFileAsync = promisify(execFile);
 
@@ -22,18 +21,18 @@ class AcadDriveMaster {
     this.db = null;
     this.s3 = null;
     this.drive = null;
-    this.courseData = { codes: new Map(), names: new Map(), abbreviations: new Map() };
-    this.courseFuse = null; // Fuse.js instance for fuzzy course name matching
-    this.nicknameFuse = null; // Fuse.js instance for fuzzy nickname matching
-    this.nicknames = new Map();
+    this.courses = [];       // [{ code, name }] from courses_master
+    this.nicknames = {};     // nicknames.json as written
+    this.matcher = null;     // CourseMatcher (match.js), built in initialize()
     this.duplicateCourses = {};
     this.courseAliases = {};
+    this.branches = [];      // reference/branches/data: semester CDCs, DELs, HUELs
     this.credits = {};
 
     this.config = {
       serviceAccountPath: process.env.SERVICE_ACCOUNT_PATH || path.join(__dirname, 'serviceAccountKey.json'),
       nicknamesFile: path.join(__dirname, 'nicknames.json'),
-      tokenPath: path.join(__dirname, 'gdrive-token.json'),
+      tokenPath: process.env.GDRIVE_TOKEN_PATH || path.join(__dirname, 'gdrive-token.json'),
       downloadsDir: process.env.DOWNLOADS_DIR || path.join(__dirname, 'downloads'),
       r2: {
         accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
@@ -66,58 +65,6 @@ class AcadDriveMaster {
       '.exe', '.msi', '.hlp', '.dat', '.shk', '.dll', '.sys', '.bat',
       '.bin', '.iso', '.dmg',
     ]);
-
-    // Exam/academic terms that collide with course abbreviations or nicknames
-    this.examTerms = new Set([
-      'MSE', 'ESE', 'MTE', 'ETE',           // Mid-Sem / End-Sem exam abbreviations
-      'MIDSEM', 'ENDSEM', 'MIDTERM',         // Full exam names
-      'COMPRE', 'COMPREHENSIVE',              // Comprehensive exam
-      'QZ', 'QUIZ', 'QUIZZES',               // Quiz
-      'PYQ', 'PYQS',                          // Previous Year Questions
-      'SOLN', 'SOLNS', 'SOLUTION', 'SOLUTIONS', 'ANS', 'ANSWER', 'KEY', 'KEYS',
-      'PAPER', 'PAPERS', 'QUESTION',         // Exam papers
-      'ASSIGN', 'ASSIGNMENT', 'ASSIGNMENTS', 'HW', 'HOMEWORK',
-      'LAB', 'TUTORIAL', 'TUT',              // Class types
-      'NOTES', 'NOTE', 'SLIDES', 'SLIDE', 'LECTURE', 'LECTURES',
-      'BOOK', 'TEXTBOOK', 'REF', 'REFERENCE',
-      'SEM', 'SEMESTER', 'EVEN', 'ODD',
-      'MINOR', 'MAJOR',
-    ]);
-
-    // Department keywords → course code prefixes for context scoring
-    this.deptKeywords = {
-      'CS': ['CS ', 'IS '],
-      'COMPUTER': ['CS ', 'IS '],
-      'COMPUTING': ['CS ', 'IS '],
-      'ECE': ['ECE ', 'EEE '],
-      'ELECTRICAL': ['ECE ', 'EEE '],
-      'ELECTRONICS': ['ECE ', 'EEE '],
-      'EEE': ['ECE ', 'EEE '],
-      'ME': ['ME ', 'MF '],
-      'MECH': ['ME ', 'MF '],
-      'MECHANICAL': ['ME ', 'MF '],
-      'MANUFACTURING': ['MF '],
-      'CHEMICAL': ['CHE '],
-      'CHE': ['CHE '],
-      'CHEM': ['CHEM ', 'CHE '],
-      'CHEMISTRY': ['CHEM '],
-      'CIVIL': ['CE '],
-      'CE': ['CE '],
-      'BIO': ['BIO '],
-      'BIOLOGY': ['BIO '],
-      'BIOTECH': ['BIO '],
-      'PHARMA': ['PHA ', 'PHARMA '],
-      'PHARMACY': ['PHA ', 'PHARMA '],
-      'PHYSICS': ['PHY '],
-      'PHY': ['PHY '],
-      'MATH': ['MATH '],
-      'MATHEMATICS': ['MATH '],
-      'ECON': ['ECON '],
-      'ECONOMICS': ['ECON '],
-      'FINANCE': ['ECON ', 'FIN '],
-      'MANAGEMENT': ['MGTS ', 'GS '],
-      'HUMANITIES': ['BITS ', 'GS '],
-    };
   }
 
   async runBatch(tasks, concurrency) {
@@ -176,7 +123,8 @@ class AcadDriveMaster {
     await this.loadCourseNumbers();
     await this.loadNicknames();
     await this.loadSources();
-    console.log(`✅ Loaded ${this.courseData.codes.size} courses, ${this.courseData.abbreviations.size} abbreviations, ${this.nicknames.size} nicknames`);
+    this.matcher = this.newMatcher();
+    console.log(`✅ Loaded ${this.courses.length} courses, ${Object.keys(this.nicknames).length} nicknames`);
   }
 
   async initializeFirebase() {
@@ -187,6 +135,7 @@ class AcadDriveMaster {
     console.log('✅ Firebase initialized');
     await this.loadDuplicateCourses();
     await this.loadCourseAliases();
+    await this.loadBranches();
   }
 
   async initializeR2() {
@@ -254,42 +203,11 @@ class AcadDriveMaster {
 
   async loadCourseNumbers() {
     const snapshot = await this.db.collection('campuses/hyderabad/courses_master').get();
-
     for (const doc of snapshot.docs) {
-      const data = doc.data();
-      const code = (data.course_code || '').trim();
-      const name = (data.title || '').trim();
-      if (!code || !name) continue;
-
-      this.courseData.codes.set(code.toUpperCase(), { code, name });
-      this.courseData.names.set(name.toUpperCase(), { code, name });
-
-      const abbrev = this.generateAbbreviation(name);
-      if (abbrev.length >= 2) {
-        this.courseData.abbreviations.set(abbrev.toUpperCase(), { code, name });
-      }
+      const code = (doc.data().course_code || '').trim();
+      const name = (doc.data().title || '').trim();
+      if (code && name) this.courses.push({ code, name });
     }
-
-    // Initialize Fuse.js for fuzzy course name matching
-    const courseList = Array.from(this.courseData.names.values()).map(d => ({
-      code: d.code,
-      name: d.name
-    }));
-    this.courseFuse = new Fuse(courseList, {
-      keys: ['name'],
-      threshold: 0.2,
-      minMatchCharLength: 5,
-      ignoreLocation: true,
-      includeScore: true,
-      findAllMatches: false,
-      distance: 50
-    });
-  }
-
-  generateAbbreviation(name) {
-    const stopWords = new Set(['and', 'of', 'the', 'in', 'for', 'to', 'a', 'an', '&']);
-    const words = name.split(/\s+/).filter(w => !stopWords.has(w.toLowerCase()));
-    return words.map(w => w[0]).join('').toUpperCase();
   }
 
   async loadDuplicateCourses() {
@@ -318,42 +236,32 @@ class AcadDriveMaster {
     }
   }
 
-  async loadNicknames() {
+  // The context tier reads short forms against a semester's CDCs; without
+  // these it simply never fires.
+  async loadBranches() {
     try {
-      const content = await fs.readFile(this.config.nicknamesFile, 'utf8');
-      const data = JSON.parse(content);
-      // nicknames.json format:
-      // - Simple: { "disco": "CS F222" }
-      // - Ambiguous: { "fm": [{ "course": "ME F212", "context": ["mech", "fluid"] }, ...] }
-      const nicknameList = [];
-      for (const [nickname, value] of Object.entries(data)) {
-        const upperNick = nickname.toUpperCase();
-        if (typeof value === 'string') {
-          // Simple nickname -> single course
-          this.nicknames.set(upperNick, value);
-          nicknameList.push({ nickname: upperNick, code: value });
-        } else if (Array.isArray(value)) {
-          // Ambiguous nickname -> array of {course, context}
-          // Store as array for context-aware resolution
-          this.nicknames.set(upperNick, value);
-          // Add each possibility to Fuse list
-          for (const opt of value) {
-            nicknameList.push({ nickname: upperNick, code: opt.course, context: opt.context });
-          }
-        }
-      }
-      // Initialize Fuse.js for very strict nickname matching (1 char tolerance)
-      this.nicknameFuse = new Fuse(nicknameList, {
-        keys: ['nickname'],
-        threshold: 0.15,       // Very strict - allows ~1 char difference for short words
-        minMatchCharLength: 3,
-        includeScore: true
-      });
-    } catch {
-      // File doesn't exist, use empty map
-      this.nicknames = new Map();
-      this.nicknameFuse = null;
+      const snap = await this.db.collection('reference/branches/data').get();
+      this.branches = snap.docs.filter(d => d.id !== '_metadata').map(d => d.data());
+      console.log(`✅ Loaded ${this.branches.length} branch structures`);
+    } catch (err) {
+      console.log(`⚠️  Could not load branch structures: ${err.message}`);
+      this.branches = [];
     }
+  }
+
+  newMatcher() {
+    return new CourseMatcher({
+      courses: this.courses, duplicates: this.duplicateCourses, aliases: this.courseAliases, nicknames: this.nicknames,
+      branches: this.branches,
+      // Parsed from the Bulletin's course descriptions (see README).
+      bulletin: JSON.parse(fsSync.readFileSync(path.join(__dirname, 'bulletin-titles.json'), 'utf8')),
+    });
+  }
+
+  // { "disco": "CS F222" }, or for a nickname two courses share,
+  // { "fm": [{ "course": "ME F212", "context": ["mech", "fluid"] }, …] }.
+  async loadNicknames() {
+    this.nicknames = JSON.parse(await fs.readFile(this.config.nicknamesFile, 'utf8'));
   }
 
   // The drive registry lives in Firestore (admin-only), not a JSON file, so
@@ -367,97 +275,9 @@ class AcadDriveMaster {
         name: s.name,
         properties: { drive_link: s.driveLink || 'NA', contributor: s.contributor || 'Unknown' },
         courseCode: s.courseCode || null,
+        pins: s.pins || {}, // { "<folder path>": "CODE" }, set with `pin`
       };
     }
-  }
-
-  static sourceDocId(name) {
-    return name.replace(/\//g, '-').trim();
-  }
-
-  // One-shot seed from the old credits.json. Delete this command once run.
-  async importSources(file, dryRun) {
-    const data = JSON.parse(await fs.readFile(file, 'utf8'));
-    const entries = Object.entries(data);
-    console.log(`\n${dryRun ? '[DRY RUN] ' : ''}Importing ${entries.length} drive sources from ${file}`);
-    let batch = this.db.batch();
-    let n = 0;
-    for (const [name, d] of entries) {
-      const doc = {
-        name,
-        driveLink: d.properties?.drive_link || 'NA',
-        contributor: d.properties?.contributor || 'Unknown',
-        addedAt: admin.firestore.FieldValue.serverTimestamp(),
-      };
-      const exists = this.credits[name] ? 'update' : 'add';
-      console.log(`  ${exists.padEnd(6)} ${name}  ←  ${doc.driveLink}  (${doc.contributor})`);
-      if (dryRun) continue;
-      batch.set(this.db.collection('acad_drives_sources').doc(AcadDriveMaster.sourceDocId(name)), doc, { merge: true });
-      if (++n % 450 === 0) { await batch.commit(); batch = this.db.batch(); }
-    }
-    if (!dryRun) await batch.commit();
-    console.log(dryRun ? '\nRe-run with --apply to write.' : `\n✓ Wrote ${entries.length} sources`);
-  }
-
-  // One-shot: uploads used to write one doc per code in a file's equivalence
-  // cluster, each carrying the whole cluster in course_codes, so a course page
-  // listed every file up to 8 times. Keeps the copy whose storagePath is the
-  // object in R2 and deletes the rest. Delete this command once run.
-  async collapseCopies(dryRun) {
-    await this.initializeR2();
-    const r2Keys = new Set();
-    let token;
-    do {
-      const res = await this.s3.send(new ListObjectsV2Command({
-        Bucket: this.config.r2.bucketName, MaxKeys: 1000, ContinuationToken: token,
-      }));
-      for (const o of res.Contents || []) r2Keys.add(o.Key);
-      token = res.NextContinuationToken;
-    } while (token);
-
-    const snapshot = await this.db.collection('acad_drives_files').get();
-    const groups = new Map();
-    for (const doc of snapshot.docs) {
-      const d = doc.data();
-      const key = d.driveFileId || d.localFileId;
-      if (!key) continue;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(doc);
-    }
-
-    const urlKey = (url) => decodeURIComponent((url || '').replace(/^https?:\/\/[^/]+\//, ''));
-    const ops = [];
-    let noObject = 0;
-    for (const docs of groups.values()) {
-      if (docs.length < 2) continue;
-      const keeper = docs.find(d => r2Keys.has(d.data().storagePath))
-        || docs.find(d => r2Keys.has(urlKey(d.data().url)));
-      if (!keeper) { noObject++; continue; }
-      const codes = [...new Set(docs.flatMap(d => d.data().course_codes || []))];
-      const k = keeper.data();
-      const update = { course_codes: codes };
-      if (!r2Keys.has(k.storagePath)) update.storagePath = urlKey(k.url);
-      ops.push({ keeper, update, drop: docs.filter(d => d !== keeper) });
-    }
-
-    const dropped = ops.reduce((n, o) => n + o.drop.length, 0);
-    console.log(`\n${dryRun ? '[DRY RUN] ' : ''}${snapshot.size} docs, ${groups.size} files, ${r2Keys.size} R2 objects`);
-    console.log(`Collapse ${ops.length} files: keep 1 doc each, delete ${dropped} copies.`);
-    console.log(`Skipped ${noObject} files with no copy pointing at an R2 object.`);
-    for (const { keeper, update, drop } of ops.slice(0, 5)) {
-      console.log(`  keep ${keeper.id} ${keeper.data().storagePath}  codes=${update.course_codes.length}  drop ${drop.length}`);
-    }
-    if (dryRun) { console.log('\nRe-run with --apply to write.'); return; }
-
-    let batch = this.db.batch();
-    let n = 0;
-    const add = async (fn) => { fn(batch); if (++n % 450 === 0) { await batch.commit(); batch = this.db.batch(); } };
-    for (const { keeper, update, drop } of ops) {
-      await add(b => b.update(keeper.ref, update));
-      for (const d of drop) await add(b => b.delete(d.ref));
-    }
-    await batch.commit();
-    console.log(`✓ Kept ${ops.length}, deleted ${dropped}`);
   }
 
   // Saved Moodle pages from "CMS/LMS Rips" folders: announcement bodies and
@@ -470,366 +290,31 @@ class AcadDriveMaster {
     return str.replace(/[^\w\-\.]/g, '_').replace(/\.{2,}/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
   }
 
-  findCourseMatches(text, fullPath = '') {
-    // Returns array of { code, score } where lower score = better match
-    // Score tiers: 0 = exact course code, 0.005 = exact name, 0.008 = alias,
-    //   0.01 = nickname, 0.02 = abbreviation, 0.1+ = fuzzy nickname,
-    //   0.15+ = Jaccard/Dice name match, 0.2+ = Fuse fuzzy name
-    const matches = new Map(); // code -> score
-    const preSplit = text.replace(/([a-z]{3,})([A-Z])/g, '$1 $2');
-    // ":" and "," too, so "GS F221: Business Communications" still finds its code.
-    const normalized = preSplit.toUpperCase().replace(/[_\-\.\(\)\[\]\+\{\}:,;]/g, ' ');
-    const words = normalized.split(/\s+/).filter(w => w.length > 0);
-    const rawWords = preSplit.replace(/[_\-\.\(\)\[\]\+\{\}:,;]/g, ' ').split(/\s+/).filter(w => w.length > 0);
-    const fullPathNorm = fullPath.toUpperCase().replace(/[_\-\.\(\)\[\]\+\{\}\/\\:,;]/g, ' ');
-
-    // Pre-compute context signals for this text + path
-    const examContext = this.isExamContext(words);
-    const deptPrefixes = this.extractDeptPrefixes(fullPathNorm);
-
-    // Check course codes (e.g., CS F222, CSF222) - highest priority (score = 0)
-    for (const [code, data] of this.courseData.codes) {
-      const codeNorm = code.replace(/\s+/g, '');
-      const codeSpaced = code;
-      const boundaryCheck = (text, target) => {
-        const idx = text.indexOf(target);
-        if (idx === -1) return false;
-        const atStart = idx === 0 || /\s/.test(text[idx - 1]);
-        const atEnd = idx + target.length >= text.length || /\s/.test(text[idx + target.length]);
-        return atStart && atEnd;
-      };
-      if (boundaryCheck(normalized, codeNorm) || boundaryCheck(normalized, codeSpaced)) {
-        matches.set(data.code, 0);
-      }
-    }
-
-    // Check exact course name match with word boundaries (score = 0.005)
-    for (const [name, data] of this.courseData.names) {
-      const nameNorm = name.replace(/[_\-\.\(\)\[\]\+\{\}]/g, ' ').replace(/\s+/g, ' ').trim();
-      const escapedName = nameNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const wordBoundaryRegex = new RegExp(`(^|\\s)${escapedName}(\\s|$)`);
-      if (wordBoundaryRegex.test(normalized)) {
-        if (!matches.has(data.code) || matches.get(data.code) > 0.005) {
-          matches.set(data.code, 0.005);
-        }
-      }
-    }
-
-    // Check course aliases from Firebase (score = 0.008)
-    for (const [alias, codes] of Object.entries(this.courseAliases)) {
-      if (alias.length < 3) continue;
-      const aliasUpper = alias.toUpperCase();
-      const escapedAlias = aliasUpper.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const aliasRegex = new RegExp(`(^|\\s)${escapedAlias}(\\s|$)`);
-      if (aliasRegex.test(normalized)) {
-        for (const code of codes) {
-          if (!matches.has(code) || matches.get(code) > 0.008) {
-            matches.set(code, 0.008);
-          }
-        }
-      }
-    }
-
-    // Check multi-word nicknames — more specific than single-word, so score better (0.009)
-    for (let i = 0; i < words.length - 1; i++) {
-      for (let len = 2; len <= Math.min(6, words.length - i); len++) {
-        const phrase = words.slice(i, i + len).join(' ');
-        if (!this.nicknames.has(phrase)) continue;
-        const nicknameValue = this.nicknames.get(phrase);
-        if (typeof nicknameValue === 'string') {
-          if (!matches.has(nicknameValue) || matches.get(nicknameValue) > 0.009) {
-            matches.set(nicknameValue, 0.009);
-          }
-        } else if (Array.isArray(nicknameValue)) {
-          const resolved = this.resolveAmbiguousNickname(nicknameValue, fullPathNorm);
-          if (resolved && (!matches.has(resolved) || matches.get(resolved) > 0.009)) {
-            matches.set(resolved, 0.009);
-          }
-        }
-      }
-    }
-
-    // Check nicknames — skip tokens that are exam terms to avoid
-    // "MSE paper.pdf" matching ME F213 instead of staying with folder context
-    for (let wi = 0; wi < words.length; wi++) {
-      const word = words[wi];
-      if (this.examTerms.has(word)) continue;
-
-      // Try exact match, then try combining with next word if it's a single digit
-      // e.g. "QM" + "1" → "QM1", "M" + "3" → "M3"
-      let nicknameValue = this.nicknames.get(word);
-      let usedCombo = false;
-      if (!nicknameValue && wi + 1 < words.length) {
-        const next = words[wi + 1];
-        // Combine with single digit: "QM" + "1" → "QM1"
-        if (/^\d$/.test(next)) {
-          nicknameValue = this.nicknames.get(word + next);
-          if (nicknameValue) usedCombo = true;
-        }
-        // Combine with roman numeral: "MATH" + "III" → "MATH3", "M" + "II" → "M2"
-        if (!nicknameValue && /^[IVX]+$/.test(next)) {
-          const arabic = { 'I': 1, 'II': 2, 'III': 3, 'IV': 4, 'V': 5 }[next];
-          if (arabic) {
-            nicknameValue = this.nicknames.get(word + arabic);
-            if (nicknameValue) usedCombo = true;
-          }
-        }
-      }
-
-      if (nicknameValue) {
-        if (typeof nicknameValue === 'string') {
-          if (!matches.has(nicknameValue)) {
-            matches.set(nicknameValue, 0.01);
-          }
-        } else if (Array.isArray(nicknameValue)) {
-          const resolved = this.resolveAmbiguousNickname(nicknameValue, fullPathNorm);
-          if (resolved && !matches.has(resolved)) {
-            matches.set(resolved, 0.01);
-          }
-        }
-        if (usedCombo) wi++;
-        continue;
-      }
-
-      // Fuzzy nickname match — also block exam terms
-      const blockedFuzzyWords = new Set([
-        'COMP', 'FILE', 'DATA', 'INFO', 'TEMP', 'TEST', 'COPY', 'MAIN',
-        'PART', 'UNIT', 'MISC', 'THE', 'FOR', 'ALL', 'AND', 'NOT', 'NEW',
-        'OLD', 'SET', 'GET', 'NET', 'POP', 'TOP', 'HOW', 'LOW', 'RUN',
-        'END', 'OUT', 'KEY', 'ART', 'ACT', 'AGE', 'USE', 'WAR', 'LAW',
-        'OUR', 'GRAPH', 'OVERVIEW', 'BOOK', 'CHAPTER', 'CASE', 'FULL',
-        'OPEN', 'BLOG', 'WEEK', 'TYPE', 'LINK', 'FORM', 'CODE', 'STEP',
-      ]);
-      if (this.nicknameFuse && word.length >= 4 && /^[A-Z]+$/.test(word)
-          && !blockedFuzzyWords.has(word) && !this.examTerms.has(word)) {
-        const fuseResults = this.nicknameFuse.search(word);
-        for (const result of fuseResults) {
-          if (result.score < 0.1 && result.item.nickname[0] === word[0]) {
-            const code = result.item.code;
-            const score = 0.1 + result.score;
-            if (!matches.has(code) || matches.get(code) > score) {
-              matches.set(code, score);
-            }
-          }
-        }
-      }
-    }
-
-    // Check if any known nickname appears as a prefix of a compound word
-    // e.g. "DSAmidsemSlides" → "DSA" + "midsem" — boundary confirmed by case change
-    // Requires a case or digit boundary in the original text at the split point
-    for (let wi = 0; wi < words.length; wi++) {
-      const word = words[wi];
-      if (word.length <= 3) continue;
-      const raw = rawWords[wi] || '';
-      for (const [nick, nicknameValue] of this.nicknames) {
-        const minNickLen = /\d/.test(nick) ? 2 : 3;
-        if (nick.length < minNickLen || nick.length >= word.length) continue;
-        if (!word.startsWith(nick)) continue;
-        const remainder = word.slice(nick.length);
-        if (remainder.length < 3) continue;
-        // Verify a real boundary exists in the original text at the split point
-        if (raw.length > nick.length) {
-          const charBefore = raw[nick.length - 1];
-          const charAfter = raw[nick.length];
-          const hasBoundary = (charBefore !== charAfter.toUpperCase() || charBefore !== charBefore.toLowerCase())
-            && (/[A-Z]/.test(charBefore) && /[a-z]/.test(charAfter)
-                || /[a-z]/.test(charBefore) && /[A-Z]/.test(charAfter)
-                || /\d/.test(charBefore) || /\d/.test(charAfter));
-          if (!hasBoundary) continue;
-        }
-        const code = typeof nicknameValue === 'string' ? nicknameValue : null;
-        if (code && (!matches.has(code) || matches.get(code) > 0.01)) {
-          matches.set(code, 0.01);
-        }
-      }
-    }
-
-    // Check auto-generated abbreviations — also blocked by exam terms
-    for (const [abbrev, data] of this.courseData.abbreviations) {
-      if (abbrev.length >= 3 && this.matchAbbreviation(normalized, abbrev)) {
-        if (!matches.has(data.code) || matches.get(data.code) > 0.02) {
-          matches.set(data.code, 0.02);
-        }
-      }
-    }
-
-    // Jaccard + Dice course name matching (score = 0.15 + penalty)
-    // Pre-filter with Jaccard on word sets, then rank with Dice on character bigrams
-    const nameStopWords = new Set(['AND', 'OF', 'THE', 'IN', 'FOR', 'TO', 'A', 'AN', '&',
-      ...this.examTerms]);
-    const contentWords = words.filter(w => w.length >= 3 && /^[A-Z]+$/.test(w) && !nameStopWords.has(w));
-    if (contentWords.length >= 2) {
-      const searchText = contentWords.join(' ');
-      for (const [name, data] of this.courseData.names) {
-        if (matches.has(data.code) && matches.get(data.code) <= 0.01) continue;
-        const nameNorm = name.replace(/[_\-\.\(\)\[\]\+\{\}&]/g, ' ').replace(/\s+/g, ' ').trim();
-        const jaccard = this.jaccardSimilarity(searchText, nameNorm);
-        if (jaccard >= 0.35) {
-          const dice = this.diceScore(searchText, nameNorm);
-          if (dice >= 0.4) {
-            const score = 0.15 + (1 - dice) * 0.1;
-            if (!matches.has(data.code) || matches.get(data.code) > score) {
-              matches.set(data.code, score);
-            }
-          }
-        }
-      }
-    }
-
-    // Fuse.js fuzzy matching as final fallback (score = 0.2 + fuse score)
-    const fuseStopWords = new Set(['MECH', 'MINOR', 'MAJOR', 'PART', 'DRIVE',
-      ...this.examTerms]);
-    const meaningfulWords = words.filter(w => w.length >= 5 && /^[A-Z]+$/.test(w) && !fuseStopWords.has(w));
-    if (meaningfulWords.length >= 2 && this.courseFuse) {
-      const searchText = meaningfulWords.join(' ');
-      const fuseResults = this.courseFuse.search(searchText);
-      for (const result of fuseResults) {
-        if (result.score < 0.1) {
-          const code = result.item.code;
-          const score = 0.2 + result.score;
-          if (!matches.has(code) || matches.get(code) > score) {
-            matches.set(code, score);
-          }
-        }
-      }
-    }
-
-    // Department context scoring — boost matches whose department aligns with
-    // the path, penalize mismatches (only for fuzzy/nickname/abbreviation tiers)
-    if (deptPrefixes.size > 0) {
-      for (const [code, score] of matches) {
-        if (score <= 0.005) continue; // don't touch exact code or exact name matches
-        const matchesDept = [...deptPrefixes].some(prefix => code.startsWith(prefix));
-        if (matchesDept) {
-          matches.set(code, score * 0.8); // boost: 20% lower score
-        } else if (score >= 0.01) {
-          matches.set(code, score * 1.5); // penalize: 50% higher score
-        }
-      }
-    }
-
-    // Exam context penalty — if the filename has exam keywords alongside an
-    // alias/nickname/abbreviation match, demote it so inherited folder matches win
-    if (examContext) {
-      for (const [code, score] of matches) {
-        if (score >= 0.008 && score <= 0.03) {
-          matches.set(code, score + 0.05);
-        }
-      }
-    }
-
-    return Array.from(matches.entries()).map(([code, score]) => ({ code, score }));
+  // Course codes for one file, cross-listings expanded, or ['unclassified'];
+  // plus the tier and the words that decided it. Rules are in match.js.
+  assign(driveName, filePath) {
+    const src = this.credits[driveName] || {};
+    const r = this.matcher.match(driveName, filePath, { driveCode: src.courseCode, pins: src.pins });
+    // An installer gets a course from its own path, never from the drive name alone.
+    if (r.tier === 'drive' && this.nonAcademicExtensions.has(path.extname(filePath).toLowerCase())) r.codes = [];
+    return { ...r, codes: r.codes.length ? this.matcher.expand(r.codes) : ['unclassified'] };
   }
 
-  resolveAmbiguousNickname(options, fullPathNorm) {
-    // options: [{ course: "ME F212", context: ["mech", "fluid"] }, ...]
-    // Returns the course code with most context matches, or first option if no context found
-    let bestMatch = null;
-    let bestScore = -1;
-
-    for (const opt of options) {
-      let contextScore = 0;
-      for (const hint of opt.context || []) {
-        if (fullPathNorm.includes(hint.toUpperCase())) {
-          contextScore++;
-        }
-      }
-      if (contextScore > bestScore) {
-        bestScore = contextScore;
-        bestMatch = opt.course;
-      }
+  // assign() for the crawl, counting the file.
+  countAssigned(driveName, filePath) {
+    const r = this.assign(driveName, filePath);
+    this.stats.processed++;
+    const ds = this.driveStats[driveName];
+    if (ds) {
+      ds.processed++;
+      if (r.codes[0] === 'unclassified') ds.unclassified++;
     }
-
-    // If no context clues found (bestScore = 0), return first option as default
-    return bestMatch || (options[0] && options[0].course);
+    return r;
   }
 
-  getBestMatches(scoredMatches) {
-    // Returns only the best-scoring matches (all tied for lowest score)
-    if (scoredMatches.length === 0) return [];
-
-    const bestScore = Math.min(...scoredMatches.map(m => m.score));
-    const bestMatches = scoredMatches.filter(m => m.score === bestScore).map(m => m.code);
-
-    // Expand duplicates for best matches (they all get same score)
-    return this.expandDuplicates(bestMatches);
-  }
-
-  extractDeptPrefixes(fullPathNorm) {
-    // Extract department code prefixes from path context
-    const prefixes = new Set();
-    const pathWords = fullPathNorm.split(/\s+/);
-    for (const word of pathWords) {
-      const deptPrefixes = this.deptKeywords[word];
-      if (deptPrefixes) {
-        for (const p of deptPrefixes) prefixes.add(p);
-      }
-    }
-    return prefixes;
-  }
-
-  isExamContext(words) {
-    // Returns true if the text contains exam-related keywords suggesting
-    // abbreviations like MSE/ESE are exam labels, not course names
-    return words.some(w => this.examTerms.has(w));
-  }
-
-  simpleStem(word) {
-    if (word.length > 4 && word.endsWith('IES')) return word.slice(0, -3) + 'Y';
-    if (word.length > 3 && word.endsWith('ES')) return word.slice(0, -2);
-    if (word.length > 3 && word.endsWith('S') && !word.endsWith('SS')) return word.slice(0, -1);
-    return word;
-  }
-
-  jaccardSimilarity(a, b) {
-    const stem = w => this.simpleStem(w);
-    const setA = new Set(a.toUpperCase().split(/\s+/).filter(w => w.length > 0).map(stem));
-    const setB = new Set(b.toUpperCase().split(/\s+/).filter(w => w.length > 0).map(stem));
-    const intersection = new Set([...setA].filter(x => setB.has(x)));
-    const union = new Set([...setA, ...setB]);
-    return union.size === 0 ? 0 : intersection.size / union.size;
-  }
-
-  diceScore(a, b) {
-    return stringSimilarity.compareTwoStrings(a.toLowerCase(), b.toLowerCase());
-  }
-
-  matchAbbreviation(text, abbrev) {
-    // Skip common academic terms that are also abbreviations
-    const blockedAbbrevs = new Set([
-      'SEM', 'EVEN', 'ODD', 'MID', 'END', 'LAB', 'TUT', 'LEC', 'PYQ',
-      'PDF', 'IMG', 'DOC', 'PPT', 'ZIP', 'RAR', 'RUN', 'LOG',
-      'DES', 'CMD', 'APP', 'SRC', 'LIB', 'BIN', 'OBJ', 'OUT', 'EXE', 'BAT',
-      'HLP', 'DAT', 'CFG', 'DLL', 'SYS', 'TMP', 'LOP', 'NET',
-    ]);
-    if (blockedAbbrevs.has(abbrev)) {
-      return false;
-    }
-
-    // Also block exam terms from matching as abbreviations
-    if (this.examTerms.has(abbrev)) {
-      return false;
-    }
-
-    const words = text.split(/\s+/);
-    for (const word of words) {
-      // Exact match only for abbreviations
-      if (word === abbrev) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  expandDuplicates(courseCodes) {
-    const expanded = new Set(courseCodes);
-    for (const code of courseCodes) {
-      if (this.duplicateCourses[code]) {
-        this.duplicateCourses[code].forEach(c => expanded.add(c));
-      }
-    }
-    return Array.from(expanded);
+  printAssigned(mark, filePath, { codes, tier, via }) {
+    const none = codes[0] === 'unclassified';
+    console.log(`  ${none ? '?' : mark} ${filePath} → ${none ? this.yellow('unclassified') : codes.join(', ')}${tier ? this.dim(` (${tier}: ${via})`) : ''}`);
   }
 
   async purgeFirebase(dryRun = false) {
@@ -1001,9 +486,40 @@ class AcadDriveMaster {
     console.log(`\n✅ Deleted ${deleted} Firestore docs, ${r2Deleted} R2 objects${errors > 0 ? `, ${errors} errors` : ''}`);
   }
 
+  // R2 objects under tabulr_drives/ that no file doc points at: copies left
+  // behind by re-uploads and failed runs. Students can't reach them.
+  async purgeOrphans(dryRun) {
+    await this.initializeFirebase();
+    await this.initializeR2();
+    const docs = await this.db.collection('acad_drives_files').select('storagePath').get();
+    const used = new Set(docs.docs.map(d => d.data().storagePath));
+    const orphans = [];
+    let ContinuationToken;
+    do {
+      const res = await this.s3.send(new ListObjectsV2Command({
+        Bucket: this.config.r2.bucketName, Prefix: `${this.config.basePath}/`, ContinuationToken,
+      }));
+      for (const o of res.Contents || []) if (!used.has(o.Key)) orphans.push(o);
+      ContinuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (ContinuationToken);
+    for (const o of orphans) console.log(`  - ${o.Key} ${this.dim(this.formatBytes(o.Size || 0))}`);
+    const bytes = orphans.reduce((n, o) => n + (o.Size || 0), 0);
+    console.log(`\n🧹 ${orphans.length} unreferenced objects, ${this.formatBytes(bytes)}`);
+    if (dryRun || !orphans.length) return;
+    for (let i = 0; i < orphans.length; i += 1000) {
+      await this.s3.send(new DeleteObjectsCommand({
+        Bucket: this.config.r2.bucketName,
+        Delete: { Objects: orphans.slice(i, i + 1000).map(o => ({ Key: o.Key })) },
+      }));
+    }
+    console.log(`✓ Deleted ${orphans.length}`);
+  }
+
   async uploadFromDrives(dryRun = false) {
     await this.initializeFirebase();
     await this.initializeR2();
+    await this.loadExisting();
+    this.dryRun = dryRun;
 
     let hasGoogleDrive = false;
 
@@ -1032,17 +548,13 @@ class AcadDriveMaster {
         : '📂';
       console.log(`\n${label} ${this.bold(driveName)} ${this.dim(`(${idx}/${driveEntries.length})`)} ${this.dim(`by ${contributor}`)}`);
 
-      const driveNameMatches = driveData.courseCode
-        ? [{ code: driveData.courseCode, score: 0 }]
-        : this.findCourseMatches(driveName, driveName);
-
       if (driveLink && driveLink !== 'NA') {
         try {
           const { id: driveId, isFile } = this.extractDriveId(driveLink);
           if (isFile) {
             await this.processSingleDriveFile(driveId, driveName, contributor, dryRun);
           } else {
-            await this.processDriveFolder(driveId, driveName, contributor, '', dryRun, driveNameMatches);
+            await this.processDriveFolder(driveId, driveName, contributor, dryRun);
           }
         } catch (error) {
           console.error(`  ${this.red('✗')} ${error.message}`);
@@ -1055,7 +567,7 @@ class AcadDriveMaster {
       try {
         await fs.access(localDir);
         console.log(`  ${this.dim('+ local:')} ${localDir}`);
-        await this.processLocalFolder(localDir, driveName, contributor, '', dryRun, driveNameMatches);
+        await this.processLocalFolder(localDir, driveName, contributor, '', dryRun);
       } catch {
         // Directory doesn't exist — skip silently
       }
@@ -1081,108 +593,84 @@ class AcadDriveMaster {
     throw new Error(`Invalid drive URL: ${url}`);
   }
 
-  async processDriveFolder(folderId, driveName, contributor, relativePath, dryRun, inheritedMatches = []) {
+  // Every file under a Drive folder with its path, a level at a time with 12
+  // folders listed at once. Walking one folder at a time made the weekly sync
+  // take ~3 hours to find ~60 new files among ~48k. (One query for several
+  // folders, "'a' in parents or 'b' in parents", returns almost nothing for
+  // folders shared with us rather than owned, so it is one query per folder.)
+  async listDriveTree(rootId) {
     const files = [];
+    let level = [{ id: rootId, path: '' }];
+    while (level.length) {
+      const results = await this.runBatch(level.map(folder => () => this._listChildren(folder.id)), 12);
+      const next = [];
+      for (const [i, r] of results.entries()) {
+        if (r?.error) throw r.error;
+        for (const f of r) {
+          const relativePath = level[i].path;
+          const filePath = relativePath ? `${relativePath}/${f.name}` : f.name;
+          if (f.mimeType === 'application/vnd.google-apps.folder') {
+            if (!this.ignoredFolders.has(f.name.toLowerCase())) next.push({ id: f.id, path: filePath });
+          } else {
+            files.push({ file: f, filePath, relativePath });
+          }
+        }
+      }
+      level = next;
+    }
+    return files;
+  }
+
+  async _listChildren(folderId) {
+    const out = [];
     let pageToken;
     do {
-      const response = await this.drive.files.list({
+      const res = await this.withRetry(() => this.drive.files.list({
         q: `'${folderId}' in parents and trashed = false`,
         fields: 'nextPageToken, files(id, name, mimeType, size)',
         pageSize: 1000,
         pageToken,
-      });
-      files.push(...(response.data.files || []));
-      pageToken = response.data.nextPageToken;
+      }));
+      out.push(...(res.data.files || []));
+      pageToken = res.data.nextPageToken;
     } while (pageToken);
+    return out;
+  }
 
-    // First pass: classify files and recurse into subfolders
+  async withRetry(fn, attempts = 4) {
+    for (let i = 1; ; i++) {
+      try {
+        return await fn();
+      } catch (error) {
+        if (i >= attempts || !this._isRetryable(error)) throw error;
+        await new Promise(r => setTimeout(r, 1000 * 2 ** i + Math.random() * 1000));
+      }
+    }
+  }
+
+  async processDriveFolder(folderId, driveName, contributor, dryRun) {
     const uploadQueue = [];
-
-    for (const file of files) {
-      const filePath = relativePath ? `${relativePath}/${file.name}` : file.name;
-      const currentMatches = this.findCourseMatches(file.name, filePath);
-
-      let effectiveMatches;
-      let matchSource;
-
-      const inheritedBestScore = inheritedMatches.length > 0
-        ? Math.min(...inheritedMatches.map(m => m.score))
-        : Infinity;
-      const localBestScore = currentMatches.length > 0
-        ? Math.min(...currentMatches.map(m => m.score))
-        : Infinity;
-
-      if (inheritedMatches.length === 0 && currentMatches.length === 0) {
-        effectiveMatches = [];
-        matchSource = 'none';
-      } else if (localBestScore < inheritedBestScore) {
-        effectiveMatches = currentMatches;
-        matchSource = 'local';
-      } else if (localBestScore === inheritedBestScore && currentMatches.length > 0) {
-        const existingCodes = new Set(inheritedMatches.map(m => m.code));
-        effectiveMatches = [...inheritedMatches];
-        for (const m of currentMatches) {
-          if (!existingCodes.has(m.code)) effectiveMatches.push(m);
-        }
-        matchSource = 'merged';
-      } else {
-        effectiveMatches = inheritedMatches;
-        matchSource = 'inherited';
-      }
-
-      if (file.mimeType === 'application/vnd.google-apps.folder') {
-        if (this.ignoredFolders.has(file.name.toLowerCase())) {
-          if (this.verbose) console.log(`  ${this.dim('⏭ skip folder:')} ${file.name}`);
-          continue;
-        }
-        const folderMatches = localBestScore < inheritedBestScore ? currentMatches
-          : localBestScore === inheritedBestScore && currentMatches.length > 0
-            ? effectiveMatches : effectiveMatches;
-        await this.processDriveFolder(file.id, driveName, contributor, filePath, dryRun, folderMatches);
-        continue;
-      }
-
+    for (const { file, filePath, relativePath } of await this.listDriveTree(folderId)) {
       const ext = path.extname(file.name).toLowerCase();
       const baseName = file.name.toLowerCase();
+      // Shortcuts, forms and sites have no file to copy.
+      const unsupported = file.mimeType.includes('google-apps') && !this.getExportMimeType(file.mimeType);
       if (this.ignoredExtensions.has(ext) || this.ignoredFiles.has(baseName) || baseName.startsWith('._')
-          || this.isMoodleStub(filePath)) {
+          || this.isMoodleStub(filePath) || unsupported) {
         this.stats.skipped++;
         continue;
       }
 
-      if (matchSource === 'inherited' && effectiveMatches.length > 0) {
-        const bestInherited = Math.min(...effectiveMatches.map(m => m.score));
-        if (bestInherited >= 0.1 && this.nonAcademicExtensions.has(ext)) {
-          effectiveMatches = [];
-          matchSource = 'none (dropped weak inheritance for non-academic file)';
-        }
-      }
-
-      this.stats.processed++;
-      if (this.driveStats[driveName]) this.driveStats[driveName].processed++;
-
-      const bestCodes = this.getBestMatches(effectiveMatches);
-      if (bestCodes.length === 0) {
-        bestCodes.push('unclassified');
-        if (this.driveStats[driveName]) this.driveStats[driveName].unclassified++;
-      }
-
-      const bestScore = effectiveMatches.length > 0 ? Math.min(...effectiveMatches.map(m => m.score)) : null;
+      const match = this.countAssigned(driveName, filePath);
+      const bestCodes = match.codes;
 
       if (dryRun) {
-        const isUnclassified = bestCodes[0] === 'unclassified';
-        const scoreStr = bestScore !== null ? this.dim(` (${bestScore.toFixed(3)}, ${matchSource})`) : '';
-        // Always show unclassified; show classified only in verbose
-        if (isUnclassified || this.verbose) {
-          const codeStr = isUnclassified ? this.yellow('unclassified') : bestCodes.join(', ');
-          console.log(`  ${isUnclassified ? '?' : '·'} ${file.name} → ${codeStr}${scoreStr}`);
-          if (this.verbose) {
-            if (currentMatches.length > 0) {
-              console.log(`    ${this.dim(`↳ name: [${currentMatches.map(m => `${m.code}:${m.score.toFixed(3)}`).join(', ')}]`)}`);
-            } else if (inheritedMatches.length > 0) {
-              console.log(`    ${this.dim(`↳ inherited: [${inheritedMatches.map(m => `${m.code}:${m.score.toFixed(3)}`).join(', ')}]`)}`);
-            }
-          }
+        const ex = this.checkFileExists(file.id);
+        const isNew = !(ex.inFirebase && ex.inR2);
+        this.countDryRun(driveName, isNew);
+        // Every file the apply would upload, plus anything unclassified.
+        if (isNew || bestCodes[0] === 'unclassified' || this.verbose) {
+          this.printAssigned(isNew ? this.green('+') : '·', filePath, match);
         }
         continue;
       }
@@ -1190,7 +678,6 @@ class AcadDriveMaster {
       uploadQueue.push({ file, filePath, bestCodes, relativePath });
     }
 
-    // Second pass: upload files concurrently
     if (uploadQueue.length > 0) {
       const tasks = uploadQueue.map(({ file, filePath, bestCodes, relativePath: relPath }) => () =>
         this._uploadDriveFile(file, filePath, bestCodes, driveName, contributor, relPath)
@@ -1202,7 +689,7 @@ class AcadDriveMaster {
   async _uploadDriveFile(file, filePath, bestCodes, driveName, contributor, relativePath) {
     const ds = this.driveStats[driveName];
     try {
-      const existsResult = await this.checkFileExists(file.id);
+      const existsResult = this.checkFileExists(file.id);
 
       if (existsResult.inFirebase && existsResult.inR2) {
         this.stats.skipped++;
@@ -1276,25 +763,18 @@ class AcadDriveMaster {
     });
     const file = meta.data;
     const filePath = file.name;
-    const matches = this.findCourseMatches(file.name, filePath);
-    const bestCodes = this.getBestMatches(matches);
-    if (bestCodes.length === 0) bestCodes.push('unclassified');
+    const match = this.countAssigned(driveName, filePath);
+    const bestCodes = match.codes;
+    this.printAssigned('·', filePath, match);
 
-    const bestScore = matches.length > 0 ? Math.min(...matches.map(m => m.score)) : null;
-    const isUnclassified = bestCodes[0] === 'unclassified';
-    const codeStr = isUnclassified ? this.yellow('unclassified') : bestCodes.join(', ');
-    console.log(`  · ${file.name} → ${codeStr}${bestScore !== null ? this.dim(` (${bestScore.toFixed(3)})`) : ''}`);
-
-    this.stats.processed++;
-    if (this.driveStats[driveName]) {
-      this.driveStats[driveName].processed++;
-      if (isUnclassified) this.driveStats[driveName].unclassified++;
+    if (dryRun) {
+      const ex = this.checkFileExists(file.id);
+      this.countDryRun(driveName, !(ex.inFirebase && ex.inR2));
+      return;
     }
 
-    if (dryRun) return;
-
     try {
-      const existsResult = await this.checkFileExists(file.id);
+      const existsResult = this.checkFileExists(file.id);
       if (existsResult.inFirebase && existsResult.inR2) {
         console.log(`    ⏭️  Already uploaded, skipping`);
         this.stats.skipped++;
@@ -1340,7 +820,7 @@ class AcadDriveMaster {
     }
   }
 
-  async processLocalFolder(localDir, driveName, contributor, relativePath, dryRun, inheritedMatches = []) {
+  async processLocalFolder(localDir, driveName, contributor, relativePath, dryRun) {
     let entries;
     try {
       entries = await fs.readdir(localDir, { withFileTypes: true });
@@ -1354,45 +834,13 @@ class AcadDriveMaster {
     for (const entry of entries) {
       const filePath = relativePath ? `${relativePath}/${entry.name}` : entry.name;
       const fullPath = path.join(localDir, entry.name);
-      const currentMatches = this.findCourseMatches(entry.name, filePath);
-
-      const inheritedBestScore = inheritedMatches.length > 0
-        ? Math.min(...inheritedMatches.map(m => m.score))
-        : Infinity;
-      const localBestScore = currentMatches.length > 0
-        ? Math.min(...currentMatches.map(m => m.score))
-        : Infinity;
-
-      let effectiveMatches;
-      let matchSource;
-
-      if (inheritedMatches.length === 0 && currentMatches.length === 0) {
-        effectiveMatches = [];
-        matchSource = 'none';
-      } else if (localBestScore < inheritedBestScore) {
-        effectiveMatches = currentMatches;
-        matchSource = 'local';
-      } else if (localBestScore === inheritedBestScore && currentMatches.length > 0) {
-        const existingCodes = new Set(inheritedMatches.map(m => m.code));
-        effectiveMatches = [...inheritedMatches];
-        for (const m of currentMatches) {
-          if (!existingCodes.has(m.code)) effectiveMatches.push(m);
-        }
-        matchSource = 'merged';
-      } else {
-        effectiveMatches = inheritedMatches;
-        matchSource = 'inherited';
-      }
 
       if (entry.isDirectory()) {
         if (this.ignoredFolders.has(entry.name.toLowerCase())) {
           if (this.verbose) console.log(`  ${this.dim('⏭ skip folder:')} ${entry.name}`);
           continue;
         }
-        const folderMatches = localBestScore < inheritedBestScore ? currentMatches
-          : localBestScore === inheritedBestScore && currentMatches.length > 0
-            ? effectiveMatches : effectiveMatches;
-        await this.processLocalFolder(fullPath, driveName, contributor, filePath, dryRun, folderMatches);
+        await this.processLocalFolder(fullPath, driveName, contributor, filePath, dryRun);
         continue;
       }
 
@@ -1404,39 +852,11 @@ class AcadDriveMaster {
         continue;
       }
 
-      if (matchSource === 'inherited' && effectiveMatches.length > 0) {
-        const bestInherited = Math.min(...effectiveMatches.map(m => m.score));
-        if (bestInherited >= 0.1 && this.nonAcademicExtensions.has(ext)) {
-          effectiveMatches = [];
-          matchSource = 'none (dropped weak inheritance for non-academic file)';
-        }
-      }
-
-      this.stats.processed++;
-      if (this.driveStats[driveName]) this.driveStats[driveName].processed++;
-
-      const bestCodes = this.getBestMatches(effectiveMatches);
-      if (bestCodes.length === 0) {
-        bestCodes.push('unclassified');
-        if (this.driveStats[driveName]) this.driveStats[driveName].unclassified++;
-      }
-
-      const bestScore = effectiveMatches.length > 0 ? Math.min(...effectiveMatches.map(m => m.score)) : null;
+      const match = this.countAssigned(driveName, filePath);
+      const bestCodes = match.codes;
 
       if (dryRun) {
-        const isUnclassified = bestCodes[0] === 'unclassified';
-        const scoreStr = bestScore !== null ? this.dim(` (${bestScore.toFixed(3)}, ${matchSource})`) : '';
-        if (isUnclassified || this.verbose) {
-          const codeStr = isUnclassified ? this.yellow('unclassified') : bestCodes.join(', ');
-          console.log(`  ${isUnclassified ? '?' : '·'} ${entry.name} → ${codeStr}${scoreStr}`);
-          if (this.verbose) {
-            if (currentMatches.length > 0) {
-              console.log(`    ${this.dim(`↳ name: [${currentMatches.map(m => `${m.code}:${m.score.toFixed(3)}`).join(', ')}]`)}`);
-            } else if (inheritedMatches.length > 0) {
-              console.log(`    ${this.dim(`↳ inherited: [${inheritedMatches.map(m => `${m.code}:${m.score.toFixed(3)}`).join(', ')}]`)}`);
-            }
-          }
-        }
+        if (bestCodes[0] === 'unclassified' || this.verbose) this.printAssigned('·', filePath, match);
         continue;
       }
 
@@ -1457,7 +877,7 @@ class AcadDriveMaster {
       const fileContent = await fs.readFile(fullPath);
       const localFileId = crypto.createHash('md5').update(fileContent).digest('hex');
 
-      const existsResult = await this.checkLocalFileExists(localFileId);
+      const existsResult = this.checkFileExists(localFileId);
       if (existsResult.inFirebase && existsResult.inR2) {
         this.stats.skipped++;
         if (ds) ds.skipped++;
@@ -1527,39 +947,6 @@ class AcadDriveMaster {
       try { return JSON.stringify(error).substring(0, 200); } catch { return String(error); }
     }
     return parts.join(' · ');
-  }
-
-  async checkLocalFileExists(localFileId) {
-    const result = { inFirebase: false, inR2: false, firebaseDocs: [], r2Key: null };
-
-    const snapshot = await this.db.collection('acad_drives_files')
-      .where('localFileId', '==', localFileId)
-      .get();
-
-    if (!snapshot.empty) {
-      result.inFirebase = true;
-      snapshot.forEach(doc => {
-        result.firebaseDocs.push({ id: doc.id, data: doc.data() });
-      });
-      result.r2Key = result.firebaseDocs[0].data.storagePath;
-    }
-
-    if (result.r2Key) {
-      try {
-        await this.s3.send(new HeadObjectCommand({
-          Bucket: this.config.r2.bucketName,
-          Key: result.r2Key
-        }));
-        result.inR2 = true;
-      } catch (err) {
-        if (err.name !== 'NotFound' && err.$metadata?.httpStatusCode !== 404) {
-          throw err;
-        }
-        result.inR2 = false;
-      }
-    }
-
-    return result;
   }
 
   getMimeTypeFromExtension(ext) {
@@ -1711,22 +1098,27 @@ class AcadDriveMaster {
   }
 
   async uploadToR2(localPath, r2Key) {
-    const fileContent = await fs.readFile(localPath);
+    // Streamed: six concurrent uploads of large videos would otherwise sit in memory.
+    const { size } = await fs.stat(localPath);
     await this.s3.send(new PutObjectCommand({
       Bucket: this.config.r2.bucketName,
       Key: r2Key,
-      Body: fileContent,
+      Body: fsSync.createReadStream(localPath),
+      ContentLength: size,
       ACL: 'public-read'
     }));
+    this.r2Keys?.add(r2Key);
 
     const base = this.config.r2.customDomain || this.config.r2.publicUrl;
     return `${base}/${r2Key}`;
   }
 
   async createFirebaseEntry(data) {
-    const fileId = crypto.createHash('md5').update(`${data.courseCode}_${data.driveName}_${data.path}`).digest('hex');
-    const courseData = this.courseData.codes.get(data.courseCode.toUpperCase());
-    const courseName = courseData ? courseData.name : data.courseCode;
+    // One doc per source file. The id used to hash course + drive + path, so
+    // two Drive files with the same name in one folder shared a doc and
+    // replaced each other every sync (58 files, ~9 R2 copies each, by 2026-11-30).
+    const fileId = data.driveFileId || data.localFileId;
+    const courseName = this.matcher.titles.get(data.courseCode.toUpperCase()) || data.courseCode;
 
     const entry = {
       name: data.name,
@@ -1752,44 +1144,44 @@ class AcadDriveMaster {
     }
 
     await this.db.collection('acad_drives_files').doc(fileId).set(entry, { merge: true });
+    const key = data.driveFileId || data.localFileId;
+    if (this.existing && key) this.existing.set(key, [{ id: fileId, data: entry }]);
   }
 
-  async checkFileExists(driveFileId) {
-    // Check if file exists in Firebase and R2
-    // Returns { inFirebase: bool, inR2: bool, firebaseDocs: [], r2Key: string }
-    const result = { inFirebase: false, inR2: false, firebaseDocs: [], r2Key: null };
-
-    // Check Firebase by driveFileId
+  // Existence used to cost a Firestore query and an R2 HEAD per file, so a
+  // weekly sync of ~50k unchanged files made ~100k round trips. One scan of
+  // each store up front makes every check a map lookup.
+  async loadExisting() {
+    if (this.existing) return;
     const snapshot = await this.db.collection('acad_drives_files')
-      .where('driveFileId', '==', driveFileId)
-      .get();
-
-    if (!snapshot.empty) {
-      result.inFirebase = true;
-      snapshot.forEach(doc => {
-        result.firebaseDocs.push({ id: doc.id, data: doc.data() });
-      });
-      // Get the R2 key from the first doc to check R2
-      result.r2Key = result.firebaseDocs[0].data.storagePath;
-    }
-
-    // Check R2 if we have a key
-    if (result.r2Key) {
-      try {
-        await this.s3.send(new HeadObjectCommand({
-          Bucket: this.config.r2.bucketName,
-          Key: result.r2Key
-        }));
-        result.inR2 = true;
-      } catch (err) {
-        if (err.name !== 'NotFound' && err.$metadata?.httpStatusCode !== 404) {
-          throw err; // Re-throw unexpected errors
-        }
-        result.inR2 = false;
+      .select('driveFileId', 'localFileId', 'storagePath', 'driveName', 'path').get();
+    this.matcher.learn(snapshot.docs.map(d => d.data()));
+    this.existing = new Map();
+    for (const doc of snapshot.docs) {
+      const d = doc.data();
+      for (const key of [d.driveFileId, d.localFileId]) {
+        if (!key) continue;
+        if (!this.existing.has(key)) this.existing.set(key, []);
+        this.existing.get(key).push({ id: doc.id, data: d });
       }
     }
+    this.r2Keys = new Set();
+    let ContinuationToken;
+    do {
+      const res = await this.s3.send(new ListObjectsV2Command({
+        Bucket: this.config.r2.bucketName, ContinuationToken,
+      }));
+      for (const o of res.Contents || []) this.r2Keys.add(o.Key);
+      ContinuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (ContinuationToken);
+    console.log(this.dim(`Known: ${snapshot.size} file docs, ${this.r2Keys.size} R2 objects`));
+  }
 
-    return result;
+  // { inFirebase, inR2, firebaseDocs, r2Key } for a driveFileId or localFileId.
+  checkFileExists(id) {
+    const firebaseDocs = this.existing.get(id) || [];
+    const r2Key = firebaseDocs[0]?.data.storagePath || null;
+    return { inFirebase: firebaseDocs.length > 0, inR2: !!r2Key && this.r2Keys.has(r2Key), firebaseDocs, r2Key };
   }
 
   async cleanupPartialUpload(driveFileId, existsResult) {
@@ -1827,13 +1219,19 @@ class AcadDriveMaster {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   }
 
+  countDryRun(driveName, isNew) {
+    const key = isNew ? 'uploaded' : 'skipped';
+    this.stats[key]++;
+    if (this.driveStats[driveName]) this.driveStats[driveName][key]++;
+  }
+
   printStats() {
     console.log(`\n${this.bold('📊 Summary')}`);
     console.log(this.dim('═'.repeat(50)));
 
     const pad = (label, val) => `  ${label.padEnd(14)} ${val}`;
     console.log(pad('Processed', this.stats.processed));
-    console.log(pad('Uploaded', this.stats.uploaded > 0 ? this.green(this.stats.uploaded) : '0'));
+    console.log(pad(this.dryRun ? 'Would upload' : 'Uploaded', this.stats.uploaded > 0 ? this.green(this.stats.uploaded) : '0'));
     console.log(pad('Skipped', this.stats.skipped > 0 ? this.dim(this.stats.skipped) : '0'));
     console.log(pad('Errors', this.stats.errors.length > 0 ? this.red(this.stats.errors.length) : '0'));
 
@@ -1871,322 +1269,107 @@ class AcadDriveMaster {
     console.log('');
   }
 
-  async rescore(dryRun = false, filterCodes = null) {
+  // Re-runs matching over every stored file (the matcher learns from all of
+  // them first) and prints every change. A file the rules can no longer place
+  // keeps its course and is listed, so nothing drops out of a course page
+  // unseen. R2 objects stay where they are: the app builds URLs from
+  // storagePath, so the key need not name the course.
+  // scope { driveName, prefix } limits the changes to one folder (pin uses it).
+  async rescore(dryRun, scope = null) {
     await this.initializeFirebase();
-    await this.initializeR2();
-
-    const codeFilter = filterCodes
-      ? new Set(filterCodes.split(',').map(c => c.trim()))
-      : null;
-
-    const label = codeFilter
-      ? `files in ${[...codeFilter].join(', ')}`
-      : 'all files';
-    console.log(`\n🔄 ${dryRun ? '[DRY RUN] ' : ''}Rescoring ${label}...`);
-
-    let snapshot;
-    if (codeFilter) {
-      const codeArray = [...codeFilter];
-      const batches = [];
-      for (let i = 0; i < codeArray.length; i += 30) {
-        const chunk = codeArray.slice(i, i + 30);
-        const snap = await this.db.collection('acad_drives_files')
-          .where('course_codes', 'array-contains-any', chunk).get();
-        batches.push(...snap.docs);
-      }
-      snapshot = { docs: batches, size: batches.length };
-    } else {
-      snapshot = await this.db.collection('acad_drives_files').get();
-    }
-    const total = snapshot.size;
-    console.log(`📊 Found ${total} files to check\n`);
-
-    let rescored = 0;
-    let unchanged = 0;
-    let errors = 0;
-
-    for (const doc of snapshot.docs) {
-      const data = doc.data();
-      const currentCodes = data.course_codes || data.courseCodes || [];
-      const currentCode = currentCodes[0] || 'unclassified';
-      const filePath = data.path || data.name;
-      const driveName = data.driveName || '';
-
-      const ext = path.extname(data.name || '').toLowerCase();
-      if (this.ignoredExtensions.has(ext)) {
-        unchanged++;
-        continue;
-      }
-
-      // Seed with drive name context — cap scores at nickname tier (0.01)
-      // because a drive can contain multiple courses' materials
-      const segments = filePath.split('/');
-      let inheritedMatches = driveName
-        ? this.findCourseMatches(driveName, driveName).map(m => ({ ...m, score: Math.max(m.score, 0.01) }))
-        : [];
-
-      for (let i = 0; i < segments.length; i++) {
-        const segment = segments[i];
-        const partialPath = segments.slice(0, i + 1).join('/');
-        const localMatches = this.findCourseMatches(segment, partialPath);
-
-        const inheritedBestScore = inheritedMatches.length > 0
-          ? Math.min(...inheritedMatches.map(m => m.score))
-          : Infinity;
-        const localBestScore = localMatches.length > 0
-          ? Math.min(...localMatches.map(m => m.score))
-          : Infinity;
-
-        if (localBestScore < inheritedBestScore) {
-          inheritedMatches = localMatches;
-        } else if (localBestScore === inheritedBestScore && localMatches.length > 0) {
-          // Merge same-score matches — both folder signals are equally valid
-          const existingCodes = new Set(inheritedMatches.map(m => m.code));
-          for (const m of localMatches) {
-            if (!existingCodes.has(m.code)) inheritedMatches.push(m);
-          }
-        }
-      }
-
-      const bestCodes = this.getBestMatches(inheritedMatches);
-
-      // Skip if no positive match — don't override existing assignment with unclassified
-      if (bestCodes.length === 0) {
-        unchanged++;
-        continue;
-      }
-
-      // Don't reclassify an already-assigned file with a low-confidence fuzzy match
-      const bestScore = inheritedMatches.length > 0 ? Math.min(...inheritedMatches.map(m => m.score)) : null;
-      if (currentCode !== 'unclassified' && bestScore !== null && bestScore > 0.03) {
-        unchanged++;
-        continue;
-      }
-
-      const newCode = bestCodes[0];
-
-      // Check if current code is already correct (including duplicates),
-      // or if it matched at the same score tier as the proposed new code
-      const currentCodeScore = inheritedMatches.find(m => m.code === currentCode)?.score;
-      const currentInDuplicates = bestCodes.includes(currentCode);
-      const currentTiedWithBest = currentCodeScore !== undefined && currentCodeScore === bestScore;
-      const isAlreadyCorrect = currentInDuplicates || currentTiedWithBest;
-
-      if (!isAlreadyCorrect) {
-        rescored++;
-        console.log(`  📄 ${data.name}`);
-        console.log(`      ${currentCode} → ${bestCodes.join(', ')}${bestScore !== null ? ` (score: ${bestScore.toFixed(3)})` : ''}`);
-        console.log(`      drive: ${driveName || '(none)'}`);
-        if (data.storagePath) {
-          console.log(`      r2: ${data.storagePath}`);
-        } else if (filePath !== data.name) {
-          console.log(`      path: ${filePath}`);
-        }
-
-        if (!dryRun) {
-          try {
-            // Update Firebase document
-            const courseData = this.courseData.codes.get(newCode.toUpperCase());
-            const courseName = courseData ? courseData.name : newCode;
-
-            await doc.ref.update({
-              course_codes: bestCodes,
-              courseName: courseName,
-              rescoredAt: admin.firestore.FieldValue.serverTimestamp(),
-              previousCourseCode: currentCode
-            });
-
-            // Move file in R2 if storage path exists
-            if (data.storagePath && data.storagePath.includes(currentCode)) {
-              const oldKey = data.storagePath;
-              const newKey = data.storagePath.replace(
-                new RegExp(`/${this.sanitizePath(currentCode)}/`),
-                `/${this.sanitizePath(newCode)}/`
-              );
-
-              if (oldKey !== newKey) {
-                try {
-                  // Copy to new location
-                  const { CopyObjectCommand } = require('@aws-sdk/client-s3');
-                  await this.s3.send(new CopyObjectCommand({
-                    Bucket: this.config.r2.bucketName,
-                    CopySource: `${this.config.r2.bucketName}/${oldKey}`,
-                    Key: newKey
-                  }));
-
-                  // Delete old location
-                  const { DeleteObjectCommand } = require('@aws-sdk/client-s3');
-                  await this.s3.send(new DeleteObjectCommand({
-                    Bucket: this.config.r2.bucketName,
-                    Key: oldKey
-                  }));
-
-                  // Update storage path in Firebase
-                  const base = this.config.r2.customDomain || this.config.r2.publicUrl;
-                  await doc.ref.update({
-                    storagePath: newKey,
-                    url: `${base}/${newKey}`
-                  });
-
-                  console.log(`      ✅ Moved in R2`);
-                } catch (r2Error) {
-                  console.log(`      ⚠️  R2 move failed: ${r2Error.message}`);
-                  errors++;
-                }
-              }
-            }
-          } catch (error) {
-            console.log(`      ❌ Error: ${error.message}`);
-            errors++;
-          }
-        }
-      } else {
-        unchanged++;
-      }
-    }
-
-    console.log('\n📊 Rescore Summary');
-    console.log('═'.repeat(40));
-    console.log(`Total files: ${total}`);
-    console.log(`Rescored: ${rescored}`);
-    console.log(`Unchanged: ${unchanged}`);
-    if (errors > 0) {
-      console.log(`Errors: ${errors}`);
-    }
-    if (dryRun && rescored > 0) {
-      console.log(`\nRe-run with --apply to apply changes.`);
-    }
-  }
-
-  async reallocate(sourcePath, targetCode, dryRun = false) {
-    // Reallocate all files matching sourcePath to targetCode
-    // sourcePath can be: courseCode, driveName, or path substring
-    // Example: reallocate "BITS F444" "GS F223" --apply
-    // Example: reallocate "Mech Drive/Huels/Mass Comm" "GS F223"
-
-    await this.initializeFirebase();
-    console.log(`\n🔄 ${dryRun ? '[DRY RUN] ' : ''}Reallocating files...`);
-    console.log(`Source: "${sourcePath}"`);
-    console.log(`Target: "${targetCode}"`);
-    console.log('═'.repeat(50));
-
-    // Validate target code exists
-    const targetData = this.courseData.codes.get(targetCode.toUpperCase());
-    if (!targetData) {
-      console.error(`❌ Target course code "${targetCode}" not found in courses_master`);
-      return;
-    }
-
-    // Get target duplicates for courseCodes array
-    const targetCodes = this.expandDuplicates([targetCode]);
-    console.log(`Target codes (with duplicates): ${targetCodes.join(', ')}`);
-
-    // Find all files matching sourcePath
     const snapshot = await this.db.collection('acad_drives_files').get();
-    const matchingFiles = [];
+    const docs = snapshot.docs.map(doc => ({ doc, d: doc.data() }));
+    this.matcher.learn(docs.map(x => x.d));
+    const inScope = d => !scope || (d.driveName === scope.driveName && `${d.path}/`.startsWith(`${scope.prefix}/`));
 
-    for (const doc of snapshot.docs) {
-      const data = doc.data();
-      const courseCodes = data.course_codes || data.courseCodes || [];
-      const driveName = data.driveName || '';
-      const filePath = data.path || '';
-      const storagePath = data.storagePath || '';
-
-      // Match against course_codes, driveName, path, or storagePath
-      const searchFields = [...courseCodes, driveName, filePath, storagePath].join(' ').toLowerCase();
-      if (searchFields.includes(sourcePath.toLowerCase())) {
-        matchingFiles.push({ id: doc.id, data });
+    const changes = [];
+    const kept = [];
+    for (const { doc, d } of docs) {
+      if (!inScope(d)) continue;
+      const stored = (d.course_codes || []).filter(c => c !== 'unclassified');
+      const r = this.assign(d.driveName || '', d.path || d.name || '');
+      if (r.codes[0] === 'unclassified') {
+        if (stored.length) kept.push({ d, stored });
+        continue;
       }
+      if (stored.some(c => this.matcher.same(c, r.codes[0]))) continue;
+      changes.push({ doc, d, stored, r });
     }
 
-    console.log(`\nFound ${matchingFiles.length} matching files\n`);
-
-    if (matchingFiles.length === 0) {
-      console.log('No files to reallocate.');
+    const line = d => this.dim(`${d.driveName}/${d.path || d.name}`);
+    console.log(`\n🔄 ${changes.length} of ${docs.length} files change course`);
+    for (const { d, stored, r } of changes) {
+      console.log(`  ${(stored[0] || 'unclassified').padEnd(12)} → ${r.codes[0].padEnd(12)} ${this.dim(`${r.tier}: ${r.via}`)}  ${line(d)}`);
+    }
+    if (kept.length) {
+      console.log(`\n⚠️  ${kept.length} files no longer match anything and keep their course (pin the folder to fix):`);
+      for (const { d, stored } of kept) console.log(`  ${stored[0].padEnd(12)} ${line(d)}`);
+    }
+    if (!scope) {
+      // Phrases that name another course in folders whose code is known.
+      const show = x => console.log(`  ${x.source.padEnd(8)} "${x.key}" → ${x.codes.slice(0, 3).join(', ')}: right in ${x.ok} folders, wrong in ${x.bad} (there: ${x.instead.join(', ')})`);
+      const bad = [...this.matcher.dropped].sort((a, b) => b.bad - a.bad);
+      const curated = bad.filter(x => x.kept);
+      if (curated.length) {
+        console.log(`\n🔧 ${curated.length} aliases/nicknames the drives contradict. Still used: fix them in course_aliases or`);
+        console.log('   nicknames.json, or add the pair to duplicate_courses if both codes are one course.');
+        curated.forEach(show);
+      }
+      if (bad.length > curated.length) {
+        console.log(`\n🚫 ${bad.length - curated.length} titles, initials and learned names ignored, for the same reason:`);
+        bad.filter(x => !x.kept).forEach(show);
+      }
+    }
+    if (dryRun) {
+      if (changes.length) console.log('\nRe-run with --apply to write.');
       return;
     }
 
-    let reallocated = 0;
-    let errors = 0;
-
-    for (const file of matchingFiles) {
-      const { id, data } = file;
-      const fileCodes = data.course_codes || data.courseCodes || [];
-      const currentCode = fileCodes[0] || 'unclassified';
-      const fileName = data.name;
-      const oldStoragePath = data.storagePath;
-
-      // Skip if already in target
-      if (targetCodes.includes(currentCode)) {
-        console.log(`  ⏭️  ${fileName} - already in ${currentCode}`);
-        continue;
-      }
-
-      console.log(`  📄 ${fileName}`);
-      console.log(`      ${currentCode} → ${targetCode}`);
-
-      if (dryRun) {
-        reallocated++;
-        continue;
-      }
-
-      try {
-        // Build new R2 path
-        const newStoragePath = oldStoragePath.replace(
-          /^tabulr_drives\/[^\/]+\//,
-          `tabulr_drives/${this.sanitizePath(targetCode)}/`
-        );
-
-        // Move in R2 (copy + delete)
-        if (oldStoragePath !== newStoragePath) {
-          // Copy to new location
-          await this.s3.send(new CopyObjectCommand({
-            Bucket: this.config.r2.bucketName,
-            CopySource: `${this.config.r2.bucketName}/${oldStoragePath}`,
-            Key: newStoragePath
-          }));
-
-          // Delete old location
-          await this.s3.send(new DeleteObjectCommand({
-            Bucket: this.config.r2.bucketName,
-            Key: oldStoragePath
-          }));
-
-          console.log(`      ✓ R2: ${oldStoragePath} → ${newStoragePath}`);
-        }
-
-        // Update Firebase
-        const base = this.config.r2.customDomain || this.config.r2.publicUrl;
-        const newUrl = `${base}/${newStoragePath}`;
-
-        await this.db.collection('acad_drives_files').doc(id).update({
-          course_codes: targetCodes,
-          courseName: targetData.name,
-          storagePath: newStoragePath,
-          url: newUrl,
-          reallocatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          reallocatedFrom: currentCode
-        });
-
-        console.log(`      ✓ Firebase updated`);
-        reallocated++;
-      } catch (error) {
-        console.error(`      ❌ Error: ${error.message}`);
-        errors++;
-      }
+    let batch = this.db.batch();
+    let n = 0;
+    for (const { doc, stored, r } of changes) {
+      batch.update(doc.ref, {
+        course_codes: r.codes,
+        courseName: this.matcher.titles.get(r.codes[0]) || r.codes[0],
+        previousCourseCode: stored[0] || 'unclassified',
+        rescoredAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      if (++n % 450 === 0) { await batch.commit(); batch = this.db.batch(); }
     }
-
-    console.log('\n📊 Reallocate Summary');
-    console.log('═'.repeat(40));
-    console.log(`Total matched: ${matchingFiles.length}`);
-    console.log(`Reallocated: ${reallocated}`);
-    if (errors > 0) {
-      console.log(`Errors: ${errors}`);
-    }
-    if (dryRun && reallocated > 0) {
-      console.log(`\nRe-run with --apply to apply changes.`);
-    }
+    await batch.commit();
+    console.log(`✓ Moved ${n} files`);
   }
+
+  // Pins a folder of one drive to a course for good: the crawl and every
+  // rescore put everything under it there, whatever its names say. "none"
+  // removes the pin. Shows (and with --apply moves) the files it affects.
+  async pin(driveName, prefix, code, dryRun) {
+    prefix = prefix.replace(/^\/+|\/+$/g, '');
+    const target = code.trim().toUpperCase();
+    if (!prefix) throw new Error('Give a folder path inside the drive; a whole drive takes courseCode on its source.');
+    if (target !== 'NONE' && !this.matcher.titles.has(target)) throw new Error(`${code} is not in courses_master`);
+    const snap = await this.db.collection('acad_drives_sources').where('name', '==', driveName).get();
+    if (snap.empty) throw new Error(`No drive named "${driveName}" in acad_drives_sources`);
+
+    const pins = { ...(snap.docs[0].data().pins || {}) };
+    if (target === 'NONE') delete pins[prefix];
+    else pins[prefix] = target;
+    this.credits[driveName] = { ...this.credits[driveName], pins }; // absent if the drive is disabled
+    console.log(`\n📌 ${driveName} / ${prefix} → ${target === 'NONE' ? 'unpinned' : target}`);
+    if (!dryRun) await snap.docs[0].ref.update({ pins });
+    await this.rescore(dryRun, { driveName, prefix });
+  }
+
+  // The accuracy check for any change to match.js, read-only. See crossValidate.
+  async evalMatcher() {
+    const snapshot = await this.db.collection('acad_drives_files').select('driveName', 'path').get();
+    const res = crossValidate(snapshot.docs.map(d => d.data()), () => this.newMatcher());
+    const n = res.right + res.wrong + res.unclassified;
+    const pct = k => `${res[k]} (${(100 * res[k] / n).toFixed(1)}%)`;
+    console.log(`\n${n} files name their code. With every code hidden, and phrases learned only from the other half of the drives:`);
+    console.log(`  right ${pct('right')} · wrong ${pct('wrong')} · unclassified ${pct('unclassified')}`);
+  }
+
   _loadDriveLinkMap() {
     const linkMap = {};
     for (const [name, entry] of Object.entries(this.credits)) {
@@ -2196,210 +1379,108 @@ class AcadDriveMaster {
     return linkMap;
   }
 
-  async buildIndex(dryRun = false) {
-    console.log('\n📇 Building acad_drives_index...');
-    console.log('═'.repeat(50));
+  // The app reads only R2: the course list from INDEX_KEY and each course's
+  // files from its shard, so opening a course costs no Firestore reads.
+  // A shard is rewritten only when its content changed (md5 vs R2 ETag).
+  static INDEX_KEY = 'tabulr_meta/acad-drives-index.json';
+  static SHARD_PREFIX = 'tabulr_meta/acad-drives/files/';
 
+  // Must match AcadDrivesService.shardUrl in the app.
+  static shardKey(code) {
+    return `${AcadDriveMaster.SHARD_PREFIX}${code.replace(/\s+/g, '_').replace(/\//g, '-')}.json`;
+  }
+
+  // The fields the app shows. url and the Drive link are derived from
+  // storagePath and driveFileId on the client, contributor from the drive.
+  static shardFile(id, d) {
+    const f = { id, name: d.name, path: d.path, storagePath: d.storagePath, size: d.size, mimeType: d.mimeType, driveName: d.driveName || 'Unknown' };
+    const ts = d.uploadedAt?.toDate?.();
+    if (ts) f.uploadedAt = ts.toISOString();
+    for (const k of ['driveFileId', 'resource_type', 'exam', 'year']) if (d[k] != null) f[k] = d[k];
+    if ((d.course_codes || []).length > 1) f.course_codes = d.course_codes;
+    if (d.tags?.length) f.tags = d.tags;
+    return f;
+  }
+
+  async buildIndex(dryRun = false) {
+    console.log('\n📇 Building Acad Drives index and course shards...');
     await this.initializeFirebase();
+    await this.initializeR2();
 
     const driveLinkMap = this._loadDriveLinkMap();
-    console.log(`Loaded ${Object.keys(driveLinkMap).length} drive links from credits files`);
-
     const snapshot = await this.db.collection('acad_drives_files').get();
     console.log(`Reading ${snapshot.size} files...`);
 
-    const index = {};
-
+    const shards = new Map();
     for (const doc of snapshot.docs) {
-      const data = doc.data();
-      const courseCodes = data.course_codes || data.courseCodes || [];
-      const driveName = data.driveName || 'Unknown';
-      const uploadedAt = data.uploadedAt;
-
-      const codes = Array.isArray(courseCodes) && courseCodes.length > 0
-        ? courseCodes
-        : ['Uncategorized'];
-
+      const d = doc.data();
+      const codes = d.course_codes?.length ? this.matcher.expand(d.course_codes) : ['Uncategorized'];
+      const file = AcadDriveMaster.shardFile(doc.id, d);
       for (const code of codes) {
-        if (!index[code]) {
-          index[code] = { fileCount: 0, drives: new Set(), driveLinks: {}, typeCounts: {}, lastUpdated: null };
-        }
-        index[code].fileCount++;
-        const type = data.resource_type || 'other';
-        index[code].typeCounts[type] = (index[code].typeCounts[type] || 0) + 1;
-        index[code].drives.add(driveName);
-
-        if (driveLinkMap[driveName] && !index[code].driveLinks[driveName]) {
-          index[code].driveLinks[driveName] = driveLinkMap[driveName];
-        }
-
-        if (uploadedAt) {
-          const ts = uploadedAt.toDate ? uploadedAt.toDate() : new Date(uploadedAt);
-          if (!index[code].lastUpdated || ts > index[code].lastUpdated) {
-            index[code].lastUpdated = ts;
-          }
+        if (!shards.has(code)) shards.set(code, { code, drives: {}, files: [] });
+        const shard = shards.get(code);
+        shard.files.push(file);
+        if (!shard.drives[file.driveName]) {
+          const drive = {};
+          if (driveLinkMap[file.driveName]) drive.link = driveLinkMap[file.driveName];
+          if (d.contributor) drive.contributor = d.contributor;
+          shard.drives[file.driveName] = drive;
         }
       }
     }
+    console.log(`Found ${shards.size} course codes`);
 
-    const codes = Object.keys(index);
-    console.log(`Found ${codes.length} unique course codes`);
+    const etags = new Map();
+    let ContinuationToken;
+    do {
+      const res = await this.s3.send(new ListObjectsV2Command({
+        Bucket: this.config.r2.bucketName, Prefix: AcadDriveMaster.SHARD_PREFIX, ContinuationToken,
+      }));
+      for (const o of res.Contents || []) etags.set(o.Key, (o.ETag || '').replace(/"/g, ''));
+      ContinuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (ContinuationToken);
 
-    if (dryRun) {
-      console.log('\n[DRY RUN] Would write index documents:');
-      for (const code of codes) {
-        const entry = index[code];
-        console.log(`  ${code}: ${entry.fileCount} files, ${entry.drives.size} drives, ${JSON.stringify(entry.typeCounts)}`);
-      }
-      return;
+    const puts = [];
+    for (const shard of shards.values()) {
+      const key = AcadDriveMaster.shardKey(shard.code);
+      const body = JSON.stringify(shard);
+      const md5 = crypto.createHash('md5').update(body).digest('hex');
+      if (etags.get(key) !== md5) puts.push({ key, body, shard, isNew: !etags.has(key) });
+      etags.delete(key);
     }
+    const stale = [...etags.keys()];
 
-    // Clear existing index
-    const existing = await this.db.collection('acad_drives_index').get();
-    if (!existing.empty) {
-      let batch = this.db.batch();
-      let count = 0;
-      for (const doc of existing.docs) {
-        batch.delete(doc.ref);
-        count++;
-        if (count % 450 === 0) {
-          await batch.commit();
-          batch = this.db.batch();
-        }
-      }
-      if (count % 450 !== 0) await batch.commit();
-      console.log(`Cleared ${count} existing index docs`);
+    for (const { key, shard, isNew } of puts) {
+      console.log(`  ${isNew ? this.green('+') : this.yellow('~')} ${shard.code}: ${shard.files.length} files ${this.dim(key)}`);
     }
+    for (const key of stale) console.log(`  ${this.red('-')} ${key}`);
+    console.log(`${puts.length} shards to write, ${shards.size - puts.length} unchanged, ${stale.length} to delete`);
 
-    // Write new index
-    let batch = this.db.batch();
-    let written = 0;
-    for (const code of codes) {
-      const entry = index[code];
-      const docId = code.replace(/\s+/g, '_').replace(/\//g, '-');
-      const ref = this.db.collection('acad_drives_index').doc(docId);
-
-      const doc = {
-        code: code,
-        fileCount: entry.fileCount,
-        driveCount: entry.drives.size,
-        typeCounts: entry.typeCounts,
-        lastUpdated: entry.lastUpdated
-          ? admin.firestore.Timestamp.fromDate(entry.lastUpdated)
-          : null,
-      };
-      if (Object.keys(entry.driveLinks).length > 0) {
-        doc.driveLinks = entry.driveLinks;
-      }
-      batch.set(ref, doc);
-
-      written++;
-      if (written % 450 === 0) {
-        await batch.commit();
-        console.log(`  Written ${written}/${codes.length}...`);
-        batch = this.db.batch();
-      }
-    }
-    if (written % 450 !== 0) await batch.commit();
-
-    console.log(`\n✓ Built index: ${written} course entries`);
-
-    // Upload index as static JSON to R2 for client-side caching
-    await this.uploadIndexToR2(index, codes, dryRun);
-  }
-
-  async uploadIndexToR2(index, codes, dryRun = false) {
-    console.log('\n📦 Uploading index JSON to R2...');
-    await this.initializeR2();
-
-    const jsonData = codes.map(code => {
-      const entry = index[code];
-      const doc = {
-        code,
-        fileCount: entry.fileCount,
-        driveCount: entry.drives.size,
-        typeCounts: entry.typeCounts,
-        lastUpdated: entry.lastUpdated ? entry.lastUpdated.toISOString() : null,
-      };
-      if (Object.keys(entry.driveLinks).length > 0) {
-        doc.driveLinks = entry.driveLinks;
-      }
-      return doc;
-    });
-
-    const payload = JSON.stringify({ updatedAt: new Date().toISOString(), courses: jsonData });
-
-    if (dryRun) {
-      console.log(`[DRY RUN] Would upload acad-drives-index.json (${(payload.length / 1024).toFixed(1)} KB, ${jsonData.length} courses)`);
-      return;
-    }
-
-    await this.s3.send(new PutObjectCommand({
-      Bucket: this.config.r2.bucketName,
-      Key: 'tabulr_meta/acad-drives-index.json',
-      Body: payload,
-      ContentType: 'application/json',
-      ACL: 'public-read'
+    const courses = [...shards.values()].map(s => ({
+      code: s.code, fileCount: s.files.length, driveCount: Object.keys(s.drives).length,
     }));
+    const index = JSON.stringify({ updatedAt: new Date().toISOString(), courses });
+    console.log(`Index: ${courses.length} courses, ${(index.length / 1024).toFixed(1)} KB`);
+    if (dryRun) return;
 
-    const base = this.config.r2.customDomain || this.config.r2.publicUrl;
-    console.log(`✓ Uploaded index JSON to ${base}/tabulr_meta/acad-drives-index.json`);
-  }
-
-  async copyIndexToR2(dryRun = false) {
-    console.log('\n📋 Copying Firestore acad_drives_index → R2 JSON...');
-    console.log('═'.repeat(50));
-
-    await this.initializeFirebase();
-    await this.initializeR2();
-
-    const snapshot = await this.db.collection('acad_drives_index').get();
-    console.log(`Read ${snapshot.size} index documents from Firestore`);
-
-    if (snapshot.empty) {
-      console.log('⚠️  Index is empty — nothing to copy');
-      return;
-    }
-
-    const jsonData = snapshot.docs.map(doc => {
-      const data = doc.data();
-      const entry = {
-        code: data.code || doc.id.replace(/_/g, ' '),
-        fileCount: data.fileCount || 0,
-        driveCount: data.driveCount || 0,
-        typeCounts: data.typeCounts || {},
-        lastUpdated: data.lastUpdated?.toDate?.()
-          ? data.lastUpdated.toDate().toISOString()
-          : null,
-      };
-      if (data.driveLinks && Object.keys(data.driveLinks).length > 0) {
-        entry.driveLinks = data.driveLinks;
-      }
-      return entry;
-    });
-
-    const payload = JSON.stringify({ updatedAt: new Date().toISOString(), courses: jsonData });
-    console.log(`Prepared JSON: ${(payload.length / 1024).toFixed(1)} KB, ${jsonData.length} courses`);
-
-    if (dryRun) {
-      console.log('[DRY RUN] Would upload to tabulr_meta/acad-drives-index.json');
-      return;
-    }
-
-    await this.s3.send(new PutObjectCommand({
-      Bucket: this.config.r2.bucketName,
-      Key: 'tabulr_meta/acad-drives-index.json',
-      Body: payload,
-      ContentType: 'application/json',
-      ACL: 'public-read'
+    const put = (Key, Body, maxAge) => this.s3.send(new PutObjectCommand({
+      Bucket: this.config.r2.bucketName, Key, Body,
+      ContentType: 'application/json', CacheControl: `public, max-age=${maxAge}`,
     }));
-
-    const base = this.config.r2.customDomain || this.config.r2.publicUrl;
-    console.log(`✅ Uploaded to ${base}/tabulr_meta/acad-drives-index.json`);
+    const results = await this.runBatch(puts.map(p => () => put(p.key, p.body, 3600)), 16);
+    const failed = results.filter(r => r?.error);
+    if (failed.length) throw new Error(`${failed.length} shard uploads failed: ${failed[0].error.message}`);
+    for (let i = 0; i < stale.length; i += 1000) {
+      await this.s3.send(new DeleteObjectsCommand({
+        Bucket: this.config.r2.bucketName,
+        Delete: { Objects: stale.slice(i, i + 1000).map(Key => ({ Key })) },
+      }));
+    }
+    // Index last, so it never lists a course whose shard isn't there yet.
+    await put(AcadDriveMaster.INDEX_KEY, index, 600);
+    console.log(`✓ Wrote ${puts.length} shards, deleted ${stale.length}, uploaded the index`);
   }
 
-  // Backfills resource_type / exam / year on files synced before they existed,
-  // or after classify.js changes. Metadata only: nothing moves in R2.
   async reclassify(dryRun) {
     await this.initializeFirebase();
     const snapshot = await this.db.collection('acad_drives_files').get();
@@ -2605,53 +1686,45 @@ async function main() {
 
     case 'purge-junk':
       await master.purgeJunk(dryRun);
+      if (!dryRun) await master.buildIndex(false);
       break;
 
-    case 'rescore': {
-      const codesIdx = args.indexOf('--codes');
-      const filterCodes = codesIdx !== -1 ? args[codesIdx + 1] : null;
-      await master.rescore(dryRun, filterCodes);
+    case 'rescore':
+      await master.rescore(dryRun);
+      if (!dryRun) await master.buildIndex(false);
+      break;
+
+    case 'pin': {
+      const [drive, folder, code] = args.slice(1).filter(a => !a.startsWith('--'));
+      if (!drive || !folder || !code) {
+        console.error('Usage: node acad-drive-master.js pin "<drive name>" "<folder path>" <CODE|none> [--apply]');
+        process.exit(1);
+      }
+      await master.pin(drive, folder, code, dryRun);
+      if (!dryRun) await master.buildIndex(false);
       break;
     }
+
+    case 'eval-matcher':
+      await master.evalMatcher();
+      break;
 
     case 'build-index':
       await master.buildIndex(dryRun);
       break;
 
-    case 'copy-index-r2':
-      await master.copyIndexToR2(dryRun);
+    case 'purge-orphans':
+      await master.purgeOrphans(dryRun);
       break;
 
     case 'reclassify':
       await master.reclassify(dryRun);
-      break;
-
-    case 'import-sources':
-      if (!args[1] || args[1].startsWith('--')) {
-        console.error('Usage: node acad-drive-master.js import-sources <credits.json> [--apply]');
-        process.exit(1);
-      }
-      await master.importSources(args[1], dryRun);
+      if (!dryRun) await master.buildIndex(false);
       break;
 
     case 'dedup':
       await master.dedup(dryRun);
-      break;
-
-    case 'collapse-copies':
-      await master.collapseCopies(dryRun);
-      break;
-
-    case 'reallocate':
-      const source = args[1];
-      const target = args[2];
-      if (!source || !target) {
-        console.error('Usage: node acad-drive-master.js reallocate <source> <target> [--apply]');
-        console.error('Example: node acad-drive-master.js reallocate "BITS F444" "GS F223"');
-        console.error('Example: node acad-drive-master.js reallocate "Mech Drive/Huels/Mass Comm" "GS F223"');
-        process.exit(1);
-      }
-      await master.reallocate(source, target, dryRun);
+      if (!dryRun) await master.buildIndex(false);
       break;
 
     default:
@@ -2665,15 +1738,15 @@ Commands:
   upload            Download from Google Drive and upload to R2/Firebase
   full-sync         Purge everything, then upload fresh
   purge-junk        Delete build artifacts (.pyc, .o, .dll, etc.) from R2 + Firebase
-  rescore           Re-classify all files with updated matching logic
-                    --codes "CS F111,CS F222"  Only rescore files in these course codes
-  build-index       Build acad_drives_index collection for fast course listing
-  copy-index-r2     Copy existing Firestore index to R2 as static JSON
+  purge-orphans     Delete R2 files no Firestore doc points at
+  rescore           Re-run course matching on every stored file; lists every change
+  pin <drive> <folder> <CODE|none>
+                    Put everything under a folder in one course, for good
+  eval-matcher      Accuracy of the matching rules on files that name their code (read-only)
+  build-index       Rebuild the R2 course index and per-course file shards
+                    (runs by itself after any other command that writes)
   dedup             Find and remove duplicate files in R2 (by content hash)
-  reallocate        Manually move files to a different course code
   reclassify        Backfill resource_type / exam / year from classify.js
-  import-sources    One-shot: seed acad_drives_sources from an old credits.json
-  collapse-copies   One-shot: merge the per-code copies of each file into one doc
 
 Flags:
   --apply           Actually write. Without it every command is a dry run.
@@ -2683,19 +1756,19 @@ Examples:
   node acad-drive-master.js upload                 # dry run
   node acad-drive-master.js upload --apply
   node acad-drive-master.js reclassify --apply && node acad-drive-master.js build-index --apply
-  node acad-drive-master.js reallocate "Mech Drive/Huels/Mass Comm" "GS F223" --apply
+  node acad-drive-master.js pin "Mech Drive" "HUELS/Mass Comm" "GS F223" --apply
 
 Path Structure:
   R2: tabulr_drives/{course_code}/{drive_name}/{resource_division}/{file}
   Firebase: acad_drives_files collection with course_codes, driveName, contributor fields
 
-Course Matching:
-  - Course codes from campuses/hyderabad/courses_master (e.g., CS F211)
-  - Course names with 70% fuzzy match (e.g., Data Structures & Algorithms)
-  - Auto-generated abbreviations with fuzzy match (e.g., DSA, ToC)
-  - Common nicknames from nicknames.json (e.g., disco, lics, oops)
-  - Fuzzy matching allows 1-2 character typos in abbreviations
-  - Duplicate courses from reference/duplicate_courses are expanded
+Course Matching (match.js; most trusted signal wins):
+  1. a pinned folder          2. a course code in the path ("CS F211", "csf211")
+  3. a course name: title, alias, nicknames.json, initials, or a name learned
+     from folders that carry a code; phrases that mislead there are dropped
+  4. a short form ("PE", "VnC") that abbreviates exactly one course among the
+     CDCs of a semester folder ("3-2") or the DELs/HUELs under a DELs/HUELs folder
+  5. the drive's courseCode, else a code or name in the drive name
 
 Compression:
   - Files >= 500MB are compressed before upload
@@ -2707,4 +1780,5 @@ Compression:
 }
 
 // A fatal error must fail the process, or a scheduled sync looks green.
-main().catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { AcadDriveMaster };

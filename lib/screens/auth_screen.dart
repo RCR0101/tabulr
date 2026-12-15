@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import '../services/data/auth_service.dart';
 import '../services/ui/toast_service.dart';
+import '../utils/app_routes.dart';
 import '../utils/design_constants.dart';
 import '../widgets/disclaimer_widget.dart';
 import '../widgets/error_dialog.dart';
@@ -106,17 +108,25 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // The colour is the Scaffold's, not a box around the scroll content: that box
+    // ended where the content did, leaving a different-coloured band below it.
     return Scaffold(
-      body: ColoredBox(
-        color: scheme.surfaceContainerLowest,
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 860;
-              return SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wide ? 40 : 14,
-                  vertical: wide ? 44 : 24,
+      backgroundColor: scheme.surfaceContainerLowest,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 860;
+            final padding = EdgeInsets.symmetric(
+              horizontal: wide ? 40 : 14,
+              vertical: wide ? 44 : 24,
+            );
+            return SingleChildScrollView(
+              padding: padding,
+              // At least the viewport's height, so the content centres
+              // vertically and only scrolls when it truly doesn't fit.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - padding.vertical,
                 ),
                 child: Center(
                   child: ConstrainedBox(
@@ -141,9 +151,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -219,6 +229,10 @@ class _AuthScreenState extends State<AuthScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (AppRoutes.pendingShareCode != null) ...[
+            _sharedLinkNotice(),
+            const SizedBox(height: 22),
+          ],
           Text(
             'Continue to Tabulr',
             style: theme.textTheme.headlineSmall?.copyWith(
@@ -336,6 +350,51 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  /// Someone opened a `/s/<code>` link. Without this the page reads like any
+  /// other visit, and a guest who skips sign-in loses the link: shared
+  /// timetables only open for BITS accounts (firestore.rules).
+  Widget _sharedLinkNotice() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      key: const ValueKey('shared-link-notice'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.55),
+        borderRadius: AppDesign.cardBorderRadius(context),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.group_add_outlined, color: scheme.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'A friend shared a timetable with you',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Sign in with your BITS Google account to add it to your '
+                  "timetables. Guest mode can't open shared timetables.",
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurface.withValues(alpha: 0.8),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _valueRow(IconData icon, String label) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -352,16 +411,50 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-class _SchedulePreview extends StatelessWidget {
+/// How full the example week is. Picked at random per visit, so the card
+/// shows the range of weeks the app plans rather than one fixed picture.
+enum _WeekLoad {
+  lite('Lite load', 1, 2),
+  balanced('Balanced load', 2, 3),
+  heavy('Heavy load', 4, 5);
+
+  const _WeekLoad(this.label, this.minClasses, this.maxClasses);
+  final String label;
+  final int minClasses;
+  final int maxClasses;
+}
+
+class _SchedulePreview extends StatefulWidget {
   const _SchedulePreview();
 
-  static const _loads = <List<double>>[
-    [0.05, 0.36, 0.62],
-    [0.22, 0.52, 0.78],
-    [0.08, 0.43, 0.7],
-    [0.3, 0.6, 0.88],
-    [0.14, 0.48, 0.74],
+  @override
+  State<_SchedulePreview> createState() => _SchedulePreviewState();
+}
+
+class _SchedulePreviewState extends State<_SchedulePreview> {
+  final _random = Random();
+  late final _WeekLoad _load =
+      _WeekLoad.values[_random.nextInt(_WeekLoad.values.length)];
+
+  /// Per day, each class as (left, width) fractions of the track. The track is
+  /// cut into one slot per class and each class sits somewhere in its own
+  /// slot, so classes never overlap however many there are.
+  late final List<List<(double, double)>> _days = [
+    for (var day = 0; day < 5; day++) _day(),
   ];
+
+  List<(double, double)> _day() {
+    final count = _load.minClasses +
+        _random.nextInt(_load.maxClasses - _load.minClasses + 1);
+    final slot = 1 / count;
+    return [
+      for (var i = 0; i < count; i++)
+        () {
+          final width = min(slot * .8, .1 + _random.nextDouble() * .08);
+          return (i * slot + _random.nextDouble() * (slot - width), width);
+        }(),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -370,7 +463,7 @@ class _SchedulePreview extends StatelessWidget {
     const days = ['M', 'T', 'W', 'T', 'F'];
 
     return Semantics(
-      label: 'Example balanced weekly timetable',
+      label: 'Example weekly timetable, ${_load.label.toLowerCase()}',
       image: true,
       child: TabulrSurface(
         padding: const EdgeInsets.all(18),
@@ -388,9 +481,14 @@ class _SchedulePreview extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  'Balanced load',
+                  _load.label,
                   style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                    color: switch (_load) {
+                      _WeekLoad.lite => AppDesign.success(context),
+                      _WeekLoad.balanced => AppDesign.info(context),
+                      _WeekLoad.heavy => AppDesign.warning(context),
+                    },
                   ),
                 ),
               ],
@@ -426,10 +524,12 @@ class _SchedulePreview extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                for (var slot = 0; slot < 3; slot++)
+                                for (var slot = 0;
+                                    slot < _days[index].length;
+                                    slot++)
                                   Positioned(
-                                    left: width * _loads[index][slot],
-                                    width: width * (slot == 1 ? .17 : .12),
+                                    left: width * _days[index][slot].$1,
+                                    width: width * _days[index][slot].$2,
                                     top: 2,
                                     bottom: 2,
                                     child: DecoratedBox(

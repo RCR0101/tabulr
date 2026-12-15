@@ -54,20 +54,30 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
     super.dispose();
   }
 
+  /// Bumped by every list load. The initial list and each keystroke's search
+  /// write the same results; before the catalogue is cached they race, and an
+  /// older one landing last showed results for text no longer in the box.
+  int _loadSeq = 0;
+
   Future<void> _loadInitialCourses() async {
+    final seq = ++_loadSeq;
     setState(() {
       _isLoadingInitial = true;
     });
 
     try {
       final courses = await _repository.getAllCourses(limit: 200);
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _searchResults = courses;
         _isLoadingInitial = false;
+        _isSearching = false;
       });
     } catch (e) {
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _isLoadingInitial = false;
+        _isSearching = false;
       });
       if (mounted) {
         ToastService.showError('Error loading courses: $e');
@@ -86,6 +96,7 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
       return;
     }
 
+    final seq = ++_loadSeq;
     setState(() {
       _isSearching = true;
       _hasSearched = true;
@@ -93,13 +104,17 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
 
     try {
       final results = await _repository.searchCourses(query);
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _searchResults = results;
         _isSearching = false;
+        _isLoadingInitial = false;
       });
     } catch (e) {
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _isSearching = false;
+        _isLoadingInitial = false;
       });
       if (mounted) {
         ToastService.showError('Error searching: $e');

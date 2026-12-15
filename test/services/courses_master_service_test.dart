@@ -77,6 +77,30 @@ void main() {
       expect(calls, 2);
     });
 
+    test('a load dropped by clear() does not free its successor\'s slot',
+        () async {
+      var calls = 0;
+      final first = Completer<void>();
+      final second = Completer<void>();
+      service.loaderForTest = (_) {
+        calls++;
+        return calls == 1 ? first.future : second.future;
+      };
+
+      final a = service.loadForCampus();
+      service.clear(); // a campus switch
+      final b = service.loadForCampus(forceRefresh: true);
+      first.complete();
+      await a;
+
+      // The first load finishing must not clear the second's slot: a caller
+      // now has to join the second load, not start a third.
+      final c = service.loadForCampus();
+      expect(calls, 2);
+      second.complete();
+      await Future.wait([b, c]);
+    });
+
     test('a load error clears the slot instead of wedging it shut', () async {
       var calls = 0;
       service.loaderForTest = (_) async {

@@ -130,29 +130,7 @@ class TimetableRanker {
       return RankingResult(ranked: const [], activeAxes: const [], axisWeights: const {}, unmetIntents: const []);
     }
 
-    // 1. Raw measurement per axis. Unset intents naturally read as a constant
-    //    (0 cost / 0 benefit) and get dropped by the variance filter below.
-    final raw = <RankAxis, List<double>>{
-      for (final axis in RankAxis.values)
-        axis: [for (final tt in candidates) _rawValue(axis, tt, c, allCourses)],
-    };
-
-    // 2. Normalise to a 0–1 benefit scale and drop degenerate (no-variance)
-    //    axes — they can't separate options and would only dilute the ranking.
-    final active = <RankAxis>[];
-    final norm = <RankAxis, List<double>>{};
-    for (final axis in RankAxis.values) {
-      final vals = raw[axis]!;
-      final mn = vals.reduce(min);
-      final mx = vals.reduce(max);
-      if ((mx - mn).abs() < 1e-9) continue;
-      active.add(axis);
-      norm[axis] = [
-        for (final v in vals)
-          _isBenefit(axis) ? (v - mn) / (mx - mn) : (mx - v) / (mx - mn),
-      ];
-    }
-
+    final (:raw, :active, :norm, :weights, :closeness) = _score(candidates, c, allCourses, importance);
     final n = candidates.length;
 
     if (active.isEmpty) {
@@ -168,20 +146,7 @@ class TimetableRanker {
       );
     }
 
-    // 3. Axis weights come straight from the user's per-axis importance
-    //    (default Normal = equal say), then normalised to a convex combination.
-    final weights = <RankAxis, double>{};
-    var wsum = 0.0;
-    for (final axis in active) {
-      final w = (importance?[axis] ?? AxisImportance.normal).multiplier;
-      weights[axis] = w;
-      wsum += w;
-    }
-    for (final axis in active) {
-      weights[axis] = weights[axis]! / wsum;
-    }
-
-    // 4. Pareto non-dominated sorting into tiers.
+    // Pareto non-dominated sorting into tiers, on the scores above.
     bool dominates(int a, int b) {
       var strictly = false;
       for (final axis in active) {
@@ -218,24 +183,6 @@ class TimetableRanker {
       tier++;
     }
 
-    // 5. TOPSIS closeness. Ideal point is the weighted max (w) on every axis,
-    //    anti-ideal is 0; closeness rewards being near ideal on ALL axes, which
-    //    is what makes it less compensatory than a plain weighted sum.
-    final closeness = List<double>.filled(n, 0);
-    for (var i = 0; i < n; i++) {
-      var dPlus = 0.0;
-      var dMinus = 0.0;
-      for (final axis in active) {
-        final w = weights[axis]!;
-        final wv = w * norm[axis]![i];
-        dPlus += (wv - w) * (wv - w);
-        dMinus += wv * wv;
-      }
-      dPlus = sqrt(dPlus);
-      dMinus = sqrt(dMinus);
-      closeness[i] = (dPlus + dMinus) < 1e-9 ? 0.5 : dMinus / (dPlus + dMinus);
-    }
-
     final poolBest = {for (final axis in active) axis: norm[axis]!.reduce(max)};
 
     final ranked = <RankedTimetable>[];
@@ -265,6 +212,90 @@ class TimetableRanker {
       axisWeights: weights,
       unmetIntents: _unmetIntents(candidates, c, raw, active),
     );
+  }
+
+  /// TOPSIS closeness of every candidate (0–1, higher is better), measured
+  /// exactly as [rank] measures — without [rank]'s Pareto sort, which compares
+  /// every pair and is too slow for the thousands of options the generator
+  /// shortlists from. Never lower for an option that dominates another, so the
+  /// best by closeness are never dominated by the rest of the pool.
+  static List<double> closeness(
+    List<GeneratedTimetable> candidates,
+    TimetableConstraints c,
+    List<Course> allCourses, {
+    Map<RankAxis, AxisImportance>? importance,
+  }) =>
+      candidates.isEmpty ? const [] : _score(candidates, c, allCourses, importance).closeness;
+
+  static ({
+    Map<RankAxis, List<double>> raw,
+    List<RankAxis> active,
+    Map<RankAxis, List<double>> norm,
+    Map<RankAxis, double> weights,
+    List<double> closeness,
+  }) _score(
+    List<GeneratedTimetable> candidates,
+    TimetableConstraints c,
+    List<Course> allCourses,
+    Map<RankAxis, AxisImportance>? importance,
+  ) {
+    // 1. Raw measurement per axis. Unset intents naturally read as a constant
+    //    (0 cost / 0 benefit) and get dropped by the variance filter below.
+    final raw = <RankAxis, List<double>>{
+      for (final axis in RankAxis.values)
+        axis: [for (final tt in candidates) _rawValue(axis, tt, c, allCourses)],
+    };
+
+    // 2. Normalise to a 0–1 benefit scale and drop degenerate (no-variance)
+    //    axes — they can't separate options and would only dilute the ranking.
+    final active = <RankAxis>[];
+    final norm = <RankAxis, List<double>>{};
+    for (final axis in RankAxis.values) {
+      final vals = raw[axis]!;
+      final mn = vals.reduce(min);
+      final mx = vals.reduce(max);
+      if ((mx - mn).abs() < 1e-9) continue;
+      active.add(axis);
+      norm[axis] = [
+        for (final v in vals)
+          _isBenefit(axis) ? (v - mn) / (mx - mn) : (mx - v) / (mx - mn),
+      ];
+    }
+
+    final n = candidates.length;
+
+    // 3. Axis weights come straight from the user's per-axis importance
+    //    (default Normal = equal say), then normalised to a convex combination.
+    final weights = <RankAxis, double>{};
+    var wsum = 0.0;
+    for (final axis in active) {
+      final w = (importance?[axis] ?? AxisImportance.normal).multiplier;
+      weights[axis] = w;
+      wsum += w;
+    }
+    for (final axis in active) {
+      weights[axis] = weights[axis]! / wsum;
+    }
+
+    // 4. TOPSIS closeness. Ideal point is the weighted max (w) on every axis,
+    //    anti-ideal is 0; closeness rewards being near ideal on ALL axes, which
+    //    is what makes it less compensatory than a plain weighted sum.
+    final closeness = List<double>.filled(n, 0);
+    for (var i = 0; i < n; i++) {
+      var dPlus = 0.0;
+      var dMinus = 0.0;
+      for (final axis in active) {
+        final w = weights[axis]!;
+        final wv = w * norm[axis]![i];
+        dPlus += (wv - w) * (wv - w);
+        dMinus += wv * wv;
+      }
+      dPlus = sqrt(dPlus);
+      dMinus = sqrt(dMinus);
+      closeness[i] = (dPlus + dMinus) < 1e-9 ? 0.5 : dMinus / (dPlus + dMinus);
+    }
+
+    return (raw: raw, active: active, norm: norm, weights: weights, closeness: closeness);
   }
 
   // ── Hard constraints (advanced opt-in) ────────────────────────────────────

@@ -69,16 +69,25 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
     _loadCourses();
   }
 
+  /// Campus switches and searches overlap; a slower earlier load landing
+  /// last would list one campus's rows under another, and editing one would
+  /// then write it into the wrong campus.
+  int _loadSeq = 0;
+
   Future<void> _loadCourses({bool force = false}) async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     try {
       final q = _searchController.text.trim();
-      _courses = await _crud.fetchCourses(
+      final rows = await _crud.fetchCourses(
         _campusId,
         query: q.isEmpty ? null : q,
         forceRefresh: force,
       );
+      if (seq != _loadSeq) return;
+      _courses = rows;
     } catch (e) {
+      if (seq != _loadSeq) return;
       ToastService.showError('Failed to load courses');
     }
     if (mounted) setState(() => _loading = false);

@@ -37,7 +37,6 @@ abstract final class FirestoreCollections {
   static const String courseHistoryBundle = 'course_history';
   static const String prerequisites = 'prerequisites';
   static const String courses = 'courses';
-  static const String acadDrivesIndex = 'acad_drives_index';
   static const String acadDrivesFiles = 'acad_drives_files';
   static const String acadDrivesSubmissions = 'acad_drives_submissions';
   static const String acadDrivesSources = 'acad_drives_sources';
@@ -89,8 +88,15 @@ abstract final class AppUrls {
       'https://cgpa-encryption.dalmia-aryan.workers.dev';
   static const String githubRepo =
       'https://github.com/RCR0101/tabulr';
+  /// Public base of the Acad Drives bucket. Every file URL, the index and
+  /// the per-course shards are built from it, so moving the bucket to a custom
+  /// domain is this one line.
+  // ponytail: r2.dev is Cloudflare's rate-limited dev endpoint (no edge cache,
+  // no compression); swap for a custom domain once tabulr.net is on Cloudflare.
+  static const String acadDrivesBase =
+      'https://pub-f49326688b9147a48953bfe887abd9ce.r2.dev';
   static const String acadDrivesIndexUrl =
-      'https://pub-f49326688b9147a48953bfe887abd9ce.r2.dev/tabulr_meta/acad-drives-index.json';
+      '$acadDrivesBase/tabulr_meta/acad-drives-index.json';
 }
 
 // ── Campus identifiers & labels ────────────────────────────────────────
@@ -336,9 +342,6 @@ abstract final class AppLimits {
   /// cold scan completes in one round trip. Cursor pagination is serial, so a
   /// smaller page only adds latency — the read count is per document regardless.
   static const int coursePageSize = 1000;
-  static const int acadDriveCoursePageSize = 40;
-  static const int acadDriveFilePageSize = 200;
-  static const int acadDriveFileMaxSize = 5000;
   static const int perfFlushThreshold = 50;
   static const int logFlushThreshold = 50;
   static const int maxPdfSize = 10 * 1024 * 1024; // 10 MB

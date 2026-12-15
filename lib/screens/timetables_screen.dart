@@ -172,9 +172,15 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     }
   }
 
+  /// Returning from the editor, clearing all and the first load each reload
+  /// the list; an older read landing last showed the list from before an edit.
+  int _loadSeq = 0;
+
   Future<void> _loadTimetables() async {
+    final seq = ++_loadSeq;
     try {
       final timetables = await _timetableService.getAllTimetables();
+      if (!mounted || seq != _loadSeq) return;
       // Timetables from a past term are historical records — the student is
       // taking different courses now, so they are not editable alongside the
       // live ones. The server-side copies made at rollover surface them under
@@ -189,6 +195,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       });
       _applySorting();
     } catch (e) {
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _isLoading = false;
       });

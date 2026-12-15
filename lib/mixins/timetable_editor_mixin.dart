@@ -82,6 +82,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   /// refresh/close prompt at once, so no mutation path can flip one without the
   /// other — the cause of a refresh sneaking through with unsaved edits.
   void markUnsaved(bool value) {
+    if (value) _editRevision++;
     onUnsavedChangesChanged(value);
     pageLeaveWarning.enableWarning(value);
   }
@@ -91,6 +92,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   // -- Shared filteredCourses state --
   List<Course> get filteredCourses;
   set filteredCourses(List<Course> value);
+
+  /// Bumped by every edit, via [markUnsaved]; a save compares it to tell
+  /// whether anything changed while it was in flight.
+  int _editRevision = 0;
 
   // -- Undo/Redo --
   final UndoRedoService undoRedoService = UndoRedoService();
@@ -1089,6 +1094,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     final tt = currentTimetable;
     if (tt == null || isSaving) return;
 
+    // Editing stays open during a save, and an edit made meanwhile may not be
+    // in what was written. Clearing the flag regardless hid the Save button and
+    // the leave prompt over an edit only this tab had.
+    final revision = _editRevision;
     setState(() {
       isSaving = true;
     });
@@ -1098,11 +1107,12 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       if (!mounted) return;
       final cloudPending =
           outcome == TimetableSaveOutcome.savedLocallyAfterCloudFailure;
+      final stillUnsaved = cloudPending || _editRevision != revision;
       setState(() {
-        hasUnsavedChanges = cloudPending;
+        hasUnsavedChanges = stillUnsaved;
         isSaving = false;
       });
-      markUnsaved(cloudPending);
+      markUnsaved(stillUnsaved);
       if (!cloudPending) triggerSavedIndicator();
 
       if (cloudPending) {
@@ -1297,7 +1307,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           onTap: () async {
             final navigator = Navigator.of(context);
             try {
-              await CalendarFeedService().turnOff(token);
+              await CalendarFeedService().turnOff(owner: owner, timetableId: tt.id);
               ToastService.showSuccess('Link turned off. Calendars using it stop updating.');
               navigator.pop();
             } catch (e) {
@@ -1820,7 +1830,9 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
               child: ClashWarningsWidget(warnings: tt.clashWarnings),
             ),
           Expanded(
-            child: RepaintBoundary(
+            child: Stack(
+              children: [
+                Positioned.fill(child: RepaintBoundary(
               key: timetableKey,
               child: TimetableWidget(
                 timetableSlots: timetableService.generateTimetableSlots(
@@ -1869,9 +1881,73 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                 currentCredits: _currentTotalCredits(),
                 onBypassChanged: setBypassAllowed,
               ),
+            )),
+                // Outside the RepaintBoundary, so exports never include it.
+                if (tt.selectedSections.isEmpty)
+                  Center(child: _buildEmptyTimetableCard()),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// What a new student sees on an empty grid: the one step most of them
+  /// need first. Without it a guest landed on a blank week and an unlabelled
+  /// toolbar, and the compulsory-course loader sat in the overflow menu.
+  Widget _buildEmptyTimetableCard() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final samples = AppTools.of(AppTool.sampleTimetables);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 380),
+      child: Card(
+        margin: const EdgeInsets.all(AppDesign.spacingLg),
+        elevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppDesign.cardBorderRadius(context),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppDesign.spacingLg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Start your timetable',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: AppDesign.spacingSm),
+              Text(
+                'Choose your branch and semester to add all your compulsory '
+                'courses in one go. You can add electives after.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppDesign.spacingLg),
+              AppButton(
+                label: 'Add my compulsory courses',
+                icon: Icons.school_outlined,
+                expand: true,
+                onTap: autoLoadCDCs,
+              ),
+              if (samples.isReachable) ...[
+                const SizedBox(height: AppDesign.spacingSm),
+                AppButton(
+                  label: 'See ready-made timetables',
+                  icon: samples.icon,
+                  variant: AppButtonVariant.secondary,
+                  expand: true,
+                  onTap: () => openTool(AppTool.sampleTimetables),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

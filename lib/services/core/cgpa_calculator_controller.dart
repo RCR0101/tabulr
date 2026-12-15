@@ -40,6 +40,23 @@ class CGPACalculatorController extends ChangeNotifier {
   /// the unsaved flag for others.
   final Set<String> _dirtySemesters = {};
 
+  /// Edits per semester. A save compares it before and after: the semester is
+  /// serialised when the save starts and grades stay editable meanwhile, so an
+  /// edit made during the save isn't in it and must stay flagged unsaved.
+  final Map<String, int> _edits = {};
+
+  void _markDirty(String semesterName) {
+    _dirtySemesters.add(semesterName);
+    _edits[semesterName] = (_edits[semesterName] ?? 0) + 1;
+  }
+
+  /// Clears the flag for each of [saved] that wasn't edited since [before].
+  void _markSaved(Iterable<String> saved, Map<String, int> before) {
+    _dirtySemesters.removeWhere(
+      (s) => saved.contains(s) && _edits[s] == before[s],
+    );
+  }
+
   /// The record being edited: null is the main one, else a profile id.
   String? _profileId;
   List<CgpaProfile> _profiles = [];
@@ -107,6 +124,7 @@ class CGPACalculatorController extends ChangeNotifier {
     final semesterData = _cgpaData.semesters[semesterName];
     if (semesterData == null) return SemesterSaveResult.nothingToSave;
 
+    final before = Map.of(_edits);
     _isSaving = true;
     notifyListeners();
 
@@ -116,7 +134,7 @@ class CGPACalculatorController extends ChangeNotifier {
       profileId: _profileId,
     );
 
-    if (success) _dirtySemesters.remove(semesterName);
+    if (success) _markSaved([semesterName], before);
     _isSaving = false;
     notifyListeners();
     return success ? SemesterSaveResult.saved : SemesterSaveResult.failed;
@@ -149,7 +167,7 @@ class CGPACalculatorController extends ChangeNotifier {
 
     semester.courses.add(courseEntry);
     _cgpaData.semesters[semesterName] = semester;
-    _dirtySemesters.add(semesterName);
+    _markDirty(semesterName);
     notifyListeners();
     return AddCourseResult.added;
   }
@@ -159,7 +177,7 @@ class CGPACalculatorController extends ChangeNotifier {
     if (semester != null) {
       semester.courses.removeAt(index);
       _cgpaData.semesters[semesterName] = semester;
-      _dirtySemesters.add(semesterName);
+      _markDirty(semesterName);
       notifyListeners();
     }
   }
@@ -170,7 +188,7 @@ class CGPACalculatorController extends ChangeNotifier {
       semester.courses[courseIndex] =
           semester.courses[courseIndex].copyWith(grade: grade);
       _cgpaData.semesters[semesterName] = semester;
-      _dirtySemesters.add(semesterName);
+      _markDirty(semesterName);
       notifyListeners();
     }
   }
@@ -366,10 +384,11 @@ class CGPACalculatorController extends ChangeNotifier {
       final data = _cgpaData.semesters[semName];
       if (data != null) semestersToSave[semName] = data;
     }
+    final before = Map.of(_edits);
     final success =
         await _cgpa.saveAllSemesters(semestersToSave, profileId: _profileId);
     // These were just persisted; drop any prior dirty flags for them.
-    if (success) _dirtySemesters.removeAll(semestersToSave.keys);
+    if (success) _markSaved(semestersToSave.keys, before);
 
     return (importedCount: parsed.totalCourses, saveSuccess: success);
   }

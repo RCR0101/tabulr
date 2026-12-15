@@ -39,6 +39,12 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
   bool _isLoading = true;
   bool _hasUnsavedChanges = false;
 
+  /// Counts edits. Edits mutate [_timetable] in place, so the identity check
+  /// can't see them, and an edit already saved clears [_hasUnsavedChanges]:
+  /// without this the refresh replaced an edited, saved timetable with the
+  /// copy read before the edit, and the next save wrote that back.
+  int _edits = 0;
+
   @override
   void initState() {
     super.initState();
@@ -53,6 +59,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
 
   Future<void> _refreshCoursesInBackground() async {
     final timetableAtRequestStart = _timetable;
+    final editsAtRequestStart = _edits;
     try {
       final fresh = await _timetableService.getTimetableById(
         widget.timetableId,
@@ -62,7 +69,8 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
           canApplyBackgroundTimetableRefresh(
             currentTimetable: _timetable,
             timetableAtRequestStart: timetableAtRequestStart,
-            hasUnsavedChanges: _hasUnsavedChanges,
+            hasUnsavedChanges:
+                _hasUnsavedChanges || _edits != editsAtRequestStart,
           )) {
         setState(() => _timetable = fresh);
         TimetableChangesNotice.notify(context, fresh.reconciliation);
@@ -106,6 +114,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
   }
 
   void _onUnsavedChangesChanged(bool hasChanges) {
+    if (hasChanges) _edits++;
     setState(() {
       _hasUnsavedChanges = hasChanges;
     });

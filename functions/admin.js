@@ -682,20 +682,30 @@ exports.archiveTimetables = onCall(
     // Open the new term only after the archive copies are safely written — if
     // this ran first and archiving then failed, every client would immediately
     // hide timetables whose archived copy did not exist yet.
+    // Forward only. Archiving an older term (a re-run, or a typo in the year)
+    // used to move the pointer back and hide every current timetable. Term ids
+    // sort chronologically as strings.
     const newTerm = nextTerm(academicYear, semester);
-    await db.doc("reference/app_config").set(
-      { current_term: newTerm, current_term_set_at: FieldValue.serverTimestamp() },
-      { merge: true }
-    );
+    const configRef = db.doc("reference/app_config");
+    const currentTerm = await db.runTransaction(async (tx) => {
+      const current = (await tx.get(configRef)).data()?.current_term;
+      if (typeof current === "string" && current >= newTerm) return current;
+      tx.set(
+        configRef,
+        { current_term: newTerm, current_term_set_at: FieldValue.serverTimestamp() },
+        { merge: true }
+      );
+      return newTerm;
+    });
 
-    console.log(`[archiveTimetables] done: ${usersProcessed} users, ${totalTimetablesArchived} timetables archived, ${usersSkipped} skipped; current term is now ${newTerm}`);
+    console.log(`[archiveTimetables] done: ${usersProcessed} users, ${totalTimetablesArchived} timetables archived, ${usersSkipped} skipped; current term is now ${currentTerm}`);
 
     return {
       success: true,
       usersProcessed,
       usersSkipped,
       totalTimetablesArchived,
-      currentTerm: newTerm,
+      currentTerm,
     };
   }
 );

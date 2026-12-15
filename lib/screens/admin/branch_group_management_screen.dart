@@ -56,9 +56,15 @@ class _BranchGroupManagementScreenState
   /// Single choke point for dirty state: keeps the Save button and the web
   /// refresh/close prompt in lockstep so neither can be armed without the other.
   void _setDirty(bool value) {
+    if (value) _edits++;
     if (_dirty != value) setState(() => _dirty = value);
     PageLeaveWarningService().setUnsaved(_leaveSource, value);
   }
+
+  /// Counts edits. Editing stays open while a save is in flight, and an edit
+  /// made then isn't in what was written, so the save only clears the dirty
+  /// flag when this hasn't moved.
+  int _edits = 0;
 
   Future<bool> _confirmDiscard() => AppDialog.confirm(
     context: context,
@@ -82,10 +88,12 @@ class _BranchGroupManagementScreenState
   }
 
   Future<void> _save() async {
+    final edits = _edits;
     setState(() => _saving = true);
     try {
       await _service.saveGroups(_groups);
-      _setDirty(false);
+      if (!mounted) return;
+      if (edits == _edits) _setDirty(false);
       ToastService.showSuccess('Groups saved');
     } catch (e) {
       ToastService.showError('Save failed');

@@ -526,39 +526,67 @@ exports.submitVerification = onCall({ region: REGION, enforceAppCheck: false }, 
   const annRef = db.collection(ANN_COLLECTION).doc(announcementId);
   const verifRef = annRef.collection("verifications").doc(callerDocId);
 
-  await db.runTransaction(async (tx) => {
+  // The label, the payout claims and the dispute flip are decided inside the
+  // transaction, from the weights it writes. Recomputed afterwards from a
+  // fresh read, two concurrent votes could each see the other's weights and
+  // store a label that disagreed with them, or both claim the same payout.
+  const outcome = await db.runTransaction(async (tx) => {
     const [existing, annSnap] = await Promise.all([
       tx.get(verifRef),
       tx.get(annRef),
     ]);
-    if (!annSnap.exists) return;
+    if (!annSnap.exists) return null;
+    const annData = annSnap.data();
 
     const weight = rep.flagWeight;
+    let dConfirm = 0;
+    let dDeny = 0;
+    const updates = {};
 
     if (existing.exists) {
       const oldType = existing.data().type;
       const oldWeight = existing.data().weight || 1;
       const wasConfirm = oldType === "confirm";
-      if (wasConfirm === isConfirm) return;
+      if (wasConfirm === isConfirm) return null;
 
-      tx.update(annRef, {
-        confirmWeight: FieldValue.increment(isConfirm ? weight : -oldWeight),
-        denyWeight: FieldValue.increment(isConfirm ? -oldWeight : weight),
-        confirmCount: FieldValue.increment(isConfirm ? 1 : -1),
-        denyCount: FieldValue.increment(isConfirm ? -1 : 1),
-      });
+      dConfirm = isConfirm ? weight : -oldWeight;
+      dDeny = isConfirm ? -oldWeight : weight;
+      updates.confirmCount = FieldValue.increment(isConfirm ? 1 : -1);
+      updates.denyCount = FieldValue.increment(isConfirm ? -1 : 1);
+    } else if (isConfirm) {
+      dConfirm = weight;
+      updates.confirmCount = FieldValue.increment(1);
     } else {
-      const updates = {};
-      if (isConfirm) {
-        updates.confirmWeight = FieldValue.increment(weight);
-        updates.confirmCount = FieldValue.increment(1);
-      } else {
-        updates.denyWeight = FieldValue.increment(weight);
-        updates.denyCount = FieldValue.increment(1);
-      }
-      tx.update(annRef, updates);
+      dDeny = weight;
+      updates.denyCount = FieldValue.increment(1);
+    }
+    if (dConfirm) updates.confirmWeight = FieldValue.increment(dConfirm);
+    if (dDeny) updates.denyWeight = FieldValue.increment(dDeny);
+
+    const cw = (annData.confirmWeight || 0) + dConfirm;
+    const dw = (annData.denyWeight || 0) + dDeny;
+    const oldState = annData.verificationState || "unverified";
+    const newState = computeVerificationState(cw, dw);
+    // Each terminal state pays out at most once per announcement.
+    const payouts = annData.payouts || {};
+    const payVerified = newState === "community_verified" &&
+      oldState !== "community_verified" && !!annData.authorUid &&
+      !payouts.community_verified;
+    const payIncorrect = newState === "likely_incorrect" &&
+      oldState !== "likely_incorrect" && !payouts.likely_incorrect;
+    if (newState !== oldState) updates.verificationState = newState;
+    if (payVerified) updates["payouts.community_verified"] = true;
+    if (payIncorrect) updates["payouts.likely_incorrect"] = true;
+
+    // Deny votes count toward the dispute quorum.
+    if (!isConfirm &&
+        (annData.disputeState || "undisputed") === "undisputed" &&
+        (annData.totalFlagWeight || 0) + Math.round(dw * 0.5) >=
+          getDisputeQuorum(annData.source)) {
+      updates.disputeState = "disputed";
     }
 
+    tx.update(annRef, updates);
     tx.set(verifRef, {
       uid: callerDocId,
       type,
@@ -566,87 +594,50 @@ exports.submitVerification = onCall({ region: REGION, enforceAppCheck: false }, 
       weight,
       timestamp: FieldValue.serverTimestamp(),
     });
+    return { authorUid: annData.authorUid, payVerified, payIncorrect };
   });
 
-  // Recompute verification state and handle reputation
-  const annSnap = await annRef.get();
-  if (annSnap.exists) {
-    const annData = annSnap.data();
-    const cw = annData.confirmWeight || 0;
-    const dw = annData.denyWeight || 0;
-    const oldState = annData.verificationState || "unverified";
-    const newState = computeVerificationState(cw, dw);
-
-    if (newState !== oldState) {
-      await annRef.update({ verificationState: newState });
-      const authorUid = annData.authorUid;
-
-      // Each terminal state pays out at most once per announcement. Without
-      // this the fan-out below re-read the entire verifications subcollection
-      // on every oscillation of verificationState, not just re-awarding points.
-      const payouts = annData.payouts || {};
-
-      if (newState === "community_verified" && oldState !== "community_verified" &&
-          authorUid && !payouts.community_verified) {
-        await annRef.update({ "payouts.community_verified": true });
+  if (outcome?.payVerified) {
+    await addRepEvent({
+      uid: outcome.authorUid,
+      type: "post_community_verified",
+      points: scalarPoints("post_community_verified"),
+      description: "Post reached community verified status",
+      announcementId,
+    });
+    const verifs = await annRef.collection("verifications").get();
+    for (const v of verifs.docs) {
+      if (v.data().type === "confirm") {
         await addRepEvent({
-          uid: authorUid,
-          type: "post_community_verified",
-          points: scalarPoints("post_community_verified"),
-          description: "Post reached community verified status",
+          uid: v.id,
+          type: "confirmed_verified_post",
+          points: scalarPoints("confirmed_verified_post"),
+          description: "Confirmed a post that reached community verified",
           announcementId,
         });
-        const verifs = await annRef.collection("verifications").get();
-        for (const v of verifs.docs) {
-          if (v.data().type === "confirm") {
-            await addRepEvent({
-              uid: v.id,
-              type: "confirmed_verified_post",
-              points: scalarPoints("confirmed_verified_post"),
-              description: "Confirmed a post that reached community verified",
-              announcementId,
-            });
-          }
-        }
-      }
-
-      if (newState === "likely_incorrect" && oldState !== "likely_incorrect" &&
-          !payouts.likely_incorrect) {
-        await annRef.update({ "payouts.likely_incorrect": true });
-        const verifs = await annRef.collection("verifications").get();
-        for (const v of verifs.docs) {
-          if (v.data().type === "deny") {
-            await addRepEvent({
-              uid: v.id,
-              type: "denied_incorrect_post",
-              points: scalarPoints("denied_incorrect_post"),
-              description: "Denied a post later found likely incorrect",
-              announcementId,
-            });
-          } else if (v.data().type === "confirm") {
-            await addRepEvent({
-              uid: v.id,
-              type: "confirmed_incorrect_post",
-              points: scalarPoints("confirmed_incorrect_post"),
-              description: "Confirmed a post later found likely incorrect",
-              announcementId,
-            });
-          }
-        }
       }
     }
+  }
 
-    // Check if deny votes should trigger dispute
-    if (!isConfirm) {
-      const currentDw = annData.denyWeight || 0;
-      const currentFlagWeight = annData.totalFlagWeight || 0;
-      const quorum = getDisputeQuorum(annData.source);
-      const denyContribution = Math.round(currentDw * 0.5);
-      if (
-        currentFlagWeight + denyContribution >= quorum &&
-        (annData.disputeState || "undisputed") === "undisputed"
-      ) {
-        await annRef.update({ disputeState: "disputed" });
+  if (outcome?.payIncorrect) {
+    const verifs = await annRef.collection("verifications").get();
+    for (const v of verifs.docs) {
+      if (v.data().type === "deny") {
+        await addRepEvent({
+          uid: v.id,
+          type: "denied_incorrect_post",
+          points: scalarPoints("denied_incorrect_post"),
+          description: "Denied a post later found likely incorrect",
+          announcementId,
+        });
+      } else if (v.data().type === "confirm") {
+        await addRepEvent({
+          uid: v.id,
+          type: "confirmed_incorrect_post",
+          points: scalarPoints("confirmed_incorrect_post"),
+          description: "Confirmed a post later found likely incorrect",
+          announcementId,
+        });
       }
     }
   }
@@ -672,25 +663,34 @@ exports.acceptCorrection = onCall({ region: REGION, enforceAppCheck: false }, as
     request.data.correctionSource, "correctionSource", LIMITS.correctionSource);
 
   const annRef = db.collection(ANN_COLLECTION).doc(announcementId);
-  const annSnap = await annRef.get();
-  if (!annSnap.exists) {
-    throw new HttpsError("not-found", "Announcement not found");
-  }
 
-  const annData = annSnap.data();
-  if (annData.authorUid !== callerDocId) {
-    throw new HttpsError("permission-denied", "Only the author can accept corrections");
-  }
+  // Only a disputed post can accept a correction, and only once: the state
+  // check and the flip share a transaction. Without it, repeat calls (or calls
+  // on a post nobody disputed) paid the first flagger again each time, so two
+  // accounts could farm reputation; the UI's gate doesn't bind the callable.
+  const annData = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(annRef);
+    if (!snap.exists) {
+      throw new HttpsError("not-found", "Announcement not found");
+    }
+    const data = snap.data();
+    if (data.authorUid !== callerDocId) {
+      throw new HttpsError("permission-denied", "Only the author can accept corrections");
+    }
+    if ((data.disputeState || "undisputed") !== "disputed") {
+      throw new HttpsError("failed-precondition", "This post has no open dispute");
+    }
+    tx.update(annRef, {
+      disputeState: "correction_accepted",
+      correctionText,
+      correctionSource: correctionSource || null,
+    });
+    return data;
+  });
 
   const conf = annData.confidence || "fairly_sure";
   // [certain, fairly_sure]
   const penalty = VALID_EVENTS.correction_accepted.points[conf === "certain" ? 0 : 1];
-
-  await annRef.update({
-    disputeState: "correction_accepted",
-    correctionText,
-    correctionSource: correctionSource || null,
-  });
 
   await addRepEvent({
     uid: callerDocId,

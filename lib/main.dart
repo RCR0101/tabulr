@@ -26,7 +26,6 @@ import 'services/ui/remote_log_sink.dart';
 import 'utils/app_routes.dart';
 import 'utils/app_scroll_behavior.dart';
 import 'utils/design_constants.dart';
-import 'constants/app_constants.dart';
 
 void main() async {
   // Download, compile and engine boot before any Dart runs, which
@@ -90,7 +89,6 @@ void main() async {
     web_utils.usePathUrlStrategy();
     // Read once, here, while Uri.base is still the URL the user arrived on.
     AppRoutes.pendingShareCode = AppRoutes.shareCodeIn(Uri.base);
-    _setupWebCacheClearOnClose();
   }
 
   AuthService().initialize().catchError((e) {
@@ -105,31 +103,6 @@ void main() async {
   SecureLogger.performance('total_startup', totalStopwatch.elapsed);
 
   runApp(const TimetableMakerApp());
-}
-
-void _setupWebCacheClearOnClose() {
-  if (kIsWeb) {
-    try {
-      void clearGuestData() {
-        try {
-          final authService = AuthService();
-          if (!authService.isAuthenticated) {
-            web_utils.clearLocalStorageItem(StorageKeys.userTimetableData);
-          }
-        } catch (e) {
-          // Silently ignore localStorage errors
-        }
-      }
-
-      web_utils.addBeforeUnloadListener(() {
-        clearGuestData();
-        return false;
-      });
-      web_utils.addPageHideListener(clearGuestData);
-    } catch (e) {
-      // Silently ignore cache clearing setup errors
-    }
-  }
 }
 
 class TimetableMakerApp extends StatefulWidget {

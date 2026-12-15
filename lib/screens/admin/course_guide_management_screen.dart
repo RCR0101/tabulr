@@ -65,9 +65,15 @@ class _CourseGuideManagementScreenState
   /// Single choke point for dirty state: keeps the Save button and the web
   /// refresh/close prompt in lockstep so neither can be armed without the other.
   void _setDirty(bool value) {
+    if (value) _edits++;
     if (_dirty != value) setState(() => _dirty = value);
     PageLeaveWarningService().setUnsaved(_leaveSource, value);
   }
+
+  /// Counts edits. Editing stays open while a save is in flight, and an edit
+  /// made then isn't in what was written, so the save only clears the dirty
+  /// flag when this hasn't moved.
+  int _edits = 0;
 
   Future<bool> _confirmDiscard({String confirmLabel = 'Leave'}) =>
       AppDialog.confirm(
@@ -115,11 +121,18 @@ class _CourseGuideManagementScreenState
       .doc(FirestoreCollections.branches)
       .collection(FirestoreCollections.data);
 
+  /// Only the newest load may land. A slower load for the branch just left
+  /// would put its courses under the new branch, and after A → B → A the
+  /// first A load landing let the admin edit before the second overwrote it.
+  int _loadSeq = 0;
+
   Future<void> _loadBranch(String branchCode) async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     _setDirty(false);
     try {
       final doc = await _branchesRef.doc(branchCode).get();
+      if (seq != _loadSeq) return;
       final data = doc.data() ?? {};
       final rawCdcs = data['cdcs'] as Map<String, dynamic>? ?? {};
       _cdcs = rawCdcs.map(
@@ -128,6 +141,10 @@ class _CourseGuideManagementScreenState
       _dels = List<String>.from(data['dels'] as List? ?? []);
       _huels = List<String>.from(data['huels'] as List? ?? []);
     } catch (e) {
+      if (seq != _loadSeq) return;
+      // Deselect rather than show blank maps: editing those and saving would
+      // wipe the branch's CDCs, DELs and HUELs.
+      _selectedBranch = null;
       _cdcs = {};
       _dels = [];
       _huels = [];
@@ -138,6 +155,7 @@ class _CourseGuideManagementScreenState
 
   Future<void> _save() async {
     if (_selectedBranch == null) return;
+    final edits = _edits;
     setState(() => _saving = true);
     try {
       final batch = _db.batch();
@@ -157,7 +175,8 @@ class _CourseGuideManagementScreenState
       }, SetOptions(merge: true));
       await batch.commit();
       BranchStructureService().clearCache();
-      _setDirty(false);
+      if (!mounted) return;
+      if (edits == _edits) _setDirty(false);
       ToastService.showSuccess(
         'Saved ${constants.branchCodeToName[_selectedBranch] ?? _selectedBranch}',
       );

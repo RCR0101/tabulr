@@ -81,6 +81,7 @@ class BranchStructureService {
       return;
     }
 
+    final readAt = DateTime.now();
     final snapshot = await _branchesRef.get();
     final rawDocs = <Map<String, dynamic>>[];
     for (final doc in snapshot.docs) {
@@ -88,7 +89,7 @@ class BranchStructureService {
       data['_docId'] = doc.id;
       rawDocs.add(data);
     }
-    await _localCache.write(_cacheKey, rawDocs);
+    await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
     _populateFromRawDocs(rawDocs);
   }
 

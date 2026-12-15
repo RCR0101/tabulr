@@ -30,7 +30,7 @@ class DisclaimerWidget extends StatelessWidget {
       case DisclaimerType.general:
         return 'Disclaimer: This software may make mistakes or suggest classes you might not be eligible for. Please double-check all course selections with your academic advisor.';
       case DisclaimerType.guestMode:
-        return 'Note: Guest mode data will be cleared when you close the app';
+        return 'Guest timetables are saved in this browser only. Sign in to keep them on every device.';
     }
   }
 

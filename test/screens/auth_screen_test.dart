@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/screens/auth_screen.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/utils/app_routes.dart';
 
 void main() {
   Future<void> pumpAuth(
@@ -38,6 +39,31 @@ void main() {
 
       expect(find.text('Sign in with Google'), findsOneWidget);
       expect(find.text('Continue as Guest'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final size in [const Size(320, 640), const Size(1200, 800)]) {
+    testWidgets('a shared link says how to open it at ${size.width}',
+        (tester) async {
+      addTearDown(() => AppRoutes.pendingShareCode = null);
+      // Positive control: an ordinary visit has no notice.
+      AppRoutes.pendingShareCode = null;
+      await pumpAuth(tester,
+          size: size,
+          signIn: () async => AuthSignInResult.signedIn,
+          guest: () async {});
+      expect(find.byKey(const ValueKey('shared-link-notice')), findsNothing);
+
+      AppRoutes.pendingShareCode = 'b3c1d2e4-0000-4000-8000-000000000000';
+      await tester.pumpWidget(const SizedBox());
+      await pumpAuth(tester,
+          size: size,
+          signIn: () async => AuthSignInResult.signedIn,
+          guest: () async {});
+      expect(find.text('A friend shared a timetable with you'), findsOneWidget);
+      expect(find.textContaining("Guest mode can't open"), findsOneWidget);
+      expect(find.text('Sign in with Google'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

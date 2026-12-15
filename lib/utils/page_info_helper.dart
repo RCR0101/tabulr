@@ -446,6 +446,12 @@ class PageInfoHelper {
         'see what a professor has taught, semester by semester',
       ),
       FeatureInfo(
+        Icons.school_outlined,
+        'DELs, HUELs, OPELs',
+        'pick your branch to see every course that counts as one, including '
+            'those not running this semester',
+      ),
+      FeatureInfo(
         Icons.workspace_premium_outlined,
         'IC badge',
         'marks the instructor-in-charge — who ran the course, not just taught a section',

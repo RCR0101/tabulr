@@ -112,8 +112,16 @@ class CoursesMasterService {
     if (_loaded && !forceRefresh) return Future.value();
     // Coalesce concurrent callers onto one load; whenComplete clears the slot
     // even on error, so a transient Firestore failure can't wedge it shut.
-    return _inflight ??= (loaderForTest ?? _doLoad)(forceRefresh)
-        .whenComplete(() => _inflight = null);
+    // Only its own slot: [clear] on a campus switch drops this load and the
+    // next call starts another, which an unconditional clear here would orphan
+    // and let a third caller duplicate.
+    final existing = _inflight;
+    if (existing != null) return existing;
+    late final Future<void> load;
+    load = (loaderForTest ?? _doLoad)(forceRefresh).whenComplete(() {
+      if (identical(_inflight, load)) _inflight = null;
+    });
+    return _inflight = load;
   }
 
   Future<void> _doLoad(bool forceRefresh) async {
@@ -132,11 +140,15 @@ class CoursesMasterService {
       }
     }
 
+    // Stamped on the persisted copy, so an upload landing mid-read is newer
+    // than the copy and the next readIfFresh refetches.
+    final readAt = DateTime.now();
+
     // Pre-bundled catalogue: 1 read instead of ~2.8k. Falls back to the
     // legacy per-document scan below if the bundle hasn't been generated yet.
     final bundled = await _readBundle(campusId);
     if (bundled != null) {
-      await _commit(campusId, bundled);
+      await _commit(campusId, bundled, readAt: readAt);
       return;
     }
 
@@ -148,7 +160,7 @@ class CoursesMasterService {
         .timeout(AppDurations.startupReadTimeout);
 
     final docs = snapshot.docs.map((doc) => doc.data()).toList();
-    await _commit(campusId, docs);
+    await _commit(campusId, docs, readAt: readAt);
   }
 
   /// Publishes a freshly-loaded catalogue — but only if the campus hasn't
@@ -162,13 +174,20 @@ class CoursesMasterService {
     String loadedForCampus,
     List<Map<String, dynamic>> docs, {
     bool persist = true,
+    DateTime? readAt,
   }) async {
     if (loadedForCampus != CampusService.campusId) return;
     _cache = {
       for (final map in docs)
         map['course_code'] as String: CourseMasterEntry.fromMap(map)
     };
-    if (persist) await _localCache.write('courses_master_$loadedForCampus', docs);
+    if (persist) {
+      await _localCache.write(
+        'courses_master_$loadedForCampus',
+        docs,
+        readAt: readAt,
+      );
+    }
     _loaded = true;
     _loadStateController.add(true);
   }

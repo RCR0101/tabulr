@@ -1,13 +1,18 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
+import '../constants/app_constants.dart';
 import '../models/course_history.dart';
+import '../models/elective_pool.dart';
+import '../services/data/branch_structure_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/course_history_service.dart';
 import '../services/data/courses_master_service.dart';
+import '../services/data/profile_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/toast_service.dart';
+import '../utils/branch_constants.dart';
 import '../utils/debouncer.dart';
 import '../utils/design_constants.dart';
 import '../utils/name_utils.dart';
@@ -63,6 +68,11 @@ enum _ProfSort {
 class CourseHistoryScreen extends StatefulWidget {
   const CourseHistoryScreen({super.key});
 
+  /// Test seam: BranchStructureService reaches Firebase on construction, so
+  /// tests supply a branch's pools here instead. Never set from app code.
+  @visibleForTesting
+  static Future<ElectivePools> Function(String branch)? poolsForTest;
+
   @override
   State<CourseHistoryScreen> createState() => _CourseHistoryScreenState();
 }
@@ -83,10 +93,20 @@ class _CourseHistoryScreenState extends State<CourseHistoryScreen> {
   _ProfSort _profSort = _ProfSort.name;
   String _query = '';
 
+  /// Whose DELs, HUELs and OPELs the pool chips mean. Pools are
+  /// branch-relative (another branch's CDC is your OPEL), so nothing can be
+  /// sorted into one until a branch is known.
+  String? _branch = _profileBranch();
+  ElectivePool? _pool;
+  ElectivePools _pools = ElectivePools.empty;
+  bool _poolsFailed = false;
+  int _poolSeq = 0;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _loadPools();
     _searchController.addListener(() {
       _searchDebounce.run(() {
         if (!mounted) return;
@@ -100,6 +120,38 @@ class _CourseHistoryScreenState extends State<CourseHistoryScreen> {
   Future<void> _load() async {
     await Future.wait([_service.load(), _master.loadForCampus()]);
     if (mounted) setState(() {});
+  }
+
+  /// The saved branch, or null for guests. Guarded because ProfileService
+  /// reaches Firebase when it is first constructed.
+  static String? _profileBranch() {
+    try {
+      final code = ProfileService().cached.primaryBranch;
+      return branchCodeToName.containsKey(code) ? code : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadPools() async {
+    final seq = ++_poolSeq;
+    final branch = _branch;
+    var pools = ElectivePools.empty;
+    var failed = false;
+    if (branch != null) {
+      try {
+        pools = await (CourseHistoryScreen.poolsForTest?.call(branch) ??
+                BranchStructureService().electivePoolsFor([branch]))
+            .timeout(AppDurations.shortNetworkTimeout);
+      } catch (_) {
+        failed = true;
+      }
+    }
+    if (!mounted || seq != _poolSeq) return;
+    setState(() {
+      _pools = pools;
+      _poolsFailed = failed;
+    });
   }
 
   /// The curated title, or the bare code when the catalogue has no row for it —
@@ -133,6 +185,12 @@ class _CourseHistoryScreenState extends State<CourseHistoryScreen> {
           if (_query.isNotEmpty &&
               !course.courseCode.toLowerCase().contains(_query) &&
               !_titleOf(course.courseCode).toLowerCase().contains(_query)) {
+            return false;
+          }
+          // No branch, no pools: an empty set rather than everything, so a
+          // chip reading "DELs" never shows courses that aren't.
+          if (_pool != null &&
+              (_pools.isEmpty || !_pools.contains(_pool!, course.courseCode))) {
             return false;
           }
           return switch (_filter) {
@@ -361,6 +419,8 @@ class _CourseHistoryScreenState extends State<CourseHistoryScreen> {
             ),
           if (_lens == _Lens.courses) ...[
             const SizedBox(height: AppDesign.spacingSm + 4),
+            _poolPicker(),
+            const SizedBox(height: AppDesign.spacingSm),
             _filterChips(),
           ],
         ],
@@ -391,6 +451,113 @@ class _CourseHistoryScreenState extends State<CourseHistoryScreen> {
       onSelectionChanged:
           (selection) => setState(() => _lens = selection.first),
     );
+  }
+
+  /// Branch plus "which pool": every course that counts as a DEL, HUEL or OPEL
+  /// for that branch and when it last ran — not just the ones on this
+  /// semester's timetable, which is all the Electives screen can show.
+  Widget _poolPicker() {
+    final scheme = Theme.of(context).colorScheme;
+    final note = _poolNote();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: AppDesign.spacingSm,
+          runSpacing: AppDesign.spacingSm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            AppDropdown<String?>(
+              value: _branch,
+              width: 260,
+              height: 40,
+              isExpanded: true,
+              hint: const Text('Pick your branch'),
+              items: [
+                for (final code in branchCodeToName.keys.toList()..sort())
+                  DropdownMenuItem(
+                    value: code,
+                    child: Text(
+                      branchLabel(code),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (code) {
+                setState(() {
+                  _branch = code;
+                  _pools = ElectivePools.empty;
+                });
+                _loadPools();
+              },
+            ),
+            ChoiceChip(
+              label: const Text('Any course'),
+              selected: _pool == null,
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) => setState(() => _pool = null),
+            ),
+            for (final pool in ElectivePool.values)
+              ChoiceChip(
+                avatar: Icon(pool.icon, size: AppDesign.iconSizeSm),
+                label: Text('${pool.short}s'),
+                tooltip: '${pool.label} electives',
+                selected: _pool == pool,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => setState(() => _pool = pool),
+              ),
+          ],
+        ),
+        if (note != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            note,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: _poolsFailed
+                  ? scheme.error
+                  : scheme.onSurface.withValues(alpha: 0.72),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// What the chosen pool means for this branch, in words a first-year can
+  /// act on, plus how much of it the record actually covers.
+  String? _poolNote() {
+    final pool = _pool;
+    if (pool == null) return null;
+    final branch = _branch;
+    if (branch == null) {
+      return 'Pick your branch to see which courses count as '
+          '${pool.short}s for you.';
+    }
+    if (_poolsFailed) {
+      return "Couldn't load the electives for ${branchLabel(branch)}. "
+          'Check your connection and pick the branch again.';
+    }
+    if (_pools.isEmpty) return 'Loading…';
+    final name = branchCodeToName[branch] ?? branch;
+    if (pool == ElectivePool.open) {
+      return 'Any course outside the CDCs, DELs and HUELs of $name counts '
+          'as an open elective.';
+    }
+    final codes = pool == ElectivePool.discipline ? _pools.dels : _pools.huels;
+    final onRecord = {
+      for (final c in _service.history.courses) c.courseCode,
+    };
+    final ran = codes.where(onRecord.contains).length;
+    final never = codes.length - ran;
+    final kind = pool == ElectivePool.discipline
+        ? 'discipline electives'
+        : 'humanities electives';
+    return '$name has ${codes.length} $kind. $ran of them ran in a semester '
+        'on record'
+        '${never == 0 ? '.' : '; $never never did, so ${never == 1 ? 'it is' : 'they are'} not listed.'}';
   }
 
   /// Wraps rather than scrolls: four short chips fit on two rows at any width,

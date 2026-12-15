@@ -50,9 +50,15 @@ class _AcademicCalendarManagementScreenState
   /// One choke point for dirty state so the Save button and the web
   /// refresh/close prompt can't fall out of step.
   void _setDirty(bool value) {
+    if (value) _edits++;
     if (_dirty != value) setState(() => _dirty = value);
     PageLeaveWarningService().setUnsaved(_leaveSource, value);
   }
+
+  /// Counts edits. Editing stays open while a save is in flight, and an edit
+  /// made then isn't in what was written, so the save only clears the dirty
+  /// flag when this hasn't moved.
+  int _edits = 0;
 
   Future<bool> _confirmDiscard({String confirmLabel = 'Leave'}) =>
       AppDialog.confirm(
@@ -65,27 +71,49 @@ class _AcademicCalendarManagementScreenState
         isDangerous: true,
       );
 
+  /// Only the newest load may land. Checking the campus alone isn't enough:
+  /// after A → B → A the first A load lands, the admin edits, and the second
+  /// one then overwrote the edit.
+  int _loadSeq = 0;
+
+  /// The campus whose events `_events` holds, or null while loading or after
+  /// a failed load. Save `set`s the whole `events` field, so Add and Save stay
+  /// off until this matches the chip: otherwise an entry added before the
+  /// load landed was saved as the campus's entire calendar.
+  String? _loadedCampus;
+
+  bool get _ready => !_loading && _loadedCampus == _campusId;
+
   Future<void> _load() async {
+    final seq = ++_loadSeq;
+    final campusId = _campusId;
     setState(() => _loading = true);
     try {
-      final events = await _service.load(campusId: _campusId, force: true);
-      if (!mounted) return;
+      final events = await _service.load(campusId: campusId, force: true);
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _events = [...events];
+        _loadedCampus = campusId;
         _loading = false;
       });
       _setDirty(false);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() => _loading = false);
       ToastService.showError('Failed to load calendar');
     }
   }
 
   Future<void> _switchCampus(String id) async {
-    if (id == _campusId) return;
+    // Re-tapping the current chip retries a failed load.
+    if (id == _campusId && _loadedCampus == id) return;
     if (_dirty && !await _confirmDiscard(confirmLabel: 'Switch')) return;
-    setState(() => _campusId = id);
+    setState(() {
+      _campusId = id;
+      _events = [];
+      _loadedCampus = null;
+    });
+    _setDirty(false);
     await _load();
   }
 
@@ -117,11 +145,12 @@ class _AcademicCalendarManagementScreenState
   }
 
   Future<void> _save() async {
+    final edits = _edits;
     setState(() => _saving = true);
     try {
       await _service.save(_campusId, _events);
       if (!mounted) return;
-      _setDirty(false);
+      if (edits == _edits) _setDirty(false);
       ToastService.showSuccess('Calendar saved for ${_campusLabel(_campusId)}');
     } catch (e) {
       ToastService.showError('Save failed');
@@ -157,7 +186,7 @@ class _AcademicCalendarManagementScreenState
               Padding(
                 padding: const EdgeInsets.only(right: AppDesign.spacingSm),
                 child: TextButton.icon(
-                  onPressed: _saving ? null : _save,
+                  onPressed: _saving || !_ready ? null : _save,
                   icon:
                       _saving
                           ? const SizedBox(
@@ -172,7 +201,7 @@ class _AcademicCalendarManagementScreenState
             IconButton(
               icon: const Icon(Icons.add_rounded),
               tooltip: 'Add entry',
-              onPressed: () => _addOrEdit(),
+              onPressed: _ready ? () => _addOrEdit() : null,
             ),
           ],
         ),

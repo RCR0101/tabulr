@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course_history.dart';
 import 'package:timetable_maker/screens/course_history_screen.dart';
+import 'package:timetable_maker/models/elective_pool.dart';
 import 'package:timetable_maker/services/data/course_history_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 
@@ -112,6 +113,64 @@ void main() {
     },
   ];
 
+  // A7 (Computer Science): two DELs on record, one that never ran, one HUEL.
+  void seedPools() => CourseHistoryScreen.poolsForTest = (_) async =>
+      const ElectivePools(
+        cdcs: {'CS F211', 'MATH F211'},
+        dels: {'CS F407', 'CS F469', 'CS F429'},
+        huels: {'ECON F211'},
+      );
+
+  Future<void> pickDels(WidgetTester tester) async {
+    await tester.tap(find.text('Pick your branch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A7 — Computer Science').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DELs'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the DEL chip keeps only the branch\'s DELs, run or not now',
+      (tester) async {
+    usePreviewSurface(tester, const Size(2400, 1700));
+    CourseHistoryService().seedForTest(CourseHistory.fromBundle(bundle));
+    CoursesMasterService().seedForTest([
+      for (final entry in titles.entries)
+        CourseMasterEntry(
+            courseCode: entry.key, title: entry.value, credits: 3, type: 'Normal'),
+    ]);
+    seedPools();
+    await tester.pumpWidget(const MaterialApp(home: CourseHistoryScreen()));
+    await tester.pumpAndSettle();
+    // Positive control: everything is listed before a pool is picked.
+    expect(find.text('MATH F211'), findsOneWidget);
+    expect(find.text('CS F407'), findsOneWidget);
+
+    // A pool with no branch shows nothing and says why.
+    await tester.tap(find.text('DELs'));
+    await tester.pumpAndSettle();
+    expect(find.text('CS F407'), findsNothing);
+    expect(find.textContaining('Pick your branch to see'), findsOneWidget);
+
+    await tester.tap(find.text('Any course'));
+    await tester.pumpAndSettle();
+    await pickDels(tester);
+    // CS F407 last ran in 2020-21: not on this semester's timetable, still a DEL.
+    expect(find.text('CS F407'), findsOneWidget);
+    expect(find.text('CS F469'), findsOneWidget);
+    expect(find.text('MATH F211'), findsNothing);
+    expect(find.text('CS F211'), findsNothing);
+    expect(find.textContaining('3 discipline electives. 2 of them ran'),
+        findsOneWidget);
+
+    // OPEL is everything outside the branch's CDCs, DELs and HUELs.
+    await tester.tap(find.text('OPELs'));
+    await tester.pumpAndSettle();
+    expect(find.text('BIO F110'), findsOneWidget);
+    expect(find.text('CS F407'), findsNothing);
+    expect(find.text('ECON F211'), findsNothing);
+  });
+
   for (final (name, brightness) in previewBrightnesses) {
     testWidgets('course history — $name', (tester) async {
       // 2400 physical at 2.0 is 1200 logical — past the 600px mobile
@@ -187,6 +246,48 @@ void main() {
       await tester.pumpAndSettle();
 
       await capturePreview(tester, 'course_history_profs_$name');
+    });
+
+    testWidgets('course history DELs — $name', (tester) async {
+      usePreviewSurface(tester, const Size(2400, 1700));
+      CourseHistoryService().seedForTest(CourseHistory.fromBundle(bundle));
+      CoursesMasterService().seedForTest([
+        for (final entry in titles.entries)
+          CourseMasterEntry(
+              courseCode: entry.key, title: entry.value, credits: 3, type: 'Normal'),
+      ]);
+      seedPools();
+      await tester.pumpWidget(RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: previewTheme(brightness),
+          home: const CourseHistoryScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await pickDels(tester);
+      await capturePreview(tester, 'course_history_dels_$name');
+    });
+
+    testWidgets('course history DELs phone — $name', (tester) async {
+      usePreviewSurface(tester, const Size(820, 1400));
+      CourseHistoryService().seedForTest(CourseHistory.fromBundle(bundle));
+      CoursesMasterService().seedForTest([
+        for (final entry in titles.entries)
+          CourseMasterEntry(
+              courseCode: entry.key, title: entry.value, credits: 3, type: 'Normal'),
+      ]);
+      seedPools();
+      await tester.pumpWidget(RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: previewTheme(brightness),
+          home: const CourseHistoryScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await pickDels(tester);
+      await capturePreview(tester, 'course_history_dels_phone_$name');
     });
 
     testWidgets('course history sheet — $name', (tester) async {

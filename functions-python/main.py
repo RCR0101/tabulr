@@ -1695,20 +1695,16 @@ def upload_courses_to_firestore(courses, campus_code, clear_first=True, force=Fa
     # perfectly healthy, so the count guard alone never sees it.
     _guard_course_sanity(courses, force=force)
 
+    # Write first, then delete only what the new upload doesn't have. Deleting
+    # everything up front left the catalog empty, then partial, for as long as
+    # the batches took, and every cold load in that window showed "No course
+    # data" or missing courses. set() replaces a document whole, so overwriting
+    # in place is the same as delete-then-create for courses that stay.
+    stale = []
     if clear_first:
         _guard_course_count(timetable_ref, courses, force=force)
-        docs = timetable_ref.get()
-        batch = db.batch()
-        count = 0
-        for doc in docs:
-            batch.delete(doc.reference)
-            count += 1
-            if count >= BATCH_SIZE:
-                batch.commit()
-                batch = db.batch()
-                count = 0
-        if count > 0:
-            batch.commit()
+        keep = {course_code_to_doc_id(c["courseCode"]) for c in courses}
+        stale = [d.reference for d in timetable_ref.get() if d.id not in keep]
 
     for i in range(0, len(courses), BATCH_SIZE):
         batch = db.batch()
@@ -1752,6 +1748,12 @@ def upload_courses_to_firestore(courses, campus_code, clear_first=True, force=Fa
                      "credit_hours": v["creditHours"]}
                     for v in course["variants"]]} if course.get("variants") else {}),
             })
+        batch.commit()
+
+    for i in range(0, len(stale), BATCH_SIZE):
+        batch = db.batch()
+        for ref in stale[i : i + BATCH_SIZE]:
+            batch.delete(ref)
         batch.commit()
 
     sync_courses_master(courses, campus_id)

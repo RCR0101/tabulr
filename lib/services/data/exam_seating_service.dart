@@ -149,12 +149,6 @@ class ExamSeatingService {
 
   String get _cacheKey => 'exam_seating_${CampusService.campusId}';
 
-  /// Per-campus, like professors_{campusId}: one shared stamp meant a Goa
-  /// upload invalidated every campus's cached seating, and the doc's own
-  /// `campus`/`totalCourses` fields described whichever campus uploaded last.
-  DocumentReference<Map<String, dynamic>> get _metadataRef =>
-      _firestore.doc('admin_metadata/exam_seating_${CampusService.campusId}');
-
   /// Awaitable so a reload can't read the on-disk copy before it's gone.
   Future<void> invalidateCache() async {
     _cachedExams = null;
@@ -178,18 +172,25 @@ class ExamSeatingService {
       return _cachedExams!;
     }
 
+    // Every key and ref is pinned to the campus this call started for. Read
+    // through the getters after an await, a campus switch mid-load made this
+    // query the new campus but stamp it as the old one, or persist one
+    // campus's rooms under the other's key.
+    final cacheKey = 'exam_seating_$campusId';
     try {
       final localData = await _localCache.readIfFresh(
-        _cacheKey,
-        metadataRef: _metadataRef,
+        cacheKey,
+        // Per-campus, like professors_{campusId}: one shared stamp meant a Goa
+        // upload invalidated every campus's cached seating.
+        metadataRef: _firestore.doc('admin_metadata/$cacheKey'),
       );
       if (localData != null) {
-        _cachedExams = _parseRawDocs(localData);
-        _cachedCampusId = campusId;
-        return _cachedExams!;
+        return _remember(campusId, _parseRawDocs(localData));
       }
 
-      final querySnapshot = await _collectionRef.get();
+      final readAt = DateTime.now();
+      final querySnapshot =
+          await CampusService.examSeatingRef(_firestore, campusId).get();
 
       final rawDocs = querySnapshot.docs.map((doc) {
         final data = Map<String, dynamic>.from(doc.data());
@@ -197,15 +198,22 @@ class ExamSeatingService {
         return data;
       }).toList();
 
-      await _localCache.write(_cacheKey, rawDocs);
-
-      _cachedExams = _parseRawDocs(rawDocs);
-      _cachedCampusId = campusId;
-      return _cachedExams!;
+      await _localCache.write(cacheKey, rawDocs, readAt: readAt);
+      return _remember(campusId, _parseRawDocs(rawDocs));
     } catch (e) {
       SecureLogger.error('EXAM_SEATING', 'Error fetching exam seating', e);
       return [];
     }
+  }
+
+  /// Keeps [exams] in memory only while [campusId] is still the current
+  /// campus; either way the caller gets the campus it asked for.
+  List<ExamSeating> _remember(String campusId, List<ExamSeating> exams) {
+    if (campusId == CampusService.campusId) {
+      _cachedExams = exams;
+      _cachedCampusId = campusId;
+    }
+    return exams;
   }
 
   /// Search for exams by course code

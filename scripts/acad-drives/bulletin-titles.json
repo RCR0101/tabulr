@@ -1,0 +1,7842 @@
+[
+[
+"Fluid Mechanics and Machines",
+"AN F211"
+],
+[
+"Aircraft Design",
+"AN F321"
+],
+[
+"Production Techniques",
+"AN F221"
+],
+[
+"Principles of Aerodynamics",
+"AN F311"
+],
+[
+"Basic Design for Visualization",
+"AUE F211"
+],
+[
+"Aircraft Propulsion",
+"AN F312"
+],
+[
+"Structural Mechanics",
+"AUE F212"
+],
+[
+"Flight Mechanics and Controls",
+"AN F313"
+],
+[
+"Introduction to Flight",
+"AN F314"
+],
+[
+"Fluid Mechanics and Applications",
+"AUE F213"
+],
+[
+"Aircraft Structures",
+"AN F315"
+],
+[
+"Architectural Design Studio I",
+"AUE F241"
+],
+[
+"Orbital Mechanics",
+"AN F316"
+],
+[
+"Building Construction & Technology",
+"AUE F242"
+],
+[
+"Highway Planning, Analysis and Design",
+"AUE F314"
+],
+[
+"Construction Economics",
+"AUE F243"
+],
+[
+"Urban Planning and Sustainable 3 *",
+"AUE F341"
+],
+[
+"Study Project",
+"AUE F266"
+],
+[
+"Building Acoustics and Lighting Design",
+"AUE F342"
+],
+[
+"Architectural Design Studio II",
+"AUE F311"
+],
+[
+"Design of Steel Structures",
+"AUE F343"
+],
+[
+"Geotechnical Design",
+"AUE F312"
+],
+[
+"Directed Research in Architecture – I",
+"AUE F344"
+],
+[
+"Design of Reinforced Concrete Structures",
+"AUE F313"
+],
+[
+"Directed Research in Architecture – I",
+"AUE F345"
+],
+[
+"Machine Learning in Design Optimization",
+"AUE F423"
+],
+[
+"Landscape Architecture",
+"AUE F361"
+],
+[
+"Construction Management",
+"AUE F424"
+],
+[
+"Building Services",
+"AUE F362"
+],
+[
+"Building Information Modeling",
+"AUE F425"
+],
+[
+"Laboratory Project",
+"AUE F366"
+],
+[
+"Laboratory Project",
+"AUE F367"
+],
+[
+"Design Project",
+"AUE F376"
+],
+[
+"Design Project",
+"AUE F377"
+],
+[
+"Special Project",
+"AUE F491"
+],
+[
+"Renewable Energy Systems in Buildings",
+"AUE F421"
+],
+[
+"Business Ethics and Corporate Social",
+"BBA F121"
+],
+[
+"Urban Mass Transit Planning, Operations",
+"AUE F422"
+],
+[
+"Fundamentals of Business Statistics",
+"BBA F321"
+],
+[
+"Digital Enterprises",
+"BBA F122"
+],
+[
+"Behavioural Finance",
+"BBA F341"
+],
+[
+"Financial and Management Accounting",
+"BBA F211"
+],
+[
+"Human Resource Management",
+"BBA F221"
+],
+[
+"Fintech",
+"BBA F342"
+],
+[
+"Merger and Acquisition",
+"BBA F343"
+],
+[
+"Business Law and Compliance",
+"BBA F222"
+],
+[
+"Optimization Techniques for Business",
+"BBA F223"
+],
+[
+"Marketing Channels",
+"BBA F344"
+],
+[
+"Study Project",
+"BBA F266"
+],
+[
+"Financial Analytics",
+"BBA F345"
+],
+[
+"Design Thinking",
+"BBA F311"
+],
+[
+"Organizational Change and Development",
+"BBA F353"
+],
+[
+"Marketing Research",
+"BBA F346"
+],
+[
+"Introduction to Consumer Behaviour",
+"BBA F354"
+],
+[
+"Marketing Analytics",
+"BBA F347"
+],
+[
+"International Marketing Strategies",
+"BBA F355"
+],
+[
+"People Analytics",
+"BBA F348"
+],
+[
+"Predictive Analytics",
+"BBA F356"
+],
+[
+"Training and Development",
+"BBA F349"
+],
+[
+"Laboratory Project",
+"BBA F366"
+],
+[
+"Laboratory Project",
+"BBA F367"
+],
+[
+"Performance Management",
+"BBA F350"
+],
+[
+"Design Project",
+"BBA F376"
+],
+[
+"Design Project",
+"BBA F377"
+],
+[
+"Compensation Management",
+"BBA F351"
+],
+[
+"Forensic Accounting",
+"BBA F411"
+],
+[
+"Strategic Human Resource Management",
+"BBA F352"
+],
+[
+"Islamic Finance",
+"BBA F412"
+],
+[
+"Time Series Analysis and Forecasting",
+"BBA F419"
+],
+[
+"Sales and Distribution Management",
+"BBA F413"
+],
+[
+"Work, Health, and Safety",
+"BBA F420"
+],
+[
+"Introduction to Service Marketing",
+"BBA F414"
+],
+[
+"Leadership Skills",
+"BBA F421"
+],
+[
+"International Human Resource Management",
+"BBA F422"
+],
+[
+"Customer Relationship Management",
+"BBA F415"
+],
+[
+"Talent Management and Development",
+"BBA F423"
+],
+[
+"Fundamental of Retailing",
+"BBA F416"
+],
+[
+"Strategic Leadership",
+"BBA F424"
+],
+[
+"Prescriptive Analytics",
+"BBA F417"
+],
+[
+"Introduction to Logistics Management",
+"BBA F425"
+],
+[
+"Pricing Analytics",
+"BBA F418"
+],
+[
+"Special Project",
+"BBA F491"
+],
+[
+"Biophysics",
+"BIO F215"
+],
+[
+"Introduction to Biological Sciences",
+"BIO F101"
+],
+[
+"Water,Sanitation and Solid Waste Manage-",
+"BIO F216"
+],
+[
+"Laboratory for Water,Sanitation and Solid",
+"BIO F217"
+],
+[
+"Biology laboratory",
+"BIO F110"
+],
+[
+"General Biology",
+"BIO F111"
+],
+[
+"Biology Project Laboratory",
+"BIO F231"
+],
+[
+"Introductory Biology",
+"BIO F201"
+],
+[
+"Ecology and Environmental Sciences",
+"BIO F241"
+],
+[
+"Biological Chemistry",
+"BIO F211"
+],
+[
+"Introduction to Bioinformatics",
+"BIO F242"
+],
+[
+"Genetics",
+"BIO F243"
+],
+[
+"Microbiology",
+"BIO F212"
+],
+[
+"Instrumental Methods of Analysis",
+"BIO F244"
+],
+[
+"Integrated Biology",
+"BIO F214"
+],
+[
+"Study Project",
+"BIO F266"
+],
+[
+"Lab Project",
+"BIO F366"
+],
+[
+"Lab Project",
+"BIO F367"
+],
+[
+"Recombinant DNA Technology",
+"BIO F311"
+],
+[
+"Design Project",
+"BIO F376"
+],
+[
+"Design Project",
+"BIO F377"
+],
+[
+"Plant Physiology",
+"BIO F312"
+],
+[
+"Laboratory",
+"BIO F411"
+],
+[
+"Animal Physiology",
+"BIO F313"
+],
+[
+"Molecular Biology of Cell",
+"BIO F413"
+],
+[
+"Conservation Biology",
+"BIO F314"
+],
+[
+"Biomolecular Modelling",
+"BIO F417"
+],
+[
+"Applied Nutrition and Nutraceuticals",
+"BIO F315"
+],
+[
+"Genetic Engineering Techniques",
+"BIO F418"
+],
+[
+"Molecular Evolution",
+"BIO F419"
+],
+[
+"Developmental Biology",
+"BIO F341"
+],
+[
+"Enzymology",
+"BIO F421"
+],
+[
+"Immunology",
+"BIO F342"
+],
+[
+"Fundamental of Tissue Engineering",
+"BIO F422"
+],
+[
+"Cell and Tissue Culture Technology",
+"BIO F352"
+],
+[
+"Reproductive Physiology",
+"BIO G513"
+],
+[
+"Microbial and Fermentation Technology",
+"BIO F431"
+],
+[
+"Biochemical Engineering",
+"BIO F441"
+],
+[
+"Molecular Immunology",
+"BIO G514"
+],
+[
+"Bioprocess Technology",
+"BIO F451"
+],
+[
+"Stem Cell and Regenerative Biology",
+"BIO G515"
+],
+[
+"Special Project",
+"BIO F491"
+],
+[
+"Fermentation Processes (5*)",
+"BIO G516"
+],
+[
+"Recombinant DNA Technology",
+"BIO G517"
+],
+[
+"Application of Computers and Statistics in",
+"BIO G510"
+],
+[
+"Interferon Technology",
+"BIO G522"
+],
+[
+"Advanced and Applied Microbiology",
+"BIO G523"
+],
+[
+"Population and Quantitative Genetics",
+"BIO G511"
+],
+[
+"Animal Cell Technology",
+"BIO G524"
+],
+[
+"Molecular Mechanism of Gene Expression",
+"BIO G512"
+],
+[
+"Environmental Biotechnology and Waste",
+"BIO G525"
+],
+[
+"Advances in Recombinant DNA Technology",
+"BIO G561"
+],
+[
+"Cancer Biology",
+"BIO G526"
+],
+[
+"Developmental Neuroscience",
+"BIO G528"
+],
+[
+"Recent Developments in Biology",
+"BIO G570"
+],
+[
+"Human Genetics",
+"BIO G612"
+],
+[
+"Biostatistics and Biomodelling",
+"BIO G532"
+],
+[
+"Neural Network Analysis",
+"BIO G541"
+],
+[
+"Membrane and Liposome Tech.",
+"BIO G631"
+],
+[
+"Advanced Cell and Molecular Biology",
+"BIO G542"
+],
+[
+"Transgenic Technology",
+"BIO G632"
+],
+[
+"Cell & Tissue Culture Technology",
+"BIO G641"
+],
+[
+"Bioremediation and Bio-metallurgy",
+"BIO G544"
+],
+[
+"Experimental Techniques",
+"BIO G642"
+],
+[
+"Molecular Parasitology & Vector Biology",
+"BIO G545"
+],
+[
+"Plant Biotechnology",
+"BIO G643"
+],
+[
+"Membrane Biology",
+"BIO G551"
+],
+[
+"Protein and Enzyme Bioengineering",
+"BIOT F245"
+],
+[
+"Introduction to Environmental",
+"BIO G651"
+],
+[
+"Gene Toxicology",
+"BIO G661"
+],
+[
+"Study Project",
+"BIOT F266"
+],
+[
+"Bioconversion Technology",
+"BIO G671"
+],
+[
+"Recombinant DNA Technology",
+"BIOT F311"
+],
+[
+"Biological Chemistry",
+"BIOT F211"
+],
+[
+"Industrial Microbiology and Bio process",
+"BIOT F314"
+],
+[
+"Microbiology",
+"BIOT F212"
+],
+[
+"Cell Biology",
+"BIOT F213"
+],
+[
+"Immunology",
+"BIOT F342"
+],
+[
+"Biophysics",
+"BIOT F215"
+],
+[
+"Experiments in Biotechnology",
+"BIOT F343"
+],
+[
+"Genetic Engineering Techniques",
+"BIOT F241"
+],
+[
+"Downstream Processing",
+"BIOT F344"
+],
+[
+"Introduction to Bioinformatics",
+"BIOT F242"
+],
+[
+"Proteomics",
+"BIOT F345"
+],
+[
+"Genetics",
+"BIOT F243"
+],
+[
+"Genomics",
+"BIOT F346"
+],
+[
+"Instrumental Methods of Analysis",
+"BIOT F244"
+],
+[
+"Immunotechnology",
+"BIOT F347"
+],
+[
+"Drug design and delivery",
+"BIOT F423"
+],
+[
+"Cell and Tissue Culture Technology",
+"BIOT F352"
+],
+[
+"Food Biotechnology",
+"BIOT F424"
+],
+[
+"Lab Project",
+"BIOT F366"
+],
+[
+"Lab Project",
+"BIOT F367"
+],
+[
+"Special Project",
+"BIOT F491"
+],
+[
+"Design Project",
+"BIOT F376"
+],
+[
+"Applied Molecular Biology Project",
+"BIOT F492"
+],
+[
+"Design Project",
+"BIOT F377"
+],
+[
+"Molecular Biology of the Cell",
+"BIOT F413"
+],
+[
+"Social Conduct",
+"BITS F101"
+],
+[
+"Introduction to Pharmaceutical",
+"BIOT F416"
+],
+[
+"Innovation And Design Thinking",
+"BITS F102"
+],
+[
+"Biomolecular Modeling",
+"BIOT F417"
+],
+[
+"Thermodynamics",
+"BITS F111"
+],
+[
+"Introduction to Plant Biotechnology",
+"BIOT F420"
+],
+[
+"Technical Report Writing",
+"BITS F112"
+],
+[
+"General Mathematics I",
+"BITS F113"
+],
+[
+"Nanobiotechnology",
+"BIOT F422"
+],
+[
+"Introduction to Human Rights",
+"BITS F212"
+],
+[
+"General Mathematics II",
+"BITS F114"
+],
+[
+"Introduction to Environmental Studies",
+"BITS F213"
+],
+[
+"Introduction to Basic Sciences",
+"BITS F115"
+],
+[
+"Science, Technology and Modernity",
+"BITS F214"
+],
+[
+"Introduction to Python",
+"BITS F121"
+],
+[
+"Introduction to Spreadsheet Analysis",
+"BITS F122"
+],
+[
+"Environment, Development and Climate",
+"BITS F217"
+],
+[
+"Introduction to Engineering",
+"BITS F123"
+],
+[
+"Material Science and Engineering",
+"BITS F201"
+],
+[
+"General Mathematics III",
+"BITS F218"
+],
+[
+"Process Engineering",
+"BITS F219"
+],
+[
+"Introduction to IPR",
+"BITS F211"
+],
+[
+"Practice School I",
+"BITS F221"
+],
+[
+"Environmental Studies",
+"BITS F225"
+],
+[
+"Foundations of Artificial Intelligence for",
+"BITS F236"
+],
+[
+"Soft Skills for Professionals",
+"BITS F226"
+],
+[
+"Practice School I",
+"BITS F231"
+],
+[
+"STEM for Sustainable Development",
+"BITS F237"
+],
+[
+"Foundations of Data Structures and Algo-",
+"BITS F232"
+],
+[
+"Essentials of Start-up",
+"BITS F233"
+],
+[
+"Introduction to Engineering Design",
+"BITS F234"
+],
+[
+"Energy Literacy",
+"BITS F238"
+],
+[
+"Evolution of Architecture",
+"BITS F239"
+],
+[
+"Digital Fundamentals",
+"BITS F235"
+],
+[
+"Introduction to Environmental and Sus-",
+"BITS F240"
+],
+[
+"Nonlinear Dynamics and Chaos",
+"BITS F316"
+],
+[
+"Theoretical Neuroscience",
+"BITS F317"
+],
+[
+"Systems Engineering Principles",
+"BITS F241"
+],
+[
+"Negotiation Skills and Techniques",
+"BITS F319"
+],
+[
+"Image Processing",
+"BITS F311"
+],
+[
+"Managerial Skills",
+"BITS F320"
+],
+[
+"Neural Networks and Fuzzy Logic",
+"BITS F312"
+],
+[
+"Legal and Economic Environment of Busi-",
+"BITS F321"
+],
+[
+"Multicriterion Decision Making in Engi-",
+"BITS F313"
+],
+[
+"Venture Team Development and Organiza-",
+"BITS F322"
+],
+[
+"Game Theory and Its Applications",
+"BITS F314"
+],
+[
+"Venture Finance",
+"BITS F323"
+],
+[
+"Introduction to Cognitive Neuroscience",
+"BITS F315"
+],
+[
+"Strategy for Entrepreneurs",
+"BITS F324"
+],
+[
+"New Product and Service Design",
+"BITS F325"
+],
+[
+"Negotiation Skills and Techniques",
+"BITS F330"
+],
+[
+"Design Thinking for Innovation & Entrepre-",
+"BITS F326"
+],
+[
+"Quantum Computation and nformation I",
+"BITS F331"
+],
+[
+"Artificial Intelligence for Robotics",
+"BITS F327"
+],
+[
+"Project on Organisational Aspects",
+"BITS F333"
+],
+[
+"Project on Organisational Aspects",
+"BITS F334"
+],
+[
+"Innovation Ecosystem and the Future of",
+"BITS F328"
+],
+[
+"Discover India",
+"BITS F335"
+],
+[
+"Social and Environmental Applications of",
+"BITS F329"
+],
+[
+"Discover Dubai",
+"BITS F335"
+],
+[
+"Introduction to Gender Studies",
+"BITS F385"
+],
+[
+"Quantum Information and Computation",
+"BITS F386"
+],
+[
+"Fuzzy Logic and Applications",
+"BITS F343"
+],
+[
+"Information Law and Cyber Law",
+"BITS F345"
+],
+[
+"Creative Multimedia",
+"BITS F398"
+],
+[
+"Nonlinear Dynamics and Chaos",
+"BITS F351"
+],
+[
+"Humanistic Theories of Science and Tech-",
+"BITS F399"
+],
+[
+"Human Computer Interaction",
+"BITS F364"
+],
+[
+"Selected Readings",
+"BITS F407"
+],
+[
+"Data Communications and Networks",
+"BITS F372"
+],
+[
+"TIC Projects 3 BITS F412 Practice School II",
+"BITS F381"
+],
+[
+"Practice School II",
+"BITS F413"
+],
+[
+"Reading Course",
+"BITS F382"
+],
+[
+"Introduction to Bioinformatics",
+"BITS F414"
+],
+[
+"TIC Projects",
+"BITS F383"
+],
+[
+"Introduction to MEMS",
+"BITS F415"
+],
+[
+"Introduction to Nanoscience",
+"BITS F416"
+],
+[
+"Microfluidics and Its Application",
+"BITS F417"
+],
+[
+"Introduction to Biomedical Engineering",
+"BITS F418"
+],
+[
+"Digital Marketing",
+"BITS F427"
+],
+[
+"Management of Cross-cultural Engineering",
+"BITS F419"
+],
+[
+"Essentials of Strategic Management",
+"BITS F428"
+],
+[
+"Nanotechnology for Renewable Energy",
+"BITS F429"
+],
+[
+"Renewable Energy Laboratory",
+"BITS F430"
+],
+[
+"Flexible Manufacturing Systems",
+"BITS F431"
+],
+[
+"Supply Chain Analytics",
+"BITS F433"
+],
+[
+"Financial Engineering",
+"BITS F449"
+],
+[
+"Technical Communication",
+"BITS F437"
+],
+[
+"Autonomous Mobile Robotics",
+"BITS F451"
+],
+[
+"Robotics",
+"BITS F441"
+],
+[
+"Blockchain Technology",
+"BITS F452"
+],
+[
+"Remote Sensing and Image Processing",
+"BITS F442"
+],
+[
+"Computational Learning Theory",
+"BITS F453"
+],
+[
+"Bio-Inspired Intelligence: Algorithms and",
+"BITS F454"
+],
+[
+"Artificial Intelligence 3 Applications",
+"BITS F444"
+],
+[
+"Neural Networks and Applications",
+"BITS F445"
+],
+[
+"Analytics For Supply Chain",
+"BITS F455"
+],
+[
+"Pattern Recognition",
+"BITS F446"
+],
+[
+"Capstone Project I",
+"BITS F456"
+],
+[
+"Multimedia Computing",
+"BITS F447"
+],
+[
+"Retail Management Systems",
+"BITS F448"
+],
+[
+"Cryptography",
+"BITS F463"
+],
+[
+"Capstone Project II",
+"BITS F457"
+],
+[
+"Machine Learning",
+"BITS F464"
+],
+[
+"Enterprise Computing",
+"BITS F465"
+],
+[
+"Professional Practice and Ethics",
+"BITS F458"
+],
+[
+"Service Oriented Computing",
+"BITS F466"
+],
+[
+"Computer Vision",
+"BITS F459"
+],
+[
+"Software Engineering 3 BITS F467 Bioethics and Biosafety",
+"BITS F461"
+],
+[
+"Renewable Energy",
+"BITS F462"
+],
+[
+"New Venture Creation",
+"BITS F468"
+],
+[
+"Financing Infrastructure Projects",
+"BITS F494"
+],
+[
+"Environmental Impact Assessment",
+"BITS F469"
+],
+[
+"Biostatistics",
+"BITS G501"
+],
+[
+"Introduction to Large Language Models",
+"BITS F471"
+],
+[
+"Advanced Project",
+"BITS G511"
+],
+[
+"Rural Infrastructure Planning",
+"BITS F474"
+],
+[
+"Object Oriented Programming",
+"BITS G512"
+],
+[
+"Creating and Leading Entrepreneurial Or-",
+"BITS F482"
+],
+[
+"Study in Advanced Topics",
+"BITS G513"
+],
+[
+"Services Management Systems",
+"BITS F488"
+],
+[
+"Environmental Health",
+"BITS G514"
+],
+[
+"Enterprise Resource Planning",
+"BITS F489"
+],
+[
+"Management Principles and Practices",
+"BITS G515"
+],
+[
+"Business Analysis and Valuation",
+"BITS F493"
+],
+[
+"Introduction to Business Sustainabiligy",
+"BITS G516"
+],
+[
+"Data Science II",
+"BITS G527"
+],
+[
+"Cross Cultural Management",
+"BITS G517"
+],
+[
+"Research Project I",
+"BITS G529"
+],
+[
+"Writing Seminar",
+"BITS G518"
+],
+[
+"Fourth Generation Languages and",
+"BITS G521"
+],
+[
+"Topics in Global Health I",
+"BITS G533"
+],
+[
+"Software Development Standards",
+"BITS G522"
+],
+[
+"Health Economics and Policy I",
+"BITS G524"
+],
+[
+"Topics in Global Health II",
+"BITS G534"
+],
+[
+"Research Project II",
+"BITS G539"
+],
+[
+"Health Economics and Policy II",
+"BITS G525"
+],
+[
+"Research Practice",
+"BITS G540"
+],
+[
+"Data Sciences I",
+"BITS G526"
+],
+[
+"User Interfaces",
+"BITS G541"
+],
+[
+"Real Time Systems",
+"BITS G553"
+],
+[
+"Computer Based Simulation and Modelling",
+"BITS G624"
+],
+[
+"Data Compression",
+"BITS G554"
+],
+[
+"Practice School",
+"BITS G560"
+],
+[
+"Practice School 25 (Max)",
+"BITS G639"
+],
+[
+"Methods and Techniques of Systems Engi-",
+"BITS G612"
+],
+[
+"Practice School",
+"BITS G640"
+],
+[
+"Management Information and Decision",
+"BITS G641"
+],
+[
+"Systems Analysis for Large Systems",
+"BITS G613"
+],
+[
+"Development and Use of Computer Soft-",
+"BITS G644"
+],
+[
+"Professional Practice",
+"BITS G619"
+],
+[
+"Reading Course",
+"BITS G649"
+],
+[
+"Professional Practice I",
+"BITS G620"
+],
+[
+"Research based Capstone Project",
+"BITS G651"
+],
+[
+"Professional Practice II",
+"BITS G621"
+],
+[
+"Transport Phenomena",
+"CE F212"
+],
+[
+"Industry based Capstone Project",
+"BITS G652"
+],
+[
+"Surveying",
+"CE F213"
+],
+[
+"Advanced Instrumentation Tecniques",
+"BITS G654"
+],
+[
+"Construction Materials",
+"CE F214"
+],
+[
+"Technical Communication",
+"BITS G659"
+],
+[
+"Civil Engineering Materials",
+"CE F230"
+],
+[
+"Fluid Mechanics",
+"CE F231"
+],
+[
+"Mechanics of Solids",
+"CE F211"
+],
+[
+"Analysis of Structures",
+"CE F241"
+],
+[
+"Foundation Engineering",
+"CE F313"
+],
+[
+"Construction Planning and Technology",
+"CE F242"
+],
+[
+"Design of Reinforced Concrete Structures",
+"CE F320"
+],
+[
+"Soil Mechanics",
+"CE F243"
+],
+[
+"Engineering Hydrology",
+"CE F321"
+],
+[
+"Highway Engineering",
+"CE F244"
+],
+[
+"Introduction to Environmental Engineering",
+"CE F323"
+],
+[
+"Numerical Analysis",
+"CE F324"
+],
+[
+"Fundamentals of Rock Mechanics",
+"CE F325"
+],
+[
+"Study Project",
+"CE F266"
+],
+[
+"Design of Concrete Structures",
+"CE F311"
+],
+[
+"Impact of Climate Change on Water",
+"CE F326"
+],
+[
+"Hydraulics Engineering",
+"CE F312"
+],
+[
+"In-situ Testing Methods in Geotechnical",
+"CE F376"
+],
+[
+"Design Project",
+"CE F331"
+],
+[
+"Design Project",
+"CE F377"
+],
+[
+"Operation Research for Engineers",
+"CE F411"
+],
+[
+"Disaster Management",
+"CE F412"
+],
+[
+"Hydrology & Water Resources Engineering",
+"CE F341"
+],
+[
+"Advanced Structural Design",
+"CE F413"
+],
+[
+"Water & Waste Water Treatment",
+"CE F342"
+],
+[
+"Introduction to Environmental Engineering",
+"CE F414"
+],
+[
+"Design of Prestressed Concrete Structure",
+"CE F415"
+],
+[
+"Design of Steel Structures",
+"CE F343"
+],
+[
+"Computer Applications in Civil Engineering",
+"CE F416"
+],
+[
+"Computational Geomechanics",
+"CE F345"
+],
+[
+"Applications of Artificial Intelligence in Civil",
+"CE F417"
+],
+[
+"Geotechnical Earthquake Engineering and",
+"CE F419"
+],
+[
+"Lab Project",
+"CE F366"
+],
+[
+"Lab Project",
+"CE F367"
+],
+[
+"Introduction to Bridge Engineering",
+"CE F420"
+],
+[
+"Analysis and Design of FRP Reinforced Con-",
+"CE F421"
+],
+[
+"Urban Hydrology",
+"CE F422"
+],
+[
+"Green Buildings and Energy Conservation",
+"CE F423"
+],
+[
+"Design of Advanced Concrete Structures",
+"CE F430"
+],
+[
+"Principles of Geographical Information",
+"CE F431"
+],
+[
+"Airport, Railways and Waterways",
+"CE F425"
+],
+[
+"Structural Dynamics",
+"CE F432"
+],
+[
+"Geosynthetics and Reinforced Soil Structure",
+"CE F426"
+],
+[
+"Remote Sensing and Image Processing",
+"CE F433"
+],
+[
+"Environmental Impact Assessment",
+"CE F434"
+],
+[
+"System Modeling and Analysis",
+"CE F427"
+],
+[
+"Earthquake Resistant Design and",
+"CE F428"
+],
+[
+"Introduction to Finite Element Methods",
+"CE F435"
+],
+[
+"Special Project",
+"CE F491"
+],
+[
+"Design of Foundation Systems",
+"CE F429"
+],
+[
+"Pavement Analysis and Design",
+"CE G518"
+],
+[
+"Matrix Methods in Civil Engineering",
+"CE G511"
+],
+[
+"Topics in Environmental Engineering",
+"CE G512"
+],
+[
+"Advanced Computational Techniques",
+"CE G513"
+],
+[
+"Infrastructure Planning and Management",
+"CE G520"
+],
+[
+"Topics in Structural Engineering",
+"CE G521"
+],
+[
+"Structural Optimization",
+"CE G514"
+],
+[
+"Pavement Design, Maintenance and Manage-",
+"CE G522"
+],
+[
+"Transportation Systems Planning and Man-",
+"CE G523"
+],
+[
+"Fundamentals of Systems Engineering",
+"CE G515"
+],
+[
+"Urban Mass Transit Planning, Operations and",
+"CE G524"
+],
+[
+"Multicriteria Analysis in Engineering",
+"CE G516"
+],
+[
+"Waste Management Systems",
+"CE G517"
+],
+[
+"Water Resources Planning and Management",
+"CE G525"
+],
+[
+"Pavement Material Characterization",
+"CE G534"
+],
+[
+"Systems Approach to Water Resources",
+"CE G526"
+],
+[
+"Construction Management",
+"CE G527"
+],
+[
+"Highway Geometric Design",
+"CE G535"
+],
+[
+"Selection of Construction Equipment and",
+"CE G528"
+],
+[
+"Traffic Engineering and Safety",
+"CE G536"
+],
+[
+"Construction Project Control Systems",
+"CE G529"
+],
+[
+"Transportation Economics and Finance",
+"CE G537"
+],
+[
+"Design of Construction Operations",
+"CE G530"
+],
+[
+"Environmental Conservation",
+"CE G531"
+],
+[
+"Project Planning and Management",
+"CE G538"
+],
+[
+"Advanced Soil Mechanics",
+"CE G532"
+],
+[
+"Advanced Composite Materials for",
+"CE G533"
+],
+[
+"Introduction to Discrete Choice Theory",
+"CE G539"
+],
+[
+"Pavement Management Systems",
+"CE G548"
+],
+[
+"Water Resources and Management",
+"CE G542"
+],
+[
+"Traffic Flow Theory",
+"CE G543"
+],
+[
+"Rural Road Technology",
+"CE G549"
+],
+[
+"Fracture Mechanics of Concrete Structures",
+"CE G544"
+],
+[
+"Dynamics of structures",
+"CE G551"
+],
+[
+"Airport Planning and Design",
+"CE G545"
+],
+[
+"Advanced Structural Mechanics and Sta-",
+"CE G552"
+],
+[
+"Highway Construction Practices",
+"CE G546"
+],
+[
+"Theory of Plates and Shells",
+"CE G553"
+],
+[
+"Pavement Failures, Evaluation and Rehabili-",
+"CE G547"
+],
+[
+"Advanced Structural Design",
+"CE G554"
+],
+[
+"Remote Sensing and GIS in Water Resources",
+"CE G563"
+],
+[
+"Stochastic Methods in Civil Engineering",
+"CE G555"
+],
+[
+"Advanced Computational Hydraulics",
+"CE G556"
+],
+[
+"Structural Health Assessment and",
+"CE G564"
+],
+[
+"Stochastic Hydrology",
+"CE G557"
+],
+[
+"Advanced Groundwater Hydrology",
+"CE G558"
+],
+[
+"Transportation Planning",
+"CE G565"
+],
+[
+"Soft Computing in Water Resources",
+"CE G559"
+],
+[
+"Hydrologic Simulation Laboratory",
+"CE G560"
+],
+[
+"Public Transportation",
+"CE G566"
+],
+[
+"Impact of Climate Change on Water",
+"CE G561"
+],
+[
+"Advanced Concrete Technology",
+"CE G562"
+],
+[
+"Highway Design",
+"CE G567"
+],
+[
+"Traffic Systems Analysis",
+"CE G568"
+],
+[
+"Road Safety and Accident Analysis",
+"CE G573"
+],
+[
+"Pavement Maintenance",
+"CE G574"
+],
+[
+"Transportation Economics",
+"CE G569"
+],
+[
+"Freight Transportation",
+"CE G575"
+],
+[
+"Highway Construction Technology",
+"CE G570"
+],
+[
+"Road Asset Management",
+"CE G576"
+],
+[
+"Advanced Computational Modelling",
+"CE G571"
+],
+[
+"Impact of Climate Change on Structural",
+"CE G577"
+],
+[
+"Computer Aided Analysis and Design in Civil",
+"CE G610"
+],
+[
+"Advanced Foundation Engineering",
+"CE G620"
+],
+[
+"Computer Aided Analysis and Design",
+"CE G611"
+],
+[
+"Fluid Dynamics",
+"CE G621"
+],
+[
+"Advanced steel Structures",
+"CE G612"
+],
+[
+"Soil-Structure-Interaction",
+"CE G622"
+],
+[
+"Ground Improvement Techniques",
+"CE G623"
+],
+[
+"Advanced concrete Structures",
+"CE G613"
+],
+[
+"Selected Topics in Soil Mechanics and Ge-3",
+"CE G631"
+],
+[
+"Prestressed Concrete Structures",
+"CE G614"
+],
+[
+"Design of Foundations for Dynamic Loads",
+"CE G632"
+],
+[
+"Bridge Engineering",
+"CE G616"
+],
+[
+"Advanced Structural Analysis",
+"CE G617"
+],
+[
+"Theory of Elasticity and Plasticity",
+"CE G641"
+],
+[
+"Design of Multi-Storey Structures",
+"CE G618"
+],
+[
+"Finite element analysis",
+"CE G619"
+],
+[
+"Separation Processes I",
+"CHE F244"
+],
+[
+"Fluid Mechanics",
+"CHE F212"
+],
+[
+"Study Project",
+"CHE F266"
+],
+[
+"Chemical Engineering Thermodynamics",
+"CHE F213"
+],
+[
+"Kinetics and Reactor Design",
+"CHE F311"
+],
+[
+"Chemical Engineering Lab I",
+"CHE F312"
+],
+[
+"Engineering Chemistry",
+"CHE F214"
+],
+[
+"Separation Processes II",
+"CHE F313"
+],
+[
+"Heat Transfer",
+"CHE F241"
+],
+[
+"Process Design Principles I",
+"CHE F314"
+],
+[
+"Numerical Methods for Chemical Engineers",
+"CHE F242"
+],
+[
+"Machine Learning for Chemical Engineers",
+"CHE F315"
+],
+[
+"Material Science and Engineering",
+"CHE F243"
+],
+[
+"Sustainable Energy Systems",
+"CHE F316"
+],
+[
+"Process Equipment Design",
+"CHE F412"
+],
+[
+"Energy Systems Engineering",
+"CHE F317"
+],
+[
+"Process Plant Safety",
+"CHE F413"
+],
+[
+"Chemical Engineering Laboratory II",
+"CHE F341"
+],
+[
+"Transport Phenomena",
+"CHE F414"
+],
+[
+"Molecular and Statistical Thermodynamics",
+"CHE F415"
+],
+[
+"Process Dynamics and Control",
+"CHE F342"
+],
+[
+"Process Plant Design Project I",
+"CHE F416"
+],
+[
+"Process Design Principles II",
+"CHE F343"
+],
+[
+"Process Plant Design Project II",
+"CHE F417"
+],
+[
+"Lab Project",
+"CHE F366"
+],
+[
+"Lab Project",
+"CHE F367"
+],
+[
+"Design Project",
+"CHE F376"
+],
+[
+"Modelling and Simulation in Chemical Engi-3",
+"CHE F418"
+],
+[
+"Design Project",
+"CHE F377"
+],
+[
+"Environmental Pollution Control",
+"CHE F411"
+],
+[
+"Chemical Process Technology",
+"CHE F433"
+],
+[
+"Corrosion Engineering",
+"CHE F419"
+],
+[
+"Advanced Process Control",
+"CHE F471"
+],
+[
+"Special Project",
+"CHE F491"
+],
+[
+"Biochemical Engineering",
+"CHE F421"
+],
+[
+"Petroleum Refining Technology",
+"CHE F422"
+],
+[
+"Atomic and Molecular Simulations",
+"CHE F497"
+],
+[
+"Membrane Science and Engineering",
+"CHE F423"
+],
+[
+"Colloids and Interface Engineering",
+"CHE F498"
+],
+[
+"Rheology of complex fluids",
+"CHE F424"
+],
+[
+"Fluidisation Engineering",
+"CHE G511"
+],
+[
+"Petroleum Refining and Petro- Chemicals",
+"CHE G512"
+],
+[
+"Environmental Management Systems",
+"CHE F425"
+],
+[
+"Environmental Management Systems",
+"CHE G513"
+],
+[
+"Evolutionary Computation",
+"CHE G514"
+],
+[
+"Introduction to Nano Science and",
+"CHE G528"
+],
+[
+"Chemical Engineering Analysis",
+"CHE G521"
+],
+[
+"Pulp and Paper Technology",
+"CHE G529"
+],
+[
+"Polymer Technology",
+"CHE G522"
+],
+[
+"Project Engineering",
+"CHE G531"
+],
+[
+"Mathematical Methods in Chemical",
+"CHE G523"
+],
+[
+"Alternate Energy Resources",
+"CHE G532"
+],
+[
+"Petroleum Product Characterization",
+"CHE G533"
+],
+[
+"Introduction to Multiphase Flow",
+"CHE G524"
+],
+[
+"Chemical Process and Equipment Design",
+"CHE G525"
+],
+[
+"Process Plant Simulation",
+"CHE G541"
+],
+[
+"Nuclear Engineering",
+"CHE G526"
+],
+[
+"Computational Transport Phenomena",
+"CHE G542"
+],
+[
+"Energy Conservation and Management",
+"CHE G527"
+],
+[
+"Chemical Process Optimization",
+"CHE G558"
+],
+[
+"Advanced Separation Technology",
+"CHE G551"
+],
+[
+"Reactor Physics and Engineering",
+"CHE G559"
+],
+[
+"Advanced Transport Phenomena",
+"CHE G552"
+],
+[
+"Nuclear Fuel Cycle and Waste Management",
+"CHE G560"
+],
+[
+"Statistical Thermodynamics",
+"CHE G553"
+],
+[
+"Nuclear Reactor Control and Instrumenta-4",
+"CHE G561"
+],
+[
+"Computational Fluid Dynamics",
+"CHE G554"
+],
+[
+"Thermal Hydraulics and Heat Transfer",
+"CHE G562"
+],
+[
+"Electrochemical Engineering",
+"CHE G556"
+],
+[
+"Nuclear Chemical Engineering",
+"CHE G563"
+],
+[
+"Energy Systems Engineering",
+"CHE G557"
+],
+[
+"Nuclear Materials and Radiation Damage",
+"CHE G564"
+],
+[
+"Advanced Mass Transfer",
+"CHE G613"
+],
+[
+"Advanced Heat Transfer",
+"CHE G614"
+],
+[
+"Radiation and Radio Isotopes Applications",
+"CHE G565"
+],
+[
+"Advanced Separation Processes",
+"CHE G615"
+],
+[
+"Nuclear Safety, Security and Safeguards",
+"CHE G566"
+],
+[
+"Petroleum Reservoir Engineering",
+"CHE G616"
+],
+[
+"Petroleum Refinery Engineering",
+"CHE G617"
+],
+[
+"Natural Gas Processing",
+"CHE G567"
+],
+[
+"Petroleum Downstream Processing",
+"CHE G618"
+],
+[
+"Modeling and Simulation in Petroleum",
+"CHE G568"
+],
+[
+"Petroleum Production Economics",
+"CHE G569"
+],
+[
+"Process Intensification",
+"CHE G619"
+],
+[
+"Computer Aided Analysis and Design",
+"CHE G611"
+],
+[
+"Energy Integration Analysis",
+"CHE G620"
+],
+[
+"Fluid Dynamics",
+"CHE G621"
+],
+[
+"Physical Chemistry I",
+"CHEM F211"
+],
+[
+"Advanced Chemical Engineering Thermody-",
+"CHE G622"
+],
+[
+"Reaction Engineering",
+"CHE G641"
+],
+[
+"Organic Chemistry I",
+"CHEM F212"
+],
+[
+"Principles of Chemistry",
+"CHEM D101"
+],
+[
+"Physical Chemistry II",
+"CHEM F213"
+],
+[
+"Inorganic Chemistry I",
+"CHEM F214"
+],
+[
+"Fundamentals of Chemistry",
+"CHEM F101"
+],
+[
+"Colloid and Surface Chemistry",
+"CHEM F223"
+],
+[
+"Chemistry Laboratory",
+"CHEM F110"
+],
+[
+"Inorganic Chemistry II",
+"CHEM F241"
+],
+[
+"General Chemistry",
+"CHEM F111"
+],
+[
+"Instrumental Methods of Analysis",
+"CHEM F313"
+],
+[
+"Chemical Experimentation I",
+"CHEM F242"
+],
+[
+"Introductory Computational Chemistry La-",
+"CHEM F320"
+],
+[
+"Organic Chemistry II",
+"CHEM F243"
+],
+[
+"Physical Chemistry III",
+"CHEM F323"
+],
+[
+"Biophysical Chemistry",
+"CHEM F244"
+],
+[
+"Numerical Methods in Chemistry",
+"CHEM F324"
+],
+[
+"Study Project",
+"CHEM F266"
+],
+[
+"Organic Chemistry III",
+"CHEM F325"
+],
+[
+"Polymer Chemistry",
+"CHEM F311"
+],
+[
+"Solid State Chemistry",
+"CHEM F326"
+],
+[
+"Physical Chemistry IV",
+"CHEM F312"
+],
+[
+"Electrochemistry: Fundamentals and",
+"CHEM F327"
+],
+[
+"Chemistry of Materials",
+"CHEM F333"
+],
+[
+"Supramolecular Chemistry",
+"CHEM F328"
+],
+[
+"Magnetic Resonance",
+"CHEM F334"
+],
+[
+"Organic Chemistry and Drug Design",
+"CHEM F335"
+],
+[
+"Nanochemistry",
+"CHEM F336"
+],
+[
+"Analytical Chemistry",
+"CHEM F329"
+],
+[
+"Green Chemistry and Catalysis",
+"CHEM F337"
+],
+[
+"Photophysical Chemistry",
+"CHEM F330"
+],
+[
+"Chemical Experimentation II",
+"CHEM F341"
+],
+[
+"Bio and Chemical Sensors",
+"CHEM F414"
+],
+[
+"Organic Chemistry IV",
+"CHEM F342"
+],
+[
+"Inorganic Chemistry III",
+"CHEM F343"
+],
+[
+"Frontiers in Organic Synthesis",
+"CHEM F415"
+],
+[
+"Lab Project",
+"CHEM F366"
+],
+[
+"Lab Project",
+"CHEM F367"
+],
+[
+"Design Project",
+"CHEM F376"
+],
+[
+"Design Project",
+"CHEM F377"
+],
+[
+"Applied Crystallography",
+"CHEM F416"
+],
+[
+"Statistical Thermodynamics",
+"CHEM F422"
+],
+[
+"Photochemistry and Laser Spectroscopy",
+"CHEM F412"
+],
+[
+"Astrochemistry",
+"CHEM F423"
+],
+[
+"Electron Correlation in Atoms and Mole-3",
+"CHEM F413"
+],
+[
+"Atmospheric Chemistry",
+"CHEM F430"
+],
+[
+"Chemical Applications of Group Theory",
+"CHEM G541"
+],
+[
+"Advanced Organic Chemistry",
+"CHEM G551"
+],
+[
+"Advanced Inorganic Chemistry",
+"CHEM G552"
+],
+[
+"Special Project",
+"CHEM F491"
+],
+[
+"Advanced Physical Chemistry",
+"CHEM G553"
+],
+[
+"Physical Methods in Chemistry",
+"CHEM G554"
+],
+[
+"Nuclear and Radio Chemistry",
+"CHEM G511"
+],
+[
+"Advanced Nuclear and Radio-chemistry",
+"CHEM G513"
+],
+[
+"Chemistry of Life Processes",
+"CHEM G555"
+],
+[
+"Catalysis",
+"CHEM G556"
+],
+[
+"Environmental Chemistry",
+"CHEM G521"
+],
+[
+"Solid Phase Synthesis and Combinatorial",
+"CHEM G557"
+],
+[
+"Recent Advances in Chemistry",
+"CHEM G531"
+],
+[
+"Electronic Structure Theory",
+"CHEM G558"
+],
+[
+"Bioinorganic Chemistry",
+"CHEM G559"
+],
+[
+"Database Systems",
+"CS F212"
+],
+[
+"Heterocyclic Chemistry",
+"CHEM G561"
+],
+[
+"Object Oriented Programming",
+"CS F213"
+],
+[
+"Solid State Chemistry",
+"CHEM G562"
+],
+[
+"Advanced Statistical Mechanics",
+"CHEM G563"
+],
+[
+"Logic in Computer Science",
+"CS F214"
+],
+[
+"Digital Design",
+"CS F215"
+],
+[
+"Computer Programming",
+"CS F111"
+],
+[
+"Discrete structures for Computer Science",
+"CS F222"
+],
+[
+"Microprocessors & Interfacing",
+"CS F241"
+],
+[
+"Data Structures & Algorithms",
+"CS F211"
+],
+[
+"Study Project 3 CS F317 Reinforcement Learning",
+"CS F266"
+],
+[
+"Principles of Programming Languages",
+"CS F301"
+],
+[
+"Foundations of Data Science",
+"CS F320"
+],
+[
+"System Security",
+"CS F321"
+],
+[
+"Computer Networks",
+"CS F303"
+],
+[
+"Knowledge Graphs-Foundations and",
+"CS F322"
+],
+[
+"Software Development for Portable Devices",
+"CS F314"
+],
+[
+"Computer Architecture",
+"CS F342"
+],
+[
+"Information and Communication Technolo-3",
+"CS F315"
+],
+[
+"Theory of Computation",
+"CS F351"
+],
+[
+"Quantum Architecture and Programming",
+"CS F316"
+],
+[
+"Programming Languages and Compiler 4 *",
+"CS F362"
+],
+[
+"Design Project",
+"CS F376"
+],
+[
+"Design Project",
+"CS F377"
+],
+[
+"Multimedia Computing",
+"CS F401"
+],
+[
+"Compiler Construction",
+"CS F363"
+],
+[
+"Computational Geometry",
+"CS F402"
+],
+[
+"Computer Crime and Forensics",
+"CS F404"
+],
+[
+"Design and Analysis of Algorithms",
+"CS F364"
+],
+[
+"Ethical Hacking",
+"CS F406"
+],
+[
+"Lab Project",
+"CS F366"
+],
+[
+"Lab Project",
+"CS F367"
+],
+[
+"Artificial Intelligence",
+"CS F407"
+],
+[
+"Operating Systems",
+"CS F372"
+],
+[
+"Internetworking Technologies",
+"CS F428"
+],
+[
+"Special Topic in Computer Science",
+"CS F413"
+],
+[
+"Data Mining",
+"CS F429"
+],
+[
+"Natural Language Processing",
+"CS F415"
+],
+[
+"Approximation Algorithms",
+"CS F430"
+],
+[
+"Parallel Computing",
+"CS F422"
+],
+[
+"Software for Embedded Systems",
+"CS F424"
+],
+[
+"Combinatorial Optimization",
+"CS F431"
+],
+[
+"Deep Learning",
+"CS F425"
+],
+[
+"Brain-inspired Deep Learning",
+"CS F432"
+],
+[
+"Computational Neuroscience",
+"CS F433"
+],
+[
+"Graph Mining",
+"CS F426"
+],
+[
+"Performance Analysis of Computer Networks",
+"CS F427"
+],
+[
+"Data science for Healthcare",
+"CS F434"
+],
+[
+"Data Storage Technologies and Networks",
+"CS F446"
+],
+[
+"Cyber Security Analytics and Forensics",
+"CS F435"
+],
+[
+"Combinatorial Mathematics",
+"CS F451"
+],
+[
+"Information Security Project",
+"CS F468"
+],
+[
+"Cyber Physical Systems and Security",
+"CS F436"
+],
+[
+"Information Retrieval",
+"CS F469"
+],
+[
+"Special Project",
+"CS F491"
+],
+[
+"Generative Artificial Intelligence",
+"CS F437"
+],
+[
+"Mobile Computing",
+"CS G501"
+],
+[
+"Design and Analysis of Algorithms",
+"CS G511"
+],
+[
+"Selected Topics from Computer Science",
+"CS F441"
+],
+[
+"Introduction to Authoring Systems",
+"CS G512"
+],
+[
+"Network Security",
+"CS G513"
+],
+[
+"Real – Time Systems",
+"CS F444"
+],
+[
+"Object Oriented Analysis and Design",
+"CS G514"
+],
+[
+"Advanced Computer Architecture",
+"CS G524"
+],
+[
+"Queueing Systems Theory",
+"CS G515"
+],
+[
+"Advanced Computer Networks",
+"CS G525"
+],
+[
+"Advanced Algorithms & Complexity",
+"CS G526"
+],
+[
+"Advanced Database Systems",
+"CS G516"
+],
+[
+"Cloud Computing",
+"CS G527"
+],
+[
+"Network and System Security",
+"CS G517"
+],
+[
+"Internet of Things: Design and Development",
+"CS G518"
+],
+[
+"Testable Design & Fault Tolerant Computing",
+"CS G531"
+],
+[
+"Social Media Analytics",
+"CS G519"
+],
+[
+"High Performance Heterogeneous",
+"CS G532"
+],
+[
+"Advanced Data Mining",
+"CS G520"
+],
+[
+"Software Engineering for Machine-Learned",
+"CS G533"
+],
+[
+"Object Oriented Programming",
+"CS G521"
+],
+[
+"Software for Embedded Systems",
+"CS G523"
+],
+[
+"Automotive Security",
+"CS G534"
+],
+[
+"Database Security",
+"CS G559"
+],
+[
+"Advanced Architecture and Performance",
+"CS G562"
+],
+[
+"Pervasive Computing",
+"CS G541"
+],
+[
+"Advanced Cryptography",
+"CS G564"
+],
+[
+"Secure Software Engineering",
+"CS G566"
+],
+[
+"Advanced Compilation Techniques",
+"CS G551"
+],
+[
+"Network Security Project",
+"CS G568"
+],
+[
+"Distributed Processing Systems",
+"CS G611"
+],
+[
+"Reconfigurable Computing",
+"CS G553"
+],
+[
+"Fault Tolerant System Design",
+"CS G612"
+],
+[
+"Local Area Networks: Design and Implemen-",
+"CS G622"
+],
+[
+"Distributed Data Systems",
+"CS G554"
+],
+[
+"Advanced Operating Systems",
+"CS G623"
+],
+[
+"System Specifications and Modelling",
+"CS G555"
+],
+[
+"Devices, Data Communications and Control",
+"CS G631"
+],
+[
+"Distributed Computing",
+"CS G557"
+],
+[
+"Application Driven System Design",
+"CS G632"
+],
+[
+"Instrumentation and Applied Electronics",
+"DE G521"
+],
+[
+"Microprocessor-Based Systems Design",
+"CS G641"
+],
+[
+"Recent Advances in Computing",
+"CS G642"
+],
+[
+"Design Projects",
+"DE G522"
+],
+[
+"Symbolic Computing & Computer Algebra",
+"CS G651"
+],
+[
+"Product Design",
+"DE G531"
+],
+[
+"Digital Communications and Message",
+"CS G652"
+],
+[
+"Software Architectures",
+"CS G653"
+],
+[
+"Quality Assurance & Reliability",
+"DE G532"
+],
+[
+"Advanced Computer Graphics",
+"CS G671"
+],
+[
+"Dynamics & Vibrations",
+"DE G611"
+],
+[
+"Digital & Microprocessor Based Systems",
+"DE G621"
+],
+[
+"Advanced Methods in Applied A Mathematics",
+"DE G511"
+],
+[
+"Materials Technology & Testing",
+"DE G631"
+],
+[
+"Finite Element Analysis",
+"DE G512"
+],
+[
+"Tribiology",
+"DE G513"
+],
+[
+"Electrical Machines",
+"ECE F211"
+],
+[
+"Fracture Mechanics",
+"DE G514"
+],
+[
+"Signals and Systems",
+"ECE F243"
+],
+[
+"Microelectronic Circuits",
+"ECE F244"
+],
+[
+"Electromagnetic Theory",
+"ECE F212"
+],
+[
+"Study Project",
+"ECE F266"
+],
+[
+"Electronic Devices",
+"ECE F214"
+],
+[
+"Communication Systems",
+"ECE F311"
+],
+[
+"EM Fields and Microwave Engineering La-0",
+"ECE F312"
+],
+[
+"Digital Design",
+"ECE F215"
+],
+[
+"Electromagnetic Fields and Microwave Engi-3",
+"ECE F314"
+],
+[
+"Electronic Devices Simulation Laboratory",
+"ECE F216"
+],
+[
+"Microwave Engineering",
+"ECE F331"
+],
+[
+"Microprocessors and interfacing",
+"ECE F241"
+],
+[
+"Analog Electronics",
+"ECE F341"
+],
+[
+"Control Systems",
+"ECE F242"
+],
+[
+"Modern Communication Technologies",
+"ECE F418"
+],
+[
+"Communication Networks",
+"ECE F343"
+],
+[
+"Electronic Material Design and Simulations",
+"ECE F423"
+],
+[
+"Information Theory and Coding",
+"ECE F344"
+],
+[
+"Smart Grid for Sustainable Energy",
+"ECE F424"
+],
+[
+"Lab Project",
+"ECE F366"
+],
+[
+"Energy Storage Systems",
+"ECE F428"
+],
+[
+"Lab Project",
+"ECE F367"
+],
+[
+"Design Project",
+"ECE F376"
+],
+[
+"Design Project",
+"ECE F377"
+],
+[
+"Mobile Telecommunication Networks",
+"ECE F431"
+],
+[
+"Telecommunication Switching Systems and",
+"ECE F414"
+],
+[
+"Digital Signal Processing",
+"ECE F434"
+],
+[
+"Digital Communication",
+"ECE F416"
+],
+[
+"Electric Vehicles",
+"ECE F438"
+],
+[
+"Economic Environment of Business",
+"ECON F214"
+],
+[
+"Satellite Communication",
+"ECE F472"
+],
+[
+"Computational Methods for Economics",
+"ECON F215"
+],
+[
+"Econometric Methods",
+"ECON F241"
+],
+[
+"Special Project",
+"ECE F491"
+],
+[
+"Microeconomics",
+"ECON F242"
+],
+[
+"Macroeconomics",
+"ECON F243"
+],
+[
+"Principles of Economics",
+"ECON F211"
+],
+[
+"Fundamentals of Finance and Accounts",
+"ECON F212"
+],
+[
+"Economics of Growth and Development",
+"ECON F244"
+],
+[
+"Mathematical & Statistical Methods",
+"ECON F213"
+],
+[
+"Study Project",
+"ECON F266"
+],
+[
+"International Economics",
+"ECON F311"
+],
+[
+"Economic Analysis of Public Policy",
+"ECON F343"
+],
+[
+"Money, Banking and Financial Markets",
+"ECON F312"
+],
+[
+"Issues in Economic Development",
+"ECON F344"
+],
+[
+"Models in Operations Management",
+"ECON F313"
+],
+[
+"Behavioral Economics",
+"ECON F345"
+],
+[
+"Industrial Economics",
+"ECON F314"
+],
+[
+"Indian Economic Development",
+"ECON F351"
+],
+[
+"Public Finance Theory and Policy",
+"ECON F341"
+],
+[
+"Management of Banks and Financial",
+"ECON F352"
+],
+[
+"Applied Econometrics",
+"ECON F342"
+],
+[
+"Energy Economics and Policy",
+"ECON F353"
+],
+[
+"Derivatives and Risk Management",
+"ECON F411"
+],
+[
+"Project Appraisal",
+"ECON F354"
+],
+[
+"Security Analysis and Portfolio",
+"ECON F412"
+],
+[
+"Business Analysis and Valuation",
+"ECON F355"
+],
+[
+"Financial Engineering",
+"ECON F413"
+],
+[
+"Strategic Financial Management",
+"ECON F356"
+],
+[
+"Creating and Leading Entrepreneurial",
+"ECON F414"
+],
+[
+"New Venture Creation",
+"ECON F415"
+],
+[
+"Management Control System",
+"ECON F357"
+],
+[
+"Regional Economics",
+"ECON F416"
+],
+[
+"Lab Project",
+"ECON F366"
+],
+[
+"Lab Project",
+"ECON F367"
+],
+[
+"Quantitative Analysis of International",
+"ECON F418"
+],
+[
+"Design Project",
+"ECON F376"
+],
+[
+"Design Project",
+"ECON F377"
+],
+[
+"Advanced Microeconomics",
+"ECON F419"
+],
+[
+"Economic Systems Analysis",
+"ECON G541"
+],
+[
+"Accounting Theory and Empirical",
+"ECON G542"
+],
+[
+"Applied Macroeconometrics",
+"ECON F420"
+],
+[
+"Functions and Working of Stock",
+"ECON F422"
+],
+[
+"Resources and Environmental Economics",
+"ECON F471"
+],
+[
+"Empirical Asset Pricing",
+"ECON G544"
+],
+[
+"Financial Economics",
+"ECON G545"
+],
+[
+"Special Projects",
+"ECON F491"
+],
+[
+"Topics in Econometrics",
+"ECON G546"
+],
+[
+"Dynamic Modeling and Control of National",
+"ECON G511"
+],
+[
+"Modern Cost Engineering",
+"ECON G521"
+],
+[
+"Theory of Macroeconomic Policy",
+"ECON G531"
+],
+[
+"Topics in Macroeconomics",
+"ECON G547"
+],
+[
+"Object Oriented Programming",
+"ECOM F213"
+],
+[
+"Electronic Devices",
+"ECOM F214"
+],
+[
+"Topics in Mathematical Economics",
+"ECON G548"
+],
+[
+"Digital Design",
+"ECOM F215"
+],
+[
+"Topics in Microeconomics",
+"ECON G549"
+],
+[
+"Discrete Structures for Computer Science",
+"ECOM F222"
+],
+[
+"Data Structures & Algorithms",
+"ECOM F211"
+],
+[
+"Microprocessors and Interfacing",
+"ECOM F241"
+],
+[
+"Control Systems",
+"ECOM F242"
+],
+[
+"Signals and Systems",
+"ECOM F243"
+],
+[
+"Lab Project",
+"ECOM F366"
+],
+[
+"Microelectronic Circuits",
+"ECOM F244"
+],
+[
+"Design Project",
+"ECOM F376"
+],
+[
+"Design Project",
+"ECOM F377"
+],
+[
+"Study Project",
+"ECOM F266"
+],
+[
+"Network Programming",
+"ECOM F462"
+],
+[
+"Analog & Digital VLSI Design",
+"ECOM F313"
+],
+[
+"Special Project",
+"ECOM F491"
+],
+[
+"Real Time Operating Systems",
+"ECOM F321"
+],
+[
+"Environmental Sampling and Analytical",
+"EE G501"
+],
+[
+"Computer Architecture",
+"ECOM F342"
+],
+[
+"Water and Wastewater Treatment Systems",
+"EE G502"
+],
+[
+"Communication Networks",
+"ECOM F343"
+],
+[
+"Environmental Systems Modelling",
+"EE G503"
+],
+[
+"Environmental Remote Sensing and GIS",
+"EE G602"
+],
+[
+"Physico Chemical Treatment Principles and",
+"EE G504"
+],
+[
+"Air Pollution Control Technologies",
+"EE G603"
+],
+[
+"Biological Treatment Principles and Design of",
+"EE G505"
+],
+[
+"Solid Waste Management",
+"EE G604"
+],
+[
+"Environmental Statistics",
+"EE G506"
+],
+[
+"Environmental Process Engineering",
+"EE G605"
+],
+[
+"Industrial Pollution Abatement",
+"EE G507"
+],
+[
+"Urban Water Management",
+"EE G508"
+],
+[
+"Environmental Impact and Risk Assessment",
+"EE G606"
+],
+[
+"Hydraulics and Fluid Mechanics",
+"ENVS F211"
+],
+[
+"Energy Generation and Management in Waste",
+"EE G601"
+],
+[
+"Environmental Chemistry and",
+"ENVS F311"
+],
+[
+"Environmental Modelling",
+"ENV F212"
+],
+[
+"Air Pollution Control",
+"ENVS F312"
+],
+[
+"Water and Wastewater Treatment",
+"ENVS F213"
+],
+[
+"Digital Sustainability",
+"ENVS F313"
+],
+[
+"Environmental Engineering Lab",
+"ENVS F314"
+],
+[
+"Transport Phenomena for",
+"ENV F222"
+],
+[
+"Sustainability Policies and Measures",
+"ENVS F321"
+],
+[
+"Solid Waste Management",
+"ENVS F322"
+],
+[
+"Material Science and Engineering",
+"ENVS F223"
+],
+[
+"Sustainable Urban Design and",
+"ENVS F323"
+],
+[
+"Sampling and Analytical Techniques",
+"ENVS F224"
+],
+[
+"Environmental Economics and",
+"ENVS F324"
+],
+[
+"Electromagnetic Theory",
+"EEE F212"
+],
+[
+"Climate Change Adaptation and",
+"ENVS F331"
+],
+[
+"Electronic Devices",
+"EEE F214"
+],
+[
+"Energy Transition and Storage",
+"ENVS F332"
+],
+[
+"Environmental Sustainability Ventures",
+"ENVS F333"
+],
+[
+"Digital Design",
+"EEE F215"
+],
+[
+"Electronic Devices Simulation Laboratory",
+"EEE F216"
+],
+[
+"Electrical Sciences",
+"EEE F111"
+],
+[
+"Microprocessors and Interfacing",
+"EEE F241"
+],
+[
+"Electrical Machines",
+"EEE F211"
+],
+[
+"Control Systems",
+"EEE F242"
+],
+[
+"Signals & Systems",
+"EEE F314"
+],
+[
+"FPGA Based System Design",
+"EEE F243"
+],
+[
+"Microelectronic Circuits",
+"EEE F244"
+],
+[
+"Analog Electronics",
+"EEE F341"
+],
+[
+"Control System Laboratory",
+"EEE F245"
+],
+[
+"Electrical and Electronic Circuits Labora-",
+"EEE F246"
+],
+[
+"Study Project",
+"EEE F266"
+],
+[
+"Power Electronics",
+"EEE F342"
+],
+[
+"Communication Systems",
+"EEE F311"
+],
+[
+"Power Systems",
+"EEE F312"
+],
+[
+"Power Apparatus & Networks",
+"EEE F345"
+],
+[
+"Analog & Digital VLSI Design",
+"EEE F313"
+],
+[
+"Data Communication Networks",
+"EEE F346"
+],
+[
+"Communication Networks Laboratory",
+"EEE F347"
+],
+[
+"Flexible and Stretchable Electronics",
+"EEE F419"
+],
+[
+"FPGA Based System Design Laboratory",
+"EEE F348"
+],
+[
+"Lab Project",
+"EEE F366"
+],
+[
+"Biomedical Signal Processing",
+"EEE F420"
+],
+[
+"Lab Project",
+"EEE F367"
+],
+[
+"Design Project",
+"EEE F376"
+],
+[
+"Design Project",
+"EEE F377"
+],
+[
+"Modern Control Systems",
+"EEE F422"
+],
+[
+"Internet of Things",
+"EEE F411"
+],
+[
+"Electronic Material Design and Simulations",
+"EEE F423"
+],
+[
+"Telecommunication Switching Systems &",
+"EEE F414"
+],
+[
+"Digital Communication",
+"EEE F416"
+],
+[
+"Computer Based Control Systems",
+"EEE F417"
+],
+[
+"Smart Grid for Sustainable Energy",
+"EEE F424"
+],
+[
+"Power System Analysis and Control",
+"EEE F425"
+],
+[
+"Modern Communication Technologies",
+"EEE F418"
+],
+[
+"Fiber Optics & Optoelectronics",
+"EEE F426"
+],
+[
+"Electric Power Utilization and Illumination",
+"EEE F427"
+],
+[
+"Electromagnetic Fields & Waves",
+"EEE F433"
+],
+[
+"Energy Storage Systems",
+"EEE F428"
+],
+[
+"Digital Signal Processing",
+"EEE F434"
+],
+[
+"Smart Materials and Applications",
+"EEE F429"
+],
+[
+"Digital Image Processing",
+"EEE F435"
+],
+[
+"Green Communications and Networks",
+"EEE F430"
+],
+[
+"Electromagnetic Compatibility",
+"EEE F436"
+],
+[
+"Semiconductor Fabrication Technology",
+"EEE F437"
+],
+[
+"Mobile Telecommunication Networks",
+"EEE F431"
+],
+[
+"Electric Vehicles",
+"EEE F438"
+],
+[
+"Medical Instrumentation",
+"EEE F432"
+],
+[
+"Communication and Computing for Drones",
+"EEE F439"
+],
+[
+"Advanced Power Systems",
+"EEE F478"
+],
+[
+"Power Systems Laboratory",
+"EEE F462"
+],
+[
+"Special Projects",
+"EEE F491"
+],
+[
+"Satellite Communication",
+"EEE F472"
+],
+[
+"Wind Electrical Systems",
+"EEE F473"
+],
+[
+"RF Microelectronics",
+"EEE G510"
+],
+[
+"RF and Microwave Circuit Design",
+"EEE G511"
+],
+[
+"Antenna Theory and Design",
+"EEE F474"
+],
+[
+"Special Electrical Machines",
+"EEE F475"
+],
+[
+"Embedded System Design",
+"EEE G512"
+],
+[
+"Switchgear and Protection",
+"EEE F476"
+],
+[
+"Machine Learning for Electronics Engineers",
+"EEE G513"
+],
+[
+"Modeling of Field-Effect NanoDevices",
+"EEE F477"
+],
+[
+"Nanoelectronic Memories and Technology",
+"EEE G514"
+],
+[
+"VLSI Architectural Design and Implementation",
+"EEE G524"
+],
+[
+"Real Time Embedded Systems",
+"EEE G515"
+],
+[
+"Signal Theory and Optimization",
+"EEE G516"
+],
+[
+"Wireless Communication Systems",
+"EEE G525"
+],
+[
+"Wireless and Mobile Communication",
+"EEE G526"
+],
+[
+"Lightwave Engineering",
+"EEE G520"
+],
+[
+"Optoelectronic Devices, Circuits &Systems",
+"EEE G521"
+],
+[
+"Testable Design and Fault Tolerant",
+"EEE G531"
+],
+[
+"Embedded Systems Testing and Debugging",
+"EEE G532"
+],
+[
+"Advanced Satellite Communication",
+"EEE G522"
+],
+[
+"Embedded Middleware Design",
+"EEE G533"
+],
+[
+"Cloud, Fog and Edge Computing",
+"EEE G534"
+],
+[
+"Distribution Apparatus and Configurations",
+"EEE G541"
+],
+[
+"Sensors, Actuators and signal conditioning",
+"EEE G535"
+],
+[
+"Power Electronic Converters",
+"EEE G542"
+],
+[
+"Automotive Embedded Systems",
+"EEE G536"
+],
+[
+"Power Device Microelectronics and",
+"EEE G543"
+],
+[
+"Embedded System for Robotics",
+"EEE G537"
+],
+[
+"Storage Technologies and Networks",
+"EEE G538"
+],
+[
+"Steady State and Dynamics of Electric",
+"EEE G544"
+],
+[
+"Modelling and Analysis of Electrical Machines",
+"EEE G539"
+],
+[
+"Advanced Control Techniques for Power",
+"EEE G540"
+],
+[
+"Control and Instrumentation for Power",
+"EEE G545"
+],
+[
+"Soft Switching Converter Technologies",
+"EEE G554"
+],
+[
+"Systems Simulation Lab.",
+"EEE G546"
+],
+[
+"Transformer and Motor Design",
+"EEE G555"
+],
+[
+"DSP Based Control of Electric Drives",
+"EEE G556"
+],
+[
+"Device Drivers",
+"EEE G547"
+],
+[
+"Distributed and Networked Embedded Systems",
+"EEE G548"
+],
+[
+"Drives for Electronic Transaction",
+"EEE G557"
+],
+[
+"DSP Based Implementation Drivers",
+"EEE G558"
+],
+[
+"Digital Signal Processing for Embedded",
+"EEE G551"
+],
+[
+"Advanced Power Electronics",
+"EEE G559"
+],
+[
+"Solid State Drives",
+"EEE G552"
+],
+[
+"Utility Applications of Power Electronics",
+"EEE G553"
+],
+[
+"RF & Microwave Engineering",
+"EEE G581"
+],
+[
+"Computer Aided Analysis and Design",
+"EEE G611"
+],
+[
+"Telecom Network Management",
+"EEE G582"
+],
+[
+"Coding Theory & Practice",
+"EEE G612"
+],
+[
+"Optical Communication",
+"EEE G591"
+],
+[
+"Mobile & Personal Communication",
+"EEE G592"
+],
+[
+"Power Quality",
+"EEE G593"
+],
+[
+"Advanced Wireless Communications",
+"EEE G614"
+],
+[
+"Advanced VLSI Devices",
+"EEE G594"
+],
+[
+"Advanced Electronic Circuits",
+"EEE G621"
+],
+[
+"Nanoelectronics and Nanophotonics",
+"EEE G595"
+],
+[
+"Advanced Digital Communication",
+"EEE G622"
+],
+[
+"Renewable Energy Integration to Grid",
+"EEE G596"
+],
+[
+"Embedded Network Security",
+"EEE G623"
+],
+[
+"Big Data Analytics on End and Edge",
+"EEE G632"
+],
+[
+"Safety Critical Embedded Systems Design",
+"EEE G625"
+],
+[
+"Hardware Software Co-Design",
+"EEE G626"
+],
+[
+"System on Chip",
+"EEE G633"
+],
+[
+"Network Embedded Applications",
+"EEE G627"
+],
+[
+"Avionics Systems",
+"EEE G634"
+],
+[
+"Intelligent Mechatronic Systems",
+"EEE G628"
+],
+[
+"Advanced Design Project",
+"EEE G629"
+],
+[
+"Growth of the English Language",
+"ENGL G511"
+],
+[
+"Language and S & T",
+"ENGL G512"
+],
+[
+"Accelerated Embedded Systems",
+"EEE G631"
+],
+[
+"Social Impact of S&T",
+"ENGL G513"
+],
+[
+"Project Formulation and Preparation",
+"ENGL G591"
+],
+[
+"Principles of Language Teaching",
+"ENGL G521"
+],
+[
+"Aesthetics and Technology",
+"ENGL G522"
+],
+[
+"Twentieth Century English Literature",
+"ENGL G611"
+],
+[
+"Applied Linguistics",
+"ENGL G531"
+],
+[
+"Interpretation of Literature",
+"ENGL G541"
+],
+[
+"Façade Construction and Technology",
+"CAE F221"
+],
+[
+"Information Technology Lab I",
+"ENGL G551"
+],
+[
+"Integrated Building Façade Design",
+"CAE F222"
+],
+[
+"Special Project on Façade Engineering",
+"CAE F223"
+],
+[
+"Information Technology Lab II",
+"ENGL G561"
+],
+[
+"Applied Communication I",
+"ENGL G571"
+],
+[
+"Mathematical and Statistical Methods",
+"FIN F213"
+],
+[
+"Applied Communication II",
+"ENGL G581"
+],
+[
+"Derivatives & Risk Management",
+"FIN F311"
+],
+[
+"Economic Environment of Business",
+"FIN F214"
+],
+[
+"Fundamental of Taxation & Audit",
+"FIN F312"
+],
+[
+"Introduction to Financial Mathematics",
+"FIN F242"
+],
+[
+"Security Analysis and PortfolioManagement",
+"FIN F313"
+],
+[
+"Functions and Working of Stock Exchanges",
+"FIN F243"
+],
+[
+"Investment Banking and Financial Services",
+"FIN F314"
+],
+[
+"Indian Financial System",
+"FIN F244"
+],
+[
+"Financial Management",
+"FIN F315"
+],
+[
+"Study Project",
+"FIN F266"
+],
+[
+"International Financial Markets and Services",
+"FIN F341"
+],
+[
+"Project Finance",
+"FIN F342"
+],
+[
+"Lab Project",
+"FIN F366"
+],
+[
+"Lab Project",
+"FIN F367"
+],
+[
+"Modern Political Concepts",
+"GS F211"
+],
+[
+"Financial Risk Analytics and Management",
+"FIN F414"
+],
+[
+"Environment, Development & Climate Change",
+"GS F212"
+],
+[
+"Special Project",
+"FIN F491"
+],
+[
+"Development Theories",
+"GS F213"
+],
+[
+"Business Communication",
+"GS F221"
+],
+[
+"Language Lab Practice",
+"GS F222"
+],
+[
+"Introduction to Mass Communication",
+"GS F223"
+],
+[
+"Print and Audio-Visual Advertising",
+"GS F224"
+],
+[
+"Dynamics of Social Change",
+"GS F231"
+],
+[
+"Introductory Psychology",
+"GS F232"
+],
+[
+"Study Project",
+"GS F266"
+],
+[
+"Public Policy",
+"GS F233"
+],
+[
+"Introduction to Conflict Management",
+"GS F311"
+],
+[
+"Development Economics",
+"GS F234"
+],
+[
+"Creative Writing",
+"GS F241"
+],
+[
+"Applied Philosophy",
+"GS F312"
+],
+[
+"Cultural Studies",
+"GS F242"
+],
+[
+"Marxian Thoughts",
+"GS F313"
+],
+[
+"Current Affairs",
+"GS F243"
+],
+[
+"Mass Media Content & Design",
+"GS F321"
+],
+[
+"Reporting and Writing for Media",
+"GS F244"
+],
+[
+"Critical Analysis of Literature and Cinema",
+"GS F322"
+],
+[
+"Effective Public Speaking",
+"GS F245"
+],
+[
+"Journalism",
+"GS F325"
+],
+[
+"Creative Thinking",
+"GS F326"
+],
+[
+"Copywriting",
+"GS F344"
+],
+[
+"Selected Reading",
+"GS F327"
+],
+[
+"Constitution of India",
+"GS F345"
+],
+[
+"Techniques in Social Research",
+"GS F331"
+],
+[
+"Lab Project",
+"GS F366"
+],
+[
+"Lab Project",
+"GS F367"
+],
+[
+"Special Project",
+"GS F491"
+],
+[
+"Contemporary India",
+"GS F332"
+],
+[
+"Public Administration",
+"GS F333"
+],
+[
+"Introduction to Arabic",
+"HSS F211"
+],
+[
+"Global Business, Technology and Knowledge",
+"GS F334"
+],
+[
+"Readings from Drama",
+"HSS F221"
+],
+[
+"Linguistics",
+"HSS F222"
+],
+[
+"Computer Mediated Communication",
+"GS F342"
+],
+[
+"Appreciation of Indian Music",
+"HSS F223"
+],
+[
+"Short Film and Video Production",
+"GS F343"
+],
+[
+"Introductory Philosophy",
+"HSS F235"
+],
+[
+"Symbolic Logic",
+"HSS F236"
+],
+[
+"English Skills for Academics",
+"HSS F224"
+],
+[
+"Contemporary Indian English Fiction",
+"HSS F237"
+],
+[
+"Postmodernism",
+"HSS F226"
+],
+[
+"Sports and Society",
+"HSS F238"
+],
+[
+"Cross Cultural Skills",
+"HSS F227"
+],
+[
+"Introduction to Phonology",
+"HSS F242"
+],
+[
+"Introduction to Critical Pedagogy",
+"HSS F243"
+],
+[
+"Phonetics and Spoken English",
+"HSS F228"
+],
+[
+"Introduction to Western Music",
+"HSS F229"
+],
+[
+"Crime and New Media",
+"HSS F244"
+],
+[
+"Introduction to Development Studies",
+"HSS F232"
+],
+[
+"Gender, Science and Technology",
+"HSS F245"
+],
+[
+"Main Trends in Indian History",
+"HSS F233"
+],
+[
+"Philosophy of Nāgārjuna",
+"HSS F246"
+],
+[
+"Main Currents of Modern History",
+"HSS F234"
+],
+[
+"Social Informatics",
+"HSS F247"
+],
+[
+"Study Project",
+"HSS F266"
+],
+[
+"Introduction to Disability Studies",
+"HSS F248"
+],
+[
+"Introduction to Ethics",
+"HSS F267"
+],
+[
+"Politics in India",
+"HSS F249"
+],
+[
+"Introduction to Metaphysics",
+"HSS F268"
+],
+[
+"Comics and Visual Culture",
+"HSS F250"
+],
+[
+"Introduction to Videogame Studies",
+"HSS F311"
+],
+[
+"Introduction to Discourse and Conversa-2",
+"HSS F251"
+],
+[
+"Bureaucracy",
+"HSS F312"
+],
+[
+"International Law",
+"HSS F252"
+],
+[
+"Introduction to Contemporary Arts",
+"HSS F313"
+],
+[
+"Maritime Studies and Blue Economy",
+"HSS F314"
+],
+[
+"Upcycling Theory",
+"HSS F253"
+],
+[
+"Society, Business and Politics",
+"HSS F315"
+],
+[
+"Popular Literature and Culture of South Asia",
+"HSS F316"
+],
+[
+"Introduction to Globalization",
+"HSS F317"
+],
+[
+"Food Humanities",
+"HSS F254"
+],
+[
+"Musicology – An Introduction",
+"HSS F329"
+],
+[
+"Introduction to Anthropology",
+"HSS F318"
+],
+[
+"Appreciation of Art",
+"HSS F330"
+],
+[
+"Lighting for Theatre and Films",
+"HSS F319"
+],
+[
+"Introduction to Sociology of Water",
+"HSS F320"
+],
+[
+"Cinematic Art",
+"HSS F332"
+],
+[
+"Organizational Psychology",
+"HSS F323"
+],
+[
+"Comparative Religion",
+"HSS F333"
+],
+[
+"Cinematic Adaptation",
+"HSS F325"
+],
+[
+"Srimad Bhagavad Gita",
+"HSS F334"
+],
+[
+"Humanities and Design",
+"HSS F326"
+],
+[
+"Literary Criticism",
+"HSS F335"
+],
+[
+"Modern Fiction",
+"HSS F336"
+],
+[
+"English Literary Forms and Movements",
+"HSS F337"
+],
+[
+"Contemporary Drama",
+"HSS F327"
+],
+[
+"Human Resource Development",
+"HSS F328"
+],
+[
+"Comparative Indian Literature",
+"HSS F338"
+],
+[
+"Theatre Art-Acting and Production",
+"HSS F339"
+],
+[
+"Post Colonial Literature 3 0 3 HSS F349 Ecocriticism",
+"HSS F340"
+],
+[
+"Performance Design",
+"HSS F341"
+],
+[
+"Human Rights: History, Theory & Practice",
+"HSS F350"
+],
+[
+"Advanced Communicative English",
+"HSS F342"
+],
+[
+"Social and Political Ecology",
+"HSS F351"
+],
+[
+"Professional Ethics",
+"HSS F343"
+],
+[
+"Heritage of India",
+"HSS F344"
+],
+[
+"Technology, Work and Society",
+"HSS F352"
+],
+[
+"Gandhian Thoughts",
+"HSS F345"
+],
+[
+"Philosophy of Aesthetics",
+"HSS F353"
+],
+[
+"International Relations",
+"HSS F346"
+],
+[
+"Introduction to Islamic Economy",
+"HSS F354"
+],
+[
+"Introduction to Carnatic Music",
+"HSS F347"
+],
+[
+"Dictatorship, Democracy & Development",
+"HSS F355"
+],
+[
+"Social Movements and Protest Politics",
+"HSS F356"
+],
+[
+"Introduction to Hindustani Music",
+"HSS F348"
+],
+[
+"Urban Policy and Governance",
+"HSS F361"
+],
+[
+"Cities-Life, Issues and Conflicts",
+"HSS F371"
+],
+[
+"Local Governance and Participation",
+"HSS F362"
+],
+[
+"Introduction to Social Psychology",
+"HSS F372"
+],
+[
+"Shakespeare and Popular Culture",
+"HSS F373"
+],
+[
+"Disaster and Development",
+"HSS F363"
+],
+[
+"Urban Modernity and the Renewal of Paris",
+"HSS F374"
+],
+[
+"Political Economy of Gulf Cooperation Coun-",
+"HSS F364"
+],
+[
+"Business and Politics in Colonial and Post",
+"HSS F375"
+],
+[
+"Science of Sustainable Happiness",
+"HSS F365"
+],
+[
+"Cinemas of India: From Past to Present",
+"HSS F378"
+],
+[
+"Asian Cinemas and Cultures",
+"HSS F368"
+],
+[
+"Introduction to Philosophy of Science",
+"HSS F379"
+],
+[
+"Caste and Gender in India",
+"HSS F369"
+],
+[
+"Performance Studies",
+"HSS F380"
+],
+[
+"Environmental Sustainability Ventures",
+"HSS F381"
+],
+[
+"Gandhi in Literature",
+"HSS F388"
+],
+[
+"Introduction to Data and Society",
+"HSS F389"
+],
+[
+"Housing: programs, policies and practices",
+"HSS F382"
+],
+[
+"Science and the Humanities: the Two",
+"HSS F390"
+],
+[
+"Introduction to Museum Studies",
+"HSS F383"
+],
+[
+"Indian National Movement",
+"HSS F384"
+],
+[
+"Acoustic Humanities",
+"HSS F391"
+],
+[
+"Mental Health Literacy for Youth",
+"HSS F385"
+],
+[
+"Crisis Communication",
+"HSS F392"
+],
+[
+"Introduction to Metacognition",
+"HSS F393"
+],
+[
+"Ocean Humanities",
+"HSS F386"
+],
+[
+"History of Transport and Mobility in",
+"HSS F387"
+],
+[
+"The Study of Aging and Society",
+"HSS G511"
+],
+[
+"Philosophical Foundations of Liberal",
+"HSS F394"
+],
+[
+"Theoretical Approaches to Liberal Studies",
+"HSS G512"
+],
+[
+"Indian Psychology",
+"HSS F396"
+],
+[
+"Introduction to Health Systems",
+"HUM G511"
+],
+[
+"Migration and Diaspora Studies",
+"HSS F398"
+],
+[
+"Electrical Machines",
+"INSTR F211"
+],
+[
+"Introduction to American Literature",
+"HSS F399"
+],
+[
+"Electromagnetic Theory",
+"INSTR F212"
+],
+[
+"Study Project",
+"INSTR F266"
+],
+[
+"Electronic Instrumentation & Instrumenta-3",
+"INSTR F311"
+],
+[
+"Electronic Devices",
+"INSTR F214"
+],
+[
+"Transducers and Measurement Systems",
+"INSTR F312"
+],
+[
+"Digital Design",
+"INSTR F215"
+],
+[
+"Analog & Digital VLSI Design",
+"INSTR F313"
+],
+[
+"Electronic Devices Simulation Laboratory",
+"INSTR F216"
+],
+[
+"Microprocessors and Interfacing",
+"INSTR F241"
+],
+[
+"Analog Electronics",
+"INSTR F341"
+],
+[
+"Control Systems",
+"INSTR F242"
+],
+[
+"Signals & Systems",
+"INSTR F243"
+],
+[
+"Power Electronics",
+"INSTR F342"
+],
+[
+"Microelectronic Circuits",
+"INSTR F244"
+],
+[
+"Virtual Instrumentation",
+"INSTR F419"
+],
+[
+"Industrial Instrumentation and Control",
+"INSTR F343"
+],
+[
+"Design of Instrumentation Systems",
+"INSTR F420"
+],
+[
+"Lab Project",
+"INSTR F366"
+],
+[
+"Lab Project",
+"INSTR F367"
+],
+[
+"Instrumentation for Petrochemical Indus-",
+"INSTR F422"
+],
+[
+"Design Project",
+"INSTR F376"
+],
+[
+"Design Project",
+"INSTR F377"
+],
+[
+"Opto-Electronic Instruments",
+"INSTR F411"
+],
+[
+"Electronic Material Design and Simula-1",
+"INSTR F423"
+],
+[
+"Analysis Instrumentation",
+"INSTR F412"
+],
+[
+"Advanced Process Control",
+"INSTR F413"
+],
+[
+"Smart Grid for Sustainable Energy",
+"INSTR F424"
+],
+[
+"Telecommunication Switching Systems &",
+"INSTR F414"
+],
+[
+"Energy Storage Systems",
+"INSTR F428"
+],
+[
+"Digital Control",
+"INSTR F415"
+],
+[
+"Medical Instrumentation",
+"INSTR F432"
+],
+[
+"Industrial Automation",
+"INSTR G621"
+],
+[
+"Data Structures & Algorithms",
+"IS F211"
+],
+[
+"Electric Vehicles",
+"INSTR F438"
+],
+[
+"Wind Electrical Systems",
+"INSTR F473"
+],
+[
+"Object Oriented Programming",
+"IS F213"
+],
+[
+"Special Project",
+"INSTR F491"
+],
+[
+"Logic in Computer Science",
+"IS F214"
+],
+[
+"Advanced Control Systems",
+"INSTR G611"
+],
+[
+"Discrete Structures for Computer Science",
+"IS F222"
+],
+[
+"Instrumentation Systems",
+"INSTR G612"
+],
+[
+"Digital Electronics and Microprocesors",
+"IS F241"
+],
+[
+"Software Testing",
+"IS F322"
+],
+[
+"Computer Organization",
+"IS F242"
+],
+[
+"Database Systems & Application",
+"IS F243"
+],
+[
+"Software Engineering",
+"IS F341"
+],
+[
+"Study Project",
+"IS F266"
+],
+[
+"Compiler Design",
+"IS F342"
+],
+[
+"Principles of Programming Languages",
+"IS F301"
+],
+[
+"Computer Networks",
+"IS F303"
+],
+[
+"Lab Project",
+"IS F366"
+],
+[
+"Lab Project",
+"IS F367"
+],
+[
+"Design Project",
+"IS F377"
+],
+[
+"Operating Systems",
+"IS F372"
+],
+[
+"Object Oriented Programming",
+"MAC F212"
+],
+[
+"Network Programming",
+"IS F462"
+],
+[
+"Discrete Mathematics",
+"MAC F213"
+],
+[
+"Special Project",
+"IS F491"
+],
+[
+"Elementary Real Analysis",
+"MAC F214"
+],
+[
+"Supply Chain Management",
+"ITEB G621"
+],
+[
+"Numerical Analysis",
+"MAC F241"
+],
+[
+"Linear Algebra and Its Applications",
+"MAC F211"
+],
+[
+"Data Structures & Algorithms",
+"MAC F242"
+],
+[
+"Numerical Optimization",
+"MAC F313"
+],
+[
+"Statistical Data Analysis",
+"MAC F243"
+],
+[
+"Mathematical Modelling",
+"MAC F314"
+],
+[
+"Stochastic Calculus and Application to Fi-3",
+"MAC F244"
+],
+[
+"Scientific Computing Laboratory",
+"MAC F245"
+],
+[
+"Design and Analysis of Algorithms",
+"MAC F341"
+],
+[
+"Algebra I",
+"MAC F311"
+],
+[
+"Foundations of Data Science",
+"MAC F312"
+],
+[
+"Linear Algebra and Complex Variables",
+"MATH F102"
+],
+[
+"Mathematics I",
+"MATH F111"
+],
+[
+"Computation of Option Pricing Models",
+"MAC F411"
+],
+[
+"Mathematics II",
+"MATH F112"
+],
+[
+"Probability & Statistics",
+"MATH F113"
+],
+[
+"Study Project",
+"MAC F266"
+],
+[
+"Mathematics for Business",
+"MATH F114"
+],
+[
+"Laboratory Project",
+"MAC F366"
+],
+[
+"Laboratory Project",
+"MAC F367"
+],
+[
+"Design Project",
+"MAC F376"
+],
+[
+"Design Project",
+"MAC F377"
+],
+[
+"Mathematics III",
+"MATH F211"
+],
+[
+"Special Project",
+"MAC F491"
+],
+[
+"Optimization",
+"MATH F212"
+],
+[
+"Discrete Mathematics",
+"MATH F213"
+],
+[
+"Multivariable Calculus",
+"MATH F101"
+],
+[
+"Elementary Real Analysis",
+"MATH F214"
+],
+[
+"Algebra I",
+"MATH F215"
+],
+[
+"Number Theory",
+"MATH F231"
+],
+[
+"Algebra II",
+"MATH F314"
+],
+[
+"Mathematical Methods",
+"MATH F241"
+],
+[
+"Introduction to Statistical Inference",
+"MATH F315"
+],
+[
+"Operations Research",
+"MATH F242"
+],
+[
+"Matrix Theory and Linear Estimation",
+"MATH F316"
+],
+[
+"Graphs and Networks",
+"MATH F243"
+],
+[
+"Measure and Integration",
+"MATH F244"
+],
+[
+"Sampling Theory",
+"MATH F317"
+],
+[
+"Study Project",
+"MATH F266"
+],
+[
+"Introduction to Topology",
+"MATH F311"
+],
+[
+"Introduction to Functional Analysis",
+"MATH F341"
+],
+[
+"Differential Geometry",
+"MATH F342"
+],
+[
+"Ordinary Differential Equations",
+"MATH F312"
+],
+[
+"Partial Differential Equations",
+"MATH F343"
+],
+[
+"Numerical Analysis",
+"MATH F313"
+],
+[
+"Mathematical Fluid Dynamics",
+"MATH F421"
+],
+[
+"Combinatorial Mathematics",
+"MATH F344"
+],
+[
+"Numerical Methodology for Partial Differ-",
+"MATH F422"
+],
+[
+"Statistical Inference and Applications",
+"MATH F353"
+],
+[
+"Complex Analysis",
+"MATH F354"
+],
+[
+"Introduction to Algebraic Topology",
+"MATH F423"
+],
+[
+"Lab Project",
+"MATH F366"
+],
+[
+"Lab Project",
+"MATH F367"
+],
+[
+"Applied Stochastic Process",
+"MATH F424"
+],
+[
+"Design Project",
+"MATH F376"
+],
+[
+"Design Project",
+"MATH F377"
+],
+[
+"Advanced Probability Theory",
+"MATH F378"
+],
+[
+"Numerical Linear Algebra",
+"MATH F425"
+],
+[
+"Mathematical Modeling",
+"MATH F420"
+],
+[
+"Mathematical Theory of Finite Element",
+"MATH F426"
+],
+[
+"Statistical Simulation and Data Analysis",
+"MATH F427"
+],
+[
+"Mathematical Fluid Dynamics",
+"MATH F445"
+],
+[
+"Time Series Analysis and Forecasting",
+"MATH F428"
+],
+[
+"Cosmology",
+"MATH F456"
+],
+[
+"Modern Theory of Partial Differential",
+"MATH F429"
+],
+[
+"Nonlinear Optimization",
+"MATH F471"
+],
+[
+"Distribution Theory",
+"MATH F431"
+],
+[
+"Commutative Algebra",
+"MATH F481"
+],
+[
+"Applied Statistical Methods",
+"MATH F432"
+],
+[
+"Special Projects",
+"MATH F491"
+],
+[
+"Discrete Mathematical Structures",
+"MATH F441"
+],
+[
+"Wavelet analysis and applications",
+"MATH F492"
+],
+[
+"Numerical Solutions of Ordinary Differen-3",
+"MATH F444"
+],
+[
+"Design and Analysis of Algorithms",
+"MATH G511"
+],
+[
+"Selected Topics in Advanced Mathematics",
+"MATH G632"
+],
+[
+"Lie Groups and Lie Algebras",
+"MATH G512"
+],
+[
+"Topics in Algebra",
+"MATH G513"
+],
+[
+"Complex Manifolds",
+"MATH G642"
+],
+[
+"Managerial Economics",
+"MBA G501"
+],
+[
+"Topics in Analysis",
+"MATH G514"
+],
+[
+"Business Structure & Processes",
+"MBA G502"
+],
+[
+"Topics in Differential Equations",
+"MATH G515"
+],
+[
+"Managerial Skills",
+"MBA G503"
+],
+[
+"Topics in Topology",
+"MATH G516"
+],
+[
+"Legal and Economic Environment of",
+"MBA G504"
+],
+[
+"Applied Functional Analysis",
+"MATH G521"
+],
+[
+"Number Theory",
+"MATH G531"
+],
+[
+"Advanced Methods in Discrete",
+"MATH G541"
+],
+[
+"Management Framework & Functions",
+"MBA G505"
+],
+[
+"Algebraic Number Theory",
+"MATH G611"
+],
+[
+"Negotiation Skills and Techniques",
+"MBA G506"
+],
+[
+"Riemann Surfaces",
+"MATH G612"
+],
+[
+"Fibre Bundles",
+"MATH G621"
+],
+[
+"International Financial Markets & Services",
+"MBA G507"
+],
+[
+"Algebraic Geometry",
+"MATH G622"
+],
+[
+"Functions and Working of Stock",
+"MBA G508"
+],
+[
+"Financial and Management Accounting",
+"MBA G515"
+],
+[
+"Corporate Finance and Taxation",
+"MBA G516"
+],
+[
+"Investment Banking and Financial Services",
+"MBA G509"
+],
+[
+"Business and Society",
+"MBA G517"
+],
+[
+"Marketing",
+"MBA G518"
+],
+[
+"Human Resource Management",
+"MBA G510"
+],
+[
+"Production and Operations Management",
+"MBA G519"
+],
+[
+"Business Policy and Strategic",
+"MBA G520"
+],
+[
+"Organisational Behaviour",
+"MBA G511"
+],
+[
+"Manufacturing Strategy",
+"MBA G512"
+],
+[
+"Supply Chain Management",
+"MBA G521"
+],
+[
+"Total Quality Management",
+"MBA G522"
+],
+[
+"Quantitative Methods",
+"MBA G513"
+],
+[
+"Project Management",
+"MBA G523"
+],
+[
+"Technology Management",
+"MBA G514"
+],
+[
+"International Business",
+"MBA G533"
+],
+[
+"Advertising and Sales Promotion",
+"MBA G524"
+],
+[
+"R&D Management",
+"MBA G525"
+],
+[
+"Introduction to Business Sustainabiligy",
+"MBA G534"
+],
+[
+"Cross Cultural Management",
+"MBA G535"
+],
+[
+"Database Management Systems",
+"MBA G526"
+],
+[
+"e-Business and Internet Marketing",
+"MBA G527"
+],
+[
+"Strategic Financial Management",
+"MBA G536"
+],
+[
+"Internet Security and Cyber Laws",
+"MBA G528"
+],
+[
+"Recent Advances in ETM",
+"MBA G529"
+],
+[
+"Security Analysis and Portfolio",
+"MBA G537"
+],
+[
+"Project Appraisal",
+"MBA G530"
+],
+[
+"Managerial Communication",
+"MBA G531"
+],
+[
+"Marketing Models",
+"MBA G538"
+],
+[
+"Risk Management and Insurance",
+"MBA G532"
+],
+[
+"Six Sigma",
+"MBA G539"
+],
+[
+"Business Statistics",
+"MBA G546"
+],
+[
+"Accounting for Managers",
+"MBA G547"
+],
+[
+"Sports Marketing",
+"MBA G540"
+],
+[
+"Operations Strategy",
+"MBA G541"
+],
+[
+"Strategic Marketing",
+"MBA G548"
+],
+[
+"Consumer Behaviour",
+"MBA G542"
+],
+[
+"Leading Modern Organizations",
+"MBA G543"
+],
+[
+"Introduction to Systems & Sustainability",
+"MBA G549"
+],
+[
+"Critical and Design Thinking",
+"MBA G550"
+],
+[
+"Organizational Theory & Behaviour",
+"MBA G544"
+],
+[
+"Internetworking Technologies",
+"MBA G551"
+],
+[
+"Management Science",
+"MBA G545"
+],
+[
+"Total Productive Maintenance",
+"MBA G552"
+],
+[
+"Organizational Change and Development",
+"MBA G560"
+],
+[
+"Marketing Research & Metrics",
+"MBA G553"
+],
+[
+"Innovative Leadership",
+"MBA G554"
+],
+[
+"Business Analytics",
+"MBA G561"
+],
+[
+"International Human Resource Management",
+"MBA G555"
+],
+[
+"Services Marketing",
+"MBA G562"
+],
+[
+"Performance Management",
+"MBA G556"
+],
+[
+"Industrial Marketing",
+"MBA G563"
+],
+[
+"Decision Making",
+"MBA G564"
+],
+[
+"Economic Environment of Business",
+"MBA G557"
+],
+[
+"Information & Knowledge Management Sys-",
+"MBA G565"
+],
+[
+"Operations and Supply Chain Management",
+"MBA G558"
+],
+[
+"Strategic Management",
+"MBA G566"
+],
+[
+"Corporate Finance",
+"MBA G559"
+],
+[
+"Technology Innovation & Entrepreneurship",
+"MBA G567"
+],
+[
+"Game Theory and Business Strategy",
+"MBA G578"
+],
+[
+"International Business Strategy & Opera-3",
+"MBA G568"
+],
+[
+"Management Practice",
+"MBA G579"
+],
+[
+"Expert Systems",
+"MBA G581"
+],
+[
+"Creating & Leading Entrepreneurial Organ-3",
+"MBA G582"
+],
+[
+"Management Information Systems",
+"MBA G571"
+],
+[
+"Marketing Research",
+"MBA G583"
+],
+[
+"Retail Management Systems",
+"MBA G574"
+],
+[
+"Financial Engineering",
+"MBA G575"
+],
+[
+"Product and Brand Management",
+"MBA G586"
+],
+[
+"Digital Marketing",
+"MBA G576"
+],
+[
+"Services Management System",
+"MBA G588"
+],
+[
+"Supply Chain Analytics",
+"MBA G577"
+],
+[
+"Enterprise Resource Planning",
+"MBA G589"
+],
+[
+"Data Management and Warehousing",
+"MPBA G506"
+],
+[
+"Business Analysis and Valuation",
+"MBA G593"
+],
+[
+"Programming for Analytics",
+"MPBA G507"
+],
+[
+"Software Project Management",
+"MBA G622"
+],
+[
+"Strategic Management",
+"MPBA G508"
+],
+[
+"Managerial Economics",
+"MPBA G501"
+],
+[
+"Corporate Finance",
+"MPBA G509"
+],
+[
+"Financial Statement Analysis & Reporting",
+"MPBA G502"
+],
+[
+"Operations & Supply Chain Management",
+"MPBA G510"
+],
+[
+"Marketing Management",
+"MPBA G503"
+],
+[
+"Managing People & Organization",
+"MPBA G504"
+],
+[
+"Statistics & Basic Econometrics",
+"MPBA G505"
+],
+[
+"Time Series Analysis and Forecasting",
+"MPBA G512"
+],
+[
+"Natural Language Processing for Busi-",
+"MPBA G519"
+],
+[
+"Predictive Analytics",
+"MPBA G513"
+],
+[
+"Analytics for Supply Chain",
+"MPBA G520"
+],
+[
+"Deep Learning for Business",
+"MPBA G514"
+],
+[
+"Supply Chain Finance",
+"MPBA G521"
+],
+[
+"Discrete Event Simulation",
+"MPBA G522"
+],
+[
+"Prescriptive Analytics with Mathe-",
+"MPBA G515"
+],
+[
+"IT Project Management",
+"MPBA G523"
+],
+[
+"Advanced Spreadsheet & Macro Pro-",
+"MPBA G516"
+],
+[
+"Marketing Analytics",
+"MPBA G524"
+],
+[
+"Digital Analytics",
+"MPBA G525"
+],
+[
+"Bayesian Analysis",
+"MPBA G518"
+],
+[
+"Pricing Analytics",
+"MPBA G532"
+],
+[
+"Financial Modelling and Valuation",
+"MPBA G526"
+],
+[
+"Financial Technology",
+"MPBA G533"
+],
+[
+"Retail Analytics",
+"MPBA G527"
+],
+[
+"People Analytics",
+"MPBA G534"
+],
+[
+"Customer Engagement and Analytics",
+"MPBA G528"
+],
+[
+"Strategy Analytics",
+"MPBA G535"
+],
+[
+"Knowledge Management and Digital",
+"MPBA G536"
+],
+[
+"Marketing Research & Metrics",
+"MPBA G529"
+],
+[
+"Data Structures and Algorithmic Thinking",
+"MPBA G537"
+],
+[
+"Financial Analytics",
+"MPBA G530"
+],
+[
+"Critical Product Management",
+"MPBA G538"
+],
+[
+"Financial Derivatives and Analysis",
+"MPBA G531"
+],
+[
+"Workshop Practice",
+"ME F110"
+],
+[
+"Workshop Practice",
+"ME F112"
+],
+[
+"Heat Transfer",
+"ME F220"
+],
+[
+"Mechanics of Solids",
+"ME F211"
+],
+[
+"Mechanisms and Machines",
+"ME F221"
+],
+[
+"Fluid Mechanics",
+"ME F212"
+],
+[
+"Machine Design & Drawing",
+"ME F241"
+],
+[
+"Materials Science & Engineering",
+"ME F213"
+],
+[
+"IC Engines",
+"ME F242"
+],
+[
+"Applied Thermodynamics",
+"ME F214"
+],
+[
+"Production Techniques I",
+"ME F243"
+],
+[
+"Mechanical Engineering Laboratory",
+"ME F215"
+],
+[
+"Kinematics & Dynamics of Machinery",
+"ME F244"
+],
+[
+"Materials Science and Engineering",
+"ME F216"
+],
+[
+"Study Project",
+"ME F266"
+],
+[
+"Applied Thermodynamics",
+"ME F217"
+],
+[
+"Heat Transfer",
+"ME F311"
+],
+[
+"Advanced Mechanics of Solids",
+"ME F218"
+],
+[
+"Advanced Mechanics of Solids",
+"ME F312"
+],
+[
+"Manufacturing Processes",
+"ME F219"
+],
+[
+"Production Techniques II",
+"ME F321"
+],
+[
+"Data Mining in Mechanical Sciences",
+"ME F313"
+],
+[
+"Design of Machine Elements",
+"ME F314"
+],
+[
+"Energy Storage Technologies",
+"ME F323"
+],
+[
+"Advanced Manufacturing Processes",
+"ME F315"
+],
+[
+"Manufacturing Management",
+"ME F316"
+],
+[
+"Cell and Tissue Biomechanics",
+"ME F324"
+],
+[
+"Engines, Motors, and Mobility",
+"ME F317"
+],
+[
+"Fundamentals of Soft Matter",
+"ME F325"
+],
+[
+"Computer-Aided Design",
+"ME F318"
+],
+[
+"Mechanics of Sports",
+"ME F326"
+],
+[
+"Vibrations and Control",
+"ME F319"
+],
+[
+"Introduction to Sports Engineering",
+"ME F340"
+],
+[
+"Engineering Optimization",
+"ME F320"
+],
+[
+"Prime Movers & Fluid Machines",
+"ME F341"
+],
+[
+"Fuel Cell Science and Technology",
+"ME F414"
+],
+[
+"Computer Aided Design",
+"ME F342"
+],
+[
+"Gas Dynamics",
+"ME F415"
+],
+[
+"Mechanical Vibrations",
+"ME F343"
+],
+[
+"Reverse Engineering and Rapid Prototyping",
+"ME F416"
+],
+[
+"Engineering Optimization",
+"ME F344"
+],
+[
+"Advanced Metal Forming",
+"ME F417"
+],
+[
+"Lab Project",
+"ME F366"
+],
+[
+"Lab Project",
+"ME F367"
+],
+[
+"Design Project",
+"ME F376"
+],
+[
+"Design Project",
+"ME F377"
+],
+[
+"Rocket and Spacecraft Propulsion",
+"ME F418"
+],
+[
+"Fluid Power Systems",
+"ME F411"
+],
+[
+"Total Product Integration Engineering",
+"ME F419"
+],
+[
+"Power Plant Engineering",
+"ME F420"
+],
+[
+"Production Planning and Control",
+"ME F412"
+],
+[
+"Micro Fluidics and its Application",
+"ME F423"
+],
+[
+"Nonlinear Vibrations",
+"ME F413"
+],
+[
+"Energy Management",
+"ME F424"
+],
+[
+"Fluid-Structure Interactions",
+"ME F430"
+],
+[
+"Additive Manufacturing",
+"ME F425"
+],
+[
+"Computer Aided Manufacturing",
+"ME F432"
+],
+[
+"Industry 4.0 in Manufacturing",
+"ME F426"
+],
+[
+"Solar Thermal Process Engineering",
+"ME F433"
+],
+[
+"Continuum Mechanics",
+"ME F427"
+],
+[
+"Digital Twins in Mechanical Engineering",
+"ME F434"
+],
+[
+"Smart Materials",
+"ME F428"
+],
+[
+"Shape Memory Alloys: Fundamentals and",
+"ME F435"
+],
+[
+"Micro-Nanoscale Heat Transport",
+"ME F429"
+],
+[
+"Sustainable Energy Informatics",
+"ME F436"
+],
+[
+"Mechanical Equipment Design",
+"ME F451"
+],
+[
+"Composite Materials & Design",
+"ME F452"
+],
+[
+"Thermo-fluidic of Food Process Engineering",
+"ME F437"
+],
+[
+"Refrigeration and Air conditioning",
+"ME F461"
+],
+[
+"Micro and Nano Energy Harvesting",
+"ME F438"
+],
+[
+"Precision Engineering",
+"ME F472"
+],
+[
+"Project Appraisal",
+"ME F481"
+],
+[
+"Combustion",
+"ME F482"
+],
+[
+"Wind Energy",
+"ME F483"
+],
+[
+"Unmanned Aerial Vehicle",
+"ME F439"
+],
+[
+"Automotive Technology",
+"ME F484"
+],
+[
+"Automotive Vehicles",
+"ME F441"
+],
+[
+"Quality Control, Assurance and Reliability",
+"ME F443"
+],
+[
+"Numerical Techniques for Fluid Flow and Heat",
+"ME F485"
+],
+[
+"Energy Systems Engineering",
+"ME G516"
+],
+[
+"Special Project",
+"ME F491"
+],
+[
+"Applied Mathematics",
+"ME G517"
+],
+[
+"Mechanisms & Robotics",
+"ME G511"
+],
+[
+"Finite Element Methods",
+"ME G512"
+],
+[
+"Advanced Thermodynamics for Sustainable",
+"ME G518"
+],
+[
+"Heating and Cooling of Buildings",
+"ME G513"
+],
+[
+"Advanced Fluid Dynamics",
+"ME G519"
+],
+[
+"Turbomachinery",
+"ME G514"
+],
+[
+"Computational Fluid Dynamics",
+"ME G515"
+],
+[
+"Mechanical System Design",
+"ME G521"
+],
+[
+"Toyota Production System",
+"ME G538"
+],
+[
+"Machine Tool Engineering",
+"ME G532"
+],
+[
+"Computer Integrated Manufacturing",
+"ME G539"
+],
+[
+"Rocket and Space Craft Propulsion",
+"ME G640"
+],
+[
+"Conduction and Radiation Heat Transfer",
+"ME G533"
+],
+[
+"Convective Heat and Mass Transfer",
+"ME G534"
+],
+[
+"Advanced welding techniques",
+"ME G542"
+],
+[
+"Natural Refrigerants and Application",
+"ME G543"
+],
+[
+"Advanced Engineering Mathematics",
+"ME G535"
+],
+[
+"Thermal Equipment Design",
+"ME G536"
+],
+[
+"Multibody Dynamics",
+"ME G544"
+],
+[
+"Cryogenic Engineering",
+"ME G537"
+],
+[
+"Deep Neural Networks",
+"ME G545"
+],
+[
+"Fluid Dynamics",
+"ME G621"
+],
+[
+"Advanced Driver Assistance System",
+"ME G546"
+],
+[
+"Multiphase Flow",
+"ME G622"
+],
+[
+"Connected Manufacturing",
+"ME G547"
+],
+[
+"Advanced Gas Dynamics",
+"ME G623"
+],
+[
+"Computer Aided Analysis and Design",
+"ME G611"
+],
+[
+"Plastics Engineering",
+"ME G612"
+],
+[
+"Microfluidics for Thermal Engineers",
+"ME G624"
+],
+[
+"Advanced Finite Element Modelling &",
+"ME G613"
+],
+[
+"Thermo-fluidics of Food Processing",
+"ME G625"
+],
+[
+"Topology Optimization of Machine",
+"ME G614"
+],
+[
+"Advanced Heat Transfer",
+"ME G631"
+],
+[
+"Batteries, Fuel Cells and Other",
+"ME G626"
+],
+[
+"Energy Auditing and Management",
+"ME G632"
+],
+[
+"Artificial Intelligence in Energy Systems",
+"ME G627"
+],
+[
+"Wind Energy Systems Modelling and Analysis",
+"ME G633"
+],
+[
+"Electric Vehicles",
+"ME G628"
+],
+[
+"Modelling and Simulation of Bioenergy",
+"ME G634"
+],
+[
+"Thermal Management in Packaging",
+"ME G629"
+],
+[
+"Cryogenic Engineering and Applications",
+"ME G630"
+],
+[
+"Finite Element Modelling of Fluid Flows",
+"ME G635"
+],
+[
+"Thermal and Hybrid Power Generation",
+"ME G636"
+],
+[
+"Optoelectronic Devices, Circuits and Sys-",
+"MEL G512"
+],
+[
+"Turbulent Flows",
+"ME G637"
+],
+[
+"Nanoelectronic Memories and Technology",
+"MEL G514"
+],
+[
+"Geophysical Fluid Dynamics",
+"ME G638"
+],
+[
+"Novel Memory Concepts and Technology",
+"MEL G521"
+],
+[
+"Environmental Fluid Mechanics",
+"ME G639"
+],
+[
+"Digitally Assisted Analog Circuits",
+"MEL G522"
+],
+[
+"Theory of Elasticity and Plasticity",
+"ME G641"
+],
+[
+"Experimental Techniques in Thermal",
+"ME G642"
+],
+[
+"Phase and Frequency Synthesis of Analog",
+"MEL G523"
+],
+[
+"Hardware Security",
+"MEL G532"
+],
+[
+"Advanced VLSI Architectures",
+"MEL G624"
+],
+[
+"SOC Test and Power Aware Testing",
+"MEL G533"
+],
+[
+"Advanced Analog and Mixed Signal Design 5 *",
+"MEL G625"
+],
+[
+"Hardware and Software Formal Verification",
+"MEL G541"
+],
+[
+"VLSI Test and Testability",
+"MEL G626"
+],
+[
+"IC Fabrication Technology",
+"MEL G611"
+],
+[
+"VLSI Fabrication Technology",
+"MEL G627"
+],
+[
+"Integrated Electronics Systems Design",
+"MEL G612"
+],
+[
+"VLSI Design",
+"MEL G621"
+],
+[
+"Digital VLSI Design",
+"MEL G528"
+],
+[
+"Introduction to Artificial Neural Networks",
+"MEL G622"
+],
+[
+"Physics and Modelling of Microelectronic",
+"MEL G631"
+],
+[
+"Advanced VLSI Design",
+"MEL G623"
+],
+[
+"Analog IC Design",
+"MEL G632"
+],
+[
+"Data Converters",
+"MEL G633"
+],
+[
+"Verification, Test and Testability of VLSI",
+"MEL G643"
+],
+[
+"In-Memory Computing",
+"MEL G634"
+],
+[
+"Mechanics of Solids",
+"MF F211"
+],
+[
+"High Speed SerDes Design",
+"MEL G635"
+],
+[
+"Fluid Mechanics",
+"MF F212"
+],
+[
+"Materials Science & Engineering",
+"MF F213"
+],
+[
+"Network Embedded Applications",
+"MEL G636"
+],
+[
+"Applied Thermodynamics",
+"MF F214"
+],
+[
+"CAD for IC Design",
+"MEL G641"
+],
+[
+"Mechanical Engineering Laboratory",
+"MF F215"
+],
+[
+"Materials Science and Engineering",
+"MF F216"
+],
+[
+"VLSI Architectures",
+"MEL G642"
+],
+[
+"Manufacturing Processes",
+"MF F243"
+],
+[
+"Machine Drawing",
+"MF F217"
+],
+[
+"Kinematics & Dynamics of Machinery",
+"MF F244"
+],
+[
+"Transport Phenomena in Manufacturing",
+"MF F218"
+],
+[
+"Study Project",
+"MF F266"
+],
+[
+"Operations Management",
+"MF F219"
+],
+[
+"Mechatronics & Automation",
+"MF F311"
+],
+[
+"Metrology and Quality Assurance",
+"MF F220"
+],
+[
+"Tool and Fixture Design",
+"MF F312"
+],
+[
+"Mechanisms and Machines",
+"MF F221"
+],
+[
+"Metal Forming and Machining",
+"MF F313"
+],
+[
+"Design of Machine Elements",
+"MF F314"
+],
+[
+"Casting, Forming and Welding",
+"MF F222"
+],
+[
+"Automation and Control",
+"MF F315"
+],
+[
+"Machine Design & Drawing",
+"MF F241"
+],
+[
+"Manufacturing Management",
+"MF F242"
+],
+[
+"Machining and Machine Tools",
+"MF F316"
+],
+[
+"Casting and Welding",
+"MF F343"
+],
+[
+"Computer Aided Design and Manufacturing",
+"MF F317"
+],
+[
+"Engineering Optimization",
+"MF F344"
+],
+[
+"Lab Project",
+"MF F366"
+],
+[
+"Nontraditional Manufacturing Processes",
+"MF F318"
+],
+[
+"Lab Project",
+"MF F367"
+],
+[
+"Design Project",
+"MF F376"
+],
+[
+"Design Project",
+"MF F377"
+],
+[
+"Supply Chain Management",
+"MF F319"
+],
+[
+"Fluid Power Systems",
+"MF F411"
+],
+[
+"Engineering Optimization",
+"MF F320"
+],
+[
+"Automotive Systems",
+"MF F412"
+],
+[
+"Procurement Management",
+"MF F321"
+],
+[
+"Mechanical Vibrations and Acoustics",
+"MF F413"
+],
+[
+"Design of Machine Tools",
+"MF F341"
+],
+[
+"Manufacturing Excellence",
+"MF F414"
+],
+[
+"Computer Aided Design",
+"MF F342"
+],
+[
+"Noise Engineering",
+"MF F415"
+],
+[
+"Maintenance and Safety",
+"MF F463"
+],
+[
+"Instrumentation and Control",
+"MF F471"
+],
+[
+"Work System Design",
+"MF F416"
+],
+[
+"Precision Engineering",
+"MF F472"
+],
+[
+"Lean Manufacturing",
+"MF F418"
+],
+[
+"Product Design and Development",
+"MF F473"
+],
+[
+"Supply Chain Management",
+"MF F421"
+],
+[
+"Product Design and Development Projects",
+"MF F474"
+],
+[
+"Sustainable Manufacturing",
+"MF F485"
+],
+[
+"Supply Chain Modelling and Empirical Analy-",
+"MF F422"
+],
+[
+"Special Project",
+"MF F491"
+],
+[
+"Advances in Materials Science",
+"MF F442"
+],
+[
+"Industrial Relations",
+"MF F453"
+],
+[
+"Principles of Management",
+"MGTS F211"
+],
+[
+"Advertising and Sales Promotion",
+"MGTS F433"
+],
+[
+"Marketing",
+"MGTS F311"
+],
+[
+"Advanced Marketing Theories and Adver-",
+"MGTS G511"
+],
+[
+"Product and Brand Management",
+"MGTS F313"
+],
+[
+"Essentials of Financial Management",
+"MGTS F314"
+],
+[
+"Business Policy-Structure and Organisa-5",
+"MGTS G521"
+],
+[
+"Recent Advances in Organisation Behav-5",
+"MGTS G531"
+],
+[
+"Foundations of Business Analytics",
+"MGTS F315"
+],
+[
+"Management Information and Decision",
+"MGTS G541"
+],
+[
+"Managerial and Leadership Skills",
+"MGTS F316"
+],
+[
+"Frontiers in Financial Management",
+"MGTS G551"
+],
+[
+"Institutional Finance and Project Appraisal",
+"MGTS G561"
+],
+[
+"Organisational Behaviour n",
+"MGTS F351"
+],
+[
+"Biostatistics & Computers in Public Health",
+"MPH G510"
+],
+[
+"Family & Community Health Measures",
+"MPH G535"
+],
+[
+"Law & Ethics in Public Health",
+"MPH G537"
+],
+[
+"Telemedicine",
+"MPH G538"
+],
+[
+"Public Health & Diseases",
+"MPH G513"
+],
+[
+"Inter-sectoral co-ordination in Health Ser-3",
+"MPH G539"
+],
+[
+"Communication in Health Care",
+"MPH G515"
+],
+[
+"Role of Voluntary bodies/ NGO’s in Public",
+"MPH G540"
+],
+[
+"Health Care Management",
+"MPH G521"
+],
+[
+"Health Systems and Society",
+"MPH G613"
+],
+[
+"Preventive Nutrition & Health Promotion",
+"MPH G522"
+],
+[
+"Research Methodology I",
+"MPH G661"
+],
+[
+"Epidemic & Disaster Management",
+"MPH G523"
+],
+[
+"Hospital Operations Management",
+"MPH G665"
+],
+[
+"Health Economics & Financial Management",
+"MPH G531"
+],
+[
+"Strategic Management",
+"MPH G681"
+],
+[
+"Supply Chain Management",
+"MSE G601"
+],
+[
+"Epidemiology",
+"MPH G692"
+],
+[
+"Mechatronics",
+"MSE G511"
+],
+[
+"Materials Characterization",
+"MST F331"
+],
+[
+"Manufacturing Planning and Control",
+"MSE G512"
+],
+[
+"Materials Processing",
+"MST F332"
+],
+[
+"Maintenance Engineering",
+"MSE G513"
+],
+[
+"Leadership and Managing Change",
+"MSE G514"
+],
+[
+"Introduction to Biomaterials",
+"MST F333"
+],
+[
+"Supply Chain Modelling and Empirical",
+"MSE G515"
+],
+[
+"Materials for Catalytic applications",
+"MST F334"
+],
+[
+"World-Class Manufacturing",
+"MSE G521"
+],
+[
+"Coating and Thin film technology",
+"MST F335"
+],
+[
+"Concurrent Engineering",
+"MSE G531"
+],
+[
+"Glass Technology 3 0 3 MST G522 Advanced Composites",
+"MST F336"
+],
+[
+"Experimental Stress Analysis Techniques",
+"MST G531"
+],
+[
+"Materials for Energy Applications",
+"MST F337"
+],
+[
+"Electronic Materials",
+"MST G532"
+],
+[
+"Metals and Alloys",
+"MST F338"
+],
+[
+"Polymer Materials",
+"MST F339"
+],
+[
+"Nondestructive Testing Techniques",
+"MST G511"
+],
+[
+"Ceramics Technology",
+"MST G512"
+],
+[
+"Materials Characterization Techniques",
+"MST G521"
+],
+[
+"Pharmaceutical Microbiology",
+"PHA F217"
+],
+[
+"Pharmaceutical Chemistry",
+"PHA F241"
+],
+[
+"Biological Chemistry",
+"PHA F242"
+],
+[
+"Pharmaceutical Analysis",
+"PHA F211"
+],
+[
+"Industrial Pharmacy",
+"PHA F243"
+],
+[
+"Dispensing Pharmacy",
+"PHA F212"
+],
+[
+"Physical Pharmacy",
+"PHA F244"
+],
+[
+"Microbiology",
+"PHA F213"
+],
+[
+"Study Project",
+"PHA F266"
+],
+[
+"Anatomy Physiology & Hygiene",
+"PHA F214"
+],
+[
+"Pharmacology I",
+"PHA F311"
+],
+[
+"Introduction to Molecular Biology &",
+"PHA F215"
+],
+[
+"Medicinal Chemistry I",
+"PHA F312"
+],
+[
+"Pharmaceutical Formulations I",
+"PHA F216"
+],
+[
+"Instrumental Methods of Analysis",
+"PHA F313"
+],
+[
+"Forensic Pharmacy 2 -",
+"PHA F343"
+],
+[
+"Natural Drugs",
+"PHA F344"
+],
+[
+"Pharmaceutical Formulations and Biophar-2",
+"PHA F314"
+],
+[
+"Lab Project",
+"PHA F366"
+],
+[
+"Pharmaceutical Formulations II",
+"PHA F315"
+],
+[
+"Lab Project",
+"PHA F367"
+],
+[
+"Design Project",
+"PHA F376"
+],
+[
+"Design Project",
+"PHA F377"
+],
+[
+"Pharmaceutical Regulatory Science",
+"PHA F316"
+],
+[
+"Pharmaceutical Management and Quality",
+"PHA F413"
+],
+[
+"Safety Pharmacology and Toxicology",
+"PHA F317"
+],
+[
+"Biopharmaceutics",
+"PHA F414"
+],
+[
+"Pharmacology II",
+"PHA F341"
+],
+[
+"Pathophysiology",
+"PHA F415"
+],
+[
+"Chemistry of Synthetic Drugs",
+"PHA F416"
+],
+[
+"Medicinal Chemistry II",
+"PHA F342"
+],
+[
+"Pharmacoeconomics",
+"PHA F417"
+],
+[
+"Biopharmaceutics and Pharmacokinetics",
+"PHA F418"
+],
+[
+"Application of Statistics and Computer in",
+"PHA G510"
+],
+[
+"Herbal Drug Technology",
+"PHA F419"
+],
+[
+"Cosmetic Science",
+"PHA F422"
+],
+[
+"Fermentation & Biotechnology",
+"PHA G511"
+],
+[
+"Hospital Pharmacy",
+"PHA F432"
+],
+[
+"Chemistry of Natural Drugs",
+"PHA G512"
+],
+[
+"Biochemical Engineering",
+"PHA F441"
+],
+[
+"Molecular Biology & Immunology",
+"PHA G521"
+],
+[
+"Applied Pharmaceutical Chemistry",
+"PHA F442"
+],
+[
+"Chemistry of Macromolecules",
+"PHA G522"
+],
+[
+"Phytochemistry",
+"PHA F461"
+],
+[
+"Total Quality Management and Regulatory (5*)",
+"PHA G523"
+],
+[
+"Developmental Neuroscience",
+"PHA G528"
+],
+[
+"Special Projects",
+"PHA F491"
+],
+[
+"Neuropharmacology",
+"PHA G529"
+],
+[
+"Immunopharmacology",
+"PHA G538"
+],
+[
+"Disinfection and Sterilization",
+"PHA G531"
+],
+[
+"Principles of Drug Discovery",
+"PHA G539"
+],
+[
+"Quality Assurance & Regulatory Affairs",
+"PHA G532"
+],
+[
+"Modern Pharmaceutical Analytical Tech-",
+"PHA G540"
+],
+[
+"Pharmaceutical Process Chemistry",
+"PHA G533"
+],
+[
+"Separation and Structure Elucidation Tech-",
+"PHA G534"
+],
+[
+"Computer Aided Drug Design",
+"PHA G541"
+],
+[
+"Biomaterials",
+"PHA G535"
+],
+[
+"Advanced Physical Pharmaceutics",
+"PHA G542"
+],
+[
+"Cosmetics and Cosmeceuticals",
+"PHA G536"
+],
+[
+"Clinical Research",
+"PHA G543"
+],
+[
+"Parenteral Product Development",
+"PHA G537"
+],
+[
+"Advanced Pharmaceutical Chemistry",
+"PHA G613"
+],
+[
+"Pharmaceutical Biotechnology",
+"PHA G544"
+],
+[
+"Intellectual property rights and Pharmaceu-3",
+"PHA G545"
+],
+[
+"Pharmacy Practice",
+"PHA G615"
+],
+[
+"Pharmaceutical Biostatistics",
+"PHA G546"
+],
+[
+"Pharmaceutical Administration and Manage-3",
+"PHA G616"
+],
+[
+"Quality-by-Design in Pharmaceutical",
+"PHA G547"
+],
+[
+"Advanced Drug Delivery Systems",
+"PHA G617"
+],
+[
+"Reterosynthetic Analysis",
+"PHA G618"
+],
+[
+"Chemistry of Natural Drugs",
+"PHA G548"
+],
+[
+"Advanced Pharmacology",
+"PHA G611"
+],
+[
+"Screening Methods and Techniques In Phar-3",
+"PHA G619"
+],
+[
+"Advanced Medicinal Chemistry",
+"PHA G621"
+],
+[
+"Pharmacokinetics & Clinical Pharmacy",
+"PHA G612"
+],
+[
+"Chemistry of Natural Drugs & Macromole -",
+"PHA G622"
+],
+[
+"Pharmaceutical Applications of",
+"PHA G623"
+],
+[
+"Oscillations and Waves",
+"PHY F101"
+],
+[
+"Principles of Toxicology",
+"PHA G624"
+],
+[
+"Introduction to Oscillations and Waves",
+"PHY F102"
+],
+[
+"Physics Laboratory",
+"PHY F110"
+],
+[
+"Pharmacovigilance",
+"PHA G626"
+],
+[
+"Mechanics, Oscillations and Waves",
+"PHY F111"
+],
+[
+"General Physics",
+"PHY F112"
+],
+[
+"Medical Devices and Testing",
+"PHA G627"
+],
+[
+"Classical Mechanics",
+"PHY F211"
+],
+[
+"Dosage Form Design",
+"PHA G632"
+],
+[
+"Electromagnetic Theory I",
+"PHY F212"
+],
+[
+"Laboratory Project",
+"PHA G642"
+],
+[
+"Molecular Pharmacology",
+"PHA G645"
+],
+[
+"Optics",
+"PHY F213"
+],
+[
+"Quantum Mechanics II",
+"PHY F311"
+],
+[
+"Electricity, Magnetism, and Optics Lab",
+"PHY F214"
+],
+[
+"Introduction to Astronomy and Astrophysics",
+"PHY F215"
+],
+[
+"Statistical Mechanics",
+"PHY F312"
+],
+[
+"Modern Physics",
+"PHY F221"
+],
+[
+"Electromagnetic Theory II",
+"PHY F241"
+],
+[
+"Computational Physics",
+"PHY F313"
+],
+[
+"Quantum Mechanics I",
+"PHY F242"
+],
+[
+"Theory of Relativity",
+"PHY F315"
+],
+[
+"Mathematical Methods of Physics",
+"PHY F243"
+],
+[
+"Musical Acoustics",
+"PHY F316"
+],
+[
+"Modern Physics Lab",
+"PHY F244"
+],
+[
+"Study Project",
+"PHY F266"
+],
+[
+"Introduction to Radio Astronomy",
+"PHY F317"
+],
+[
+"Atoms and Photons",
+"PHY F318"
+],
+[
+"Advanced Physics Lab",
+"PHY F344"
+],
+[
+"Quantum Mechanics for Engineers",
+"PHY F345"
+],
+[
+"Spacecraft Systems",
+"PHY F319"
+],
+[
+"Laser Science and Technology",
+"PHY F346"
+],
+[
+"Space Physics",
+"PHY F320"
+],
+[
+"Solid State Physics",
+"PHY F341"
+],
+[
+"Lab Project",
+"PHY F366"
+],
+[
+"Lab Project",
+"PHY F367"
+],
+[
+"Atomic and Molecular Physics",
+"PHY F342"
+],
+[
+"Design Project",
+"PHY F376"
+],
+[
+"Design Project",
+"PHY F377"
+],
+[
+"Plasma Physics and its Applications",
+"PHY F378"
+],
+[
+"Nuclear and Particle Physics",
+"PHY F343"
+],
+[
+"Thin Film Technology",
+"PHY F418"
+],
+[
+"Lasers and Applications",
+"PHY F379"
+],
+[
+"Advanced Solid State Physics",
+"PHY F419"
+],
+[
+"Introduction to Quantum Field Theory",
+"PHY F412"
+],
+[
+"Quantum Optics",
+"PHY F420"
+],
+[
+"Particle Physics",
+"PHY F413"
+],
+[
+"Advanced Quantum Mechanics",
+"PHY F421"
+],
+[
+"Physics of Advanced Materials",
+"PHY F414"
+],
+[
+"Group Theory and Applications",
+"PHY F422"
+],
+[
+"Special Topics in Statistical Mechanics",
+"PHY F423"
+],
+[
+"General Theory of Relativity and Cosmology",
+"PHY F415"
+],
+[
+"Soft Condensed Matter Physics",
+"PHY F416"
+],
+[
+"Advanced Electrodynamics",
+"PHY F424"
+],
+[
+"Experimental Methods of Physics",
+"PHY F417"
+],
+[
+"Advanced Computational Physics",
+"PHY F435"
+],
+[
+"Space Science Instrumentation",
+"PHY F436"
+],
+[
+"Physics of Semiconductor Devices",
+"PHY F426"
+],
+[
+"Atmospheric Physics",
+"PHY F427"
+],
+[
+"Quantum Information Theory",
+"PHY F428"
+],
+[
+"Geometrical Methods in Physics",
+"PHY F431"
+],
+[
+"Scientific Computing and Data Analysis",
+"PHY F437"
+],
+[
+"Classical Theory of Fields: A Symmetry Per-",
+"PHY F432"
+],
+[
+"Fundamentals of Quantum Field Theory",
+"PHY F438"
+],
+[
+"Topics in Nonlinear Optics",
+"PHY F433"
+],
+[
+"Special Project",
+"PHY F491"
+],
+[
+"Foundations of Quantum Mechanics",
+"PHY F434"
+],
+[
+"Theoretical Physics",
+"PHY G521"
+],
+[
+"Nuclear and Particle Physics",
+"PHY G511"
+],
+[
+"Selected Topics in Solid State Physics",
+"PHY G531"
+],
+[
+"Physics of Semiconductor Devices",
+"PHY G541"
+],
+[
+"Advanced Quantum Field Theory",
+"PHY G512"
+],
+[
+"Classical Electrodynamics",
+"PHY G513"
+],
+[
+"Materials and Mechanics for Robotics",
+"RIA F211"
+],
+[
+"Introduction to Mechanisms and Robotics",
+"RIA F211"
+],
+[
+"Quantum Theory and Applications",
+"PHY G514"
+],
+[
+"Condensed Matter Physics",
+"PHY G515"
+],
+[
+"Foundations of Data Structures and",
+"RIA F213"
+],
+[
+"Statistical Physics & Applications",
+"PHY G516"
+],
+[
+"Sensors, Actuators and Signal",
+"RIA F214"
+],
+[
+"Topics in Mathematical Physics",
+"PHY G517"
+],
+[
+"Artificial Intelligence for Robotics",
+"RIA F241"
+],
+[
+"Computational Methods in Physics",
+"PHY G518"
+],
+[
+"Control Systems",
+"RIA F242"
+],
+[
+"Signals and Systems",
+"RIA F243"
+],
+[
+"Computer-Aided Design",
+"RIA F342"
+],
+[
+"Embedded Systems for Robotics",
+"RIA F244"
+],
+[
+"Autonomous Mobile Robotics",
+"RIA F343"
+],
+[
+"Fluid Power Systems",
+"RIA F311"
+],
+[
+"Industrial Automation & Control",
+"RIA F344"
+],
+[
+"Underwater Robotics",
+"RIA F321"
+],
+[
+"Robot Dynamics & Control",
+"RIA F312"
+],
+[
+"Computer Vision",
+"RIA F313"
+],
+[
+"AR/VR in Robotics",
+"RIA F323"
+],
+[
+"Capstone Project-1",
+"RIA F371"
+],
+[
+"IoT for Industrial Automation",
+"RIA F341"
+],
+[
+"Sanskrit",
+"SANS F111"
+],
+[
+"Sanitation Technology",
+"SAN G511"
+],
+[
+"Sanitation and Public Health",
+"SAN G512"
+],
+[
+"Computer Operation and Software Devel-5",
+"SKILL G611"
+],
+[
+"Computer Operation and Software Devel-5",
+"SKILL G612"
+],
+[
+"Sanitation Governance, Behaviour",
+"SAN G513"
+],
+[
+"Computer Maintenance I",
+"SKILL G621"
+],
+[
+"Computer Maintenance II",
+"SKILL G622"
+],
+[
+"Sanitation Financing and Project Manage-",
+"SAN G514"
+],
+[
+"Professional Communication I",
+"SKILL G631"
+],
+[
+"Emergency Sanitation and Leadership",
+"SAN G515"
+],
+[
+"Professional Communication II",
+"SKILL G632"
+],
+[
+"Modern Experimental Methods I",
+"SKILL G641"
+],
+[
+"Modern Experimental Methods II",
+"SKILL G642"
+],
+[
+"Material Science and Engineering",
+"SNS F213"
+],
+[
+"Techniques in DevelopmentManagement I",
+"SKILL G651"
+],
+[
+"Techniques in Development Management II",
+"SKILL G652"
+],
+[
+"Fundamentals of Solid State Physics",
+"SNS F214"
+],
+[
+"Chemistry at Nanoscale",
+"SNS F241"
+],
+[
+"Research Methodology I",
+"SKILL G661"
+],
+[
+"Research Methodology II",
+"SKILL G662"
+],
+[
+"Electronic Devices",
+"SNS F242"
+],
+[
+"Materials & Nanoscale Characterization",
+"SNS F243"
+],
+[
+"Fundamentals of Nanoscience and",
+"SNS F211"
+],
+[
+"Nanomaterials Synthesis &",
+"SNS F244"
+],
+[
+"Quantum Mechanics",
+"SNS F212"
+],
+[
+"Semiconductor Thin Film Technology",
+"SNS F311"
+],
+[
+"Advanced Nanofabrication",
+"SNS F343"
+],
+[
+"Molecular Simulations",
+"SNS F312"
+],
+[
+"Instrumental Methods of Analysis",
+"SNS F313"
+],
+[
+"Physics and Modelling of",
+"SNS F345"
+],
+[
+"Nanotechnology & Nanomaterials",
+"SNS F315"
+],
+[
+"Principles of Nanobiotechnology",
+"SNS F341"
+],
+[
+"Study Project",
+"SNS F266"
+],
+[
+"Principles of Nanophotonics and Devices",
+"SNS F342"
+],
+[
+"Laboratory Project",
+"SNS F366"
+],
+[
+"Laboratory Project",
+"SNS F367"
+],
+[
+"Design Project 3 SS G516 Computer Organization & Software Systems",
+"SNS F376"
+],
+[
+"Data Structures & Algorithm Analysis",
+"SS G517"
+],
+[
+"Design Project",
+"SNS F377"
+],
+[
+"Database Design & Applications",
+"SS G518"
+],
+[
+"Special Project",
+"SNS F491"
+],
+[
+"Social Media Analytics",
+"SS G519"
+],
+[
+"Advanced Data Mining",
+"SS G520"
+],
+[
+"Design and Analysis of Algorithms",
+"SS G511"
+],
+[
+"Fourth Generation Languages and Applica-4",
+"SS G521"
+],
+[
+"Object Oriented Programming",
+"SS G512"
+],
+[
+"Software Development Standards",
+"SS G522"
+],
+[
+"Software for Embedded Systems",
+"SS G523"
+],
+[
+"Object Oriented Analysis and Design",
+"SS G514"
+],
+[
+"Data Warehousing",
+"SS G515"
+],
+[
+"Cloud Computing",
+"SS G527"
+],
+[
+"Computer Based Simulation and Modlling",
+"SS G624"
+],
+[
+"Management Information and Decision Sup-5",
+"SS G641"
+],
+[
+"Project Formulation and Preparation",
+"SS G651"
+],
+[
+"Information Theory",
+"SS G532"
+],
+[
+"User Interfaces",
+"SS G541"
+],
+[
+"Knowledge Management",
+"SS G542"
+],
+[
+"Software Architectures",
+"SS G653"
+],
+[
+"Advanced Compilation Techniques",
+"SS G551"
+],
+[
+"Mathematical Foundations of Quantum",
+"QT G511"
+],
+[
+"Software Testing Methodologies",
+"SS G552"
+],
+[
+"Distributed Data Systems",
+"SS G554"
+],
+[
+"Quantum Computation and Information",
+"QT G512"
+],
+[
+"Software Engineering & Management",
+"SS G562"
+],
+[
+"Overview of Hardware for Quantum technologies",
+"QT G518"
+],
+[
+"Quantum Cryptography and Security",
+"QT G513"
+],
+[
+"Atomic and Optical Technology",
+"QT G519"
+],
+[
+"Quantum Communication and Networking",
+"QT G514"
+],
+[
+"Experimental Techniques for Quantum",
+"QT G515"
+],
+[
+"Quantum computing applications using",
+"QT G520"
+],
+[
+"Quantum Algorithms and Applications",
+"QT G516"
+],
+[
+"Open Quantum Systems",
+"QT G531"
+],
+[
+"Quantum Algorithms",
+"QT G532"
+],
+[
+"Introduction to Quantum Materials",
+"QT G517"
+],
+[
+"Tensor Network Methods for simulating",
+"QT G611"
+],
+[
+"Quantum Software and Application",
+"QT G626"
+],
+[
+"Quantum Metrology, Sensing and Imaging",
+"QT G620"
+],
+[
+"Field Theoretical Understanding of",
+"QT G630"
+],
+[
+"Advanced Quantum Information Theory",
+"QT G621"
+],
+[
+"Quantum Error Correction",
+"QT G631"
+],
+[
+"Quantum Control and Interfacing Engineering",
+"QT G622"
+],
+[
+"Quantum Simulations and Simulators",
+"QT G623"
+],
+[
+"Post Quantum Cryptography",
+"QT G624"
+],
+[
+"Quantum Advanced Programming",
+"QT G625"
+]
+]

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import '../ui/secure_logger.dart';
 import '../../constants/app_constants.dart';
@@ -122,15 +123,29 @@ class LocalCacheService {
   ///
   /// [onMetadata] hands back the metadata document this already fetched, so a
   /// caller wanting another of its fields need not re-read it.
+  ///
+  /// [onMiss] gets why the cache was bypassed: `empty` (nothing stored),
+  /// `expired` (past the TTL), `stale` (metadata is newer), `timeout` (the
+  /// metadata read timed out) or `error` (anything else). Perf logs carry it so
+  /// cache misses can be attributed.
   Future<List<Map<String, dynamic>>?> readIfFresh(
     String cacheKey, {
     required DocumentReference<Map<String, dynamic>> metadataRef,
     String metadataField = 'lastUpdated',
     void Function(Map<String, dynamic>? metadata)? onMetadata,
+    void Function(String reason)? onMiss,
   }) async {
     try {
-      final decoded = _decode(await _readRaw(cacheKey), _maxAgeHours);
-      if (decoded == null) return null;
+      final raw = await _readRaw(cacheKey);
+      if (raw == null) {
+        onMiss?.call('empty');
+        return null;
+      }
+      final decoded = _decode(raw, _maxAgeHours);
+      if (decoded == null) {
+        onMiss?.call('expired');
+        return null;
+      }
 
       final metaSnap =
           await metadataRef.get().timeout(AppDurations.startupReadTimeout);
@@ -142,24 +157,36 @@ class LocalCacheService {
               ? lastUpdated.toDate()
               : DateTime.tryParse(lastUpdated.toString());
           if (remoteTime != null && remoteTime.isAfter(decoded.cachedAt)) {
+            onMiss?.call('stale');
             return null;
           }
         }
       }
 
       return decoded.data;
+    } on TimeoutException {
+      onMiss?.call('timeout');
+      return null;
     } catch (_) {
       // Parse error, network error, corrupt file — treat as stale.
+      onMiss?.call('error');
       return null;
     }
   }
 
-  Future<void> write(String cacheKey, List<Map<String, dynamic>> data) async {
+  /// [readAt] is when the network read of [data] began. Pass it: [readIfFresh]
+  /// trusts the copy unless the metadata stamp is after `cachedAt`, so a write
+  /// stamped at its own time hides an upload that landed during the read.
+  Future<void> write(
+    String cacheKey,
+    List<Map<String, dynamic>> data, {
+    DateTime? readAt,
+  }) async {
     try {
       await _writeRaw(
         cacheKey,
         jsonEncode({
-          'cachedAt': DateTime.now().toIso8601String(),
+          'cachedAt': (readAt ?? DateTime.now()).toIso8601String(),
           'data': _sanitize(data),
         }),
       );

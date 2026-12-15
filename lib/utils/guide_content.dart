@@ -145,7 +145,7 @@ final List<GuideSection> guideSections = [
         anchor: 'signing-in',
         icon: Icons.login,
         lead:
-            "Public lookups such as Course History, Minors, Exam Seating and Academic Rules are available without an account. Sign in with Google to save and sync your timetables and academic record. Guest timetable work is temporary and can be cleared when the browser session closes, so export anything you want to keep. Choose the correct campus before planning.",
+            "Public lookups such as Course History, Minors, Exam Seating and Academic Rules are available without an account. Sign in with Google to save and sync your timetables and academic record. Guest timetables are saved in this browser only, so clearing browser data or switching devices loses them. Export anything you want to keep. Choose the correct campus before planning.",
         steps: [
           "Sign in, then choose your campus from the selector on My timetables.",
           "Set your ID, branch and semester in Profile to prefill planning tools.",

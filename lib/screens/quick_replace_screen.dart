@@ -150,7 +150,13 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
   }
 
   // Load DEL courses based on selected branch and semester
+  /// Branch and semester pickers each reload the DEL list; a slower load for
+  /// an earlier pick landing last showed that branch's electives as DELs.
+  int _delSeq = 0;
+
   Future<void> _loadDelCourses() async {
+    final seq = ++_delSeq;
+    Set<String> dels;
     if (_primaryBranch != null && _primarySemester != null) {
       try {
         // Load filtered DEL courses with clash detection
@@ -162,26 +168,26 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
               _secondarySemester,
               widget.availableCourses,
             );
-        _delCourses = delElectives.map((del) => del.courseCode).toSet();
+        dels = delElectives.map((del) => del.courseCode).toSet();
       } catch (e) {
         // Fallback to all DEL courses
-        await _loadAllDelCourses();
+        dels = await _allDelCourses();
       }
     } else {
       // Load all DEL courses if no specific branch/semester selected
-      await _loadAllDelCourses();
+      dels = await _allDelCourses();
     }
+    if (seq == _delSeq) _delCourses = dels;
   }
 
-  // Load all DEL courses (fallback method)
-  Future<void> _loadAllDelCourses() async {
+  Future<Set<String>> _allDelCourses() async {
     final allDelCourses = <String>{};
 
     for (final branch in _availableBranches) {
       final delCourses = await _delService.getDisciplineElectives(branch.code);
       allDelCourses.addAll(delCourses.map((course) => course.courseCode));
     }
-    _delCourses = allDelCourses;
+    return allDelCourses;
   }
 
   List<Course> get _selectedCourses {
@@ -1645,6 +1651,7 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                     _selectedCategories.remove(category);
                     // Clear DEL courses when DEL category is deselected
                     if (category == CourseCategory.del) {
+                      _delSeq++; // a load still in flight must not refill it
                       _delCourses.clear();
                     }
                   }

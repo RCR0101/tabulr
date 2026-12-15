@@ -1,0 +1,77 @@
+// node --test build-index.test.js   (no network: fake Firestore and R2)
+const test = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+const { AcadDriveMaster } = require('./acad-drive-master.js');
+const { CourseMatcher } = require('./match.js');
+
+const ts = (iso) => ({ toDate: () => new Date(iso) });
+const docs = [
+  { id: 'a', data: { name: 'm1.pdf', path: 'PYQ/m1.pdf', storagePath: 'tabulr_drives/CS_F111/D1/PYQ/m1.pdf', size: 10, mimeType: 'application/pdf', driveName: 'D1', contributor: 'Asha', course_codes: ['CS F111'], driveFileId: 'g1', resource_type: 'pyq', uploadedAt: ts('2026-10-01T00:00:00Z') } },
+  { id: 'b', data: { name: 'n.pdf', path: 'n.pdf', storagePath: 'tabulr_drives/CS_F111/D2/n.pdf', size: 5, mimeType: 'application/pdf', driveName: 'D2', course_codes: ['CS F111', 'IS F111'] } },
+];
+
+function fakeMaster(existingShards, duplicates = {}) {
+  const m = new AcadDriveMaster();
+  const sent = [];
+  m.matcher = new CourseMatcher({ courses: [], duplicates });
+  m.credits = { D1: { properties: { drive_link: 'https://drive/D1' } } };
+  m.db = { collection: () => ({ get: async () => ({ size: docs.length, docs: docs.map(d => ({ id: d.id, data: () => d.data })) }) }) };
+  m.s3 = { send: async (cmd) => {
+    sent.push(cmd);
+    if (cmd.constructor.name === 'ListObjectsV2Command') {
+      return { Contents: Object.entries(existingShards).map(([Key, body]) => ({ Key, ETag: `"${crypto.createHash('md5').update(body).digest('hex')}"` })) };
+    }
+    return {};
+  } };
+  console.log = () => {};
+  return { m, sent };
+}
+
+test('writes changed shards, skips unchanged, deletes stale, index last', async () => {
+  const log = console.log;
+  let { m, sent } = fakeMaster({});
+  await m.buildIndex(false);
+  const puts = sent.filter(c => c.constructor.name === 'PutObjectCommand').map(c => c.input);
+  assert.deepStrictEqual(puts.map(p => p.Key), [
+    'tabulr_meta/acad-drives/files/CS_F111.json', 'tabulr_meta/acad-drives/files/IS_F111.json', 'tabulr_meta/acad-drives-index.json']);
+  const cs = JSON.parse(puts[0].Body);
+  assert.deepStrictEqual(cs.drives, { D1: { link: 'https://drive/D1', contributor: 'Asha' }, D2: {} });
+  assert.strictEqual(cs.files[0].uploadedAt, '2026-10-01T00:00:00.000Z');
+  assert.strictEqual(cs.files[0].url, undefined);
+  assert.deepStrictEqual(cs.files[1].course_codes, ['CS F111', 'IS F111']);
+  assert.deepStrictEqual(JSON.parse(puts[2].Body).courses, [
+    { code: 'CS F111', fileCount: 2, driveCount: 2 }, { code: 'IS F111', fileCount: 1, driveCount: 1 }]);
+
+  // Second run: CS unchanged, IS changed, an old shard is stale.
+  const prev = { [puts[0].Key]: puts[0].Body, [puts[1].Key]: '{}', 'tabulr_meta/acad-drives/files/OLD.json': '{}' };
+  ({ m, sent } = fakeMaster(prev));
+  await m.buildIndex(false);
+  console.log = log;
+  const keys = sent.filter(c => c.constructor.name === 'PutObjectCommand').map(c => c.input.Key);
+  assert.deepStrictEqual(keys, ['tabulr_meta/acad-drives/files/IS_F111.json', 'tabulr_meta/acad-drives-index.json']);
+  const del = sent.find(c => c.constructor.name === 'DeleteObjectsCommand').input.Delete.Objects;
+  assert.deepStrictEqual(del, [{ Key: 'tabulr_meta/acad-drives/files/OLD.json' }]);
+});
+
+test('dry run writes nothing', async () => {
+  const log = console.log;
+  const { m, sent } = fakeMaster({});
+  await m.buildIndex(true);
+  console.log = log;
+  assert.ok(sent.every(c => c.constructor.name === 'ListObjectsV2Command'));
+});
+
+test('shard key matches the app (AcadDrivesService.shardUrl)', () => {
+  assert.strictEqual(AcadDriveMaster.shardKey('CS  F111'), 'tabulr_meta/acad-drives/files/CS_F111.json');
+  assert.strictEqual(AcadDriveMaster.shardKey('BITS F/A'), 'tabulr_meta/acad-drives/files/BITS_F-A.json');
+});
+
+test('files a course under its cross-listings, so a duplicate_courses edit needs no rescore', async () => {
+  const log = console.log;
+  const { m, sent } = fakeMaster({}, { 'CS F111': ['TA C162'] });
+  await m.buildIndex(false);
+  console.log = log;
+  const keys = sent.filter(c => c.constructor.name === 'PutObjectCommand').map(c => c.input.Key);
+  assert.ok(keys.includes('tabulr_meta/acad-drives/files/TA_C162.json'), keys.join(', '));
+});

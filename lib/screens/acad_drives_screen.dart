@@ -14,7 +14,6 @@ import '../services/core/timetable_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/toast_service.dart';
 import '../services/data/auth_service.dart';
-import '../constants/app_constants.dart';
 import '../utils/design_constants.dart';
 import '../models/app_theme.dart';
 import '../models/acad_resource_type.dart';
@@ -75,33 +74,26 @@ class AcadDrivesScreen extends StatefulWidget {
 class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   String? _selectedCourse;
   bool _showingBookmarks = false;
-  Map<String, dynamic> _selectedDriveLinks = {};
+  Map<String, String> _selectedDriveLinks = {};
   List<Map<String, dynamic>> _courses = [];
   List<Map<String, dynamic>> _courseFiles = [];
   List<Map<String, dynamic>> _bookmarkedFiles = [];
   bool _isLoading = true;
-  bool _isLoadingMore = false;
-  bool _hasMoreCourses = true;
   bool _isLoadingFiles = false;
-  DocumentSnapshot? _lastCourseDoc;
-  DocumentSnapshot? _lastFileDoc;
-  bool _hasMoreFiles = false;
   int _fileRequestId = 0;
-  int _totalCourseCount = 0;
+
+  // Tree expansion for the open course: drives start open, folders closed.
+  final Set<String> _collapsedDrives = {};
+  final Set<String> _expandedFolders = {};
 
   bool _isSubmitting = false;
   String _searchQuery = '';
   CourseSortOption _courseSortOption = CourseSortOption.fileCountDesc;
   FileSortOption _fileSortOption = FileSortOption.nameAsc;
   AcadResourceType? _typeFilter;
-  static const _coursePageSize = AppLimits.acadDriveCoursePageSize;
-  static const _filePageSize = AppLimits.acadDriveFilePageSize;
-
-  final ScrollController _coursesScrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
   final AcadDrivesService _drivesService = AcadDrivesService();
   Set<String> _enrolledCourseCodes = {};
-  List<Map<String, dynamic>> _enrolledCourseEntries = [];
   bool _starredExpanded = true;
   bool _yourCoursesExpanded = true;
 
@@ -116,7 +108,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   @override
   void initState() {
     super.initState();
-    _coursesScrollController.addListener(_onCoursesScroll);
     _loadEnrolledCourses();
     _loadCourses().then((_) {
       if (mounted) {
@@ -152,7 +143,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   @override
   void dispose() {
     CommandPaletteActions.unregister(DrawerScreen.acadDrives);
-    _coursesScrollController.dispose();
     _searchController.dispose();
     _driveLinkController.dispose();
     _titleController.dispose();
@@ -169,30 +159,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           codes.add(sel.courseCode.trim());
         }
       }
-      if (codes.isEmpty) return;
-
-      final docs = await _drivesService.fetchCoursesByCodes(codes);
-      final master = CoursesMasterService();
-      final entries =
-          docs.map((doc) {
-            final data = doc.data();
-            final code = data['code'] ?? doc.id;
-            final title = master.getTitle(code);
-            return {
-              'code': code,
-              'name': title != code ? title : '',
-              'fileCount': data['fileCount'] ?? 0,
-              'driveCount': data['driveCount'] ?? 0,
-            };
-          }).toList();
-
-      final normalizedCodes = codes.map((c) => c.toUpperCase()).toSet();
-      if (mounted) {
-        setState(() {
-          _enrolledCourseCodes = normalizedCodes;
-          _enrolledCourseEntries = entries;
-        });
-      }
+      if (codes.isEmpty || !mounted) return;
+      setState(() {
+        _enrolledCourseCodes = codes.map((c) => c.toUpperCase()).toSet();
+      });
     } catch (e) {
       SecureLogger.warning(
         'ACAD_DRIVES',
@@ -202,101 +172,20 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     }
   }
 
-  void _onCoursesScroll() {
-    if (_searchQuery.isNotEmpty) return;
-    if (!_hasMoreCourses || _isLoadingMore) return;
-    final pos = _coursesScrollController.position;
-    if (pos.pixels >= pos.maxScrollExtent - 200) {
-      _loadMoreCourses();
-    }
-  }
-
-  Future<void> _loadCourses() async {
-    setState(() {
-      _isLoading = true;
-      _courses = [];
-      _lastCourseDoc = null;
-      _hasMoreCourses = true;
-    });
-
+  Future<void> _loadCourses({bool refresh = false}) async {
+    if (_courses.isEmpty) setState(() => _isLoading = true);
     try {
-      _totalCourseCount = await _drivesService.getCourseCount();
-
-      final query = _buildCourseQuery();
-      final snapshot = await _drivesService.fetchCourses(
-        query,
-        limit: _coursePageSize,
-      );
-
+      final data = await _drivesService.fetchAllCoursesData(refresh: refresh);
+      if (!mounted) return;
       setState(() {
-        _courses = _parseCourses(snapshot.docs);
-        _lastCourseDoc = snapshot.docs.isNotEmpty ? snapshot.docs.last : null;
-        _hasMoreCourses = snapshot.docs.length == _coursePageSize;
+        _courses = _parseCourseMaps(data);
         _isLoading = false;
       });
     } catch (e) {
-      setState(() {
-        _courses = [];
-        _isLoading = false;
-      });
+      if (!mounted) return;
+      setState(() => _isLoading = false);
       ToastService.showError('Failed to load courses: $e');
     }
-  }
-
-  Future<void> _loadMoreCourses() async {
-    if (_lastCourseDoc == null || _isLoadingMore || !_hasMoreCourses) return;
-
-    setState(() => _isLoadingMore = true);
-
-    try {
-      final query = _buildCourseQuery();
-      final snapshot = await _drivesService.fetchCourses(
-        query,
-        limit: _coursePageSize,
-        startAfter: _lastCourseDoc!,
-      );
-
-      setState(() {
-        _courses.addAll(_parseCourses(snapshot.docs));
-        _lastCourseDoc = snapshot.docs.isNotEmpty ? snapshot.docs.last : null;
-        _hasMoreCourses = snapshot.docs.length == _coursePageSize;
-        _isLoadingMore = false;
-      });
-    } catch (e) {
-      setState(() => _isLoadingMore = false);
-      ToastService.showError('Failed to load more courses: $e');
-    }
-  }
-
-  Query<Map<String, dynamic>> _buildCourseQuery() {
-    switch (_courseSortOption) {
-      case CourseSortOption.nameAsc:
-        return _drivesService.buildCourseQuery('code');
-      case CourseSortOption.nameDesc:
-        return _drivesService.buildCourseQuery('code', descending: true);
-      case CourseSortOption.fileCountAsc:
-        return _drivesService.buildCourseQuery('fileCount');
-      case CourseSortOption.fileCountDesc:
-        return _drivesService.buildCourseQuery('fileCount', descending: true);
-    }
-  }
-
-  List<Map<String, dynamic>> _parseCourses(
-    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-  ) {
-    final master = CoursesMasterService();
-    return docs.map((doc) {
-      final data = doc.data();
-      final code = data['code'] ?? doc.id;
-      final title = master.getTitle(code);
-      return {
-        'code': code,
-        'name': title != code ? title : '',
-        'fileCount': data['fileCount'] ?? 0,
-        'driveCount': data['driveCount'] ?? 0,
-        'driveLinks': data['driveLinks'] as Map<String, dynamic>? ?? {},
-      };
-    }).toList();
   }
 
   List<Map<String, dynamic>> _parseCourseMaps(
@@ -304,78 +193,38 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   ) {
     final master = CoursesMasterService();
     return rawMaps.map((data) {
-      final code = data['code'] ?? data['_docId'] ?? '';
+      final code = (data['code'] ?? '').toString();
       final title = master.getTitle(code);
-      final driveLinks = data['driveLinks'];
       return {
         'code': code,
         'name': title != code ? title : '',
         'fileCount': data['fileCount'] ?? 0,
         'driveCount': data['driveCount'] ?? 0,
-        'driveLinks':
-            driveLinks is Map<String, dynamic>
-                ? driveLinks
-                : (driveLinks is Map
-                    ? Map<String, dynamic>.from(driveLinks)
-                    : <String, dynamic>{}),
       };
     }).toList();
   }
 
-  Future<void> _loadAllCoursesForSearch() async {
-    setState(() => _isLoading = true);
-    try {
-      final data = await _drivesService.fetchAllCoursesData();
-      setState(() {
-        _courses = _parseCourseMaps(data);
-        _hasMoreCourses = false;
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() => _isLoading = false);
-      ToastService.showError('Failed to load courses: $e');
-    }
-  }
-
-  bool _isLoadingMoreFiles = false;
-
-  Future<void> _loadCourseFiles(String courseCode) async {
+  Future<void> _loadCourseFiles(String courseCode, {bool refresh = false}) async {
     final requestId = ++_fileRequestId;
-    final courseEntry = _courses.firstWhere(
-      (c) => c['code'] == courseCode,
-      orElse: () => <String, dynamic>{},
-    );
     setState(() {
       _isLoadingFiles = true;
-      _isLoadingMoreFiles = false;
       _selectedCourse = courseCode;
-      _selectedDriveLinks =
-          (courseEntry['driveLinks'] as Map<String, dynamic>?) ?? {};
+      _selectedDriveLinks = {};
       _courseFiles = [];
       _typeFilter = null;
-      _lastFileDoc = null;
-      _hasMoreFiles = false;
+      _collapsedDrives.clear();
+      _expandedFolders.clear();
     });
 
     try {
-      final snapshot = await _drivesService.fetchCourseFiles(
+      final result = await _drivesService.fetchCourseFiles(
         courseCode,
-        limit: _filePageSize,
+        refresh: refresh,
       );
-      if (!mounted ||
-          requestId != _fileRequestId ||
-          _selectedCourse != courseCode) {
-        return;
-      }
-
-      final files =
-          snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+      if (!mounted || requestId != _fileRequestId) return;
       setState(() {
-        _courseFiles = files;
-        _lastFileDoc = snapshot.docs.isEmpty ? null : snapshot.docs.last;
-        _hasMoreFiles =
-            snapshot.docs.length == _filePageSize &&
-            files.length < AppLimits.acadDriveFileMaxSize;
+        _courseFiles = result.files;
+        _selectedDriveLinks = result.driveLinks;
         _isLoadingFiles = false;
       });
     } catch (e) {
@@ -388,54 +237,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     }
   }
 
-  Future<void> _loadMoreFiles() async {
-    final courseCode = _selectedCourse;
-    final cursor = _lastFileDoc;
-    if (courseCode == null ||
-        cursor == null ||
-        _isLoadingMoreFiles ||
-        !_hasMoreFiles) {
-      return;
-    }
-
-    final requestId = _fileRequestId;
-    final remaining = AppLimits.acadDriveFileMaxSize - _courseFiles.length;
-    if (remaining <= 0) {
-      setState(() => _hasMoreFiles = false);
-      return;
-    }
-    final limit = remaining < _filePageSize ? remaining : _filePageSize;
-    setState(() => _isLoadingMoreFiles = true);
-
-    try {
-      final snapshot = await _drivesService.fetchCourseFiles(
-        courseCode,
-        limit: limit,
-        startAfter: cursor,
-      );
-      if (!mounted ||
-          requestId != _fileRequestId ||
-          _selectedCourse != courseCode) {
-        return;
-      }
-
-      final moreFiles =
-          snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
-      setState(() {
-        _courseFiles.addAll(moreFiles);
-        _lastFileDoc = snapshot.docs.isEmpty ? cursor : snapshot.docs.last;
-        _hasMoreFiles =
-            snapshot.docs.length == limit &&
-            _courseFiles.length < AppLimits.acadDriveFileMaxSize;
-        _isLoadingMoreFiles = false;
-      });
-    } catch (_) {
-      if (mounted && requestId == _fileRequestId) {
-        setState(() => _isLoadingMoreFiles = false);
-      }
-    }
-  }
-
   void _goBackToCourses() {
     _fileRequestId++;
     setState(() {
@@ -444,9 +245,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       _selectedDriveLinks = {};
       _courseFiles = [];
       _bookmarkedFiles = [];
-      _lastFileDoc = null;
-      _hasMoreFiles = false;
-      _isLoadingMoreFiles = false;
       _searchController.clear();
       _searchQuery = '';
     });
@@ -458,6 +256,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 
   Future<void> _loadBookmarks() async {
+    // Shares the request id with course files: both fill the file pane, and
+    // whichever was asked for last is the one to show.
+    final requestId = ++_fileRequestId;
     setState(() {
       _isLoadingFiles = true;
       _showingBookmarks = true;
@@ -474,11 +275,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         return;
       }
       final files = await _drivesService.fetchFilesByIds(bookmarkIds);
+      if (!mounted || requestId != _fileRequestId) return;
       setState(() {
         _bookmarkedFiles = files;
         _isLoadingFiles = false;
       });
     } catch (e) {
+      if (!mounted || requestId != _fileRequestId) return;
       setState(() {
         _bookmarkedFiles = [];
         _isLoadingFiles = false;
@@ -492,147 +295,95 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     return _enrolledCourseCodes.contains(code);
   }
 
-  List<Map<String, dynamic>> get _filteredCourses {
-    List<Map<String, dynamic>> result;
-
-    if (_searchQuery.isEmpty) {
-      result = List.of(_courses);
-    } else {
-      final query = _searchQuery.toLowerCase();
-      result =
-          _courses.where((course) {
-            final code = (course['code'] ?? '').toString().toLowerCase();
-            final name = (course['name'] ?? '').toString().toLowerCase();
-            return code.contains(query) || name.contains(query);
-          }).toList();
-
-      switch (_courseSortOption) {
-        case CourseSortOption.nameAsc:
-          result.sort(
-            (a, b) => (a['code'] ?? '').toString().toLowerCase().compareTo(
-              (b['code'] ?? '').toString().toLowerCase(),
-            ),
-          );
-        case CourseSortOption.nameDesc:
-          result.sort(
-            (a, b) => (b['code'] ?? '').toString().toLowerCase().compareTo(
-              (a['code'] ?? '').toString().toLowerCase(),
-            ),
-          );
-        case CourseSortOption.fileCountAsc:
-          result.sort(
-            (a, b) => (a['fileCount'] as int).compareTo(b['fileCount'] as int),
-          );
-        case CourseSortOption.fileCountDesc:
-          result.sort(
-            (a, b) => (b['fileCount'] as int).compareTo(a['fileCount'] as int),
-          );
-      }
-    }
-
-    // Put enrolled courses first (only when not searching)
-    if (_searchQuery.isEmpty && _enrolledCourseEntries.isNotEmpty) {
-      final rest = result.where((c) => !_isEnrolledCourse(c)).toList();
-      return [..._enrolledCourseEntries, ...rest];
-    }
-
+  /// Every course in the current sort order, the student's own courses first.
+  List<Map<String, dynamic>> get _sortedCourses {
+    final key = (_courses, _courseSortOption, _enrolledCourseCodes);
+    if (_sortedMemo case (final k, final v) when k == key) return v;
+    final sorted = List.of(_courses);
+    int byCode(Map a, Map b) => a['code'].toString().toLowerCase().compareTo(
+      b['code'].toString().toLowerCase(),
+    );
+    int byCount(Map a, Map b) =>
+        (a['fileCount'] as int).compareTo(b['fileCount'] as int);
+    sorted.sort(switch (_courseSortOption) {
+      CourseSortOption.nameAsc => byCode,
+      CourseSortOption.nameDesc => (a, b) => byCode(b, a),
+      CourseSortOption.fileCountAsc => byCount,
+      CourseSortOption.fileCountDesc => (a, b) => byCount(b, a),
+    });
+    final result = [
+      ...sorted.where(_isEnrolledCourse),
+      ...sorted.where((c) => !_isEnrolledCourse(c)),
+    ];
+    _sortedMemo = (key, result);
     return result;
   }
 
+  (Object, List<Map<String, dynamic>>)? _sortedMemo;
+
+  List<Map<String, dynamic>> get _filteredCourses {
+    if (_searchQuery.isEmpty) return _sortedCourses;
+    final query = _searchQuery.toLowerCase();
+    return _sortedCourses.where((course) {
+      return course['code'].toString().toLowerCase().contains(query) ||
+          course['name'].toString().toLowerCase().contains(query);
+    }).toList();
+  }
+
   int get _enrolledCourseCount {
-    if (_searchQuery.isNotEmpty || _enrolledCourseEntries.isEmpty) return 0;
-    return _enrolledCourseEntries.length;
+    if (_searchQuery.isNotEmpty) return 0;
+    return _courses.where(_isEnrolledCourse).length;
   }
 
   List<Map<String, dynamic>> get _filteredFiles {
-    List<Map<String, dynamic>> filtered;
+    final key = (_courseFiles, _searchQuery, _typeFilter, _fileSortOption);
+    if (_filesMemo case (final k, final v) when k == key) return v;
+    final query = _searchQuery.toLowerCase();
+    final filtered = _courseFiles.where((file) {
+      if (_typeFilter != null &&
+          AcadResourceType.fromKey(file['resource_type'] as String?) !=
+              _typeFilter) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return (file['name'] ?? '').toString().toLowerCase().contains(query) ||
+          (file['path'] ?? '').toString().toLowerCase().contains(query) ||
+          (file['tags'] as List<dynamic>? ?? [])
+              .join(' ')
+              .toLowerCase()
+              .contains(query);
+    }).toList();
 
-    if (_searchQuery.isEmpty) {
-      filtered = List.from(_courseFiles);
-    } else {
-      filtered =
-          _courseFiles.where((file) {
-            final name = (file['name'] ?? '').toString().toLowerCase();
-            final path = (file['path'] ?? '').toString().toLowerCase();
-            final tags =
-                (file['tags'] as List<dynamic>? ?? []).join(' ').toLowerCase();
-            final query = _searchQuery.toLowerCase();
-            return name.contains(query) ||
-                path.contains(query) ||
-                tags.contains(query);
-          }).toList();
-    }
-    if (_typeFilter != null) {
-      filtered = filtered
-          .where((f) => AcadResourceType.fromKey(f['resource_type'] as String?) == _typeFilter)
-          .toList();
-    }
-
-    // Apply sorting
-    switch (_fileSortOption) {
-      case FileSortOption.nameAsc:
-        filtered.sort(
-          (a, b) => (a['name'] ?? '').toString().toLowerCase().compareTo(
-            (b['name'] ?? '').toString().toLowerCase(),
-          ),
-        );
-        break;
-      case FileSortOption.nameDesc:
-        filtered.sort(
-          (a, b) => (b['name'] ?? '').toString().toLowerCase().compareTo(
-            (a['name'] ?? '').toString().toLowerCase(),
-          ),
-        );
-        break;
-      case FileSortOption.dateAsc:
-        filtered.sort((a, b) {
-          final aDate = a['uploadedAt'];
-          final bDate = b['uploadedAt'];
-          if (aDate == null && bDate == null) return 0;
-          if (aDate == null) return -1;
-          if (bDate == null) return 1;
-          final aDateTime =
-              aDate is Timestamp
-                  ? aDate.toDate()
-                  : DateTime.tryParse(aDate.toString()) ?? DateTime(1970);
-          final bDateTime =
-              bDate is Timestamp
-                  ? bDate.toDate()
-                  : DateTime.tryParse(bDate.toString()) ?? DateTime(1970);
-          return aDateTime.compareTo(bDateTime);
-        });
-        break;
-      case FileSortOption.dateDesc:
-        filtered.sort((a, b) {
-          final aDate = a['uploadedAt'];
-          final bDate = b['uploadedAt'];
-          if (aDate == null && bDate == null) return 0;
-          if (aDate == null) return 1;
-          if (bDate == null) return -1;
-          final aDateTime =
-              aDate is Timestamp
-                  ? aDate.toDate()
-                  : DateTime.tryParse(aDate.toString()) ?? DateTime(1970);
-          final bDateTime =
-              bDate is Timestamp
-                  ? bDate.toDate()
-                  : DateTime.tryParse(bDate.toString()) ?? DateTime(1970);
-          return bDateTime.compareTo(aDateTime);
-        });
-        break;
-      case FileSortOption.sizeAsc:
-        filtered.sort(
-          (a, b) => (a['size'] as int? ?? 0).compareTo(b['size'] as int? ?? 0),
-        );
-        break;
-      case FileSortOption.sizeDesc:
-        filtered.sort(
-          (a, b) => (b['size'] as int? ?? 0).compareTo(a['size'] as int? ?? 0),
-        );
-        break;
-    }
-
+    // Keys computed once per file, not once per comparison.
+    Comparable keyOf(Map<String, dynamic> f) => switch (_fileSortOption) {
+      FileSortOption.nameAsc ||
+      FileSortOption.nameDesc => (f['name'] ?? '').toString().toLowerCase(),
+      FileSortOption.dateAsc || FileSortOption.dateDesc => _uploadedAt(f),
+      FileSortOption.sizeAsc ||
+      FileSortOption.sizeDesc => (f['size'] as num?) ?? 0,
+    };
+    final keys = {for (final f in filtered) f: keyOf(f)};
+    final descending = switch (_fileSortOption) {
+      FileSortOption.nameDesc ||
+      FileSortOption.dateDesc ||
+      FileSortOption.sizeDesc => true,
+      _ => false,
+    };
+    filtered.sort((a, b) {
+      final c = keys[a]!.compareTo(keys[b]!);
+      return descending ? -c : c;
+    });
+    _filesMemo = (key, filtered);
     return filtered;
+  }
+
+  (Object, List<Map<String, dynamic>>)? _filesMemo;
+
+  /// Undated files sort as oldest.
+  static DateTime _uploadedAt(Map<String, dynamic> file) {
+    final v = file['uploadedAt'];
+    if (v is Timestamp) return v.toDate();
+    return DateTime.tryParse(v?.toString() ?? '') ?? DateTime(1970);
   }
 
   void _openFile(Map<String, dynamic> file, String type) async {
@@ -1133,7 +884,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           if (value == null) return;
           setState(() => _courseSortOption = value);
           Navigator.pop(context);
-          if (_searchQuery.isEmpty) _loadCourses();
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1256,7 +1006,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
   Map<String, dynamic>? _courseEntryFor(String? code) {
     if (code == null) return null;
-    for (final course in [..._enrolledCourseEntries, ..._courses]) {
+    for (final course in _courses) {
       if (course['code'] == code) return course;
     }
     return null;
@@ -1305,7 +1055,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               ? [
                 AcadDrivesMetric(
                   value: '${_courseFiles.length}',
-                  label: 'files loaded',
+                  label: 'files',
                   icon: Icons.description_outlined,
                 ),
                 AcadDrivesMetric(
@@ -1321,8 +1071,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               ]
               : [
                 AcadDrivesMetric(
-                  value:
-                      '${_totalCourseCount > 0 ? _totalCourseCount : _courses.length}',
+                  value: '${_courses.length}',
                   label: 'courses',
                   icon: Icons.menu_book_rounded,
                 ),
@@ -1363,25 +1112,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 
   void _onResourceSearchChanged(String value) {
-    final wasEmpty = _searchQuery.isEmpty;
-    final isNowEmpty = value.isEmpty;
     setState(() => _searchQuery = value);
-    if (_selectedCourse == null && !_showingBookmarks) {
-      if (wasEmpty && !isNowEmpty) {
-        _loadAllCoursesForSearch();
-      } else if (!wasEmpty && isNowEmpty) {
-        _loadCourses();
-      }
-    }
   }
 
   void _clearResourceSearch() {
     _searchController.clear();
-    final wasSearching = _searchQuery.isNotEmpty;
     setState(() => _searchQuery = '');
-    if (_selectedCourse == null && !_showingBookmarks && wasSearching) {
-      _loadCourses();
-    }
   }
 
   Widget _buildResourceToolbar() {
@@ -1463,12 +1199,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   Widget _buildDesktopCourseNavigator() {
     final scheme = Theme.of(context).colorScheme;
     final starredCodes = UserSettingsService().starredCourses;
-    final courses = <Map<String, dynamic>>[];
-    final seen = <String>{};
-    for (final course in [..._enrolledCourseEntries, ..._courses]) {
-      final code = (course['code'] ?? '').toString();
-      if (code.isNotEmpty && seen.add(code)) courses.add(course);
-    }
+    final courses = _sortedCourses;
 
     return SizedBox(
       width: 350,
@@ -1484,7 +1215,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               padding: const EdgeInsets.fromLTRB(18, 17, 12, 10),
               child: AcadDrivesSectionTitle(
                 title: 'Courses',
-                caption: '${courses.length} currently loaded',
+                caption: '${courses.length} course${courses.length == 1 ? '' : 's'}',
                 trailing: IconButton(
                   onPressed: _goBackToCourses,
                   icon: const Icon(Icons.grid_view_rounded, size: 20),
@@ -1540,7 +1271,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               title: _selectedCourse ?? 'Resources',
               caption: title.isEmpty ? 'Folders and files' : title,
               trailing: IconButton(
-                onPressed: () => _loadCourseFiles(_selectedCourse!),
+                onPressed:
+                    () => _loadCourseFiles(_selectedCourse!, refresh: true),
                 icon: const Icon(Icons.refresh_rounded, size: 20),
                 tooltip: 'Refresh resources',
               ),
@@ -1727,7 +1459,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     if (_isLoading) {
       final skeleton = AcadDrivesSkeleton(grid: !isMobile);
       return isMobile
-          ? _buildMobileResourceState(skeleton, onRefresh: _loadCourses)
+          ? _buildMobileResourceState(skeleton, onRefresh: _refreshCourses)
           : skeleton;
     }
 
@@ -1754,7 +1486,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         ),
       );
       return isMobile
-          ? _buildMobileResourceState(empty, onRefresh: _loadCourses)
+          ? _buildMobileResourceState(empty, onRefresh: _refreshCourses)
           : empty;
     }
 
@@ -1905,9 +1637,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
     if (isMobile) {
       return RefreshIndicator(
-        onRefresh: _loadCourses,
+        onRefresh: _refreshCourses,
         child: CustomScrollView(
-          controller: _coursesScrollController,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const AlwaysScrollableScrollPhysics(),
           scrollCacheExtent: ScrollCacheExtent.pixels(800),
@@ -1957,18 +1688,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               ),
             SliverList(
               delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  if (index >= restCourses.length) {
-                    return _buildLoadingFooter();
-                  }
-                  // No per-item entrance animation: this list is lazy and
-                  // paginated, so animating on build re-fades cards every
-                  // time they scroll back into view.
-                  return courseCardWithStar(restCourses[index]);
-                },
-                childCount:
-                    restCourses.length +
-                    (_hasMoreCourses && _searchQuery.isEmpty ? 1 : 0),
+                // No per-item entrance animation: this list is lazy, so
+                // animating on build re-fades cards that scroll back in.
+                (context, index) => courseCardWithStar(restCourses[index]),
+                childCount: restCourses.length,
               ),
             ),
             const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
@@ -1983,7 +1706,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         _buildCourseCountBar(courses.length),
         Expanded(
           child: CustomScrollView(
-            controller: _coursesScrollController,
             slivers: [
               if (hasStarred) ...[
                 SliverToBoxAdapter(
@@ -2033,18 +1755,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 padding: const EdgeInsets.all(16),
                 sliver: SliverGrid(
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      if (index >= restCourses.length) {
-                        return _buildLoadingFooter();
-                      }
-                      return courseCardWithStar(
-                        restCourses[index],
-                        compact: true,
-                      );
-                    },
-                    childCount:
-                        restCourses.length +
-                        (_hasMoreCourses && _searchQuery.isEmpty ? 1 : 0),
+                    (context, index) =>
+                        courseCardWithStar(restCourses[index], compact: true),
+                    childCount: restCourses.length,
                   ),
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 360,
@@ -2061,14 +1774,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
   }
 
+  Future<void> _refreshCourses() => _loadCourses(refresh: true);
+
   Widget _buildCourseCountBar(int shown) {
-    final total = _searchQuery.isNotEmpty ? shown : _totalCourseCount;
     final label =
         _searchQuery.isNotEmpty
             ? '$shown result${shown == 1 ? '' : 's'}'
-            : _hasMoreCourses
-            ? 'Showing $shown of $total courses'
-            : '$total courses';
+            : '$shown course${shown == 1 ? '' : 's'}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
@@ -2083,13 +1795,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildLoadingFooter() {
-    return const Padding(
-      padding: EdgeInsets.all(16),
-      child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
     );
   }
 
@@ -2196,7 +1901,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
   Widget _buildFilesView() {
     final mobile = ResponsiveService.isMobile(context);
-    Future<void> refresh() => _loadCourseFiles(_selectedCourse!);
+    Future<void> refresh() => _loadCourseFiles(_selectedCourse!, refresh: true);
     if (_isLoadingFiles) {
       const skeleton = GenericListSkeleton(count: 8, itemHeight: 56);
       return mobile
@@ -2227,102 +1932,267 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           : empty;
     }
 
-    // Group files by driveName and then create hierarchical folder structure
-    final Map<String, _FolderTree> driveTrees = {};
-    final Map<String, String> driveContributors = {};
-    for (final file in files) {
-      final driveName = file['driveName'] as String? ?? 'Unknown Drive';
-      final path = file['path'] as String? ?? '';
-      final contributor = file['contributor'] as String?;
+    final drives = _driveTrees(files);
+    final scheme = Theme.of(context).colorScheme;
 
-      // Track contributor per drive (use the first one found)
-      if (contributor != null &&
-          contributor.isNotEmpty &&
-          !driveContributors.containsKey(driveName)) {
-        driveContributors[driveName] = contributor;
-      }
-
-      // Extract folder path from the path field
-      final pathParts = path.split('/');
-      List<String> folderPath = [];
-      if (pathParts.length > 1) {
-        // Get folder structure, exclude filename
-        folderPath = pathParts.sublist(0, pathParts.length - 1);
-      }
-
-      // If no folder structure, put in root
-      if (folderPath.isEmpty) {
-        folderPath = ['General'];
-      }
-
-      driveTrees.putIfAbsent(driveName, () => _FolderTree());
-      driveTrees[driveName]!.addFile(folderPath, file);
-    }
-
-    final driveNames = driveTrees.keys.toList()..sort(_naturalSort);
-
+    // Only rows that are visible get built: a course can hold thousands of
+    // files, and building whole subtrees (as AnimatedCrossFade did, even
+    // collapsed) cost seconds on big courses.
     return RefreshIndicator(
       onRefresh: refresh,
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification.metrics.extentAfter < 320 &&
-              _hasMoreFiles &&
-              !_isLoadingMoreFiles) {
-            _loadMoreFiles();
-          }
-          return false;
-        },
-        child: ListView.builder(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          itemCount:
-              driveNames.length +
-              (mobile ? 1 : 0) +
-              ((_hasMoreFiles || _isLoadingMoreFiles) ? 1 : 0),
-          itemBuilder: (context, index) {
-            if (mobile && index == 0) return _buildMobileResourceToolbar();
-            final contentIndex = index - (mobile ? 1 : 0);
-            if (contentIndex >= driveNames.length) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Center(
-                  child:
-                      _isLoadingMoreFiles
-                          ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                          : OutlinedButton.icon(
-                            onPressed: _loadMoreFiles,
-                            icon: const Icon(
-                              Icons.expand_more_rounded,
-                              size: 18,
-                            ),
-                            label: Text('Load $_filePageSize more files'),
-                          ),
+      child: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          if (mobile) SliverToBoxAdapter(child: _buildMobileResourceToolbar()),
+          for (final drive in drives)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              sliver: DecoratedSliver(
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: AppDesign.cardBorderRadius(context),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.3),
+                  ),
                 ),
-              );
-            }
-            final driveName = driveNames[contentIndex];
-            final folderTree = driveTrees[driveName]!;
-            final contributor = driveContributors[driveName];
+                sliver: _buildDriveSliver(drive),
+              ),
+            ),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
+        ],
+      ),
+    );
+  }
 
-            return _DriveHierarchySection(
-              driveName: driveName,
-              contributor: contributor,
-              driveLink: _selectedDriveLinks[driveName] as String?,
-              folderTree: folderTree,
-              onOpenFile: (file, type) => _openFile(file, type),
-              onShowFileInfo: (file) => _showFileInfo(file),
+  /// Drives in natural order, each with its folder tree and contributor.
+  List<({String name, String? contributor, _FolderTree tree})> _driveTrees(
+    List<Map<String, dynamic>> files,
+  ) {
+    if (_drivesMemo case (final k, final v) when identical(k, files)) return v;
+    final trees = <String, _FolderTree>{};
+    final contributors = <String, String>{};
+    for (final file in files) {
+      final driveName = file['driveName'] as String? ?? 'Unknown Drive';
+      final contributor = file['contributor'] as String?;
+      if (contributor != null && contributor.isNotEmpty) {
+        contributors.putIfAbsent(driveName, () => contributor);
+      }
+      final parts = (file['path'] as String? ?? '').split('/');
+      final folderPath =
+          parts.length > 1 ? parts.sublist(0, parts.length - 1) : ['General'];
+      trees.putIfAbsent(driveName, _FolderTree.new).addFile(folderPath, file);
+    }
+    final result = [
+      for (final name in trees.keys.toList()..sort(_naturalSort))
+        (name: name, contributor: contributors[name], tree: trees[name]!),
+    ];
+    _drivesMemo = (files, result);
+    return result;
+  }
+
+  (Object, List<({String name, String? contributor, _FolderTree tree})>)?
+  _drivesMemo;
+
+  Widget _buildDriveSliver(
+    ({String name, String? contributor, _FolderTree tree}) drive,
+  ) {
+    final rows = <({int level, String? key, String? name, _FolderTree? tree, Map<String, dynamic>? file})>[];
+    void addRows(_FolderTree tree, String key, int level) {
+      for (final name in tree.sortedFolderNames) {
+        final sub = tree.subfolders[name]!;
+        final subKey = '$key/$name';
+        rows.add((level: level, key: subKey, name: name, tree: sub, file: null));
+        if (_expandedFolders.contains(subKey)) addRows(sub, subKey, level + 1);
+      }
+      for (final file in tree.files) {
+        rows.add((level: level, key: null, name: null, tree: null, file: file));
+      }
+    }
+
+    final expanded = !_collapsedDrives.contains(drive.name);
+    if (expanded) addRows(drive.tree, drive.name, 0);
+
+    return SliverList.builder(
+      itemCount: 1 + rows.length,
+      itemBuilder: (context, i) {
+        if (i == 0) return _buildDriveHeader(drive, expanded);
+        final row = rows[i - 1];
+        final file = row.file;
+        if (file != null) {
+          final fileId = file['id'] as String? ?? '';
+          return Padding(
+            padding: EdgeInsets.only(left: 16.0 + row.level * 20.0),
+            child: _FileCard(
+              file: file,
+              onOpen: (type) => _openFile(file, type),
+              onInfo: () => _showFileInfo(file),
               formatFileSize: _formatFileSize,
               formatDate: _formatDate,
-              onDownloadZip: _downloadAsZip,
-              isBookmarked:
-                  (fileId) =>
-                      UserSettingsService().isAcadDriveBookmarked(fileId),
-              onToggleBookmark: (fileId) => _toggleBookmark(fileId),
-            );
-          },
+              isBookmarked: UserSettingsService().isAcadDriveBookmarked(fileId),
+              onToggleBookmark:
+                  fileId.isEmpty ? null : () => _toggleBookmark(fileId),
+            ),
+          );
+        }
+        return _buildFolderRow(row.name!, row.key!, row.tree!, row.level);
+      },
+    );
+  }
+
+  Widget _buildDriveHeader(
+    ({String name, String? contributor, _FolderTree tree}) drive,
+    bool expanded,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final total = drive.tree.totalFileCount;
+    final folders = drive.tree.subfolders.length;
+    final driveLink = _selectedDriveLinks[drive.name];
+    return Column(
+      children: [
+        InkWell(
+          onTap: () => setState(() {
+            if (!_collapsedDrives.remove(drive.name)) {
+              _collapsedDrives.add(drive.name);
+            }
+          }),
+          borderRadius: BorderRadius.vertical(
+            top: const Radius.circular(10),
+            bottom: expanded ? Radius.zero : const Radius.circular(10),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Icon(
+                  expanded ? Icons.folder_open_rounded : Icons.folder_rounded,
+                  color: scheme.onSurface.withValues(alpha: 0.5),
+                  size: 20,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        drive.name,
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: '$total file${total == 1 ? '' : 's'}'),
+                            TextSpan(
+                              text: ' · $folders folder${folders == 1 ? '' : 's'}',
+                            ),
+                            if (drive.contributor != null &&
+                                drive.contributor!.isNotEmpty)
+                              TextSpan(
+                                text: ' · ${drive.contributor}',
+                                style: const TextStyle(fontStyle: FontStyle.italic),
+                              ),
+                          ],
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurface.withValues(alpha: 0.45),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (driveLink != null)
+                  IconButton(
+                    onPressed: () => launchUrl(Uri.parse(driveLink)),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    tooltip: 'Open in Google Drive',
+                    visualDensity: VisualDensity.compact,
+                    color: scheme.onSurface.withValues(alpha: 0.5),
+                  ),
+                if (kIsWeb)
+                  IconButton(
+                    onPressed: () => _downloadAsZip(drive.name, drive.tree),
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    tooltip: 'Download all files as zip',
+                    visualDensity: VisualDensity.compact,
+                    color: scheme.onSurface.withValues(alpha: 0.5),
+                  ),
+                Icon(
+                  expanded ? Icons.expand_less : Icons.expand_more,
+                  color: scheme.onSurface.withValues(alpha: 0.4),
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (expanded)
+          Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.3)),
+      ],
+    );
+  }
+
+  Widget _buildFolderRow(String name, String key, _FolderTree tree, int level) {
+    final scheme = Theme.of(context).colorScheme;
+    final expanded = _expandedFolders.contains(key);
+    final muted = scheme.onSurface.withValues(alpha: 0.45);
+    return InkWell(
+      onTap: () => setState(() {
+        if (!_expandedFolders.remove(key)) _expandedFolders.add(key);
+      }),
+      child: Container(
+        padding: EdgeInsets.only(
+          left: 16.0 + level * 20.0,
+          right: 16,
+          top: 12,
+          bottom: 12,
+        ),
+        color: scheme.onSurface.withValues(
+          alpha: (0.04 + level * 0.02).clamp(0.0, 0.1),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              tree.subfolders.isNotEmpty || tree.files.isNotEmpty
+                  ? (expanded ? Icons.folder_open : Icons.folder)
+                  : Icons.folder_outlined,
+              color: muted,
+              size: 18,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                name,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface.withValues(alpha: 0.75),
+                ),
+              ),
+            ),
+            Text(
+              '${tree.totalFileCount}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: scheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+            if (kIsWeb)
+              IconButton(
+                onPressed: () => _downloadAsZip(name, tree),
+                icon: const Icon(Icons.download_rounded, size: 16),
+                tooltip: 'Download folder as zip',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                padding: EdgeInsets.zero,
+                color: muted,
+              ),
+            const SizedBox(width: 4),
+            Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              color: muted,
+              size: 16,
+            ),
+          ],
         ),
       ),
     );
@@ -2726,7 +2596,6 @@ class _FileCard extends StatelessWidget {
   }
 }
 
-// Folder Tree Data Structure
 class _FolderTree {
   final Map<String, _FolderTree> subfolders = {};
   final List<Map<String, dynamic>> files = [];
@@ -2735,19 +2604,17 @@ class _FolderTree {
     if (folderPath.isEmpty) {
       files.add(file);
     } else {
-      final folderName = folderPath.first;
-      subfolders.putIfAbsent(folderName, () => _FolderTree());
-      subfolders[folderName]!.addFile(folderPath.sublist(1), file);
+      subfolders
+          .putIfAbsent(folderPath.first, _FolderTree.new)
+          .addFile(folderPath.sublist(1), file);
     }
   }
 
-  int get totalFileCount {
-    int count = files.length;
-    for (final subfolder in subfolders.values) {
-      count += subfolder.totalFileCount;
-    }
-    return count;
-  }
+  // Read on every build of a visible row; the tree is immutable once built.
+  late final int totalFileCount = files.length +
+      subfolders.values.fold(0, (n, f) => n + f.totalFileCount);
+  late final List<String> sortedFolderNames =
+      subfolders.keys.toList()..sort(_naturalSort);
 
   List<({String path, Map<String, dynamic> file})> collectAllFiles([
     String prefix = '',
@@ -2762,360 +2629,6 @@ class _FolderTree {
       result.addAll(entry.value.collectAllFiles(subPrefix));
     }
     return result;
-  }
-}
-
-// Hierarchical Drive Section Widget
-class _DriveHierarchySection extends StatefulWidget {
-  final String driveName;
-  final String? contributor;
-  final String? driveLink;
-  final _FolderTree folderTree;
-  final Function(Map<String, dynamic>, String) onOpenFile;
-  final Function(Map<String, dynamic>) onShowFileInfo;
-  final String Function(int) formatFileSize;
-  final String Function(dynamic) formatDate;
-  final Future<void> Function(String zipName, _FolderTree folderTree)
-  onDownloadZip;
-  final bool Function(String)? isBookmarked;
-  final Function(String)? onToggleBookmark;
-
-  const _DriveHierarchySection({
-    required this.driveName,
-    this.contributor,
-    this.driveLink,
-    required this.folderTree,
-    required this.onOpenFile,
-    required this.onShowFileInfo,
-    required this.formatFileSize,
-    required this.formatDate,
-    required this.onDownloadZip,
-    this.isBookmarked,
-    this.onToggleBookmark,
-  });
-
-  @override
-  State<_DriveHierarchySection> createState() => _DriveHierarchySectionState();
-}
-
-class _DriveHierarchySectionState extends State<_DriveHierarchySection> {
-  bool _isExpanded = true;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            onTap: () => setState(() => _isExpanded = !_isExpanded),
-            borderRadius: BorderRadius.vertical(
-              top: const Radius.circular(10),
-              bottom: _isExpanded ? Radius.zero : const Radius.circular(10),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  Icon(
-                    _isExpanded
-                        ? Icons.folder_open_rounded
-                        : Icons.folder_rounded,
-                    color: scheme.onSurface.withValues(alpha: 0.5),
-                    size: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.driveName,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 2),
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text:
-                                    '${widget.folderTree.totalFileCount} file${widget.folderTree.totalFileCount == 1 ? '' : 's'}',
-                              ),
-                              TextSpan(
-                                text:
-                                    ' · ${widget.folderTree.subfolders.length} folder${widget.folderTree.subfolders.length == 1 ? '' : 's'}',
-                              ),
-                              if (widget.contributor != null &&
-                                  widget.contributor!.isNotEmpty)
-                                TextSpan(
-                                  text: ' · ${widget.contributor}',
-                                  style: TextStyle(fontStyle: FontStyle.italic),
-                                ),
-                            ],
-                          ),
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.45),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (widget.driveLink != null)
-                    IconButton(
-                      onPressed: () => launchUrl(Uri.parse(widget.driveLink!)),
-                      icon: Icon(Icons.open_in_new_rounded, size: 18),
-                      tooltip: 'Open in Google Drive',
-                      visualDensity: VisualDensity.compact,
-                      color: scheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  if (kIsWeb)
-                    IconButton(
-                      onPressed:
-                          () => widget.onDownloadZip(
-                            widget.driveName,
-                            widget.folderTree,
-                          ),
-                      icon: Icon(Icons.download_rounded, size: 18),
-                      tooltip: 'Download all files as zip',
-                      visualDensity: VisualDensity.compact,
-                      color: scheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  Icon(
-                    _isExpanded ? Icons.expand_less : Icons.expand_more,
-                    color: scheme.onSurface.withValues(alpha: 0.4),
-                    size: 20,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          AnimatedCrossFade(
-            duration: AppDesign.animDurationNormal,
-            sizeCurve: AppDesign.animCurve,
-            crossFadeState:
-                _isExpanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-            firstChild: const SizedBox.shrink(),
-            secondChild: Column(
-              children: [
-                Divider(
-                  height: 1,
-                  color: scheme.outlineVariant.withValues(alpha: 0.3),
-                ),
-                _FolderNode(
-                  folderTree: widget.folderTree,
-                  level: 0,
-                  onOpenFile: widget.onOpenFile,
-                  onShowFileInfo: widget.onShowFileInfo,
-                  formatFileSize: widget.formatFileSize,
-                  formatDate: widget.formatDate,
-                  onDownloadZip: widget.onDownloadZip,
-                  isBookmarked: widget.isBookmarked,
-                  onToggleBookmark: widget.onToggleBookmark,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// Recursive Folder Node Widget
-class _FolderNode extends StatefulWidget {
-  final _FolderTree folderTree;
-  final int level;
-  final String? folderName;
-  final Function(Map<String, dynamic>, String) onOpenFile;
-  final Function(Map<String, dynamic>) onShowFileInfo;
-  final String Function(int) formatFileSize;
-  final String Function(dynamic) formatDate;
-  final Future<void> Function(String zipName, _FolderTree folderTree)
-  onDownloadZip;
-  final bool Function(String)? isBookmarked;
-  final Function(String)? onToggleBookmark;
-
-  const _FolderNode({
-    required this.folderTree,
-    required this.level,
-    this.folderName,
-    required this.onOpenFile,
-    required this.onShowFileInfo,
-    required this.formatFileSize,
-    required this.formatDate,
-    required this.onDownloadZip,
-    this.isBookmarked,
-    this.onToggleBookmark,
-  });
-
-  @override
-  State<_FolderNode> createState() => _FolderNodeState();
-}
-
-class _FolderNodeState extends State<_FolderNode> {
-  final Map<String, bool> _folderExpanded = {};
-
-  @override
-  Widget build(BuildContext context) {
-    final subfolderNames =
-        widget.folderTree.subfolders.keys.toList()..sort(_naturalSort);
-
-    return Column(
-      children: [
-        // Render subfolders
-        ...subfolderNames.map((folderName) {
-          final subfolder = widget.folderTree.subfolders[folderName]!;
-          final isExpanded = _folderExpanded[folderName] ?? false;
-          final hasSubfolders = subfolder.subfolders.isNotEmpty;
-
-          return Column(
-            children: [
-              // Folder Header
-              InkWell(
-                onTap:
-                    () => setState(
-                      () => _folderExpanded[folderName] = !isExpanded,
-                    ),
-                child: Container(
-                  padding: EdgeInsets.only(
-                    left: 16.0 + (widget.level * 20.0),
-                    right: 16,
-                    top: 12,
-                    bottom: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _getFolderBackgroundColor(context, widget.level),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        hasSubfolders || subfolder.files.isNotEmpty
-                            ? (isExpanded ? Icons.folder_open : Icons.folder)
-                            : Icons.folder_outlined,
-                        color: _getFolderIconColor(context, widget.level),
-                        size: 18,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          folderName,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: _getFolderTextColor(context, widget.level),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${subfolder.totalFileCount}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      if (kIsWeb)
-                        IconButton(
-                          onPressed:
-                              () => widget.onDownloadZip(folderName, subfolder),
-                          icon: Icon(Icons.download_rounded, size: 16),
-                          tooltip: 'Download folder as zip',
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
-                          ),
-                          padding: EdgeInsets.zero,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.45),
-                        ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        isExpanded ? Icons.expand_less : Icons.expand_more,
-                        color: _getFolderIconColor(context, widget.level),
-                        size: 16,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Folder Contents (Recursive)
-              AnimatedCrossFade(
-                duration: AppDesign.animDurationNormal,
-                sizeCurve: AppDesign.animCurve,
-                crossFadeState:
-                    isExpanded
-                        ? CrossFadeState.showSecond
-                        : CrossFadeState.showFirst,
-                firstChild: const SizedBox.shrink(),
-                secondChild: _FolderNode(
-                  folderTree: subfolder,
-                  level: widget.level + 1,
-                  folderName: folderName,
-                  onOpenFile: widget.onOpenFile,
-                  onShowFileInfo: widget.onShowFileInfo,
-                  formatFileSize: widget.formatFileSize,
-                  formatDate: widget.formatDate,
-                  onDownloadZip: widget.onDownloadZip,
-                  isBookmarked: widget.isBookmarked,
-                  onToggleBookmark: widget.onToggleBookmark,
-                ),
-              ),
-            ],
-          );
-        }),
-
-        // Render files at this level
-        ...widget.folderTree.files.map((file) {
-          final fileId = file['id'] as String? ?? '';
-          return Container(
-            margin: EdgeInsets.only(left: 16.0 + (widget.level * 20.0)),
-            child: _FileCard(
-              file: file,
-              onOpen: (type) => widget.onOpenFile(file, type),
-              onInfo: () => widget.onShowFileInfo(file),
-              formatFileSize: widget.formatFileSize,
-              formatDate: widget.formatDate,
-              isBookmarked: widget.isBookmarked?.call(fileId) ?? false,
-              onToggleBookmark:
-                  widget.onToggleBookmark != null && fileId.isNotEmpty
-                      ? () => widget.onToggleBookmark!(fileId)
-                      : null,
-            ),
-          );
-        }),
-      ],
-    );
-  }
-
-  Color _getFolderBackgroundColor(BuildContext context, int level) {
-    final scheme = Theme.of(context).colorScheme;
-    final alpha = (0.04 + level * 0.02).clamp(0.0, 0.1);
-    return scheme.onSurface.withValues(alpha: alpha);
-  }
-
-  Color _getFolderIconColor(BuildContext context, int level) {
-    return Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45);
-  }
-
-  Color _getFolderTextColor(BuildContext context, int level) {
-    return Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.75);
   }
 }
 

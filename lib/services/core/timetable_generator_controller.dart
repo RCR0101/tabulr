@@ -298,7 +298,9 @@ class TimetableGeneratorController extends ChangeNotifier {
         () => TimetableGenerator.generateTimetables(
           availableCourses,
           constraints,
-          maxTimetables: 30,
+          maxTimetables: 50,
+          // The shortlist is chosen with the same weights the ranking uses.
+          importance: _axisImportance,
         ),
         {
           'mandatory_count': _mandatoryCourses.length,

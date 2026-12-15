@@ -40,8 +40,6 @@ class CourseHistoryService extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
 
-  String get _cacheKey => 'course_history_${CampusService.campusId}';
-
   DocumentReference<Map<String, dynamic>> _bundleRef(String campusId) =>
       _firestore
           .collection(FirestoreCollections.campuses)
@@ -52,9 +50,19 @@ class CourseHistoryService extends ChangeNotifier {
   Future<void> load({bool forceRefresh = false}) async {
     final campusId = CampusService.campusId;
     if (!forceRefresh && _loadedCampusId == campusId && !_history.isEmpty) {
+      // P → H → P: H's load is still in flight and won't clear the spinner
+      // (see finally), so this campus's early return must.
+      if (_isLoading || _error != null) {
+        _isLoading = false;
+        _error = null;
+        notifyListeners();
+      }
       return;
     }
 
+    // Pinned: the getter read after an await wrote a slower load for the campus
+    // just left under the new campus's key.
+    final cacheKey = 'course_history_$campusId';
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -63,14 +71,17 @@ class CourseHistoryService extends ChangeNotifier {
       List<Map<String, dynamic>>? entries;
       if (!forceRefresh) {
         entries = await _localCache.readIfFresh(
-          _cacheKey,
-          metadataRef: CampusService.metadataDocRef(_firestore),
+          cacheKey,
+          metadataRef: CampusService.metadataDocRef(_firestore, campusId),
         );
       }
 
       if (entries == null) {
+        final readAt = DateTime.now();
         entries = await _readBundle(campusId);
-        if (entries != null) await _localCache.write(_cacheKey, entries);
+        if (entries != null) {
+          await _localCache.write(cacheKey, entries, readAt: readAt);
+        }
       }
 
       // A campus switch starts its own load; committing a slower load for the
@@ -82,15 +93,23 @@ class CourseHistoryService extends ChangeNotifier {
           ? CourseHistory.empty
           : CourseHistory.fromBundle(entries);
       _loadedCampusId = campusId;
+      _error = null; // a failed load for another campus may have set it
       SecureLogger.info('CourseHistoryService',
           'Loaded ${_history.terms.length} terms, ${_history.courses.length} courses');
     } catch (e) {
-      _error = 'Failed to load course history: $e';
-      _history = CourseHistory.empty;
-      SecureLogger.error('CourseHistoryService', _error!);
+      final message = 'Failed to load course history: $e';
+      SecureLogger.error('CourseHistoryService', message);
+      // A superseded load timing out must not wipe the current campus's data.
+      if (campusId == CampusService.campusId) {
+        _error = message;
+        _history = CourseHistory.empty;
+      }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      // Nor hide the spinner of the current campus's load.
+      if (campusId == CampusService.campusId) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 

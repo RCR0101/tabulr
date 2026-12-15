@@ -24,7 +24,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 60 # a full sync lists ~48k files in ~17 minutes
     defaults:
       run:
         working-directory: scripts/acad-drives

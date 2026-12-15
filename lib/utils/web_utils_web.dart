@@ -34,14 +34,6 @@ void removeBeforeUnloadListener() {
   _beforeUnloadListener = null;
 }
 
-void addPageHideListener(void Function() callback) {
-  web.window.addEventListener('pagehide', ((web.Event _) => callback()).toJS);
-}
-
-void clearLocalStorageItem(String key) {
-  web.window.localStorage.removeItem(key);
-}
-
 void setLocalStorageItem(String key, String value) {
   try {
     web.window.localStorage.setItem(key, value);

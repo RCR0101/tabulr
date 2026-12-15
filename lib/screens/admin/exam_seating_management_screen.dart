@@ -69,16 +69,25 @@ class _ExamSeatingManagementScreenState
     _load();
   }
 
+  /// Campus switches and searches overlap; a slower earlier load landing
+  /// last would list one campus's rows under another, and editing one would
+  /// then write it into the wrong campus.
+  int _loadSeq = 0;
+
   Future<void> _load({bool force = false}) async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     try {
       final q = _searchController.text.trim();
-      _entries = await _crud.fetchExamSeating(
+      final rows = await _crud.fetchExamSeating(
         _campusId,
         query: q.isEmpty ? null : q,
         forceRefresh: force,
       );
+      if (seq != _loadSeq) return;
+      _entries = rows;
     } catch (e) {
+      if (seq != _loadSeq) return;
       ToastService.showError('Failed to load exam seating');
     }
     if (mounted) setState(() => _loading = false);

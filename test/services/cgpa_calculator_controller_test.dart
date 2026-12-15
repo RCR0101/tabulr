@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:timetable_maker/services/core/cgpa_calculator_controller.dart';
@@ -420,6 +422,30 @@ void main() {
         await c.switchProfile('gone');
         expect(c.profileId, isNull);
         expect(c.profileName, CGPACalculatorController.mainProfileName);
+      });
+
+      test('an edit made while the save is in flight stays unsaved', () async {
+        final mock = MockCGPAService();
+        final write = Completer<bool>();
+        when(() => mock.saveSemesterData(any(), any()))
+            .thenAnswer((_) => write.future);
+        final c = CGPACalculatorController(cgpaService: mock);
+        addTearDown(c.dispose);
+        c.addSemester('1-1');
+        c.addCourseToSemester('1-1', sampleCourse());
+
+        final saving = c.saveSemester('1-1');
+        c.updateGrade('1-1', 0, 'A'); // not in what is being written
+        write.complete(true);
+
+        expect(await saving, SemesterSaveResult.saved);
+        expect(c.hasUnsavedChanges, isTrue);
+
+        // A save with no edit behind it does clear the flag.
+        when(() => mock.saveSemesterData(any(), any()))
+            .thenAnswer((_) async => true);
+        await c.saveSemester('1-1');
+        expect(c.hasUnsavedChanges, isFalse);
       });
 
       test('returns failed when the service write fails', () async {

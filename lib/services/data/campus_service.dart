@@ -32,16 +32,16 @@ class CampusService {
     return firestore.collection(FirestoreCollections.campuses).doc(campusId).collection(FirestoreCollections.coursesMaster);
   }
 
-  static CollectionReference<Map<String, dynamic>> timetableRef(FirebaseFirestore firestore) {
-    return firestore.collection(FirestoreCollections.campuses).doc(campusId).collection(FirestoreCollections.timetable);
+  static CollectionReference<Map<String, dynamic>> timetableRef(FirebaseFirestore firestore, [String? campus]) {
+    return firestore.collection(FirestoreCollections.campuses).doc(campus ?? campusId).collection(FirestoreCollections.timetable);
   }
 
-  static CollectionReference<Map<String, dynamic>> examSeatingRef(FirebaseFirestore firestore) {
-    return firestore.collection(FirestoreCollections.campuses).doc(campusId).collection(FirestoreCollections.examSeating);
+  static CollectionReference<Map<String, dynamic>> examSeatingRef(FirebaseFirestore firestore, [String? campus]) {
+    return firestore.collection(FirestoreCollections.campuses).doc(campus ?? campusId).collection(FirestoreCollections.examSeating);
   }
 
-  static DocumentReference<Map<String, dynamic>> metadataDocRef(FirebaseFirestore firestore) {
-    return firestore.collection(FirestoreCollections.campuses).doc(campusId).collection(FirestoreCollections.metadata).doc(FirestoreCollections.current);
+  static DocumentReference<Map<String, dynamic>> metadataDocRef(FirebaseFirestore firestore, [String? campus]) {
+    return firestore.collection(FirestoreCollections.campuses).doc(campus ?? campusId).collection(FirestoreCollections.metadata).doc(FirestoreCollections.current);
   }
   
   static Future<void> initializeCampus() async {

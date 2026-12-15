@@ -42,8 +42,28 @@ class UserSettingsService extends ChangeNotifier {
     return userId == null || settings.userId == userId;
   }
 
-  Future<void> initializeSettings({bool force = false}) async {
-    if (_initialized && !force) return;
+  Future<void>? _initInflight;
+  String? _initInflightFor;
+
+  /// Single-flight per account. Every setter loads settings first when none
+  /// are loaded, so two marks made before the first load (a tour skipped
+  /// while settings were still loading) each started a load; the second load
+  /// landed after the first mark and replaced it, and the save that followed
+  /// wrote the settings without it.
+  Future<void> initializeSettings({bool force = false}) {
+    if (_initialized && !force) return Future.value();
+    final who = _authService.userDocId;
+    final inflight = _initInflight;
+    if (inflight != null && _initInflightFor == who) return inflight;
+    late final Future<void> load;
+    load = _initializeSettings().whenComplete(() {
+      if (identical(_initInflight, load)) _initInflight = null;
+    });
+    _initInflightFor = who;
+    return _initInflight = load;
+  }
+
+  Future<void> _initializeSettings() async {
     _isLoading = true;
     notifyListeners();
 

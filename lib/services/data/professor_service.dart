@@ -256,11 +256,6 @@ class ProfessorService extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   ProfessorSortType get sortType => _sortType;
 
-  String get _cacheKey => 'professors_${CampusService.campusId}';
-
-  DocumentReference<Map<String, dynamic>> get _metadataRef =>
-      _firestore.doc('admin_metadata/professors_${CampusService.campusId}');
-
   /// A student's correction. An admin applies it from Professor Chambers.
   Future<void> suggestChamber(Professor professor, String chamber, {required String email}) {
     return _firestore.collection(FirestoreCollections.chamberSuggestions).add({
@@ -277,9 +272,21 @@ class ProfessorService extends ChangeNotifier {
   Future<void> loadProfessors({bool forceRefresh = false}) async {
     final campusId = CampusService.campusId;
     if (_professors.isNotEmpty && !forceRefresh && _loadedCampusId == campusId) {
+      // P → H → P: H's load is still in flight and won't clear the spinner
+      // (see finally), so this campus's early return must, along with any
+      // error H's load left behind.
+      if (_isLoading || _error != null) {
+        _isLoading = false;
+        _error = null;
+        notifyListeners();
+      }
       return;
     }
 
+    // Pinned to the campus this load started for: a campus switch mid-load
+    // starts its own load, and this one must neither show its professors under
+    // the new campus nor persist them under the new campus's key.
+    final cacheKey = 'professors_$campusId';
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -287,12 +294,14 @@ class ProfessorService extends ChangeNotifier {
     try {
       if (!forceRefresh) {
         final cached = await _localCache.readIfFresh(
-          _cacheKey,
-          metadataRef: _metadataRef,
+          cacheKey,
+          metadataRef: _firestore.doc('admin_metadata/$cacheKey'),
         );
+        if (campusId != CampusService.campusId) return;
         if (cached != null) {
           _professors = cached.map((m) => Professor.fromJson(m)).toList();
           _loadedCampusId = campusId;
+          _error = null;
           _applyFilters();
           SecureLogger.info('ProfessorService', 'Loaded ${_professors.length} professors from cache');
           _isLoading = false;
@@ -301,25 +310,32 @@ class ProfessorService extends ChangeNotifier {
         }
       }
 
+      final readAt = DateTime.now();
       final snapshot = await _firestore
           .collection(FirestoreCollections.reference).doc(FirestoreCollections.professors).collection('$campusId-entries')
           .orderBy('name')
           .get();
 
       final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
+      await _localCache.write(cacheKey, rawDocs, readAt: readAt);
+      if (campusId != CampusService.campusId) return;
       _professors = rawDocs.map((m) => Professor.fromJson(m)).toList();
       _loadedCampusId = campusId;
-
-      await _localCache.write(_cacheKey, rawDocs);
+      _error = null; // a failed load for another campus may have set it
       _applyFilters();
 
       SecureLogger.info('ProfessorService', 'Loaded ${_professors.length} professors');
     } catch (e) {
-      _error = 'Failed to load professors: ${e.toString()}';
-      SecureLogger.error('ProfessorService', _error!);
+      final message = 'Failed to load professors: ${e.toString()}';
+      SecureLogger.error('ProfessorService', message);
+      if (campusId == CampusService.campusId) _error = message;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      // A superseded load must not hide the spinner of the current campus's
+      // load, or the empty state flashes "No professors" while it runs.
+      if (campusId == CampusService.campusId) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 

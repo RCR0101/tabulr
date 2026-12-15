@@ -123,8 +123,14 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   /// Selected courses and the ID are only persisted via the Save button, so
   /// flag them for the web unload prompt as soon as they diverge from what was
   /// last loaded/saved.
-  void _markDirty() =>
-      PageLeaveWarningService().setUnsaved('examSeating', true);
+  void _markDirty() {
+    _edits++;
+    PageLeaveWarningService().setUnsaved('examSeating', true);
+  }
+
+  /// Counts [_markDirty] calls, so a save can tell whether the selection or
+  /// ID changed while it was in flight and leave the leave prompt up if so.
+  int _edits = 0;
 
   void _onIdChanged() {
     _markDirty();
@@ -326,6 +332,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       return;
     }
 
+    final edits = _edits;
     setState(() => _isSaving = true);
 
     final success = await _examService.saveUserData(
@@ -333,10 +340,11 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       studentId: _idController.text.trim(),
     );
 
+    if (!mounted) return;
     setState(() => _isSaving = false);
 
     if (success) {
-      PageLeaveWarningService().clear('examSeating');
+      if (edits == _edits) PageLeaveWarningService().clear('examSeating');
       ToastService.showSuccess('Saved successfully!');
     } else {
       ToastService.showError('Please sign in to save your data');

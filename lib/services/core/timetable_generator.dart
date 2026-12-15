@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 import '../../models/course.dart';
 import '../../models/timetable_constraints.dart';
 import '../../models/credit_mix.dart';
@@ -6,29 +7,39 @@ import '../../models/timetable.dart' as timetable;
 import '../../constants/app_constants.dart';
 import '../../utils/datetime_utils.dart';
 import 'clash_detector.dart';
+import 'timetable_ranker.dart';
 
 /// Generates ranked timetable options from a set of courses and user preferences.
 ///
 /// ## Pipeline
 ///
-/// 1. **Cartesian product** — for each mandatory course, enumerate every valid
-///    (L × P × T) section combination. Products are capped at 10 000 to bound
-///    memory. See [_generateAllCombinations].
-/// 2. **Validate** — reject any combination with a class or exam clash
-///    (delegates to [ClashDetector.detectClashes]). See [_isValidCombination].
-/// 3. **Greedy optional insertion** — for each surviving mandatory combo, try
+/// 1. **Cartesian product** — every clash-free mandatory combination of section
+///    *timings* ([_Twins]: sections with the same hours and instructor standing
+///    count once), built with per-day hour bitmasks. Thinned evenly to 10 000
+///    only as a backstop. Clash-free by construction; mandatory exam clashes
+///    are refused up front. See [_generateAllCombinations].
+/// 2. **Shortlist** — every combination is scored with the ranker's own
+///    measures ([TimetableRanker.closeness]), and the best go on. This used to
+///    stop after the first 90 in product order, so the first courses' sections
+///    barely varied: on 2026-27 2-1 CS none of the 156 best trade-offs that
+///    existed reached the user.
+/// 3. **Greedy optional insertion** — on each shortlisted combination, try
 ///    adding optional courses one at a time (best [_comboFitness] section combo
 ///    wins), respecting maxCredits. Several shortlists (priority, reverse,
 ///    leave-one-out) are tried so the results differ in *which* optionals they
 ///    fit. See [_addOptionalCourses], [_generateOptionalOrderings].
 /// 4. **Deduplicate** — a section-key string set prevents identical timetables
 ///    generated via different orderings.
-/// 5. **Prune** — the pool is trimmed to [maxTimetables] by [_comboFitness], a
-///    cheap internal day-shape heuristic (not user-facing), bucketed by how
-///    many optionals were fitted so the emptiest weeks can't crowd out the
+/// 5. **Prune** — the pool is trimmed to [maxTimetables] by closeness, bucketed
+///    by which optionals were fitted so the emptiest weeks can't crowd out the
 ///    fuller ones. See [_prune].
-/// 6. **Name** — each survivor gets a descriptive name. Ordering the user sees
-///    is decided later by `TimetableRanker` (Pareto tiers + TOPSIS), not here.
+/// 6. **Real sections** — stand-ins are swapped for real sections, spread
+///    across each group so the options show different instructors. Slots
+///    the Pareto-best weeks leave over alternate between next-best weeks and
+///    other-instructor copies of the best. See [_withRealSections].
+/// 7. **Name** — each survivor gets a descriptive name and its pros and cons.
+///    The order the user sees is decided later by `TimetableRanker` (Pareto
+///    tiers + TOPSIS), not here.
 ///
 /// ## Hook points
 ///
@@ -36,8 +47,90 @@ import 'clash_detector.dart';
 /// - New generation-time heuristic: extend [_comboFitness].
 /// - New section type: extend the L/P/T branching in
 ///   [_generateAllCombinations].
-/// A partial timetable and the grid cells it has already taken.
-typedef _Partial = (List<ConstraintSelectedSection>, Set<String>);
+/// Section choices plus the hours they take: one bitmask per day, bit h set
+/// when hour h is taken. Partial timetables point at the partial they extend
+/// instead of copying its sections, so building the product copies six ints
+/// per step, not a list and a set of "day_hour" strings (which was ~95% of a
+/// run: 2.6 s for a 2-1 ECE package under `flutter test`).
+class _Placed {
+  final _Placed? parent;
+  final List<ConstraintSelectedSection> added;
+  final Int32List mask;
+  const _Placed(this.parent, this.added, this.mask);
+
+  List<ConstraintSelectedSection> get sections {
+    final chain = <List<ConstraintSelectedSection>>[];
+    for (_Placed? p = this; p != null; p = p.parent) {
+      chain.add(p.added);
+    }
+    return [for (final added in chain.reversed) ...added];
+  }
+
+  bool overlaps(Int32List other) {
+    for (var d = 0; d < mask.length; d++) {
+      if ((mask[d] & other[d]) != 0) return true;
+    }
+    return false;
+  }
+
+  _Placed extend(List<ConstraintSelectedSection> more, Int32List moreMask) {
+    final merged = Int32List(mask.length);
+    for (var d = 0; d < mask.length; d++) {
+      merged[d] = mask[d] | moreMask[d];
+    }
+    return _Placed(this, more, merged);
+  }
+}
+
+/// Sections nothing downstream can tell apart: same hours, and the same
+/// standing with the user's instructor preferences. The search places one
+/// stand-in per group, and [variant] swaps the real sections back in.
+///
+/// Searching sections directly was hopeless. BITS runs several lecture
+/// sections in the same hour and many tutorials and labs in parallel, so 2-1
+/// ECE was 4.1 billion section combinations but 1,536 distinct timings. The
+/// product hit the 10 000 cap and was sampled. Over timings it is exhaustive,
+/// and the ~6,000 options that tied for best became one option each.
+class _Twins {
+  final TimetableConstraints c;
+  final Map<Section, List<Section>> _of = Map.identity();
+  _Twins(this.c);
+
+  /// One stand-in per group of [sections] (all one type of one course).
+  List<Section> collapse(String courseCode, List<Section> sections) {
+    final rankings = c.instructorRankings[courseCode];
+    final groups = <String, List<Section>>{};
+    for (final s in sections) {
+      final who = c.preferredInstructors.contains(s.instructor)
+          ? s.instructor // the "isn't available" diagnosis names each one
+          : '${c.avoidedInstructors.contains(s.instructor)}'
+              '${rankings?.getInstructorRank(s.instructor, s.type) ?? 0}';
+      final when = s.schedule.map((e) => '${e.days.map((d) => d.index)}${e.hours}').join();
+      (groups['$when|$who'] ??= []).add(s);
+    }
+    return [
+      for (final g in groups.values) (_of[g.first] = g).first,
+    ];
+  }
+
+  /// The most real sections any one stand-in in [sections] covers.
+  int widest(List<ConstraintSelectedSection> sections) =>
+      sections.fold(1, (m, s) => max(m, _of[s.section]?.length ?? 1));
+
+  /// [sections] with the k-th real section of each group in place of its
+  /// stand-in.
+  List<ConstraintSelectedSection> variant(List<ConstraintSelectedSection> sections, int k) => [
+        for (final s in sections)
+          if (_of[s.section] case final g? when g.length > 1)
+            ConstraintSelectedSection(
+              courseCode: s.courseCode,
+              sectionId: g[k % g.length].sectionId,
+              section: g[k % g.length],
+            )
+          else
+            s,
+      ];
+}
 
 class TimetableGenerator {
   /// Entry point. Returns up to [maxTimetables] clash-free, scored timetables.
@@ -54,7 +147,8 @@ class TimetableGenerator {
   static Future<List<GeneratedTimetable>> generateTimetables(
     List<Course> availableCourses,
     TimetableConstraints constraints, {
-    int maxTimetables = 30,
+    int maxTimetables = 50,
+    Map<RankAxis, AxisImportance>? importance,
   }) async {
     final mandatoryCourses = availableCourses
         .where((c) => constraints.mandatoryCourses.contains(c.courseCode))
@@ -86,81 +180,87 @@ class TimetableGenerator {
         .where((c) => c.offersBasis(basis))
         .toList();
 
-    final mandatoryCombos = _generateAllCombinations(mandatoryCourses);
     final allCourses = [...mandatoryCourses, ...optionalCourses];
 
     final mandatoryCredits = mandatoryCourses.fold(
         0.0, (sum, c) => sum + (c.variantOn(basis)?.amount ?? 0));
 
+    // Every clash-free mandatory combination, scored with the ranker's own
+    // measures. Clash-free by construction: the product only joins sections
+    // whose hours are free, and mandatory exam clashes threw above.
+    final twins = _Twins(constraints);
+    final bases = [
+      for (final sections in _generateAllCombinations(mandatoryCourses, twins))
+        _draft(sections, mandatoryCredits, basis, const {}),
+    ];
+    await Future<void>.delayed(Duration.zero);
+    if (bases.isEmpty) return [];
+
+    // With no electives the bases are the candidates. With electives, only the
+    // best bases get them: insertion validates every section, so it is the
+    // costly step. Measured on 2-1 CS + 3 electives: 90 bases kept 12 of the
+    // pool's best trade-offs, 300 kept 18 (+110 ms), 900 still 18 — the rest
+    // are the deliberately kept fewer-elective options (see [_prune]).
+    var shortlist = bases;
+    if (optionalCourses.isNotEmpty) {
+      final score = TimetableRanker.closeness(bases, constraints, allCourses, importance: importance);
+      shortlist = _best(bases, score, maxTimetables * 10);
+    }
+
     // Generate multiple optional orderings for variety
     final optionalOrderings = _generateOptionalOrderings(optionalCourses);
 
     final seen = <String>{};
-    final validTimetables = <GeneratedTimetable>[];
+    final pool = <GeneratedTimetable>[];
     final batchWatch = Stopwatch()..start();
 
-    for (int i = 0; i < mandatoryCombos.length; i++) {
-      // Invalid mandatory combinations can dominate pathological searches, so
-      // yield before validation too rather than only after finding a survivor.
-      if ((i & 31) == 0 && batchWatch.elapsed >= _mainIsolateBudget) {
-        await Future<void>.delayed(Duration.zero);
-        batchWatch.reset();
-      }
-      final base = mandatoryCombos[i];
-      if (!_isValidCombination(base, allCourses)) continue;
-
+    for (final base in shortlist) {
       for (final ordering in optionalOrderings) {
         if (batchWatch.elapsed >= _mainIsolateBudget) {
           await Future<void>.delayed(Duration.zero);
           batchWatch.reset();
         }
 
-        final result = _addOptionalCourses(
-          base, ordering, allCourses, constraints, mandatoryCredits, basis,
-        );
+        final result = optionalCourses.isEmpty
+            ? _OptionalResult(sections: base.sections, totalCredits: mandatoryCredits, optionalCodes: const {})
+            : _addOptionalCourses(base.sections, ordering, allCourses, constraints, mandatoryCredits, basis, twins);
 
         final key = (result.sections.map((s) => '${s.courseCode}:${s.sectionId}').toList()..sort()).join('|');
-        if (seen.contains(key)) continue;
-        seen.add(key);
-
-        final analysis = _analyzeTimetable(result.sections, constraints, allCourses);
-
-        if (result.optionalCodes.isNotEmpty) {
-          final optNames = result.optionalCodes.join(', ');
-          (analysis['pros'] as List<String>).insert(0, 'Includes optionals: $optNames');
-        }
-
-        validTimetables.add(GeneratedTimetable(
-          id: '',
-          sections: result.sections,
-          pros: analysis['pros'] as List<String>,
-          cons: analysis['cons'] as List<String>,
-          hoursPerDay: _calculateHoursPerDay(result.sections),
-          totalCredits: result.totalCredits,
-          creditBasis: basis,
-          optionalCourseCodes: result.optionalCodes,
-        ));
-
-        if (validTimetables.length >= maxTimetables * 3) break;
+        if (!seen.add(key)) continue;
+        pool.add(optionalCourses.isEmpty
+            ? base
+            : _draft(result.sections, result.totalCredits, basis, result.optionalCodes));
       }
-      if (validTimetables.length >= maxTimetables * 3) break;
     }
 
-    // Prune the pool with a cheap internal fitness (day-shape, avoided slots /
-    // instructors). This is *not* the ranking the user sees — it only decides
-    // which candidates advance to the intent-based ranker.
-    final results = _prune(validTimetables, constraints, maxTimetables);
+    final score = TimetableRanker.closeness(pool, constraints, allCourses, importance: importance);
+    final picked = _prune(pool, score, maxTimetables);
+    // The weeks no other pick beats on every axis. Pareto dominance ignores
+    // normalisation, and closeness never puts a dominated week above the week
+    // dominating it, so on the picks this matches the full pool's best tier.
+    final best = Set<GeneratedTimetable>.identity()
+      ..addAll(TimetableRanker.rank(picked, constraints, allCourses)
+          .ranked
+          .where((r) => r.tier == 1)
+          .map((r) => r.timetable));
+    final results = _withRealSections(picked, best, twins, maxTimetables);
 
     // Descriptive names, assigned together so collisions can be resolved for a
-    // whole group at once (see _assignNames).
+    // whole group at once (see _assignNames). Pros and cons only for the
+    // survivors: they are strings for the card, not inputs to any choice.
     final names = _assignNames(results);
     for (int i = 0; i < results.length; i++) {
       final tt = results[i];
+      final analysis = _analyzeTimetable(tt.sections, constraints, allCourses);
+      final pros = analysis['pros'] as List<String>;
+      if (tt.optionalCourseCodes.isNotEmpty) {
+        pros.insert(0, 'Includes optionals: ${tt.optionalCourseCodes.join(', ')}');
+      }
       results[i] = GeneratedTimetable(
         id: names[i],
         sections: tt.sections,
-        pros: tt.pros,
-        cons: tt.cons,
+        pros: pros,
+        cons: analysis['cons'] as List<String>,
         hoursPerDay: tt.hoursPerDay,
         totalCredits: tt.totalCredits,
         creditBasis: tt.creditBasis,
@@ -171,21 +271,111 @@ class TimetableGenerator {
     return results;
   }
 
+  /// A candidate before naming: what the ranker measures, nothing for the card.
+  static GeneratedTimetable _draft(
+    List<ConstraintSelectedSection> sections,
+    double credits,
+    CreditBasis basis,
+    Set<String> optionalCodes,
+  ) =>
+      GeneratedTimetable(
+        id: '',
+        sections: sections,
+        pros: const [],
+        cons: const [],
+        hoursPerDay: _calculateHoursPerDay(sections),
+        totalCredits: credits,
+        creditBasis: basis,
+        optionalCourseCodes: optionalCodes,
+      );
+
+  /// [picked] with real sections in place of stand-ins (see [_Twins]).
+  ///
+  /// Every [best] week is shown, option i taking the i-th section of each
+  /// group so the options spread across the instructors sharing those hours.
+  /// The slots left over alternate between the next-best weeks and copies of
+  /// the best weeks with other sections, so a short list of best weeks is
+  /// padded with both kinds of alternative rather than only one. When either
+  /// runs out the other fills the rest.
+  static List<GeneratedTimetable> _withRealSections(
+    List<GeneratedTimetable> picked,
+    Set<GeneratedTimetable> best,
+    _Twins twins,
+    int limit,
+  ) {
+    final top = [for (final t in picked) if (best.contains(t)) t];
+    final rest = [for (final t in picked) if (!best.contains(t)) t];
+    final rounds = picked.fold(1, (m, t) => max(m, twins.widest(t.sections)));
+
+    final out = <GeneratedTimetable>[];
+    final seen = <String>{};
+    bool add(GeneratedTimetable t, int k) {
+      final sections = twins.variant(t.sections, k);
+      final key = (sections.map((s) => '${s.courseCode}:${s.sectionId}').toList()..sort()).join('|');
+      if (out.length >= limit || !seen.add(key)) return false;
+      out.add(GeneratedTimetable(
+        id: t.id,
+        sections: sections,
+        pros: t.pros,
+        cons: t.cons,
+        hoursPerDay: t.hoursPerDay,
+        totalCredits: t.totalCredits,
+        creditBasis: t.creditBasis,
+        optionalCourseCodes: t.optionalCourseCodes,
+      ));
+      return true;
+    }
+
+    for (final (i, t) in top.indexed) {
+      add(t, i);
+    }
+    // Other-section copies, best weeks' first; a copy that repeats an option
+    // already shown (a group smaller than the round) is skipped by add.
+    Iterable<(GeneratedTimetable, int)> copies() sync* {
+      for (final group in [top, rest]) {
+        for (var k = 1; k < rounds; k++) {
+          for (final (i, t) in group.indexed) {
+            yield (t, i + k);
+          }
+        }
+      }
+    }
+
+    final weeks = rest.indexed.iterator;
+    final others = copies().iterator;
+    var moreWeeks = true, moreCopies = true;
+    while (out.length < limit && (moreWeeks || moreCopies)) {
+      if (moreWeeks && (moreWeeks = weeks.moveNext())) {
+        add(weeks.current.$2, weeks.current.$1);
+      }
+      while (moreCopies && (moreCopies = others.moveNext())) {
+        if (add(others.current.$1, others.current.$2)) break;
+      }
+    }
+    return out;
+  }
+
+  /// The [limit] items with the highest [score], best first.
+  static List<T> _best<T>(List<T> items, List<double> score, int limit) {
+    final order = List.generate(items.length, (i) => i)..sort((a, b) => score[b].compareTo(score[a]));
+    return [for (final i in order.take(limit)) items[i]];
+  }
+
   /// Trims the candidate pool to [limit], keeping options that fitted more
   /// optionals in the running.
   ///
-  /// [_comboFitness] measures day shape only, where every extra course can just
-  /// cost more — more hours, more gaps. Sorting the whole pool by it therefore
-  /// puts the *emptiest* week on top every time, and a plain `take(limit)`
-  /// handed the ranker nothing but timetables that fitted no optionals at all.
-  /// That is not a preference the user expressed; it is an artefact of scoring
-  /// fewer courses against more.
+  /// Day-shape measures can only get worse as a course is added — more hours,
+  /// more gaps. Sorting the whole pool by them therefore puts the *emptiest*
+  /// week on top every time, and a plain `take(limit)` handed the ranker
+  /// nothing but timetables that fitted no optionals at all. That is not a
+  /// preference the user expressed; it is an artefact of scoring fewer courses
+  /// against more.
   ///
   /// So bucket by *which* electives made it in and round-robin across the
-  /// buckets, each internally ordered by fitness. Bucketing on the set rather
+  /// buckets, each internally ordered by [score]. Bucketing on the set rather
   /// than the count is what makes the results list offer genuinely different
   /// electives instead of thirty section-shuffles of the same two: within one
-  /// count, fitness alone would keep whichever pair happened to sit best and
+  /// count, the score alone would keep whichever pair happened to sit best and
   /// discard every alternative pair outright.
   ///
   /// Buckets are visited largest-set-first, so the options that honour more of
@@ -194,15 +384,15 @@ class TimetableGenerator {
   /// `TimetableRanker` decides the order actually shown.
   static List<GeneratedTimetable> _prune(
     List<GeneratedTimetable> candidates,
-    TimetableConstraints constraints,
+    List<double> score,
     int limit,
   ) {
     if (candidates.length <= limit) return candidates;
 
     final buckets = <String, List<GeneratedTimetable>>{};
     final fitness = <GeneratedTimetable, double>{};
-    for (final t in candidates) {
-      fitness[t] = _comboFitness(t.sections, constraints);
+    for (final (i, t) in candidates.indexed) {
+      fitness[t] = score[i];
       final key = (t.optionalCourseCodes.toList()..sort()).join('|');
       buckets.putIfAbsent(key, () => []).add(t);
     }
@@ -439,6 +629,7 @@ class TimetableGenerator {
     TimetableConstraints constraints,
     double mandatoryCredits,
     CreditBasis basis,
+    _Twins twins,
   ) {
     var current = List<ConstraintSelectedSection>.from(base);
     double currentCredits = mandatoryCredits;
@@ -459,7 +650,7 @@ class TimetableGenerator {
       final cap = constraints.maxCredits ?? capFor(basis);
       if (currentCredits + optAmount > cap) continue;
 
-      final sectionCombos = _generateAllCombinations([optCourse]);
+      final sectionCombos = _generateAllCombinations([optCourse], twins);
       List<ConstraintSelectedSection>? bestCombo;
       // Must be -infinity, not -1. [_comboFitness] scores the *whole* timetable
       // and is almost always negative (one gap hour already costs 1), so a -1
@@ -493,64 +684,67 @@ class TimetableGenerator {
     );
   }
 
-  /// The grid cells a section occupies, as `"day_hour"` keys.
-  static Set<String> _cells(Section section) {
-    final cells = <String>{};
+  /// The hours a section takes, one bitmask per day; null if it has no time.
+  static Int32List? _maskOf(Section section) {
+    final mask = Int32List(DayOfWeek.values.length);
+    var any = false;
     for (final entry in section.schedule) {
       for (final day in entry.days) {
         for (final hour in entry.hours) {
-          cells.add('${day}_$hour');
+          assert(hour >= 0 && hour < 31, 'hour $hour does not fit a 32-bit mask');
+          mask[day.index] |= 1 << hour;
+          any = true;
         }
       }
     }
-    return cells;
+    return any ? mask : null;
   }
 
-  /// One course's own L × P × T choices, each with the cells it occupies.
+  /// One course's own L × P × T choices, each with the hours it takes.
   ///
   /// A component whose sections are all unscheduled contributes nothing, which
   /// leaves the course unplaceable — same outcome as before, when such a
   /// section made every combination containing it invalid.
-  static List<_Partial> _courseChoices(Course course) {
+  static List<_Placed> _courseChoices(Course course, [_Twins? twins]) {
     final byType = <SectionType, List<Section>>{};
     for (final section in course.sections) {
       (byType[section.type] ??= []).add(section);
     }
+    if (twins != null) {
+      byType.updateAll((_, sections) => twins.collapse(course.courseCode, sections));
+    }
 
-    var combos = <_Partial>[(const [], const {})];
+    var combos = [_Placed(null, const [], Int32List(DayOfWeek.values.length))];
     for (final type in SectionType.values) {
       final sections = byType[type];
       if (sections == null) continue;
 
-      final next = <_Partial>[];
-      for (final (picked, occupied) in combos) {
+      final next = <_Placed>[];
+      for (final combo in combos) {
         for (final section in sections) {
-          final cells = _cells(section);
-          if (cells.isEmpty) continue; // no scheduled time — nothing to place
-          if (cells.any(occupied.contains)) {
-            continue; // L and P of the same course collide
-          }
-          next.add((
-            [
-              ...picked,
-              ConstraintSelectedSection(
-                courseCode: course.courseCode,
-                sectionId: section.sectionId,
-                section: section,
-              ),
-            ],
-            {...occupied, ...cells},
-          ));
+          final mask = _maskOf(section);
+          if (mask == null) continue; // no scheduled time — nothing to place
+          if (combo.overlaps(mask)) continue; // L and P of the same course collide
+          final picked = ConstraintSelectedSection(
+            courseCode: course.courseCode,
+            sectionId: section.sectionId,
+            section: section,
+          );
+          next.add(combo.extend([picked], mask));
         }
       }
       if (next.isEmpty) return const [];
       combos = next;
     }
 
-    return combos.first.$1.isEmpty ? const [] : combos;
+    // Flatten each choice to one link, so a partial timetable is one link per course.
+    return [
+      for (final c in combos)
+        if (c.parent != null) _Placed(null, c.sections, c.mask),
+    ];
   }
 
-  static List<List<ConstraintSelectedSection>> _generateAllCombinations(List<Course> courses) {
+  static List<List<ConstraintSelectedSection>> _generateAllCombinations(List<Course> courses, [_Twins? twins]) {
     // One way to place nothing — the empty combination — not zero ways. The
     // difference matters only for the mandatory list: returning [] there made
     // the outer loop skip every ordering, so a run with nothing compulsory and
@@ -559,23 +753,23 @@ class TimetableGenerator {
     // case and still returns [].
     if (courses.isEmpty) return [const []];
 
-    var partials = <_Partial>[(const [], const {})];
+    var partials = [_Placed(null, const [], Int32List(DayOfWeek.values.length))];
 
     for (final course in courses) {
-      final choices = _courseChoices(course);
+      final choices = _courseChoices(course, twins);
       if (choices.isEmpty) return []; // course cannot be placed at all
 
-      final next = <_Partial>[];
-      for (final (sections, occupied) in partials) {
-        for (final (add, cells) in choices) {
+      final next = <_Placed>[];
+      for (final partial in partials) {
+        for (final choice in choices) {
           // Clashing partials are dropped here rather than at the end. The cap
           // below discards whatever doesn't fit, so a partial that can never
           // become a timetable would otherwise take a slot from one that can —
           // which is how a whole first-year package (six courses, ten lab
           // sections each) came back with nothing: every survivor of the cap
           // still carried the same clashing lecture from the first course.
-          if (cells.any(occupied.contains)) continue;
-          next.add(([...sections, ...add], {...occupied, ...cells}));
+          if (partial.overlaps(choice.mask)) continue;
+          next.add(partial.extend(choice.added, choice.mask));
         }
       }
 
@@ -585,7 +779,7 @@ class TimetableGenerator {
           : next;
     }
 
-    return [for (final (sections, _) in partials) sections];
+    return [for (final p in partials) p.sections];
   }
 
   /// [limit] items spread evenly across [items], rather than the first [limit].

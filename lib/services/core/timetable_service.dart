@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,7 +76,15 @@ class TimetableService {
     return uid == null ? 'timetable_$id' : 'timetable_${uid}_$id';
   }
 
-  void invalidateCache() => _cachedTimetables.clear();
+  /// Bumped by every invalidation. A list read only caches its result if no
+  /// write invalidated the list while it was reading: a read overlapping a
+  /// save used to cache the pre-save list until the next save or reload.
+  int _listGeneration = 0;
+
+  void invalidateCache() {
+    _listGeneration++;
+    _cachedTimetables.clear();
+  }
   
   // Save timetable using Firestore for authenticated users or local storage for guests.
   Future<TimetableSaveOutcome> saveTimetable(Timetable timetable) async {
@@ -122,6 +131,9 @@ class TimetableService {
       SecureLogger.error('TIMETABLE_SVC', 'Failed to persist timetable', e);
       rethrow;
     } finally {
+      // Again after the write: a list read that started after the first
+      // invalidation but before this write landed read the old copy.
+      invalidateCache();
       perfSw.stop();
       SecureLogger.performance('save_timetable', perfSw.elapsed);
     }
@@ -183,8 +195,16 @@ class TimetableService {
     }
   }
 
-  // Helper method to load from local storage
+  /// The most recently edited timetable in local storage.
+  ///
+  /// This used to read only the pre-multi-timetable `user_timetable_data` key,
+  /// which nothing writes any more, so every guest visit opened a fresh empty
+  /// "My Timetable" and the saved one sat unlisted in storage.
   Future<Timetable?> _loadFromLocalStorage() async {
+    final listed = await _getAllTimetablesFromLocalStorage();
+    if (listed.isNotEmpty) {
+      return listed.reduce((a, b) => b.updatedAt.isAfter(a.updatedAt) ? b : a);
+    }
     try {
 
       final prefs = await SharedPreferences.getInstance();
@@ -372,6 +392,8 @@ class TimetableService {
       // saves down to the slim format on first open.
       if (!_authService.isAuthenticated) {
         await saveTimetableToStorage(timetable);
+        // Listed, or the next visit can't find it (see _loadFromLocalStorage).
+        await _addTimetableToList(timetable.id);
       } else if (reconciliation?.hasChanges ?? false) {
         // Direct write, not saveTimetable(), so updatedAt is preserved.
         await _firestoreService.saveTimetable(timetable);
@@ -629,6 +651,7 @@ class TimetableService {
     final cacheOwner = _cacheOwner;
     final cached = _cachedTimetables.read(cacheOwner);
     if (cached != null) return cached;
+    final generation = _listGeneration;
 
     final perfSw = Stopwatch()..start();
     try {
@@ -644,6 +667,9 @@ class TimetableService {
         final cloud = await _firestoreService.getAllTimetables();
         final pending = await _getAllTimetablesFromLocalStorage();
         timetables = mergeTimetableCopies(cloud, pending);
+        _retryPendingUploads(
+          pending.where((p) => timetables.any((t) => identical(t, p))),
+        );
       } else {
         timetables = await _getAllTimetablesFromLocalStorage();
       }
@@ -668,7 +694,9 @@ class TimetableService {
         }
       }
 
-      _cachedTimetables.write(cacheOwner, timetables);
+      if (generation == _listGeneration) {
+        _cachedTimetables.write(cacheOwner, timetables);
+      }
       return timetables;
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error getting all timetables: $e');
@@ -807,6 +835,33 @@ class TimetableService {
       }
     }
 
+  /// A signed-in user's local copy is a cloud save that failed, and nothing
+  /// else retries it: the editor reopened it looking saved while other devices
+  /// kept the older cloud copy. Each time one is read back as the newest copy,
+  /// try the upload again, and drop the local copy once the cloud has it.
+  void _retryPendingUploads(Iterable<Timetable> pending) {
+    for (final timetable in pending) {
+      unawaited(() async {
+        try {
+          if (!await _firestoreService.saveTimetable(timetable)) return;
+          // Only the copy just uploaded: a newer failed save may have
+          // replaced it meanwhile, and that one still needs the cloud.
+          final prefs = await SharedPreferences.getInstance();
+          final raw = prefs.getString(_localTimetableKey(timetable.id));
+          if (raw == null) return;
+          final stored = Timetable.fromJson(jsonDecode(raw));
+          if (stored.updatedAt != timetable.updatedAt) return;
+          await _removeLocalTimetableCopy(timetable.id);
+          invalidateCache();
+        } catch (e) {
+          SecureLogger.warning('TIMETABLE_SVC', 'Pending upload retry failed', {
+            'error': e.toString(),
+          });
+        }
+      }());
+    }
+  }
+
     Future<void> _removeLocalTimetableCopy(String id) async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_localTimetableKey(id));
@@ -832,6 +887,9 @@ class TimetableService {
 
       final timetable = newestTimetableCopy(cloud, local);
       if (timetable == null) return null;
+      if (_authService.isAuthenticated && identical(timetable, local)) {
+        _retryPendingUploads([timetable]);
+      }
 
       if (CampusService.currentCampus != timetable.campus) {
         await CampusService.setCampus(timetable.campus);
@@ -859,6 +917,7 @@ class TimetableService {
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error deleting timetable: $e');
     }
+    invalidateCache(); // see saveTimetable
   }
 
   Future<Timetable> duplicateTimetable(Timetable sourceTimetable, String newName) async {

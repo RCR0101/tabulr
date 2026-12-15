@@ -11,7 +11,7 @@ rather than failing — it is a local guard, not a CI gate.
 
 Why this exists: parse_timetable_rows_{hyd,pilani,goa} are three hand-written
 state machines over pdfplumber table extraction, and a mis-parse is silent.
-upload_courses_to_firestore clears the collection and rewrites it, the catalogue
+upload_courses_to_firestore replaces the collection, the catalogue
 bundle regenerates, clients cache for 72h, and the first signal is a student
 sitting in the wrong room. These numbers are a tripwire: if a pdfplumber upgrade
 or a registrar layout change moves them, that should be a deliberate update to
@@ -785,6 +785,64 @@ def test_offerings_keep_the_richer_of_two_duplicate_rows():
     ])
     assert list(offerings) == ["EEE_F211"], offerings
     assert offerings["EEE_F211"]["sections"] == 2, offerings
+
+
+def test_upload_never_leaves_the_catalogue_empty():
+    """Writes land before deletes, and only courses the upload dropped are
+    deleted: a reader mid-upload must never see an empty or partial catalogue."""
+    ops, live = [], {"OLD_101", "KEEP_201"}
+
+    class Doc:
+        def __init__(self, i):
+            self.id, self.reference = i, i
+
+    class Col:
+        def get(self):
+            return [Doc(i) for i in sorted(live)]
+
+        def document(self, i):
+            return i
+
+    class Batch:
+        def __init__(self):
+            self.pending = []
+
+        def set(self, ref, _):
+            self.pending.append(("set", ref))
+
+        def delete(self, ref):
+            self.pending.append(("delete", ref))
+
+        def commit(self):
+            for op, ref in self.pending:
+                (live.add if op == "set" else live.discard)(ref)
+                ops.append((op, ref, len(live)))
+
+    class Db:
+        def collection(self, _):
+            return Col()
+
+        def batch(self):
+            return Batch()
+
+    saved = {k: getattr(main, k) for k in (
+        "get_db", "sync_courses_master", "_guard_course_count", "_guard_course_sanity")}
+    main.get_db = lambda: Db()
+    main.sync_courses_master = lambda *a, **k: None
+    main._guard_course_count = lambda *a, **k: None
+    main._guard_course_sanity = lambda *a, **k: None
+    try:
+        main.upload_courses_to_firestore(
+            [{"courseCode": "KEEP 201"}, {"courseCode": "NEW 301"}], "hyd")
+    finally:
+        for k, v in saved.items():
+            setattr(main, k, v)
+
+    assert live == {"KEEP_201", "NEW_301"}, live
+    assert all(n > 0 for _, _, n in ops), ops
+    first_delete = next(i for i, (op, _, _) in enumerate(ops) if op == "delete")
+    assert all(op == "set" for op, _, _ in ops[:first_delete]), ops
+    assert [r for op, r, _ in ops if op == "delete"] == ["OLD_101"], ops
 
 
 if __name__ == "__main__":

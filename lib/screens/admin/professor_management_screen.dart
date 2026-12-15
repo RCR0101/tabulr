@@ -71,16 +71,25 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
     _load();
   }
 
+  /// Campus switches and searches overlap; a slower earlier load landing
+  /// last would list one campus's rows under another, and editing one would
+  /// then write it into the wrong campus.
+  int _loadSeq = 0;
+
   Future<void> _load({bool force = false}) async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     try {
       final q = _searchController.text.trim();
-      _profs = await _crud.fetchProfessors(
+      final rows = await _crud.fetchProfessors(
         _campusId,
         query: q.isEmpty ? null : q,
         forceRefresh: force,
       );
+      if (seq != _loadSeq) return;
+      _profs = rows;
     } catch (e) {
+      if (seq != _loadSeq) return;
       ToastService.showError('Failed to load professors');
     }
     if (mounted) setState(() => _loading = false);
