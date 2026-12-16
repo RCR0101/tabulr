@@ -55,6 +55,7 @@ class AcadDriveMaster {
     this.verbose = process.argv.includes('--verbose');
     this.ignoredExtensions = new Set(['.ini', '.tmp', '.log', '.bak', '.cache', '.lock', '.crdownload', '.part', '.partial', '.pyc', '.pyo', '.class', '.o', '.obj', '.dll', '.so', '.dylib']);
     this.ignoredFiles = new Set(['.ds_store', 'thumbs.db', 'desktop.ini', '.gitkeep', '.gitignore']);
+    // Names ending in "~" (and ".bak" above) are editor backups: run.par~ next to run.par.
     this.ignoredFolders = new Set(['completed', '.git', '__macosx']);
     // Code-environment folders students sync along with an assignment. One
     // drive's .venv alone put ~19k pandas/numpy files into the catalogue.
@@ -428,8 +429,8 @@ class AcadDriveMaster {
         junkDocs.push({ doc, data, ext: `${folder}/` });
       } else if (this.isMoodleStub(data.path || name)) {
         junkDocs.push({ doc, data, ext: 'moodle .html' });
-      } else if (this.ignoredExtensions.has(ext)) {
-        junkDocs.push({ doc, data, ext });
+      } else if (this.ignoredExtensions.has(ext) || name.endsWith('~')) {
+        junkDocs.push({ doc, data, ext: name.endsWith('~') ? '~ backup' : ext });
       }
     }
 
@@ -655,7 +656,7 @@ class AcadDriveMaster {
       const baseName = file.name.toLowerCase();
       // Shortcuts, forms and sites have no file to copy.
       const unsupported = file.mimeType.includes('google-apps') && !this.getExportMimeType(file.mimeType);
-      if (this.ignoredExtensions.has(ext) || this.ignoredFiles.has(baseName) || baseName.startsWith('._')
+      if (this.ignoredExtensions.has(ext) || this.ignoredFiles.has(baseName) || baseName.startsWith('._') || baseName.endsWith('~')
           || this.isMoodleStub(filePath) || unsupported) {
         this.stats.skipped++;
         continue;
@@ -846,7 +847,7 @@ class AcadDriveMaster {
 
       const ext = path.extname(entry.name).toLowerCase();
       const baseName = entry.name.toLowerCase();
-      if (this.ignoredExtensions.has(ext) || this.ignoredFiles.has(baseName) || baseName.startsWith('._')
+      if (this.ignoredExtensions.has(ext) || this.ignoredFiles.has(baseName) || baseName.startsWith('._') || baseName.endsWith('~')
           || this.isMoodleStub(filePath)) {
         this.stats.skipped++;
         continue;
