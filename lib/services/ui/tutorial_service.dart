@@ -109,7 +109,9 @@ class TutorialService {
     // false — "never seen it" — which is how a finished tour came back on the
     // next launch. [_autoStart] retries, so the tour still runs if it should.
     if (!settings.isReady) return false;
-    if (!AuthService().isAuthenticated) return false;
+    // Guests too, once they've chosen guest mode: they are mostly first-years,
+    // who need the tour most. Their flags live in this browser's settings.
+    if (!AuthService().hasChosenAuthMethod) return false;
     if (_onboardingSkipped) return false;
     if (_dismissedThisSession.contains(section)) return false;
     return !settings.isTutorialCompleted(section) &&
@@ -586,7 +588,7 @@ class TutorialService {
     required ShapeLightFocus shape,
   }) {
     if (_isShowing) return;
-    if (!AuthService().isAuthenticated) return;
+    if (!AuthService().hasChosenAuthMethod) return;
     final settings = UserSettingsService();
     if (!settings.isReady) return; // flags not loaded — see [_shouldShow]
     if (_onboardingSkipped) return; // user opted out of onboarding entirely
