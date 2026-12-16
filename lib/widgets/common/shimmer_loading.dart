@@ -231,7 +231,10 @@ class AcadDrivesSkeleton extends StatelessWidget {
                         ),
                       ),
                     )
-                  : Column(
+                  // A list, not a Column: a short phone fits fewer rows.
+                  : ListView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.zero,
                       children: List.generate(
                         count,
                         (_) => Padding(

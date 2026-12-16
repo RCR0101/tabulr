@@ -18,9 +18,9 @@ Map<String, dynamic> _shard() => {
   'files': [
     for (var w = 1; w <= 20; w++)
       for (var i = 0; i < 100; i++)
-        {'id': 'd1-$w-$i', 'name': 'lec$i.pdf', 'path': 'Lectures/Week $w/lec$i.pdf', 'storagePath': 'tabulr_drives/CS_F111/D1/lec$w-$i.pdf', 'size': 1000 + i, 'mimeType': 'application/pdf', 'driveName': 'D1', 'driveFileId': 'g$w$i'},
+        {'id': 'd1-$w-$i', 'name': 'lec$i.pdf', 'path': 'Lectures/Week $w/lec$i.pdf', 'storagePath': 'tabulr_drives/CS_F111/D1/lec$w-$i.pdf', 'size': 1000 + i, 'mimeType': 'application/pdf', 'driveName': 'D1', 'driveFileId': 'g$w$i', 'resource_type': 'lectures'},
     for (var i = 0; i < 1000; i++)
-      {'id': 'd2-$i', 'name': 'q$i.pdf', 'path': 'PYQ/${2015 + i % 10}/q$i.pdf', 'storagePath': 'tabulr_drives/CS_F111/D2/q$i.pdf', 'size': 10, 'mimeType': 'application/pdf', 'driveName': 'D2'},
+      {'id': 'd2-$i', 'name': 'q$i.pdf', 'path': 'PYQ/${2015 + i % 10}/q$i.pdf', 'storagePath': 'tabulr_drives/CS_F111/D2/q$i.pdf', 'size': 10, 'mimeType': 'application/pdf', 'driveName': 'D2', 'resource_type': 'pyq', 'year': 2015 + i % 10},
   ],
 };
 
@@ -76,10 +76,17 @@ void main() {
     await tester.tap(find.text('CS F111').first);
     await _settle(tester);
 
+    // Opens grouped by type, every section expanded: still only the rows on
+    // screen build, not 3,000.
+    expect(find.text('Past papers · 1000'), findsOneWidget);
+    expect(_builtFileCards(), inInclusiveRange(1, 39));
+
+    await tester.tap(find.text('By folder'));
+    await _settle(tester);
     // Positive control: the course really loaded, all three top folders shown.
     expect(find.text('Lectures'), findsOneWidget);
     expect(find.text('PYQ'), findsOneWidget);
-    expect(find.text('2000 files · 1 folder · Asha'), findsOneWidget);
+    expect(find.text('2000 files · shared by Asha'), findsOneWidget);
     // Every file sits in a collapsed folder, so no file row exists yet.
     expect(_builtFileCards(), 0);
 

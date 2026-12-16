@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 import '../services/ui/secure_logger.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../utils/web_utils.dart' as web_utils;
@@ -15,25 +14,23 @@ import '../services/ui/responsive_service.dart';
 import '../services/ui/toast_service.dart';
 import '../services/data/auth_service.dart';
 import '../utils/design_constants.dart';
-import '../models/app_theme.dart';
 import '../models/acad_resource_type.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../services/ui/tutorial_service.dart';
 import '../widgets/common/app_dialog.dart';
-import '../widgets/common/app_tappable.dart';
 import '../widgets/common/app_button.dart';
-import '../widgets/common/tabulr_surface.dart';
 import '../services/data/courses_master_service.dart';
 import '../utils/page_info_helper.dart';
 import '../utils/download_failure.dart';
-import '../widgets/acad_drives/acad_drives_layout.dart';
 import '../widgets/common/course_picker_sheet.dart';
 
 enum CourseSortOption { nameAsc, nameDesc, fileCountAsc, fileCountDesc }
 
-enum FileSortOption { nameAsc, nameDesc, dateAsc, dateDesc, sizeAsc, sizeDesc }
+/// Newest first goes by the exam year on the file (undated files last); the
+/// crawl date on a file means nothing to a student, so it is not offered.
+enum FileSortOption { yearDesc, nameAsc, nameDesc, sizeDesc, sizeAsc }
 
 int _naturalSort(String a, String b) {
   final regex = RegExp(r'(\d+|\D+)');
@@ -65,7 +62,14 @@ int _naturalSort(String a, String b) {
 }
 
 class AcadDrivesScreen extends StatefulWidget {
-  const AcadDrivesScreen({super.key});
+  const AcadDrivesScreen({super.key, this.initialCourse});
+
+  /// Opens straight on this course's files, for links from other screens.
+  final String? initialCourse;
+
+  /// Stands in for the courses on the student's timetables in tests.
+  @visibleForTesting
+  static Set<String>? enrolledCodesForTest;
 
   @override
   State<AcadDrivesScreen> createState() => _AcadDrivesScreenState();
@@ -85,17 +89,19 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   // Tree expansion for the open course: drives start open, folders closed.
   final Set<String> _collapsedDrives = {};
   final Set<String> _expandedFolders = {};
+  final Set<AcadResourceType> _collapsedTypes = {};
+  bool _byFolder = false;
+  bool _coursesFailed = false;
+  bool _filesFailed = false;
 
   bool _isSubmitting = false;
   String _searchQuery = '';
   CourseSortOption _courseSortOption = CourseSortOption.fileCountDesc;
-  FileSortOption _fileSortOption = FileSortOption.nameAsc;
+  FileSortOption _fileSortOption = FileSortOption.yearDesc;
   AcadResourceType? _typeFilter;
   final TextEditingController _searchController = TextEditingController();
   final AcadDrivesService _drivesService = AcadDrivesService();
   Set<String> _enrolledCourseCodes = {};
-  bool _starredExpanded = true;
-  bool _yourCoursesExpanded = true;
 
   // Submit form controllers
   final TextEditingController _driveLinkController = TextEditingController();
@@ -109,6 +115,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   void initState() {
     super.initState();
     _loadEnrolledCourses();
+    final initial = widget.initialCourse?.trim().toUpperCase();
+    if (initial != null && initial.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadCourseFiles(initial);
+      });
+    }
     _loadCourses().then((_) {
       if (mounted) {
         TutorialService().autoStart(
@@ -152,11 +164,14 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
   Future<void> _loadEnrolledCourses() async {
     try {
-      final timetables = await TimetableService().getAllTimetables();
       final codes = <String>{};
-      for (final tt in timetables) {
-        for (final sel in tt.selectedSections) {
-          codes.add(sel.courseCode.trim());
+      if (AcadDrivesScreen.enrolledCodesForTest case final seeded?) {
+        codes.addAll(seeded);
+      } else {
+        for (final tt in await TimetableService().getAllTimetables()) {
+          for (final sel in tt.selectedSections) {
+            codes.add(sel.courseCode.trim());
+          }
         }
       }
       if (codes.isEmpty || !mounted) return;
@@ -180,11 +195,15 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       setState(() {
         _courses = _parseCourseMaps(data);
         _isLoading = false;
+        _coursesFailed = false;
       });
     } catch (e) {
+      SecureLogger.warning('ACAD_DRIVES', 'Course index failed', {'error': e.toString()});
       if (!mounted) return;
-      setState(() => _isLoading = false);
-      ToastService.showError('Failed to load courses: $e');
+      setState(() {
+        _isLoading = false;
+        _coursesFailed = _courses.isEmpty;
+      });
     }
   }
 
@@ -194,7 +213,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     final master = CoursesMasterService();
     return rawMaps.map((data) {
       final code = (data['code'] ?? '').toString();
-      final title = master.getTitle(code);
+      final title = code == _unsortedCode
+          ? 'Files not matched to a course yet'
+          : master.getTitle(code);
       return {
         'code': code,
         'name': title != code ? title : '',
@@ -209,11 +230,18 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     setState(() {
       _isLoadingFiles = true;
       _selectedCourse = courseCode;
+      _showingBookmarks = false;
+      _filesFailed = false;
       _selectedDriveLinks = {};
       _courseFiles = [];
       _typeFilter = null;
+      _byFolder = false;
       _collapsedDrives.clear();
       _expandedFolders.clear();
+      _collapsedTypes.clear();
+      // A course search must not carry over as a filter on its files.
+      _searchController.clear();
+      _searchQuery = '';
     });
 
     try {
@@ -228,12 +256,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         _isLoadingFiles = false;
       });
     } catch (e) {
+      SecureLogger.warning('ACAD_DRIVES', 'Course shard failed', {'error': e.toString()});
       if (!mounted || requestId != _fileRequestId) return;
       setState(() {
         _courseFiles = [];
         _isLoadingFiles = false;
+        _filesFailed = true;
       });
-      ToastService.showError('Failed to load course files: $e');
     }
   }
 
@@ -263,11 +292,14 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       _isLoadingFiles = true;
       _showingBookmarks = true;
       _selectedCourse = null;
+      _searchController.clear();
+      _searchQuery = '';
     });
 
     try {
       final bookmarkIds = UserSettingsService().acadDriveBookmarks;
       if (bookmarkIds.isEmpty) {
+        if (!mounted || requestId != _fileRequestId) return;
         setState(() {
           _bookmarkedFiles = [];
           _isLoadingFiles = false;
@@ -311,9 +343,11 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       CourseSortOption.fileCountAsc => byCount,
       CourseSortOption.fileCountDesc => (a, b) => byCount(b, a),
     });
+    bool unsorted(Map c) => c['code'] == _unsortedCode;
     final result = [
       ...sorted.where(_isEnrolledCourse),
-      ...sorted.where((c) => !_isEnrolledCourse(c)),
+      ...sorted.where((c) => !_isEnrolledCourse(c) && !unsorted(c)),
+      ...sorted.where(unsorted),
     ];
     _sortedMemo = (key, result);
     return result;
@@ -328,11 +362,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       return course['code'].toString().toLowerCase().contains(query) ||
           course['name'].toString().toLowerCase().contains(query);
     }).toList();
-  }
-
-  int get _enrolledCourseCount {
-    if (_searchQuery.isNotEmpty) return 0;
-    return _courses.where(_isEnrolledCourse).length;
   }
 
   List<Map<String, dynamic>> get _filteredFiles {
@@ -354,24 +383,25 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               .contains(query);
     }).toList();
 
-    // Keys computed once per file, not once per comparison.
-    Comparable keyOf(Map<String, dynamic> f) => switch (_fileSortOption) {
-      FileSortOption.nameAsc ||
-      FileSortOption.nameDesc => (f['name'] ?? '').toString().toLowerCase(),
-      FileSortOption.dateAsc || FileSortOption.dateDesc => _uploadedAt(f),
-      FileSortOption.sizeAsc ||
-      FileSortOption.sizeDesc => (f['size'] as num?) ?? 0,
+    // Keys computed once per file, not once per comparison. Name breaks ties.
+    final names = {
+      for (final f in filtered) f: (f['name'] ?? '').toString().toLowerCase(),
     };
-    final keys = {for (final f in filtered) f: keyOf(f)};
-    final descending = switch (_fileSortOption) {
-      FileSortOption.nameDesc ||
-      FileSortOption.dateDesc ||
-      FileSortOption.sizeDesc => true,
-      _ => false,
+    final keys = {
+      for (final f in filtered)
+        f: switch (_fileSortOption) {
+          FileSortOption.yearDesc => -_yearOf(f),
+          FileSortOption.nameAsc || FileSortOption.nameDesc => 0,
+          FileSortOption.sizeAsc => (f['size'] as num?) ?? 0,
+          FileSortOption.sizeDesc => -((f['size'] as num?) ?? 0),
+        },
     };
+    final byNameDesc = _fileSortOption == FileSortOption.nameDesc;
     filtered.sort((a, b) {
       final c = keys[a]!.compareTo(keys[b]!);
-      return descending ? -c : c;
+      if (c != 0) return c;
+      final n = names[a]!.compareTo(names[b]!);
+      return byNameDesc ? -n : n;
     });
     _filesMemo = (key, filtered);
     return filtered;
@@ -379,11 +409,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
   (Object, List<Map<String, dynamic>>)? _filesMemo;
 
-  /// Undated files sort as oldest.
-  static DateTime _uploadedAt(Map<String, dynamic> file) {
-    final v = file['uploadedAt'];
-    if (v is Timestamp) return v.toDate();
-    return DateTime.tryParse(v?.toString() ?? '') ?? DateTime(1970);
+  /// The exam year on a file; 0 (sorts last) when it has none.
+  static int _yearOf(Map<String, dynamic> file) {
+    final v = file['year'];
+    return v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
   }
 
   void _openFile(Map<String, dynamic> file, String type) async {
@@ -873,135 +902,67 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  void _showCourseSortDialog() {
+  static const _courseSortLabels = {
+    CourseSortOption.fileCountDesc: 'Most files',
+    CourseSortOption.fileCountAsc: 'Fewest files',
+    CourseSortOption.nameAsc: 'Code A–Z',
+    CourseSortOption.nameDesc: 'Code Z–A',
+  };
+
+  static const _fileSortLabels = {
+    FileSortOption.yearDesc: 'Newest first',
+    FileSortOption.nameAsc: 'Name A–Z',
+    FileSortOption.nameDesc: 'Name Z–A',
+    FileSortOption.sizeDesc: 'Largest first',
+    FileSortOption.sizeAsc: 'Smallest first',
+  };
+
+  void _showSortPicker<T>({
+    required String title,
+    required T current,
+    required Map<T, String> labels,
+    required ValueChanged<T> onPick,
+  }) {
     AppDialog.adaptive(
       context: context,
-      title: 'Sort Courses',
-      icon: Icons.sort,
-      content: RadioGroup<CourseSortOption>(
-        groupValue: _courseSortOption,
+      title: title,
+      icon: Icons.swap_vert_rounded,
+      content: RadioGroup<T>(
+        groupValue: current,
         onChanged: (value) {
           if (value == null) return;
-          setState(() => _courseSortOption = value);
+          setState(() => onPick(value));
           Navigator.pop(context);
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children:
-              CourseSortOption.values.map((option) {
-                final (title, subtitle, icon) = switch (option) {
-                  CourseSortOption.nameAsc => (
-                    'Name A-Z',
-                    'Sort by course name ascending',
-                    Icons.sort_by_alpha,
-                  ),
-                  CourseSortOption.nameDesc => (
-                    'Name Z-A',
-                    'Sort by course name descending',
-                    Icons.sort_by_alpha,
-                  ),
-                  CourseSortOption.fileCountAsc => (
-                    'Files Count ↑',
-                    'Sort by file count ascending',
-                    Icons.trending_up,
-                  ),
-                  CourseSortOption.fileCountDesc => (
-                    'Files Count ↓',
-                    'Sort by file count descending',
-                    Icons.trending_down,
-                  ),
-                };
-                return RadioListTile<CourseSortOption>(
-                  value: option,
-                  title: Text(title),
-                  subtitle: Text(subtitle),
-                  secondary: Icon(icon),
-                );
-              }).toList(),
+          children: [
+            for (final e in labels.entries)
+              RadioListTile<T>(value: e.key, title: Text(e.value)),
+          ],
         ),
       ),
     );
   }
 
-  void _showFileSortDialog() {
-    AppDialog.adaptive(
-      context: context,
-      title: 'Sort Files',
-      icon: Icons.sort,
-      content: RadioGroup<FileSortOption>(
-        groupValue: _fileSortOption,
-        onChanged: (value) {
-          if (value == null) return;
-          setState(() => _fileSortOption = value);
-          Navigator.pop(context);
-        },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children:
-              FileSortOption.values.map((option) {
-                final (title, subtitle, icon) = switch (option) {
-                  FileSortOption.nameAsc => (
-                    'Name A-Z',
-                    'Sort by filename ascending',
-                    Icons.sort_by_alpha,
-                  ),
-                  FileSortOption.nameDesc => (
-                    'Name Z-A',
-                    'Sort by filename descending',
-                    Icons.sort_by_alpha,
-                  ),
-                  FileSortOption.dateAsc => (
-                    'Date Oldest',
-                    'Sort by upload date ascending',
-                    Icons.schedule,
-                  ),
-                  FileSortOption.dateDesc => (
-                    'Date Newest',
-                    'Sort by upload date descending',
-                    Icons.schedule,
-                  ),
-                  FileSortOption.sizeAsc => (
-                    'Size Smallest',
-                    'Sort by file size ascending',
-                    Icons.storage,
-                  ),
-                  FileSortOption.sizeDesc => (
-                    'Size Largest',
-                    'Sort by file size descending',
-                    Icons.storage,
-                  ),
-                };
-                return RadioListTile<FileSortOption>(
-                  value: option,
-                  title: Text(title),
-                  subtitle: Text(subtitle),
-                  secondary: Icon(icon),
-                );
-              }).toList(),
-        ),
-      ),
-    );
-  }
+  /// A sort control that names the order in force, so it reads as a value.
+  Widget _sortButton(String label, VoidCallback onTap) => TextButton.icon(
+    onPressed: onTap,
+    icon: const Icon(Icons.swap_vert_rounded, size: 18),
+    label: Text(label),
+    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+  );
 
-  String _formatDate(dynamic dateValue) {
-    DateTime date;
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
 
-    if (dateValue is Timestamp) {
-      date = dateValue.toDate();
-    } else if (dateValue is String) {
-      date = DateTime.parse(dateValue);
-    } else if (dateValue == null) {
-      return 'Unknown';
-    } else {
-      return 'Unknown';
-    }
-
-    final now = DateTime.now();
-    final difference = now.difference(date).inDays;
-    if (difference == 0) return 'Today';
-    if (difference == 1) return 'Yesterday';
-    if (difference < 7) return '$difference days ago';
-    return '${date.day}/${date.month}/${date.year}';
+  String _formatDate(dynamic value) {
+    final date =
+        value is Timestamp ? value.toDate() : DateTime.tryParse('${value ?? ''}');
+    if (date == null) return 'Unknown';
+    return '${date.day} ${_months[date.month - 1]} ${date.year}';
   }
 
   Map<String, dynamic>? _courseEntryFor(String? code) {
@@ -1010,105 +971,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       if (course['code'] == code) return course;
     }
     return null;
-  }
-
-  Widget _buildDrivesHero() {
-    final scheme = Theme.of(context).colorScheme;
-    final selectedEntry = _courseEntryFor(_selectedCourse);
-    final selectedTitle = (selectedEntry?['name'] ?? '').toString();
-    final bookmarks = UserSettingsService().acadDriveBookmarks.length;
-    final starred = UserSettingsService().starredCourses.length;
-
-    final title =
-        _showingBookmarks
-            ? 'Your saved resource shelf'
-            : _selectedCourse != null
-            ? _selectedCourse!
-            : 'Find the material behind every course';
-    final description =
-        _showingBookmarks
-            ? 'Everything you bookmarked, collected in one focused view.'
-            : _selectedCourse != null
-            ? (selectedTitle.isEmpty
-                ? 'Browse folders, preview file details, or open the source drive.'
-                : '$selectedTitle · Browse folders, files, and source drives.')
-            : 'Past papers, slides, notes, and student-contributed drives in one searchable library.';
-
-    return AcadDrivesHeader(
-      icon:
-          _showingBookmarks
-              ? Icons.bookmarks_rounded
-              : _selectedCourse != null
-              ? Icons.folder_open_rounded
-              : Icons.local_library_rounded,
-      eyebrow:
-          _showingBookmarks
-              ? 'Saved resources'
-              : _selectedCourse != null
-              ? 'Course library'
-              : 'Academic drives',
-      title: title,
-      description: description,
-      accent: scheme.tertiary,
-      metrics:
-          _selectedCourse != null && !_showingBookmarks
-              ? [
-                AcadDrivesMetric(
-                  value: '${_courseFiles.length}',
-                  label: 'files',
-                  icon: Icons.description_outlined,
-                ),
-                AcadDrivesMetric(
-                  value: '${_selectedDriveLinks.length}',
-                  label: 'source drives',
-                  icon: Icons.cloud_outlined,
-                ),
-                AcadDrivesMetric(
-                  value: '$bookmarks',
-                  label: 'bookmarked',
-                  icon: Icons.bookmark_outline_rounded,
-                ),
-              ]
-              : [
-                AcadDrivesMetric(
-                  value: '${_courses.length}',
-                  label: 'courses',
-                  icon: Icons.menu_book_rounded,
-                ),
-                AcadDrivesMetric(
-                  value: '$starred',
-                  label: 'starred',
-                  icon: Icons.star_outline_rounded,
-                ),
-                AcadDrivesMetric(
-                  value: '$bookmarks',
-                  label: 'bookmarked',
-                  icon: Icons.bookmark_outline_rounded,
-                ),
-              ],
-      actions: [
-        OutlinedButton.icon(
-          onPressed: _showingBookmarks ? _goBackToCourses : _loadBookmarks,
-          icon: Badge(
-            isLabelVisible: !_showingBookmarks && bookmarks > 0,
-            label: Text('$bookmarks'),
-            child: Icon(
-              _showingBookmarks
-                  ? Icons.arrow_back_rounded
-                  : Icons.bookmarks_outlined,
-              size: 18,
-            ),
-          ),
-          label: Text(_showingBookmarks ? 'All courses' : 'Bookmarks'),
-        ),
-        FilledButton.icon(
-          key: TutorialKeys.acadDrivesSubmit,
-          onPressed: _showSubmitDialog,
-          icon: const Icon(Icons.add_link_rounded, size: 18),
-          label: const Text('Submit resource'),
-        ),
-      ],
-    );
   }
 
   void _onResourceSearchChanged(String value) {
@@ -1120,188 +982,112 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     setState(() => _searchQuery = '');
   }
 
-  Widget _buildResourceToolbar() {
+  Future<void> _refreshCourses() => _loadCourses(refresh: true);
+
+  BoxDecoration _panel(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return AcadDrivesToolbar(
-      key: TutorialKeys.acadDrivesSearch,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final search = Semantics(
-            label: 'Search Acad Drives',
-            textField: true,
-            child: TextField(
-              controller: _searchController,
-              onChanged: _onResourceSearchChanged,
-              decoration: AppDesign.inputDecoration(
-                context,
-                dense: true,
-                hint:
-                    _showingBookmarks
-                        ? 'Search bookmarked files'
-                        : _selectedCourse != null
-                        ? 'Search files in $_selectedCourse'
-                        : 'Search course code or title',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon:
-                    _searchController.text.isNotEmpty
-                        ? IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                          onPressed: _clearResourceSearch,
-                          tooltip: 'Clear search',
-                        )
-                        : null,
-              ),
-            ),
-          );
-          final showSort =
-              _selectedCourse != null || _showingBookmarks
-                  ? _showFileSortDialog
-                  : _showCourseSortDialog;
-          final sort = OutlinedButton.icon(
-            onPressed: showSort,
-            icon: const Icon(Icons.swap_vert_rounded, size: 18),
-            label: const Text('Sort'),
-          );
-          if (constraints.maxWidth < 560) {
-            return Row(
-              children: [
-                Expanded(child: search),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  onPressed: showSort,
-                  icon: const Icon(Icons.swap_vert_rounded, size: 20),
-                  tooltip: 'Sort resources',
-                ),
-              ],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: search),
-              const SizedBox(width: 10),
-              Text(
-                _selectedCourse != null || _showingBookmarks
-                    ? '${_filteredFiles.length} resources'
-                    : '${_filteredCourses.length} courses',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: 10),
-              sort,
-            ],
-          );
-        },
-      ),
+    return BoxDecoration(
+      color: scheme.surfaceContainerLow,
+      borderRadius: AppDesign.cardBorderRadius(context),
+      border: Border.all(color: scheme.outlineVariant.withValues(alpha: .5)),
     );
   }
 
-  Widget _buildDesktopCourseNavigator() {
-    final scheme = Theme.of(context).colorScheme;
-    final starredCodes = UserSettingsService().starredCourses;
-    final courses = _sortedCourses;
+  Widget _savedButton() {
+    final n = UserSettingsService().acadDriveBookmarks.length;
+    final label = Text(n == 0 ? 'Saved' : 'Saved · $n');
+    const icon = Icon(Icons.bookmarks_outlined, size: 18);
+    return _showingBookmarks
+        ? FilledButton.icon(onPressed: _goBackToCourses, icon: icon, label: label)
+        : OutlinedButton.icon(onPressed: _loadBookmarks, icon: icon, label: label);
+  }
 
-    return SizedBox(
-      width: 350,
-      child: TabulrSurface(
-        level: TabulrSurfaceLevel.panel,
-        borderRadius: BorderRadius.circular(
-          ThemeGeometry.of(context).dialogRadius,
+  /// Search stays put above every view; on phones the saved and share buttons
+  /// sit under it on the course list only, where there is room.
+  Widget _buildSearchBar(bool mobile) {
+    final hint =
+        _showingBookmarks
+            ? 'Search saved files'
+            : _selectedCourse != null
+            ? 'Search files in $_selectedCourse'
+            : 'Search courses, e.g. CS F111 or Chemistry';
+    final search = Semantics(
+      key: TutorialKeys.acadDrivesSearch,
+      label: 'Search Acad Drives',
+      textField: true,
+      child: TextField(
+        controller: _searchController,
+        onChanged: _onResourceSearchChanged,
+        decoration: AppDesign.inputDecoration(
+          context,
+          dense: true,
+          hint: hint,
+          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+          suffixIcon:
+              _searchController.text.isNotEmpty
+                  ? IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: _clearResourceSearch,
+                    tooltip: 'Clear search',
+                  )
+                  : null,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
+      ),
+    );
+    final share = FilledButton.tonalIcon(
+      key: TutorialKeys.acadDrivesSubmit,
+      onPressed: _showSubmitDialog,
+      icon: const Icon(Icons.add_link_rounded, size: 18),
+      label: const Text('Share a drive'),
+    );
+    if (!mobile) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Row(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 17, 12, 10),
-              child: AcadDrivesSectionTitle(
-                title: 'Courses',
-                caption: '${courses.length} course${courses.length == 1 ? '' : 's'}',
-                trailing: IconButton(
-                  onPressed: _goBackToCourses,
-                  icon: const Icon(Icons.grid_view_rounded, size: 20),
-                  tooltip: 'Open full course library',
-                ),
-              ),
-            ),
-            Divider(
-              height: 1,
-              color: scheme.outlineVariant.withValues(alpha: .6),
-            ),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: courses.length,
-                itemBuilder: (context, index) {
-                  final course = courses[index];
-                  final code = (course['code'] ?? '').toString();
-                  return _CourseCard(
-                    course: course,
-                    compact: true,
-                    selected: code == _selectedCourse,
-                    enrolled: _enrolledCourseCodes.contains(code),
-                    starred: starredCodes.contains(code),
-                    onTap: () => _loadCourseFiles(code),
-                    onToggleStar: () {
-                      UserSettingsService().toggleStarredCourse(code);
-                      setState(() {});
-                    },
-                  );
-                },
-              ),
-            ),
+            Expanded(child: search),
+            const SizedBox(width: 10),
+            _savedButton(),
+            const SizedBox(width: 8),
+            share,
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildResourcePane() {
-    final scheme = Theme.of(context).colorScheme;
-    final selectedEntry = _courseEntryFor(_selectedCourse);
-    final title = (selectedEntry?['name'] ?? '').toString();
-    return TabulrSurface(
-      level: TabulrSurfaceLevel.panel,
-      borderRadius: AppDesign.borderRadiusXl,
-      clipBehavior: Clip.antiAlias,
+      );
+    }
+    final onHome = _selectedCourse == null && !_showingBookmarks;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 17, 12, 12),
-            child: AcadDrivesSectionTitle(
-              title: _selectedCourse ?? 'Resources',
-              caption: title.isEmpty ? 'Folders and files' : title,
-              trailing: IconButton(
-                onPressed:
-                    () => _loadCourseFiles(_selectedCourse!, refresh: true),
-                icon: const Icon(Icons.refresh_rounded, size: 20),
-                tooltip: 'Refresh resources',
-              ),
+          search,
+          if (onHome) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: _savedButton()),
+                const SizedBox(width: 8),
+                Expanded(child: share),
+              ],
             ),
-          ),
-          Divider(
-            height: 1,
-            color: scheme.outlineVariant.withValues(alpha: .6),
-          ),
-          _buildTypeFilter(),
-          Expanded(child: _buildFilesView()),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildResponsiveContent(bool wide) {
+  Widget _buildContent(bool wide) {
     if (_showingBookmarks) return _buildBookmarksView();
     if (_selectedCourse == null) return _buildCoursesView();
-    if (!wide) return _buildFilesView();
-
+    if (!wide) return _buildFilesView(inset: 16);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildDesktopCourseNavigator(),
-          const SizedBox(width: 16),
-          Expanded(child: _buildResourcePane()),
+          _buildCourseNavigator(),
+          const SizedBox(width: 20),
+          Expanded(child: _buildFilesView(inset: 0)),
         ],
       ),
     );
@@ -1310,16 +1096,17 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   @override
   Widget build(BuildContext context) {
     final mobile = ResponsiveService.isMobile(context);
+    final inside = _selectedCourse != null || _showingBookmarks;
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
         title: 'Academic Drives',
         leading:
-            mobile && (_selectedCourse != null || _showingBookmarks)
+            inside
                 ? IconButton(
                   onPressed: _goBackToCourses,
                   icon: const Icon(Icons.arrow_back_rounded),
-                  tooltip: 'Back to courses',
+                  tooltip: 'All courses',
                 )
                 : null,
         actions: [
@@ -1331,440 +1118,459 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           const SizedBox(width: AppDesign.spacingSm),
         ],
       ),
-      body: AcadDrivesPageBackground(
-        accent: Theme.of(context).colorScheme.tertiary,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 1050;
-            return Column(
-              children: [
-                if (!mobile)
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1320),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildDrivesHero().motionEntry(),
-                            const SizedBox(height: 14),
-                            _buildResourceToolbar(),
-                            const SizedBox(height: 10),
-                          ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 1050;
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1320),
+              child: Column(
+                children: [
+                  _buildSearchBar(mobile),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: AppDesign.motionStandard,
+                      switchInCurve: AppDesign.curveStandard,
+                      switchOutCurve: AppDesign.curveStandard,
+                      child: KeyedSubtree(
+                        key: ValueKey(
+                          _showingBookmarks
+                              ? '_bookmarks'
+                              : (_selectedCourse ?? '_courses'),
                         ),
+                        child: _buildContent(wide),
                       ),
                     ),
                   ),
-                Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1320),
-                      child: AnimatedSwitcher(
-                        duration: AppDesign.motionStandard,
-                        switchInCurve: AppDesign.curveStandard,
-                        switchOutCurve: AppDesign.curveStandard,
-                        child: KeyedSubtree(
-                          key: ValueKey(
-                            _showingBookmarks
-                                ? '_bookmarks'
-                                : (_selectedCourse ?? '_courses'),
-                          ),
-                          child: _buildResponsiveContent(wide),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// A centred explanation with, where there is one, the thing to do next.
+  Widget _message({
+    required IconData icon,
+    required String title,
+    required String body,
+    Widget? action,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppDesign.spacingXl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 40, color: scheme.primary),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              if (action != null) ...[const SizedBox(height: 16), action],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildMobileResourceToolbar() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: _buildResourceToolbar(),
-        ),
-        _buildTypeFilter(),
-      ],
+  Widget _sectionHeader(
+    String title, {
+    Key? key,
+    String? caption,
+    Widget? trailing,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      key: key,
+      padding: EdgeInsets.fromLTRB(16, 18, trailing == null ? 16 : 8, 8),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          if (caption != null) ...[
+            const SizedBox(width: 8),
+            Text(
+              caption,
+              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+          const Spacer(),
+          if (trailing != null) trailing,
+        ],
+      ),
     );
   }
 
-  /// Files per resource type in the loaded page. Empty for drives synced before
-  /// the crawler classified files, which hides the filter row.
+  Widget _courseRow(
+    Map<String, dynamic> course, {
+    bool compact = false,
+    int? titleLines,
+  }) {
+    final code = (course['code'] ?? '').toString();
+    final starredCodes = UserSettingsService().starredCourses;
+    return _CourseRow(
+      course: course,
+      compact: compact,
+      titleLines: titleLines,
+      selected: code == _selectedCourse,
+      starred: starredCodes.contains(code),
+      onTap: () => _loadCourseFiles(code),
+      onToggleStar:
+          compact || code == _unsortedCode
+              ? null
+              : () {
+                UserSettingsService().toggleStarredCourse(code);
+                setState(() {});
+              },
+    );
+  }
+
+  Widget _buildCoursesView() {
+    final mobile = ResponsiveService.isMobile(context);
+    if (_isLoading) return AcadDrivesSkeleton(grid: !mobile);
+    if (_coursesFailed) {
+      return _message(
+        icon: Icons.cloud_off_rounded,
+        title: "Couldn't load the course list",
+        body: 'Check your connection and try again.',
+        action: FilledButton(
+          onPressed: _refreshCourses,
+          child: const Text('Try again'),
+        ),
+      );
+    }
+
+    final courses = _filteredCourses;
+    final searching = _searchQuery.isNotEmpty;
+    if (courses.isEmpty) {
+      return _message(
+        icon: Icons.search_off_rounded,
+        title: searching ? 'No course matches "$_searchQuery"' : 'No courses yet',
+        body:
+            searching
+                ? 'Try the course code, like CS F111, or a word from its name, like Chemistry.'
+                : 'Nobody has shared a drive yet. If you have one, share it.',
+        action:
+            searching
+                ? TextButton(
+                  onPressed: _clearResourceSearch,
+                  child: const Text('Clear search'),
+                )
+                : null,
+      );
+    }
+
+    final starredCodes = UserSettingsService().starredCourses;
+    final enrolled =
+        searching ? const <Map<String, dynamic>>[] : courses.where(_isEnrolledCourse).toList();
+    final starred =
+        searching
+            ? const <Map<String, dynamic>>[]
+            : courses
+                .where((c) => !_isEnrolledCourse(c) && starredCodes.contains(c['code']))
+                .toList();
+    final rest =
+        searching
+            ? courses
+            : courses
+                .where((c) => !_isEnrolledCourse(c) && !starredCodes.contains(c['code']))
+                .toList();
+
+    Widget section(List<Map<String, dynamic>> items) => SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver:
+          mobile
+              ? SliverList.separated(
+                itemCount: items.length,
+                itemBuilder: (_, i) => _courseRow(items[i]),
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
+              )
+              : SliverGrid(
+                delegate: SliverChildBuilderDelegate(
+                  (_, i) => _courseRow(items[i], titleLines: 2),
+                  childCount: items.length,
+                ),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 440,
+                  mainAxisExtent: 78,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+              ),
+    );
+
+    String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
+    final grouped = enrolled.isNotEmpty || starred.isNotEmpty;
+
+    return RefreshIndicator(
+      onRefresh: _refreshCourses,
+      child: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          if (!searching)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  'Past papers, slides and notes that seniors shared on Google Drive, sorted by course. Pick a course to see its files.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          if (enrolled.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: _sectionHeader(
+                'Your courses',
+                key: TutorialKeys.acadDrivesYourCourses,
+                caption: 'from your timetables',
+              ),
+            ),
+            section(enrolled),
+          ],
+          if (starred.isNotEmpty) ...[
+            SliverToBoxAdapter(child: _sectionHeader('Starred')),
+            section(starred),
+          ],
+          SliverToBoxAdapter(
+            child: _sectionHeader(
+              searching ? 'Matching courses' : grouped ? 'All courses' : 'Courses',
+              caption: plural(rest.length, 'course'),
+              trailing: _sortButton(
+                _courseSortLabels[_courseSortOption]!,
+                () => _showSortPicker(
+                  title: 'Sort courses',
+                  current: _courseSortOption,
+                  labels: _courseSortLabels,
+                  onPick: (v) => _courseSortOption = v,
+                ),
+              ),
+            ),
+          ),
+          section(rest),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCourseNavigator() {
+    final courses = _sortedCourses;
+    return Container(
+      width: 300,
+      decoration: _panel(context),
+      clipBehavior: Clip.antiAlias,
+      margin: const EdgeInsets.only(bottom: 16),
+      child: ListView.builder(
+        padding: const EdgeInsets.all(6),
+        itemCount: courses.length,
+        itemBuilder: (_, i) => _courseRow(courses[i], compact: true),
+      ),
+    );
+  }
+
+  /// Files per resource type in the open course; files the crawler never
+  /// classified count as Other.
   Map<AcadResourceType, int> get _typeCounts {
     final counts = <AcadResourceType, int>{};
     for (final file in _courseFiles) {
-      final key = file['resource_type'] as String?;
-      if (key == null) continue;
-      final type = AcadResourceType.fromKey(key);
+      final type = AcadResourceType.fromKey(file['resource_type'] as String?);
       counts[type] = (counts[type] ?? 0) + 1;
     }
     return counts;
   }
 
-  Widget _buildTypeFilter() {
-    if (_selectedCourse == null || _showingBookmarks) return const SizedBox.shrink();
-    final counts = _typeCounts;
-    if (counts.isEmpty) return const SizedBox.shrink();
-    final types = AcadResourceType.values.where(counts.containsKey);
-    return SizedBox(
-      height: 48,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+  /// The filtered files split by type, in the enum's order (past papers first).
+  List<(AcadResourceType, List<Map<String, dynamic>>)> _typeGroups(
+    List<Map<String, dynamic>> files,
+  ) {
+    if (_typeMemo case (final k, final v) when identical(k, files)) return v;
+    final groups = <AcadResourceType, List<Map<String, dynamic>>>{};
+    for (final f in files) {
+      groups
+          .putIfAbsent(
+            AcadResourceType.fromKey(f['resource_type'] as String?),
+            () => [],
+          )
+          .add(f);
+    }
+    final result = [
+      for (final t in AcadResourceType.values)
+        if (groups[t] case final g?) (t, g),
+    ];
+    _typeMemo = (files, result);
+    return result;
+  }
+
+  (Object, List<(AcadResourceType, List<Map<String, dynamic>>)>)? _typeMemo;
+
+  Widget _buildCourseHeader(String code, double inset) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final mobile = ResponsiveService.isMobile(context);
+    final unsorted = code == _unsortedCode;
+    final title = (_courseEntryFor(code)?['name'] ?? '').toString();
+    final starred = UserSettingsService().starredCourses.contains(code);
+    final files = _courseFiles.length;
+    final drives = _courseFiles.map((f) => f['driveName']).toSet().length;
+    final summary =
+        unsorted
+            ? 'The sorter could not tell which course these $files files belong to. Search by file name to find one.'
+            : '$files file${files == 1 ? '' : 's'} from $drives drive${drives == 1 ? '' : 's'} shared by students';
+
+    final star = Tooltip(
+      message: 'Starred courses stay at the top of the course list',
+      child:
+          starred
+              ? FilledButton.tonalIcon(
+                onPressed: () => setState(() => UserSettingsService().toggleStarredCourse(code)),
+                icon: const Icon(Icons.star_rounded, size: 18),
+                label: const Text('Starred'),
+              )
+              : OutlinedButton.icon(
+                onPressed: () => setState(() => UserSettingsService().toggleStarredCourse(code)),
+                icon: const Icon(Icons.star_outline_rounded, size: 18),
+                label: const Text('Star'),
+              ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset, 12, inset, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final type in <AcadResourceType?>[null, ...types])
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(type == null
-                    ? 'All · ${_courseFiles.length}'
-                    : '${type.label} · ${counts[type]}'),
-                selected: _typeFilter == type,
-                onSelected: (_) => setState(() => _typeFilter = type),
-              ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  unsorted ? 'Unsorted files' : code,
+                  style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (title.isNotEmpty && !unsorted)
+                  Text(
+                    title,
+                    style: text.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                if (!_isLoadingFiles && files > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    summary,
+                    style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (!unsorted) ...[const SizedBox(width: 8), star],
+          if (!mobile)
+            IconButton(
+              onPressed: () => _loadCourseFiles(code, refresh: true),
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+              tooltip: 'Reload files',
             ),
         ],
       ),
     );
   }
 
-  Widget _buildMobileResourceState(
-    Widget child, {
-    required Future<void> Function() onRefresh,
+  /// Type chips (they filter), the type/folder switch and the sort order.
+  Widget _buildFileControls({
+    required Map<AcadResourceType, int> counts,
+    required bool canGroupByType,
+    required bool byFolder,
+    required double inset,
   }) {
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: CustomScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(child: _buildMobileResourceToolbar()),
-          SliverFillRemaining(hasScrollBody: false, child: child),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCoursesView() {
-    final isMobile = ResponsiveService.isMobile(context);
-    if (_isLoading) {
-      final skeleton = AcadDrivesSkeleton(grid: !isMobile);
-      return isMobile
-          ? _buildMobileResourceState(skeleton, onRefresh: _refreshCourses)
-          : skeleton;
-    }
-
-    final courses = _filteredCourses;
-
-    if (courses.isEmpty) {
-      final empty = Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.school_outlined,
-              size: 64,
-              color: AppDesign.muted(context),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'No courses found',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: AppDesign.muted(context),
-              ),
-            ),
-          ],
+    final mobile = ResponsiveService.isMobile(context);
+    final chips = [
+      for (final t in <AcadResourceType?>[
+        null,
+        ...AcadResourceType.values.where(counts.containsKey),
+      ])
+        ChoiceChip(
+          avatar:
+              t == null
+                  ? null
+                  : Icon(_typeIcon(t), size: 16, color: _typeColor(t, context)),
+          label: Text(
+            t == null ? 'All · ${_courseFiles.length}' : '${t.label} · ${counts[t]}',
+          ),
+          showCheckmark: false,
+          selected: _typeFilter == t,
+          onSelected: (_) => setState(() => _typeFilter = t),
         ),
-      );
-      return isMobile
-          ? _buildMobileResourceState(empty, onRefresh: _refreshCourses)
-          : empty;
-    }
-
-    final enrolledCount = _enrolledCourseCount;
-    final hasEnrolledSection = enrolledCount > 0;
-
-    // Split courses into enrolled and rest
-    final enrolledCourses =
-        hasEnrolledSection
-            ? courses.sublist(0, enrolledCount)
-            : <Map<String, dynamic>>[];
-    final restCourses =
-        hasEnrolledSection ? courses.sublist(enrolledCount) : courses;
-
-    Widget sectionHeader(
-      String text,
-      IconData icon, {
-      Key? key,
-      int? count,
-      bool? expanded,
-      VoidCallback? onToggle,
-    }) {
-      final scheme = Theme.of(context).colorScheme;
-      return AppTappable(
-        key: key,
-        onTap: onToggle,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (canGroupByType)
+          mobile
+              ? SizedBox(
+                height: 44,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.symmetric(horizontal: inset, vertical: 4),
+                  itemCount: chips.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (_, i) => chips[i],
+                ),
+              )
+              : Padding(
+                padding: EdgeInsets.fromLTRB(inset, 6, inset, 0),
+                child: Wrap(spacing: 6, runSpacing: 6, children: chips),
+              ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(inset, 8, inset == 0 ? 0 : inset - 8, 4),
           child: Row(
             children: [
-              Icon(icon, size: 16, color: scheme.primary),
-              const SizedBox(width: 6),
-              Text(
-                text,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w600,
+              if (canGroupByType)
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(
+                      value: false,
+                      label: Text('By type'),
+                      icon: Icon(Icons.category_outlined, size: 18),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      label: Text('By folder'),
+                      icon: Icon(Icons.account_tree_outlined, size: 18),
+                    ),
+                  ],
+                  selected: {byFolder},
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                  onSelectionChanged: (s) => setState(() => _byFolder = s.first),
                 ),
-              ),
-              if (count != null) ...[
-                const SizedBox(width: 6),
-                Text(
-                  '($count)',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
-              ],
               const Spacer(),
-              if (expanded != null)
-                AnimatedRotation(
-                  turns: expanded ? 0.0 : -0.25,
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeInOut,
-                  child: Icon(
-                    Icons.expand_more,
-                    size: 18,
-                    color: scheme.primary.withValues(alpha: 0.7),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final starredCodes = UserSettingsService().starredCourses;
-    final starredCourseEntries =
-        _searchQuery.isEmpty
-            ? courses.where((c) => starredCodes.contains(c['code'])).toList()
-            : <Map<String, dynamic>>[];
-    final hasStarred = starredCourseEntries.isNotEmpty;
-
-    Widget courseCardWithStar(
-      Map<String, dynamic> course, {
-      bool compact = false,
-      bool enrolled = false,
-    }) {
-      final code = course['code'] ?? '';
-      return _CourseCard(
-        course: course,
-        onTap: () => _loadCourseFiles(code),
-        compact: compact,
-        enrolled: enrolled,
-        starred: starredCodes.contains(code),
-        onToggleStar: () {
-          UserSettingsService().toggleStarredCourse(code);
-          setState(() {});
-        },
-      );
-    }
-
-    Widget collapsibleSection(
-      List<Map<String, dynamic>> items, {
-      required bool expanded,
-      bool enrolled = false,
-      bool useGrid = false,
-    }) {
-      return SliverToBoxAdapter(
-        child: AnimatedSize(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          alignment: Alignment.topCenter,
-          clipBehavior: Clip.hardEdge,
-          child:
-              !expanded
-                  ? const SizedBox(width: double.infinity)
-                  : useGrid
-                  ? Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children:
-                          items
-                              .map(
-                                (course) => SizedBox(
-                                  width: 360,
-                                  height: 116,
-                                  child: courseCardWithStar(
-                                    course,
-                                    compact: true,
-                                    enrolled: enrolled,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                    ),
-                  )
-                  : Column(
-                    children:
-                        items
-                            .map(
-                              (course) => courseCardWithStar(
-                                course,
-                                enrolled: enrolled,
-                              ),
-                            )
-                            .toList(),
-                  ),
-        ),
-      );
-    }
-
-    if (isMobile) {
-      return RefreshIndicator(
-        onRefresh: _refreshCourses,
-        child: CustomScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          physics: const AlwaysScrollableScrollPhysics(),
-          scrollCacheExtent: ScrollCacheExtent.pixels(800),
-          slivers: [
-            SliverToBoxAdapter(child: _buildMobileResourceToolbar()),
-            SliverToBoxAdapter(child: _buildCourseCountBar(courses.length)),
-            if (hasStarred) ...[
-              SliverToBoxAdapter(
-                child: sectionHeader(
-                  'Starred',
-                  Icons.star_rounded,
-                  count: starredCourseEntries.length,
-                  expanded: _starredExpanded,
-                  onToggle:
-                      () =>
-                          setState(() => _starredExpanded = !_starredExpanded),
-                ),
-              ),
-              collapsibleSection(
-                starredCourseEntries,
-                expanded: _starredExpanded,
-              ),
-            ],
-            if (hasEnrolledSection) ...[
-              SliverToBoxAdapter(
-                child: sectionHeader(
-                  'Your Courses',
-                  Icons.school,
-                  key: TutorialKeys.acadDrivesYourCourses,
-                  count: enrolledCount,
-                  expanded: _yourCoursesExpanded,
-                  onToggle:
-                      () => setState(
-                        () => _yourCoursesExpanded = !_yourCoursesExpanded,
-                      ),
-                ),
-              ),
-              collapsibleSection(
-                enrolledCourses,
-                expanded: _yourCoursesExpanded,
-                enrolled: true,
-              ),
-            ],
-            if (hasEnrolledSection || hasStarred)
-              SliverToBoxAdapter(
-                child: sectionHeader('All Courses', Icons.library_books),
-              ),
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                // No per-item entrance animation: this list is lazy, so
-                // animating on build re-fades cards that scroll back in.
-                (context, index) => courseCardWithStar(restCourses[index]),
-                childCount: restCourses.length,
-              ),
-            ),
-            const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
-          ],
-        ),
-      );
-    }
-
-    // Desktop: grid layout
-    return Column(
-      children: [
-        _buildCourseCountBar(courses.length),
-        Expanded(
-          child: CustomScrollView(
-            slivers: [
-              if (hasStarred) ...[
-                SliverToBoxAdapter(
-                  child: sectionHeader(
-                    'Starred',
-                    Icons.star_rounded,
-                    count: starredCourseEntries.length,
-                    expanded: _starredExpanded,
-                    onToggle:
-                        () => setState(
-                          () => _starredExpanded = !_starredExpanded,
-                        ),
-                  ),
-                ),
-                collapsibleSection(
-                  starredCourseEntries,
-                  expanded: _starredExpanded,
-                  useGrid: true,
-                ),
-              ],
-              if (hasEnrolledSection) ...[
-                SliverToBoxAdapter(
-                  child: sectionHeader(
-                    'Your Courses',
-                    Icons.school,
-                    key: TutorialKeys.acadDrivesYourCourses,
-                    count: enrolledCount,
-                    expanded: _yourCoursesExpanded,
-                    onToggle:
-                        () => setState(
-                          () => _yourCoursesExpanded = !_yourCoursesExpanded,
-                        ),
-                  ),
-                ),
-                collapsibleSection(
-                  enrolledCourses,
-                  expanded: _yourCoursesExpanded,
-                  enrolled: true,
-                  useGrid: true,
-                ),
-              ],
-              if (hasEnrolledSection || hasStarred)
-                SliverToBoxAdapter(
-                  child: sectionHeader('All Courses', Icons.library_books),
-                ),
-              SliverPadding(
-                padding: const EdgeInsets.all(16),
-                sliver: SliverGrid(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) =>
-                        courseCardWithStar(restCourses[index], compact: true),
-                    childCount: restCourses.length,
-                  ),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 360,
-                    mainAxisExtent: 124,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                  ),
+              _sortButton(
+                _fileSortLabels[_fileSortOption]!,
+                () => _showSortPicker(
+                  title: 'Sort files',
+                  current: _fileSortOption,
+                  labels: _fileSortLabels,
+                  onPick: (v) => _fileSortOption = v,
                 ),
               ),
             ],
@@ -1774,197 +1580,296 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
   }
 
-  Future<void> _refreshCourses() => _loadCourses(refresh: true);
+  Widget _buildFilesView({required double inset}) {
+    final code = _selectedCourse!;
+    Future<void> refresh() => _loadCourseFiles(code, refresh: true);
+    final counts = _typeCounts;
+    final canGroupByType = counts.length > 1;
+    final byFolder = _byFolder || !canGroupByType;
+    final files =
+        _isLoadingFiles ? const <Map<String, dynamic>>[] : _filteredFiles;
 
-  Widget _buildCourseCountBar(int shown) {
-    final label =
-        _searchQuery.isNotEmpty
-            ? '$shown result${shown == 1 ? '' : 's'}'
-            : '$shown course${shown == 1 ? '' : 's'}';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.5),
+    Widget? message;
+    if (_filesFailed) {
+      message = _message(
+        icon: Icons.cloud_off_rounded,
+        title: "Couldn't load the files",
+        body: 'Check your connection and try again.',
+        action: FilledButton(onPressed: refresh, child: const Text('Try again')),
+      );
+    } else if (!_isLoadingFiles && _courseFiles.isEmpty) {
+      message = _message(
+        icon: Icons.folder_off_outlined,
+        title: 'No files for $code yet',
+        body:
+            'If you have notes or past papers for this course, share your Google Drive folder. It shows up here once it has been checked.',
+        action: FilledButton.tonalIcon(
+          onPressed: _showSubmitDialog,
+          icon: const Icon(Icons.add_link_rounded, size: 18),
+          label: const Text('Share a drive'),
+        ),
+      );
+    } else if (!_isLoadingFiles && files.isEmpty) {
+      message = _message(
+        icon: Icons.search_off_rounded,
+        title: 'Nothing here matches',
+        body:
+            _searchQuery.isNotEmpty
+                ? 'No ${_typeFilter?.label.toLowerCase() ?? 'file'} in $code has "$_searchQuery" in its name or folder.'
+                : 'No files of this type.',
+        action: TextButton(
+          onPressed: () {
+            _searchController.clear();
+            setState(() {
+              _searchQuery = '';
+              _typeFilter = null;
+            });
+          },
+          child: const Text('Show all files'),
+        ),
+      );
+    }
+
+    // Only rows that are visible get built: a course can hold thousands of
+    // files, and building whole subtrees cost seconds on big courses.
+    Widget panel(Widget sliver) => SliverPadding(
+      padding: EdgeInsets.fromLTRB(inset, 5, inset, 5),
+      sliver: DecoratedSliver(decoration: _panel(context), sliver: sliver),
+    );
+
+    return RefreshIndicator(
+      onRefresh: refresh,
+      child: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(child: _buildCourseHeader(code, inset)),
+          if (_isLoadingFiles)
+            const SliverToBoxAdapter(
+              child: SizedBox(
+                height: 520,
+                child: GenericListSkeleton(count: 8, itemHeight: 56),
+              ),
+            )
+          else if (_courseFiles.isNotEmpty)
+            SliverToBoxAdapter(
+              child: _buildFileControls(
+                counts: counts,
+                canGroupByType: canGroupByType,
+                byFolder: byFolder,
+                inset: inset,
+              ),
             ),
-          ),
+          if (message != null)
+            SliverFillRemaining(hasScrollBody: false, child: message)
+          else if (byFolder)
+            for (final drive in _driveTrees(files)) panel(_buildDriveSliver(drive))
+          else
+            for (final (type, group) in _typeGroups(files))
+              panel(_buildTypeSliver(type, group)),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
         ],
       ),
     );
   }
 
-  Widget _buildBookmarksView() {
-    final mobile = ResponsiveService.isMobile(context);
-    if (_isLoadingFiles) {
-      const skeleton = GenericListSkeleton(count: 8, itemHeight: 56);
-      return mobile
-          ? _buildMobileResourceState(skeleton, onRefresh: _loadBookmarks)
-          : skeleton;
-    }
+  Widget _fileRow(
+    Map<String, dynamic> file, {
+    bool showDrive = false,
+    double indent = 0,
+    VoidCallback? afterToggle,
+  }) {
+    final fileId = file['id'] as String? ?? '';
+    return _FileCard(
+      file: file,
+      indent: indent,
+      showDrive: showDrive,
+      onOpen: (type) => _openFile(file, type),
+      onInfo: () => _showFileInfo(file),
+      formatFileSize: _formatFileSize,
+      isBookmarked: UserSettingsService().isAcadDriveBookmarked(fileId),
+      onToggleBookmark:
+          fileId.isEmpty
+              ? null
+              : () {
+                _toggleBookmark(fileId);
+                afterToggle?.call();
+              },
+    );
+  }
 
-    if (_bookmarkedFiles.isEmpty) {
-      final empty = Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.bookmark_border_rounded,
-              size: 64,
-              color: AppDesign.muted(context),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'No bookmarks yet',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: AppDesign.muted(context),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Bookmark files from any course for quick access',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: AppDesign.muted(context)),
-            ),
-          ],
-        ),
-      );
-      return mobile
-          ? _buildMobileResourceState(empty, onRefresh: _loadBookmarks)
-          : empty;
-    }
-
-    final filtered =
-        _searchQuery.isEmpty
-            ? _bookmarkedFiles
-            : _bookmarkedFiles.where((file) {
-              final name = (file['name'] ?? '').toString().toLowerCase();
-              final course =
-                  (file['courseName'] ?? '').toString().toLowerCase();
-              final code =
-                  ((file['course_codes'] as List?)?.firstOrNull ?? '')
-                      .toString()
-                      .toLowerCase();
-              final q = _searchQuery.toLowerCase();
-              return name.contains(q) || course.contains(q) || code.contains(q);
-            }).toList();
-
-    return ListView.builder(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: filtered.length + (mobile ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (mobile && index == 0) return _buildMobileResourceToolbar();
-        final fileIndex = index - (mobile ? 1 : 0);
-        final file = filtered[fileIndex];
-        final fileId = file['id'] as String? ?? '';
-        final codes = (file['course_codes'] as List?)?.join(', ') ?? '';
-        return Column(
-          children: [
-            if (codes.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.only(left: 16, top: fileIndex == 0 ? 8 : 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    codes,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w600,
+  Widget _buildTypeSliver(
+    AcadResourceType type,
+    List<Map<String, dynamic>> files,
+  ) {
+    final open = !_collapsedTypes.contains(type);
+    return SliverList.builder(
+      itemCount: 1 + (open ? files.length : 0),
+      itemBuilder: (context, i) {
+        if (i > 0) return _fileRow(files[i - 1], showDrive: true);
+        final scheme = Theme.of(context).colorScheme;
+        final text = Theme.of(context).textTheme;
+        final hue = _typeColor(type, context);
+        return InkWell(
+          onTap: () => setState(() {
+            if (!_collapsedTypes.remove(type)) _collapsedTypes.add(type);
+          }),
+          borderRadius: AppDesign.cardBorderRadius(context),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+            child: Row(
+              children: [
+                Icon(_typeIcon(type), color: hue, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: type.label,
+                          style: TextStyle(fontWeight: FontWeight.w700, color: hue),
+                        ),
+                        TextSpan(
+                          text: '  ${files.length}',
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
                     ),
+                    style: text.titleSmall,
                   ),
                 ),
-              ),
-            _FileCard(
-              file: file,
-              onOpen: (type) => _openFile(file, type),
-              onInfo: () => _showFileInfo(file),
-              formatFileSize: _formatFileSize,
-              formatDate: _formatDate,
-              isBookmarked: true,
-              onToggleBookmark: () {
-                _toggleBookmark(fileId);
-                setState(() {
-                  _bookmarkedFiles.removeWhere((f) => f['id'] == fileId);
-                });
-              },
+                if (kIsWeb)
+                  IconButton(
+                    onPressed: () {
+                      final tree = _FolderTree();
+                      for (final f in files) {
+                        final parts = (f['path'] as String? ?? '').split('/');
+                        tree.addFile([
+                          (f['driveName'] ?? 'Drive').toString(),
+                          ...parts.take(parts.length - 1),
+                        ], f);
+                      }
+                      _downloadAsZip('$_selectedCourse ${type.label}', tree);
+                    },
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    tooltip: 'Download all ${files.length} as a zip',
+                    visualDensity: VisualDensity.compact,
+                  ),
+                Icon(
+                  open ? Icons.expand_less : Icons.expand_more,
+                  color: scheme.onSurfaceVariant,
+                  size: 20,
+                ),
+              ],
             ),
-          ],
+          ),
         );
       },
     );
   }
 
-  Widget _buildFilesView() {
-    final mobile = ResponsiveService.isMobile(context);
-    Future<void> refresh() => _loadCourseFiles(_selectedCourse!, refresh: true);
+  Widget _buildBookmarksView() {
     if (_isLoadingFiles) {
-      const skeleton = GenericListSkeleton(count: 8, itemHeight: 56);
-      return mobile
-          ? _buildMobileResourceState(skeleton, onRefresh: refresh)
-          : skeleton;
+      return const GenericListSkeleton(count: 8, itemHeight: 56);
     }
-
-    final files = _filteredFiles;
-
-    if (files.isEmpty) {
-      final empty = Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.folder_open, size: 64, color: AppDesign.muted(context)),
-            const SizedBox(height: 16),
-            Text(
-              'No files found',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: AppDesign.muted(context),
-              ),
-            ),
-          ],
+    if (_bookmarkedFiles.isEmpty) {
+      return _message(
+        icon: Icons.bookmarks_outlined,
+        title: 'Nothing saved yet',
+        body:
+            'Open a course and tap the bookmark next to any file to keep it here.',
+        action: OutlinedButton(
+          onPressed: _goBackToCourses,
+          child: const Text('Browse courses'),
         ),
       );
-      return mobile
-          ? _buildMobileResourceState(empty, onRefresh: refresh)
-          : empty;
     }
 
-    final drives = _driveTrees(files);
-    final scheme = Theme.of(context).colorScheme;
+    final q = _searchQuery.toLowerCase();
+    String codeOf(Map<String, dynamic> f) =>
+        ((f['course_codes'] as List?)?.firstOrNull ?? '').toString();
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final file in _bookmarkedFiles) {
+      final code = codeOf(file);
+      if (q.isNotEmpty &&
+          !(file['name'] ?? '').toString().toLowerCase().contains(q) &&
+          !code.toLowerCase().contains(q)) {
+        continue;
+      }
+      groups.putIfAbsent(code, () => []).add(file);
+    }
+    if (groups.isEmpty) {
+      return _message(
+        icon: Icons.search_off_rounded,
+        title: 'No saved file matches "$_searchQuery"',
+        body: 'Search by file name or course code.',
+        action: TextButton(
+          onPressed: _clearResourceSearch,
+          child: const Text('Clear search'),
+        ),
+      );
+    }
 
-    // Only rows that are visible get built: a course can hold thousands of
-    // files, and building whole subtrees (as AnimatedCrossFade did, even
-    // collapsed) cost seconds on big courses.
-    return RefreshIndicator(
-      onRefresh: refresh,
-      child: CustomScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        slivers: [
-          if (mobile) SliverToBoxAdapter(child: _buildMobileResourceToolbar()),
-          for (final drive in drives)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              sliver: DecoratedSliver(
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.3),
-                  ),
-                ),
-                sliver: _buildDriveSliver(drive),
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final codes = groups.keys.toList()..sort();
+    return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              'Saved files',
+              style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        for (final code in codes)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
+            sliver: DecoratedSliver(
+              decoration: _panel(context),
+              sliver: SliverList.builder(
+                itemCount: 1 + groups[code]!.length,
+                itemBuilder: (context, i) {
+                  if (i == 0) {
+                    final title = (_courseEntryFor(code)?['name'] ?? '').toString();
+                    return ListTile(
+                      dense: true,
+                      title: Text(
+                        code.isEmpty ? 'Other files' : code,
+                        style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: title.isEmpty ? null : Text(title),
+                      trailing:
+                          code.isEmpty
+                              ? null
+                              : TextButton(
+                                onPressed: () => _loadCourseFiles(code),
+                                child: const Text('Open course'),
+                              ),
+                      textColor: scheme.onSurface,
+                    );
+                  }
+                  final file = groups[code]![i - 1];
+                  return _fileRow(
+                    file,
+                    showDrive: true,
+                    afterToggle: () => setState(
+                      () => _bookmarkedFiles.removeWhere((f) => f['id'] == file['id']),
+                    ),
+                  );
+                },
               ),
             ),
-          const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
-        ],
-      ),
+          ),
+        const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
+      ],
     );
   }
 
-  /// Drives in natural order, each with its folder tree and contributor.
+  /// Drives biggest first, each with its folder tree and contributor.
   List<({String name, String? contributor, _FolderTree tree})> _driveTrees(
     List<Map<String, dynamic>> files,
   ) {
@@ -1982,8 +1887,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           parts.length > 1 ? parts.sublist(0, parts.length - 1) : ['General'];
       trees.putIfAbsent(driveName, _FolderTree.new).addFile(folderPath, file);
     }
+    final names = trees.keys.toList()
+      ..sort((a, b) {
+        final c = trees[b]!.totalFileCount.compareTo(trees[a]!.totalFileCount);
+        return c != 0 ? c : _naturalSort(a, b);
+      });
     final result = [
-      for (final name in trees.keys.toList()..sort(_naturalSort))
+      for (final name in names)
         (name: name, contributor: contributors[name], tree: trees[name]!),
     ];
     _drivesMemo = (files, result);
@@ -2018,22 +1928,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         if (i == 0) return _buildDriveHeader(drive, expanded);
         final row = rows[i - 1];
         final file = row.file;
-        if (file != null) {
-          final fileId = file['id'] as String? ?? '';
-          return Padding(
-            padding: EdgeInsets.only(left: 16.0 + row.level * 20.0),
-            child: _FileCard(
-              file: file,
-              onOpen: (type) => _openFile(file, type),
-              onInfo: () => _showFileInfo(file),
-              formatFileSize: _formatFileSize,
-              formatDate: _formatDate,
-              isBookmarked: UserSettingsService().isAcadDriveBookmarked(fileId),
-              onToggleBookmark:
-                  fileId.isEmpty ? null : () => _toggleBookmark(fileId),
-            ),
-          );
-        }
+        if (file != null) return _fileRow(file, indent: row.level * 20.0);
         return _buildFolderRow(row.name!, row.key!, row.tree!, row.level);
       },
     );
@@ -2044,137 +1939,102 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     bool expanded,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final total = drive.tree.totalFileCount;
-    final folders = drive.tree.subfolders.length;
     final driveLink = _selectedDriveLinks[drive.name];
-    return Column(
-      children: [
-        InkWell(
-          onTap: () => setState(() {
-            if (!_collapsedDrives.remove(drive.name)) {
-              _collapsedDrives.add(drive.name);
-            }
-          }),
-          borderRadius: BorderRadius.vertical(
-            top: const Radius.circular(10),
-            bottom: expanded ? Radius.zero : const Radius.circular(10),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: [
-                Icon(
-                  expanded ? Icons.folder_open_rounded : Icons.folder_rounded,
-                  color: scheme.onSurface.withValues(alpha: 0.5),
-                  size: 20,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        drive.name,
-                        style: Theme.of(context).textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 2),
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(text: '$total file${total == 1 ? '' : 's'}'),
-                            TextSpan(
-                              text: ' · $folders folder${folders == 1 ? '' : 's'}',
-                            ),
-                            if (drive.contributor != null &&
-                                drive.contributor!.isNotEmpty)
-                              TextSpan(
-                                text: ' · ${drive.contributor}',
-                                style: const TextStyle(fontStyle: FontStyle.italic),
-                              ),
-                          ],
-                        ),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.45),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+    final contributor = drive.contributor;
+    return InkWell(
+      onTap: () => setState(() {
+        if (!_collapsedDrives.remove(drive.name)) {
+          _collapsedDrives.add(drive.name);
+        }
+      }),
+      borderRadius: AppDesign.cardBorderRadius(context),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        child: Row(
+          children: [
+            _DriveDot(drive.name, size: 12),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    drive.name,
+                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                ),
-                if (driveLink != null)
-                  IconButton(
-                    onPressed: () => launchUrl(Uri.parse(driveLink)),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                    tooltip: 'Open in Google Drive',
-                    visualDensity: VisualDensity.compact,
-                    color: scheme.onSurface.withValues(alpha: 0.5),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      '$total file${total == 1 ? '' : 's'}',
+                      if (contributor != null && contributor.isNotEmpty)
+                        'shared by $contributor',
+                    ].join(' · '),
+                    style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                   ),
-                if (kIsWeb)
-                  IconButton(
-                    onPressed: () => _downloadAsZip(drive.name, drive.tree),
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    tooltip: 'Download all files as zip',
-                    visualDensity: VisualDensity.compact,
-                    color: scheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                Icon(
-                  expanded ? Icons.expand_less : Icons.expand_more,
-                  color: scheme.onSurface.withValues(alpha: 0.4),
-                  size: 20,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            if (driveLink != null)
+              IconButton(
+                onPressed: () => launchUrl(Uri.parse(driveLink)),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                tooltip: 'Open this drive in Google Drive',
+                visualDensity: VisualDensity.compact,
+              ),
+            if (kIsWeb)
+              IconButton(
+                onPressed: () => _downloadAsZip(drive.name, drive.tree),
+                icon: const Icon(Icons.download_rounded, size: 18),
+                tooltip: 'Download all files as zip',
+                visualDensity: VisualDensity.compact,
+              ),
+            Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              color: scheme.onSurfaceVariant,
+              size: 20,
+            ),
+          ],
         ),
-        if (expanded)
-          Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.3)),
-      ],
+      ),
     );
   }
 
   Widget _buildFolderRow(String name, String key, _FolderTree tree, int level) {
     final scheme = Theme.of(context).colorScheme;
     final expanded = _expandedFolders.contains(key);
-    final muted = scheme.onSurface.withValues(alpha: 0.45);
+    final muted = scheme.onSurfaceVariant;
     return InkWell(
       onTap: () => setState(() {
         if (!_expandedFolders.remove(key)) _expandedFolders.add(key);
       }),
       child: Container(
-        padding: EdgeInsets.only(
-          left: 16.0 + level * 20.0,
-          right: 16,
-          top: 12,
-          bottom: 12,
-        ),
-        color: scheme.onSurface.withValues(
-          alpha: (0.04 + level * 0.02).clamp(0.0, 0.1),
+        padding: EdgeInsets.only(left: 14.0 + level * 20.0, right: 8, top: 9, bottom: 9),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: .35)),
+          ),
         ),
         child: Row(
           children: [
             Icon(
-              tree.subfolders.isNotEmpty || tree.files.isNotEmpty
-                  ? (expanded ? Icons.folder_open : Icons.folder)
-                  : Icons.folder_outlined,
+              expanded ? Icons.folder_open_rounded : Icons.folder_rounded,
               color: muted,
-              size: 18,
+              size: 20,
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 name,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: scheme.onSurface.withValues(alpha: 0.75),
                 ),
               ),
             ),
             Text(
-              '${tree.totalFileCount}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
+              '${tree.totalFileCount} file${tree.totalFileCount == 1 ? '' : 's'}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
             ),
             if (kIsWeb)
               IconButton(
@@ -2182,16 +2042,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 icon: const Icon(Icons.download_rounded, size: 16),
                 tooltip: 'Download folder as zip',
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
                 color: muted,
               ),
             const SizedBox(width: 4),
-            Icon(
-              expanded ? Icons.expand_less : Icons.expand_more,
-              color: muted,
-              size: 16,
-            ),
+            Icon(expanded ? Icons.expand_less : Icons.expand_more, color: muted, size: 18),
           ],
         ),
       ),
@@ -2199,181 +2053,173 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 }
 
-class _CourseCard extends StatelessWidget {
-  const _CourseCard({
+/// The index lists files no course matched under this code.
+const _unsortedCode = 'unclassified';
+
+/// A hue per resource type, shown with the type's name: never colour alone.
+Color _typeColor(AcadResourceType type, BuildContext context) {
+  if (type == AcadResourceType.other) {
+    return Theme.of(context).colorScheme.onSurfaceVariant;
+  }
+  final hue = switch (type) {
+    AcadResourceType.pyq => 16.0,
+    AcadResourceType.solutions => 140.0,
+    AcadResourceType.lectures => 212.0,
+    AcadResourceType.notes => 275.0,
+    AcadResourceType.assignments => 178.0,
+    AcadResourceType.books => 330.0,
+    AcadResourceType.handout => 42.0,
+    AcadResourceType.other => 0.0,
+  };
+  return _hueColor(hue, context);
+}
+
+IconData _typeIcon(AcadResourceType type) => switch (type) {
+  AcadResourceType.pyq => Icons.history_edu_rounded,
+  AcadResourceType.solutions => Icons.fact_check_outlined,
+  AcadResourceType.lectures => Icons.slideshow_rounded,
+  AcadResourceType.notes => Icons.edit_note_rounded,
+  AcadResourceType.assignments => Icons.science_outlined,
+  AcadResourceType.books => Icons.menu_book_rounded,
+  AcadResourceType.handout => Icons.description_outlined,
+  AcadResourceType.other => Icons.insert_drive_file_outlined,
+};
+
+Color _hueColor(double hue, BuildContext context) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return HSLColor.fromAHSL(1, hue, dark ? .7 : .62, dark ? .72 : .40).toColor();
+}
+
+/// A drive's colour, stable across visits, always shown beside its name.
+class _DriveDot extends StatelessWidget {
+  const _DriveDot(this.name, {this.size = 8});
+
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final hash = name.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x7fffffff);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: _hueColor((hash % 12) * 30.0, context),
+        shape: BoxShape.circle,
+      ),
+    );
+  }
+}
+
+class _CourseRow extends StatelessWidget {
+  const _CourseRow({
     required this.course,
     required this.onTap,
     this.compact = false,
-    this.enrolled = false,
-    this.starred = false,
+    this.titleLines,
     this.selected = false,
+    this.starred = false,
     this.onToggleStar,
   });
 
   final Map<String, dynamic> course;
   final VoidCallback onTap;
   final bool compact;
-  final bool enrolled;
-  final bool starred;
+  final int? titleLines;
   final bool selected;
+  final bool starred;
   final VoidCallback? onToggleStar;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final code = (course['code'] ?? 'Unknown Course').toString();
+    final text = Theme.of(context).textTheme;
+    final code = (course['code'] ?? '').toString();
+    final unsorted = code == _unsortedCode;
     final title = (course['name'] ?? '').toString();
-    final fileCount = course['fileCount'] ?? 0;
-    final driveCount = course['driveCount'] ?? 0;
-    final accent = selected ? scheme.tertiary : scheme.primary;
+    final files = course['fileCount'] ?? 0;
+    final drives = course['driveCount'] ?? 0;
+    final filesLabel = '$files file${files == 1 ? '' : 's'}';
+    final drivesLabel = '$drives drive${drives == 1 ? '' : 's'}';
+    final ink = selected ? scheme.onSecondaryContainer : scheme.onSurface;
+    final muted = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
 
-    return Padding(
-      padding:
-          compact
-              ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
-              : const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: AppDesign.buttonBorderRadius(context),
-          onTap: onTap,
-          child: Ink(
-            padding: const EdgeInsets.fromLTRB(13, 12, 9, 12),
-            decoration: BoxDecoration(
-              color:
-                  selected
-                      ? scheme.tertiaryContainer.withValues(alpha: .35)
-                      : enrolled
-                      ? scheme.primaryContainer.withValues(alpha: .2)
-                      : scheme.surface.withValues(alpha: .92),
-              borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(
-                color:
-                    selected
-                        ? scheme.tertiary.withValues(alpha: .46)
-                        : enrolled
-                        ? scheme.primary.withValues(alpha: .28)
-                        : scheme.outlineVariant.withValues(alpha: .7),
-              ),
-              boxShadow:
-                  selected
-                      ? [
-                        BoxShadow(
-                          color: scheme.tertiary.withValues(alpha: .1),
-                          blurRadius: 14,
-                          offset: const Offset(0, 6),
-                        ),
-                      ]
-                      : null,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        accent.withValues(alpha: .19),
-                        accent.withValues(alpha: .07),
-                      ],
+    return Material(
+      color:
+          selected
+              ? scheme.secondaryContainer
+              : compact
+              ? Colors.transparent
+              : scheme.surfaceContainerLow,
+      borderRadius: AppDesign.cardBorderRadius(context),
+      child: InkWell(
+        borderRadius: AppDesign.cardBorderRadius(context),
+        onTap: onTap,
+        child: Padding(
+          padding:
+              compact
+                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+                  : EdgeInsets.fromLTRB(14, 10, onToggleStar == null ? 14 : 2, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      unsorted ? 'Unsorted files' : code,
+                      style: text.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: ink,
+                      ),
                     ),
-                    borderRadius: AppDesign.cardBorderRadius(context),
-                  ),
-                  child: Icon(Icons.menu_book_rounded, size: 21, color: accent),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
+                    if (title.isNotEmpty)
                       Text(
-                        code,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.15,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        title,
+                        style: text.bodySmall?.copyWith(color: muted),
+                        maxLines: titleLines,
+                        overflow: titleLines == null ? null : TextOverflow.ellipsis,
                       ),
-                      if (title.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          title,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          _ResourceCount(
-                            icon: Icons.description_outlined,
-                            label: '$fileCount',
-                          ),
-                          _ResourceCount(
-                            icon: Icons.cloud_outlined,
-                            label: '$driveCount',
-                          ),
-                        ],
+                    if (compact)
+                      Text(
+                        '$filesLabel · $drivesLabel',
+                        style: text.labelSmall?.copyWith(color: muted),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
-                if (onToggleStar != null)
-                  IconButton(
-                    onPressed: onToggleStar,
-                    icon: Icon(
-                      starred ? Icons.star_rounded : Icons.star_outline_rounded,
-                      size: 21,
+              ),
+              if (!compact) ...[
+                const SizedBox(width: 10),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      filesLabel,
+                      style: text.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: ink,
+                      ),
                     ),
-                    color:
-                        starred
-                            ? scheme.tertiary
-                            : scheme.onSurfaceVariant.withValues(alpha: .5),
-                    tooltip: starred ? 'Remove star' : 'Star course',
-                  ),
-                Icon(
-                  selected
-                      ? Icons.arrow_forward_rounded
-                      : Icons.chevron_right_rounded,
-                  size: 19,
-                  color: accent.withValues(alpha: .8),
+                    Text(drivesLabel, style: text.labelSmall?.copyWith(color: muted)),
+                  ],
                 ),
               ],
-            ),
+              if (onToggleStar != null)
+                IconButton(
+                  onPressed: onToggleStar,
+                  icon: Icon(
+                    starred ? Icons.star_rounded : Icons.star_outline_rounded,
+                    size: 22,
+                  ),
+                  color: starred ? scheme.tertiary : scheme.onSurfaceVariant,
+                  tooltip: starred ? 'Remove star' : 'Star: keep at the top',
+                ),
+            ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ResourceCount extends StatelessWidget {
-  const _ResourceCount({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final tint = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: tint.withValues(alpha: .78)),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: tint),
-        ),
-      ],
     );
   }
 }
@@ -2384,22 +2230,25 @@ class _FileCard extends StatelessWidget {
     required this.onOpen,
     required this.onInfo,
     required this.formatFileSize,
-    required this.formatDate,
+    this.indent = 0,
+    this.showDrive = false,
     this.isBookmarked = false,
     this.onToggleBookmark,
   });
 
   final Map<String, dynamic> file;
-  final Function(String) onOpen;
+  final void Function(String) onOpen;
   final VoidCallback onInfo;
   final String Function(int) formatFileSize;
-  final String Function(dynamic) formatDate;
+  final double indent;
+  final bool showDrive;
   final bool isBookmarked;
   final VoidCallback? onToggleBookmark;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final hasDriveLink =
         file['folderMetadata']?['drive_link'] != null &&
         file['folderMetadata']?['drive_link'] != 'NA';
@@ -2407,189 +2256,137 @@ class _FileCard extends StatelessWidget {
         file['url'] != null &&
         file['url'] != 'NA' &&
         file['url'].toString().trim().isNotEmpty;
-    final mimeType = (file['mimeType'] ?? '').toString();
-    final icon = _AcadDrivesScreenState._getFileIconData(mimeType);
     final primaryAction =
         hasDownloadUrl
             ? 'download'
             : hasDriveLink
             ? 'drive'
             : null;
+    final type = AcadResourceType.fromKey(file['resource_type'] as String?);
+    final tint = _typeColor(type, context);
+    final exam = [acadExamLabel(file['exam'] as String?), file['year']]
+        .whereType<Object>()
+        .join(' ');
+    final drive = file['driveName'] as String?;
+    final muted = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
 
-    void handleMenu(String value) {
-      switch (value) {
-        case 'bookmark':
-          onToggleBookmark?.call();
-        case 'info':
-          onInfo();
-        case 'drive':
-          onOpen('drive');
-        case 'download':
-          onOpen('download');
-      }
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: primaryAction == null ? onInfo : () => onOpen(primaryAction),
-          borderRadius: AppDesign.buttonBorderRadius(context),
-          child: Ink(
-            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-            decoration: BoxDecoration(
-              color: scheme.surface.withValues(alpha: .94),
-              borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: .65),
+    return InkWell(
+      onTap: primaryAction == null ? onInfo : () => onOpen(primaryAction),
+      child: Container(
+        padding: EdgeInsets.fromLTRB(14 + indent, 8, 2, 8),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: .35)),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: .13),
+                borderRadius: AppDesign.innerBorderRadius(context),
+              ),
+              child: Icon(
+                _AcadDrivesScreenState._getFileIconData(
+                  (file['mimeType'] ?? '').toString(),
+                ),
+                size: 18,
+                color: tint,
               ),
             ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 520;
-                final details = Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (file['name'] ?? 'Unknown file').toString(),
+                    style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        (file['name'] ?? 'Unknown File').toString(),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+                      if (exam.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest,
+                            borderRadius: AppDesign.chipBorderRadius(context),
+                          ),
+                          child: Text(
+                            exam,
+                            style: text.labelSmall?.copyWith(fontWeight: FontWeight.w600),
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          [acadExamLabel(file['exam'] as String?), file['year']]
-                              .whereType<Object>()
-                              .join(' '),
-                          formatFileSize(file['size'] ?? 0),
-                          formatDate(file['uploadedAt']),
-                        ].where((s) => s.isNotEmpty).join('  ·  '),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      Text(formatFileSize(file['size'] ?? 0), style: muted),
+                      if (showDrive && drive != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: _DriveDot(drive),
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(child: Text(drive, style: muted)),
+                          ],
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
                     ],
                   ),
-                );
-
-                return Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: scheme.secondaryContainer.withValues(alpha: .55),
-                        borderRadius: AppDesign.chipBorderRadius(context),
+                ],
+              ),
+            ),
+            if (onToggleBookmark != null)
+              IconButton(
+                onPressed: onToggleBookmark,
+                icon: Icon(
+                  isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                  size: 20,
+                ),
+                tooltip: isBookmarked ? 'Remove from saved' : 'Save for later',
+                color: isBookmarked ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              icon: Icon(Icons.more_vert_rounded, size: 20, color: scheme.onSurfaceVariant),
+              onSelected: (value) => value == 'info' ? onInfo() : onOpen(value),
+              itemBuilder:
+                  (context) => [
+                    if (hasDownloadUrl)
+                      const PopupMenuItem(
+                        value: 'download',
+                        child: ListTile(
+                          leading: Icon(Icons.download_rounded),
+                          title: Text('Open / download'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
-                      child: Icon(
-                        icon,
-                        size: 19,
-                        color: scheme.onSecondaryContainer,
+                    if (hasDriveLink)
+                      const PopupMenuItem(
+                        value: 'drive',
+                        child: ListTile(
+                          leading: Icon(Icons.open_in_new_rounded),
+                          title: Text('Open in Google Drive'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    const PopupMenuItem(
+                      value: 'info',
+                      child: ListTile(
+                        leading: Icon(Icons.info_outline_rounded),
+                        title: Text('File details'),
+                        contentPadding: EdgeInsets.zero,
                       ),
                     ),
-                    const SizedBox(width: 11),
-                    details,
-                    if (compact) ...[
-                      if (isBookmarked)
-                        Icon(
-                          Icons.bookmark_rounded,
-                          size: 18,
-                          color: scheme.primary,
-                        ),
-                      PopupMenuButton<String>(
-                        tooltip: 'File actions',
-                        onSelected: handleMenu,
-                        itemBuilder:
-                            (context) => [
-                              if (onToggleBookmark != null)
-                                PopupMenuItem(
-                                  value: 'bookmark',
-                                  child: ListTile(
-                                    leading: Icon(
-                                      isBookmarked
-                                          ? Icons.bookmark_remove_outlined
-                                          : Icons.bookmark_add_outlined,
-                                    ),
-                                    title: Text(
-                                      isBookmarked
-                                          ? 'Remove bookmark'
-                                          : 'Bookmark',
-                                    ),
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                              const PopupMenuItem(
-                                value: 'info',
-                                child: ListTile(
-                                  leading: Icon(Icons.info_outline_rounded),
-                                  title: Text('File details'),
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                              ),
-                              if (hasDriveLink)
-                                const PopupMenuItem(
-                                  value: 'drive',
-                                  child: ListTile(
-                                    leading: Icon(Icons.open_in_new_rounded),
-                                    title: Text('Open in Drive'),
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                              if (hasDownloadUrl)
-                                const PopupMenuItem(
-                                  value: 'download',
-                                  child: ListTile(
-                                    leading: Icon(Icons.download_rounded),
-                                    title: Text('Download'),
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                            ],
-                      ),
-                    ] else ...[
-                      if (onToggleBookmark != null)
-                        IconButton(
-                          onPressed: onToggleBookmark,
-                          icon: Icon(
-                            isBookmarked
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            size: 20,
-                          ),
-                          tooltip:
-                              isBookmarked ? 'Remove bookmark' : 'Bookmark',
-                          color: isBookmarked ? scheme.primary : null,
-                        ),
-                      IconButton(
-                        onPressed: onInfo,
-                        icon: const Icon(Icons.info_outline_rounded, size: 20),
-                        tooltip: 'File details',
-                      ),
-                      if (hasDriveLink)
-                        IconButton(
-                          onPressed: () => onOpen('drive'),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 20),
-                          tooltip: 'Open in Drive',
-                        ),
-                      if (hasDownloadUrl)
-                        IconButton(
-                          onPressed: () => onOpen('download'),
-                          icon: const Icon(Icons.download_rounded, size: 20),
-                          tooltip: 'Download',
-                        ),
-                    ],
                   ],
-                );
-              },
             ),
-          ),
+          ],
         ),
       ),
     );
