@@ -249,14 +249,41 @@ class AppDesign {
               tooltip: 'Search anything',
             )
             : null;
+    // Inside the shell the frame already names the page (workspace header and
+    // tab strip on desktop, tab strip on phones), so a page title on top read
+    // "Timetables / My timetables / My timetables". Phones keep a title, the
+    // workspace's, unless there is no tab strip to carry the page's own name.
+    // Custom title widgets (semester and pool pickers) are controls: kept.
+    var shownTitle = titleWidget ?? (title != null ? Text(title) : null);
+    if (workspace != null && (titleWidget == null || titleWidget is _IconTitle)) {
+      if (!workspace.mobile) {
+        shownTitle = null;
+      } else if (workspace.entries.length > 1) {
+        shownTitle = Text(workspace.label);
+      }
+    }
+    final allActions = [
+      ...?actions,
+      if (workspaceSearch != null) workspaceSearch,
+      if (workspace?.mobile == true && workspace!.account != null)
+        workspace.account!,
+    ];
     return AppBar(
-      title: titleWidget ?? (title != null ? Text(title) : null),
+      title: shownTitle,
+      // Nothing left to show: no empty strip under the frame's header. Only
+      // actions left: a slimmer strip, as they no longer sit beside a title.
+      toolbarHeight:
+          shownTitle != null || leading != null
+              ? null
+              : allActions.isEmpty
+              ? 0
+              : 44,
       centerTitle: centerTitle,
       elevation: elevationNone,
       scrolledUnderElevation: elevationNone,
       surfaceTintColor: Colors.transparent,
       leading: leading,
-      actions: [...?actions, if (workspaceSearch != null) workspaceSearch],
+      actions: allActions,
       bottom: workspace?.combineAppBarBottom(bottom) ?? bottom,
     );
   }
@@ -286,7 +313,7 @@ class AppDesign {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return Row(
+    return _IconTitle(Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
@@ -327,7 +354,7 @@ class AppDesign {
           ),
         ),
       ],
-    );
+    ));
   }
 
   // ── Theme-aware timetable color palette ───────────────────────────
@@ -487,4 +514,15 @@ class FrostedContainer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Marks an [AppDesign.iconTitle], which only names the page, so the shell's
+/// app bar can swap it out (see [AppDesign.appBar]).
+class _IconTitle extends StatelessWidget {
+  const _IconTitle(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }

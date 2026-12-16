@@ -8,19 +8,27 @@ class WorkspaceNavigationScope extends InheritedWidget {
   const WorkspaceNavigationScope({
     super.key,
     required this.mobile,
+    required this.label,
     required this.entries,
     required this.selectedId,
     required this.onEntrySelected,
     required this.onSearch,
+    this.account,
     required this.tabVisibility,
     required super.child,
   });
 
   final bool mobile;
+
+  /// The workspace's name, which phone app bars show over the tab strip.
+  final String label;
   final List<WorkspaceEntry> entries;
   final String selectedId;
   final ValueChanged<WorkspaceEntry> onEntrySelected;
   final VoidCallback onSearch;
+
+  /// The shell's account control, appended to phone app bars.
+  final Widget? account;
   final double tabVisibility;
 
   static WorkspaceNavigationScope? maybeOf(BuildContext context) =>
@@ -36,7 +44,8 @@ class WorkspaceNavigationScope extends InheritedWidget {
               child: ClipRect(
                 child: Align(
                   heightFactor: tabVisibility,
-                  alignment: Alignment.bottomCenter,
+                  // Start, not centre: the strip lines up with the page title.
+                  alignment: AlignmentDirectional.bottomStart,
                   child: WorkspaceTabs(
                     entries: entries,
                     selectedId: selectedId,
@@ -62,10 +71,12 @@ class WorkspaceNavigationScope extends InheritedWidget {
   @override
   bool updateShouldNotify(WorkspaceNavigationScope oldWidget) =>
       mobile != oldWidget.mobile ||
+      label != oldWidget.label ||
       selectedId != oldWidget.selectedId ||
       entries != oldWidget.entries ||
       onEntrySelected != oldWidget.onEntrySelected ||
       onSearch != oldWidget.onSearch ||
+      account != oldWidget.account ||
       tabVisibility != oldWidget.tabVisibility;
 }
 

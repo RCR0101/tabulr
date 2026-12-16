@@ -424,7 +424,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       onToggleTheme: () => ThemeSelectorDialog.show(context),
       onReplayTour:
           () => TutorialService().showEditorTutorial(context, force: true),
-      onSignOut: () => authService.signOut(),
+      onSignOut: logout,
     );
   }
 
@@ -2289,12 +2289,18 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
-              if (authService.isAuthenticated)
-                const PopupMenuItem(
+              // Guests sign in the same way: leaving guest mode opens the
+              // sign-in page.
+              if (authService.isAuthenticated || authService.isGuest)
+                PopupMenuItem(
                   value: 'logout',
                   child: ListTile(
-                    leading: Icon(Icons.logout_rounded),
-                    title: Text('Sign out'),
+                    leading: Icon(
+                      authService.isGuest
+                          ? Icons.login_rounded
+                          : Icons.logout_rounded,
+                    ),
+                    title: Text(authService.isGuest ? 'Sign in' : 'Sign out'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -2679,27 +2685,36 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
+  /// Signs out, or for a guest signs in, the same as the shell's account
+  /// button: no "are you sure?", except when edits would be lost.
   Future<void> logout() async {
-    final confirmed = await AppDialog.confirm(
-      context: context,
-      title: 'Sign Out',
-      message: 'Are you sure you want to sign out?',
-      confirmLabel: 'Sign Out',
-      isDangerous: true,
-    );
-
-    if (!mounted) return;
-
-    if (confirmed) {
-      try {
-        await authService.signOut();
-        // Force navigation back to root since we're deep in navigation stack
-        if (mounted) {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        }
-      } catch (e) {
-        showErrorDialog('Error signing out: $e');
-      }
+    final guest = authService.isGuest;
+    if (hasUnsavedChanges) {
+      final leave = await AppDialog.confirm(
+        context: context,
+        title: 'Unsaved changes',
+        message:
+            'You have changes that aren\'t saved. '
+            '${guest ? 'Sign in' : 'Sign out'} anyway and lose them?',
+        confirmLabel: guest ? 'Sign in' : 'Sign out',
+        isDangerous: true,
+      );
+      if (!mounted || !leave) return;
     }
+
+    try {
+      await authService.signOut();
+    } on AuthFlowException catch (e) {
+      ToastService.showError(e.message);
+      return;
+    }
+    // The edits were given up above: disarm the leave-page warning, then
+    // leave the editor (popUntil skips its back-guard, which is the point).
+    if (!mounted) {
+      pageLeaveWarning.enableWarning(false);
+      return;
+    }
+    markUnsaved(false);
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 }

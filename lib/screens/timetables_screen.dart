@@ -20,6 +20,7 @@ import '../services/data/course_data_service.dart';
 import '../services/data/user_settings_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../models/user_settings.dart';
+import '../constants/app_constants.dart';
 import '../utils/design_constants.dart';
 import '../widgets/campus_selector_widget.dart';
 import '../utils/page_info_helper.dart';
@@ -411,8 +412,11 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     ErrorDialog.show(context, message);
   }
 
+  /// `Edited 16 Dec`, with the year only when it isn't this one: `16/12/2026`
+  /// sat unlabelled at the end of the stats line and read as one of them.
   String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year}';
+    final year = date.year == DateTime.now().year ? '' : ' ${date.year}';
+    return 'Edited ${date.day} ${DayConstants.monthNames[date.month]}$year';
   }
 
   void _showClearAllDialog() async {

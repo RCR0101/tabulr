@@ -23,6 +23,7 @@ import '../screens/free_slot_finder_screen.dart';
 import '../services/data/admin_service.dart';
 import '../utils/app_routes.dart';
 import 'common/deferred_screen.dart';
+import 'account_button.dart';
 import 'app_destinations.dart';
 import 'app_tools.dart';
 import 'app_workspaces.dart';
@@ -264,9 +265,31 @@ class _AppShellState extends State<AppShell> {
           ToastService.showInfo('No guided tour for this page');
         }
       },
-      onSignOut: () async {
-        await AuthService().signOut();
-      },
+      onSignOut: _signOut,
+    );
+  }
+
+  /// Also how a guest reaches the sign-in page: leaving guest mode lands there.
+  Future<void> _signOut() async {
+    try {
+      await AuthService().signOut();
+    } on AuthFlowException catch (e) {
+      ToastService.showError(e.message);
+    }
+  }
+
+  void _openProfile() =>
+      AppTools.of(AppTool.profile).pushOn(Navigator.of(context));
+
+  Widget _accountButton() {
+    final user = isSignedIn() ? AuthService().currentUser : null;
+    if (user == null) return AccountButton.guest(onSignIn: _signOut);
+    final name = user.displayName?.trim();
+    return AccountButton.signedIn(
+      name: name == null || name.isEmpty ? (user.email ?? 'Account') : name,
+      email: user.email,
+      onProfile: _openProfile,
+      onSignOut: _signOut,
     );
   }
 
@@ -355,9 +378,7 @@ class _AppShellState extends State<AppShell> {
           onEntrySelected: _onEntrySelected,
           onSearch: _showCommandPalette,
           onTheme: () => ThemeSelectorDialog.show(context),
-          onProfile: isSignedIn()
-              ? () => AppTools.of(AppTool.profile).pushOn(Navigator.of(context))
-              : null,
+          account: _accountButton(),
           collapsed: _sidebarCollapsed,
           onToggleCollapse: () =>
               setState(() => _sidebarCollapsed = !_sidebarCollapsed),

@@ -14,7 +14,6 @@ class AppSidebar extends StatelessWidget {
     required this.collapsed,
     this.onToggleCollapse,
     required this.onShowCommandPalette,
-    required this.onShowProfile,
     required this.onShowTheme,
   });
 
@@ -24,7 +23,6 @@ class AppSidebar extends StatelessWidget {
   final bool collapsed;
   final VoidCallback? onToggleCollapse;
   final VoidCallback onShowCommandPalette;
-  final VoidCallback? onShowProfile;
   final VoidCallback onShowTheme;
 
   @override
@@ -192,13 +190,6 @@ class AppSidebar extends StatelessWidget {
                           Divider(
                             color: scheme.outline.withValues(alpha: 0.15),
                           ),
-                          if (onShowProfile != null)
-                            _item(
-                              context,
-                              Icons.badge_outlined,
-                              'Profile',
-                              onShowProfile!,
-                            ),
                           _item(
                             context,
                             Icons.palette_outlined,

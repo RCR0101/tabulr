@@ -106,7 +106,6 @@ void main() {
             onEntrySelected: (e) => selected = e,
             onSearch: () => searches++,
             onTheme: () {},
-            onProfile: () {},
             collapsed: false,
             onToggleCollapse: () {},
             child: Builder(
@@ -181,7 +180,6 @@ void main() {
           onEntrySelected: (_) {},
           onSearch: () {},
           onTheme: () {},
-          onProfile: null,
           collapsed: false,
           onToggleCollapse: () {},
           child: Builder(
@@ -287,7 +285,6 @@ void main() {
           onEntrySelected: (_) {},
           onSearch: () {},
           onTheme: () {},
-          onProfile: null,
           collapsed: false,
           onToggleCollapse: () {},
           child: Builder(
@@ -365,7 +362,6 @@ void main() {
           onEntrySelected: (_) {},
           onSearch: () {},
           onTheme: () {},
-          onProfile: null,
           collapsed: false,
           onToggleCollapse: () {},
           child: Builder(

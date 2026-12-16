@@ -63,6 +63,7 @@ class TimetableLibraryCard extends StatelessWidget {
       if (totalCredits > 0) _creditsLabel(),
       if (timetable.projectCount > 0)
         '${timetable.projectCount} ${timetable.projectCount == 1 ? 'project' : 'projects'}',
+      updatedLabel,
     ].join('  ·  ');
 
     final card = Material(
@@ -75,7 +76,6 @@ class TimetableLibraryCard extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 620;
-              final title = _buildTitle(context, scheme);
               final preview = _buildWeekPreview(context, scheme);
               final details = _buildDetails(context, scheme, metadata);
 
@@ -83,30 +83,50 @@ class TimetableLibraryCard extends StatelessWidget {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    title,
+                    _buildTitle(context, scheme, withMenu: true),
                     const SizedBox(height: 16),
-                    preview,
+                    // On the title's left edge, like everything under it.
+                    Padding(
+                      padding: EdgeInsets.only(left: _titleInset),
+                      child: preview,
+                    ),
                     details,
                   ],
                 );
               }
 
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+              // The menu sits in the card's corner, clear of the open arrow.
+              return Stack(
                 children: [
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [title, details],
+                  Padding(
+                    padding: const EdgeInsets.only(right: 40),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildTitle(context, scheme, withMenu: false),
+                              details,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 28),
+                        SizedBox(width: 210, child: preview),
+                        const SizedBox(width: 22),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 28),
-                  SizedBox(width: 210, child: preview),
-                  const SizedBox(width: 22),
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    color: scheme.onSurfaceVariant,
+                  Positioned(
+                    top: -6,
+                    right: -6,
+                    child: _buildMenu(scheme),
                   ),
                 ],
               );
@@ -181,7 +201,11 @@ class TimetableLibraryCard extends StatelessWidget {
     );
   }
 
-  Widget _buildTitle(BuildContext context, ColorScheme scheme) {
+  Widget _buildTitle(
+    BuildContext context,
+    ColorScheme scheme, {
+    required bool withMenu,
+  }) {
     return Row(
       children: [
         if (isCustomSort)
@@ -205,43 +229,45 @@ class TimetableLibraryCard extends StatelessWidget {
         Expanded(
           child: Text(
             timetable.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
-        PopupMenuButton<String>(
-          tooltip: 'Plan actions',
-          onSelected: (value) {
-            switch (value) {
-              case 'rename':
-                onRename();
-              case 'duplicate':
-                onDuplicate();
-              case 'delete':
-                onDelete();
-            }
-          },
-          itemBuilder:
-              (context) => [
-                const PopupMenuItem(value: 'rename', child: Text('Rename')),
-                const PopupMenuItem(
-                  value: 'duplicate',
-                  child: Text('Duplicate'),
-                ),
-                if (canDelete)
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Text(
-                      'Delete',
-                      style: TextStyle(color: scheme.error),
-                    ),
-                  ),
-              ],
-        ),
+        if (withMenu) _buildMenu(scheme),
       ],
+    );
+  }
+
+  Widget _buildMenu(ColorScheme scheme) {
+    return PopupMenuButton<String>(
+      tooltip: 'Plan actions',
+      onSelected: (value) {
+        switch (value) {
+          case 'rename':
+            onRename();
+          case 'duplicate':
+            onDuplicate();
+          case 'delete':
+            onDelete();
+        }
+      },
+      itemBuilder:
+          (context) => [
+            const PopupMenuItem(value: 'rename', child: Text('Rename')),
+            const PopupMenuItem(
+              value: 'duplicate',
+              child: Text('Duplicate'),
+            ),
+            if (canDelete)
+              PopupMenuItem(
+                value: 'delete',
+                child: Text(
+                  'Delete',
+                  style: TextStyle(color: scheme.error),
+                ),
+              ),
+          ],
     );
   }
 
@@ -272,35 +298,44 @@ class TimetableLibraryCard extends StatelessWidget {
               ).textTheme.labelMedium?.copyWith(height: 1.4),
             ),
           ],
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: onInsights,
-                  borderRadius: AppDesign.borderRadiusXs,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+          const SizedBox(height: 10),
+          // Looks like what it is, a link to Insights: it read as plain grey
+          // stats, so nobody found that tapping it opened anything.
+          InkWell(
+            onTap: onInsights,
+            borderRadius: AppDesign.buttonBorderRadius(context),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.insights_rounded, size: 16, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Flexible(
                     child: Text(
                       stats.hasExamClusters
                           ? 'Clustered exams'
                           : stats.summaryLine,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Insights',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
+                ],
               ),
-              Text(
-                updatedLabel,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),

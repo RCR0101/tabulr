@@ -29,7 +29,6 @@ void main() {
                 onEntrySelected: (_) {},
                 onSearch: () {},
                 onTheme: () {},
-                onProfile: () {},
                 collapsed: false,
                 onToggleCollapse: () {},
                 child: const GuideScreen(embedded: true),

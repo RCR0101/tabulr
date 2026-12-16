@@ -22,7 +22,7 @@ class WorkspaceFrame extends StatefulWidget {
     required this.onEntrySelected,
     required this.onSearch,
     required this.onTheme,
-    required this.onProfile,
+    this.account,
     required this.collapsed,
     required this.onToggleCollapse,
     required this.child,
@@ -36,7 +36,9 @@ class WorkspaceFrame extends StatefulWidget {
   final ValueChanged<WorkspaceEntry> onEntrySelected;
   final VoidCallback onSearch;
   final VoidCallback onTheme;
-  final VoidCallback? onProfile;
+  /// Who is signed in, Profile, and the way out; top right of every page.
+  /// The one way into Profile, so the sidebar and More sheet don't repeat it.
+  final Widget? account;
   final bool collapsed;
   final VoidCallback onToggleCollapse;
   final Widget child;
@@ -119,15 +121,6 @@ class _WorkspaceFrameState extends State<WorkspaceFrame> {
                           },
                         ),
                     const Divider(),
-                    if (widget.onProfile != null)
-                      ListTile(
-                        leading: const Icon(Icons.badge_outlined),
-                        title: const Text('Profile'),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          widget.onProfile!();
-                        },
-                      ),
                     ListTile(
                       leading: const Icon(Icons.palette_outlined),
                       title: const Text('Appearance'),
@@ -173,12 +166,21 @@ class _WorkspaceFrameState extends State<WorkspaceFrame> {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: _pageInset),
-                child: Text(
-                  widget.workspace.label,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -.6,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.workspace.label,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -.6,
+                        ),
+                      ),
+                    ),
+                    if (widget.account != null) widget.account!,
+                  ],
                 ),
               ),
               if (widget.entries.length > 1)
@@ -213,7 +215,6 @@ class _WorkspaceFrameState extends State<WorkspaceFrame> {
                     collapsed: tablet || widget.collapsed,
                     onToggleCollapse: tablet ? null : widget.onToggleCollapse,
                     onShowCommandPalette: widget.onSearch,
-                    onShowProfile: widget.onProfile,
                     onShowTheme: widget.onTheme,
                   ),
                   Expanded(child: desktopContent),
@@ -245,10 +246,12 @@ class _WorkspaceFrameState extends State<WorkspaceFrame> {
       builder:
           (context, tabVisibility, child) => WorkspaceNavigationScope(
             mobile: mobile,
+            label: widget.workspace.label,
             entries: widget.entries,
             selectedId: widget.selectedId,
             onEntrySelected: widget.onEntrySelected,
             onSearch: widget.onSearch,
+            account: widget.account,
             tabVisibility: tabVisibility,
             child: child!,
           ),

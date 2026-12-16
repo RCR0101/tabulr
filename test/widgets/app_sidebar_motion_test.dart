@@ -28,7 +28,6 @@ void main() {
                 onEntrySelected: (_) {},
                 onSearch: () {},
                 onTheme: () {},
-                onProfile: () {},
                 collapsed: collapsed,
                 onToggleCollapse: () => setState(() => collapsed = !collapsed),
                 child: const SizedBox(),
