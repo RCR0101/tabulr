@@ -44,6 +44,17 @@ void main() {
       expect(AppRoutes.screenIn(Uri.parse('/minors/cs')), isNull);
     });
 
+    test('/acad-drives/<code> opens Acad Drives on that course', () {
+      final uri = Uri.parse('https://tabulr.net/acad-drives/CS%20F111');
+      // screenNamedIn: Acad Drives is signed-in only, and a unit test is not.
+      expect(AppRoutes.screenNamedIn(uri), DrawerScreen.acadDrives);
+      expect(AppRoutes.acadDrivesCourseIn(uri), 'CS F111');
+      expect(AppRoutes.acadDrivesCourseIn(Uri.parse('/acad-drives')), isNull);
+      expect(AppRoutes.acadDrivesCourseIn(Uri.parse('/acad-drives/')), isNull);
+      expect(AppRoutes.acadDrivesCourseIn(Uri.parse('/minors/cs')), isNull);
+      expect(AppRoutes.screenNamedIn(Uri.parse('/acad-drives/a/b')), isNull);
+    });
+
     test('round-trips every destination through its own path', () {
       for (final destination in AppDestinations.all) {
         final uri = Uri.parse(AppRoutes.pathFor(destination.screen));

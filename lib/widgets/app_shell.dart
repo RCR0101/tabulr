@@ -78,6 +78,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late DrawerScreen _currentScreen;
+  String? _launchCourse;
   AppTool? _currentTool;
   String? _guideAnchor;
   final Set<AppTool> _visitedTools = {};
@@ -95,6 +96,8 @@ class _AppShellState extends State<AppShell> {
     // captured at startup: it tracks the live URL on web, so a shell rebuilt
     // later — a sign-out and back in — reopens wherever the user actually is.
     _currentScreen = AppRoutes.screenIn(Uri.base) ?? widget.initialScreen;
+    // Read once: the refresh below rewrites the address bar to `/acad-drives`.
+    _launchCourse = AppRoutes.acadDrivesCourseIn(Uri.base);
     _visitedScreens.add(_currentScreen);
     final launchTool = AppRoutes.pageIn(Uri.base)?.tool;
     if (launchTool != null &&
@@ -282,7 +285,9 @@ class _AppShellState extends State<AppShell> {
       DrawerScreen.freeSlotFinder => const FreeSlotFinderScreen(),
       DrawerScreen.cgpaCalculator => const CGPACalculatorScreen(),
       DrawerScreen.examSeating => const ExamSeatingScreen(),
-      DrawerScreen.acadDrives => const AcadDrivesScreen(),
+      DrawerScreen.acadDrives => AcadDrivesScreen(
+          initialCourse: _launchCourse,
+        ),
       DrawerScreen.profChambers => const ProfessorsScreen(),
       DrawerScreen.announcements => const CourseAnnouncementsScreen(),
       DrawerScreen.minors => const MinorsScreen(),

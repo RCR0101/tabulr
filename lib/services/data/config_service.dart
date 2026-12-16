@@ -14,7 +14,7 @@ class ConfigService {
   // App Configuration
   String get appName => 'Tabulr';
   // Keep in sync with pubspec.yaml `version:` field.
-  String get appVersion => '2.5.87';
+  String get appVersion => '2.5.88';
 
   // Debug Settings
   bool get debugMode => false;

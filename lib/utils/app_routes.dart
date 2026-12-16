@@ -114,13 +114,27 @@ abstract final class AppRoutes {
   }
 
   /// The screen [uri] names by slug, whether or not this user can open it.
+  ///
+  /// One segment, except `/acad-drives/<code>`, which names a course too.
   static DrawerScreen? screenNamedIn(Uri uri) {
     final segments = uri.pathSegments;
+    if (acadDrivesCourseIn(uri) != null) return DrawerScreen.acadDrives;
     if (segments.length != 1) return null;
     for (final destination in AppDestinations.all) {
       if (destination.slug == segments.first) return destination.screen;
     }
     return null;
+  }
+
+  /// The course in `/acad-drives/<code>` (`/acad-drives/CS%20F111`), or null.
+  static String? acadDrivesCourseIn(Uri uri) {
+    final segments = uri.pathSegments;
+    if (segments.length != 2 ||
+        segments.first != AppDestinations.of(DrawerScreen.acadDrives).slug) {
+      return null;
+    }
+    final code = segments[1].trim();
+    return code.isEmpty ? null : code;
   }
 
   /// The share code in [uri] (`/s/<code>`), or null.
