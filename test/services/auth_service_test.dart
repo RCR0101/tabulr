@@ -50,6 +50,16 @@ void main() {
     });
   });
 
+  test('web sign-in redirects only when the auth domain is this host', () {
+    expect(webAuthUsesRedirect('tabulr.net', 'TABULR.NET'), isTrue);
+    expect(
+      webAuthUsesRedirect('timetable-maker-3c8e0.firebaseapp.com', 'localhost'),
+      isFalse,
+    );
+    expect(webAuthUsesRedirect('tabulr.net', 'project.web.app'), isFalse);
+    expect(webAuthUsesRedirect(null, 'tabulr.net'), isFalse);
+  });
+
   test('campus user ids are derived only for supported BITS domains', () {
     expect(
       AuthService.deriveUserDocId('f20220001@hyderabad.bits-pilani.ac.in'),

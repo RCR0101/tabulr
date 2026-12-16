@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/painting.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import '../../constants/app_constants.dart';
 import 'user_settings_service.dart';
 import '../ui/secure_logger.dart';
@@ -11,6 +11,13 @@ import '../ui/tutorial_service.dart';
 import '../ui/remote_log_sink.dart';
 
 enum AuthSignInResult { signedIn, cancelled, redirecting }
+
+/// Web redirect sign-in only works when the auth handler is same-origin with
+/// the page; see [AuthService.signInWithGoogle].
+@visibleForTesting
+bool webAuthUsesRedirect(String? authDomain, String host) =>
+    authDomain != null &&
+    authDomain.trim().toLowerCase() == host.trim().toLowerCase();
 
 class AuthFlowException implements Exception {
   const AuthFlowException(this.message);
@@ -179,9 +186,29 @@ class AuthService {
         googleProvider.addScope('profile');
         googleProvider.setCustomParameters({'prompt': 'select_account'});
 
-        // Multi-threaded SkWasm requires cross-origin isolation, which severs
-        // popup opener relationships. Redirect auth returns to this route and
-        // is completed by getRedirectResult() during initialize().
+        // Redirect only survives Chrome's storage partitioning when the auth
+        // domain is this page's own host (tabulr.net). Elsewhere (localhost
+        // under `flutter run`, *.web.app) the handler on firebaseapp.com can't
+        // hand the result back and getRedirectResult() comes up empty, so use
+        // a popup. A cross-origin-isolated page (`flutter run --wasm`) severs
+        // the popup's opener too; run local wasm with --no-cross-origin-isolation.
+        if (!webAuthUsesRedirect(
+          _firebaseAuth.app.options.authDomain,
+          Uri.base.host,
+        )) {
+          SecureLogger.info('AUTH', 'Starting Google Sign-In popup');
+          final credential = await _firebaseAuth.signInWithPopup(
+            googleProvider,
+          );
+          if (credential.user == null) return AuthSignInResult.cancelled;
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(StorageKeys.isAuthenticated, true);
+          await prefs.remove(StorageKeys.isGuest);
+          return AuthSignInResult.signedIn;
+        }
+
+        // Redirect returns to this route and is completed by
+        // getRedirectResult() during initialize().
         SecureLogger.info('AUTH', 'Starting Google Sign-In redirect');
         await _firebaseAuth.signInWithRedirect(googleProvider);
         return AuthSignInResult.redirecting;
@@ -213,6 +240,11 @@ class AuthService {
             : AuthSignInResult.signedIn;
       }
     } catch (e) {
+      if (e is FirebaseAuthException &&
+          (e.code == 'popup-closed-by-user' ||
+              e.code == 'cancelled-popup-request')) {
+        return AuthSignInResult.cancelled;
+      }
       SecureLogger.error('AUTH', 'Failed to sign in with Google', e);
       throw _friendlyAuthError(e);
     }
