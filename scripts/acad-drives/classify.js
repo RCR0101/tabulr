@@ -34,7 +34,20 @@ const MAX_YEAR = new Date().getFullYear() + 1;
 // Underscores, dots, hyphens and camelCase count as word breaks, so
 // "MMP_Midsem_QP" and "DSAmidsemSlides" split.
 function normalise(segment) {
-  return segment.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[_.+\-()[\]]+/g, ' ');
+  return fixAcademicYear(segment)
+    .replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[_.+\-()[\]]+/g, ' ');
+}
+
+// "2000-21" is a typo for 2020-21: when an academic year's halves disagree,
+// the suffix wins. Suffixes 01–12 could be a month ("2023-05"), and a third
+// part makes it a date, so both are left alone.
+function fixAcademicYear(segment) {
+  return segment.replace(/\b20(\d\d)\s*[-–]\s*(\d\d)\b(?![-/.]\d)/g, (m, start, end) => {
+    const e = Number(end);
+    // A corrected year past MAX_YEAR means the suffix was the stray number.
+    if (e < 13 || (Number(start) + 1) % 100 === e || 2000 + e - 1 > MAX_YEAR) return m;
+    return `20${String(e - 1).padStart(2, '0')}-${end}`;
+  });
 }
 
 function classifyResource(fileName, filePath = '') {
@@ -99,5 +112,12 @@ if (require.main === module) {
   check('DSA-L10.pdf', 'Drive/DSAmidsemSlides/DSA-L10.pdf', { resource_type: 'lectures' });
   check('TCP.pdf', 'CN/Assingment/TCP.pdf', { resource_type: 'assignments' });
   check('precompre-M3.pdf', 'M3/precompre-M3.pdf', { resource_type: 'pyq' });
+  // A mistyped academic year takes its suffix; a month or a date is not one.
+  check('Set C BIO F213 Compre Sem 1, 2000-21 QP.docx', 'First Semester 2020-21 _ Question Papers/BIOT F213/Set C BIO F213 Compre Sem 1, 2000-21 QP.docx',
+    { resource_type: 'pyq', exam: 'compre', year: 2020 });
+  check('Midsem 2023-24.pdf', 'CS F211/PYQs/Midsem 2023-24.pdf', { resource_type: 'pyq', exam: 'midsem', year: 2023 });
+  check('Quiz 2023-05.pdf', 'CS F211/PYQs/Quiz 2023-05.pdf', { resource_type: 'pyq', exam: 'quiz', year: 2023 });
+  check('End sem Qp-Sem-2-2025-56-Final.pdf', 'FIN F313/End sem Qp-Sem-2-2025-56-Final.pdf', { resource_type: 'pyq', exam: 'compre', year: 2025 });
+  check('Midsem 2024-10-14.pdf', 'CS F211/PYQs/Midsem 2024-10-14.pdf', { resource_type: 'pyq', exam: 'midsem', year: 2024 });
   console.log('classify.js self-check passed');
 }
