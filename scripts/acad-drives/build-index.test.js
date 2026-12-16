@@ -41,7 +41,7 @@ test('writes changed shards, skips unchanged, deletes stale, index last', async 
   assert.strictEqual(cs.files[0].url, undefined);
   assert.deepStrictEqual(cs.files[1].course_codes, ['CS F111', 'IS F111']);
   assert.deepStrictEqual(JSON.parse(puts[2].Body).courses, [
-    { code: 'CS F111', fileCount: 2, driveCount: 2 }, { code: 'IS F111', fileCount: 1, driveCount: 1 }]);
+    { code: 'CS F111', fileCount: 2, driveCount: 2, pyq: [1] }, { code: 'IS F111', fileCount: 1, driveCount: 1 }]);
 
   // Second run: CS unchanged, IS changed, an old shard is stale.
   const prev = { [puts[0].Key]: puts[0].Body, [puts[1].Key]: '{}', 'tabulr_meta/acad-drives/files/OLD.json': '{}' };
@@ -74,4 +74,11 @@ test('files a course under its cross-listings, so a duplicate_courses edit needs
   console.log = log;
   const keys = sent.filter(c => c.constructor.name === 'PutObjectCommand').map(c => c.input.Key);
   assert.ok(keys.includes('tabulr_meta/acad-drives/files/TA_C162.json'), keys.join(', '));
+});
+
+test('pyq summary: count and year range, junk years ignored', () => {
+  const f = (resource_type, year) => ({ resource_type, year });
+  assert.deepStrictEqual(AcadDriveMaster.pyqSummary([f('pyq', 2019), f('pyq', 2016), f('pyq', '2024'), f('pyq', 3021), f('pyq', new Date().getFullYear() + 1), f('notes', 2010)]), [5, 2016, 2024]);
+  assert.deepStrictEqual(AcadDriveMaster.pyqSummary([f('pyq'), f('pyq')]), [2]);
+  assert.strictEqual(AcadDriveMaster.pyqSummary([f('notes', 2020)]), null);
 });

@@ -1402,6 +1402,18 @@ class AcadDriveMaster {
     return f;
   }
 
+  // [count, earliest year, latest year] of a course's past papers, years left
+  // off when none is dated; null when it has none. Lets the course list say
+  // how recent its papers are without opening the shard.
+  static pyqSummary(files) {
+    const pyqs = files.filter(f => f.resource_type === 'pyq');
+    if (!pyqs.length) return null;
+    // No paper is from after the build: a later "year" is a timestamp in a scan's name.
+    const maxYear = new Date().getFullYear();
+    const years = pyqs.map(f => Number(f.year)).filter(y => Number.isInteger(y) && y >= 1990 && y <= maxYear);
+    return years.length ? [pyqs.length, Math.min(...years), Math.max(...years)] : [pyqs.length];
+  }
+
   async buildIndex(dryRun = false) {
     console.log('\n📇 Building Acad Drives index and course shards...');
     await this.initializeFirebase();
@@ -1456,9 +1468,12 @@ class AcadDriveMaster {
     for (const key of stale) console.log(`  ${this.red('-')} ${key}`);
     console.log(`${puts.length} shards to write, ${shards.size - puts.length} unchanged, ${stale.length} to delete`);
 
-    const courses = [...shards.values()].map(s => ({
-      code: s.code, fileCount: s.files.length, driveCount: Object.keys(s.drives).length,
-    }));
+    const courses = [...shards.values()].map(s => {
+      const c = { code: s.code, fileCount: s.files.length, driveCount: Object.keys(s.drives).length };
+      const pyq = AcadDriveMaster.pyqSummary(s.files);
+      if (pyq) c.pyq = pyq;
+      return c;
+    });
     const index = JSON.stringify({ updatedAt: new Date().toISOString(), courses });
     console.log(`Index: ${courses.length} courses, ${(index.length / 1024).toFixed(1)} KB`);
     if (dryRun) return;

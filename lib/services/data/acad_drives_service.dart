@@ -31,8 +31,9 @@ class AcadDrivesService {
   /// equivalent: newly synced drives show up within hours, not days.
   static const _indexCacheHours = 6;
 
-  /// Every course with files: `{code, fileCount, driveCount}`. Built by the
-  /// crawler's `build-index`.
+  /// Every course with files: `{code, fileCount, driveCount, pyq?}`, where
+  /// `pyq` is `[count, firstYear?, lastYear?]`. Built by the crawler's
+  /// `build-index`.
   Future<List<Map<String, dynamic>>> fetchAllCoursesData({bool refresh = false}) async {
     if (!refresh) {
       if (_allCoursesCache != null) return _allCoursesCache!;
@@ -53,6 +54,7 @@ class AcadDrivesService {
           'code': e['code'],
           'fileCount': e['fileCount'] ?? 0,
           'driveCount': e['driveCount'] ?? 0,
+          if (e['pyq'] is List) 'pyq': e['pyq'],
         },
     ];
     await _localCache.write(_cacheKey, courses);

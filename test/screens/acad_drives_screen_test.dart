@@ -27,7 +27,7 @@ Map<String, dynamic> _shard() => {
 final _client = MockClient((req) async {
   final path = req.url.path;
   if (path.endsWith('acad-drives-index.json')) {
-    return http.Response(jsonEncode({'courses': [{'code': 'CS F111', 'fileCount': 3000, 'driveCount': 2}]}), 200);
+    return http.Response(jsonEncode({'courses': [{'code': 'CS F111', 'fileCount': 3000, 'driveCount': 2, 'pyq': [1000, 2015, 2024]}]}), 200);
   }
   if (path.endsWith('/files/CS_F111.json')) return http.Response(jsonEncode(_shard()), 200);
   return http.Response('', 404);
@@ -73,6 +73,8 @@ void main() {
     await http.runWithClient(() async {
     await tester.pumpWidget(const MaterialApp(home: AcadDrivesScreen()));
     await _settle(tester);
+    // The index's past-paper summary reaches the course row.
+    expect(find.text('1000 past papers · 2015–2024'), findsOneWidget);
     await tester.tap(find.text('CS F111').first);
     await _settle(tester);
 

@@ -50,6 +50,23 @@ const _index = [
   ('HSS F222', 3, 1),
 ];
 
+/// Past papers per course as the index carries them; HSS F222 has undated ones
+/// only, ME F112 none at all.
+const _pyq = {
+  'MATH F112': [96, 2009, 2025],
+  'CS F211': [58, 2014, 2024],
+  'CS F214': [31, 2017, 2023],
+  'CS F111': [21, 2016, 2024],
+  'MATH F111': [44, 2011, 2025],
+  'CHEM F111': [27, 2015, 2024],
+  'PHY F111': [19, 2018, 2024],
+  'EEE F111': [33, 2016, 2025],
+  'BITS F110': [6, 2019, 2019],
+  'BIO F110': [4, 2022, 2024],
+  'ECON F211': [9, 2018, 2023],
+  'HSS F222': [2],
+};
+
 const _drives = {
   'All Semester - Computer Science Course Resources': {
     'link': 'https://drive.google.com/drive/folders/a',
@@ -121,7 +138,12 @@ final _client = MockClient((req) async {
     return http.Response(jsonEncode({
       'courses': [
         for (final (code, files, drives) in _index)
-          {'code': code, 'fileCount': files, 'driveCount': drives},
+          {
+            'code': code,
+            'fileCount': files,
+            'driveCount': drives,
+            if (_pyq[code] case final pyq?) 'pyq': pyq,
+          },
       ],
     }), 200);
   }

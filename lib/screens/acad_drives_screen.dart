@@ -221,6 +221,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         'name': title != code ? title : '',
         'fileCount': data['fileCount'] ?? 0,
         'driveCount': data['driveCount'] ?? 0,
+        'pyq': data['pyq'],
       };
     }).toList();
   }
@@ -1311,7 +1312,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 ),
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 440,
-                  mainAxisExtent: 78,
+                  mainAxisExtent: 96,
                   crossAxisSpacing: 8,
                   mainAxisSpacing: 8,
                 ),
@@ -2053,6 +2054,15 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 }
 
+/// "21 past papers · 2016–2024" from the index's `[count, firstYear?, lastYear?]`.
+String? _pyqLabel(Object? pyq) {
+  if (pyq is! List || pyq.isEmpty || pyq[0] is! num) return null;
+  final n = pyq[0] as num;
+  final label = '$n past paper${n == 1 ? '' : 's'}';
+  if (pyq.length < 3) return label;
+  return '$label · ${pyq[1] == pyq[2] ? '${pyq[1]}' : '${pyq[1]}–${pyq[2]}'}';
+}
+
 /// The index lists files no course matched under this code.
 const _unsortedCode = 'unclassified';
 
@@ -2141,6 +2151,7 @@ class _CourseRow extends StatelessWidget {
     final drives = course['driveCount'] ?? 0;
     final filesLabel = '$files file${files == 1 ? '' : 's'}';
     final drivesLabel = '$drives drive${drives == 1 ? '' : 's'}';
+    final pyq = _pyqLabel(course['pyq']);
     final ink = selected ? scheme.onSecondaryContainer : scheme.onSurface;
     final muted = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
 
@@ -2185,6 +2196,17 @@ class _CourseRow extends StatelessWidget {
                       Text(
                         '$filesLabel · $drivesLabel',
                         style: text.labelSmall?.copyWith(color: muted),
+                      ),
+                    if (pyq != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          pyq,
+                          style: text.labelMedium?.copyWith(
+                            color: selected ? ink : _typeColor(AcadResourceType.pyq, context),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                   ],
                 ),
