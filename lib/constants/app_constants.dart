@@ -67,6 +67,8 @@ abstract final class StorageKeys {
   static const String selectedCampus = 'selected_campus';
   static const String userTimetableData = 'user_timetable_data';
   static const String userTimetablesList = 'user_timetables_list';
+  /// Guest timetable ids the user said "Not now" to copying into an account.
+  static const String guestImportDeclined = 'guest_import_declined_ids';
   static const String normalizedTimetablePrefix = 'normalized_timetable_';
   static const String courseMetadata = 'course_metadata';
   static const String migrationVersion = 'migration_version';

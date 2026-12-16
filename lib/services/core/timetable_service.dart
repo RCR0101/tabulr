@@ -46,6 +46,30 @@ Timetable? newestTimetableCopy(Timetable? cloud, Timetable? local) {
   return local.updatedAt.isAfter(cloud.updatedAt) ? local : cloud;
 }
 
+/// Copies guest timetables into the signed-in account and drops each local
+/// guest copy once the account holds it, so it is neither offered again nor
+/// left to drift from the account copy. The id is kept, so a repeated run
+/// writes the same document instead of a duplicate, and an id the account
+/// already has is never re-uploaded: that copy may have been edited since.
+/// A failed upload keeps its local copy. Returns how many of [guest] the
+/// account now holds.
+Future<int> copyGuestTimetables(
+  List<Timetable> guest, {
+  required Set<String> accountIds,
+  required Future<bool> Function(Timetable) upload,
+  required Future<void> Function(String id) removeLocal,
+}) async {
+  var inAccount = 0;
+  for (final timetable in guest) {
+    if (!accountIds.contains(timetable.id) && !await upload(timetable)) {
+      continue;
+    }
+    inAccount++;
+    await removeLocal(timetable.id);
+  }
+  return inAccount;
+}
+
 class TimetableService {
   static final TimetableService _instance = TimetableService._internal();
   factory TimetableService() => _instance;
@@ -64,17 +88,24 @@ class TimetableService {
     return uid == null ? 'guest' : 'user:$uid';
   }
 
-  String get _localTimetableListKey {
-    final uid = _authService.userDocId;
+  /// Guest keys when [guest], else the signed-in account's (guest when
+  /// signed out).
+  String? _localOwner(bool guest) => guest ? null : _authService.userDocId;
+
+  String _localListKeyFor(bool guest) {
+    final uid = _localOwner(guest);
     return uid == null
         ? StorageKeys.userTimetablesList
         : '${StorageKeys.userTimetablesList}_$uid';
   }
 
-  String _localTimetableKey(String id) {
-    final uid = _authService.userDocId;
+  String _localKeyFor(String id, bool guest) {
+    final uid = _localOwner(guest);
     return uid == null ? 'timetable_$id' : 'timetable_${uid}_$id';
   }
+
+  String get _localTimetableListKey => _localListKeyFor(false);
+  String _localTimetableKey(String id) => _localKeyFor(id, false);
 
   /// Bumped by every invalidation. A list read only caches its result if no
   /// write invalidated the list while it was reading: a read overlapping a
@@ -709,15 +740,17 @@ class TimetableService {
     }
   }
 
-  Future<List<Timetable>> _getAllTimetablesFromLocalStorage() async {
+  Future<List<Timetable>> _getAllTimetablesFromLocalStorage({
+    bool guest = false,
+  }) async {
     try {
 
       final prefs = await SharedPreferences.getInstance();
-      final timetableIds = prefs.getStringList(_localTimetableListKey) ?? [];
+      final timetableIds = prefs.getStringList(_localListKeyFor(guest)) ?? [];
 
       List<Timetable> timetables = [];
       for (String id in timetableIds) {
-        final data = prefs.getString(_localTimetableKey(id));
+        final data = prefs.getString(_localKeyFor(id, guest));
         if (data != null) {
           try {
             final jsonData = jsonDecode(data);
@@ -862,14 +895,61 @@ class TimetableService {
     }
   }
 
-    Future<void> _removeLocalTimetableCopy(String id) async {
+    Future<void> _removeLocalTimetableCopy(String id, {bool guest = false}) async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_localTimetableKey(id));
-      final timetableIds = prefs.getStringList(_localTimetableListKey) ?? [];
+      await prefs.remove(_localKeyFor(id, guest));
+      final listKey = _localListKeyFor(guest);
+      final timetableIds = prefs.getStringList(listKey) ?? [];
       if (timetableIds.remove(id)) {
-        await prefs.setStringList(_localTimetableListKey, timetableIds);
+        await prefs.setStringList(listKey, timetableIds);
       }
     }
+
+  /// Timetables made as a guest on this device that a signed-in user has not
+  /// yet been asked about. Empty ones are skipped: every guest visit makes an
+  /// empty "My Timetable", which is not work worth offering.
+  Future<List<Timetable>> guestTimetablesToImport() async {
+    if (!_authService.isAuthenticated) return [];
+    final prefs = await SharedPreferences.getInstance();
+    final declined =
+        prefs.getStringList(StorageKeys.guestImportDeclined) ?? const [];
+    final guest = await _getAllTimetablesFromLocalStorage(guest: true);
+    return guest
+        .where((t) =>
+            t.selectedSections.isNotEmpty && !declined.contains(t.id))
+        .toList();
+  }
+
+  Future<int> importGuestTimetables(List<Timetable> guest) async {
+    invalidateCache();
+    try {
+      final accountIds = {
+        for (final t in await _firestoreService.getAllTimetables()) t.id,
+      };
+      return await copyGuestTimetables(
+        guest,
+        accountIds: accountIds,
+        upload: _firestoreService.saveTimetable,
+        removeLocal: (id) => _removeLocalTimetableCopy(id, guest: true),
+      );
+    } finally {
+      invalidateCache(); // see saveTimetable
+    }
+  }
+
+  /// "Not now": these stay guest-only on this device and are not offered
+  /// again. Guest timetables made later still get their own offer.
+  Future<void> declineGuestImport(List<Timetable> guest) async {
+    final prefs = await SharedPreferences.getInstance();
+    final declined = {
+      ...?prefs.getStringList(StorageKeys.guestImportDeclined),
+      ...guest.map((t) => t.id),
+    };
+    await prefs.setStringList(
+      StorageKeys.guestImportDeclined,
+      declined.toList(),
+    );
+  }
 
       Future<Timetable?> getTimetableById(String id) async {
     try {

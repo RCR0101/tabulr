@@ -97,6 +97,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Future<void> _initializeAndLoadData() async {
     await _loadTimetables();
     _loadArchivedSemesters();
+    // Before the tour, so the two never stack.
+    await _offerGuestImport();
     if (mounted) {
       // Auto-start the onboarding tour as soon as it's eligible and laid out.
       // autoStart retries through the cold-start auth/layout race so the tour
@@ -201,6 +203,66 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _isLoading = false;
       });
       _showErrorDialog('Error loading timetables: $e');
+    }
+  }
+
+  /// A guest who signs in keeps their guest timetables on this device only;
+  /// without this offer they looked lost. Asked once: "Not now" is remembered,
+  /// and copied ones leave guest storage. Dismissing without an answer asks
+  /// again next time.
+  Future<void> _offerGuestImport() async {
+    if (!mounted || !_authService.isAuthenticated) return;
+    final config = ConfigService();
+    final guest = (await _timetableService.guestTimetablesToImport())
+        .where((t) => !config.isPastTerm(t.term))
+        .toList();
+    if (guest.isEmpty || !mounted) return;
+    final n = guest.length;
+    final add = await AppDialog.adaptive<bool>(
+      context: context,
+      title: 'Bring your timetables along?',
+      icon: Icons.cloud_upload_outlined,
+      content: Text(
+        'You made $n ${n == 1 ? 'timetable' : 'timetables'} before signing '
+        'in. Add ${n == 1 ? 'it' : 'them'} to your account?',
+      ),
+      actions: [
+        AppButton(
+          label: 'Not now',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.of(context).pop(false),
+        ),
+        AppButton(
+          label: 'Add',
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+    if (add == null) return;
+    if (!add) {
+      await _timetableService.declineGuestImport(guest);
+      return;
+    }
+    try {
+      final copied = await _timetableService.importGuestTimetables(guest);
+      await _loadTimetables();
+      if (copied < n) {
+        ToastService.showWarning(
+          'Added $copied of $n. The rest stay on this device; '
+          "we'll offer again next time.",
+        );
+      } else {
+        ToastService.showSuccess(
+          'Added $n ${n == 1 ? 'timetable' : 'timetables'} to your account',
+        );
+      }
+    } catch (e) {
+      SecureLogger.warning('TIMETABLES', 'Guest import failed', {
+        'error': e.toString(),
+      });
+      ToastService.showWarning(
+        "Couldn't add them right now. We'll offer again next time.",
+      );
     }
   }
 
