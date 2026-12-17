@@ -224,6 +224,34 @@ service cloud.firestore {
         && request.resource.data.status in ['approved', 'rejected'];
       allow delete: if false;
     }
+    // A student flags a file that's in the wrong place or broken. Reports feed
+    // corrections (pins, retyping); they carry the reporter's email, so like
+    // submissions only admins read them.
+    match /acad_drives_reports/{docId} {
+      allow create: if isBitsEmail() && writesAllowed()
+        && request.resource.data.keys().hasOnly(
+             ['fileId', 'fileName', 'courseCode', 'reason', 'note', 'reportedBy', 'status', 'reportedAt'])
+        && request.resource.data.keys().hasAll(['fileId', 'reason', 'reportedBy', 'status'])
+        && request.resource.data.reportedBy == request.auth.token.email
+        && request.resource.data.fileId is string
+        && request.resource.data.fileId.size() > 0
+        && request.resource.data.fileId.size() < 100
+        && request.resource.data.reason in
+             ['wrong_course', 'wrong_type', 'wrong_exam_or_term', 'broken', 'other']
+        && (!('fileName' in request.resource.data)
+            || (request.resource.data.fileName is string && request.resource.data.fileName.size() < 300))
+        && (!('courseCode' in request.resource.data)
+            || (request.resource.data.courseCode is string && request.resource.data.courseCode.size() < 20))
+        && (!('note' in request.resource.data)
+            || (request.resource.data.note is string && request.resource.data.note.size() <= 500))
+        && request.resource.data.status == 'open';
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.status in ['fixed', 'dismissed'];
+      allow delete: if false;
+    }
     // Upstream changes the poll_upstream function found (LMS timetable-change
     // posts, a new Bulletin). Admins work through them; only the status moves.
     match /upstream_notices/{docId} {

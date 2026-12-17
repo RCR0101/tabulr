@@ -204,6 +204,36 @@ await test('even the author cannot bypass callable cleanup with deleteDoc', asyn
 });
 
 // ───────────────────────────────────────────────────────────────────────────
+group('acad_drives_reports: students flag files, only admins read');
+
+const report = (over = {}) => ({
+  fileId: 'f1', fileName: 'Compre.pdf', courseCode: 'CS F211', reason: 'wrong_course',
+  note: 'This is a MATH F211 paper', reportedBy: HYD, status: 'open', ...over,
+});
+
+await test('a student can report a file', async () => {
+  await assertSucceeds(setDoc(doc(user(HYD), 'acad_drives_reports/r1'), report()));
+});
+
+await test('cannot report under a forged email', async () => {
+  await assertFails(setDoc(doc(user(HYD), 'acad_drives_reports/r2'), report({ reportedBy: OTHER })));
+});
+
+await test('cannot invent a reason, mark it fixed, or add fields', async () => {
+  await assertFails(setDoc(doc(user(HYD), 'acad_drives_reports/r3'), report({ reason: 'spam' })));
+  await assertFails(setDoc(doc(user(HYD), 'acad_drives_reports/r4'), report({ status: 'fixed' })));
+  await assertFails(setDoc(doc(user(HYD), 'acad_drives_reports/r5'), report({ uid: 'x' })));
+});
+
+await test('a guest CANNOT report', async () => {
+  await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'acad_drives_reports/r6'), report()));
+});
+
+await test('a student CANNOT read reports, even their own', async () => {
+  await assertFails(getDoc(doc(user(HYD), 'acad_drives_reports/r1')));
+});
+
+// ───────────────────────────────────────────────────────────────────────────
 group('acad_drives_submissions: contributor emails are not public');
 
 await seed(async (db) => {
