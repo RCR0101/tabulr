@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 import '../../constants/app_constants.dart';
 import '../../widgets/app_destinations.dart';
+import '../../widgets/common/tutorial_overlay.dart';
 import '../data/user_settings_service.dart';
 import '../data/auth_service.dart';
-import '../../utils/design_constants.dart';
 
 class TutorialKeys {
   TutorialKeys._();
@@ -81,7 +80,8 @@ class TutorialService {
   factory TutorialService() => _instance;
 
   bool _isShowing = false;
-  TutorialCoachMark? _currentTutorial;
+  OverlayEntry? _overlayEntry;
+  GlobalKey<TutorialOverlayState>? _overlayKey;
   String? _currentSection;
 
   /// Spotlights are one-shot: dismissing (skip) marks them seen just like
@@ -131,7 +131,7 @@ class TutorialService {
     _currentSection = _sectionTimetableList;
     _currentIsSpotlight = false;
 
-    final targets = <TargetFocus>[];
+    final targets = <TutorialStep>[];
 
     _addTarget(
       targets,
@@ -139,8 +139,8 @@ class TutorialService {
       title: 'Everything lives here',
       description:
           'Choose a workspace: Timetables, Degree, Calendar, Explore or Exams. Related pages live in its tabs; Help & support stays in the footer.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.right,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.right,
     );
 
     _addTarget(
@@ -149,8 +149,8 @@ class TutorialService {
       title: 'Create a Timetable',
       description:
           'Tap here to create a new timetable. You can have multiple timetables to compare different course combinations.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.top,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -159,8 +159,8 @@ class TutorialService {
       title: 'Import from Friends',
       description:
           'Got a share code from a friend? Import their timetable instantly.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.top,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -169,8 +169,8 @@ class TutorialService {
       title: 'Compare Timetables',
       description:
           'View two timetables side by side to decide which one works best.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.top,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addInfoButtonTarget(targets, TutorialKeys.infoTimetableList);
@@ -190,7 +190,7 @@ class TutorialService {
     _currentSection = _sectionEditor;
     _currentIsSpotlight = false;
 
-    final targets = <TargetFocus>[];
+    final targets = <TutorialStep>[];
 
     _addTarget(
       targets,
@@ -198,8 +198,8 @@ class TutorialService {
       title: 'Search anything (⌘K)',
       description:
           'Press this — or ⌘K / Ctrl+K — to jump to any feature, action, theme or saved timetable from one search box. The fastest way around Tabulr.',
-      shape: ShapeLightFocus.Circle,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.circle,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -208,8 +208,8 @@ class TutorialService {
       title: 'Select Campus',
       description:
           'Choose your campus — Pilani, Goa, or Hyderabad. This loads the correct course catalog and time slots.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -218,8 +218,8 @@ class TutorialService {
       title: 'Build your plan',
       description:
           'Open the course browser to search the catalog, review My Plan and check exam dates. On desktop it stays beside the timetable; on mobile it opens as a sheet.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.auto,
     );
 
     _addTarget(
@@ -228,8 +228,8 @@ class TutorialService {
       title: 'Build your timetable',
       description:
           'Generate a clash-free timetable automatically, or use Add / Swap when you want to choose sections yourself.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.top,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.auto,
     );
 
     _addTarget(
@@ -238,8 +238,8 @@ class TutorialService {
       title: 'Tools & more',
       description:
           'Use samples, Trim to Fit, electives, minors and faculty sections with this timetable. Global planning lives in Degree and Explore; sharing and export stay with the editor.',
-      shape: ShapeLightFocus.Circle,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.circle,
+      align: TutorialCardAlign.bottom,
     );
 
     if (targets.isEmpty) {
@@ -250,15 +250,15 @@ class TutorialService {
     _showTutorial(context, targets);
   }
 
-  void _addInfoButtonTarget(List<TargetFocus> targets, GlobalKey key) {
+  void _addInfoButtonTarget(List<TutorialStep> targets, GlobalKey key) {
     _addTarget(
       targets,
       key: key,
       title: 'Page Guide',
       description:
           'Tap this anytime to see what you can do on this page — features, shortcuts, and tips.',
-      shape: ShapeLightFocus.Circle,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.circle,
+      align: TutorialCardAlign.bottom,
     );
   }
 
@@ -269,7 +269,7 @@ class TutorialService {
     _currentSection = _sectionCGPA;
     _currentIsSpotlight = false;
 
-    final targets = <TargetFocus>[];
+    final targets = <TutorialStep>[];
 
     _addTarget(
       targets,
@@ -277,8 +277,8 @@ class TutorialService {
       title: 'Your CGPA',
       description:
           'Your overall CGPA and total credits at a glance. Tap to see a semester-by-semester breakdown.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -287,8 +287,8 @@ class TutorialService {
       title: 'Semester Tabs',
       description:
           'Switch between semesters to add courses and grades. Long-press a tab to remove it, or tap + to add a new one.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -297,8 +297,8 @@ class TutorialService {
       title: 'Quick Actions',
       description:
           'Import grades from your performance sheet PDF, load CDCs automatically, or plan future grades with Grade Planner and CG Booster.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addInfoButtonTarget(targets, TutorialKeys.infoCGPA);
@@ -318,7 +318,7 @@ class TutorialService {
     _currentSection = _sectionAcadDrives;
     _currentIsSpotlight = false;
 
-    final targets = <TargetFocus>[];
+    final targets = <TutorialStep>[];
 
     _addTarget(
       targets,
@@ -326,8 +326,8 @@ class TutorialService {
       title: 'Your Courses',
       description:
           'Courses from your timetable appear here first for quick access to their study materials.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -336,8 +336,8 @@ class TutorialService {
       title: 'Search Resources',
       description:
           'Search across all courses to find notes, slides, past papers, and assignments.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -346,8 +346,8 @@ class TutorialService {
       title: 'Contribute',
       description:
           'Have study materials? Submit a Google Drive link to share resources with everyone.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addInfoButtonTarget(targets, TutorialKeys.infoAcadDrives);
@@ -367,7 +367,7 @@ class TutorialService {
     _currentSection = _sectionAdmin;
     _currentIsSpotlight = false;
 
-    final targets = <TargetFocus>[];
+    final targets = <TutorialStep>[];
 
     _addTarget(
       targets,
@@ -375,8 +375,8 @@ class TutorialService {
       title: 'Data Management',
       description:
           'Edit courses, exam seating, professor chambers, and CDC structure. Changes go live immediately.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.bottom,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.bottom,
     );
 
     _addTarget(
@@ -385,8 +385,8 @@ class TutorialService {
       title: 'Timetable Upload',
       description:
           'Upload timetable PDFs per campus. Set page ranges and header exclusions, then parse and push to Firestore.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.top,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.top,
       maxContentWidth: 320,
     );
 
@@ -396,8 +396,8 @@ class TutorialService {
       title: 'Exam Seating Upload',
       description:
           'Upload exam seating PDFs to parse room and seat assignments for students.',
-      shape: ShapeLightFocus.RRect,
-      align: ContentAlign.top,
+      shape: TutorialHighlightShape.rRect,
+      align: TutorialCardAlign.top,
       maxContentWidth: 320,
     );
 
@@ -559,7 +559,7 @@ class TutorialService {
       title: 'More tools in here',
       description:
           'Course Guide, Prerequisites, Discipline & Humanities electives, and import/export all live in this menu.',
-      shape: ShapeLightFocus.Circle,
+      shape: TutorialHighlightShape.circle,
     );
   }
 
@@ -574,7 +574,7 @@ class TutorialService {
       title: 'Plan ahead from here',
       description:
           'Grade Planner, CG Booster, performance-sheet import and auto-load CDCs are all tucked into these quick actions.',
-      shape: ShapeLightFocus.RRect,
+      shape: TutorialHighlightShape.rRect,
     );
   }
 
@@ -585,7 +585,7 @@ class TutorialService {
     required GlobalKey key,
     required String title,
     required String description,
-    required ShapeLightFocus shape,
+    required TutorialHighlightShape shape,
   }) {
     if (_isShowing) return;
     if (!AuthService().hasChosenAuthMethod) return;
@@ -599,14 +599,14 @@ class TutorialService {
     if (!settings.isTutorialCompleted(_skippedFlag(afterSection))) return;
     if (_dismissedThisSession.contains(afterSection)) return;
 
-    final targets = <TargetFocus>[];
+    final targets = <TutorialStep>[];
     _addTarget(
       targets,
       key: key,
       title: title,
       description: description,
       shape: shape,
-      align: ContentAlign.bottom,
+      align: TutorialCardAlign.bottom,
     );
     if (targets.isEmpty) return;
 
@@ -616,27 +616,57 @@ class TutorialService {
     _showTutorial(context, targets);
   }
 
-  void _showTutorial(BuildContext context, List<TargetFocus> targets) {
-    _currentTutorial = TutorialCoachMark(
-      targets: targets,
-      colorShadow: Colors.black,
-      opacityShadow: 0.85,
-      hideSkip: true,
-      paddingFocus: 8,
-      focusAnimationDuration: const Duration(milliseconds: 400),
-      unFocusAnimationDuration: const Duration(milliseconds: 200),
-      pulseEnable: false,
-      onSkip: () {
-        _skipTutorial();
-        return true;
-      },
-      onFinish: _completeTutorial,
-    )..show(context: context);
+  void _showTutorial(BuildContext context, List<TutorialStep> targets) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) {
+      _isShowing = false;
+      _currentSection = null;
+      _currentIsSpotlight = false;
+      return;
+    }
+
+    _removeOverlay();
+    final key = GlobalKey<TutorialOverlayState>();
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder:
+          (_) => TutorialOverlay(
+            key: key,
+            steps: targets,
+            onFinish: () {
+              if (identical(_overlayEntry, entry)) {
+                _removeOverlay();
+              } else if (entry.mounted) {
+                entry.remove();
+              }
+              _completeTutorial();
+            },
+            onSkip: () {
+              if (identical(_overlayEntry, entry)) {
+                _removeOverlay();
+              } else if (entry.mounted) {
+                entry.remove();
+              }
+              _skipTutorial();
+            },
+          ),
+    );
+    _overlayKey = key;
+    _overlayEntry = entry;
+    overlay.insert(entry);
+  }
+
+  void _removeOverlay() {
+    final entry = _overlayEntry;
+    _overlayEntry = null;
+    _overlayKey = null;
+    if (entry != null && entry.mounted) {
+      entry.remove();
+    }
   }
 
   void _completeTutorial() {
     _isShowing = false;
-    _currentTutorial = null;
     _currentIsSpotlight = false;
     if (_currentSection != null) {
       UserSettingsService().markTutorialCompleted(_currentSection!);
@@ -650,7 +680,6 @@ class TutorialService {
   /// force (e.g. "Show me around"). Skipping a spotlight just marks it seen.
   void _skipTutorial() {
     _isShowing = false;
-    _currentTutorial = null;
     final section = _currentSection;
     final wasSpotlight = _currentIsSpotlight;
     _currentSection = null;
@@ -667,8 +696,12 @@ class TutorialService {
   }
 
   void dismiss() {
-    _currentTutorial?.skip();
-    _currentTutorial = null;
+    final state = _overlayKey?.currentState;
+    if (state != null) {
+      state.skip();
+      return;
+    }
+    _removeOverlay();
     _isShowing = false;
   }
 
@@ -684,8 +717,7 @@ class TutorialService {
   /// fire `onSkip` and write a completion flag for whoever is signed in by the
   /// time it lands.
   void reset() {
-    _currentTutorial?.removeOverlayEntry();
-    _currentTutorial = null;
+    _removeOverlay();
     _isShowing = false;
     _currentSection = null;
     _currentIsSpotlight = false;
@@ -716,14 +748,13 @@ class TutorialService {
   }
 
   void _addTarget(
-    List<TargetFocus> targets, {
+    List<TutorialStep> targets, {
     required GlobalKey key,
     required String title,
     required String description,
-    ShapeLightFocus shape = ShapeLightFocus.RRect,
-    ContentAlign align = ContentAlign.bottom,
-    CustomTargetContentPosition? customPosition,
-    double? maxContentWidth,
+    TutorialHighlightShape shape = TutorialHighlightShape.rRect,
+    TutorialCardAlign align = TutorialCardAlign.auto,
+    double maxContentWidth = 380,
   }) {
     // Skip anything that isn't actually visible on the current screen — a null
     // context, or a widget that's built but off-screen (a closed drawer, an
@@ -732,163 +763,15 @@ class TutorialService {
     final geometry = _targetGeometry(key);
     if (geometry == null) return;
 
-    // tutorial_coach_mark places a left/right-aligned card at
-    // `targetTop - height * 0.6 - padding`, a halo that grows with the target.
-    // For a tall target — the full-height sidebar — that lands hundreds of
-    // pixels above the viewport, so the tour opens with no card and no visible
-    // way forward, and only recovers once the user taps the spotlight to
-    // advance. Position those ourselves, beside the target and on screen.
-    var effectiveAlign = align;
-    var position = customPosition;
-    var contentWidth = maxContentWidth;
-    if (align == ContentAlign.left || align == ContentAlign.right) {
-      const gap = 24.0;
-      final left =
-          align == ContentAlign.right ? geometry.rect.right + gap : gap;
-      // The card sits inside this position's own `gap` of horizontal padding
-      // (see the builder below), so what's left for it is the room to the far
-      // edge less that padding and one more gap of margin.
-      final available =
-          (align == ContentAlign.right
-              ? geometry.screen.width - left
-              : geometry.rect.left) -
-          gap * 2;
-      // Too little room beside the target to bother; the package's own
-      // placement is no worse than a card squeezed into nothing.
-      if (available >= 240) {
-        effectiveAlign = ContentAlign.custom;
-        position = CustomTargetContentPosition(
-          left: left,
-          // Anchored to the target's top, but never so far down a tall target
-          // that the card itself runs off the bottom.
-          top: geometry.rect.top.clamp(gap, geometry.screen.height / 2),
-        );
-        contentWidth =
-            contentWidth == null || contentWidth > available
-                ? available
-                : contentWidth;
-      }
-    }
-
-    // The package's painter returns without drawing anything when the target
-    // sits at exactly `Offset.zero` (LightPaintRect.paint, first line), which
-    // is where a widget flush against the window origin lands — the desktop
-    // sidebar. The backdrop then never dims, so the page looks completely
-    // untouched while the tour's full-screen InkWell (opaque regardless of
-    // whether it has an onTap) swallows every tap except the one over the
-    // spotlight. That is the "nothing is clickable but the sidebar" freeze.
-    // Hand the package a measured position nudged off the origin instead;
-    // half a pixel is invisible under the 8px focus padding.
-    final atOrigin = geometry.rect.topLeft == Offset.zero;
-
     targets.add(
-      TargetFocus(
-        identify: key.toString(),
-        keyTarget: atOrigin ? null : key,
-        targetPosition:
-            atOrigin
-                ? TargetPosition(geometry.rect.size, const Offset(0.5, 0.5))
-                : null,
+      TutorialStep(
+        targetKey: key,
+        title: title,
+        description: description,
         shape: shape,
-        radius: 12,
-        contents: [
-          TargetContent(
-            align: effectiveAlign,
-            customPosition: position,
-            builder: (context, controller) {
-              final scheme = Theme.of(context).colorScheme;
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                child: Container(
-                  constraints:
-                      contentWidth != null
-                          ? BoxConstraints(maxWidth: contentWidth)
-                          : null,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: scheme.surface.withValues(alpha: 0.95),
-                    borderRadius: AppDesign.cardBorderRadius(context),
-                    border: Border.all(
-                      color: scheme.primary.withValues(alpha: 0.3),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.3),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        description,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: scheme.onSurface.withValues(alpha: 0.8),
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: () => _currentTutorial?.skip(),
-                            child: Text(
-                              'Skip',
-                              style: TextStyle(
-                                color: scheme.onSurface.withValues(alpha: 0.5),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            onPressed: () => controller.previous(),
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(
-                                color: scheme.outline.withValues(alpha: 0.3),
-                              ),
-                            ),
-                            child: Text(
-                              'Back',
-                              style: TextStyle(
-                                color: scheme.onSurface.withValues(alpha: 0.7),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: () => controller.next(),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: scheme.primary,
-                            ),
-                            child: const Text('Next'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
+        align: align,
+        maxWidth: maxContentWidth,
+        initialRect: geometry.rect,
       ),
     );
   }
