@@ -11,6 +11,7 @@ import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/app_search_field.dart';
+import '../../widgets/common/shimmer_loading.dart';
 
 class ProfessorManagementScreen extends StatefulWidget {
   const ProfessorManagementScreen({super.key});
@@ -415,7 +416,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
           ),
           _buildChamberReports(),
           if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(child: GenericListSkeleton())
           else if (_profs.isEmpty)
             Expanded(
               child: Center(

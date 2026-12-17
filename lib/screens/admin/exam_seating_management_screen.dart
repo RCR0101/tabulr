@@ -10,6 +10,7 @@ import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../utils/course_code.dart';
+import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
 import '../../widgets/admin/admin_workspace.dart';
 
@@ -155,14 +156,10 @@ class _ExamSeatingManagementScreenState
                         child: TextField(
                           controller: roomCtrl,
                           style: AppDesign.fieldText(context, size: 13),
-                          decoration: const InputDecoration(
-                            hintText: 'Room No',
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
+                          decoration: AppDesign.inputDecoration(
+                            ctx,
+                            hint: 'Room No',
+                            dense: true,
                           ),
                           onChanged: (v) => r['roomNo'] = v,
                         ),
@@ -174,14 +171,10 @@ class _ExamSeatingManagementScreenState
                           controller: countCtrl,
                           keyboardType: TextInputType.number,
                           style: AppDesign.fieldText(context, size: 13),
-                          decoration: const InputDecoration(
-                            hintText: 'Count',
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
+                          decoration: AppDesign.inputDecoration(
+                            ctx,
+                            hint: 'Count',
+                            dense: true,
                           ),
                           onChanged: (v) => r['studentCount'] = int.tryParse(v),
                         ),
@@ -209,14 +202,10 @@ class _ExamSeatingManagementScreenState
                         child: TextField(
                           controller: fromCtrl,
                           style: AppDesign.fieldText(context, size: 12),
-                          decoration: const InputDecoration(
-                            hintText: 'ID From',
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
+                          decoration: AppDesign.inputDecoration(
+                            ctx,
+                            hint: 'ID From',
+                            dense: true,
                           ),
                           onChanged: (v) => r['idFrom'] = v,
                         ),
@@ -232,14 +221,10 @@ class _ExamSeatingManagementScreenState
                         child: TextField(
                           controller: toCtrl,
                           style: AppDesign.fieldText(context, size: 12),
-                          decoration: const InputDecoration(
-                            hintText: 'ID To',
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
+                          decoration: AppDesign.inputDecoration(
+                            ctx,
+                            hint: 'ID To',
+                            dense: true,
                           ),
                           onChanged: (v) => r['idTo'] = v,
                         ),
@@ -439,8 +424,9 @@ class _ExamSeatingManagementScreenState
       appBar: AppDesign.appBar(context, title: 'Exam Seating'),
       floatingActionButton: FloatingActionButton(
         backgroundColor: accent,
+        foregroundColor: scheme.onPrimary,
         onPressed: () => _showDialog(),
-        child: const Icon(Icons.add_rounded, color: Colors.white),
+        child: const Icon(Icons.add_rounded),
       ),
       body: AdminWorkspace(
         padding: EdgeInsets.zero,
@@ -477,7 +463,7 @@ class _ExamSeatingManagementScreenState
               ),
             ),
             if (_loading)
-              const Expanded(child: Center(child: CircularProgressIndicator()))
+              const Expanded(child: GenericListSkeleton())
             else if (_entries.isEmpty)
               Expanded(
                 child: Center(

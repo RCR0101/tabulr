@@ -11,9 +11,11 @@ import '../../services/ui/toast_service.dart';
 import '../../services/ui/page_leave_warning_service.dart';
 import '../../utils/branch_constants.dart' as constants;
 import '../../utils/design_constants.dart';
+import '../../utils/page_transitions.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/course_picker_sheet.dart';
+import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/admin/admin_workspace.dart';
 import '../../widgets/common/tabulr_surface.dart';
 import 'branch_group_management_screen.dart';
@@ -461,7 +463,7 @@ class _CourseGuideManagementScreenState
         ),
         body:
             _initLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const GenericListSkeleton()
                 : AdminWorkspace(
                   padding: EdgeInsets.zero,
                   child: Column(
@@ -504,9 +506,7 @@ class _CourseGuideManagementScreenState
                         ),
                       ),
                       if (_loading)
-                        const Expanded(
-                          child: Center(child: CircularProgressIndicator()),
-                        )
+                        const Expanded(child: GenericListSkeleton())
                       else if (_selectedBranch == null)
                         Expanded(
                           child: Center(
@@ -729,7 +729,7 @@ class _CourseGuideManagementScreenState
   void _openBranchGroups() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const BranchGroupManagementScreen()),
+      FadeSlidePageRoute(page: const BranchGroupManagementScreen()),
     );
   }
 

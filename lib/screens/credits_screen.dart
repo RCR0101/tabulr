@@ -203,21 +203,34 @@ class _CreditsScreenState extends State<CreditsScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppDesign.appBar(context, title: 'About'),
-      body: ListView(
-        padding: const EdgeInsets.all(AppDesign.spacingMd),
-        children: [
-          _appHeader(scheme),
-          const SizedBox(height: AppDesign.spacingLg),
-          _guideCard(scheme),
-          const SizedBox(height: AppDesign.spacingLg),
-          _section('Creator', [_personTile(_creator, scheme)]),
-          const SizedBox(height: AppDesign.spacingLg),
-          _section('GitHub Contributors', _contributorChildren(scheme)),
-          const SizedBox(height: AppDesign.spacingLg),
-          _section('Tabulr Admins', _adminChildren(scheme)),
-          const SizedBox(height: AppDesign.spacingXl),
-        ],
+      appBar: AppDesign.appBar(
+        context,
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.info_outline,
+          title: 'About',
+          subtitle: 'Tabulr & the people behind it',
+        ),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: ListView(
+            padding: const EdgeInsets.all(AppDesign.spacingMd),
+            children: [
+              _appHeader(scheme),
+              const SizedBox(height: AppDesign.spacingLg),
+              _guideCard(scheme),
+              const SizedBox(height: AppDesign.spacingLg),
+              _section('Creator', [_personTile(_creator, scheme)]),
+              const SizedBox(height: AppDesign.spacingLg),
+              _section('GitHub Contributors', _contributorChildren(scheme)),
+              const SizedBox(height: AppDesign.spacingLg),
+              _section('Tabulr Admins', _adminChildren(scheme)),
+              const SizedBox(height: AppDesign.spacingXl),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -301,7 +314,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
             Icon(
               Icons.favorite,
               size: 12,
-              color: Colors.red.withValues(alpha: 0.7),
+              color: scheme.error.withValues(alpha: 0.75),
             ),
             Text(
               ' for students',

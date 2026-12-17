@@ -10,14 +10,24 @@ class CourseGuideScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppDesign.appBar(
           context,
-          title: 'Course Guide',
+          titleWidget: AppDesign.iconTitle(
+            context,
+            icon: Icons.menu_book_outlined,
+            title: 'Course Guide',
+            subtitle: 'CDCs & electives by branch',
+          ),
           actions: [
             PageInfoHelper.infoButton(context, PageInfoHelper.courseGuide)
           ],
         ),
-        body: const Padding(
-          padding: EdgeInsets.all(16),
-          child: CourseGuideWidget(),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1140),
+            child: const Padding(
+              padding: EdgeInsets.all(AppDesign.spacingMd),
+              child: CourseGuideWidget(),
+            ),
+          ),
         ),
       );
 }

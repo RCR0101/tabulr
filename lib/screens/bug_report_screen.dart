@@ -10,6 +10,7 @@ import '../widgets/bug_thread.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/common/empty_state_widget.dart';
+import '../widgets/common/shimmer_loading.dart';
 import '../utils/page_info_helper.dart';
 
 class BugReportScreen extends StatefulWidget {
@@ -234,10 +235,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
       stream: _reportsStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: EdgeInsets.all(AppDesign.spacingXl),
-            child: Center(child: CircularProgressIndicator()),
-          );
+          return const GenericListSkeleton(count: 3);
         }
         final reports = snapshot.data ?? const <BugReport>[];
         if (reports.isEmpty) {

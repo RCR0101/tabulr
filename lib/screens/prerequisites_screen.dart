@@ -8,8 +8,10 @@ import '../repositories/prerequisites_repository.dart';
 import '../services/data/academic_record_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/ui/toast_service.dart';
+import '../utils/debouncer.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/course_record_badge.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../utils/page_info_helper.dart';
 
@@ -24,7 +26,11 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
   final PrerequisitesRepository _repository = PrerequisitesRepository();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  final Debouncer _searchDebounce = Debouncer(
+    duration: const Duration(milliseconds: 220),
+  );
 
+  List<CoursePrerequisites> _initialCourses = [];
   List<CoursePrerequisites> _searchResults = [];
   bool _isSearching = false;
   bool _hasSearched = false;
@@ -49,6 +55,7 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
 
   @override
   void dispose() {
+    _searchDebounce.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -69,6 +76,7 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
       final courses = await _repository.getAllCourses(limit: 200);
       if (!mounted || seq != _loadSeq) return;
       setState(() {
+        _initialCourses = courses;
         _searchResults = courses;
         _isLoadingInitial = false;
         _isSearching = false;
@@ -87,12 +95,20 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
 
   Future<void> _performSearch(String query) async {
     if (query.isEmpty) {
-      // Reload initial list when search is cleared
-      _loadInitialCourses();
-      setState(() {
-        _hasSearched = false;
-        _selectedCourse = null;
-      });
+      if (_initialCourses.isNotEmpty) {
+        setState(() {
+          _searchResults = _initialCourses;
+          _isSearching = false;
+          _hasSearched = false;
+          _selectedCourse = null;
+        });
+      } else {
+        _loadInitialCourses();
+        setState(() {
+          _hasSearched = false;
+          _selectedCourse = null;
+        });
+      }
       return;
     }
 
@@ -123,12 +139,22 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
   }
 
   void _clearSearch() {
+    _searchDebounce.cancel();
     _searchController.clear();
-    _loadInitialCourses();
-    setState(() {
-      _hasSearched = false;
-      _selectedCourse = null;
-    });
+    if (_initialCourses.isNotEmpty) {
+      setState(() {
+        _searchResults = _initialCourses;
+        _isSearching = false;
+        _hasSearched = false;
+        _selectedCourse = null;
+      });
+    } else {
+      _loadInitialCourses();
+      setState(() {
+        _hasSearched = false;
+        _selectedCourse = null;
+      });
+    }
     _searchFocusNode.unfocus();
   }
 
@@ -147,7 +173,11 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Course Prerequisites',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.account_tree_rounded,
+          title: 'Course Prerequisites',
+        ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.prerequisites),
         ],
@@ -166,13 +196,9 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: colorScheme.surface,
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.shadow.withValues(alpha: 0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border(
+          bottom: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -190,14 +216,18 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
             hint:
                 'Search by course code, name, or department (e.g., CS F111, CS, Biology)',
             onChanged: (value) {
-              setState(() {}); // To update results
               if (value.isNotEmpty) {
-                _performSearch(value);
+                _searchDebounce.run(() {
+                  if (mounted) _performSearch(value);
+                });
               } else {
                 _clearSearch();
               }
             },
-            onSubmitted: _performSearch,
+            onSubmitted: (value) {
+              _searchDebounce.cancel();
+              _performSearch(value);
+            },
             onClear: _clearSearch,
           ),
           if (_isSearching)
@@ -236,35 +266,14 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
   }
 
   Widget _buildNoResults(ThemeData theme, ColorScheme colorScheme) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.search_off,
-              size: 64,
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'No courses found',
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Try searching with:\n• Course code (e.g., CS F111)\n• Department (e.g., CS, BIO)\n• Course name (e.g., Programming)',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
+    return EmptyStateWidget(
+      icon: Icons.search_off,
+      title: 'No courses found',
+      subtitle:
+          'Try searching by course code (e.g., CS F111), department (CS, BIO), or course name.',
+      actionLabel: 'Clear search',
+      actionIcon: Icons.clear,
+      onAction: _clearSearch,
     );
   }
 

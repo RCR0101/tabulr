@@ -644,7 +644,12 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Quick Replace',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.find_replace_rounded,
+          title: 'Quick Replace',
+          subtitle: 'Swap courses or shuffle sections',
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
@@ -755,68 +760,32 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                   ),
                   if (_similarCourses.isNotEmpty && !_isLoading) ...[
                     const SizedBox(height: 12),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: AppDesign.inputBorderRadius(context),
-                        border: Border.all(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.outline.withValues(alpha: 0.3),
-                        ),
+                    TextFormField(
+                      controller: _searchController,
+                      style: AppDesign.fieldText(context, size: 14),
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        hint: 'Search in results...',
+                        dense: true,
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon:
+                            _searchText.isNotEmpty
+                                ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 20),
+                                  onPressed: () {
+                                    setState(() {
+                                      _searchText = '';
+                                      _searchController.clear();
+                                    });
+                                  },
+                                )
+                                : null,
                       ),
-                      child: TextFormField(
-                        controller: _searchController,
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          hintText: 'Search in results...',
-                          hintStyle: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.6),
-                            fontSize: 14,
-                          ),
-                          prefixIcon: Icon(
-                            Icons.search,
-                            size: 20,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.6),
-                          ),
-                          suffixIcon:
-                              _searchText.isNotEmpty
-                                  ? IconButton(
-                                    icon: Icon(
-                                      Icons.clear,
-                                      size: 20,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.6),
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _searchText = '';
-                                        _searchController.clear();
-                                      });
-                                    },
-                                  )
-                                  : null,
-                        ),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 14,
-                        ),
-                        onChanged: (value) {
-                          setState(() {
-                            _searchText = value;
-                          });
-                        },
-                      ),
+                      onChanged: (value) {
+                        setState(() {
+                          _searchText = value;
+                        });
+                      },
                     ),
                   ],
                 ],
@@ -920,37 +889,13 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
             data: Theme.of(
               context,
             ).copyWith(canvasColor: Theme.of(context).colorScheme.surface),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: AppDesign.inputBorderRadius(context),
-                border: Border.all(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.outline.withValues(alpha: 0.3),
-                ),
+            child: DropdownButtonFormField<Course>(
+              initialValue: _selectedCourse,
+              decoration: AppDesign.inputDecoration(
+                context,
+                hint: 'Choose a course from your timetable...',
+                prefixIcon: const Icon(Icons.book_outlined, size: 20),
               ),
-              child: DropdownButtonFormField<Course>(
-                initialValue: _selectedCourse,
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  hintText: 'Choose a course from your timetable...',
-                  hintStyle: TextStyle(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                  prefixIcon: Icon(
-                    Icons.book_outlined,
-                    size: 20,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
                 isExpanded: true,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface,
@@ -1059,7 +1004,6 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                 },
               ),
             ),
-          ),
         ],
       ),
     );
@@ -1735,21 +1679,10 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                       ),
                       child: DropdownButtonFormField<String>(
                         initialValue: _primaryBranch,
-                        decoration: InputDecoration(
-                          labelText: 'Branch',
-                          border: OutlineInputBorder(
-                            borderRadius: AppDesign.chipBorderRadius(context),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          filled: true,
-                          fillColor:
-                              Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerHighest,
-                          isDense: true,
+                        decoration: AppDesign.inputDecoration(
+                          context,
+                          label: 'Branch',
+                          dense: true,
                         ),
                         style: TextStyle(
                           fontSize: 12,
@@ -1788,21 +1721,10 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                       ),
                       child: DropdownButtonFormField<String>(
                         initialValue: _primarySemester,
-                        decoration: InputDecoration(
-                          labelText: 'Semester',
-                          border: OutlineInputBorder(
-                            borderRadius: AppDesign.chipBorderRadius(context),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          filled: true,
-                          fillColor:
-                              Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerHighest,
-                          isDense: true,
+                        decoration: AppDesign.inputDecoration(
+                          context,
+                          label: 'Semester',
+                          dense: true,
                         ),
                         style: TextStyle(
                           fontSize: 12,
@@ -1855,21 +1777,9 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                       ),
                       child: DropdownButtonFormField<String>(
                         initialValue: _secondaryBranch,
-                        decoration: InputDecoration(
-                          labelText: '',
-                          border: OutlineInputBorder(
-                            borderRadius: AppDesign.chipBorderRadius(context),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          filled: true,
-                          fillColor:
-                              Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerHighest,
-                          isDense: true,
+                        decoration: AppDesign.inputDecoration(
+                          context,
+                          dense: true,
                         ),
                         style: TextStyle(
                           fontSize: 12,
@@ -1920,21 +1830,9 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                       ),
                       child: DropdownButtonFormField<String>(
                         initialValue: _secondarySemester,
-                        decoration: InputDecoration(
-                          labelText: '',
-                          border: OutlineInputBorder(
-                            borderRadius: AppDesign.chipBorderRadius(context),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          filled: true,
-                          fillColor:
-                              Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerHighest,
-                          isDense: true,
+                        decoration: AppDesign.inputDecoration(
+                          context,
+                          dense: true,
                         ),
                         style: TextStyle(
                           fontSize: 12,

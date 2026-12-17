@@ -5,9 +5,11 @@ import '../../services/data/admin_service.dart';
 import '../../services/data/courses_master_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
+import '../../utils/page_transitions.dart';
 import '../../models/app_theme.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
+import '../../widgets/common/shimmer_loading.dart';
 
 /// Admin CRUD for course prerequisites (`reference/prerequisites/courses`).
 class PrerequisitesManagementScreen extends StatefulWidget {
@@ -75,8 +77,8 @@ class _PrerequisitesManagementScreenState
   Future<void> _openEditor(CoursePrerequisites? existing) async {
     final saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => _PrereqEditorScreen(existing: existing),
+      FadeSlidePageRoute(
+        page: _PrereqEditorScreen(existing: existing),
       ),
     );
     if (saved == true) _load();
@@ -163,7 +165,7 @@ class _PrerequisitesManagementScreenState
             ),
           ),
           if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(child: GenericListSkeleton())
           else
             Expanded(
               child:

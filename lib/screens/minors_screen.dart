@@ -8,6 +8,7 @@ import '../services/data/academic_record_service.dart';
 import '../services/data/minor_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../utils/design_constants.dart';
+import '../utils/page_transitions.dart';
 import 'faq_screen.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/app_tappable.dart';
@@ -222,8 +223,8 @@ class _MinorsScreenState extends State<MinorsScreen> {
           AppTappable(
             onTap:
                 () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const FaqScreen(initialCategory: 'Minors'),
+                  FadeSlidePageRoute<void>(
+                    page: const FaqScreen(initialCategory: 'Minors'),
                   ),
                 ),
             child: Container(

@@ -18,6 +18,7 @@ import '../utils/design_constants.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_search_field.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/common/app_tappable.dart';
 import '../utils/page_info_helper.dart';
@@ -245,39 +246,13 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
   }
 
   Widget _buildErrorView() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.error_outline,
-            size: 64,
-            color: Theme.of(context).colorScheme.error,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Error loading professors',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: Theme.of(context).colorScheme.error,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Text(
-              _professorService.error ?? 'Unknown error occurred',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: _loadProfessors,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Retry'),
-          ),
-        ],
-      ),
+    return EmptyStateWidget(
+      icon: Icons.error_outline,
+      title: 'Error loading professors',
+      subtitle: _professorService.error ?? 'Unknown error occurred',
+      actionLabel: 'Retry',
+      actionIcon: Icons.refresh,
+      onAction: _loadProfessors,
     );
   }
 
@@ -285,51 +260,19 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
     final hasSearch = _professorService.searchQuery.isNotEmpty;
     final campusName = CampusService.currentCampusDisplayName;
 
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            hasSearch ? Icons.search_off : Icons.school_outlined,
-            size: 64,
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            hasSearch
-                ? 'No professors found'
-                : 'No professors available for $campusName',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            hasSearch
-                ? 'Try searching with different keywords'
-                : 'Check the campus selector above — data may be under a different campus',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.5),
-            ),
-          ),
-          if (hasSearch) ...[
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _clearSearch,
-              icon: const Icon(Icons.clear),
-              label: const Text('Clear Search'),
-            ),
-          ],
-        ],
-      ),
+    return EmptyStateWidget(
+      icon: hasSearch ? Icons.search_off : Icons.school_outlined,
+      title:
+          hasSearch
+              ? 'No professors found'
+              : 'No professors available for $campusName',
+      subtitle:
+          hasSearch
+              ? 'Try searching with different keywords'
+              : 'Check the campus selector above — data may be under a different campus',
+      actionLabel: hasSearch ? 'Clear Search' : null,
+      actionIcon: hasSearch ? Icons.clear : null,
+      onAction: hasSearch ? _clearSearch : null,
     );
   }
 
@@ -1123,13 +1066,14 @@ class _ProfessorDetailDialog extends StatelessWidget {
       'S': 'Saturday',
     };
 
+    final accents = AppDesign.timetableColors(context);
     final dayColors = {
-      'M': AppDesign.info(context),
-      'T': AppDesign.success(context),
-      'W': AppDesign.warning(context),
-      'Th': Theme.of(context).colorScheme.tertiary,
-      'F': Colors.teal,
-      'S': Colors.pink,
+      'M': accents[0 % accents.length],
+      'T': accents[1 % accents.length],
+      'W': accents[2 % accents.length],
+      'Th': accents[3 % accents.length],
+      'F': accents[4 % accents.length],
+      'S': accents[5 % accents.length],
     };
 
     final dayColor = dayColors[day] ?? Theme.of(context).colorScheme.primary;

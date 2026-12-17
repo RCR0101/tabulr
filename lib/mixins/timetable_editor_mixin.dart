@@ -1408,7 +1408,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       final String filePath;
       try {
         // Wait for the offscreen widget to lay out and paint before capturing.
-        await Future.delayed(const Duration(milliseconds: 500));
+        await WidgetsBinding.instance.endOfFrame;
+        await WidgetsBinding.instance.endOfFrame;
         filePath = await ExportService.exportToPNG(tableExportKey);
       } finally {
         // Always tear down the offscreen overlay — leaving it inserted on a

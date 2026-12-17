@@ -6,7 +6,9 @@ import '../../services/data/admin_service.dart';
 import '../../services/ui/page_leave_warning_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
+import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
+import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
 import '../../widgets/admin/admin_workspace.dart';
 
@@ -214,7 +216,7 @@ class _AcademicCalendarManagementScreenState
               Expanded(
                 child:
                     _loading
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const GenericListSkeleton()
                         : _events.isEmpty
                         ? _emptyState()
                         : _list(),
@@ -421,6 +423,7 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      shape: AppDesign.dialogShape(context),
       title: Text(widget.initial == null ? 'Add entry' : 'Edit entry'),
       content: SingleChildScrollView(
         child: Column(
@@ -472,12 +475,16 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () => Navigator.pop(context),
         ),
-        FilledButton(
-          onPressed: () {
+        AppButton(
+          label: 'Done',
+          compact: true,
+          onTap: () {
             final label = _labelCtrl.text.trim();
             if (label.isEmpty) {
               ToastService.showWarning('Add a description first.');
@@ -496,7 +503,6 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
               ),
             );
           },
-          child: const Text('Done'),
         ),
       ],
     );

@@ -963,7 +963,12 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Compare Timetables',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.compare_arrows_rounded,
+          title: 'Compare Timetables',
+          subtitle: 'Side-by-side comparison',
+        ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.timetableComparison),
           // Hide grid/list toggle on mobile, show only on tablet/desktop

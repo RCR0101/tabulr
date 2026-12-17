@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/ui/toast_service.dart';
+import '../utils/design_constants.dart';
+import '../widgets/common/app_button.dart';
 
 /// Full-screen "Tabulr is down" state shown by the maintenance kill switch.
 ///
@@ -53,12 +55,12 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     final colors = theme.colorScheme;
 
     return Scaffold(
-      backgroundColor: colors.surface,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Padding(
-            padding: const EdgeInsets.all(32),
+            padding: const EdgeInsets.all(AppDesign.spacingXl),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -67,7 +69,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
                   size: 64,
                   color: colors.onSurfaceVariant,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppDesign.spacingLg),
                 Text(
                   'Tabulr is down',
                   style: theme.textTheme.headlineSmall?.copyWith(
@@ -76,7 +78,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppDesign.spacingSm + 4),
                 Text(
                   widget.message,
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -85,16 +87,11 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 28),
-                FilledButton.icon(
-                  onPressed: _checking ? null : _retry,
-                  icon: _checking
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                  label: Text(_checking ? 'Checking…' : 'Try again'),
+                AppButton(
+                  label: _checking ? 'Checking…' : 'Try again',
+                  icon: Icons.refresh_rounded,
+                  isLoading: _checking,
+                  onTap: _checking ? null : _retry,
                 ),
               ],
             ),

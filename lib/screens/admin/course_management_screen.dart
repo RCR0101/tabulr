@@ -12,6 +12,7 @@ import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/app_search_field.dart';
+import '../../widgets/common/shimmer_loading.dart';
 
 class CourseManagementScreen extends StatefulWidget {
   const CourseManagementScreen({super.key});
@@ -264,9 +265,10 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                 Expanded(
                   child: TextFormField(
                     initialValue: '${variants[i]['com_code'] ?? 0}',
-                    decoration: const InputDecoration(
-                      labelText: 'com cod',
-                      isDense: true,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'com cod',
+                      dense: true,
                     ),
                     keyboardType: TextInputType.number,
                     onChanged: (v) {
@@ -279,9 +281,10 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                 Expanded(
                   child: TextFormField(
                     initialValue: '${variants[i]['credits'] ?? 0}',
-                    decoration: const InputDecoration(
-                      labelText: 'units',
-                      isDense: true,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'units',
+                      dense: true,
                     ),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -296,9 +299,10 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                 Expanded(
                   child: TextFormField(
                     initialValue: '${variants[i]['credit_hours'] ?? 0}',
-                    decoration: const InputDecoration(
-                      labelText: 'credit hours',
-                      isDense: true,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'credit hours',
+                      dense: true,
                     ),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -878,14 +882,10 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         focusNode: fn,
                         onChanged: (v) => s['instructor'] = v,
                         style: AppDesign.fieldText(context, size: 13),
-                        decoration: const InputDecoration(
-                          hintText: 'Instructor',
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
-                          border: OutlineInputBorder(),
+                        decoration: AppDesign.inputDecoration(
+                          ctx,
+                          hint: 'Instructor',
+                          dense: true,
                         ),
                       );
                     },
@@ -894,14 +894,10 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                   TextField(
                     controller: roomCtrl,
                     style: AppDesign.fieldText(context, size: 13),
-                    decoration: const InputDecoration(
-                      hintText: 'Room',
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      border: OutlineInputBorder(),
+                    decoration: AppDesign.inputDecoration(
+                      ctx,
+                      hint: 'Room',
+                      dense: true,
                     ),
                     onChanged: (v) => s['room'] = v,
                   ),
@@ -1224,7 +1220,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
             ),
           ),
           if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(child: GenericListSkeleton())
           else if (_courses.isEmpty)
             Expanded(
               child: Center(

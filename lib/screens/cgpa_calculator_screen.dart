@@ -15,6 +15,7 @@ import '../widgets/error_dialog.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_tappable.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/app_loading_overlay.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../services/parsers/performance_sheet_parser.dart';
@@ -1109,31 +1110,13 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     if (!_authService.isAuthenticated) {
       return Scaffold(
         appBar: AppDesign.appBar(context, title: 'CGPA Calculator'),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.lock_outline,
-                  size: 64,
-                  color: AppDesign.muted(context),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Please sign in to use the CGPA Calculator',
-                  style: Theme.of(context).textTheme.titleLarge,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Back'),
-                ),
-              ],
-            ),
-          ),
+        body: EmptyStateWidget(
+          icon: Icons.lock_outline,
+          title: 'Sign in to use the CGPA Calculator',
+          subtitle: 'Your semester grades and GPA history sync to your account.',
+          actionLabel: 'Back',
+          actionIcon: Icons.arrow_back,
+          onAction: () => Navigator.pop(context),
         ),
       );
     }
@@ -2366,21 +2349,14 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                         return TextField(
                           controller: controller,
                           focusNode: focusNode,
-                          decoration: InputDecoration(
-                            labelText: 'Search Course',
-                            hintText: 'Enter course code or title',
-                            border: OutlineInputBorder(
-                              borderRadius: AppDesign.inputBorderRadius(
-                                context,
-                              ),
-                            ),
+                          style: AppDesign.fieldText(context, size: 14),
+                          decoration: AppDesign.inputDecoration(
+                            context,
+                            label: 'Search Course',
+                            hint: 'Enter course code or title',
                             prefixIcon: const Icon(
                               Icons.search_outlined,
                               size: 20,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
                             ),
                           ),
                         );

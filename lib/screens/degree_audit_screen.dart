@@ -9,6 +9,7 @@ import '../services/data/profile_service.dart';
 import '../utils/course_code.dart';
 import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 
 /// P1 graduation audit: the student's transcript diffed against their degree's
@@ -125,14 +126,24 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Degree Audit',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.fact_check_outlined,
+          title: 'Degree Audit',
+          subtitle: 'Core & elective completion',
+        ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.degreeAudit),
         ],
       ),
       body:
           _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 860),
+                  child: const TimetableListSkeleton(count: 4),
+                ),
+              )
               : _buildBody(context),
     );
   }
@@ -156,42 +167,47 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(AppDesign.spacingMd),
-      children: [
-        _headerCard(context, audit),
-        if (_recordEmpty) ...[
-          const SizedBox(height: AppDesign.spacingMd),
-          _prompt(
-            context,
-            Icons.calculate_outlined,
-            'Fill in your grades in the CGPA Calculator to track completion.',
-            embedded: true,
-          ),
-        ],
-        const SizedBox(height: AppDesign.spacingMd),
-        _electiveCard(context, audit),
-        if (_report != null &&
-            (_report!.bottlenecks.isNotEmpty ||
-                _report!.criticalPathLength > 1)) ...[
-          const SizedBox(height: AppDesign.spacingMd),
-          _bottleneckCard(context, _report!),
-        ],
-        const SizedBox(height: AppDesign.spacingMd),
-        for (final entry in audit.bySemester.entries) ...[
-          _semesterCard(context, entry.key, entry.value),
-          const SizedBox(height: AppDesign.spacingSm),
-        ],
-        const SizedBox(height: AppDesign.spacingLg),
-        Text(
-          'Core (CDC) courses only. Elective and total-credit requirements '
-          'aren\'t published in the branch data, so they\'re shown as counts, '
-          'not "remaining".',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.5),
-          ),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 860),
+        child: ListView(
+          padding: const EdgeInsets.all(AppDesign.spacingMd),
+          children: [
+            _headerCard(context, audit),
+            if (_recordEmpty) ...[
+              const SizedBox(height: AppDesign.spacingMd),
+              _prompt(
+                context,
+                Icons.calculate_outlined,
+                'Fill in your grades in the CGPA Calculator to track completion.',
+                embedded: true,
+              ),
+            ],
+            const SizedBox(height: AppDesign.spacingMd),
+            _electiveCard(context, audit),
+            if (_report != null &&
+                (_report!.bottlenecks.isNotEmpty ||
+                    _report!.criticalPathLength > 1)) ...[
+              const SizedBox(height: AppDesign.spacingMd),
+              _bottleneckCard(context, _report!),
+            ],
+            const SizedBox(height: AppDesign.spacingMd),
+            for (final entry in audit.bySemester.entries) ...[
+              _semesterCard(context, entry.key, entry.value),
+              const SizedBox(height: AppDesign.spacingSm),
+            ],
+            const SizedBox(height: AppDesign.spacingLg),
+            Text(
+              'Core (CDC) courses only. Elective and total-credit requirements '
+              'aren\'t published in the branch data, so they\'re shown as counts, '
+              'not "remaining".',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: scheme.onSurface.withValues(alpha: 0.5),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 

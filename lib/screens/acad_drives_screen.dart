@@ -21,6 +21,7 @@ import '../widgets/app_destinations.dart';
 import '../services/ui/tutorial_service.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/app_search_field.dart';
 import '../services/data/courses_master_service.dart';
 import '../utils/page_info_helper.dart';
 import '../utils/download_failure.dart';
@@ -575,6 +576,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           (ctx) => PopScope(
             canPop: false,
             child: AlertDialog(
+              shape: AppDesign.dialogShape(ctx),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -601,12 +603,14 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 ],
               ),
               actions: [
-                TextButton(
-                  onPressed: () {
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  compact: true,
+                  onTap: () {
                     _downloadCancelled = true;
                     Navigator.of(ctx).pop();
                   },
-                  child: const Text('Cancel'),
                 ),
               ],
             ),
@@ -813,14 +817,26 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               controller: note,
               maxLength: 500,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Anything else? (optional)', hintText: 'Like which course it belongs to'),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Anything else? (optional)',
+                hint: 'Like which course it belongs to',
+                dense: true,
+              ),
             ),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Send report')),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.pop(context, false),
+        ),
+        AppButton(
+          label: 'Send report',
+          onTap: () => Navigator.pop(context, true),
+        ),
       ],
     );
     final text = note.text.trim();
@@ -870,28 +886,28 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             const SizedBox(height: 20),
             TextField(
               controller: _driveLinkController,
-              decoration: const InputDecoration(
-                labelText: 'Google Drive Link *',
-                hintText: 'https://drive.google.com/file/d/...',
-                border: OutlineInputBorder(),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Google Drive Link *',
+                hint: 'https://drive.google.com/file/d/...',
               ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _titleController,
-              decoration: const InputDecoration(
-                labelText: 'Title *',
-                hintText: 'e.g., Algorithm Analysis Notes',
-                border: OutlineInputBorder(),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Title *',
+                hint: 'e.g., Algorithm Analysis Notes',
               ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _contributorController,
-              decoration: const InputDecoration(
-                labelText: 'Contributor Name *',
-                hintText: 'Your name as it should appear',
-                border: OutlineInputBorder(),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Contributor Name *',
+                hint: 'Your name as it should appear',
               ),
             ),
             const SizedBox(height: 16),
@@ -913,9 +929,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                   const SizedBox(height: 16),
                   DropdownButtonFormField<AcadResourceType?>(
                     initialValue: _submitType,
-                    decoration: const InputDecoration(
-                      labelText: 'What is it? (optional)',
-                      border: OutlineInputBorder(),
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'What is it? (optional)',
                     ),
                     items: [
                       const DropdownMenuItem(value: null, child: Text('A mix / not sure')),
@@ -973,7 +989,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       await _drivesService.submitDriveLink(submissionData);
 
       ToastService.showSuccess(
-        '✅ Thank you! Your submission has been received and is pending approval.',
+        'Thank you! Your submission has been received and is pending approval.',
       );
 
       if (mounted) {
@@ -1140,23 +1156,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       key: TutorialKeys.acadDrivesSearch,
       label: 'Search Acad Drives',
       textField: true,
-      child: TextField(
+      child: AppSearchField(
         controller: _searchController,
+        hint: hint,
+        dense: true,
         onChanged: _onResourceSearchChanged,
-        decoration: AppDesign.inputDecoration(
-          context,
-          dense: true,
-          hint: hint,
-          prefixIcon: const Icon(Icons.search_rounded, size: 20),
-          suffixIcon:
-              _searchController.text.isNotEmpty
-                  ? IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    onPressed: _clearResourceSearch,
-                    tooltip: 'Clear search',
-                  )
-                  : null,
-        ),
+        onClear: _clearResourceSearch,
       ),
     );
     final share = FilledButton.tonalIcon(

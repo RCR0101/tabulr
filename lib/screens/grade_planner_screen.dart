@@ -146,7 +146,12 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Grade Planner',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.flag_outlined,
+          title: 'Grade Planner',
+          subtitle: 'Plan grades to reach your target',
+        ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.gradePlanner),
         ],
@@ -263,23 +268,27 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: _selectedSemester,
-            decoration: InputDecoration(
-              border: OutlineInputBorder(
-                borderRadius: AppDesign.cardBorderRadius(context),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
-              ),
+            isExpanded: true,
+            decoration: AppDesign.inputDecoration(
+              context,
+              hint: 'Choose a semester',
             ),
-            hint: const Text('Choose a semester'),
+            hint: const Text(
+              'Choose a semester',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             items:
                 _semestersWithCourses.map((semester) {
                   final courseCount =
                       widget.cgpaData.semesters[semester]?.courses.length ?? 0;
                   return DropdownMenuItem(
                     value: semester,
-                    child: Text('$semester ($courseCount courses)'),
+                    child: Text(
+                      '$semester ($courseCount courses)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   );
                 }).toList(),
             onChanged: _onSemesterChanged,
@@ -541,14 +550,13 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _targetCGPAController,
+              style: AppDesign.fieldText(context, size: 14),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: InputDecoration(
-                hintText: 'Enter target CGPA (e.g., 8.5)',
-                border: OutlineInputBorder(
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                ),
+              decoration: AppDesign.inputDecoration(
+                context,
+                hint: 'Enter target CGPA (e.g., 8.5)',
                 prefixIcon: const Icon(Icons.flag_rounded),
               ),
             ),

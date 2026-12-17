@@ -16,6 +16,7 @@ import '../../widgets/common/app_dropdown.dart';
 import '../../widgets/common/app_search_field.dart';
 import '../../widgets/common/app_tappable.dart';
 import '../../widgets/common/empty_state_widget.dart';
+import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/admin/admin_workspace.dart';
 
 /// Edits `courses_master` — the curated catalogue of every course that exists,
@@ -173,7 +174,7 @@ class _CoursesMasterManagementScreenState
 
   Widget _list() {
     if (_loading && _rows.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const GenericListSkeleton();
     }
     if (_rows.isEmpty) {
       return EmptyStateWidget(

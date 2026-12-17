@@ -11,6 +11,7 @@ import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/carousel_pager.dart';
+import '../widgets/common/shimmer_loading.dart';
 import '../widgets/generator/constraints_panel.dart';
 import '../widgets/generator/ranking_importance_panel.dart';
 import '../widgets/sample_timetable_card.dart';
@@ -335,7 +336,7 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
       );
 
   Widget _results() {
-    if (_running) return const Center(child: CircularProgressIndicator());
+    if (_running) return const GenericListSkeleton(count: 4);
 
     final error = _error;
     if (error != null) return _explain(Icons.error_outline, error, isError: true);

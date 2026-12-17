@@ -51,48 +51,58 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'CGPA Trajectory',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.show_chart_rounded,
+          title: 'CGPA Trajectory',
+          subtitle: 'SGPA trend & what-if solver',
+        ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.cgpaTrajectory),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppDesign.spacingMd),
-        children: [
-          _headerCard(context, scheme, cgpa, points),
-          const SizedBox(height: AppDesign.spacingMd),
-          _card(
-            context,
-            title: 'SGPA per semester · cumulative CGPA',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CgpaTrajectoryChart(
-                  points: points,
-                  targetCgpa: _target,
-                  unit:
-                      widget.cgpaData.isInCreditHours == true
-                          ? 'hours'
-                          : 'units',
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: ListView(
+            padding: const EdgeInsets.all(AppDesign.spacingMd),
+            children: [
+              _headerCard(context, scheme, cgpa, points),
+              const SizedBox(height: AppDesign.spacingMd),
+              _card(
+                context,
+                title: 'SGPA per semester · cumulative CGPA',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CgpaTrajectoryChart(
+                      points: points,
+                      targetCgpa: _target,
+                      unit:
+                          widget.cgpaData.isInCreditHours == true
+                              ? 'hours'
+                              : 'units',
+                    ),
+                    const SizedBox(height: 8),
+                    _legend(context, scheme),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                _legend(context, scheme),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppDesign.spacingMd),
+              _card(
+                context,
+                title: 'What do I need?',
+                child: _whatIf(context, scheme),
+              ),
+              const SizedBox(height: AppDesign.spacingMd),
+              _card(
+                context,
+                title: 'Grades held',
+                child: _distribution(context, scheme),
+              ),
+            ],
           ),
-          const SizedBox(height: AppDesign.spacingMd),
-          _card(
-            context,
-            title: 'What do I need?',
-            child: _whatIf(context, scheme),
-          ),
-          const SizedBox(height: AppDesign.spacingMd),
-          _card(
-            context,
-            title: 'Grades held',
-            child: _distribution(context, scheme),
-          ),
-        ],
+        ),
       ),
     );
   }

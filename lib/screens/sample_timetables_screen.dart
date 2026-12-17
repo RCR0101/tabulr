@@ -15,6 +15,7 @@ import '../widgets/auto_load_cdc_dialog.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/carousel_pager.dart';
+import '../widgets/common/shimmer_loading.dart';
 import '../widgets/error_dialog.dart';
 import '../widgets/sample_timetable_card.dart';
 import '../utils/page_info_helper.dart';
@@ -279,60 +280,47 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       return;
     }
 
-    final target = await showDialog<tt.Timetable>(
+    final target = await AppDialog.adaptive<tt.Timetable>(
       context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: const Text('Overwrite which timetable?'),
-            content: SizedBox(
-              width: 360,
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final t in timetables)
-                    ListTile(
-                      title: Text(t.name),
-                      subtitle: Text('${t.selectedSections.length} sections'),
-                      onTap: () => Navigator.pop(ctx, t),
-                    ),
-                ],
+      title: 'Overwrite which timetable?',
+      icon: Icons.swap_horiz_rounded,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 320),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final t in timetables)
+              ListTile(
+                title: Text(t.name),
+                subtitle: Text('${t.selectedSections.length} sections'),
+                onTap: () => Navigator.pop(context, t),
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
-              ),
-            ],
-          ),
+          ],
+        ),
+      ),
+      actions: [
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.pop(context),
+        ),
+      ],
     );
     if (target == null || !mounted) return;
 
     // Destructive and not undoable from here — the sections it drops are gone
     // once saved, so it is asked for plainly rather than assumed.
-    final confirmed = await showDialog<bool>(
+    final confirmed = await AppDialog.confirm(
       context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Text('Replace "${target.name}"?'),
-            content: Text(
-              'Its ${target.selectedSections.length} section'
-              '${target.selectedSections.length == 1 ? '' : 's'} will be replaced '
-              'by this sample.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Replace'),
-              ),
-            ],
-          ),
+      title: 'Replace "${target.name}"?',
+      message:
+          'Its ${target.selectedSections.length} section'
+          '${target.selectedSections.length == 1 ? '' : 's'} will be replaced '
+          'by this sample.',
+      confirmLabel: 'Replace',
+      isDangerous: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
 
     try {
       await SampleTimetableService.overwrite(
@@ -354,14 +342,24 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Sample Timetables',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.calendar_view_week_outlined,
+          title: 'Sample Timetables',
+          subtitle: 'Ready-made CDC schedules',
+        ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.sampleTimetables),
         ],
       ),
       body:
           _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 820),
+                  child: const TimetableListSkeleton(count: 3),
+                ),
+              )
               : pick == null
               ? _setup()
               : Column(
@@ -488,7 +486,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
 
   Widget _results() {
     if (_generating) {
-      return const Center(child: CircularProgressIndicator());
+      return const GenericListSkeleton(count: 4);
     }
 
     // The generator threw: an exam clash, or a course missing from the

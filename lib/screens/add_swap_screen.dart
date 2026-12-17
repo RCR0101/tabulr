@@ -191,21 +191,25 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
 
     try {
       final List<ValidationResult> results = [];
+      final courseIndex = {
+        for (final c in _availableCourses) c.courseCode: c,
+      };
 
       // Create a list of all newly selected sections for cross-checking
       final List<SelectedSection> newlySelectedSections = [];
       for (final entry in _selectedSections.entries) {
         final courseCode = entry.key;
         final sectionsByType = entry.value;
-        final course = _availableCourses.firstWhere(
-          (c) => c.courseCode == courseCode,
-        );
+        final course = courseIndex[courseCode];
+        if (course == null) continue;
+        final sectionIndex = {
+          for (final s in course.sections) s.sectionId: s,
+        };
 
         for (final typeEntry in sectionsByType.entries) {
           final sectionId = typeEntry.value;
-          final section = course.sections.firstWhere(
-            (s) => s.sectionId == sectionId,
-          );
+          final section = sectionIndex[sectionId];
+          if (section == null) continue;
 
           newlySelectedSections.add(
             SelectedSection(
@@ -221,17 +225,18 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
         final courseCode = entry.key;
         final sectionsByType = entry.value;
 
-        final course = _availableCourses.firstWhere(
-          (c) => c.courseCode == courseCode,
-        );
+        final course = courseIndex[courseCode];
+        if (course == null) continue;
+        final sectionIndex = {
+          for (final s in course.sections) s.sectionId: s,
+        };
 
         for (final typeEntry in sectionsByType.entries) {
           final sectionType = typeEntry.key;
           final sectionId = typeEntry.value;
 
-          final section = course.sections.firstWhere(
-            (s) => s.sectionId == sectionId,
-          );
+          final section = sectionIndex[sectionId];
+          if (section == null) continue;
 
           final conflicts = ClashDetector.checkScheduleConflicts(
             section,
@@ -414,7 +419,12 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Add/Swap Courses',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.swap_horiz_rounded,
+          title: 'Add/Swap Courses',
+          subtitle: 'Search & validate sections',
+        ),
         actions: [PageInfoHelper.infoButton(context, PageInfoHelper.addSwap)],
       ),
       body:
@@ -526,31 +536,37 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                     title: 'No courses in current timetable',
                     subtitle: 'Add courses to your timetable first',
                   )
-                  : ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      16,
-                      16,
-                      ResponsiveService.isMobile(context) ? 100 : 16,
-                    ),
-                    itemCount: currentCourses.length,
-                    itemBuilder: (context, index) {
-                      final courseCode = currentCourses.keys.elementAt(index);
-                      final selectedSections = currentCourses[courseCode]!;
+                  : Builder(
+                    builder: (context) {
+                      final courseByCode = {
+                        for (final c in widget.availableCourses)
+                          c.courseCode: c,
+                      };
+                      return ListView.builder(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          16,
+                          16,
+                          ResponsiveService.isMobile(context) ? 100 : 16,
+                        ),
+                        itemCount: currentCourses.length,
+                        itemBuilder: (context, index) {
+                          final courseCode = currentCourses.keys.elementAt(
+                            index,
+                          );
+                          final selectedSections = currentCourses[courseCode]!;
 
-                      // Find course title from available courses
-                      final course = widget.availableCourses.firstWhere(
-                        (c) => c.courseCode == courseCode,
-                        orElse:
-                            () => Course(
-                              courseCode: courseCode,
-                              courseTitle: 'Unknown Course',
-                              lectureCredits: 0,
-                              practicalCredits: 0,
-                              totalCredits: 0,
-                              sections: [],
-                            ),
-                      );
+                          // Find course title from available courses
+                          final course =
+                              courseByCode[courseCode] ??
+                              Course(
+                                courseCode: courseCode,
+                                courseTitle: 'Unknown Course',
+                                lectureCredits: 0,
+                                practicalCredits: 0,
+                                totalCredits: 0,
+                                sections: [],
+                              );
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
@@ -660,7 +676,9 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                         ),
                       );
                     },
-                  ),
+                  );
+                },
+              ),
         ),
       ],
     );
@@ -1408,8 +1426,10 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                   _safeCourseSearchQuery = query;
                   _filterSafeCourseResults();
                 },
-                decoration: InputDecoration(
-                  hintText: 'Search safe courses...',
+                style: AppDesign.fieldText(context, size: 14),
+                decoration: AppDesign.inputDecoration(
+                  context,
+                  hint: 'Search safe courses...',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon:
                       _safeCourseSearchQuery.isNotEmpty
@@ -1423,13 +1443,6 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                             },
                           )
                           : null,
-                  border: OutlineInputBorder(
-                    borderRadius: AppDesign.inputBorderRadius(context),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
                 ),
               ),
               if (_filteredSafeCourseResults.length !=

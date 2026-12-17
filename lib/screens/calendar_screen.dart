@@ -811,7 +811,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             title: '${entry.courseCode} Exam',
             subtitle: room != null ? 'Room ${room.roomNo}' : 'No room found',
             hour: 0,
-            color: Colors.red.shade700,
+            color: Theme.of(context).colorScheme.error,
             examDate: entry.examDate,
             slotKey: 'exam-${entry.courseCode}',
           ),
@@ -2516,6 +2516,7 @@ class _AddEventDialogState extends State<_AddEventDialog> {
     final clashMsg = _clashReason();
 
     return AlertDialog(
+      shape: AppDesign.dialogShape(context),
       title: const Text('Add Event'),
       content: SizedBox(
         width: 400,
@@ -2553,9 +2554,11 @@ class _AddEventDialogState extends State<_AddEventDialog> {
               if (_eventType == 'prof_meeting') ...[
                 TextField(
                   controller: _profSearchController,
-                  decoration: const InputDecoration(
-                    labelText: 'Search professor',
-                    prefixIcon: Icon(Icons.search),
+                  style: AppDesign.fieldText(context, size: 14),
+                  decoration: AppDesign.inputDecoration(
+                    context,
+                    label: 'Search professor',
+                    prefixIcon: const Icon(Icons.search),
                   ),
                   onChanged: _searchProfs,
                 ),
@@ -2605,15 +2608,21 @@ class _AddEventDialogState extends State<_AddEventDialog> {
 
               TextField(
                 controller: _titleController,
-                decoration: const InputDecoration(labelText: 'Event title'),
+                style: AppDesign.fieldText(context, size: 14),
+                decoration: AppDesign.inputDecoration(
+                  context,
+                  label: 'Event title',
+                ),
               ),
               const SizedBox(height: 12),
 
               if (_eventType == 'custom')
                 TextField(
                   controller: _descController,
-                  decoration: const InputDecoration(
-                    labelText: 'Description (optional)',
+                  style: AppDesign.fieldText(context, size: 14),
+                  decoration: AppDesign.inputDecoration(
+                    context,
+                    label: 'Description (optional)',
                   ),
                   maxLines: 2,
                 ),
@@ -2622,9 +2631,10 @@ class _AddEventDialogState extends State<_AddEventDialog> {
               // Day picker
               DropdownButtonFormField<DayOfWeek>(
                 initialValue: _selectedDay,
-                decoration: const InputDecoration(
-                  labelText: 'Day',
-                  isDense: true,
+                decoration: AppDesign.inputDecoration(
+                  context,
+                  label: 'Day',
+                  dense: true,
                 ),
                 items:
                     DayOfWeek.values.map((d) {
@@ -2735,12 +2745,16 @@ class _AddEventDialogState extends State<_AddEventDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () => Navigator.pop(context),
         ),
-        FilledButton(
-          onPressed:
+        AppButton(
+          label: 'Add',
+          compact: true,
+          onTap:
               _titleController.text.trim().isEmpty ||
                       (_endTime.hour * 60 + _endTime.minute <=
                           _startTime.hour * 60 + _startTime.minute)
@@ -2766,7 +2780,6 @@ class _AddEventDialogState extends State<_AddEventDialog> {
                     );
                     Navigator.pop(context, event);
                   },
-          child: const Text('Add'),
         ),
       ],
     );
@@ -2993,9 +3006,9 @@ class _TimeTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: AppDesign.borderRadiusMd,
+      borderRadius: AppDesign.inputBorderRadius(context, dense: true),
       child: InputDecorator(
-        decoration: InputDecoration(labelText: label, isDense: true),
+        decoration: AppDesign.inputDecoration(context, label: label, dense: true),
         child: Text('$h:$m $p', style: theme.textTheme.bodyMedium),
       ),
     );

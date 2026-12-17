@@ -303,7 +303,12 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'CG Booster',
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.trending_up_rounded,
+          title: 'CG Booster',
+          subtitle: 'Find retakes to hit a target CGPA',
+        ),
         actions: [PageInfoHelper.infoButton(context, PageInfoHelper.cgBooster)],
       ),
       body:
@@ -380,34 +385,42 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
     return TabulrSurface(
       level: TabulrSurfaceLevel.raised,
       padding: const EdgeInsets.all(AppDesign.spacingLg),
-      child: Row(
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Current CGPA',
-                style: text.labelMedium?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.6),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          spacing: AppDesign.spacingMd,
+          runSpacing: AppDesign.spacingXs,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Current CGPA',
+                  style: text.labelMedium?.copyWith(
+                    color: scheme.onSurface.withValues(
+                      alpha: AppDesign.opacityMedium,
+                    ),
+                  ),
                 ),
-              ),
-              Text(
-                _currentCGPA.toStringAsFixed(2),
-                style: text.displaySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
+                Text(
+                  _currentCGPA.toStringAsFixed(2),
+                  style: text.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            'over ${_totalCredits.toStringAsFixed(0)} $_unit',
-            style: text.labelMedium?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.7),
+              ],
             ),
-          ),
-        ],
+            Text(
+              'over ${_totalCredits.toStringAsFixed(0)} $_unit',
+              style: text.labelMedium?.copyWith(
+                color: scheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -621,10 +634,13 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
             SizedBox(
               width: 24,
               height: 24,
-              child: Checkbox(
-                value: candidate.selected,
-                onChanged: locked ? null : (_) => toggle(),
-                visualDensity: VisualDensity.compact,
+              child: Semantics(
+                label: 'Include ${candidate.courseCode}',
+                child: Checkbox(
+                  value: candidate.selected,
+                  onChanged: locked ? null : (_) => toggle(),
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
             ),
             const SizedBox(width: 12),

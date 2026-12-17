@@ -7,6 +7,7 @@ import '../../utils/design_constants.dart';
 import '../../widgets/bug_status_chip.dart';
 import '../../widgets/bug_thread.dart';
 import '../../widgets/common/empty_state_widget.dart';
+import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
 
 class BugTrackerScreen extends StatefulWidget {
@@ -46,7 +47,7 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
         stream: _service.allReports(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const GenericListSkeleton();
           }
           if (snapshot.hasError) {
             return const Center(

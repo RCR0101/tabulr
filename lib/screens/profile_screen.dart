@@ -6,6 +6,7 @@ import '../services/ui/toast_service.dart';
 import '../utils/branch_constants.dart' as branch_constants;
 import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../utils/page_info_helper.dart';
 
@@ -90,7 +91,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       body:
           _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: const GenericListSkeleton(count: 4),
+                ),
+              )
               : Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 620),

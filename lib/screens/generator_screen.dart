@@ -12,6 +12,7 @@ import '../widgets/timetable_generator_widget.dart';
 import '../widgets/error_dialog.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../utils/page_info_helper.dart';
 
 /// How the editor should consume a chosen generated timetable.
@@ -229,37 +230,16 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
                 ],
               ),
             )
-          : _availableCourses.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.school_outlined,
-                        size: 64,
-                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'No courses available',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Please ensure course data is loaded',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : Container(
+              : _availableCourses.isEmpty
+                  ? EmptyStateWidget(
+                      icon: Icons.school_outlined,
+                      title: 'No courses available',
+                      subtitle: 'Please ensure course data is loaded for this campus.',
+                      actionLabel: 'Retry',
+                      actionIcon: Icons.refresh_rounded,
+                      onAction: _loadCourses,
+                    )
+                  : Container(
                   padding: const EdgeInsets.all(16),
                   child: TimetableGeneratorWidget(
                     availableCourses: _availableCourses,

@@ -11,6 +11,7 @@ import '../widgets/app_destinations.dart';
 import '../utils/web_utils.dart' as web_utils;
 import '../constants/app_constants.dart';
 import '../utils/design_constants.dart';
+import '../utils/page_transitions.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/section_header.dart';
 import 'admin/academic_calendar_management_screen.dart';
@@ -200,6 +201,7 @@ class _AdminScreenState extends State<AdminScreen> {
       context: context,
       builder:
           (ctx) => AlertDialog(
+            shape: AppDesign.dialogShape(ctx),
             title: Text(
               blocked ? 'Parse looks wrong' : 'Confirm timetable upload',
             ),
@@ -295,13 +297,17 @@ class _AdminScreenState extends State<AdminScreen> {
               ),
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+              AppButton(
+                label: 'Cancel',
+                variant: AppButtonVariant.ghost,
+                compact: true,
+                onTap: () => Navigator.pop(ctx, false),
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(blocked ? 'Upload anyway' : 'Upload'),
+              AppButton(
+                label: blocked ? 'Upload anyway' : 'Upload',
+                variant: blocked ? AppButtonVariant.danger : AppButtonVariant.primary,
+                compact: true,
+                onTap: () => Navigator.pop(ctx, true),
               ),
             ],
           ),
@@ -981,42 +987,10 @@ class _AdminScreenState extends State<AdminScreen> {
                   child: TextField(
                     controller: controllers[i],
                     style: AppDesign.fieldText(context, size: 13),
-                    decoration: InputDecoration(
-                      hintText: 'e.g. COMP CODE, SEATING ARRANGEMENT...',
-                      hintStyle: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurface.withValues(
-                          alpha: AppDesign.opacityLow,
-                        ),
-                      ),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppDesign.spacingSm + 4,
-                        vertical: AppDesign.spacingSm + 2,
-                      ),
-                      filled: true,
-                      fillColor: scheme.surfaceContainerHighest.withValues(
-                        alpha: 0.3,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: AppDesign.inputBorderRadius(context),
-                        borderSide: BorderSide(
-                          color: scheme.outline.withValues(alpha: 0.15),
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: AppDesign.inputBorderRadius(context),
-                        borderSide: BorderSide(
-                          color: scheme.outline.withValues(alpha: 0.15),
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: AppDesign.inputBorderRadius(context),
-                        borderSide: BorderSide(
-                          color: scheme.primary,
-                          width: 1.5,
-                        ),
-                      ),
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      hint: 'e.g. COMP CODE, SEATING ARRANGEMENT...',
+                      dense: true,
                     ),
                   ),
                 ),
@@ -1214,7 +1188,7 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const CourseManagementScreen()),
+              FadeSlidePageRoute(page: const CourseManagementScreen()),
             ),
       ),
       _managementCard(
@@ -1225,8 +1199,8 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const CoursesMasterManagementScreen(),
+              FadeSlidePageRoute(
+                page: const CoursesMasterManagementScreen(),
               ),
             ),
       ),
@@ -1238,7 +1212,7 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const MinorManagementScreen()),
+              FadeSlidePageRoute(page: const MinorManagementScreen()),
             ),
       ),
       _managementCard(
@@ -1249,8 +1223,8 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const ExamSeatingManagementScreen(),
+              FadeSlidePageRoute(
+                page: const ExamSeatingManagementScreen(),
               ),
             ),
       ),
@@ -1262,8 +1236,8 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const ProfessorManagementScreen(),
+              FadeSlidePageRoute(
+                page: const ProfessorManagementScreen(),
               ),
             ),
       ),
@@ -1275,8 +1249,8 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const CourseGuideManagementScreen(),
+              FadeSlidePageRoute(
+                page: const CourseGuideManagementScreen(),
               ),
             ),
       ),
@@ -1288,8 +1262,8 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const BranchGroupManagementScreen(),
+              FadeSlidePageRoute(
+                page: const BranchGroupManagementScreen(),
               ),
             ),
       ),
@@ -1301,8 +1275,8 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const PrerequisitesManagementScreen(),
+              FadeSlidePageRoute(
+                page: const PrerequisitesManagementScreen(),
               ),
             ),
       ),
@@ -1314,8 +1288,8 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const DuplicateCoursesManagementScreen(),
+              FadeSlidePageRoute(
+                page: const DuplicateCoursesManagementScreen(),
               ),
             ),
       ),
@@ -1327,8 +1301,8 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const AcademicCalendarManagementScreen(),
+              FadeSlidePageRoute(
+                page: const AcademicCalendarManagementScreen(),
               ),
             ),
       ),
@@ -1340,7 +1314,7 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const DriveSubmissionsScreen()),
+              FadeSlidePageRoute(page: const DriveSubmissionsScreen()),
             ),
       ),
       _managementCard(
@@ -1352,7 +1326,7 @@ class _AdminScreenState extends State<AdminScreen> {
         onTap:
             () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const BugTrackerScreen()),
+              FadeSlidePageRoute(page: const BugTrackerScreen()),
             ),
       ),
     ];
@@ -1489,32 +1463,27 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Widget _archiveSection() {
-    final scheme = Theme.of(context).colorScheme;
     return _buildSection(
       title: 'Archive Timetables',
       icon: Icons.archive_rounded,
       children: [
         TextField(
           controller: _archiveYearController,
-          decoration: InputDecoration(
-            labelText: 'Academic Year',
-            hintText: '2025-2026',
-            border: const OutlineInputBorder(),
-            isDense: true,
-            labelStyle: TextStyle(
-              color: scheme.onSurface.withValues(
-                alpha: AppDesign.opacityMedium,
-              ),
-            ),
+          style: AppDesign.fieldText(context, size: 13),
+          decoration: AppDesign.inputDecoration(
+            context,
+            label: 'Academic Year',
+            hint: '2025-2026',
+            dense: true,
           ),
         ),
         const SizedBox(height: AppDesign.spacingSm),
         DropdownButtonFormField<int>(
           initialValue: _archiveSemester,
-          decoration: const InputDecoration(
-            labelText: 'Semester',
-            border: OutlineInputBorder(),
-            isDense: true,
+          decoration: AppDesign.inputDecoration(
+            context,
+            label: 'Semester',
+            dense: true,
           ),
           items: const [
             DropdownMenuItem(value: 1, child: Text('Semester 1')),
@@ -1689,8 +1658,8 @@ class _AdminScreenState extends State<AdminScreen> {
             label: const Text('Handbook'),
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => GuideScreen(
+              FadeSlidePageRoute(
+                page: GuideScreen(
                   sections: adminGuideSections,
                   title: 'Admin handbook',
                   subtitle: 'What each part does, and the semester routine',

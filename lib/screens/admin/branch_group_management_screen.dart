@@ -10,6 +10,7 @@ import '../../models/app_theme.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/admin/admin_workspace.dart';
+import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
 
 /// Admin tool to manage first-year CDC groups.
@@ -477,7 +478,7 @@ class _BranchGroupManagementScreenState
         ),
         body:
             _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const GenericListSkeleton()
                 : AdminWorkspace(
                   padding: EdgeInsets.zero,
                   child: ListView(

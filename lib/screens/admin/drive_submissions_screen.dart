@@ -7,6 +7,7 @@ import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/empty_state_widget.dart';
+import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
 
 /// The queue of drive links students submitted from Acad Drives. Approving
@@ -41,7 +42,7 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
         stream: _stream,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const GenericListSkeleton();
           }
           if (snapshot.hasError) {
             return const Center(

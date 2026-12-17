@@ -3,6 +3,10 @@ import '../models/course.dart';
 import '../models/timetable.dart';
 import '../services/data/timetable_storage_service.dart';
 import '../utils/design_constants.dart';
+import '../utils/page_transitions.dart';
+import '../widgets/common/empty_state_widget.dart';
+import '../widgets/common/shimmer_loading.dart';
+import '../widgets/common/tabulr_surface.dart';
 import '../widgets/timetable_widget.dart';
 import '../utils/page_info_helper.dart';
 
@@ -72,98 +76,108 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
       appBar: AppDesign.appBar(context, title: widget.semester.label,
           actions: [PageInfoHelper.infoButton(context, PageInfoHelper.archivedTimetables)]),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: const TimetableListSkeleton(count: 4),
+              ),
+            )
           : _timetables == null || _timetables!.isEmpty
-              ? Center(
-                  child: Text(
-                    'No archived timetables',
-                    style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.5)),
-                  ),
+              ? const EmptyStateWidget(
+                  icon: Icons.archive_outlined,
+                  title: 'No archived timetables',
+                  subtitle: 'No saved timetables were archived for this semester.',
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(AppDesign.spacingMd),
-                  itemCount: _timetables!.length,
-                  itemBuilder: (context, index) {
-                    final tt = _timetables![index];
-                    final courseCodes = tt.selectedSections.map((s) => s.courseCode).toSet().toList();
-                    return Card(
-                      color: scheme.surfaceContainerLow,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: AppDesign.cardBorderRadius(context)),
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: InkWell(
-                        borderRadius: AppDesign.buttonBorderRadius(context),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => _ArchivedTimetableDetailScreen(
-                              timetable: tt,
-                              semesterLabel: widget.semester.label,
-                              slots: _buildSlots(tt),
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(AppDesign.spacingMd),
+                      itemCount: _timetables!.length,
+                      itemBuilder: (context, index) {
+                        final tt = _timetables![index];
+                        final courseCodes = tt.selectedSections.map((s) => s.courseCode).toSet().toList();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: TabulrSurface(
+                            level: TabulrSurfaceLevel.panel,
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              borderRadius: AppDesign.cardBorderRadius(context),
+                              onTap: () => Navigator.push(
+                                context,
+                                FadeSlidePageRoute(
+                                  page: _ArchivedTimetableDetailScreen(
+                                    timetable: tt,
+                                    semesterLabel: widget.semester.label,
+                                    slots: _buildSlots(tt),
+                                  ),
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppDesign.spacingMd,
+                                  vertical: AppDesign.spacingMd + 2,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(tt.name, style: Theme.of(context).textTheme.titleMedium),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: scheme.secondaryContainer,
+                                            borderRadius: AppDesign.chipBorderRadius(context),
+                                          ),
+                                          child: Text(
+                                            'Archived',
+                                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                              color: scheme.onSecondaryContainer,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (courseCodes.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: courseCodes.map((code) => Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: scheme.surfaceContainerHighest,
+                                            borderRadius: AppDesign.chipBorderRadius(context),
+                                          ),
+                                          child: Text(
+                                            code,
+                                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                              color: scheme.onSurface.withValues(alpha: 0.8),
+                                            ),
+                                          ),
+                                        )).toList(),
+                                      ),
+                                    ],
+                                    const SizedBox(height: AppDesign.spacingSm),
+                                    Text(
+                                      '${courseCodes.length} course${courseCodes.length != 1 ? 's' : ''}',
+                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        color: scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDesign.spacingMd,
-                            vertical: AppDesign.spacingMd + 2,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(tt.name, style: Theme.of(context).textTheme.titleMedium),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: scheme.secondaryContainer,
-                                      borderRadius: AppDesign.chipBorderRadius(context),
-                                    ),
-                                    child: Text(
-                                      'Archived',
-                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                        color: scheme.onSecondaryContainer,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (courseCodes.isNotEmpty) ...[
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  children: courseCodes.map((code) => Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: scheme.surfaceContainerHighest,
-                                      borderRadius: AppDesign.chipBorderRadius(context),
-                                    ),
-                                    child: Text(
-                                      code,
-                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                        color: scheme.onSurface.withValues(alpha: 0.8),
-                                      ),
-                                    ),
-                                  )).toList(),
-                                ),
-                              ],
-                              const SizedBox(height: AppDesign.spacingSm),
-                              Text(
-                                '${courseCodes.length} course${courseCodes.length != 1 ? 's' : ''}',
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                        );
+                      },
+                    ),
+                  ),
                 ),
     );
   }

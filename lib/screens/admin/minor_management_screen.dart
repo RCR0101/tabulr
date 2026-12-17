@@ -5,11 +5,13 @@ import '../../services/data/minor_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/course_code.dart';
 import '../../utils/design_constants.dart';
+import '../../utils/page_transitions.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/app_search_field.dart';
 import '../../widgets/common/course_picker_sheet.dart';
 import '../../widgets/common/empty_state_widget.dart';
+import '../../widgets/common/shimmer_loading.dart';
 
 /// Admin editor for the minor catalogue.
 ///
@@ -105,7 +107,7 @@ class _MinorManagementScreenState extends State<MinorManagementScreen> {
             builder: (context) {
               final all = _minors;
               if (all == null) {
-                return const Center(child: CircularProgressIndicator());
+                return const GenericListSkeleton();
               }
               final visible =
                   all
@@ -302,7 +304,7 @@ class _MinorManagementScreenState extends State<MinorManagementScreen> {
 
   Future<void> _edit(MinorProgramme? existing) async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => _MinorEditorScreen(minor: existing)),
+      FadeSlidePageRoute(page: _MinorEditorScreen(minor: existing)),
     );
     if (saved == true) _reload();
   }

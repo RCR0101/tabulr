@@ -4,6 +4,7 @@ import 'package:flutter_typeahead/flutter_typeahead.dart';
 import '../constants/app_constants.dart';
 import '../services/data/exam_seating_service.dart';
 import '../services/data/courses_master_service.dart';
+import '../widgets/common/app_button.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/responsive_service.dart';
@@ -462,26 +463,31 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth >= 980) {
-            return Padding(
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 390,
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          _buildSearchSection(),
-                          const SizedBox(height: 14),
-                          _buildOverview(),
-                        ],
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1180),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: 390,
+                        child: SingleChildScrollView(
+                          child: Column(
+                            children: [
+                              _buildSearchSection(),
+                              const SizedBox(height: 14),
+                              _buildOverview(),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 20),
+                      Expanded(child: _buildSelectedCourses()),
+                    ],
                   ),
-                  const SizedBox(width: 20),
-                  Expanded(child: _buildSelectedCourses()),
-                ],
+                ),
               ),
             );
           }
@@ -610,10 +616,12 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                   child: TextField(
                     controller: controller,
                     focusNode: focusNode,
-                    decoration: const InputDecoration(
-                      labelText: 'Course',
-                      hintText: 'Search code or title',
-                      prefixIcon: Icon(Icons.search_rounded),
+                    style: AppDesign.fieldText(context, size: 14),
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'Course',
+                      hint: 'Search code or title',
+                      prefixIcon: const Icon(Icons.search_rounded),
                     ),
                   ),
                 ),
@@ -661,10 +669,12 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
               final compact = constraints.maxWidth < 430;
               final idField = TextField(
                 controller: _idController,
-                decoration: const InputDecoration(
-                  labelText: 'Student ID',
-                  hintText: '2022A7PS0001H',
-                  prefixIcon: Icon(Icons.badge_outlined),
+                style: AppDesign.fieldText(context, size: 14),
+                decoration: AppDesign.inputDecoration(
+                  context,
+                  label: 'Student ID',
+                  hint: '2022A7PS0001H',
+                  prefixIcon: const Icon(Icons.badge_outlined),
                 ),
                 textCapitalization: TextCapitalization.characters,
                 onSubmitted: (_) => _searchForRoom(),
@@ -1360,6 +1370,7 @@ class _TimetableCourseSelectionDialogState
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      shape: AppDesign.dialogShape(context),
       title: const Text('Import Courses'),
       content: SizedBox(
         width:
@@ -1373,7 +1384,10 @@ class _TimetableCourseSelectionDialogState
             // Timetable selector
             DropdownButtonFormField<Timetable>(
               initialValue: _selectedTimetable,
-              decoration: const InputDecoration(labelText: 'Select Timetable'),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Select Timetable',
+              ),
               items:
                   widget.timetables
                       .map(
@@ -1428,16 +1442,19 @@ class _TimetableCourseSelectionDialogState
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () => Navigator.pop(context),
         ),
-        FilledButton(
-          onPressed:
+        AppButton(
+          label: 'Import',
+          compact: true,
+          onTap:
               _selectedCourses.isEmpty
                   ? null
                   : () => Navigator.pop(context, _selectedCourses.toList()),
-          child: const Text('Import'),
         ),
       ],
     );
