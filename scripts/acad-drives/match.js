@@ -560,4 +560,4 @@ function crossValidate(files, make) {
   return res;
 }
 
-module.exports = { CourseMatcher, crossValidate, words };
+module.exports = { CourseMatcher, crossValidate, words, abbreviates };
