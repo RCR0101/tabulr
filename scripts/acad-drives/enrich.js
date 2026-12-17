@@ -21,6 +21,11 @@ const { execFileSync } = require('child_process');
 
 const BASE = 'https://pub-f49326688b9147a48953bfe887abd9ce.r2.dev';
 const OLLAMA = process.env.OLLAMA_HOST || 'http://127.0.0.1:11434';
+// Speed knobs. 80 dpi scored the same as 110 on the CS F211 labels with images 40% faster; cropping to the header lost papers, and less text saved nothing.
+const TEXT_CHARS = +(process.env.ENRICH_TEXT_CHARS || 3000);
+const NUM_CTX = +(process.env.ENRICH_CTX || 8192);
+const DPI = +(process.env.ENRICH_DPI || 80);
+const CROP = +(process.env.ENRICH_CROP || 1);
 const DOC = /\.(pdf|docx?|pptx?|jpe?g|png)$/i;
 
 const EXAMS = [
@@ -100,7 +105,9 @@ function pageOneImage(file, tmp) {
   if (ext !== '.pdf') return null;
   const stem = path.join(tmp, path.basename(file, ext));
   try {
-    execFileSync('pdftoppm', ['-f', '1', '-l', '1', '-r', '110', '-png', '-singlefile', file, stem]);
+    // ENRICH_CROP keeps the top fraction of the page (the header), so the model reads fewer image tokens.
+    const crop = CROP < 1 ? ['-H', String(Math.round(11.7 * DPI * CROP))] : [];
+    execFileSync('pdftoppm', ['-f', '1', '-l', '1', '-r', String(DPI), ...crop, '-png', '-singlefile', file, stem]);
     return fs.readFileSync(`${stem}.png`).toString('base64');
   } catch { return null; }
 }
@@ -147,12 +154,12 @@ Context (from where a student filed the file; it is often wrong, and the page wi
 
 async function askModel(model, text, image, context = '') {
   const prompt = `${PROMPT}\n${context || '(none)'}`;
-  const content = text ? `${prompt}\n\nPage one:\n${text.slice(0, 3000)}` : prompt;
+  const content = text ? `${prompt}\n\nPage one:\n${text.slice(0, TEXT_CHARS)}` : prompt;
   const res = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     body: JSON.stringify({
       model, stream: false, think: false, format: SCHEMA,
-      options: { temperature: 0, num_ctx: 8192 },
+      options: { temperature: 0, num_ctx: NUM_CTX },
       keep_alive: '10m',
       messages: [{ role: 'user', content, ...(image && !text ? { images: [image] } : {}) }],
     }),
@@ -227,12 +234,14 @@ async function main() {
   const redo = args.includes('--redo');
   const undoLog = opt('--undo-log', path.join(__dirname, `enrich-undo-${new Date().toISOString().slice(0, 10)}.jsonl`));
   const keepFiles = args.includes('--cache') || !fromFirestore;
-  let db = null;
+  let db = null, writer = null;
   let files;
   if (fromFirestore) {
     const admin = require('firebase-admin');
     admin.initializeApp({ credential: admin.credential.cert(require(process.env.SERVICE_ACCOUNT_PATH || './serviceAccountKey.json')) });
     db = admin.firestore();
+    writer = db.bulkWriter();
+    writer.onWriteError((e) => e.failedAttempts < 10);
     const col = db.collection('acad_drives_files');
     const snap = args.includes('--all')
       ? await col.where('resource_type', 'in', ['pyq', 'solutions']).get()
@@ -355,10 +364,10 @@ async function main() {
       }
       const before = Object.fromEntries(Object.keys(update).map((k) => [k, f[k] ?? null]));
       fs.appendFileSync(undoLog, JSON.stringify({ id: f.id, before, content_meta: f.content_meta ?? null }) + '\n');
-      await db.collection('acad_drives_files').doc(f.id).update({
+      writer.update(db.collection('acad_drives_files').doc(f.id), {
         ...update,
         content_meta: { v: ENRICH_VERSION, source: p.source, model: model_ && !model_.error ? model : null, kind: model_?.kind ?? null, has_solutions: model_?.has_solutions ?? null, other_course: model_?.other_course ?? null, at: new Date().toISOString() },
-      });
+      }).catch((e) => { failed++; written.files--; console.error(`  write failed on ${f.id}: ${e.message}`); });
       written.files++;
       if (update.resource_type) written.type++;
       if (update.exam) written.exam++;
@@ -369,6 +378,7 @@ async function main() {
     console.log(`${p.source.padEnd(6)} ${String(p.exam).padEnd(7)} ${term.padEnd(11)} paper=${p.is_paper} ${row.read} ${row.ms}ms  ${f.name}`);
   }
   if (out) fs.writeFileSync(out, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  if (writer) await writer.close();
   if (!keepFiles) fs.rmSync(cache, { recursive: true, force: true });
   if (apply) console.error(`Failed ${failed} (rerun to retry). Wrote ${written.files} files (${written.type} new type, ${written.exam} exam, ${written.term} term). Undo log: ${undoLog}. Run build-index to publish.`);
   if (db) process.exit(0);
