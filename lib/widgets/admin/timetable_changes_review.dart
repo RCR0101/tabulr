@@ -82,8 +82,23 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
       final r = await _call('preview_changes_notice').call({'noticeId': widget.noticeId});
       if (mounted) setState(() => _take(r.data as Map));
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = _describe(e));
     }
+  }
+
+  /// What went wrong, in words. A bare "internal" with no message is what a web
+  /// client gets when the callable is not deployed (the missing endpoint fails
+  /// CORS), which is how preview_changes_notice first broke.
+  static String _describe(Object e) {
+    if (e is! FirebaseFunctionsException) return '$e';
+    final message = e.message ?? '';
+    if (e.code == 'internal' && (message.isEmpty || message == 'internal')) {
+      return 'The server failed without saying why. If the timetable-changes '
+          'functions were never deployed, run '
+          '`firebase deploy --only functions:preview_changes_notice,'
+          'functions:apply_changes_notice`; otherwise check their logs.';
+    }
+    return message.isEmpty ? e.code : message;
   }
 
   Future<void> _apply() async {
@@ -95,7 +110,7 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
       ToastService.showSuccess('${data['applied']} changes applied to the timetable');
       if (mounted) setState(() => _take(data));
     } catch (e) {
-      ToastService.showError('Could not apply: $e');
+      ToastService.showError('Could not apply: ${_describe(e)}');
     } finally {
       if (mounted) setState(() => _applying = false);
     }
@@ -112,7 +127,41 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    if (_error != null) return Text('Could not read the PDF: $_error');
+    if (_error != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.error_outline, color: AppDesign.danger(context)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("Couldn't read this PDF",
+                        style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    SelectableText(_error!, style: text.bodyMedium),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: () {
+              setState(() => _error = null);
+              _load();
+            },
+            icon: const Icon(Icons.refresh),
+            label: const Text('Try again'),
+          ),
+        ],
+      );
+    }
     final changes = _changes;
     if (changes == null) {
       return const Padding(
