@@ -39,8 +39,17 @@ links stay out of this public repo. Each doc has `{name, driveLink, contributor,
 pyq · solutions · lectures · notes · books · assignments · handout · other
 ```
 
-It adds `exam` (midsem / compre / quiz) and `year` where the path says so. It reads the file
+It adds `exam` (midsem / compre / quiz / test) and `year` where the path says so. It reads the file
 name first, then its folders, nearest first.
+
+Papers and solutions also get the term they were set in, the way the paper prints it:
+`acad_year` (the start year, 2022 for 2022-23) and `semester` (1, 2 or `summer`). The app shows
+"2022-23 · Sem 2" and falls back to the bare `year`. A nearer bare year that falls outside the
+term wins, so an old paper kept in a new drive's term folder is not redated.
+
+`enrich.js` reads page one of a course's papers and proposes exam, term and "is this a paper at
+all" from the printed header, with a local vision model (Ollama) for scans. It is a dry run;
+`enrich-eval/` holds hand labels for CS F211 and a scorer.
 
 After changing it:
 

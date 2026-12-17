@@ -18,6 +18,14 @@ const TYPE_RULES = [
   ['assignments', /\b(assignments?|assingments?|asignments?|assign|hw|homework|labs?|labsheets?|experiments?|tutorials?|tuts?|tutsheets?|workbooks?|practi[cs]e|problem ?sets?|worksheets?|sheets?)\b/],
 ];
 
+// A paper is a document or a photo, never code or build output: those pick up
+// "pyq" from a folder like "DSA Lab Compre". Code is lab work; the rest is junk.
+// Solutions may be code (lab-sheet solutions), so for them only junk moves.
+const CODE_EXTENSIONS = new Set(['.c', '.cpp', '.cc', '.h', '.hpp', '.java', '.py', '.ipynb', '.js', '.ts', '.go', '.rs',
+  '.m', '.r', '.sql', '.sh', '.asm', '.s', '.v', '.vhd', '.vhdl', '.txt', '.md', '.cs', '.kt', '.swift', '.hs', '.ml', '.pl']);
+// No extension is not on the list: "Midsem pg1" and "Compre pdf" are papers saved without one.
+const NOT_A_PAPER = new Set(['.out', '.o', '.exe', '.class', '.jar', '.plist', '.yml', '.yaml', '.json', '.xml', '.dll',
+  '.so', '.dylib', '.ds_store', '.ini', '.log', '.csv', '.tsv', '.mkv', '.mp4', '.mov', '.webm', '.avi', '.mp3', '.m4a']);
 const LECTURE_EXTENSIONS = new Set(['.ppt', '.pptx', '.key', '.mp4', '.mkv', '.mov', '.webm', '.avi']);
 
 const EXAM_RULES = [
@@ -50,6 +58,58 @@ function fixAcademicYear(segment) {
   });
 }
 
+// "2022-23", "2022-2023", "22-23": the start year, when the halves are consecutive.
+const ACAD_RE = /(?<![\d-])(20)?(\d\d)\s*[-–/]\s*(?:20)?(\d\d)(?![\d-])/g;
+const SEMESTER_RULES = [
+  // "Sem" may be glued to what comes before it: "[2025-26Sem1]".
+  [1, /\b(first|1st|I)\s*sem(ester)?\b|(?<![a-z])sem(ester)?[\s_-]*(1|I)\b/i],
+  [2, /\b(second|2nd|II)\s*sem(ester)?\b|(?<![a-z])sem(ester)?[\s_-]*(2|II)\b/i],
+];
+// A year-of-study folder like "3-2" is the second semester of some year.
+const YEAR_SEM_RE = /(?<![\d-])[1-4]\s*-\s*([12])(?![\d-])/;
+
+/** Academic year (its start year) and semester from the nearest term in
+ * the path. A nearer bare year must fall in that term ("2023-24/…2024_Compre"
+ * agrees), else it wins: "[2025-26]/Old/2018/Midterm" is not 2025-26. The
+ * semester is only kept with a year. */
+// A folder of older material under a term folder: its files aren't from that term.
+const OLDER_RE = /\b(old(er)?|prev(ious)?|past|archives?)\b/i;
+// "Pre 24-25" is everything before that term.
+const BEFORE_RE = /\b(pre|before|till|until|upto|up to)[\s_-]*$/i;
+// A year on its own, or opening a date like 20220501.
+const BARE_YEAR_RE = /(?<!\d)(?:19|20)\d\d(?=(?:0[1-9]|1[0-2])\d\d(?!\d)|(?!\d))/;
+
+function academicTerm(segments) {
+  const out = {};
+  let bare = null;
+  let at = 0;
+  for (const [i, seg] of segments.entries()) {
+    at = i;
+    for (const m of seg.matchAll(ACAD_RE)) {
+      const a = Number(m[2]), b = Number(m[3]);
+      if (BEFORE_RE.test(seg.slice(0, m.index))) return {};
+      if ((a + 1) % 100 === b && 2000 + a < MAX_YEAR) { out.acad_year = 2000 + a; break; }
+    }
+    if (out.acad_year) {
+      if (bare && bare !== out.acad_year && bare !== out.acad_year + 1) return {};
+      break;
+    }
+    if (OLDER_RE.test(seg)) return {};
+    bare ??= Number((seg.match(BARE_YEAR_RE) || [])[0]) || null;
+  }
+  if (!out.acad_year) return out;
+  // Above the term only until a folder of older papers: a senior's "1-1" over
+  // "Prev Year Papers/2016-17" says when the senior took it, not the paper.
+  for (const [i, seg] of segments.entries()) {
+    if (i > at && OLDER_RE.test(seg)) break;
+    const hit = SEMESTER_RULES.find(([, re]) => re.test(seg));
+    if (hit) { out.semester = hit[0]; break; }
+    const ys = seg.match(YEAR_SEM_RE);
+    if (ys) { out.semester = Number(ys[1]); break; }
+  }
+  return out;
+}
+
 function classifyResource(fileName, filePath = '') {
   const ext = (fileName.match(/\.[^.]+$/) || [''])[0].toLowerCase();
   const stem = ext ? fileName.slice(0, -ext.length) : fileName;
@@ -63,6 +123,11 @@ function classifyResource(fileName, filePath = '') {
     if (hit) { type = hit[0]; break; }
   }
   if (!type) type = LECTURE_EXTENSIONS.has(ext) ? 'lectures' : 'other';
+  if (type === 'pyq' || type === 'solutions') {
+    // Lab-sheet solution code stays a solution; only papers can't be code.
+    if (type === 'pyq' && CODE_EXTENSIONS.has(ext)) type = 'assignments';
+    else if (NOT_A_PAPER.has(ext) || /\.dsym\//i.test(filePath)) type = LECTURE_EXTENSIONS.has(ext) ? 'lectures' : 'other';
+  }
 
   const result = { resource_type: type };
   if (type === 'pyq' || type === 'solutions') {
@@ -70,6 +135,9 @@ function classifyResource(fileName, filePath = '') {
       const exam = EXAM_RULES.find(([, re]) => re.test(segment));
       if (exam) { result.exam = exam[0]; break; }
     }
+  }
+  if (result.exam !== undefined || type === 'pyq' || type === 'solutions') {
+    Object.assign(result, academicTerm([stem, ...filePath.split('/').slice(0, -1).reverse()].map(fixAcademicYear)));
   }
   // Nearest year wins: "2022 batch/2024 Midsem.pdf" is the 2024 paper.
   for (const segment of segments) {
@@ -114,10 +182,38 @@ if (require.main === module) {
   check('precompre-M3.pdf', 'M3/precompre-M3.pdf', { resource_type: 'pyq' });
   // A mistyped academic year takes its suffix; a month or a date is not one.
   check('Set C BIO F213 Compre Sem 1, 2000-21 QP.docx', 'First Semester 2020-21 _ Question Papers/BIOT F213/Set C BIO F213 Compre Sem 1, 2000-21 QP.docx',
-    { resource_type: 'pyq', exam: 'compre', year: 2020 });
-  check('Midsem 2023-24.pdf', 'CS F211/PYQs/Midsem 2023-24.pdf', { resource_type: 'pyq', exam: 'midsem', year: 2023 });
+    { resource_type: 'pyq', exam: 'compre', acad_year: 2020, semester: 1, year: 2020 });
+  check('Midsem 2023-24.pdf', 'CS F211/PYQs/Midsem 2023-24.pdf', { resource_type: 'pyq', exam: 'midsem', acad_year: 2023, year: 2023 });
   check('Quiz 2023-05.pdf', 'CS F211/PYQs/Quiz 2023-05.pdf', { resource_type: 'pyq', exam: 'quiz', year: 2023 });
   check('End sem Qp-Sem-2-2025-56-Final.pdf', 'FIN F313/End sem Qp-Sem-2-2025-56-Final.pdf', { resource_type: 'pyq', exam: 'compre', year: 2025 });
   check('Midsem 2024-10-14.pdf', 'CS F211/PYQs/Midsem 2024-10-14.pdf', { resource_type: 'pyq', exam: 'midsem', year: 2024 });
+  // Academic year and semester, as papers are dated (2026-12-16).
+  check('DSA Compre 22-23.pdf', 'Year 2 Sem 2/CS F211/DSA Papers/DSA Compre 22-23.pdf',
+    { resource_type: 'pyq', exam: 'compre', acad_year: 2022, semester: 2 });
+  check('Compre.pdf', 'Mech/1-1/PHY F111/Prev Year Papers/2016-17/Compre.pdf', { resource_type: 'pyq', exam: 'compre', acad_year: 2016, year: 2016 });
+  check('Midsem.pdf', '2-1 (2023-24)/M3/PYQs/Midsem.pdf', { resource_type: 'pyq', exam: 'midsem', acad_year: 2023, semester: 1, year: 2023 });
+  check('Compre.pdf', 'II Semester 2021-2022/CS F211/Compre.pdf', { resource_type: 'pyq', exam: 'compre', acad_year: 2021, semester: 2, year: 2022 });
+  check('Quiz.pdf', 'Sem 2/CS F211/Quiz.pdf', { resource_type: 'pyq', exam: 'quiz' });
+  // Only papers are dated by term, so a lecture range is never read as one.
+  check('Lec 10-11.pdf', 'CS F211/Slides/Lec 10-11.pdf', { resource_type: 'lectures' });
+  check('Midterm-new.pdf', '2-1DRIVE/LogicInCS[2025-26Sem1]/PreviousYears/2018/Midterm-new.pdf', { resource_type: 'pyq', exam: 'midsem', year: 2018 });
+  check('TEST-1.pdf', 'M3[2025-26Sem1]/PYQs(7+yrs)/2014-12/TEST-1.pdf', { resource_type: 'pyq', exam: 'test', year: 2014 });
+  check('Quiz_6.pdf', '2-1DRIVE/DigitalDesign[2025-26Sem1]/quizSol/Quiz_6.pdf', { resource_type: 'pyq', exam: 'quiz', acad_year: 2025, semester: 1, year: 2025 });
+  check('test 2.pdf', 'Phoenix - Control Systems/Pre 24-25/prev yr material/old/QP/test 2.pdf', { resource_type: 'pyq', exam: 'test' });
+  check('2024 QP Control System Exam.pdf', 'Phoenix - Control Systems/2024-25/Old Files/Compre/2024 QP Control System Exam.pdf', { resource_type: 'pyq', exam: 'compre', year: 2024 });
+  check('Quiz 1-20220501.zip', 'CS/2024-25/Quiz 1-20220501.zip', { resource_type: 'pyq', exam: 'quiz', year: 2024 });
+  check('Mid-sem Regular.pdf', 'CS/Pre 24-25/2017-18/Midsem/Mid-sem Regular.pdf', { resource_type: 'pyq', exam: 'midsem', acad_year: 2017, year: 2017 });
+  // Code and build output in an exam folder are not papers.
+  check('_problem_set01_q01.cpp', 'dsa/DSA Lab Compre/psets/_problem_set01_q01.cpp', { resource_type: 'assignments' });
+  check('1.c', 'CS_2-2/DSA/DSA-Lab-Solutions/Lab Compre/1.c', { resource_type: 'assignments' });
+  check('Lecture01_08_Jan.txt', 'dsa/DSA Lab Compre/rand_prog/Lecture01_08_Jan.txt', { resource_type: 'assignments' });
+  check('a.out', 'dsa/DSA Lab Compre/rand_prog/a.out', { resource_type: 'other' });
+  check('_problem_set02_q04', 'dsa/DSA Lab Compre/psets/_problem_set02_q04.dSYM/Contents/Resources/DWARF/_problem_set02_q04', { resource_type: 'other' });
+  check('DSA Midsem Revision - Varun Gumma.mkv', 'CS F211/DSA Midsem Revision - Varun Gumma.mkv', { resource_type: 'lectures' });
+  // A photo or an archive of a paper still is one.
+  check('Midsem.jpg', 'CS F211/PYQs/Midsem.jpg', { resource_type: 'pyq', exam: 'midsem' });
+  check('MATH+F243.rar', 'OPAC/Question Papers/MATH F243/MATH+F243.rar', { resource_type: 'pyq' });
+  check('Midsem pg1', 'MECH DRIVE/DELS/ME F321/Midsem pg1', { resource_type: 'pyq', exam: 'midsem' });
+  check('q1.c', 'CS F211/Lab Sheets/Lab Sheet 2 solutions/q1.c', { resource_type: 'solutions' });
   console.log('classify.js self-check passed');
 }

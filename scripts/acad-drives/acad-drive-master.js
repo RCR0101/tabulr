@@ -1399,7 +1399,7 @@ class AcadDriveMaster {
     const f = { id, name: d.name, path: d.path, storagePath: d.storagePath, size: d.size, mimeType: d.mimeType, driveName: d.driveName || 'Unknown' };
     const ts = d.uploadedAt?.toDate?.();
     if (ts) f.uploadedAt = ts.toISOString();
-    for (const k of ['driveFileId', 'resource_type', 'exam', 'year']) if (d[k] != null) f[k] = d[k];
+    for (const k of ['driveFileId', 'resource_type', 'exam', 'acad_year', 'semester', 'year']) if (d[k] != null) f[k] = d[k];
     if ((d.course_codes || []).length > 1) f.course_codes = d.course_codes;
     if (d.tags?.length) f.tags = d.tags;
     return f;
@@ -1413,8 +1413,36 @@ class AcadDriveMaster {
     if (!pyqs.length) return null;
     // No paper is from after the build: a later "year" is a timestamp in a scan's name.
     const maxYear = new Date().getFullYear();
-    const years = pyqs.map(f => Number(f.year)).filter(y => Number.isInteger(y) && y >= 1990 && y <= maxYear);
+    // A term's exams fall in its start year (Sem 1) or the next (Sem 2).
+    const examYear = f => f.acad_year ? Number(f.acad_year) + (f.semester === 2 || f.semester === 'summer' ? 1 : 0) : Number(f.year);
+    const years = pyqs.map(examYear).filter(y => Number.isInteger(y) && y >= 1990 && y <= maxYear);
     return years.length ? [pyqs.length, Math.min(...years), Math.max(...years)] : [pyqs.length];
+  }
+
+  // Codes whose shards hold exactly the same files are one course as far as a
+  // student can tell (CS F211 / IS F211, an old C code and its F code), so the
+  // index lists them once: the main code, with the rest as `aliases`. Their
+  // shards stay, so links to any code still work. Grouping by identical files,
+  // not by the duplicate map, can't merge two different courses.
+  // Main code: a current (F) code the course list knows, else the first by name.
+  static groupSameCourses(shards, known = new Set()) {
+    const bySet = new Map();
+    for (const s of shards) {
+      if (s.code === 'unclassified' || s.code === 'Uncategorized') continue;
+      const key = s.files.map(f => f.id).sort().join(',');
+      if (!bySet.has(key)) bySet.set(key, []);
+      bySet.get(key).push(s.code);
+    }
+    const rank = c => [/ F\d{3}$/.test(c) && known.has(c) ? 0 : / F\d{3}$/.test(c) ? 1 : 2, c];
+    const aliases = new Map(); // main code -> other codes
+    const hidden = new Set();
+    for (const codes of bySet.values()) {
+      if (codes.length < 2) continue;
+      codes.sort((a, b) => { const [ra, ca] = rank(a), [rb, cb] = rank(b); return ra - rb || ca.localeCompare(cb); });
+      aliases.set(codes[0], codes.slice(1));
+      for (const c of codes.slice(1)) hidden.add(c);
+    }
+    return { aliases, hidden };
   }
 
   async buildIndex(dryRun = false) {
@@ -1473,8 +1501,11 @@ class AcadDriveMaster {
     for (const key of stale) console.log(`  ${this.red('-')} ${key}`);
     console.log(`${puts.length} shards to write, ${shards.size - puts.length} unchanged, ${stale.length} to delete`);
 
-    const courses = [...shards.values()].map(s => {
+    const { aliases, hidden } = AcadDriveMaster.groupSameCourses(shards.values(), new Set(this.matcher.titles.keys()));
+    console.log(`${hidden.size} codes listed under another code with the same files`);
+    const courses = [...shards.values()].filter(s => !hidden.has(s.code)).map(s => {
       const c = { code: s.code, fileCount: s.files.length, driveCount: Object.keys(s.drives).length };
+      if (aliases.has(s.code)) c.aliases = aliases.get(s.code);
       const pyq = AcadDriveMaster.pyqSummary(s.files);
       if (pyq) c.pyq = pyq;
       return c;
@@ -1510,12 +1541,15 @@ class AcadDriveMaster {
     for (const doc of snapshot.docs) {
       const d = doc.data();
       const next = classifyResource(d.name || '', d.path || d.name || '');
+      // What enrich.js read off the page beats what the path suggests.
+      if (d.content_meta) for (const k of ['resource_type', 'exam', 'acad_year', 'semester']) if (d[k] != null) next[k] = d[k];
       counts[next.resource_type] = (counts[next.resource_type] || 0) + 1;
-      const same = d.resource_type === next.resource_type && d.exam === next.exam && d.year === next.year;
+      const same = ['resource_type', 'exam', 'acad_year', 'semester', 'year'].every(k => d[k] === next[k]);
       if (!same) changes.push({ doc, d, next });
     }
     for (const { d, next } of changes) {
-      const tag = [next.resource_type, next.exam, next.year].filter(Boolean).join(' · ');
+      const term = next.acad_year && `${next.acad_year}-${String((next.acad_year + 1) % 100).padStart(2, '0')}${next.semester ? ` S${next.semester}` : ''}`;
+      const tag = [next.resource_type, next.exam, term || next.year].filter(Boolean).join(' · ');
       console.log(`  ${(d.resource_type || '—').padEnd(11)} → ${tag.padEnd(26)} ${d.driveName}/${d.path}`);
     }
     console.log(`\n${changes.length} of ${snapshot.size} would change. Totals after: ${JSON.stringify(counts)}`);
@@ -1528,6 +1562,8 @@ class AcadDriveMaster {
       batch.update(doc.ref, {
         resource_type: next.resource_type,
         exam: next.exam ?? del,
+        acad_year: next.acad_year ?? del,
+        semester: next.semester ?? del,
         year: next.year ?? del,
       });
       if (++n % 450 === 0) { await batch.commit(); batch = this.db.batch(); }
@@ -1766,7 +1802,7 @@ Commands:
   build-index       Rebuild the R2 course index and per-course file shards
                     (runs by itself after any other command that writes)
   dedup             Find and remove duplicate files in R2 (by content hash)
-  reclassify        Backfill resource_type / exam / year from classify.js
+  reclassify        Backfill resource_type / exam / acad_year / semester / year from classify.js
 
 Flags:
   --apply           Actually write. Without it every command is a dry run.

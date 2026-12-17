@@ -81,4 +81,20 @@ test('pyq summary: count and year range, junk years ignored', () => {
   assert.deepStrictEqual(AcadDriveMaster.pyqSummary([f('pyq', 2019), f('pyq', 2016), f('pyq', '2024'), f('pyq', 3021), f('pyq', new Date().getFullYear() + 1), f('notes', 2010)]), [5, 2016, 2024]);
   assert.deepStrictEqual(AcadDriveMaster.pyqSummary([f('pyq'), f('pyq')]), [2]);
   assert.strictEqual(AcadDriveMaster.pyqSummary([f('notes', 2020)]), null);
+  // A term dates by its exams: Sem 2 of 2015-16 sat in 2016, Sem 1 of 2023-24 in 2023.
+  const t = (acad_year, semester) => ({ resource_type: 'pyq', acad_year, semester });
+  assert.deepStrictEqual(AcadDriveMaster.pyqSummary([t(2015, 2), t(2023, 1), f('pyq', 2019)]), [3, 2016, 2023]);
+});
+
+test('codes with exactly the same files are listed once, under a current code', () => {
+  const shard = (code, ...ids) => ({ code, files: ids.map(id => ({ id })) });
+  const { aliases, hidden } = AcadDriveMaster.groupSameCourses([
+    shard('IS F211', 'a', 'b'), shard('CS F211', 'b', 'a'), shard('CS C363', 'a', 'b'),
+    shard('MATH F112', 'm'), shard('MATH F211', 'n', 'm'), // overlap is not sameness
+    shard('unclassified', 'u'), shard('XYZ F101', 'u'),
+  ], new Set(['CS F211', 'IS F211']));
+  assert.deepStrictEqual(aliases.get('CS F211'), ['IS F211', 'CS C363']);
+  assert.deepStrictEqual([...hidden].sort(), ['CS C363', 'IS F211']);
+  assert.strictEqual(aliases.has('MATH F112') || aliases.has('MATH F211'), false);
+  assert.strictEqual(aliases.has('XYZ F101'), false);
 });
