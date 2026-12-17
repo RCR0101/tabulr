@@ -6,23 +6,27 @@ import '../services/data/profile_service.dart';
 import '../services/ui/toast_service.dart';
 import '../services/ui/tutorial_service.dart';
 import '../screens/timetables_screen.dart';
-import '../screens/calendar_screen.dart';
-import '../screens/cgpa_calculator_screen.dart';
-import '../screens/exam_seating_screen.dart';
+import '../screens/calendar_screen.dart' deferred as calendar_screen;
+import '../screens/cgpa_calculator_screen.dart'
+    deferred as cgpa_calculator_screen;
+import '../screens/exam_seating_screen.dart' deferred as exam_seating_screen;
 import '../screens/acad_drives_screen.dart';
-import '../screens/professors_screen.dart';
-import '../screens/course_announcements_screen.dart';
-import '../screens/bug_report_screen.dart';
-import '../screens/faq_screen.dart';
-import '../screens/minors_screen.dart';
+import '../screens/professors_screen.dart' deferred as professors_screen;
+import '../screens/course_announcements_screen.dart'
+    deferred as course_announcements_screen;
+import '../screens/bug_report_screen.dart' deferred as bug_report_screen;
+import '../screens/faq_screen.dart' deferred as faq_screen;
+import '../screens/minors_screen.dart' deferred as minors_screen;
 import '../screens/guide_screen.dart';
 // Deferred: ~7k lines across screens/admin/ that only allowlisted accounts can
 // open, otherwise compiled into the bundle every visitor downloads.
 import '../screens/admin_screen.dart' deferred as admin_screen;
-import '../screens/free_slot_finder_screen.dart';
+import '../screens/free_slot_finder_screen.dart'
+    deferred as free_slot_finder_screen;
 import '../services/data/admin_service.dart';
 import '../utils/app_routes.dart';
 import 'common/deferred_screen.dart';
+import 'common/shimmer_loading.dart';
 import 'account_button.dart';
 import 'app_destinations.dart';
 import 'app_tools.dart';
@@ -316,22 +320,58 @@ class _AppShellState extends State<AppShell> {
   Widget _screenFor(DrawerScreen screen) {
     return switch (screen) {
       DrawerScreen.timetables => const TimetablesScreen(),
-      DrawerScreen.calendar => const CalendarScreen(),
-      DrawerScreen.freeSlotFinder => const FreeSlotFinderScreen(),
-      DrawerScreen.cgpaCalculator => const CGPACalculatorScreen(),
-      DrawerScreen.examSeating => const ExamSeatingScreen(),
+      DrawerScreen.calendar => DeferredScreen(
+        load: calendar_screen.loadLibrary,
+        builder: () => calendar_screen.CalendarScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
+      DrawerScreen.freeSlotFinder => DeferredScreen(
+        load: free_slot_finder_screen.loadLibrary,
+        builder: () => free_slot_finder_screen.FreeSlotFinderScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
+      DrawerScreen.cgpaCalculator => DeferredScreen(
+        load: cgpa_calculator_screen.loadLibrary,
+        builder: () => cgpa_calculator_screen.CGPACalculatorScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
+      DrawerScreen.examSeating => DeferredScreen(
+        load: exam_seating_screen.loadLibrary,
+        builder: () => exam_seating_screen.ExamSeatingScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
       DrawerScreen.acadDrives => AcadDrivesScreen(
-          initialCourse: _launchCourse,
-        ),
-      DrawerScreen.profChambers => const ProfessorsScreen(),
-      DrawerScreen.announcements => const CourseAnnouncementsScreen(),
-      DrawerScreen.minors => const MinorsScreen(),
-      DrawerScreen.faq => const FaqScreen(),
-      DrawerScreen.bugReport => const BugReportScreen(),
+        initialCourse: _launchCourse,
+      ),
+      DrawerScreen.profChambers => DeferredScreen(
+        load: professors_screen.loadLibrary,
+        builder: () => professors_screen.ProfessorsScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
+      DrawerScreen.announcements => DeferredScreen(
+        load: course_announcements_screen.loadLibrary,
+        builder: () => course_announcements_screen.CourseAnnouncementsScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
+      DrawerScreen.minors => DeferredScreen(
+        load: minors_screen.loadLibrary,
+        builder: () => minors_screen.MinorsScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
+      DrawerScreen.faq => DeferredScreen(
+        load: faq_screen.loadLibrary,
+        builder: () => faq_screen.FaqScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
+      DrawerScreen.bugReport => DeferredScreen(
+        load: bug_report_screen.loadLibrary,
+        builder: () => bug_report_screen.BugReportScreen(),
+        placeholder: const Scaffold(body: GenericListSkeleton()),
+      ),
       DrawerScreen.admin => DeferredScreen(
-          load: admin_screen.loadLibrary,
-          builder: () => admin_screen.AdminScreen(),
-        ),
+        load: admin_screen.loadLibrary,
+        builder: () => admin_screen.AdminScreen(),
+      ),
     };
   }
 

@@ -689,6 +689,29 @@ class PageInfoHelper {
     ],
   );
 
+  static final courseCatalog = PageInfo(
+    title: 'Course Catalog',
+    purpose:
+        'Every course on record across the catalogue, independent of the current semester timetable, paired with when it was last offered.',
+    features: [
+      FeatureInfo(
+        Icons.library_books_outlined,
+        'Extensive list',
+        'search the complete course catalogue beyond what is running this semester',
+      ),
+      FeatureInfo(
+        Icons.history_rounded,
+        'Last offered',
+        'see the most recent semester and instructors for every course from Course History',
+      ),
+      FeatureInfo(
+        Icons.category_outlined,
+        'Degree pools',
+        'filter the full catalogue by CDC, DEL, HUEL or OPEL for your branch',
+      ),
+    ],
+  );
+
   static final minors = PageInfo(
     title: 'Minors',
     purpose:
@@ -939,6 +962,7 @@ class PageInfoHelper {
     archivedTimetables,
     timetableComparison,
     electives,
+    courseCatalog,
     minors,
     prerequisites,
     courseGuide,

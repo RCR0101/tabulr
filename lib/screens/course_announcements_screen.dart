@@ -19,11 +19,33 @@ import '../utils/design_constants.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/app_destinations.dart';
+import '../widgets/command_palette.dart';
+import '../widgets/common/app_button.dart';
 import '../utils/page_info_helper.dart';
 import '../services/ui/tutorial_service.dart';
 
 class CourseAnnouncementsScreen extends StatefulWidget {
   const CourseAnnouncementsScreen({super.key});
+
+  @visibleForTesting
+  static Future<List<Timetable>> Function()? timetablesForTest;
+
+  @visibleForTesting
+  static Stream<List<CourseAnnouncement>> Function(
+    List<String> courseCodes,
+    String campusCode,
+  )?
+  announcementsStreamForTest;
+
+  @visibleForTesting
+  static Stream<UserReputation?> Function()? reputationStreamForTest;
+
+  @visibleForTesting
+  static Map<String, TrustTier>? authorTiersForTest;
+
+  @visibleForTesting
+  static String? authorUidForTest;
 
   @override
   State<CourseAnnouncementsScreen> createState() =>
@@ -31,11 +53,11 @@ class CourseAnnouncementsScreen extends StatefulWidget {
 }
 
 class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
-  final CourseAnnouncementService _announcementService =
+  late final CourseAnnouncementService _announcementService =
       CourseAnnouncementService();
-  final TimetableService _timetableService = TimetableService();
-  final AuthService _authService = AuthService();
-  final ReputationService _reputationService = ReputationService();
+  late final TimetableService _timetableService = TimetableService();
+  late final AuthService _authService = AuthService();
+  late final ReputationService _reputationService = ReputationService();
 
   List<Timetable> _timetables = [];
   Timetable? _selectedTimetable;
@@ -54,24 +76,57 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     super.initState();
     _loadTimetables();
     _subscribeToReputation();
+    CommandPaletteActions.register(
+      DrawerScreen.announcements,
+      () => [
+        if (_selectedTimetable != null)
+          CommandPaletteEntry(
+            label: 'Post Announcement',
+            subtitle: 'Share a class update or quiz change',
+            icon: Icons.campaign_outlined,
+            category: CommandCategory.context,
+            onSelect: _showPostDialog,
+          ),
+        CommandPaletteEntry(
+          label: _showExpired ? 'Hide Past Events' : 'Show Past Events',
+          subtitle: 'Toggle past announcement visibility',
+          icon: Icons.history_rounded,
+          category: CommandCategory.context,
+          onSelect: () {
+            if (!mounted) return;
+            setState(() {
+              _showExpired = !_showExpired;
+              _applyFilter();
+            });
+          },
+        ),
+      ],
+    );
   }
 
   @override
   void dispose() {
+    CommandPaletteActions.unregister(DrawerScreen.announcements);
     _announcementsSub?.cancel();
     _repSub?.cancel();
     super.dispose();
   }
 
   void _subscribeToReputation() {
-    _repSub = _reputationService.watchCurrentUserReputation().listen((rep) {
+    final stream =
+        CourseAnnouncementsScreen.reputationStreamForTest?.call() ??
+        _reputationService.watchCurrentUserReputation();
+    _repSub = stream.listen((rep) {
       if (mounted) setState(() => _currentUserRep = rep);
     });
   }
 
   Future<void> _loadTimetables() async {
     setState(() => _isLoading = true);
-    final timetables = await _timetableService.getAllTimetables();
+    final timetables =
+        await (CourseAnnouncementsScreen.timetablesForTest?.call() ??
+            _timetableService.getAllTimetables());
+    if (!mounted) return;
     setState(() {
       _timetables = timetables;
       if (timetables.isNotEmpty) {
@@ -108,9 +163,16 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     // Campus comes from the timetable itself, not CampusService: picking a
     // timetable here does not switch the app's campus, and course codes repeat
     // across campuses.
-    _announcementsSub = _announcementService
-        .watchAnnouncements(courseCodes, timetable.campus.code)
-        .listen(
+    final stream =
+        CourseAnnouncementsScreen.announcementsStreamForTest?.call(
+          courseCodes,
+          timetable.campus.code,
+        ) ??
+        _announcementService.watchAnnouncements(
+          courseCodes,
+          timetable.campus.code,
+        );
+    _announcementsSub = stream.listen(
           (announcements) {
             setState(() {
               _allAnnouncements = announcements;
@@ -128,6 +190,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   }
 
   void _loadUserStates(List<CourseAnnouncement> announcements) {
+    if (CourseAnnouncementsScreen.announcementsStreamForTest != null) return;
     final newIds =
         announcements
             .map((a) => a.id)
@@ -140,6 +203,11 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   }
 
   void _loadAuthorTiers() {
+    final testTiers = CourseAnnouncementsScreen.authorTiersForTest;
+    if (testTiers != null) {
+      setState(() => _authorTiers.addAll(testTiers));
+      return;
+    }
     // One batched query per 30 authors instead of a document read each.
     final uids =
         _announcements
@@ -389,6 +457,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               ? FloatingActionButton(
                 onPressed: _showPostDialog,
                 heroTag: 'announcements_post',
+                tooltip: 'Post announcement',
                 child: const Icon(Icons.add),
               )
               : null,
@@ -403,12 +472,21 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     );
   }
 
+  Color _tierColor(BuildContext context, TrustTier tier) => switch (tier) {
+    TrustTier.newUser => AppDesign.muted(context),
+    TrustTier.contributor => AppDesign.info(context),
+    TrustTier.reliable => AppDesign.success(context),
+    TrustTier.trusted => Theme.of(context).colorScheme.tertiary,
+  };
+
   Widget _buildRepChip(ThemeData theme) {
     final rep = _currentUserRep!;
     final tier = rep.tier;
-    final color = UserReputation.tierColor(tier);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+    final color = _tierColor(context, tier);
+    // Center instead of fixed vertical padding: desktop AppBars can use a
+    // compact 44 px toolbarHeight, where symmetric(vertical: 12) crushes the
+    // pill to 20 px and clips the text.
+    return Center(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
@@ -518,22 +596,17 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
       ),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        boxShadow: [
-          BoxShadow(
-            color: theme.colorScheme.shadow.withValues(alpha: 0.08),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+        border: Border(
+          bottom: BorderSide(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
           ),
-        ],
+        ),
       ),
       child: DropdownButtonFormField<String>(
         initialValue: _selectedTimetable?.id,
-        decoration: InputDecoration(
-          labelText: 'Select Timetable',
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
+        decoration: AppDesign.inputDecoration(
+          context,
+          label: 'Select Timetable',
         ),
         items:
             _timetables
@@ -718,7 +791,9 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     CourseAnnouncement announcement,
     ThemeData theme,
   ) {
-    final isAuthor = announcement.authorUid == _authService.bitsDocId;
+    final isAuthor =
+        announcement.authorUid ==
+        (CourseAnnouncementsScreen.authorUidForTest ?? _authService.bitsDocId);
     final authorTier = _authorTiers[announcement.authorUid];
 
     return Padding(
@@ -766,65 +841,86 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               ),
             ],
             const SizedBox(height: 10),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Icon(
-                  Icons.event,
-                  size: 15,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  _formatEventDate(announcement.eventDate),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                if (announcement.hasTime) ...[
-                  const SizedBox(width: 8),
-                  Icon(
-                    Icons.access_time,
-                    size: 14,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                  const SizedBox(width: 3),
-                  Text(
-                    _formatTimeRange(
-                      announcement.startTime!,
-                      announcement.endTime,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.event,
+                      size: 15,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                      fontWeight: FontWeight.w500,
+                    const SizedBox(width: 4),
+                    Text(
+                      _formatEventDate(announcement.eventDate),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
+                  ],
+                ),
+                if (announcement.hasTime)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.access_time,
+                        size: 14,
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        _formatTimeRange(
+                          announcement.startTime!,
+                          announcement.endTime,
+                        ),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
               ],
             ),
             const SizedBox(height: 4),
-            Row(
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Icon(
-                  Icons.person_outline,
-                  size: 14,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.person_outline,
+                      size: 14,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        announcement.authorName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  announcement.authorName,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
-                if (authorTier != null) ...[
-                  const SizedBox(width: 6),
-                  _buildTierBadge(authorTier),
-                ],
-                const SizedBox(width: 8),
+                if (authorTier != null) _buildTierBadge(authorTier),
                 Text(
                   _relativeTime(announcement.createdAt),
                   style: TextStyle(
@@ -850,45 +946,53 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     bool isAuthor,
   ) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primaryContainer,
-            borderRadius: AppDesign.innerBorderRadius(context),
-          ),
-          child: Text(
-            announcement.courseCode,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onPrimaryContainer,
-            ),
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  borderRadius: AppDesign.innerBorderRadius(context),
+                ),
+                child: Text(
+                  announcement.courseCode,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+              if (announcement.isSectionSpecific)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.tertiaryContainer,
+                    borderRadius: AppDesign.innerBorderRadius(context),
+                  ),
+                  child: Text(
+                    announcement.sectionId,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: theme.colorScheme.onTertiaryContainer,
+                    ),
+                  ),
+                ),
+              if (announcement.source.isSourced)
+                _buildSourceBadge(announcement.source),
+            ],
           ),
         ),
-        if (announcement.isSectionSpecific) ...[
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.tertiaryContainer,
-              borderRadius: AppDesign.innerBorderRadius(context),
-            ),
-            child: Text(
-              announcement.sectionId,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: theme.colorScheme.onTertiaryContainer,
-              ),
-            ),
-          ),
-        ],
-        if (announcement.source.isSourced) ...[
-          const SizedBox(width: 6),
-          _buildSourceBadge(announcement.source),
-        ],
-        const Spacer(),
         if (isAuthor)
           IconButton(
             icon: const Icon(Icons.delete_outline, size: 18),
@@ -941,7 +1045,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   }
 
   Widget _buildTierBadge(TrustTier tier) {
-    final color = UserReputation.tierColor(tier);
+    final color = _tierColor(context, tier);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
       decoration: BoxDecoration(
@@ -1212,157 +1316,168 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     final isConfirmed = userVerif?.type == VerificationType.confirm;
     final isDenied = userVerif?.type == VerificationType.deny;
 
-    return Row(
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _VoteButton(
-              icon: Icons.arrow_upward_rounded,
-              count: announcement.upvotes,
-              isActive: userVote == 1,
-              activeColor: AppDesign.success(context),
-              onTap: () async {
-                final prev = userState;
-                setState(() {
-                  _userStates[announcement.id] = userState.copyWith(
-                    vote: () => userVote == 1 ? null : 1,
-                  );
-                });
-                try {
-                  await _announcementService.toggleVote(announcement.id, 1);
-                } catch (_) {
-                  if (mounted) {
-                    setState(() => _userStates[announcement.id] = prev);
-                  }
-                }
-              },
-            ),
-            const SizedBox(width: 4),
-            _VoteButton(
-              icon: Icons.arrow_downward_rounded,
-              count: announcement.downvotes,
-              isActive: userVote == -1,
-              activeColor: AppDesign.danger(context),
-              onTap: () async {
-                final prev = userState;
-                setState(() {
-                  _userStates[announcement.id] = userState.copyWith(
-                    vote: () => userVote == -1 ? null : -1,
-                  );
-                });
-                try {
-                  await _announcementService.toggleVote(announcement.id, -1);
-                } catch (_) {
-                  if (mounted) {
-                    setState(() => _userStates[announcement.id] = prev);
-                  }
-                }
-              },
-            ),
-          ],
-        ),
-        if (showModActions) ...[
-          const SizedBox(width: 8),
-          _ActionIconButton(
-            icon: Icons.flag_outlined,
-            activeIcon: Icons.flag,
-            isActive: hasFlag,
-            activeColor: AppDesign.warning(context),
-            tooltip: hasFlag ? 'Already flagged' : 'Flag as incorrect',
-            onTap: hasFlag ? null : () => _showFlagDialog(announcement),
-          ),
-          const SizedBox(width: 2),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _ActionIconButton(
-                icon: Icons.check_circle_outline,
-                activeIcon: Icons.check_circle,
-                isActive: isConfirmed,
-                activeColor: AppDesign.success(context),
-                tooltip: isConfirmed ? 'Confirmed' : 'Confirm this',
-                onTap:
-                    isConfirmed
-                        ? null
-                        : () async {
-                          final prev = userState;
-                          setState(() {
-                            _userStates[announcement.id] = userState.copyWith(
-                              verification:
-                                  () => AnnouncementVerification(
-                                    uid: '',
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _VoteButton(
+                    icon: Icons.arrow_upward_rounded,
+                    count: announcement.upvotes,
+                    isActive: userVote == 1,
+                    activeColor: AppDesign.success(context),
+                    onTap: () async {
+                      final prev = userState;
+                      setState(() {
+                        _userStates[announcement.id] = userState.copyWith(
+                          vote: () => userVote == 1 ? null : 1,
+                        );
+                      });
+                      try {
+                        await _announcementService.toggleVote(announcement.id, 1);
+                      } catch (_) {
+                        if (mounted) {
+                          setState(() => _userStates[announcement.id] = prev);
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 4),
+                  _VoteButton(
+                    icon: Icons.arrow_downward_rounded,
+                    count: announcement.downvotes,
+                    isActive: userVote == -1,
+                    activeColor: AppDesign.danger(context),
+                    onTap: () async {
+                      final prev = userState;
+                      setState(() {
+                        _userStates[announcement.id] = userState.copyWith(
+                          vote: () => userVote == -1 ? null : -1,
+                        );
+                      });
+                      try {
+                        await _announcementService.toggleVote(announcement.id, -1);
+                      } catch (_) {
+                        if (mounted) {
+                          setState(() => _userStates[announcement.id] = prev);
+                        }
+                      }
+                    },
+                  ),
+                ],
+              ),
+              if (showModActions)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ActionIconButton(
+                      icon: Icons.flag_outlined,
+                      activeIcon: Icons.flag,
+                      isActive: hasFlag,
+                      activeColor: AppDesign.warning(context),
+                      tooltip: hasFlag ? 'Already flagged' : 'Flag as incorrect',
+                      onTap: hasFlag ? null : () => _showFlagDialog(announcement),
+                    ),
+                    const SizedBox(width: 2),
+                    _ActionIconButton(
+                      icon: Icons.check_circle_outline,
+                      activeIcon: Icons.check_circle,
+                      isActive: isConfirmed,
+                      activeColor: AppDesign.success(context),
+                      tooltip: isConfirmed ? 'Confirmed' : 'Confirm this',
+                      onTap:
+                          isConfirmed
+                              ? null
+                              : () async {
+                                final prev = userState;
+                                setState(() {
+                                  _userStates[announcement.id] = userState.copyWith(
+                                    verification:
+                                        () => AnnouncementVerification(
+                                          uid: '',
+                                          type: VerificationType.confirm,
+                                          weight: 1,
+                                          timestamp: DateTime.now(),
+                                        ),
+                                  );
+                                });
+                                try {
+                                  await _announcementService.submitVerification(
+                                    announcementId: announcement.id,
                                     type: VerificationType.confirm,
-                                    weight: 1,
-                                    timestamp: DateTime.now(),
-                                  ),
-                            );
-                          });
-                          try {
-                            await _announcementService.submitVerification(
-                              announcementId: announcement.id,
-                              type: VerificationType.confirm,
-                            );
-                          } catch (_) {
-                            if (mounted) {
-                              setState(
-                                () => _userStates[announcement.id] = prev,
-                              );
-                            }
-                          }
-                        },
-              ),
-              const SizedBox(width: 2),
-              _ActionIconButton(
-                icon: Icons.cancel_outlined,
-                activeIcon: Icons.cancel,
-                isActive: isDenied,
-                activeColor: AppDesign.danger(context),
-                tooltip: isDenied ? 'Denied' : 'Deny this',
-                onTap:
-                    isDenied
-                        ? null
-                        : () async {
-                          final prev = userState;
-                          setState(() {
-                            _userStates[announcement.id] = userState.copyWith(
-                              verification:
-                                  () => AnnouncementVerification(
-                                    uid: '',
+                                  );
+                                } catch (_) {
+                                  if (mounted) {
+                                    setState(
+                                      () => _userStates[announcement.id] = prev,
+                                    );
+                                  }
+                                }
+                              },
+                    ),
+                    const SizedBox(width: 2),
+                    _ActionIconButton(
+                      icon: Icons.cancel_outlined,
+                      activeIcon: Icons.cancel,
+                      isActive: isDenied,
+                      activeColor: AppDesign.danger(context),
+                      tooltip: isDenied ? 'Denied' : 'Deny this',
+                      onTap:
+                          isDenied
+                              ? null
+                              : () async {
+                                final prev = userState;
+                                setState(() {
+                                  _userStates[announcement.id] = userState.copyWith(
+                                    verification:
+                                        () => AnnouncementVerification(
+                                          uid: '',
+                                          type: VerificationType.deny,
+                                          weight: 1,
+                                          timestamp: DateTime.now(),
+                                        ),
+                                  );
+                                });
+                                try {
+                                  await _announcementService.submitVerification(
+                                    announcementId: announcement.id,
                                     type: VerificationType.deny,
-                                    weight: 1,
-                                    timestamp: DateTime.now(),
-                                  ),
-                            );
-                          });
-                          try {
-                            await _announcementService.submitVerification(
-                              announcementId: announcement.id,
-                              type: VerificationType.deny,
-                            );
-                          } catch (_) {
-                            if (mounted) {
-                              setState(
-                                () => _userStates[announcement.id] = prev,
-                              );
-                            }
-                          }
-                        },
-              ),
+                                  );
+                                } catch (_) {
+                                  if (mounted) {
+                                    setState(
+                                      () => _userStates[announcement.id] = prev,
+                                    );
+                                  }
+                                }
+                              },
+                    ),
+                  ],
+                ),
             ],
           ),
-        ],
-        const Spacer(),
-        TextButton.icon(
-          onPressed: () => _openGoogleCalendar(announcement),
-          icon: const Icon(Icons.calendar_month, size: 16),
-          label: const Text('Add to Calendar'),
-          style: TextButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            textStyle: const TextStyle(fontSize: 12),
+          TextButton.icon(
+            onPressed: () => _openGoogleCalendar(announcement),
+            icon: const Icon(Icons.calendar_month, size: 16),
+            label: const Text('Add to Calendar'),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              textStyle: const TextStyle(fontSize: 12),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1423,7 +1538,9 @@ class _VoteButton extends StatelessWidget {
                 color:
                     isActive
                         ? activeColor
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        : theme.colorScheme.onSurface.withValues(
+                          alpha: AppDesign.opacityMedium,
+                        ),
               ),
             ),
           ],
@@ -1637,7 +1754,7 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
           children: [
             DropdownButtonFormField<String>(
               initialValue: _selectedCourse,
-              decoration: InputDecoration(labelText: 'Course *'),
+              decoration: AppDesign.inputDecoration(context, label: 'Course *'),
               items:
                   courses
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -1654,8 +1771,9 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
               DropdownButtonFormField<String>(
                 initialValue:
                     _selectedSection.isEmpty ? null : _selectedSection,
-                decoration: const InputDecoration(
-                  labelText: 'Section (optional)',
+                decoration: AppDesign.inputDecoration(
+                  context,
+                  label: 'Section (optional)',
                 ),
                 items: [
                   const DropdownMenuItem(
@@ -1672,9 +1790,11 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _titleController,
-              decoration: InputDecoration(
-                labelText: 'Title *',
-                hintText: 'e.g. Quiz postponed to next week',
+              style: AppDesign.fieldText(context, size: 14),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Title *',
+                hint: 'e.g. Quiz postponed to next week',
               ),
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) => setState(() {}),
@@ -1682,7 +1802,11 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _descriptionController,
-              decoration: InputDecoration(labelText: 'Description (optional)'),
+              style: AppDesign.fieldText(context, size: 14),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Description (optional)',
+              ),
               maxLines: 3,
               textCapitalization: TextCapitalization.sentences,
             ),
@@ -1763,7 +1887,10 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
             const SizedBox(height: 12),
             DropdownButtonFormField<SourceType>(
               initialValue: _selectedSourceType,
-              decoration: InputDecoration(labelText: 'Source (optional)'),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Source (optional)',
+              ),
               items:
                   SourceType.values
                       .map(
@@ -1785,9 +1912,11 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
               const SizedBox(height: 12),
               TextField(
                 controller: _sourceUrlController,
-                decoration: const InputDecoration(
-                  labelText: 'Source URL',
-                  hintText: 'https://...',
+                style: AppDesign.fieldText(context, size: 14),
+                decoration: AppDesign.inputDecoration(
+                  context,
+                  label: 'Source URL',
+                  hint: 'https://...',
                 ),
                 keyboardType: TextInputType.url,
               ),
@@ -1795,7 +1924,10 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _confidence,
-              decoration: InputDecoration(labelText: 'How sure are you?'),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'How sure are you?',
+              ),
               items: const [
                 DropdownMenuItem(value: 'certain', child: Text('Certain')),
                 DropdownMenuItem(
@@ -1814,24 +1946,18 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  compact: true,
+                  onTap: () => Navigator.pop(context),
                 ),
                 const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: _canPost ? _post : null,
-                  child:
-                      _isPosting
-                          ? SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            ),
-                          )
-                          : const Text('Post'),
+                AppButton(
+                  label: 'Post',
+                  compact: true,
+                  isLoading: _isPosting,
+                  onTap: _canPost ? _post : null,
                 ),
               ],
             ),
@@ -1908,9 +2034,12 @@ class _FlagDialogState extends State<_FlagDialog> {
             const SizedBox(height: 16),
             TextField(
               controller: _reasonController,
-              decoration: InputDecoration(
-                labelText: 'Reason *',
-                hintText: 'Describe what is incorrect and why...',
+              style: AppDesign.fieldText(context, size: 14),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Reason *',
+                hint: 'Describe what is incorrect and why...',
+              ).copyWith(
                 helperText:
                     charCount < 20
                         ? '${20 - charCount} more characters needed'
@@ -1926,18 +2055,22 @@ class _FlagDialogState extends State<_FlagDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _counterSourceController,
-              decoration: InputDecoration(
-                labelText: 'Counter-source URL (optional)',
-                hintText: 'Link to correct information...',
-                counterText: '',
-              ),
+              style: AppDesign.fieldText(context, size: 14),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Counter-source URL (optional)',
+                hint: 'Link to correct information...',
+              ).copyWith(counterText: ''),
               maxLength: 500,
               keyboardType: TextInputType.url,
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _confidence,
-              decoration: InputDecoration(labelText: 'How sure are you?'),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'How sure are you?',
+              ),
               items: const [
                 DropdownMenuItem(value: 'certain', child: Text('Certain')),
                 DropdownMenuItem(
@@ -1952,27 +2085,19 @@ class _FlagDialogState extends State<_FlagDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  compact: true,
+                  onTap: () => Navigator.pop(context),
                 ),
                 const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: _canSubmit ? _submit : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: theme.colorScheme.error,
-                  ),
-                  child:
-                      _isSubmitting
-                          ? SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            ),
-                          )
-                          : const Text('Submit Flag'),
+                AppButton(
+                  label: 'Submit Flag',
+                  variant: AppButtonVariant.danger,
+                  compact: true,
+                  isLoading: _isSubmitting,
+                  onTap: _canSubmit ? _submit : null,
                 ),
               ],
             ),
@@ -2054,9 +2179,11 @@ class _AcceptCorrectionDialogState extends State<_AcceptCorrectionDialog> {
             const SizedBox(height: 16),
             TextField(
               controller: _correctionController,
-              decoration: InputDecoration(
-                labelText: 'Correct information *',
-                hintText: 'What is the correct information?',
+              style: AppDesign.fieldText(context, size: 14),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Correct information *',
+                hint: 'What is the correct information?',
               ),
               maxLength: 2000,
               maxLines: 3,
@@ -2066,11 +2193,12 @@ class _AcceptCorrectionDialogState extends State<_AcceptCorrectionDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _sourceController,
-              decoration: InputDecoration(
-                labelText: 'Source URL (optional)',
-                hintText: 'Link to correct source...',
-                counterText: '',
-              ),
+              style: AppDesign.fieldText(context, size: 14),
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Source URL (optional)',
+                hint: 'Link to correct source...',
+              ).copyWith(counterText: ''),
               maxLength: 500,
               keyboardType: TextInputType.url,
             ),
@@ -2078,24 +2206,18 @@ class _AcceptCorrectionDialogState extends State<_AcceptCorrectionDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  compact: true,
+                  onTap: () => Navigator.pop(context),
                 ),
                 const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: _canSubmit ? _submit : null,
-                  child:
-                      _isSubmitting
-                          ? SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            ),
-                          )
-                          : const Text('Accept Correction'),
+                AppButton(
+                  label: 'Accept Correction',
+                  compact: true,
+                  isLoading: _isSubmitting,
+                  onTap: _canSubmit ? _submit : null,
                 ),
               ],
             ),

@@ -8,6 +8,7 @@ import '../../constants/app_constants.dart';
 import 'user_settings_service.dart';
 import '../ui/secure_logger.dart';
 import '../ui/tutorial_service.dart';
+import '../../widgets/command_palette.dart';
 import '../ui/remote_log_sink.dart';
 
 enum AuthSignInResult { signedIn, cancelled, redirecting }
@@ -141,7 +142,8 @@ class AuthService {
       // login, logout, and persistence restore. Uses the app id, never the
       // Firebase UID.
       RemoteLogSink().setUserId(userDocId);
-      _authSub ??= authStateChanges.listen((user) {
+      await _authSub?.cancel();
+      _authSub = authStateChanges.listen((user) {
         RemoteLogSink().setUserId(docIdFor(user));
       });
     } catch (e) {
@@ -305,6 +307,7 @@ class AuthService {
       // an in-progress tour keeps running over the login screen, and the new
       // user inherits the old one's completed-tutorial and theme settings.
       TutorialService().reset();
+      CommandPaletteActions.setSavedTimetables(const []);
       await UserSettingsService().clearSettings();
 
       // Notify auth method chosen listeners after clearing guest mode

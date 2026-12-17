@@ -1,0 +1,779 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+
+import '../constants/app_constants.dart';
+import '../models/academic_record.dart';
+import '../models/course_history.dart';
+import '../models/elective_pool.dart';
+import '../services/data/academic_record_service.dart';
+import '../services/data/branch_structure_service.dart';
+import '../services/data/campus_service.dart';
+import '../services/data/course_history_service.dart';
+import '../services/data/courses_master_service.dart';
+import '../services/data/profile_service.dart';
+import '../services/ui/responsive_service.dart';
+import '../services/ui/secure_logger.dart';
+import '../utils/branch_constants.dart';
+import '../utils/debouncer.dart';
+import '../utils/design_constants.dart';
+import '../utils/error_messages.dart';
+import '../utils/name_utils.dart';
+import '../utils/page_info_helper.dart';
+import '../widgets/common/app_button.dart';
+import '../widgets/common/app_dialog.dart';
+import '../widgets/common/app_dropdown.dart';
+import '../widgets/common/app_search_field.dart';
+import '../widgets/command_palette.dart';
+import '../widgets/common/course_record_badge.dart';
+import '../widgets/common/empty_state_widget.dart';
+import '../widgets/common/shimmer_loading.dart';
+import '../widgets/common/tabulr_surface.dart';
+
+enum _CatalogOfferingFilter {
+  all('All'),
+  offeredNow('Offered now'),
+  notOfferedNow('Not offered now'),
+  neverRecorded('Never recorded');
+
+  const _CatalogOfferingFilter(this.label);
+  final String label;
+}
+
+enum _CatalogPoolFilter {
+  all('All'),
+  cdc('CDC'),
+  del('DEL'),
+  huel('HUEL'),
+  opel('OPEL');
+
+  const _CatalogPoolFilter(this.label);
+  final String label;
+}
+
+enum _CatalogSort {
+  code('Course code'),
+  recent('Recently offered'),
+  frequency('Most offered'),
+  credits('Credits');
+
+  const _CatalogSort(this.label);
+  final String label;
+}
+
+/// Full institutional course catalogue (~2,800+ courses) independent of the
+/// current semester's live timetable, enriched with past offering history and
+/// branch pool classifications.
+class CourseCatalogScreen extends StatefulWidget {
+  const CourseCatalogScreen({
+    super.key,
+    this.initialPool,
+    this.initialBranch,
+  });
+
+  final ElectivePool? initialPool;
+  final String? initialBranch;
+
+  /// Test seam to supply branch elective/CDC pools without Firestore.
+  @visibleForTesting
+  static Future<ElectivePools> Function(String branch)? poolsForTest;
+
+  /// Test seam to inject a prebuilt course history without Firestore.
+  @visibleForTesting
+  static CourseHistory? historyForTest;
+
+  /// Test seam to inject an academic record without Firestore.
+  @visibleForTesting
+  static AcademicRecord? recordForTest;
+
+  @override
+  State<CourseCatalogScreen> createState() => _CourseCatalogScreenState();
+}
+
+class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
+  final CoursesMasterService _master = CoursesMasterService();
+  final CourseHistoryService _historyService = CourseHistoryService();
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final Debouncer _debounce = Debouncer(
+    duration: const Duration(milliseconds: 220),
+  );
+
+  List<CourseMasterEntry> _entries = const [];
+  CourseHistory _history = CourseHistory.empty;
+  Map<String, CourseTimeline> _historyByCode = const {};
+  AcademicRecord _record = AcademicRecord.empty;
+
+  String? _branch;
+  ElectivePools _pools = ElectivePools.empty;
+  bool _poolsFailed = false;
+  int _poolSeq = 0;
+
+  late _CatalogPoolFilter _poolFilter;
+  _CatalogOfferingFilter _offeringFilter = _CatalogOfferingFilter.all;
+  _CatalogSort _sort = _CatalogSort.code;
+  String _query = '';
+
+  bool _loading = true;
+  String? _error;
+  StreamSubscription<Campus>? _campusSub;
+  int _loadSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _poolFilter = switch (widget.initialPool) {
+      ElectivePool.discipline => _CatalogPoolFilter.del,
+      ElectivePool.humanities => _CatalogPoolFilter.huel,
+      ElectivePool.open => _CatalogPoolFilter.opel,
+      null => _CatalogPoolFilter.all,
+    };
+    _branch = widget.initialBranch ?? _profileBranch();
+    final pendingQuery = CommandPaletteActions.takePendingCourseQuery();
+    if (pendingQuery != null && pendingQuery.trim().isNotEmpty) {
+      _searchController.text = pendingQuery.trim();
+      _query = pendingQuery.trim().toLowerCase();
+    }
+    _searchController.addListener(() {
+      _debounce.run(() {
+        if (!mounted) return;
+        setState(() => _query = _searchController.text.trim().toLowerCase());
+      });
+    });
+    _loadAll();
+    _campusSub = CampusService.campusChangeStream.listen((_) => _loadAll());
+  }
+
+  static String? _profileBranch() {
+    try {
+      final code = ProfileService().cached.primaryBranch;
+      return branchCodeToName.containsKey(code) ? code : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadAll() async {
+    final seq = ++_loadSeq;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final masterFuture = _master.loadForCampus();
+      final historyFuture =
+          CourseCatalogScreen.historyForTest != null
+              ? Future.value()
+              : _historyService.load();
+      final recordFuture =
+          CourseCatalogScreen.recordForTest != null
+              ? Future.value(CourseCatalogScreen.recordForTest!)
+              : AcademicRecordService().load().catchError(
+                (_) => AcademicRecord.empty,
+              );
+
+      await Future.wait([masterFuture, historyFuture]);
+      final record = await recordFuture;
+      if (!mounted || seq != _loadSeq) return;
+
+      final history =
+          CourseCatalogScreen.historyForTest ?? _historyService.history;
+      final byCode = <String, CourseTimeline>{
+        for (final c in history.courses) c.courseCode: c,
+      };
+      final entries = _master.allCourses;
+
+      setState(() {
+        _entries = entries;
+        _history = history;
+        _historyByCode = byCode;
+        _record = record;
+        _loading = false;
+      });
+      _loadPools();
+    } catch (e) {
+      SecureLogger.error('CATALOG', 'Failed to load course catalogue', e);
+      if (!mounted || seq != _loadSeq) return;
+      setState(() {
+        _error = getUserFriendlyError('Failed to load course catalog: $e');
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadPools() async {
+    final seq = ++_poolSeq;
+    final branch = _branch;
+    var pools = ElectivePools.empty;
+    var failed = false;
+    if (branch != null) {
+      try {
+        pools = await (CourseCatalogScreen.poolsForTest?.call(branch) ??
+                BranchStructureService().electivePoolsFor([branch]))
+            .timeout(AppDurations.shortNetworkTimeout);
+      } catch (e) {
+        SecureLogger.warning('CATALOG', 'Failed to load pools', {
+          'branch': branch,
+          'error': e.toString(),
+        });
+        failed = true;
+      }
+    }
+    if (!mounted || seq != _poolSeq) return;
+    setState(() {
+      _pools = pools;
+      _poolsFailed = failed;
+    });
+  }
+
+  @override
+  void dispose() {
+    _campusSub?.cancel();
+    _debounce.dispose();
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
+  }
+
+  String? _poolLabelFor(String courseCode) {
+    if (_branch == null || _pools.isEmpty) return null;
+    if (_pools.cdcs.contains(courseCode)) return 'CDC';
+    if (_pools.dels.contains(courseCode)) return 'DEL';
+    if (_pools.huels.contains(courseCode)) return 'HUEL';
+    return 'OPEL';
+  }
+
+  bool _matchesPool(String courseCode) {
+    if (_poolFilter == _CatalogPoolFilter.all ||
+        _branch == null ||
+        _pools.isEmpty) {
+      return true;
+    }
+    return switch (_poolFilter) {
+      _CatalogPoolFilter.all => true,
+      _CatalogPoolFilter.cdc => _pools.cdcs.contains(courseCode),
+      _CatalogPoolFilter.del => _pools.contains(
+        ElectivePool.discipline,
+        courseCode,
+      ),
+      _CatalogPoolFilter.huel => _pools.contains(
+        ElectivePool.humanities,
+        courseCode,
+      ),
+      _CatalogPoolFilter.opel => _pools.contains(
+        ElectivePool.open,
+        courseCode,
+      ),
+    };
+  }
+
+  List<CourseMasterEntry> _visibleEntries() {
+    final currentTerm = _history.currentTerm;
+    final list =
+        _entries.where((entry) {
+          if (_query.isNotEmpty &&
+              !entry.courseCode.toLowerCase().contains(_query) &&
+              !entry.title.toLowerCase().contains(_query)) {
+            return false;
+          }
+          if (!_matchesPool(entry.courseCode)) return false;
+          final timeline = _historyByCode[entry.courseCode];
+          return switch (_offeringFilter) {
+            _CatalogOfferingFilter.all => true,
+            _CatalogOfferingFilter.offeredNow =>
+              currentTerm != null && timeline?.lastOfferedTerm == currentTerm,
+            _CatalogOfferingFilter.notOfferedNow =>
+              currentTerm == null || timeline?.lastOfferedTerm != currentTerm,
+            _CatalogOfferingFilter.neverRecorded => timeline == null,
+          };
+        }).toList();
+
+    list.sort(switch (_sort) {
+      _CatalogSort.code => (a, b) => a.courseCode.compareTo(b.courseCode),
+      _CatalogSort.recent => (a, b) {
+        final ta = _historyByCode[a.courseCode]?.lastOfferedTerm ?? '';
+        final tb = _historyByCode[b.courseCode]?.lastOfferedTerm ?? '';
+        final byTerm = tb.compareTo(ta);
+        return byTerm != 0 ? byTerm : a.courseCode.compareTo(b.courseCode);
+      },
+      _CatalogSort.frequency => (a, b) {
+        final ca = _historyByCode[a.courseCode]?.timesOffered ?? 0;
+        final cb = _historyByCode[b.courseCode]?.timesOffered ?? 0;
+        final byCount = cb.compareTo(ca);
+        return byCount != 0 ? byCount : a.courseCode.compareTo(b.courseCode);
+      },
+      _CatalogSort.credits => (a, b) {
+        final byCr = b.effectiveCredits.compareTo(a.effectiveCredits);
+        return byCr != 0 ? byCr : a.courseCode.compareTo(b.courseCode);
+      },
+    });
+    return list;
+  }
+
+  static String _creditsLabel(CourseMasterEntry entry) {
+    final val = entry.effectiveCredits;
+    if (val <= 0) return '—';
+    final numStr = val % 1 == 0 ? val.toInt().toString() : val.toString();
+    return '$numStr${entry.isInCreditHours ? 'CH' : 'U'}';
+  }
+
+  void _showCourseDetail(CourseMasterEntry entry, CourseTimeline? timeline) {
+    final scheme = Theme.of(context).colorScheme;
+    final pool = _poolLabelFor(entry.courseCode);
+
+    AppDialog.adaptive<void>(
+      context: context,
+      title: entry.courseCode,
+      icon: Icons.menu_book_outlined,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 380),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                entry.title.isEmpty ? entry.courseCode : entry.title,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _pill(context, _creditsLabel(entry), scheme.primary),
+                  if (pool != null) _pill(context, pool, scheme.secondary),
+                  CourseRecordBadge(record: _record, courseCode: entry.courseCode),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Offering History',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              if (timeline == null || timeline.offerings.isEmpty)
+                Text(
+                  _history.isEmpty
+                      ? 'Course history is not available for this campus yet.'
+                      : 'Not recorded in the ${_history.terms.length} tracked semester${_history.terms.length == 1 ? '' : 's'}.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                )
+              else
+                for (final offering in timeline.offerings.reversed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: AppDesign.cardBorderRadius(context),
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  Terms.label(offering.term),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (offering.sections > 0)
+                                Text(
+                                  '${offering.sections} section${offering.sections == 1 ? '' : 's'}',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (offering.instructors.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              offering.instructors
+                                  .map((n) => titleCaseName(n))
+                                  .join(', '),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        AppButton(
+          label: 'Close',
+          compact: true,
+          onTap: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+
+  Widget _pill(BuildContext context, String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: AppDesign.chipBorderRadius(context),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppDesign.appBar(
+        context,
+        titleWidget: AppDesign.iconTitle(
+          context,
+          icon: Icons.library_books_outlined,
+          title: 'Course Catalog',
+          subtitle: 'All courses & past offerings',
+        ),
+        actions: [
+          PageInfoHelper.infoButton(context, PageInfoHelper.courseCatalog),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1000),
+          child:
+              _loading
+                  ? const GenericListSkeleton(count: 6)
+                  : _error != null && _entries.isEmpty
+                  ? EmptyStateWidget(
+                    icon: Icons.wifi_off_rounded,
+                    title: 'Could not load course catalog',
+                    subtitle: _error!,
+                    actionLabel: 'Retry',
+                    actionIcon: Icons.refresh_rounded,
+                    onAction: _loadAll,
+                  )
+                  : _buildLoadedBody(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadedBody(BuildContext context) {
+    final visible = _visibleEntries();
+    final isMobile = ResponsiveService.isMobile(context);
+
+    return Column(
+      children: [
+        _controls(context, visible.length, isMobile),
+        const Divider(height: 1),
+        Expanded(
+          child:
+              visible.isEmpty
+                  ? EmptyStateWidget(
+                    icon: Icons.search_off_rounded,
+                    title: 'No matching courses',
+                    subtitle:
+                        _query.isNotEmpty
+                            ? 'Nothing matches "$_query" with the active filters.'
+                            : 'Try clearing the pool or offering filter.',
+                    actionLabel: 'Reset filters',
+                    onAction: () {
+                      _searchController.clear();
+                      setState(() {
+                        _query = '';
+                        _poolFilter = _CatalogPoolFilter.all;
+                        _offeringFilter = _CatalogOfferingFilter.all;
+                      });
+                    },
+                  )
+                  : ListView.builder(
+                    scrollCacheExtent: ScrollCacheExtent.pixels(600),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDesign.spacingMd,
+                      AppDesign.spacingSm,
+                      AppDesign.spacingMd,
+                      AppDesign.spacingLg,
+                    ),
+                    itemCount: visible.length,
+                    itemBuilder: (context, index) {
+                      final entry = visible[index];
+                      return _courseCard(entry);
+                    },
+                  ),
+        ),
+      ],
+    );
+  }
+
+  Widget _controls(BuildContext context, int count, bool isMobile) {
+    final scheme = Theme.of(context).colorScheme;
+    final search = AppSearchField(
+      controller: _searchController,
+      focusNode: _searchFocusNode,
+      hint: 'Search ${_entries.length} courses by code or name…',
+      onSubmitted: (_) => _searchFocusNode.unfocus(),
+      onClear: () {
+        _searchController.clear();
+        setState(() => _query = '');
+      },
+    );
+    final sortPicker = AppDropdown<_CatalogSort>(
+      value: _sort,
+      width: isMobile ? 160 : 176,
+      height: 46,
+      isExpanded: true,
+      icon: const Icon(Icons.sort, size: AppDesign.iconSizeSm),
+      items: [
+        for (final s in _CatalogSort.values)
+          DropdownMenuItem(
+            value: s,
+            child: Text(
+              s.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (v) {
+        if (v != null) setState(() => _sort = v);
+      },
+    );
+
+    final branches = branchCodeToName.keys.toList()..sort();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDesign.spacingMd,
+        AppDesign.spacingSm + 4,
+        AppDesign.spacingMd,
+        AppDesign.spacingSm + 2,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: search),
+              const SizedBox(width: AppDesign.spacingSm),
+              sortPicker,
+            ],
+          ),
+          const SizedBox(height: AppDesign.spacingSm + 2),
+          Wrap(
+            spacing: AppDesign.spacingSm,
+            runSpacing: AppDesign.spacingSm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              AppDropdown<String?>(
+                value: _branch,
+                width: isMobile ? double.infinity : 250,
+                height: 40,
+                isExpanded: true,
+                hint: const Text(
+                  'All branches',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(
+                      'All branches (no pool filter)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  for (final code in branches)
+                    DropdownMenuItem<String?>(
+                      value: code,
+                      child: Text(
+                        branchLabel(code),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (code) {
+                  setState(() {
+                    _branch = code;
+                    _pools = ElectivePools.empty;
+                    if (code == null) _poolFilter = _CatalogPoolFilter.all;
+                  });
+                  _loadPools();
+                },
+              ),
+              if (_branch != null)
+                for (final pool in _CatalogPoolFilter.values)
+                  ChoiceChip(
+                    label: Text(pool.label),
+                    selected: _poolFilter == pool,
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => setState(() => _poolFilter = pool),
+                  ),
+            ],
+          ),
+          if (_poolsFailed && _branch != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                "Couldn't load elective pools for ${branchLabel(_branch!)}.",
+                style: TextStyle(fontSize: 12, color: scheme.error),
+              ),
+            ),
+          const SizedBox(height: AppDesign.spacingSm),
+          Wrap(
+            spacing: AppDesign.spacingSm,
+            runSpacing: AppDesign.spacingSm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final f in _CatalogOfferingFilter.values)
+                FilterChip(
+                  label: Text(f.label),
+                  selected: _offeringFilter == f,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _offeringFilter = f),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$count course${count == 1 ? '' : 's'} · ignores active timetable',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _courseCard(CourseMasterEntry entry) {
+    final scheme = Theme.of(context).colorScheme;
+    final timeline = _historyByCode[entry.courseCode];
+    final poolLabel = _poolLabelFor(entry.courseCode);
+    final credits = _creditsLabel(entry);
+
+    final Widget offeringBadge;
+    if (timeline == null) {
+      offeringBadge = Text(
+        _history.isEmpty
+            ? 'Offering history unavailable'
+            : 'Never recorded (${_history.terms.length} tracked sems)',
+        style: TextStyle(fontSize: 12, color: AppDesign.muted(context)),
+      );
+    } else {
+      final ago = timeline.termsSinceOffered(_history.terms);
+      final termLabel = Terms.label(timeline.lastOfferedTerm);
+      final color = ago == 0 ? scheme.primary : scheme.tertiary;
+      final text =
+          ago == 0
+              ? 'Offered this sem · $termLabel'
+              : 'Last offered: ${Terms.relative(ago)} ($termLabel) · Ran ${timeline.timesOffered}×';
+      offeringBadge = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: AppDesign.chipBorderRadius(context),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TabulrSurface(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _showCourseDetail(entry, timeline),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      entry.courseCode,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    CourseRecordBadge(
+                      record: _record,
+                      courseCode: entry.courseCode,
+                    ),
+                    const Spacer(),
+                    if (poolLabel != null) ...[
+                      _pill(context, poolLabel, scheme.secondary),
+                      const SizedBox(width: 6),
+                    ],
+                    _pill(context, credits, scheme.primary),
+                  ],
+                ),
+                if (entry.title.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    entry.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: scheme.onSurface.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                offeringBadge,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

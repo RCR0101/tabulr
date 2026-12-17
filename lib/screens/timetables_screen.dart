@@ -139,16 +139,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                 AppTool.compareTimetables,
               ).pushOn(Navigator.of(context)),
         ),
-        // Jump straight into any saved timetable — the list is already in memory,
-        // so this turns the palette into a launcher with no extra reads.
-        for (final tt in _timetables)
-          CommandPaletteEntry(
-            label: 'Open ${tt.name}',
-            subtitle: 'Open this timetable',
-            icon: Icons.schedule,
-            category: CommandCategory.context,
-            onSelect: () => _openTimetable(tt),
-          ),
+        // Jump to Compare / New / Import for the active list; saved plans
+        // are registered globally so `⌘K` can jump to them from any tab.
       ],
     );
   }
@@ -196,6 +188,23 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _pastTermCount = archivedCount;
         _isLoading = false;
       });
+      CommandPaletteActions.setSavedTimetables([
+        for (final tt in live)
+          SavedTimetablePaletteItem(
+            id: tt.id,
+            name: tt.name.isNotEmpty ? tt.name : 'Untitled timetable',
+            subtitle:
+                '${tt.campus.displayName} · ${tt.selectedSections.map((s) => s.courseCode).toSet().length} courses',
+            onOpen:
+                (nav) => nav
+                    .push(
+                      FadeSlidePageRoute(
+                        page: TimetableEditorScreen(timetableId: tt.id),
+                      ),
+                    )
+                    .then((_) => _loadTimetables()),
+          ),
+      ]);
       _applySorting();
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
@@ -1065,41 +1074,56 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(body: TimetableListSkeleton());
-    }
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final Widget body =
+        _isLoading
+            ? const Scaffold(
+              key: ValueKey('timetables-loading'),
+              body: TimetableListSkeleton(),
+            )
+            : Scaffold(
+              key: const ValueKey('timetables-loaded'),
+              appBar: AppDesign.appBar(
+                context,
+                title: 'My timetables',
+                actions: [
+                  PageInfoHelper.infoButton(
+                    context,
+                    PageInfoHelper.timetableList,
+                    key: TutorialKeys.infoTimetableList,
+                  ),
+                  const SizedBox(width: AppDesign.spacingSm),
+                ],
+              ),
+              body: ColoredBox(
+                color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                child: ReorderableListView.builder(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.zero,
+                  scrollCacheExtent: ScrollCacheExtent.pixels(900),
+                  header: Column(
+                    children: [
+                      const TopAnnouncementWidget(),
+                      _buildLibraryHeader(),
+                    ],
+                  ),
+                  footer: _buildLibraryFooter(),
+                  itemCount: _sortedTimetables.length,
+                  onReorderItem: _onReorder,
+                  buildDefaultDragHandles: false,
+                  itemBuilder:
+                      (context, index) =>
+                          _buildTimetableCard(_sortedTimetables[index], index),
+                ),
+              ),
+            );
 
-    return Scaffold(
-      appBar: AppDesign.appBar(
-        context,
-        title: 'My timetables',
-        actions: [
-          PageInfoHelper.infoButton(
-            context,
-            PageInfoHelper.timetableList,
-            key: TutorialKeys.infoTimetableList,
-          ),
-          const SizedBox(width: AppDesign.spacingSm),
-        ],
-      ),
-      body: ColoredBox(
-        color: Theme.of(context).colorScheme.surfaceContainerLowest,
-        child: ReorderableListView.builder(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.zero,
-          scrollCacheExtent: ScrollCacheExtent.pixels(900),
-          header: Column(
-            children: [const TopAnnouncementWidget(), _buildLibraryHeader()],
-          ),
-          footer: _buildLibraryFooter(),
-          itemCount: _sortedTimetables.length,
-          onReorderItem: _onReorder,
-          buildDefaultDragHandles: false,
-          itemBuilder:
-              (context, index) =>
-                  _buildTimetableCard(_sortedTimetables[index], index),
-        ),
-      ),
+    return AnimatedSwitcher(
+      duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
+      switchInCurve: AppDesign.curveStandard,
+      switchOutCurve: Curves.easeInCubic,
+      child: body,
     );
   }
 }

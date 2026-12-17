@@ -107,6 +107,7 @@ String? guideAnchorForTool(AppTool tool) => switch (tool) {
   AppTool.sampleTimetables => 'sample-timetables',
   AppTool.trimTimetable => 'trim',
   AppTool.courseGuide => 'course-guide',
+  AppTool.courseCatalog => 'course-catalog',
   AppTool.prerequisites => 'prerequisites',
   AppTool.degreeAudit => 'degree-audit',
   AppTool.electives => 'electives',
@@ -170,10 +171,11 @@ final List<GuideSection> guideSections = [
             "The app is organised into Timetables, Degree, Calendar, Explore and Exams. The tabs within each workspace keep related tools together, without mixing their data or changing what they do. Help & support lives in the desktop sidebar and the mobile More menu. Search with Ctrl+K or Cmd+K to jump to a feature, action or guide topic.",
         steps: [
           "Timetables: your saved and archived weeks, plus generated samples. Compare remains a timetable action.",
-          "Degree: Audit, Grades & targets, Curriculum, Electives and Minors.",
+          "Degree: Audit, Grades & targets, Curriculum, Electives, Full Catalog and Minors.",
           "Calendar: My week, Availability and, for eligible Hyderabad accounts, Updates.",
           "Explore: Acad Drives, Prerequisites, Faculty and Course history. Exams has its own workspace.",
           "Help & support: Using Tabulr, Academic rules, Report a problem and About.",
+          "Search with Ctrl+K or Cmd+K using prefixes (> actions, ? guides, @ saved plans & courses) or tap any filter chip.",
           "Page info opens a short explanation and a link to its full guide topic. Guided tours are available on selected screens, not every page.",
         ],
         keywords: [
@@ -677,6 +679,31 @@ final List<GuideSection> guideSections = [
           'branch',
           'curriculum',
           'what should i take',
+        ],
+      ),
+      GuideTopic(
+        title: 'Course catalog',
+        anchor: 'course-catalog',
+        icon: Icons.library_books_outlined,
+        lead:
+            'Browse the complete course catalogue regardless of whether a course '
+            'is on this semester\'s timetable. Filter by branch elective pool '
+            '(CDC, DEL, HUEL or OPEL) and see when each course was last offered '
+            'from recorded semester booklets.',
+        pageInfo: PageInfoHelper.courseCatalog,
+        steps: [
+          'Open Degree > Full Catalog (or tap Full Catalog inside Electives) to browse every recorded course.',
+          'Pick a branch to tag CDC, DEL, HUEL and OPEL pools, then filter by current-semester availability.',
+          'Tap any course row to open its full past-offering timeline in Course History.',
+        ],
+        keywords: [
+          'catalog',
+          'catalogue',
+          'master',
+          'all courses',
+          'unoffered',
+          'last offered',
+          'history',
         ],
       ),
       GuideTopic(

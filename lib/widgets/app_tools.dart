@@ -3,6 +3,8 @@ import '../models/timetable_selection_link.dart';
 import '../utils/page_transitions.dart';
 import '../screens/profile_screen.dart' deferred as profile_screen;
 import '../screens/electives_screen.dart' deferred as electives_screen;
+import '../screens/course_catalog_screen.dart'
+    deferred as course_catalog_screen;
 import '../screens/course_guide_screen.dart' deferred as course_guide_screen;
 import '../screens/course_history_screen.dart'
     deferred as course_history_screen;
@@ -14,8 +16,8 @@ import '../screens/sample_timetables_screen.dart'
 import '../screens/trim_timetable_screen.dart'
     deferred as trim_timetable_screen;
 import '../screens/guide_screen.dart';
-import '../screens/minors_screen.dart';
-import '../screens/professors_screen.dart';
+import '../screens/minors_screen.dart' deferred as minors_screen;
+import '../screens/professors_screen.dart' deferred as professors_screen;
 import '../screens/timetable_comparison_screen.dart';
 import 'app_destinations.dart';
 import 'app_shell.dart';
@@ -26,6 +28,7 @@ enum AppTool {
   sampleTimetables,
   trimTimetable,
   courseGuide,
+  courseCatalog,
   prerequisites,
   degreeAudit,
   electives,
@@ -154,6 +157,21 @@ abstract final class AppTools {
             builder: () => course_guide_screen.CourseGuideScreen(),
           ),
     ),
+    AppTool.courseCatalog => AppToolInfo(
+      tool: tool,
+      icon: Icons.library_books_outlined,
+      label: 'Course Catalog',
+      description:
+          'Browse the full course list beyond this semester\'s timetable, '
+          'with last-offered history',
+      inEditorMenu: false,
+      segment: 'catalog',
+      build:
+          (_) => DeferredScreen(
+            load: course_catalog_screen.loadLibrary,
+            builder: () => course_catalog_screen.CourseCatalogScreen(),
+          ),
+    ),
     AppTool.prerequisites => AppToolInfo(
       tool: tool,
       icon: Icons.account_tree,
@@ -202,7 +220,11 @@ abstract final class AppTools {
       description: 'Browse minor programmes and track your progress',
       inEditorMenu: true,
       screen: DrawerScreen.minors,
-      build: (link) => MinorsScreen(selectionLink: link),
+      build:
+          (link) => DeferredScreen(
+            load: minors_screen.loadLibrary,
+            builder: () => minors_screen.MinorsScreen(selectionLink: link),
+          ),
     ),
     // Open to guests: it is registrar data, and someone deciding whether a
     // course is worth waiting for benefits from it before signing up.
@@ -229,7 +251,11 @@ abstract final class AppTools {
       description: 'Professor chambers, schedules and contacts',
       inEditorMenu: true,
       screen: DrawerScreen.profChambers,
-      build: (link) => ProfessorsScreen(selectionLink: link),
+      build:
+          (link) => DeferredScreen(
+            load: professors_screen.loadLibrary,
+            builder: () => professors_screen.ProfessorsScreen(selectionLink: link),
+          ),
     ),
     AppTool.compareTimetables => AppToolInfo(
       tool: tool,

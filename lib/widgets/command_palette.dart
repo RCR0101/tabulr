@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/data/auth_service.dart';
+import '../services/data/courses_master_service.dart';
 import '../models/timetable_selection_link.dart';
 import '../screens/guide_screen.dart';
 import '../services/ui/theme_service.dart';
@@ -21,6 +23,7 @@ class CommandPaletteEntry {
   final CommandCategory category;
   final VoidCallback onSelect;
   final String? shortcut;
+  final List<String> keywords;
 
   const CommandPaletteEntry({
     required this.label,
@@ -29,12 +32,15 @@ class CommandPaletteEntry {
     required this.category,
     required this.onSelect,
     this.shortcut,
+    this.keywords = const [],
   });
 }
 
 enum CommandCategory {
   recent('Recent', Icons.history),
   context('This Page', Icons.push_pin_outlined),
+  plan('Saved Plans', Icons.view_week_outlined),
+  course('Courses', Icons.menu_book_outlined),
   navigation('Navigate', Icons.navigation),
   action('Actions', Icons.bolt),
   guide('Guide', Icons.auto_stories_outlined);
@@ -42,6 +48,31 @@ enum CommandCategory {
   final String label;
   final IconData icon;
   const CommandCategory(this.label, this.icon);
+}
+
+enum PaletteScope {
+  all('All', null),
+  actions('Actions', '>'),
+  guides('Guides', '?'),
+  plansAndCourses('Plans & Courses', '@');
+
+  final String label;
+  final String? prefix;
+  const PaletteScope(this.label, this.prefix);
+}
+
+class SavedTimetablePaletteItem {
+  final String id;
+  final String name;
+  final String subtitle;
+  final void Function(NavigatorState navigator) onOpen;
+
+  const SavedTimetablePaletteItem({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+    required this.onOpen,
+  });
 }
 
 /// Screens register their context-specific actions here.
@@ -53,6 +84,25 @@ class CommandPaletteActions {
   _providers = {};
   static final List<String> _recentLabels = [];
   static const int _maxRecent = 5;
+  static const String _recentStorageKey = 'command_palette_recent_v1';
+  static bool _recentsLoaded = false;
+
+  static List<SavedTimetablePaletteItem> _savedTimetables = const [];
+
+  /// Pending search string handed from `⌘K` when opening [AppTool.courseCatalog].
+  static String? pendingCourseQuery;
+
+  static String? takePendingCourseQuery() {
+    final q = pendingCourseQuery;
+    pendingCourseQuery = null;
+    return q;
+  }
+
+  static void setSavedTimetables(List<SavedTimetablePaletteItem> items) {
+    _savedTimetables = List.unmodifiable(items);
+  }
+
+  static List<SavedTimetablePaletteItem> get savedTimetables => _savedTimetables;
 
   static void register(
     DrawerScreen screen,
@@ -69,12 +119,43 @@ class CommandPaletteActions {
     return _providers[screen]?.call() ?? [];
   }
 
+  static Future<void> restoreRecents() async {
+    if (_recentsLoaded) return;
+    _recentsLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getStringList(_recentStorageKey);
+      if (stored != null && _recentLabels.isEmpty) {
+        _recentLabels.addAll(stored.take(_maxRecent));
+      }
+    } catch (_) {
+      // Missing plugin or disabled storage in tests: keep in-memory recents.
+    }
+  }
+
   static void recordUsage(String label) {
     _recentLabels.remove(label);
     _recentLabels.insert(0, label);
     if (_recentLabels.length > _maxRecent) {
       _recentLabels.removeLast();
     }
+    _persistRecents();
+  }
+
+  static void _persistRecents() {
+    final snapshot = List<String>.of(_recentLabels);
+    SharedPreferences.getInstance().then(
+      (prefs) => prefs.setStringList(_recentStorageKey, snapshot),
+      onError: (_) {},
+    );
+  }
+
+  @visibleForTesting
+  static void resetForTest() {
+    _recentLabels.clear();
+    _recentsLoaded = false;
+    _savedTimetables = const [];
+    pendingCourseQuery = null;
   }
 
   static List<String> get recentLabels => List.unmodifiable(_recentLabels);
@@ -161,6 +242,7 @@ class _CommandPaletteState extends State<CommandPalette> {
   final _focusNode = FocusNode();
   final _scrollController = ScrollController();
   int _selectedIndex = 0;
+  PaletteScope _scope = PaletteScope.all;
   List<CommandPaletteEntry> _filtered = [];
   late List<CommandPaletteEntry> _allEntries;
 
@@ -170,6 +252,11 @@ class _CommandPaletteState extends State<CommandPalette> {
     _allEntries = _buildEntries();
     _filtered = _allEntries;
     _focusNode.addListener(_onFocusChanged);
+    CommandPaletteActions.restoreRecents().then((_) {
+      if (!mounted) return;
+      _allEntries = _buildEntries();
+      _applyFilter(_controller.text);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
@@ -338,12 +425,25 @@ class _CommandPaletteState extends State<CommandPalette> {
     }
 
     nonRecentEntries.addAll([
+      for (final plan in CommandPaletteActions.savedTimetables)
+        CommandPaletteEntry(
+          label: 'Open ${plan.name}',
+          subtitle: plan.subtitle,
+          icon: Icons.view_week_outlined,
+          category: CommandCategory.plan,
+          keywords: [plan.name, 'timetable', 'plan', 'schedule'],
+          onSelect: () => plan.onOpen(nav),
+        ),
+    ]);
+
+    nonRecentEntries.addAll([
       for (final topic in guideTopics)
         CommandPaletteEntry(
           label: topic.title,
           subtitle: _firstSentence(topic.lead),
           icon: topic.icon,
           category: CommandCategory.guide,
+          keywords: topic.keywords,
           onSelect:
               () => nav.push(
                 FadeSlidePageRoute<void>(
@@ -365,6 +465,7 @@ class _CommandPaletteState extends State<CommandPalette> {
           subtitle: match.subtitle,
           icon: match.icon,
           category: CommandCategory.recent,
+          keywords: match.keywords,
           onSelect: match.onSelect,
           shortcut: match.shortcut,
         ),
@@ -378,9 +479,33 @@ class _CommandPaletteState extends State<CommandPalette> {
   }
 
   void _filter(String query) {
+    _applyFilter(query);
+  }
+
+  void _applyFilter(String rawQuery) {
+    final trimmed = rawQuery.trim();
+    var effectiveScope = _scope;
+    var query = trimmed;
+    if (query.startsWith('>')) {
+      effectiveScope = PaletteScope.actions;
+      query = query.substring(1).trim();
+    } else if (query.startsWith('?')) {
+      effectiveScope = PaletteScope.guides;
+      query = query.substring(1).trim();
+    } else if (query.startsWith('@')) {
+      effectiveScope = PaletteScope.plansAndCourses;
+      query = query.substring(1).trim();
+    }
+
+    final scopedEntries =
+        _allEntries.where((e) => _matchesScope(e, effectiveScope)).toList();
+
+    final courseEntries = _matchingCourseEntries(query, effectiveScope);
+    final combinedCandidates = [...scopedEntries, ...courseEntries];
+
     if (query.isEmpty) {
       setState(() {
-        _filtered = _allEntries;
+        _filtered = combinedCandidates;
         _selectedIndex = 0;
       });
       return;
@@ -389,7 +514,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     final q = query.toLowerCase();
     final scored = <(CommandPaletteEntry, double)>[];
 
-    for (final entry in _allEntries) {
+    for (final entry in combinedCandidates) {
       final score = _fuzzyScore(entry, q);
       if (score > 0) scored.add((entry, score));
     }
@@ -402,10 +527,82 @@ class _CommandPaletteState extends State<CommandPalette> {
     });
   }
 
+  bool _matchesScope(CommandPaletteEntry entry, PaletteScope scope) =>
+      switch (scope) {
+        PaletteScope.all => true,
+        PaletteScope.actions =>
+          entry.category == CommandCategory.action ||
+              entry.category == CommandCategory.context,
+        PaletteScope.guides => entry.category == CommandCategory.guide,
+        PaletteScope.plansAndCourses =>
+          entry.category == CommandCategory.plan ||
+              entry.category == CommandCategory.course,
+      };
+
+  List<CommandPaletteEntry> _matchingCourseEntries(
+    String query,
+    PaletteScope scope,
+  ) {
+    if (scope != PaletteScope.all && scope != PaletteScope.plansAndCourses) {
+      return const [];
+    }
+    final master = CoursesMasterService();
+    if (!master.isLoaded) return const [];
+    final q = query.trim().toLowerCase();
+    // Show cached courses lazily once the user types 2+ characters (or opens '@').
+    if (q.length < 2 && scope != PaletteScope.plansAndCourses) {
+      return const [];
+    }
+    final compactQ = q.replaceAll(' ', '');
+    final nav = Navigator.of(context);
+    final matches = <(CourseMasterEntry, double)>[];
+
+    for (final c in master.allCourses) {
+      if (q.isEmpty) {
+        matches.add((c, 10));
+        if (matches.length >= 8) break;
+        continue;
+      }
+      final code = c.courseCode.toLowerCase();
+      final compactCode = code.replaceAll(' ', '');
+      final title = c.title.toLowerCase();
+      double score = 0;
+      if (compactCode == compactQ) {
+        score = 96;
+      } else if (compactCode.startsWith(compactQ)) {
+        score = 86;
+      } else if (title.startsWith(q)) {
+        score = 78;
+      } else if (code.contains(q) || compactCode.contains(compactQ)) {
+        score = 70;
+      } else if (title.contains(q)) {
+        score = 58;
+      }
+      if (score > 0) matches.add((c, score));
+    }
+
+    matches.sort((a, b) => b.$2.compareTo(a.$2));
+    return [
+      for (final (c, _) in matches.take(8))
+        CommandPaletteEntry(
+          label: '${c.courseCode} — ${c.title}',
+          subtitle: 'View in Full Catalog (${c.effectiveCredits.toStringAsFixed(0)} cr)',
+          icon: Icons.menu_book_outlined,
+          category: CommandCategory.course,
+          keywords: [c.courseCode, c.courseCode.replaceAll(' ', ''), c.title],
+          onSelect: () {
+            CommandPaletteActions.pendingCourseQuery = c.courseCode;
+            AppTools.of(AppTool.courseCatalog).pushOn(nav, widget.selectionLink);
+          },
+        ),
+    ];
+  }
+
   double _fuzzyScore(CommandPaletteEntry entry, String query) {
     final label = entry.label.toLowerCase();
     final subtitle = (entry.subtitle ?? '').toLowerCase();
-    final combined = '$label $subtitle';
+    final keywords = entry.keywords.map((k) => k.toLowerCase()).toList();
+    final combined = '$label $subtitle ${keywords.join(' ')}';
 
     // Exact match
     if (label == query) return 100;
@@ -423,18 +620,24 @@ class _CommandPaletteState extends State<CommandPalette> {
       if (acronym.startsWith(query)) return 75;
     }
 
+    // Exact or prefix match in guide/plan keywords
+    if (keywords.any((k) => k == query)) return 72;
+
     // Contains in label
     if (label.contains(query)) return 65;
 
-    // Multi-word: all query words appear in combined text
+    if (keywords.any((k) => k.startsWith(query))) return 62;
+
+    // Multi-word: all query words appear across label, subtitle, and keywords
     final queryWords = query.split(RegExp(r'\s+'));
     if (queryWords.length > 1 &&
         queryWords.every((qw) => combined.contains(qw))) {
       return 60;
     }
 
-    // Subtitle matches
+    // Subtitle & keyword contains
     if (subtitle.startsWith(query)) return 50;
+    if (keywords.any((k) => k.contains(query))) return 45;
     if (subtitle.contains(query)) return 40;
     if (queryWords.length > 1 &&
         queryWords.every((qw) => subtitle.contains(qw))) {
@@ -571,7 +774,8 @@ class _CommandPaletteState extends State<CommandPalette> {
                   children: [
                     _buildHeader(scheme, compact),
                     _buildSearchField(scheme),
-                    const SizedBox(height: 8),
+                    _buildScopeChips(scheme),
+                    const SizedBox(height: 6),
                     Flexible(
                       child: AnimatedSwitcher(
                         duration:
@@ -582,7 +786,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                         switchOutCurve: Curves.easeInCubic,
                         child: KeyedSubtree(
                           key: ValueKey(
-                            '${_controller.text}:${_filtered.length}',
+                            '${_scope.name}:${_controller.text}:${_filtered.length}',
                           ),
                           child: _buildResults(scheme),
                         ),
@@ -693,7 +897,7 @@ class _CommandPaletteState extends State<CommandPalette> {
             context,
           ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
           decoration: InputDecoration(
-            hintText: 'Search pages, actions, guides...',
+            hintText: 'Search pages, plans, courses, or > actions / ? guides',
             hintStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: scheme.onSurfaceVariant.withValues(alpha: 0.62),
               fontWeight: FontWeight.w400,
@@ -721,6 +925,40 @@ class _CommandPaletteState extends State<CommandPalette> {
           ),
           onChanged: _filter,
           onSubmitted: (_) => _selectCurrent(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScopeChips(ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final scope in PaletteScope.values) ...[
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  label: Text(
+                    scope.prefix == null
+                        ? scope.label
+                        : '${scope.label} ${scope.prefix}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  selected: _scope == scope,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) {
+                    _scope = scope;
+                    _applyFilter(_controller.text);
+                    _focusNode.requestFocus();
+                  },
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -777,7 +1015,9 @@ class _CommandPaletteState extends State<CommandPalette> {
         final entry = _filtered[index];
         final isSelected = index == _selectedIndex;
         final showHeader =
-            entry.category != lastCategory && _controller.text.isEmpty;
+            entry.category != lastCategory &&
+            _controller.text.trim().isEmpty &&
+            _scope == PaletteScope.all;
         lastCategory = entry.category;
 
         return Column(

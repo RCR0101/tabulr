@@ -15,14 +15,19 @@ import '../services/data/humanities_electives_service.dart';
 import '../services/data/open_electives_service.dart';
 import '../services/data/profile_service.dart';
 import '../services/ui/responsive_service.dart';
+import '../services/ui/secure_logger.dart';
 import '../utils/branch_constants.dart';
 import '../utils/design_constants.dart';
+import '../utils/error_messages.dart';
+import '../utils/page_transitions.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_search_field.dart';
+import '../widgets/common/deferred_screen.dart';
 import '../widgets/common/inline_error_card.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/elective_course_list.dart';
 import '../utils/page_info_helper.dart';
+import 'course_catalog_screen.dart' deferred as course_catalog_screen;
 
 /// Per-pool results. Each tab loads on first view and then only when the shared
 /// branch/semester selection changes, so switching tabs is instant.
@@ -37,11 +42,22 @@ class _PoolState {
   /// Discipline only; shown as a footnote rather than hidden silently.
   int unavailable = 0;
 
+  List<Course>? clashFiltered;
+  List<Course>? cachedForCourses;
+  List<Course>? cachedForCoreCourses;
+  int? cachedRevision;
+  int? cachedSelectedCount;
+
   void reset() {
     courses = const [];
     loaded = false;
     error = '';
     unavailable = 0;
+    clashFiltered = null;
+    cachedForCourses = null;
+    cachedForCoreCourses = null;
+    cachedRevision = null;
+    cachedSelectedCount = null;
   }
 }
 
@@ -121,6 +137,9 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   /// applied to that pool only — an artefact of where the method was written,
   /// not a property of the pools.
   List<Course> _coreCourses = const [];
+  int _selectionVersion = 0;
+
+  void _onSelectionRevision() => _selectionVersion++;
 
   ElectivePool get _pool => ElectivePool.values[_tabs.index];
   _PoolState get _current => _pools[_pool]!;
@@ -128,6 +147,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   @override
   void initState() {
     super.initState();
+    widget.selectionLink?.revision.addListener(_onSelectionRevision);
     _tabs = TabController(
       length: ElectivePool.values.length,
       vsync: this,
@@ -140,7 +160,21 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   }
 
   @override
+  void didUpdateWidget(ElectivesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(
+      oldWidget.selectionLink?.revision,
+      widget.selectionLink?.revision,
+    )) {
+      oldWidget.selectionLink?.revision.removeListener(_onSelectionRevision);
+      widget.selectionLink?.revision.addListener(_onSelectionRevision);
+      _selectionVersion++;
+    }
+  }
+
+  @override
   void dispose() {
+    widget.selectionLink?.revision.removeListener(_onSelectionRevision);
     _tabs.removeListener(_onTabChanged);
     _tabs.dispose();
     _search.dispose();
@@ -184,9 +218,10 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       });
       _loadPoolIfNeeded();
     } catch (e) {
+      SecureLogger.error('ELECTIVES', 'Failed to load electives', e);
       if (!mounted || seq != _loadSeq) return;
       setState(() {
-        _loadError = 'Failed to load electives: $e';
+        _loadError = getUserFriendlyError('Failed to load electives: $e');
         _loading = false;
       });
     }
@@ -278,6 +313,21 @@ class _ElectivesScreenState extends State<ElectivesScreen>
             'Unable to load ${pool.short} courses right now. Please try again.';
       });
     }
+  }
+
+  void _openFullCatalog() {
+    Navigator.of(context).push(
+      FadeSlidePageRoute<void>(
+        page: DeferredScreen(
+          load: course_catalog_screen.loadLibrary,
+          builder:
+              () => course_catalog_screen.CourseCatalogScreen(
+                initialPool: _pool,
+                initialBranch: _primary?.code,
+              ),
+        ),
+      ),
+    );
   }
 
   /// Returns the pool's courses plus, for Discipline, how many electives exist
@@ -434,9 +484,28 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     }).toList();
   }
 
+  List<Course> _clashFreeFor(_PoolState state) {
+    final link = widget.selectionLink;
+    final selCount = link?.selectedSections.length;
+    if (state.clashFiltered != null &&
+        identical(state.cachedForCourses, state.courses) &&
+        identical(state.cachedForCoreCourses, _coreCourses) &&
+        state.cachedRevision == _selectionVersion &&
+        state.cachedSelectedCount == selCount) {
+      return state.clashFiltered!;
+    }
+    final computed = _dropClashes(state.courses);
+    state.clashFiltered = computed;
+    state.cachedForCourses = state.courses;
+    state.cachedForCoreCourses = _coreCourses;
+    state.cachedRevision = _selectionVersion;
+    state.cachedSelectedCount = selCount;
+    return computed;
+  }
+
   List<Course> get _filtered {
     final state = _current;
-    final base = _hideCoreClashes ? _dropClashes(state.courses) : state.courses;
+    final base = _hideCoreClashes ? _clashFreeFor(state) : state.courses;
     if (state.query.isEmpty) return base;
     final q = state.query.toLowerCase();
     return base
@@ -761,7 +830,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '· ${state.unavailable} not offered this semester',
+                        '· ${state.unavailable} not offered this sem',
                         style: TextStyle(
                           fontSize: 12,
                           color: scheme.onSurface.withValues(alpha: 0.45),
@@ -769,7 +838,22 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ],
+                  ] else
+                    const Spacer(),
+                  TextButton.icon(
+                    onPressed: _openFullCatalog,
+                    icon: const Icon(Icons.library_books_outlined, size: 14),
+                    label: Text(
+                      state.unavailable > 0 ? 'See all in Catalog' : 'Full Catalog',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 30),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
                 ],
               ),
             ],
