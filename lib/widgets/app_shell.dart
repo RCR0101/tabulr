@@ -53,6 +53,18 @@ class AppShell extends StatefulWidget {
   /// then writes is the one it just read, so it replaces rather than stacks.
   static void goTo(DrawerScreen screen) => _active?._onScreenSelected(screen);
 
+  /// Shows Acad Drives on [code], from another page (Course History, …).
+  static void openAcadDrives(String code) {
+    final shell = _active;
+    if (shell == null) return;
+    final c = code.trim().toUpperCase();
+    // Acad Drives not built yet starts on it; one already built opens it.
+    shell._launchCourse = c;
+    AcadDrivesScreen.requestedCourse.value = null;
+    AcadDrivesScreen.requestedCourse.value = c;
+    shell._onScreenSelected(DrawerScreen.acadDrives);
+  }
+
   /// The tab the mounted shell is showing, or null when none is mounted.
   static DrawerScreen? get currentScreen => _active?._currentScreen;
 

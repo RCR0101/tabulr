@@ -55,6 +55,8 @@ class AcadDrivesService {
           'fileCount': e['fileCount'] ?? 0,
           'driveCount': e['driveCount'] ?? 0,
           if (e['pyq'] is List) 'pyq': e['pyq'],
+          // Other codes with exactly the same files (cross-listings, old codes).
+          if (e['aliases'] is List) 'aliases': e['aliases'],
         },
     ];
     await _localCache.write(_cacheKey, courses);
@@ -144,6 +146,10 @@ class AcadDrivesService {
           normalizeFile({'id': doc.id, ...doc.data()}),
     ];
   }
+
+  /// A student's report that a file is misfiled or broken (see firestore.rules).
+  Future<void> reportFile(Map<String, dynamic> data) =>
+      _firestore.collection(FirestoreCollections.acadDrivesReports).add(data);
 
   Future<void> submitDriveLink(Map<String, dynamic> data) {
     return _submissionsRef.add(data);

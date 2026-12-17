@@ -17,6 +17,7 @@ import '../utils/debouncer.dart';
 import '../utils/design_constants.dart';
 import '../utils/name_utils.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/app_shell.dart';
 import '../widgets/campus_selector_widget.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_dropdown.dart';
@@ -970,6 +971,9 @@ class _CourseHistoryScreenState extends State<CourseHistoryScreen> {
   /// Every term, including the ones it did not run in — the gaps are the answer
   /// to "is this coming back", so they get a row of their own rather than being
   /// left out of the list.
+  /// What the course sheet returns for "Past papers & notes"; never a name.
+  static const _acadDrivesKey = '\u0000acad-drives';
+
   Future<void> _showCourseSheet(
     CourseHistory history,
     CourseTimeline course,
@@ -982,11 +986,20 @@ class _CourseHistoryScreenState extends State<CourseHistoryScreen> {
       content: _sheetBody(
         header: _titleOf(course.courseCode),
         children: [
+          if (AppShell.isMounted) ...[
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pop(context, _acadDrivesKey),
+              icon: const Icon(Icons.folder_open_rounded, size: 18),
+              label: const Text('Past papers & notes'),
+            ),
+            const SizedBox(height: AppDesign.spacingMd),
+          ],
           for (final term in history.terms.reversed)
             _courseTermRow(history, course, term, scheme),
         ],
       ),
     );
+    if (jumpTo == _acadDrivesKey) return AppShell.openAcadDrives(course.courseCode);
     if (jumpTo != null && mounted) _openProfessorNamed(history, jumpTo);
   }
 

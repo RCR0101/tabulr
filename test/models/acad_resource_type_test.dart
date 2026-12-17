@@ -1,0 +1,63 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/models/acad_resource_type.dart';
+
+void main() {
+  test('a paper reads as the term printed on it', () {
+    expect(acadTermLabel({'acad_year': 2022, 'semester': 2, 'year': 2022}), '2022-23 · Sem 2');
+    expect(acadTermLabel({'acad_year': 2009, 'semester': 1}), '2009-10 · Sem 1');
+    expect(acadTermLabel({'acad_year': 2019, 'semester': 'summer'}), '2019-20 · Summer term');
+    expect(acadTermLabel({'acad_year': 2023}), '2023-24');
+    expect(acadTermLabel({'year': '2024'}), '2024');
+    expect(acadTermLabel({}), isNull);
+  });
+
+  test('newest first: terms in order, bare years between the two terms they could mean', () {
+    int key(Map<String, dynamic> f) => acadTermKey(f);
+    final order = [
+      {'acad_year': 2023, 'semester': 2}, // exams in 2024
+      {'acad_year': 2023, 'semester': 1}, // exams in 2023
+      {'year': 2023}, // could be either of the two around it
+      {'acad_year': 2022, 'semester': 2},
+      {'acad_year': 2022}, // term known, semester not
+      <String, dynamic>{}, // undated sorts last
+    ];
+    // Reversed first, so a tie can't pass by keeping the input order.
+    final sorted = [...order.reversed]..sort((a, b) => key(b).compareTo(key(a)));
+    expect(sorted, order);
+  });
+
+  test('the next exam is the soonest one within three weeks, from today on', () {
+    final today = DateTime(2026, 12, 1, 15, 30);
+    final next = acadNextExam(midsem: DateTime(2026, 10, 1), compre: DateTime(2026, 12, 10), today: today);
+    expect(next?.exam, 'compre');
+    expect(acadNextExam(compre: DateTime(2026, 12, 1), today: today)?.exam, 'compre'); // today counts
+    expect(acadNextExam(compre: DateTime(2026, 12, 23), today: today), isNull); // 22 days out
+    expect(acadNextExam(midsem: DateTime(2026, 11, 30), today: today), isNull); // over
+    expect(acadNextExam(today: today), isNull);
+  });
+
+  test('a paper gets the solution from the same exam and full term only', () {
+    Map<String, dynamic> f(String id, String type, String exam, int? year, int? sem) =>
+        {'id': id, 'resource_type': type, 'exam': exam, 'acad_year': year, 'semester': sem};
+    final pairs = acadSolutionsFor([
+      f('p1', 'pyq', 'compre', 2022, 2),
+      f('p2', 'pyq', 'midsem', 2022, 2),
+      f('p3', 'pyq', 'compre', 2022, null),
+      f('p4', 'pyq', 'compre', 2022, 1),
+      f('s1', 'solutions', 'compre', 2022, 2),
+      f('s3', 'solutions', 'compre', 2022, null),
+    ]);
+    expect(pairs.keys.toSet(), {'p1'});
+    expect(pairs['p1']?['id'], 's1');
+  });
+
+  test("a file is your instructor's when its folders name them as a word", () {
+    final tokens = acadNameTokens(['Chittaranjan Hota', 'Dr. Ravi Kumar']);
+    expect(tokens, {'CHITTARANJAN', 'HOTA', 'RAVI'});
+    expect(acadMentions({'path': 'CS F211/C++ Hota Stuff/L1.pdf'}, tokens), isTrue);
+    expect(acadMentions({'driveName': 'DSA by Ravi', 'path': 'x.pdf'}, tokens), isTrue);
+    expect(acadMentions({'path': 'CS F211/Hotel booking/L1.pdf'}, tokens), isFalse);
+    expect(acadMentions({'path': 'Kumar notes/a.pdf'}, tokens), isFalse); // too common to count
+    expect(acadMentions({'path': 'a.pdf'}, const {}), isFalse);
+  });
+}

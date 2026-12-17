@@ -39,6 +39,7 @@ abstract final class FirestoreCollections {
   static const String courses = 'courses';
   static const String acadDrivesFiles = 'acad_drives_files';
   static const String acadDrivesSubmissions = 'acad_drives_submissions';
+  static const String acadDrivesReports = 'acad_drives_reports';
   static const String acadDrivesSources = 'acad_drives_sources';
   static const String chamberSuggestions = 'chamber_suggestions';
   static const String calendarFeeds = 'calendar_feeds';

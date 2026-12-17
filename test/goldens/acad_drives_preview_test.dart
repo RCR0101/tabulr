@@ -67,6 +67,9 @@ const _pyq = {
   'HSS F222': [2],
 };
 
+/// Codes the index lists under another code (same files).
+const _aliases = {'CS F211': ['IS F211', 'MAC F242']};
+
 const _drives = {
   'All Semester - Computer Science Course Resources': {
     'link': 'https://drive.google.com/drive/folders/a',
@@ -83,7 +86,7 @@ const _drives = {
 };
 
 Map<String, dynamic> _file(String drive, String path, String type,
-    {String? exam, int? year, int size = 480000, String mime = 'application/pdf'}) {
+    {String? exam, int? year, int? acadYear, int? semester, int size = 480000, String mime = 'application/pdf'}) {
   final name = path.split('/').last;
   return {
     'id': '$drive/$path',
@@ -97,6 +100,8 @@ Map<String, dynamic> _file(String drive, String path, String type,
     'resource_type': type,
     if (exam != null) 'exam': exam,
     if (year != null) 'year': year,
+    if (acadYear != null) 'acad_year': acadYear,
+    if (semester != null) 'semester': semester,
   };
 }
 
@@ -109,10 +114,11 @@ Map<String, dynamic> _shard() {
     'drives': _drives,
     'files': [
       for (var y = 2016; y <= 2024; y++) ...[
-        _file(cs, 'CS F111 - Computer Programming/PYQs/Midsem $y.pdf', 'pyq', exam: 'midsem', year: y),
-        _file(cs, 'CS F111 - Computer Programming/PYQs/Compre $y.pdf', 'pyq', exam: 'compre', year: y),
+        // CS F111 runs in both semesters; the paper prints its term.
+        _file(cs, 'CS F111 - Computer Programming/PYQs/Midsem $y.pdf', 'pyq', exam: 'midsem', year: y, acadYear: y, semester: 1),
+        _file(cs, 'CS F111 - Computer Programming/PYQs/Compre $y.pdf', 'pyq', exam: 'compre', year: y, acadYear: y - 1, semester: 2),
       ],
-      _file(cs, 'CS F111 - Computer Programming/PYQs/Solutions/Midsem 2023 solutions.pdf', 'solutions', exam: 'midsem', year: 2023),
+      _file(cs, 'CS F111 - Computer Programming/PYQs/Solutions/Midsem 2023 solutions.pdf', 'solutions', exam: 'midsem', year: 2023, acadYear: 2023, semester: 1),
       for (var l = 1; l <= 14; l++)
         _file(cs, 'CS F111 - Computer Programming/Lecture Slides/L$l - ${['Intro', 'Number systems', 'Algorithms', 'C basics', 'Operators', 'Control flow', 'Loops', 'Arrays', 'Strings', 'Functions', 'Recursion', 'Pointers', 'Structures', 'Files'][l - 1]}.pptx', 'lectures', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'),
       for (var l = 1; l <= 10; l++)
@@ -143,6 +149,7 @@ final _client = MockClient((req) async {
             'fileCount': files,
             'driveCount': drives,
             if (_pyq[code] case final pyq?) 'pyq': pyq,
+            if (_aliases[code] case final a?) 'aliases': a,
           },
       ],
     }), 200);
@@ -163,6 +170,157 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   setUpAll(loadPreviewFont);
+
+  testWidgets('papers split by exam, other types by drive; every course list can be sorted', (tester) async {
+    usePreviewSurface(tester, const Size(2400, 6000));
+    SharedPreferences.setMockInitialValues({});
+    AcadDrivesScreen.enrolledCodesForTest = {'CS F111', 'MATH F111'};
+    addTearDown(() => AcadDrivesScreen.enrolledCodesForTest = null);
+    CoursesMasterService().seedForTest([
+      for (final e in _titles.entries)
+        CourseMasterEntry(courseCode: e.key, title: e.value, credits: 3, type: 'Normal'),
+    ]);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: previewTheme(Brightness.light),
+        home: const AcadDrivesScreen(),
+      ));
+      await _settle(tester);
+      // Your courses and All courses each carry the one sort control.
+      expect(find.text('Most files'), findsNWidgets(2));
+
+      await tester.tap(find.text('CS F111').first);
+      await _settle(tester);
+      for (final heading in ['Mid-sem  10', 'Compre  9', 'Quiz  1', 'Exam not marked  1']) {
+        expect(find.text(heading), findsOneWidget, reason: heading);
+      }
+      // Papers read as the term printed on them; a bare year stays a year.
+      expect(find.text('Mid-sem 2024-25 · Sem 1'), findsOneWidget);
+      expect(find.text('Compre 2023-24 · Sem 2'), findsOneWidget);
+      expect(find.text('Mid-sem 2022'), findsOneWidget);
+      // The type chip filters to one type, bringing it on screen.
+      await tester.tap(find.textContaining('Labs & tutorials').first);
+      await _settle(tester);
+      for (final heading in [
+        'All Semester - Computer Science Course Resources  10',
+        'ACAD DRIVE 2024 (First Year Courses)  6',
+      ]) {
+        expect(find.text(heading), findsOneWidget, reason: heading);
+      }
+      // A type from one drive only gets no sub-heading.
+      expect(find.textContaining('Computer Science Course Resources  14'), findsNothing);
+    }, () => _client);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a course listed under another code is yours and findable by that code', (tester) async {
+    usePreviewSurface(tester, const Size(2400, 3000));
+    SharedPreferences.setMockInitialValues({});
+    AcadDrivesScreen.enrolledCodesForTest = {'IS F211'};
+    addTearDown(() => AcadDrivesScreen.enrolledCodesForTest = null);
+    CoursesMasterService().seedForTest([
+      for (final e in _titles.entries)
+        CourseMasterEntry(courseCode: e.key, title: e.value, credits: 3, type: 'Normal'),
+    ]);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(theme: previewTheme(Brightness.light), home: const AcadDrivesScreen()));
+      await _settle(tester);
+      expect(find.text('Your courses'), findsOneWidget);
+      final row = find.textContaining('also IS F211, MAC F242', findRichText: true);
+      expect(row, findsOneWidget);
+      // It sits in Your courses, above All courses.
+      expect(tester.getTopLeft(row).dy, lessThan(tester.getTopLeft(find.text('All courses')).dy));
+
+      await tester.enterText(find.byType(TextField).first, 'MAC F242');
+      await _settle(tester);
+      expect(find.textContaining('also IS F211, MAC F242', findRichText: true), findsOneWidget);
+
+      // Another page (Course History) asks for a course: it opens.
+      addTearDown(() => AcadDrivesScreen.requestedCourse.value = null);
+      AcadDrivesScreen.requestedCourse.value = 'CS F111';
+      await _settle(tester);
+      expect(find.text('58 files from 4 drives shared by students'), findsOneWidget);
+    }, () => _client);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets("your instructor's files can be picked out", (tester) async {
+    usePreviewSurface(tester, const Size(2400, 6000));
+    SharedPreferences.setMockInitialValues({});
+    AcadDrivesScreen.enrolledCodesForTest = {'CS F111'};
+    AcadDrivesScreen.instructorsForTest = {'CS F111': {'Rajas Kulkarni'}};
+    addTearDown(() {
+      AcadDrivesScreen.enrolledCodesForTest = null;
+      AcadDrivesScreen.instructorsForTest = null;
+    });
+    CoursesMasterService().seedForTest([
+      for (final e in _titles.entries)
+        CourseMasterEntry(courseCode: e.key, title: e.value, credits: 3, type: 'Normal'),
+    ]);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(theme: previewTheme(Brightness.light), home: const AcadDrivesScreen()));
+      await _settle(tester);
+      await tester.tap(find.text('CS F111').first);
+      await _settle(tester);
+      // The drive "Acad drive 23-24 by UMAANG ,Kevin & Rajas" holds three files.
+      expect(find.text('Your instructor · 3'), findsOneWidget);
+      expect(find.text('Midsem 2024.pdf'), findsOneWidget);
+      await tester.tap(find.text('Your instructor · 3'));
+      await _settle(tester);
+      expect(find.text('random.docx'), findsOneWidget);
+      expect(find.text('Midsem 2024.pdf'), findsNothing);
+    }, () => _client);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('an exam soon opens its papers; a paper links its solution; old papers ask for newer', (tester) async {
+    usePreviewSurface(tester, const Size(2400, 6000));
+    SharedPreferences.setMockInitialValues({});
+    AcadDrivesScreen.enrolledCodesForTest = {'CS F111', 'MATH F111'};
+    AcadDrivesScreen.examsForTest = {
+      'CS F111': (midsem: DateTime(2027, 10, 1), compre: DateTime(2027, 12, 6)),
+      'MATH F111': (midsem: null, compre: DateTime(2028, 1, 20)), // too far off
+    };
+    AcadDrivesScreen.clockForTest = () => DateTime(2027, 12, 1);
+    addTearDown(() {
+      AcadDrivesScreen.enrolledCodesForTest = null;
+      AcadDrivesScreen.examsForTest = null;
+      AcadDrivesScreen.clockForTest = null;
+    });
+    CoursesMasterService().seedForTest([
+      for (final e in _titles.entries)
+        CourseMasterEntry(courseCode: e.key, title: e.value, credits: 3, type: 'Normal'),
+    ]);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(RepaintBoundary(
+        child: MaterialApp(debugShowCheckedModeBanner: false, theme: previewTheme(Brightness.light), home: const AcadDrivesScreen()),
+      ));
+      await _settle(tester);
+      expect(find.text('Exams coming up'), findsOneWidget);
+      expect(find.text('CS F111 · Compre in 5 days'), findsOneWidget);
+      expect(find.textContaining('MATH F111 ·'), findsNothing);
+      await capturePreview(tester, 'acad_drives_exams_soon');
+
+      await tester.tap(find.text('CS F111 · Compre in 5 days'));
+      await _settle(tester);
+      // Opened on past papers only: a lecture file isn't listed.
+      expect(find.textContaining('Past papers'), findsWidgets);
+      expect(find.text('L1 - Intro.pptx'), findsNothing);
+      // Midsem 2023-24 Sem 1 has a solution from the same exam and term; no other paper does.
+      expect(find.text('Solution'), findsOneWidget);
+      // The newest paper (2024) is three years old by the clock.
+      expect(find.text('Newest past paper is from 2024.'), findsOneWidget);
+      // Every file can be reported.
+      await tester.tap(find.byTooltip('More').first);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Report a problem'), findsOneWidget);
+    }, () => _client);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
 
   const sizes = [('phone', Size(820, 1700)), ('desktop', Size(2400, 1600))];
   final tag = const String.fromEnvironment('ACAD_PREVIEW_TAG', defaultValue: 'after');
