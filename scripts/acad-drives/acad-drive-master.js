@@ -1155,7 +1155,7 @@ class AcadDriveMaster {
   async loadExisting() {
     if (this.existing) return;
     const snapshot = await this.db.collection('acad_drives_files')
-      .select('driveFileId', 'localFileId', 'storagePath', 'driveName', 'path').get();
+      .select('driveFileId', 'localFileId', 'storagePath', 'driveName', 'path', 'duplicateOf').get();
     this.matcher.learn(snapshot.docs.map(d => d.data()));
     this.existing = new Map();
     for (const doc of snapshot.docs) {
@@ -1182,7 +1182,9 @@ class AcadDriveMaster {
   checkFileExists(id) {
     const firebaseDocs = this.existing.get(id) || [];
     const r2Key = firebaseDocs[0]?.data.storagePath || null;
-    return { inFirebase: firebaseDocs.length > 0, inR2: !!r2Key && this.r2Keys.has(r2Key), firebaseDocs, r2Key };
+    // A duplicate's R2 copy is deleted on purpose; its record stays so the sync doesn't upload it again.
+    const tombstone = firebaseDocs.some(d => d.data.duplicateOf);
+    return { inFirebase: firebaseDocs.length > 0, inR2: tombstone || (!!r2Key && this.r2Keys.has(r2Key)), firebaseDocs, r2Key };
   }
 
   async cleanupPartialUpload(driveFileId, existsResult) {
@@ -1427,6 +1429,8 @@ class AcadDriveMaster {
     const shards = new Map();
     for (const doc of snapshot.docs) {
       const d = doc.data();
+      // Another record holds the same content for these courses (set by the duplicate marking pass).
+      if (d.duplicateOf) continue;
       const codes = d.course_codes?.length ? this.matcher.expand(d.course_codes) : ['Uncategorized'];
       const file = AcadDriveMaster.shardFile(doc.id, d);
       for (const code of codes) {
