@@ -321,19 +321,23 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                   children: [
                     TextField(
                       controller: _courseCodeController,
-                      decoration: const InputDecoration(
-                        labelText: 'Filter by Course Code',
-                        hintText: 'e.g., CS F211, MATH F211',
-                        border: OutlineInputBorder(),
+                      style: AppDesign.fieldText(context, size: 13),
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Filter by Course Code',
+                        hint: 'e.g., CS F211, MATH F211',
+                        dense: true,
                       ),
                       onChanged: (_) => _updateSearchDebounced(),
                     ),
                     SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 12)),
                     TextField(
                       controller: _instructorController,
-                      decoration: const InputDecoration(
-                        labelText: 'Filter by Instructor',
-                        border: OutlineInputBorder(),
+                      style: AppDesign.fieldText(context, size: 13),
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Filter by Instructor',
+                        dense: true,
                       ),
                       onChanged: (_) => _updateSearchDebounced(),
                     ),
@@ -344,10 +348,12 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                     Expanded(
                       child: TextField(
                         controller: _courseCodeController,
-                        decoration: const InputDecoration(
-                          labelText: 'Filter by Course Code',
-                          hintText: 'e.g., CS F211, MATH F211',
-                          border: OutlineInputBorder(),
+                        style: AppDesign.fieldText(context, size: 13),
+                        decoration: AppDesign.inputDecoration(
+                          context,
+                          label: 'Filter by Course Code',
+                          hint: 'e.g., CS F211, MATH F211',
+                          dense: true,
                         ),
                         onChanged: (_) => _updateSearchDebounced(),
                       ),
@@ -356,9 +362,11 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                     Expanded(
                       child: TextField(
                         controller: _instructorController,
-                        decoration: const InputDecoration(
-                          labelText: 'Filter by Instructor',
-                          border: OutlineInputBorder(),
+                        style: AppDesign.fieldText(context, size: 13),
+                        decoration: AppDesign.inputDecoration(
+                          context,
+                          label: 'Filter by Instructor',
+                          dense: true,
                         ),
                         onChanged: (_) => _updateSearchDebounced(),
                       ),
@@ -373,9 +381,11 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                 children: [
                   Expanded(
                     child: TextField(
-                      decoration: const InputDecoration(
-                        labelText: 'Min Credits',
-                        border: OutlineInputBorder(),
+                      style: AppDesign.fieldText(context, size: 13),
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Min Credits',
+                        dense: true,
                       ),
                       keyboardType: TextInputType.number,
                       onChanged: (value) {
@@ -389,9 +399,11 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
-                      decoration: const InputDecoration(
-                        labelText: 'Max Credits',
-                        border: OutlineInputBorder(),
+                      style: AppDesign.fieldText(context, size: 13),
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Max Credits',
+                        dense: true,
                       ),
                       keyboardType: TextInputType.number,
                       onChanged: (value) {

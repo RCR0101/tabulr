@@ -9,6 +9,7 @@ import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import '../models/app_theme.dart';
 import '../services/ui/responsive_service.dart';
+import 'common/app_button.dart';
 import 'common/app_dialog.dart';
 
 class ShareTimetableDialog extends StatefulWidget {
@@ -204,18 +205,21 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
 
   List<Widget> _buildActions(BuildContext context) {
     return [
-      TextButton(
-        onPressed: () => Navigator.pop(context, _code),
-        child: const Text('Close'),
+      AppButton(
+        label: 'Close',
+        variant: AppButtonVariant.ghost,
+        compact: true,
+        onTap: () => Navigator.pop(context, _code),
       ),
       if (_code != null)
-        FilledButton.icon(
-          onPressed: () {
+        AppButton(
+          label: 'Copy Link',
+          icon: Icons.copy,
+          compact: true,
+          onTap: () {
             Clipboard.setData(ClipboardData(text: AppRoutes.shareUrl(_code!)));
             ToastService.showSuccess('Link copied to clipboard');
           },
-          icon: const Icon(Icons.copy, size: 16),
-          label: const Text('Copy Link'),
         ),
     ];
   }
@@ -458,14 +462,17 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () => Navigator.pop(context),
         ),
         if (_preview != null)
-          FilledButton(
-            onPressed: () => Navigator.pop(context, _preview),
-            child: const Text('Import'),
+          AppButton(
+            label: 'Import',
+            compact: true,
+            onTap: () => Navigator.pop(context, _preview),
           ),
       ],
     );

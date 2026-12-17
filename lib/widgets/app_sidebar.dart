@@ -38,7 +38,10 @@ class AppSidebar extends StatelessWidget {
         duration: motion,
         curve: Curves.easeOutCubic,
         clipBehavior: Clip.hardEdge,
-        width: collapsed ? 76 : 232,
+        width:
+            collapsed
+                ? AppDesign.sidebarCollapsedWidth
+                : AppDesign.sidebarWidth,
         decoration: BoxDecoration(
           color: scheme.surface,
           border: Border(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/ui/responsive_service.dart';
 
 import '../../utils/design_constants.dart';
+import '../common/app_button.dart';
 class InstructorAvoidanceDialog extends StatefulWidget {
   final Map<String, Map<String, List<String>>> courseSectionInstructors;
   final List<String> currentlyAvoided;
@@ -29,6 +30,7 @@ class _InstructorAvoidanceDialogState extends State<InstructorAvoidanceDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      shape: AppDesign.dialogShape(context),
       title: const Text('Select Instructors to Avoid'),
       content: SizedBox(
         width: ResponsiveService.isMobile(context) ? double.infinity : 600,
@@ -227,15 +229,18 @@ class _InstructorAvoidanceDialogState extends State<InstructorAvoidanceDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () => Navigator.pop(context),
         ),
-        FilledButton(
-          onPressed: _selectedInstructors.isNotEmpty
+        AppButton(
+          label: 'Add ${_selectedInstructors.length} Instructor${_selectedInstructors.length == 1 ? '' : 's'}',
+          compact: true,
+          onTap: _selectedInstructors.isNotEmpty
               ? () => Navigator.pop(context, _selectedInstructors)
               : null,
-          child: Text('Add ${_selectedInstructors.length} Instructor${_selectedInstructors.length == 1 ? '' : 's'}'),
         ),
       ],
     );

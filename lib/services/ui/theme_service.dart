@@ -997,11 +997,19 @@ class _TabulrPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) {
     if (route.isFirst || MediaQuery.disableAnimationsOf(context)) return child;
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
     final position = Tween<Offset>(
       begin: const Offset(0.018, 0),
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic));
-    return SlideTransition(position: position, child: child);
+    ).animate(curved);
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(position: position, child: child),
+    );
   }
 }
 
@@ -1059,11 +1067,42 @@ ThemeData _buildTheme(_ThemeColors c) {
   final tertiaryContainer = tintedSurface(c.tertiary, containerAlpha);
   final errorContainer = tintedSurface(c.error, containerAlpha);
 
+  final Color surfaceContainerLowest;
+  final Color surfaceContainerLow;
+  final Color surfaceContainer;
+  final Color surfaceContainerHigh;
+  final Color surfaceContainerHighest;
+  if (isDark) {
+    surfaceContainerLowest = c.background;
+    surfaceContainerLow =
+        c.surfaceContainerLow ?? Color.lerp(c.background, c.surface, 0.55)!;
+    surfaceContainer =
+        c.surfaceContainer ?? Color.lerp(c.surface, onSurface, 0.03)!;
+    surfaceContainerHigh =
+        c.surfaceContainerHigh ?? Color.lerp(c.surface, onSurface, 0.06)!;
+    surfaceContainerHighest =
+        c.surfaceContainerHighest ?? Color.lerp(c.surface, onSurface, 0.10)!;
+  } else {
+    final bgBrighter =
+        c.background.computeLuminance() >= c.surface.computeLuminance();
+    final brightest = bgBrighter ? c.background : c.surface;
+    final muted = bgBrighter ? c.surface : c.background;
+    surfaceContainerLowest = brightest;
+    surfaceContainerLow =
+        c.surfaceContainerLow ?? Color.lerp(brightest, muted, 0.45)!;
+    surfaceContainer =
+        c.surfaceContainer ?? Color.lerp(brightest, muted, 0.80)!;
+    surfaceContainerHigh =
+        c.surfaceContainerHigh ?? Color.lerp(muted, onSurface, 0.04)!;
+    surfaceContainerHighest =
+        c.surfaceContainerHighest ?? Color.lerp(muted, onSurface, 0.08)!;
+  }
+
   return base.copyWith(
     textTheme: textTheme,
     primaryColor: c.background,
     scaffoldBackgroundColor: c.background,
-    cardColor: c.surface,
+    cardColor: surfaceContainerLow,
     colorScheme: (isDark ? const ColorScheme.dark() : const ColorScheme.light())
         .copyWith(
           primary: c.primary,
@@ -1077,10 +1116,11 @@ ThemeData _buildTheme(_ThemeColors c) {
           onSurface: onSurface,
           onError: onError,
           outline: c.outline,
-          surfaceContainerHighest: c.surfaceContainerHighest,
-          surfaceContainer: c.surfaceContainer,
-          surfaceContainerHigh: c.surfaceContainerHigh,
-          surfaceContainerLow: c.surfaceContainerLow,
+          surfaceContainerLowest: surfaceContainerLowest,
+          surfaceContainerLow: surfaceContainerLow,
+          surfaceContainer: surfaceContainer,
+          surfaceContainerHigh: surfaceContainerHigh,
+          surfaceContainerHighest: surfaceContainerHighest,
           // Derived roles — see the block above _buildTheme's return.
           primaryContainer: primaryContainer,
           onPrimaryContainer: onContainer(c.primary, primaryContainer),
@@ -1118,7 +1158,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       ),
     ),
     cardTheme: CardThemeData(
-      color: c.surfaceContainerLow ?? c.surface,
+      color: surfaceContainerLow,
       elevation: g.cardElevation,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -1126,7 +1166,7 @@ ThemeData _buildTheme(_ThemeColors c) {
         side:
             g.cardBorderWidth > 0
                 ? BorderSide(
-                  color: c.outline.withValues(alpha: 0.3),
+                  color: c.outline.withValues(alpha: 0.55),
                   width: g.cardBorderWidth,
                 )
                 : BorderSide.none,
@@ -1187,7 +1227,7 @@ ThemeData _buildTheme(_ThemeColors c) {
           (states) =>
               states.contains(WidgetState.selected)
                   ? primaryContainer
-                  : c.surfaceContainerLow ?? c.surface,
+                  : surfaceContainerLow,
         ),
         side: WidgetStateProperty.resolveWith(
           (states) => BorderSide(
@@ -1307,7 +1347,7 @@ ThemeData _buildTheme(_ThemeColors c) {
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
-        color: c.surfaceContainerHighest ?? c.surface,
+        color: surfaceContainerHighest,
         borderRadius: BorderRadius.circular(g.chipRadius),
       ),
       textStyle: textTheme.bodySmall?.copyWith(color: onSurface),
@@ -1348,6 +1388,7 @@ class ThemeService extends ChangeNotifier {
 
   AppTheme _currentTheme = AppTheme.githubDark;
   ThemeMode _currentThemeMode = ThemeMode.system;
+  final Map<(AppTheme, Brightness), ThemeData> _themeCache = {};
   AppTheme get currentTheme => _currentTheme;
   ThemeMode get currentThemeMode => _currentThemeMode;
   bool get isLightMode => _currentThemeMode == ThemeMode.light;
@@ -1454,7 +1495,6 @@ class ThemeService extends ChangeNotifier {
   IconData getThemeIcon(AppTheme theme) => theme.icon;
 
   ThemeData getThemeData(AppTheme theme, {Brightness? platformBrightness}) {
-    final pair = _themeColors[theme]!;
     final brightness = switch (_currentThemeMode) {
       ThemeMode.light => Brightness.light,
       ThemeMode.dark => Brightness.dark,
@@ -1462,16 +1502,22 @@ class ThemeService extends ChangeNotifier {
         platformBrightness ??
             WidgetsBinding.instance.platformDispatcher.platformBrightness,
     };
-    return _buildTheme(brightness == Brightness.light ? pair.light : pair.dark);
+    return brightness == Brightness.light
+        ? getLightThemeData(theme)
+        : getDarkThemeData(theme);
   }
 
   ThemeData getLightThemeData(AppTheme theme) {
-    final pair = _themeColors[theme]!;
-    return _buildTheme(pair.light);
+    return _themeCache.putIfAbsent(
+      (theme, Brightness.light),
+      () => _buildTheme(_themeColors[theme]!.light),
+    );
   }
 
   ThemeData getDarkThemeData(AppTheme theme) {
-    final pair = _themeColors[theme]!;
-    return _buildTheme(pair.dark);
+    return _themeCache.putIfAbsent(
+      (theme, Brightness.dark),
+      () => _buildTheme(_themeColors[theme]!.dark),
+    );
   }
 }

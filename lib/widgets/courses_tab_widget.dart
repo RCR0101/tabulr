@@ -176,7 +176,10 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
     final isOver = total > cap;
     final canAddProject = total + 3 <= cap && widget.projectCount < 8;
 
-    return Container(
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return AnimatedContainer(
+      duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
+      curve: AppDesign.curveStandard,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color:

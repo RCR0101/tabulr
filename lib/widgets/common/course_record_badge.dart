@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/academic_record.dart';
+import '../../utils/design_constants.dart';
 
 /// Compact "you have already taken this" marker.
 ///
@@ -29,7 +30,7 @@ class CourseRecordBadge extends StatelessWidget {
 
     final scheme = Theme.of(context).colorScheme;
     final failed = record.hasFailed(courseCode);
-    final color = failed ? scheme.error : Colors.green.shade600;
+    final color = failed ? scheme.error : AppDesign.success(context);
 
     return Tooltip(
       message: failed

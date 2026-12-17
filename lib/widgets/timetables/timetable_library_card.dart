@@ -6,7 +6,7 @@ import '../../models/course.dart';
 import '../../models/timetable_stats.dart';
 import '../../utils/design_constants.dart';
 
-class TimetableLibraryCard extends StatelessWidget {
+class TimetableLibraryCard extends StatefulWidget {
   const TimetableLibraryCard({
     super.key,
     required this.timetable,
@@ -42,35 +42,48 @@ class TimetableLibraryCard extends StatelessWidget {
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
+  @override
+  State<TimetableLibraryCard> createState() => _TimetableLibraryCardState();
+}
+
+class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
+  bool _hovered = false;
+
   /// Left edge the title text sits on: the colour dot plus its gap, and the
   /// drag handle before them when the list is hand-ordered. Everything under
   /// the title lines up on it instead of guessing a constant.
-  double get _titleInset => (isCustomSort ? 32 : 0) + 19;
+  double get _titleInset => (widget.isCustomSort ? 32 : 0) + 19;
 
   String _creditsLabel() {
+    final totalCredits = widget.totalCredits;
     final value =
         totalCredits % 1 == 0
             ? totalCredits.toInt().toString()
             : totalCredits.toStringAsFixed(1);
-    return '$value ${creditBasis == CreditBasis.hours ? 'ch' : 'cr'}';
+    return '$value ${widget.creditBasis == CreditBasis.hours ? 'ch' : 'cr'}';
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final metadata = [
-      '${courseCodes.length} ${courseCodes.length == 1 ? 'course' : 'courses'}',
-      if (totalCredits > 0) _creditsLabel(),
-      if (timetable.projectCount > 0)
-        '${timetable.projectCount} ${timetable.projectCount == 1 ? 'project' : 'projects'}',
-      updatedLabel,
+      '${widget.courseCodes.length} ${widget.courseCodes.length == 1 ? 'course' : 'courses'}',
+      if (widget.totalCredits > 0) _creditsLabel(),
+      if (widget.timetable.projectCount > 0)
+        '${widget.timetable.projectCount} ${widget.timetable.projectCount == 1 ? 'project' : 'projects'}',
+      widget.updatedLabel,
     ].join('  ·  ');
 
     final card = Material(
-      color: scheme.surface,
+      animationDuration: reduceMotion ? Duration.zero : AppDesign.motionFast,
+      color: _hovered ? scheme.surfaceContainerLow : scheme.surface,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => onOpen(context),
+        onHover: (hovered) {
+          if (_hovered != hovered) setState(() => _hovered = hovered);
+        },
+        onTap: () => widget.onOpen(context),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
           child: LayoutBuilder(
@@ -116,9 +129,23 @@ class TimetableLibraryCard extends StatelessWidget {
                         const SizedBox(width: 28),
                         SizedBox(width: 210, child: preview),
                         const SizedBox(width: 22),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          color: scheme.onSurfaceVariant,
+                        AnimatedSlide(
+                          offset:
+                              (_hovered && !reduceMotion)
+                                  ? const Offset(0.14, 0)
+                                  : Offset.zero,
+                          duration:
+                              reduceMotion
+                                  ? Duration.zero
+                                  : AppDesign.motionFast,
+                          curve: AppDesign.curveStandard,
+                          child: Icon(
+                            Icons.arrow_forward_rounded,
+                            color:
+                                _hovered
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -150,7 +177,10 @@ class TimetableLibraryCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: radius,
               border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: .8),
+                color:
+                    _hovered
+                        ? scheme.outline.withValues(alpha: 0.45)
+                        : scheme.outlineVariant.withValues(alpha: .8),
               ),
             ),
             child: ClipRRect(
@@ -161,14 +191,14 @@ class TimetableLibraryCard extends StatelessWidget {
                   extentRatio: .34,
                   children: [
                     SlidableAction(
-                      onPressed: (_) => onRename(),
+                      onPressed: (_) => widget.onRename(),
                       backgroundColor: scheme.primaryContainer,
                       foregroundColor: scheme.onPrimaryContainer,
                       icon: Icons.edit_outlined,
                       label: 'Rename',
                     ),
                     SlidableAction(
-                      onPressed: (_) => onDuplicate(),
+                      onPressed: (_) => widget.onDuplicate(),
                       backgroundColor: scheme.secondaryContainer,
                       foregroundColor: scheme.onSecondaryContainer,
                       icon: Icons.copy_outlined,
@@ -177,13 +207,13 @@ class TimetableLibraryCard extends StatelessWidget {
                   ],
                 ),
                 endActionPane:
-                    canDelete
+                    widget.canDelete
                         ? ActionPane(
                           motion: const BehindMotion(),
                           extentRatio: .22,
                           children: [
                             SlidableAction(
-                              onPressed: (_) => onDelete(),
+                              onPressed: (_) => widget.onDelete(),
                               backgroundColor: scheme.error,
                               foregroundColor: scheme.onError,
                               icon: Icons.delete_outline,
@@ -208,9 +238,9 @@ class TimetableLibraryCard extends StatelessWidget {
   }) {
     return Row(
       children: [
-        if (isCustomSort)
+        if (widget.isCustomSort)
           ReorderableDragStartListener(
-            index: index,
+            index: widget.index,
             child: Padding(
               padding: const EdgeInsets.only(right: 12),
               child: Icon(
@@ -223,12 +253,15 @@ class TimetableLibraryCard extends StatelessWidget {
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: widget.accent,
+            shape: BoxShape.circle,
+          ),
         ),
         const SizedBox(width: 11),
         Expanded(
           child: Text(
-            timetable.name,
+            widget.timetable.name,
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -245,11 +278,11 @@ class TimetableLibraryCard extends StatelessWidget {
       onSelected: (value) {
         switch (value) {
           case 'rename':
-            onRename();
+            widget.onRename();
           case 'duplicate':
-            onDuplicate();
+            widget.onDuplicate();
           case 'delete':
-            onDelete();
+            widget.onDelete();
         }
       },
       itemBuilder:
@@ -259,7 +292,7 @@ class TimetableLibraryCard extends StatelessWidget {
               value: 'duplicate',
               child: Text('Duplicate'),
             ),
-            if (canDelete)
+            if (widget.canDelete)
               PopupMenuItem(
                 value: 'delete',
                 child: Text(
@@ -287,10 +320,10 @@ class TimetableLibraryCard extends StatelessWidget {
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          if (courseCodes.isNotEmpty) ...[
+          if (widget.courseCodes.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
-              courseCodes.join('   '),
+              widget.courseCodes.join('   '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(
@@ -302,7 +335,7 @@ class TimetableLibraryCard extends StatelessWidget {
           // Looks like what it is, a link to Insights: it read as plain grey
           // stats, so nobody found that tapping it opened anything.
           InkWell(
-            onTap: onInsights,
+            onTap: widget.onInsights,
             borderRadius: AppDesign.buttonBorderRadius(context),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -312,9 +345,9 @@ class TimetableLibraryCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      stats.hasExamClusters
+                      widget.stats.hasExamClusters
                           ? 'Clustered exams'
-                          : stats.summaryLine,
+                          : widget.stats.summaryLine,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -343,12 +376,14 @@ class TimetableLibraryCard extends StatelessWidget {
   }
 
   Widget _buildWeekPreview(BuildContext context, ColorScheme scheme) {
-    final maxHours = stats.hoursPerDay.values.fold<int>(
+    final maxHours = widget.stats.hoursPerDay.values.fold<int>(
       0,
       (max, value) => value > max ? value : max,
     );
     return Semantics(
-      label: '${stats.totalHoursPerWeek} hours scheduled across the week',
+      container: true,
+      excludeSemantics: true,
+      label: '${widget.stats.totalHoursPerWeek} hours scheduled across the week',
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -366,13 +401,14 @@ class TimetableLibraryCard extends StatelessWidget {
                         heightFactor:
                             maxHours == 0
                                 ? .08
-                                : (stats.hoursPerDay[DayOfWeek.values[i]] ??
+                                : (widget.stats.hoursPerDay[DayOfWeek
+                                            .values[i]] ??
                                         0) /
                                     maxHours,
                         widthFactor: 1,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: accent.withValues(alpha: .82),
+                            color: widget.accent.withValues(alpha: .82),
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(3),
                             ),

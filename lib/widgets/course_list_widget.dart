@@ -89,6 +89,28 @@ class CourseListWidget extends StatelessWidget {
         for (final s in selectedSections) s.courseCode,
       }.map((code) => _courseIndex[code]).whereType<Course>().toList();
 
+  late final Set<String> _selectedCodes = {
+    for (final s in selectedSections) s.courseCode,
+  };
+
+  /// Selected sections indexed by `(DayOfWeek, hour)` so clash checks run in
+  /// O(slots) per section instead of scanning [selectedSections] on every row.
+  late final Map<DayOfWeek, Map<int, List<SelectedSection>>> _occupiedSlots =
+      () {
+    final map = <DayOfWeek, Map<int, List<SelectedSection>>>{};
+    for (final s in selectedSections) {
+      for (final entry in s.section.schedule) {
+        for (final day in entry.days) {
+          final hours = map[day] ??= <int, List<SelectedSection>>{};
+          for (final hour in entry.hours) {
+            (hours[hour] ??= <SelectedSection>[]).add(s);
+          }
+        }
+      }
+    }
+    return map;
+  }();
+
   bool _isSectionSelected(String courseCode, String sectionId) {
     return _selectedKeys.contains('$courseCode|$sectionId');
   }
@@ -97,32 +119,53 @@ class CourseListWidget extends StatelessWidget {
     return _selectedTypeKeys['$courseCode|$type'];
   }
 
+  /// Whether [section] overlaps any slot occupied by a section other than
+  /// [courseCode]'s own components of the same type.
+  bool _hasSectionConflict(Section section, String courseCode) {
+    if (_occupiedSlots.isEmpty) return false;
+    for (final entry in section.schedule) {
+      for (final day in entry.days) {
+        final daySlots = _occupiedSlots[day];
+        if (daySlots == null) continue;
+        for (final hour in entry.hours) {
+          final hits = daySlots[hour];
+          if (hits == null) continue;
+          for (final s in hits) {
+            if (s.courseCode != courseCode || s.section.type != section.type) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   /// Returns a human-readable conflict description for this specific section,
   /// or null if no conflict.
   String? _getSectionConflict(Section section, String courseCode) {
-    if (selectedSections.isEmpty) return null;
+    if (_occupiedSlots.isEmpty) return null;
     // The course's *other* components still count: a lab that runs over its
     // own course's lecture is a real clash, and the add is refused for it —
     // the card used to skip the whole course and offer a live Add anyway.
     // Only the component this row would replace is excluded; that one is
     // being switched out, not collided with.
-    final otherSections =
-        selectedSections
-            .where(
-              (s) =>
-                  s.courseCode != courseCode || s.section.type != section.type,
-            )
-            .toList();
-    if (otherSections.isEmpty) return null;
-
-    final conflicts = ClashDetector.checkScheduleConflicts(
-      section,
-      otherSections,
-    );
-    if (conflicts.isEmpty) return null;
-
-    final first = conflicts.first;
-    return 'Clashes with ${first.conflictingCourse} ${first.conflictingSectionId} (${first.time})';
+    for (final entry in section.schedule) {
+      for (final day in entry.days) {
+        final daySlots = _occupiedSlots[day];
+        if (daySlots == null) continue;
+        for (final hour in entry.hours) {
+          final hits = daySlots[hour];
+          if (hits == null) continue;
+          for (final s in hits) {
+            if (s.courseCode != courseCode || s.section.type != section.type) {
+              return 'Clashes with ${s.courseCode} ${s.sectionId} (${TimeSlotInfo.getHourSlotName(hour)})';
+            }
+          }
+        }
+      }
+    }
+    return null;
   }
 
   String _getSelectedSectionsText(String courseCode) {
@@ -194,13 +237,9 @@ class CourseListWidget extends StatelessWidget {
     for (final entry in sectionsByType.entries) {
       final type = entry.key;
       final sections = entry.value;
-      final allBlocked = sections.every((section) {
-        final conflicts = ClashDetector.checkScheduleConflicts(
-          section,
-          selectedSections,
-        );
-        return conflicts.isNotEmpty;
-      });
+      final allBlocked = sections.every(
+        (section) => _hasSectionConflict(section, course.courseCode),
+      );
       if (allBlocked) {
         final typeName =
             type == SectionType.L
@@ -213,6 +252,35 @@ class CourseListWidget extends StatelessWidget {
     }
 
     return clashes;
+  }
+
+  List<_SectionState> _buildSectionStates(Course course) {
+    return [
+      for (final section in course.sections)
+        () {
+          final isSelected = _isSectionSelected(
+            course.courseCode,
+            section.sectionId,
+          );
+          return _SectionState(
+            section: section,
+            isSelected: isSelected,
+            // Not a clash: you already picked an L (or T/P) for this
+            // course, so this row switches that one out rather than
+            // adding a second. Rendered differently from a clash,
+            // because it means something entirely different.
+            switchesOut:
+                isSelected
+                    ? null
+                    : _sectionTakenForType(course.courseCode, section.type),
+            conflict:
+                isSelected
+                    ? null
+                    : _getSectionConflict(section, course.courseCode),
+            clashAllowed: allowSectionClash,
+          );
+        }(),
+    ];
   }
 
   @override
@@ -274,12 +342,11 @@ class CourseListWidget extends StatelessWidget {
       itemCount: displayCourses.length,
       itemBuilder: (context, index) {
         final course = displayCourses[index];
-        final isSelectedCourse = selectedSections.any(
-          (s) => s.courseCode == course.courseCode,
-        );
+        final isSelectedCourse = _selectedCodes.contains(course.courseCode);
         final clashes = _getCourseClashes(course);
 
         return _CourseCard(
+          key: ValueKey('course-card-${course.courseCode}'),
           course: course,
           record: record,
           isSelectedCourse: isSelectedCourse,
@@ -287,35 +354,7 @@ class CourseListWidget extends StatelessWidget {
           clashes: clashes,
           selectedSummary: _getSelectedSectionsText(course.courseCode),
           selectable: selectable,
-          sectionStates: [
-            for (final section in course.sections)
-              () {
-                final isSelected = _isSectionSelected(
-                  course.courseCode,
-                  section.sectionId,
-                );
-                return _SectionState(
-                  section: section,
-                  isSelected: isSelected,
-                  // Not a clash: you already picked an L (or T/P) for this
-                  // course, so this row switches that one out rather than
-                  // adding a second. Rendered differently from a clash,
-                  // because it means something entirely different.
-                  switchesOut:
-                      isSelected
-                          ? null
-                          : _sectionTakenForType(
-                            course.courseCode,
-                            section.type,
-                          ),
-                  conflict:
-                      isSelected
-                          ? null
-                          : _getSectionConflict(section, course.courseCode),
-                  clashAllowed: allowSectionClash,
-                );
-              }(),
-          ],
+          buildSectionStates: () => _buildSectionStates(course),
           onToggle:
               (sectionId, isSelected) =>
                   onSectionToggle(course.courseCode, sectionId, isSelected),
@@ -364,8 +403,9 @@ class _SectionState {
 /// for a six-section course — poor for a screen whose whole job is scanning.
 /// Metadata is now one wrapped row of compact facts, and each section is one
 /// line instead of three.
-class _CourseCard extends StatelessWidget {
+class _CourseCard extends StatefulWidget {
   const _CourseCard({
+    super.key,
     required this.course,
     required this.record,
     required this.isSelectedCourse,
@@ -373,7 +413,7 @@ class _CourseCard extends StatelessWidget {
     required this.clashes,
     required this.selectedSummary,
     required this.selectable,
-    required this.sectionStates,
+    required this.buildSectionStates,
     required this.onToggle,
     this.creditBasis,
   });
@@ -385,9 +425,27 @@ class _CourseCard extends StatelessWidget {
   final List<String> clashes;
   final String selectedSummary;
   final bool selectable;
-  final List<_SectionState> sectionStates;
+  final List<_SectionState> Function() buildSectionStates;
   final void Function(String sectionId, bool isSelected) onToggle;
   final CreditBasis? creditBasis;
+
+  @override
+  State<_CourseCard> createState() => _CourseCardState();
+}
+
+class _CourseCardState extends State<_CourseCard> {
+  bool _builtSections = false;
+
+  Course get course => widget.course;
+  AcademicRecord get record => widget.record;
+  bool get isSelectedCourse => widget.isSelectedCourse;
+  bool get showOnlySelected => widget.showOnlySelected;
+  List<String> get clashes => widget.clashes;
+  String get selectedSummary => widget.selectedSummary;
+  bool get selectable => widget.selectable;
+  void Function(String sectionId, bool isSelected) get onToggle =>
+      widget.onToggle;
+  CreditBasis? get creditBasis => widget.creditBasis;
 
   /// The variant in force for this card: the one matching the timetable's
   /// basis, or the course's own when there is no timetable to answer to.
@@ -427,39 +485,59 @@ class _CourseCard extends StatelessWidget {
       outline = scheme.outlineVariant.withValues(alpha: 0.5);
     }
 
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
-      elevation: 0,
-      color: surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppDesign.cardBorderRadius(context),
-        side: BorderSide(color: outline),
-      ),
-      child: Theme(
-        // The divider the ExpansionTile draws fights the card outline.
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        // The clash banner sits OUTSIDE the ExpansionTile, not among its
-        // children: a course you cannot take must say so while collapsed,
-        // otherwise the warning is hidden behind a tap.
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ExpansionTile(
-              tilePadding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-              childrenPadding: const EdgeInsets.only(bottom: 10),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              title: _header(context),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 9, bottom: 4),
-                child: _metadata(context),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final sectionStates =
+        _builtSections ? widget.buildSectionStates() : const <_SectionState>[];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
+      child: Material(
+        animationDuration: reduceMotion ? Duration.zero : AppDesign.motionFast,
+        elevation: 0,
+        color: surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppDesign.cardBorderRadius(context),
+          side: BorderSide(color: outline),
+        ),
+        child: Theme(
+          // The divider the ExpansionTile draws fights the card outline.
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          // The clash banner sits OUTSIDE the ExpansionTile, not among its
+          // children: a course you cannot take must say so while collapsed,
+          // otherwise the warning is hidden behind a tap.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ExpansionTile(
+                expansionAnimationStyle: AnimationStyle(
+                  duration:
+                      reduceMotion ? Duration.zero : AppDesign.motionStandard,
+                  curve: AppDesign.curveStandard,
+                  reverseDuration:
+                      reduceMotion ? Duration.zero : AppDesign.motionFast,
+                  reverseCurve: Curves.easeInCubic,
+                ),
+                onExpansionChanged: (expanded) {
+                  if (expanded && !_builtSections) {
+                    setState(() => _builtSections = true);
+                  }
+                },
+                tilePadding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                childrenPadding: const EdgeInsets.only(bottom: 10),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                title: _header(context),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 9, bottom: 4),
+                  child: _metadata(context),
+                ),
+                children: [
+                  for (final state in sectionStates) _sectionRow(context, state),
+                ],
               ),
-              children: [
-                for (final state in sectionStates) _sectionRow(context, state),
-              ],
-            ),
-            if (_hasClashes) _clashFooter(context),
-          ],
+              if (_hasClashes) _clashFooter(context),
+            ],
+          ),
         ),
       ),
     );
@@ -712,7 +790,11 @@ class _CourseCard extends StatelessWidget {
     final textColor =
         dimmed ? scheme.onSurface.withValues(alpha: 0.7) : scheme.onSurface;
 
-    return Container(
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    return AnimatedContainer(
+      duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
+      curve: AppDesign.curveStandard,
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       constraints: BoxConstraints(

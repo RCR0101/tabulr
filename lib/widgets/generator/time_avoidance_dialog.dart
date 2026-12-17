@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../models/course.dart';
 import '../../models/timetable_constraints.dart';
+import '../../utils/design_constants.dart';
+import '../common/app_button.dart';
 
 class TimeAvoidanceDialog extends StatefulWidget {
   /// Hours already marked to avoid, per day. These are shown as locked in the
@@ -23,6 +25,7 @@ class _TimeAvoidanceDialogState extends State<TimeAvoidanceDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      shape: AppDesign.dialogShape(context),
       title: const Text('Add Time to Avoid'),
       content: SizedBox(
         width: 400,
@@ -30,7 +33,7 @@ class _TimeAvoidanceDialogState extends State<TimeAvoidanceDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<DayOfWeek>(
-              decoration: const InputDecoration(labelText: 'Day'),
+              decoration: AppDesign.inputDecoration(context, label: 'Day'),
               initialValue: _selectedDay,
               items: DayOfWeek.values.map((day) => DropdownMenuItem(
                 value: day,
@@ -101,12 +104,16 @@ class _TimeAvoidanceDialogState extends State<TimeAvoidanceDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () => Navigator.pop(context),
         ),
-        FilledButton(
-          onPressed: _selectedDay != null && _selectedHours.isNotEmpty
+        AppButton(
+          label: 'Add',
+          compact: true,
+          onTap: _selectedDay != null && _selectedHours.isNotEmpty
             ? () {
                 final avoidTime = TimeAvoidance(
                   day: _selectedDay!,
@@ -115,7 +122,6 @@ class _TimeAvoidanceDialogState extends State<TimeAvoidanceDialog> {
                 Navigator.pop(context, avoidTime);
               }
             : null,
-          child: const Text('Add'),
         ),
       ],
     );

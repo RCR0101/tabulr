@@ -243,9 +243,10 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
         label: 'Branch',
         child: DropdownButtonFormField<String>(
           initialValue: _selectedBranch,
-          decoration: const InputDecoration(
-            hintText: 'Select your branch',
-            prefixIcon: Icon(Icons.account_tree_outlined),
+          decoration: AppDesign.inputDecoration(
+            context,
+            hint: 'Select your branch',
+            prefixIcon: const Icon(Icons.account_tree_outlined),
           ),
           items: [
             for (final branch in _branches)
@@ -274,9 +275,10 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
         label: 'Semester',
         child: DropdownButtonFormField<String>(
           initialValue: _selectedSemester,
-          decoration: const InputDecoration(
-            hintText: 'Select semester',
-            prefixIcon: Icon(Icons.calendar_today_outlined),
+          decoration: AppDesign.inputDecoration(
+            context,
+            hint: 'Select semester',
+            prefixIcon: const Icon(Icons.calendar_today_outlined),
           ),
           items: [
             for (final semester in _semesters)
@@ -325,8 +327,9 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
             label: 'Second branch (optional)',
             child: DropdownButtonFormField<String?>(
               initialValue: _selectedSecondaryBranch,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.call_split_rounded),
+              decoration: AppDesign.inputDecoration(
+                context,
+                prefixIcon: const Icon(Icons.call_split_rounded),
               ),
               items: [
                 const DropdownMenuItem<String?>(

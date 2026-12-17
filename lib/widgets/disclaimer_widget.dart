@@ -143,7 +143,7 @@ class DisclaimerWidget extends StatelessWidget {
         ) ?? const TextStyle();
       case DisclaimerType.guestMode:
         return Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
         ) ?? const TextStyle();
     }
   }

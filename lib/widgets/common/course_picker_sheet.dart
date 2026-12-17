@@ -5,6 +5,7 @@ import '../../utils/design_constants.dart';
 import 'app_button.dart';
 import 'app_search_field.dart';
 import 'empty_state_widget.dart';
+import 'shimmer_loading.dart';
 
 /// Multi-select picker over the campus course catalogue.
 ///
@@ -136,7 +137,7 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const GenericListSkeleton(count: 5)
                   : visible.isEmpty
                       ? EmptyStateWidget(
                           icon: Icons.search_off,

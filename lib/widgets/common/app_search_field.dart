@@ -50,7 +50,7 @@ class AppSearchField extends StatelessWidget {
           focusNode: focusNode,
           onChanged: onChanged,
           onSubmitted: onSubmitted,
-          style: TextStyle(fontSize: dense ? 13 : 14),
+          style: AppDesign.fieldText(context, size: dense ? 13 : 14),
           decoration: AppDesign.inputDecoration(
             context,
             hint: hint,

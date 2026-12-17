@@ -100,6 +100,7 @@ class _CgpaTrajectoryChartState extends State<CgpaTrajectoryChart> {
           builder: (context, c) {
             final w = c.maxWidth;
             return MouseRegion(
+              cursor: SystemMouseCursors.click,
               onHover: (e) => _selectAt(e.localPosition.dx, w),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,

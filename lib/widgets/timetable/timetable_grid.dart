@@ -8,6 +8,8 @@ import '../../models/timetable.dart';
 import '../../models/app_theme.dart';
 import '../../models/timetable_display.dart';
 import '../../utils/datetime_utils.dart';
+import '../../utils/design_constants.dart';
+import '../common/app_tappable.dart';
 import 'course_palette.dart';
 import 'timetable_blocks.dart';
 
@@ -698,50 +700,80 @@ class _TimetableGridState extends State<TimetableGrid>
   }
 
   Widget _ghostBanner(BuildContext context, TimetableBlockMap blocks) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return ValueListenableBuilder<_GridFocus>(
       valueListenable: _focus,
       builder: (context, focus, _) {
         final source = _ghostSource(blocks);
-        if (source == null) return const SizedBox.shrink();
-        final scheme = Theme.of(context).colorScheme;
-        final count = _alternativesFor(source).length;
-        final label = count == 0
-            ? 'No other ${source.slot.sectionId[0]} sections for ${source.slot.courseCode}'
-            : 'Other sections of ${source.slot.courseCode} · tap one to switch';
-        return Center(
-          child: Material(
-            color: scheme.inverseSurface,
-            borderRadius: BorderRadius.circular(ThemeGeometry.of(context).chipRadius),
-            elevation: 3,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.swap_horiz_rounded,
-                      size: 16, color: scheme.onInverseSurface),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+        final Widget banner;
+        if (source == null) {
+          banner = const SizedBox.shrink(key: ValueKey('ghost-banner-empty'));
+        } else {
+          final scheme = Theme.of(context).colorScheme;
+          final count = _alternativesFor(source).length;
+          final label = count == 0
+              ? 'No other ${source.slot.sectionId[0]} sections for ${source.slot.courseCode}'
+              : 'Other sections of ${source.slot.courseCode} · tap one to switch';
+          banner = Center(
+            key: ValueKey('ghost-banner-${source.sectionKey}'),
+            child: Material(
+              color: scheme.inverseSurface,
+              borderRadius: BorderRadius.circular(
+                ThemeGeometry.of(context).chipRadius,
+              ),
+              elevation: 3,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.swap_horiz_rounded,
+                      size: 16,
                       color: scheme.onInverseSurface,
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    iconSize: 16,
-                    tooltip: 'Hide other sections',
-                    color: scheme.onInverseSurface,
-                    onPressed: () => _selectSection(null),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onInverseSurface,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 16,
+                      tooltip: 'Hide other sections',
+                      color: scheme.onInverseSurface,
+                      onPressed: () => _selectSection(null),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          );
+        }
+        return AnimatedSwitcher(
+          duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
+          switchInCurve: AppDesign.curveStandard,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) {
+            if (reduceMotion) return child;
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, -0.15),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            );
+          },
+          child: banner,
         );
       },
     );
@@ -1163,20 +1195,34 @@ class _BlockCard extends StatelessWidget {
     final restBorder =
         accent.withValues(alpha: isSelected ? 0.6 : (isHovered ? 0.42 : 0.24));
 
+    final reduceMotion =
+        isForExport || MediaQuery.disableAnimationsOf(context);
+    final decoration = BoxDecoration(
+      color: fill,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(
+        color: isGhostSource ? scheme.primary : restBorder,
+        width: isSelected || isGhostSource ? 1.4 : 1.0,
+      ),
+    );
+
     Widget shell(Widget child) {
       final pulse = clashPulse;
       if (pulse == null) {
-        return Container(
+        if (isForExport || reduceMotion) {
+          return Container(
+            margin: EdgeInsets.all(inset),
+            clipBehavior: Clip.antiAlias,
+            decoration: decoration,
+            child: child,
+          );
+        }
+        return AnimatedContainer(
+          duration: AppDesign.motionFast,
+          curve: AppDesign.curveStandard,
           margin: EdgeInsets.all(inset),
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              color: isGhostSource ? scheme.primary : restBorder,
-              width: isSelected || isGhostSource ? 1.4 : 1.0,
-            ),
-          ),
+          decoration: decoration,
           child: child,
         );
       }
@@ -1256,22 +1302,28 @@ class _BlockCard extends StatelessWidget {
             Positioned(
               top: 1,
               right: showsRemove ? 22 : 1,
-              child: Semantics(
-                label: 'Show other sections of ${slot.courseCode}',
-                button: true,
-                child: Tooltip(
-                  message: 'Other sections',
-                  child: GestureDetector(
-                    onTap: onAlternatives,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.9),
-                        shape: BoxShape.circle,
+              child: _popBadge(
+                reduceMotion: reduceMotion,
+                child: Semantics(
+                  label: 'Show other sections of ${slot.courseCode}',
+                  button: true,
+                  child: Tooltip(
+                    message: 'Other sections',
+                    child: AppTappable(
+                      onTap: onAlternatives,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.9),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 12,
+                          color: scheme.onPrimary,
+                        ),
                       ),
-                      child: Icon(Icons.swap_horiz_rounded,
-                          size: 12, color: scheme.onPrimary),
                     ),
                   ),
                 ),
@@ -1281,19 +1333,26 @@ class _BlockCard extends StatelessWidget {
             Positioned(
               top: 1,
               right: 1,
-              child: Semantics(
-                label: 'Remove ${slot.courseCode} ${slot.sectionId}',
-                button: true,
-                child: GestureDetector(
-                  onTap: onRemove,
-                  child: Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: scheme.error.withValues(alpha: 0.9),
-                      shape: BoxShape.circle,
+              child: _popBadge(
+                reduceMotion: reduceMotion,
+                child: Semantics(
+                  label: 'Remove ${slot.courseCode} ${slot.sectionId}',
+                  button: true,
+                  child: AppTappable(
+                    onTap: onRemove,
+                    child: Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: scheme.error.withValues(alpha: 0.9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.close,
+                        size: 11,
+                        color: scheme.onError,
+                      ),
                     ),
-                    child: Icon(Icons.close, size: 11, color: scheme.onError),
                   ),
                 ),
               ),
@@ -1317,6 +1376,20 @@ class _BlockCard extends StatelessWidget {
           onLongPress: onAlternatives,
           child: card,
         ),
+      ),
+    );
+  }
+
+  Widget _popBadge({required bool reduceMotion, required Widget child}) {
+    if (reduceMotion) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 110),
+      curve: AppDesign.curveStandard,
+      child: child,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.scale(scale: 0.72 + 0.28 * t, child: child),
       ),
     );
   }

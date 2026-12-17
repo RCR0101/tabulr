@@ -136,71 +136,99 @@ class AppDialog {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final isMobile = ResponsiveService.isMobile(context);
-    return showDialog<T>(
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final capturedThemes = InheritedTheme.capture(
+      from: context,
+      to: navigator.context,
+    );
+    return showGeneralDialog<T>(
       context: context,
-      builder:
-          (ctx) => Dialog(
-            shape: AppDesign.dialogShape(ctx),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth:
-                    isMobile
-                        ? MediaQuery.sizeOf(context).width * 0.92
-                        : AppDesign.maxDialogWidth,
-              ),
-              child: Padding(
-                padding: AppDesign.dialogPadding,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        if (icon != null) ...[
-                          Container(
-                            padding: const EdgeInsets.all(AppDesign.spacingSm),
-                            decoration: BoxDecoration(
-                              color: (iconColor ?? scheme.primary).withValues(
-                                alpha: 0.1,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.black54,
+      transitionDuration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+      transitionBuilder: (ctx, animation, _, child) {
+        if (MediaQuery.disableAnimationsOf(ctx)) return child;
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: AppDesign.curveStandard,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            child: child,
+          ),
+        );
+      },
+      pageBuilder:
+          (ctx, _, _) => capturedThemes.wrap(
+            Dialog(
+              shape: AppDesign.dialogShape(ctx),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth:
+                      isMobile
+                          ? MediaQuery.sizeOf(context).width * 0.92
+                          : AppDesign.maxDialogWidth,
+                ),
+                child: Padding(
+                  padding: AppDesign.dialogPadding,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (icon != null) ...[
+                            Container(
+                              padding: const EdgeInsets.all(AppDesign.spacingSm),
+                              decoration: BoxDecoration(
+                                color: (iconColor ?? scheme.primary).withValues(
+                                  alpha: 0.1,
+                                ),
+                                borderRadius: AppDesign.innerBorderRadius(ctx),
                               ),
-                              borderRadius: AppDesign.innerBorderRadius(ctx),
+                              child: Icon(
+                                icon,
+                                size: 20,
+                                color: iconColor ?? scheme.primary,
+                              ),
                             ),
-                            child: Icon(
-                              icon,
-                              size: 20,
-                              color: iconColor ?? scheme.primary,
+                            const SizedBox(width: AppDesign.spacingSm + 4),
+                          ],
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: Theme.of(ctx).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
                             ),
                           ),
-                          const SizedBox(width: AppDesign.spacingSm + 4),
                         ],
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: Theme.of(ctx).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
+                      ),
+                      const SizedBox(height: AppDesign.spacingMd),
+                      content,
+                      if (actions != null) ...[
+                        const SizedBox(height: AppDesign.spacingLg),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children:
+                              actions
+                                  .expand(
+                                    (a) => [
+                                      a,
+                                      const SizedBox(width: AppDesign.spacingSm),
+                                    ],
+                                  )
+                                  .toList()
+                                ..removeLast(),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: AppDesign.spacingMd),
-                    content,
-                    if (actions != null) ...[
-                      const SizedBox(height: AppDesign.spacingLg),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children:
-                            actions
-                                .expand(
-                                  (a) => [
-                                    a,
-                                    const SizedBox(width: AppDesign.spacingSm),
-                                  ],
-                                )
-                                .toList()
-                              ..removeLast(),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

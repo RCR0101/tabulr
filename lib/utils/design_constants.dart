@@ -85,12 +85,12 @@ class AppDesign {
   static const Curve animCurve = Curves.easeOutCubic;
 
   // Sidebar dimensions
-  static const double sidebarWidth = 260.0;
-  static const double sidebarCollapsedWidth = 72.0;
+  static const double sidebarWidth = 232.0;
+  static const double sidebarCollapsedWidth = 76.0;
 
-  // Opacity levels for text/icon emphasis
+  // Opacity levels for text/icon emphasis (0.70 meets WCAG AA >= 4.5:1 on M3 light surfaces).
   static const double opacityHigh = 0.87;
-  static const double opacityMedium = 0.6;
+  static const double opacityMedium = 0.7;
   static const double opacityLow = 0.38;
   static const double opacityDivider = 0.12;
 
@@ -138,8 +138,9 @@ class AppDesign {
     bool dense = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final inputTheme = Theme.of(context).inputDecorationTheme;
     final radius = inputBorderRadius(context, dense: dense);
-    final borderAlpha = dense ? 0.15 : 0.3;
+    final borderAlpha = dense ? 0.45 : 0.65;
     return InputDecoration(
       labelText: label,
       hintText: hint,
@@ -154,12 +155,12 @@ class AppDesign {
       suffixIcon: suffixIcon,
       isDense: dense,
       filled: true,
-      fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+      fillColor: inputTheme.fillColor ?? scheme.surfaceContainerLow,
       border: OutlineInputBorder(borderRadius: radius),
       enabledBorder: OutlineInputBorder(
         borderRadius: radius,
         borderSide: BorderSide(
-          color: scheme.outline.withValues(alpha: borderAlpha),
+          color: scheme.outlineVariant.withValues(alpha: borderAlpha),
         ),
       ),
       focusedBorder: OutlineInputBorder(
@@ -194,20 +195,20 @@ class AppDesign {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final geometry = ThemeGeometry.of(context);
+    final borderWidth =
+        geometry.cardBorderWidth > 0 ? geometry.cardBorderWidth : 1.0;
     return BoxDecoration(
-      color: scheme.surface,
+      color: scheme.surfaceContainerLow,
       borderRadius: cardBorderRadius(context),
       border:
           selected
               ? Border.all(
                 color: scheme.primary.withValues(alpha: 0.55),
-                width:
-                    geometry.cardBorderWidth > 0 ? geometry.cardBorderWidth : 1,
+                width: borderWidth,
               )
               : Border.all(
-                color: scheme.outline.withValues(alpha: opacityDivider),
-                width:
-                    geometry.cardBorderWidth > 0 ? geometry.cardBorderWidth : 1,
+                color: scheme.outlineVariant.withValues(alpha: 0.65),
+                width: borderWidth,
               ),
       boxShadow:
           geometry.cardElevation <= 0

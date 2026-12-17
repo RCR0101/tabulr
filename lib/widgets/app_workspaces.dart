@@ -60,6 +60,7 @@ abstract final class AppWorkspaces {
       WorkspaceEntry.screen(DrawerScreen.cgpaCalculator, 'Grades & targets'),
       WorkspaceEntry.tool(AppTool.courseGuide, 'Curriculum'),
       WorkspaceEntry.tool(AppTool.electives, 'Electives'),
+      WorkspaceEntry.tool(AppTool.courseCatalog, 'Full Catalog'),
       WorkspaceEntry.screen(DrawerScreen.minors, 'Minors'),
       WorkspaceEntry.tool(AppTool.degreeAudit, 'Audit'),
     ]),

@@ -47,8 +47,31 @@ class WorkspaceFrame extends StatefulWidget {
   State<WorkspaceFrame> createState() => _WorkspaceFrameState();
 }
 
-class _WorkspaceFrameState extends State<WorkspaceFrame> {
+class _WorkspaceFrameState extends State<WorkspaceFrame>
+    with SingleTickerProviderStateMixin {
   bool _tabsVisible = true;
+  late final AnimationController _switchController;
+  late final Animation<double> _switchFade;
+  late final Animation<Offset> _switchSlide;
+
+  @override
+  void initState() {
+    super.initState();
+    _switchController = AnimationController(
+      vsync: this,
+      duration: AppDesign.motionFast,
+      value: 1.0,
+    );
+    final curved = CurvedAnimation(
+      parent: _switchController,
+      curve: AppDesign.curveStandard,
+    );
+    _switchFade = Tween<double>(begin: 0.84, end: 1.0).animate(curved);
+    _switchSlide = Tween<Offset>(
+      begin: const Offset(0, 0.008),
+      end: Offset.zero,
+    ).animate(curved);
+  }
 
   @override
   void didUpdateWidget(WorkspaceFrame oldWidget) {
@@ -56,7 +79,16 @@ class _WorkspaceFrameState extends State<WorkspaceFrame> {
     if (oldWidget.selectedId != widget.selectedId ||
         oldWidget.workspace.workspace != widget.workspace.workspace) {
       _showTabs();
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _switchController.forward(from: 0.0);
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    _switchController.dispose();
+    super.dispose();
   }
 
   void _showTabs() {
@@ -169,13 +201,30 @@ class _WorkspaceFrameState extends State<WorkspaceFrame> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        widget.workspace.label,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -.6,
+                      child: AnimatedSwitcher(
+                        duration:
+                            MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : AppDesign.motionFast,
+                        switchInCurve: AppDesign.curveStandard,
+                        switchOutCurve: Curves.easeInCubic,
+                        layoutBuilder:
+                            (currentChild, previousChildren) => Stack(
+                              alignment: AlignmentDirectional.centerStart,
+                              children: [
+                                ...previousChildren,
+                                if (currentChild != null) currentChild,
+                              ],
+                            ),
+                        child: Text(
+                          widget.workspace.label,
+                          key: ValueKey(widget.workspace.workspace),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -.6,
+                          ),
                         ),
                       ),
                     ),
@@ -195,7 +244,15 @@ class _WorkspaceFrameState extends State<WorkspaceFrame> {
             ],
           ),
         ),
-        Expanded(child: RepaintBoundary(child: widget.child)),
+        Expanded(
+          child: FadeTransition(
+            opacity: _switchFade,
+            child: SlideTransition(
+              position: _switchSlide,
+              child: RepaintBoundary(child: widget.child),
+            ),
+          ),
+        ),
       ],
     );
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -204,7 +261,13 @@ class _WorkspaceFrameState extends State<WorkspaceFrame> {
           mobile
               ? _WorkspaceScrollBody(
                 onNotification: _handleScrollNotification,
-                child: widget.child,
+                child: FadeTransition(
+                  opacity: _switchFade,
+                  child: SlideTransition(
+                    position: _switchSlide,
+                    child: widget.child,
+                  ),
+                ),
               )
               : Row(
                 children: [
@@ -332,55 +395,58 @@ class _WorkspaceDockItem extends StatelessWidget {
     final foreground = selected ? scheme.primary : scheme.onSurfaceVariant;
 
     return Semantics(
+      container: true,
       selected: selected,
       button: true,
       label: label,
       child: InkWell(
         onTap: onTap,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            AnimatedPositioned(
-              duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
-              curve: AppDesign.curveStandard,
-              top: 0,
-              left: selected ? 18 : 28,
-              right: selected ? 18 : 28,
-              child: AnimatedContainer(
+        child: ExcludeSemantics(
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              AnimatedPositioned(
                 duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
-                height: selected ? 3 : 0,
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  borderRadius: AppDesign.borderRadiusXxs,
+                curve: AppDesign.curveStandard,
+                top: 0,
+                left: selected ? 18 : 28,
+                right: selected ? 18 : 28,
+                child: AnimatedContainer(
+                  duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
+                  height: selected ? 3 : 0,
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: AppDesign.borderRadiusXxs,
+                  ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 9, 4, 5),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedScale(
-                    scale: selected ? 1.05 : 1,
-                    duration:
-                        reduceMotion ? Duration.zero : AppDesign.motionFast,
-                    curve: AppDesign.curveStandard,
-                    child: Icon(icon, size: 21, color: foreground),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: foreground,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 9, 4, 5),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedScale(
+                      scale: selected ? 1.05 : 1,
+                      duration:
+                          reduceMotion ? Duration.zero : AppDesign.motionFast,
+                      curve: AppDesign.curveStandard,
+                      child: Icon(icon, size: 21, color: foreground),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 3),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: foreground,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

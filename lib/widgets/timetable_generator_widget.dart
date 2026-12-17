@@ -750,10 +750,11 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         return TextField(
           controller: controller,
           focusNode: focusNode,
-          decoration: const InputDecoration(
-            hintText: 'Search courses by code or name...',
-            prefixIcon: Icon(Icons.search),
-            border: OutlineInputBorder(),
+          style: AppDesign.fieldText(context, size: 14),
+          decoration: AppDesign.inputDecoration(
+            context,
+            hint: 'Search courses by code or name...',
+            prefixIcon: const Icon(Icons.search),
           ),
         );
       },

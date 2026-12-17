@@ -931,7 +931,20 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         padding: const EdgeInsets.all(8),
         child: Row(
           children: [
-            Expanded(child: _buildCanvas(palette)),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration:
+                    MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : AppDesign.motionFast,
+                switchInCurve: AppDesign.curveStandard,
+                switchOutCurve: Curves.easeInCubic,
+                child: KeyedSubtree(
+                  key: ValueKey('$_isAgenda-${widget.layout.name}'),
+                  child: _buildCanvas(palette),
+                ),
+              ),
+            ),
             AnimatedContainer(
               duration: duration,
               curve: Curves.easeOutCubic,

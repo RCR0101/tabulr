@@ -14,13 +14,17 @@ class FadeSlidePageRoute<T> extends PageRouteBuilder<T> {
           final curved = CurvedAnimation(
             parent: animation,
             curve: AppDesign.curveStandard,
+            reverseCurve: Curves.easeInCubic,
           );
-          return SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0.025, 0),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.025, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
           );
         },
       );
@@ -51,16 +55,19 @@ class ExpandPageRoute<T> extends PageRouteBuilder<T> {
            final curved = CurvedAnimation(
              parent: animation,
              curve: AppDesign.curveStandard,
-             reverseCurve: AppDesign.curveStandard,
+             reverseCurve: Curves.easeInCubic,
            );
-           return SlideTransition(
-             position: Tween<Offset>(
-               begin: const Offset(0, 0.018),
-               end: Offset.zero,
-             ).animate(curved),
-             child: ScaleTransition(
-               scale: Tween<double>(begin: 0.992, end: 1).animate(curved),
-               child: child,
+           return FadeTransition(
+             opacity: curved,
+             child: SlideTransition(
+               position: Tween<Offset>(
+                 begin: const Offset(0, 0.018),
+                 end: Offset.zero,
+               ).animate(curved),
+               child: ScaleTransition(
+                 scale: Tween<double>(begin: 0.985, end: 1).animate(curved),
+                 child: child,
+               ),
              ),
            );
          },

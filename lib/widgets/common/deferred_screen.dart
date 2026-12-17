@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/ui/secure_logger.dart';
+import '../../utils/design_constants.dart';
 import 'shimmer_loading.dart';
 
 /// Loads a `deferred as` library before building the screen inside it.
@@ -41,21 +42,42 @@ class _DeferredScreenState extends State<DeferredScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return FutureBuilder<void>(
       future: _future,
       builder: (context, snapshot) {
+        final Widget content;
         if (snapshot.connectionState != ConnectionState.done) {
-          return widget.placeholder ??
-              const Scaffold(body: TimetableListSkeleton());
-        }
-        if (snapshot.hasError) {
+          content = KeyedSubtree(
+            key: const ValueKey('deferred-loading'),
+            child:
+                widget.placeholder ??
+                const Scaffold(body: TimetableListSkeleton()),
+          );
+        } else if (snapshot.hasError) {
           SecureLogger.error(
-              'DEFERRED', 'Failed to load deferred screen', snapshot.error);
-          return _DeferredLoadFailed(onRetry: () {
-            setState(() => _future = widget.load());
-          });
+            'DEFERRED',
+            'Failed to load deferred screen',
+            snapshot.error,
+          );
+          content = _DeferredLoadFailed(
+            key: const ValueKey('deferred-error'),
+            onRetry: () {
+              setState(() => _future = widget.load());
+            },
+          );
+        } else {
+          content = KeyedSubtree(
+            key: const ValueKey('deferred-ready'),
+            child: widget.builder(),
+          );
         }
-        return widget.builder();
+        return AnimatedSwitcher(
+          duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
+          switchInCurve: AppDesign.curveStandard,
+          switchOutCurve: Curves.easeInCubic,
+          child: content,
+        );
       },
     );
   }
@@ -66,7 +88,7 @@ class _DeferredScreenState extends State<DeferredScreen> {
 class _DeferredLoadFailed extends StatelessWidget {
   final VoidCallback onRetry;
 
-  const _DeferredLoadFailed({required this.onRetry});
+  const _DeferredLoadFailed({super.key, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {

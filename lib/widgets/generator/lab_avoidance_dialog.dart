@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../models/course.dart';
 import '../../models/timetable_constraints.dart';
+import '../../utils/design_constants.dart';
+import '../common/app_button.dart';
 
 class LabAvoidanceDialog extends StatefulWidget {
   /// Hours already marked to avoid labs, per day. These are shown as locked in
@@ -23,6 +25,7 @@ class _LabAvoidanceDialogState extends State<LabAvoidanceDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      shape: AppDesign.dialogShape(context),
       title: const Text('Add Lab Avoidance'),
       content: SizedBox(
         width: 400,
@@ -30,7 +33,7 @@ class _LabAvoidanceDialogState extends State<LabAvoidanceDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<DayOfWeek>(
-              decoration: const InputDecoration(labelText: 'Day'),
+              decoration: AppDesign.inputDecoration(context, label: 'Day'),
               initialValue: _selectedDay,
               items: DayOfWeek.values.map((day) => DropdownMenuItem(
                 value: day,
@@ -103,12 +106,16 @@ class _LabAvoidanceDialogState extends State<LabAvoidanceDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () => Navigator.pop(context),
         ),
-        FilledButton(
-          onPressed: _selectedDay != null && _selectedHours.isNotEmpty
+        AppButton(
+          label: 'Add',
+          compact: true,
+          onTap: _selectedDay != null && _selectedHours.isNotEmpty
             ? () {
                 final avoidLab = LabAvoidance(
                   day: _selectedDay!,
@@ -117,7 +124,6 @@ class _LabAvoidanceDialogState extends State<LabAvoidanceDialog> {
                 Navigator.pop(context, avoidLab);
               }
             : null,
-          child: const Text('Add'),
         ),
       ],
     );

@@ -3,6 +3,7 @@ import '../../models/timetable_constraints.dart';
 import '../../services/ui/responsive_service.dart';
 
 import '../../utils/design_constants.dart';
+import '../common/app_button.dart';
 class InstructorRankingDialog extends StatefulWidget {
   final Map<String, Map<String, List<String>>> courseSectionInstructors;
   final Map<String, InstructorRankings> currentRankings;
@@ -46,6 +47,7 @@ class _InstructorRankingDialogState extends State<InstructorRankingDialog>
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      shape: AppDesign.dialogShape(context),
       title: const Text('Rank Instructors by Preference'),
       content: SizedBox(
         width: ResponsiveService.isMobile(context) ? double.infinity : 650,
@@ -130,13 +132,16 @@ class _InstructorRankingDialogState extends State<InstructorRankingDialog>
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () => Navigator.pop(context),
         ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _rankings),
-          child: const Text('Save Rankings'),
+        AppButton(
+          label: 'Save Rankings',
+          compact: true,
+          onTap: () => Navigator.pop(context, _rankings),
         ),
       ],
     );

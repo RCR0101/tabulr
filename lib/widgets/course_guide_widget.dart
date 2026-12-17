@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import 'common/empty_state_widget.dart';
+import 'common/shimmer_loading.dart';
 import '../services/data/course_guide_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/profile_service.dart';
 import '../services/ui/responsive_service.dart';
+import '../services/ui/secure_logger.dart';
 import '../utils/branch_constants.dart' as constants;
 import '../utils/design_constants.dart';
+import '../utils/error_messages.dart';
 
 class CourseGuideWidget extends StatefulWidget {
   const CourseGuideWidget({super.key});
@@ -84,9 +87,10 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
       // button to ask it.
       if (_selectedPrimaryBranch != null) _loadCDCs();
     } catch (e) {
+      SecureLogger.error('COURSE_GUIDE', 'Failed to load branches', e);
       if (!mounted) return;
       setState(() {
-        _error = 'Failed to load branches: $e';
+        _error = getUserFriendlyError('Failed to load branches: $e');
         _isLoading = false;
       });
     }
@@ -138,9 +142,10 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
         _isSearching = false;
       });
     } catch (e) {
+      SecureLogger.error('COURSE_GUIDE', 'Failed to load CDCs', e);
       if (!mounted || seq != _loadSeq) return;
       setState(() {
-        _error = 'Failed to load CDCs: $e';
+        _error = getUserFriendlyError('Failed to load CDCs: $e');
         _cdcData = {};
         _isSearching = false;
       });
@@ -150,7 +155,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const CourseListSkeleton(count: 5);
     }
 
     if (_error != null && _availableBranches.isEmpty) {
@@ -449,7 +454,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
 
   Widget _buildResults() {
     if (_isSearching && _cdcData.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const CourseListSkeleton(count: 4);
     }
 
     if (_error != null) {

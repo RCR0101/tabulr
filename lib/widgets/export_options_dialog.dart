@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/export_options.dart';
 import '../utils/design_constants.dart';
 import '../services/ui/responsive_service.dart';
+import 'common/app_button.dart';
 
 class ExportOptionsDialog extends StatefulWidget {
   final ExportOptions initialOptions;
@@ -44,6 +45,7 @@ class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
     );
     
     return AlertDialog(
+      shape: AppDesign.dialogShape(context),
       insetPadding: isMobile 
         ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
         : null,
@@ -201,129 +203,77 @@ class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
               Row(
                 children: [
                   Expanded(
-                    child: TextButton(
-                      onPressed: () {
+                    child: AppButton(
+                      label: 'Cancel',
+                      variant: AppButtonVariant.secondary,
+                      compact: true,
+                      expand: true,
+                      onTap: () {
                         ResponsiveService.triggerSelectionFeedback(context);
                         Navigator.of(context).pop();
                       },
-                      style: TextButton.styleFrom(
-                        minimumSize: Size(
-                          double.infinity,
-                          ResponsiveService.getTouchTargetSize(context),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppDesign.buttonBorderRadius(context),
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ),
-                      child: const Text('Cancel'),
                     ),
                   ),
                   SizedBox(width: ResponsiveService.getAdaptiveSpacing(context, 12)),
                   Expanded(
-                    child: TextButton(
-                      onPressed: () {
+                    child: AppButton(
+                      label: 'Reset',
+                      variant: AppButtonVariant.secondary,
+                      compact: true,
+                      expand: true,
+                      onTap: () {
                         ResponsiveService.triggerMediumFeedback(context);
                         setState(() {
                           _options = const ExportOptions();
                         });
                       },
-                      style: TextButton.styleFrom(
-                        minimumSize: Size(
-                          double.infinity,
-                          ResponsiveService.getTouchTargetSize(context),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppDesign.buttonBorderRadius(context),
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ),
-                      child: const Text('Reset'),
                     ),
                   ),
                 ],
               ),
               SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 12)),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    ResponsiveService.triggerMediumFeedback(context);
-                    Navigator.of(context).pop(_options);
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                    minimumSize: Size(
-                      double.infinity,
-                      ResponsiveService.getTouchTargetSize(context),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppDesign.buttonBorderRadius(context),
-                    ),
-                  ),
-                  icon: Icon(Icons.download, size: ResponsiveService.getAdaptiveIconSize(context, 16)),
-                  label: Text('Export ${widget.formatLabel}'),
-                ),
+              AppButton(
+                label: 'Export ${widget.formatLabel}',
+                icon: Icons.download,
+                expand: true,
+                onTap: () {
+                  ResponsiveService.triggerMediumFeedback(context);
+                  Navigator.of(context).pop(_options);
+                },
               ),
             ],
           ],
         ),
       ),
       actions: isMobile ? null : [
-        TextButton(
-          onPressed: () {
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          compact: true,
+          onTap: () {
             ResponsiveService.triggerSelectionFeedback(context);
             Navigator.of(context).pop();
           },
-          style: TextButton.styleFrom(
-            minimumSize: Size(
-              0,
-              ResponsiveService.getTouchTargetSize(context),
-            ),
-          ),
-          child: const Text('Cancel'),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextButton(
-              onPressed: () {
-                ResponsiveService.triggerMediumFeedback(context);
-                setState(() {
-                  _options = const ExportOptions();
-                });
-              },
-              style: TextButton.styleFrom(
-                minimumSize: Size(
-                  0,
-                  ResponsiveService.getTouchTargetSize(context),
-                ),
-              ),
-              child: const Text('Reset'),
-            ),
-            SizedBox(width: ResponsiveService.getAdaptiveSpacing(context, 8)),
-            FilledButton.icon(
-              onPressed: () {
-                ResponsiveService.triggerMediumFeedback(context);
-                Navigator.of(context).pop(_options);
-              },
-              icon: Icon(Icons.download, size: ResponsiveService.getAdaptiveIconSize(context, 16)),
-              label: Text('Export ${widget.formatLabel}'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                minimumSize: Size(
-                  0,
-                  ResponsiveService.getTouchTargetSize(context),
-                ),
-              ),
-            ),
-          ],
+        AppButton(
+          label: 'Reset',
+          variant: AppButtonVariant.secondary,
+          compact: true,
+          onTap: () {
+            ResponsiveService.triggerMediumFeedback(context);
+            setState(() {
+              _options = const ExportOptions();
+            });
+          },
+        ),
+        AppButton(
+          label: 'Export ${widget.formatLabel}',
+          icon: Icons.download,
+          compact: true,
+          onTap: () {
+            ResponsiveService.triggerMediumFeedback(context);
+            Navigator.of(context).pop(_options);
+          },
         ),
       ],
       actionsPadding: isMobile 

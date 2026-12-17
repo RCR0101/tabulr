@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../services/core/timetable_ranker.dart';
 import '../common/app_tappable.dart';
@@ -93,6 +95,12 @@ class _ImportanceRow extends StatelessWidget {
     const values = AxisImportance.values;
     final scheme = Theme.of(context).colorScheme;
     final idx = values.indexOf(value);
+    final scaler = MediaQuery.textScalerOf(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final pillHeight = math.max(30.0, scaler.scale(24) + 6);
+    final pillWidth = math.max(156.0, scaler.scale(156));
+    final animDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -100,9 +108,10 @@ class _ImportanceRow extends StatelessWidget {
         children: [
           Expanded(
               child: Text(axis.label, style: const TextStyle(fontSize: 13))),
+          const SizedBox(width: 8),
           Container(
-            width: 156,
-            height: 30,
+            width: pillWidth,
+            height: pillHeight,
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
@@ -115,7 +124,7 @@ class _ImportanceRow extends StatelessWidget {
                   children: [
                     // Sliding selection pill — animates between segments.
                     AnimatedAlign(
-                      duration: const Duration(milliseconds: 220),
+                      duration: animDuration,
                       curve: Curves.easeOutCubic,
                       alignment:
                           Alignment(-1 + 2 * (idx / (values.length - 1)), 0),
@@ -137,7 +146,7 @@ class _ImportanceRow extends StatelessWidget {
                               onTap: () => onChanged(values[i]),
                               child: Center(
                                 child: AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 220),
+                                  duration: animDuration,
                                   curve: Curves.easeOutCubic,
                                   style: TextStyle(
                                     fontSize: 12,
@@ -149,7 +158,12 @@ class _ImportanceRow extends StatelessWidget {
                                         : scheme.onSurface
                                             .withValues(alpha: 0.7),
                                   ),
-                                  child: Text(values[i].label),
+                                  child: Text(
+                                    values[i].label,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.fade,
+                                  ),
                                 ),
                               ),
                             ),
