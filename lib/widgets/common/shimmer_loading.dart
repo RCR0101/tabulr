@@ -371,12 +371,17 @@ class GenericListSkeleton extends StatelessWidget {
     return ShimmerLoading(
       child: Padding(
         padding: const EdgeInsets.all(AppDesign.spacingMd),
-        child: Column(
-          children: List.generate(
-            count,
-            (_) => Padding(
-              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
-              child: ShimmerBlock(height: itemHeight, borderRadius: AppDesign.radiusMd),
+        // Draw only the rows that fit, so a short box never overflows.
+        child: LayoutBuilder(
+          builder: (context, c) => Column(
+            children: List.generate(
+              c.hasBoundedHeight
+                  ? count.clamp(0, c.maxHeight ~/ (itemHeight + AppDesign.spacingSm))
+                  : count,
+              (_) => Padding(
+                padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+                child: ShimmerBlock(height: itemHeight, borderRadius: AppDesign.radiusMd),
+              ),
             ),
           ),
         ),
