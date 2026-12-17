@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../../constants/app_constants.dart';
+import '../../utils/error_messages.dart';
 import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
@@ -326,9 +327,10 @@ class ProfessorService extends ChangeNotifier {
 
       SecureLogger.info('ProfessorService', 'Loaded ${_professors.length} professors');
     } catch (e) {
-      final message = 'Failed to load professors: ${e.toString()}';
-      SecureLogger.error('ProfessorService', message);
-      if (campusId == CampusService.campusId) _error = message;
+      SecureLogger.error('ProfessorService', 'Failed to load professors', e);
+      if (campusId == CampusService.campusId) {
+        _error = getUserFriendlyError('Failed to load professors: $e');
+      }
     } finally {
       // A superseded load must not hide the spinner of the current campus's
       // load, or the empty state flashes "No professors" while it runs.

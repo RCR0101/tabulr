@@ -39,7 +39,10 @@ void main() async {
   const loggerApiKey = String.fromEnvironment('LOGGER_API_KEY');
   final loggerKey = loggerApiKey.isEmpty ? null : loggerApiKey;
 
-  PerformanceMonitor().initialize(apiKey: loggerKey);
+  PerformanceMonitor().initialize(
+    enabled: !kDebugMode,
+    apiKey: loggerKey,
+  );
   // Ship app logs + admin audit trail to the logger worker -> R2 logs bucket.
   // Release-only (debug builds already log to the console) and warning+ to keep
   // worker invocations / R2 writes minimal in healthy operation.
@@ -65,10 +68,16 @@ void main() async {
     ),
   );
 
-  FirebaseFirestore.instance.settings = const Settings(
-    persistenceEnabled: true,
-    cacheSizeBytes: 40 * 1024 * 1024,
-  );
+  // On web, web/index.html configures multi-tab IndexedDB persistence via
+  // persistentMultipleTabManager(). Setting persistenceEnabled: true from Dart
+  // overwrites it with single-tab exclusive persistence in cloud_firestore_web,
+  // triggering FIRESTORE INTERNAL ASSERTION FAILED (ID: b815) across multiple tabs.
+  if (!kIsWeb) {
+    FirebaseFirestore.instance.settings = const Settings(
+      persistenceEnabled: true,
+      cacheSizeBytes: 40 * 1024 * 1024,
+    );
+  }
 
   await SecureLogger.measureAsync(
     'local_init',

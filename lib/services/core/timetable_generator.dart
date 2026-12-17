@@ -3,10 +3,8 @@ import 'dart:typed_data';
 import '../../models/course.dart';
 import '../../models/timetable_constraints.dart';
 import '../../models/credit_mix.dart';
-import '../../models/timetable.dart' as timetable;
 import '../../constants/app_constants.dart';
 import '../../utils/datetime_utils.dart';
-import 'clash_detector.dart';
 import 'timetable_ranker.dart';
 
 /// Generates ranked timetable options from a set of courses and user preferences.
@@ -169,10 +167,14 @@ class TimetableGenerator {
     // selected — see TimetableConstraints.creditBasis.
     final basis = constraints.creditBasis;
 
+    final courseByCode = {
+      for (final c in availableCourses) c.courseCode: c,
+    };
+
     // Preserve user ranking order for optionals
     final optionalCourses = constraints.optionalCourses
-        .map((code) => availableCourses.firstWhere((c) => c.courseCode == code,
-            orElse: () => Course(courseCode: code, courseTitle: '', lectureCredits: 0, practicalCredits: 0, totalCredits: 0, sections: [])))
+        .map((code) => courseByCode[code])
+        .whereType<Course>()
         .where((c) => c.sections.isNotEmpty)
         // A generated timetable a student cannot register for is not a result.
         // Optionals of the other basis are dropped rather than offered and
@@ -180,7 +182,14 @@ class TimetableGenerator {
         .where((c) => c.offersBasis(basis))
         .toList();
 
+    final twins = _Twins(constraints);
     final allCourses = [...mandatoryCourses, ...optionalCourses];
+    final allCourseIndex = {
+      for (final c in allCourses) c.courseCode: c,
+    };
+    final optionalChoices = {
+      for (final c in optionalCourses) c: _courseChoices(c, twins),
+    };
 
     final mandatoryCredits = mandatoryCourses.fold(
         0.0, (sum, c) => sum + (c.variantOn(basis)?.amount ?? 0));
@@ -188,7 +197,6 @@ class TimetableGenerator {
     // Every clash-free mandatory combination, scored with the ranker's own
     // measures. Clash-free by construction: the product only joins sections
     // whose hours are free, and mandatory exam clashes threw above.
-    final twins = _Twins(constraints);
     final bases = [
       for (final sections in _generateAllCombinations(mandatoryCourses, twins))
         _draft(sections, mandatoryCredits, basis, const {}),
@@ -223,7 +231,15 @@ class TimetableGenerator {
 
         final result = optionalCourses.isEmpty
             ? _OptionalResult(sections: base.sections, totalCredits: mandatoryCredits, optionalCodes: const {})
-            : _addOptionalCourses(base.sections, ordering, allCourses, constraints, mandatoryCredits, basis, twins);
+            : _addOptionalCourses(
+                base.sections,
+                ordering,
+                allCourseIndex,
+                optionalChoices,
+                constraints,
+                mandatoryCredits,
+                basis,
+              );
 
         final key = (result.sections.map((s) => '${s.courseCode}:${s.sectionId}').toList()..sort()).join('|');
         if (!seen.add(key)) continue;
@@ -625,15 +641,42 @@ class TimetableGenerator {
   static _OptionalResult _addOptionalCourses(
     List<ConstraintSelectedSection> base,
     List<Course> optionalCourses,
-    List<Course> allCourses,
+    Map<String, Course> courseIndex,
+    Map<Course, List<_Placed>> optionalChoices,
     TimetableConstraints constraints,
     double mandatoryCredits,
     CreditBasis basis,
-    _Twins twins,
   ) {
     var current = List<ConstraintSelectedSection>.from(base);
     double currentCredits = mandatoryCredits;
     final addedCodes = <String>{};
+    final maskLen = DayOfWeek.values.length;
+    final currentMask = Int32List(maskLen);
+    final midSemKeys = <String>{};
+    final endSemKeys = <String>{};
+    final seenExamCourses = <String>{};
+
+    for (final section in base) {
+      final m = _maskOf(section.section);
+      if (m != null) {
+        for (var d = 0; d < maskLen; d++) {
+          currentMask[d] |= m[d];
+        }
+      }
+      if (seenExamCourses.add(section.courseCode)) {
+        final course = courseIndex[section.courseCode];
+        if (course?.midSemExam != null) {
+          final e = course!.midSemExam!;
+          midSemKeys.add('${e.date.toIso8601String()}_${e.timeSlot}');
+        }
+        if (course?.endSemExam != null) {
+          final e = course!.endSemExam!;
+          endSemKeys.add('${e.date.toIso8601String()}_${e.timeSlot}');
+        }
+      }
+    }
+
+    final cap = constraints.maxCredits ?? capFor(basis);
 
     for (final optCourse in optionalCourses) {
       // "Any N of M": stop once the requested number of optionals is in.
@@ -644,14 +687,21 @@ class TimetableGenerator {
       // Measured on the run's own basis: an hours course has no unit count, so
       // reading totalCredits here would score every one of them as free.
       final optAmount = optCourse.variantOn(basis)?.amount ?? 0;
-      // The caller's ceiling wins when it set one; otherwise the published cap
-      // for this basis. Applied to both bases — skipping the check on hours let
-      // a 2026 run pack a timetable past 70 contact hours.
-      final cap = constraints.maxCredits ?? capFor(basis);
       if (currentCredits + optAmount > cap) continue;
 
-      final sectionCombos = _generateAllCombinations([optCourse], twins);
-      List<ConstraintSelectedSection>? bestCombo;
+      final midKey =
+          optCourse.midSemExam == null
+              ? null
+              : '${optCourse.midSemExam!.date.toIso8601String()}_${optCourse.midSemExam!.timeSlot}';
+      final endKey =
+          optCourse.endSemExam == null
+              ? null
+              : '${optCourse.endSemExam!.date.toIso8601String()}_${optCourse.endSemExam!.timeSlot}';
+      if (midKey != null && midSemKeys.contains(midKey)) continue;
+      if (endKey != null && endSemKeys.contains(endKey)) continue;
+
+      final sectionChoices = optionalChoices[optCourse] ?? const <_Placed>[];
+      _Placed? bestChoice;
       // Must be -infinity, not -1. [_comboFitness] scores the *whole* timetable
       // and is almost always negative (one gap hour already costs 1), so a -1
       // sentinel silently rejected every section of every optional on any week
@@ -659,19 +709,24 @@ class TimetableGenerator {
       // "choosing" not to fit optionals when it had never considered them.
       double bestScore = double.negativeInfinity;
 
-      for (final combo in sectionCombos) {
-        final candidate = [...current, ...combo];
-        if (!_isValidCombination(candidate, allCourses)) continue;
+      for (final choice in sectionChoices) {
+        if (choice.overlaps(currentMask)) continue;
+        final candidate = [...current, ...choice.sections];
 
         final score = _comboFitness(candidate, constraints);
         if (score > bestScore) {
           bestScore = score;
-          bestCombo = combo;
+          bestChoice = choice;
         }
       }
 
-      if (bestCombo != null) {
-        current = [...current, ...bestCombo];
+      if (bestChoice != null) {
+        current = [...current, ...bestChoice.sections];
+        for (var d = 0; d < maskLen; d++) {
+          currentMask[d] |= bestChoice.mask[d];
+        }
+        if (midKey != null) midSemKeys.add(midKey);
+        if (endKey != null) endSemKeys.add(endKey);
         currentCredits += optAmount;
         addedCodes.add(optCourse.courseCode);
       }
@@ -843,33 +898,6 @@ class TimetableGenerator {
       }
     }
     return null;
-  }
-
-  static bool _isValidCombination(List<ConstraintSelectedSection> sections, List<Course> courses) {
-    // Basic validation - check if sections have valid time slots
-    for (final section in sections) {
-      if (section.section.days.isEmpty || section.section.hours.isEmpty) {
-        return false; // Invalid section with no scheduled time
-      }
-    }
-    
-    // Convert to timetable.dart SelectedSection for clash detection
-    try {
-      final timetableSections = sections.map((s) => timetable.SelectedSection(
-        courseCode: s.courseCode,
-        sectionId: s.sectionId,
-        section: s.section,
-      )).toList();
-      
-      final clashes = ClashDetector.detectClashes(timetableSections, courses);
-      // Reject ANY clashes (both warnings and errors) to prevent conflict timetables
-      final isValid = clashes.isEmpty;
-      
-      return isValid;
-    } catch (e) {
-      
-      return false;
-    }
   }
 
   /// Cheap internal fitness used only to pick a section combo and prune the
@@ -1096,13 +1124,12 @@ class TimetableGenerator {
     }
 
     // Compre exam spread (midsems are too crammed to be useful here)
+    final courseIndex = {for (final c in courses) c.courseCode: c};
     final courseCodes = sections.map((s) => s.courseCode).toSet();
     final compreDates = <DateTime>[];
     for (final code in courseCodes) {
-      final course = courses.firstWhere((c) => c.courseCode == code, orElse: () => Course(
-        courseCode: code, courseTitle: '', lectureCredits: 0, practicalCredits: 0, totalCredits: 0, sections: [],
-      ));
-      if (course.endSemExam != null) compreDates.add(course.endSemExam!.date);
+      final course = courseIndex[code];
+      if (course?.endSemExam != null) compreDates.add(course!.endSemExam!.date);
     }
     if (compreDates.length >= 2) {
       compreDates.sort();
@@ -1127,9 +1154,8 @@ class TimetableGenerator {
       int matched = 0;
       int total = 0;
       for (final code in courseCodes) {
-        final course = courses.firstWhere((c) => c.courseCode == code, orElse: () => Course(
-          courseCode: code, courseTitle: '', lectureCredits: 0, practicalCredits: 0, totalCredits: 0, sections: [],
-        ));
+        final course = courseIndex[code];
+        if (course == null) continue;
         if (constraints.preferredMidsemSlot != null && course.midSemExam != null) {
           total++;
           if (course.midSemExam!.timeSlot == constraints.preferredMidsemSlot) {

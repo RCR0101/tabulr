@@ -103,6 +103,15 @@
           options.authDomain = cfg.authDomainOverride;
         }
         const app = m.firebase_core.initializeApp(options);
+        try {
+          const fs = m.firebase_firestore;
+          fs.initializeFirestore(app, {
+            localCache: fs.persistentLocalCache({
+              tabManager: fs.persistentMultipleTabManager(),
+              cacheSizeBytes: 40 * 1024 * 1024,
+            }),
+          });
+        } catch (_) {}
         const a = m.firebase_auth;
         a.initializeAuth(app, {
           errorMap: a.debugErrorMap,

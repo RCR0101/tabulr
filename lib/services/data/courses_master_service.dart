@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
 import '../../constants/app_constants.dart';
@@ -125,42 +126,52 @@ class CoursesMasterService {
   }
 
   Future<void> _doLoad(bool forceRefresh) async {
-    _loadStateController.add(false);
-    final campusId = CampusService.campusId;
+    final sw = Stopwatch()..start();
+    var cacheHit = false;
+    try {
+      _loadStateController.add(false);
+      final campusId = CampusService.campusId;
 
-    if (!forceRefresh) {
-      final cached = await _localCache.readIfFresh(
-        _cacheKey,
-        metadataRef: CampusService.metadataDocRef(_firestore),
-      );
-      if (cached != null) {
-        // Already persisted — don't rewrite (that would reset its TTL).
-        await _commit(campusId, cached, persist: false);
+      if (!forceRefresh) {
+        final cached = await _localCache.readIfFresh(
+          _cacheKey,
+          metadataRef: CampusService.metadataDocRef(_firestore),
+        );
+        if (cached != null) {
+          cacheHit = true;
+          // Already persisted — don't rewrite (that would reset its TTL).
+          await _commit(campusId, cached, persist: false);
+          return;
+        }
+      }
+
+      // Stamped on the persisted copy, so an upload landing mid-read is newer
+      // than the copy and the next readIfFresh refetches.
+      final readAt = DateTime.now();
+
+      // Pre-bundled catalogue: 1 read instead of ~2.8k. Falls back to the
+      // legacy per-document scan below if the bundle hasn't been generated yet.
+      final bundled = await _readBundle(campusId);
+      if (bundled != null) {
+        await _commit(campusId, bundled, readAt: readAt);
         return;
       }
+
+      final snapshot = await _firestore
+          .collection(FirestoreCollections.campuses)
+          .doc(campusId)
+          .collection(FirestoreCollections.coursesMaster)
+          .get()
+          .timeout(AppDurations.startupReadTimeout);
+
+      final docs = snapshot.docs.map((doc) => doc.data()).toList();
+      await _commit(campusId, docs, readAt: readAt);
+    } finally {
+      sw.stop();
+      SecureLogger.performance('fetch_courses_master', sw.elapsed, {
+        'cache_hit': cacheHit,
+      });
     }
-
-    // Stamped on the persisted copy, so an upload landing mid-read is newer
-    // than the copy and the next readIfFresh refetches.
-    final readAt = DateTime.now();
-
-    // Pre-bundled catalogue: 1 read instead of ~2.8k. Falls back to the
-    // legacy per-document scan below if the bundle hasn't been generated yet.
-    final bundled = await _readBundle(campusId);
-    if (bundled != null) {
-      await _commit(campusId, bundled, readAt: readAt);
-      return;
-    }
-
-    final snapshot = await _firestore
-        .collection(FirestoreCollections.campuses)
-        .doc(campusId)
-        .collection(FirestoreCollections.coursesMaster)
-        .get()
-        .timeout(AppDurations.startupReadTimeout);
-
-    final docs = snapshot.docs.map((doc) => doc.data()).toList();
-    await _commit(campusId, docs, readAt: readAt);
   }
 
   /// Publishes a freshly-loaded catalogue — but only if the campus hasn't

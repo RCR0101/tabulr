@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../constants/app_constants.dart';
 import '../../models/course_history.dart';
+import '../../utils/error_messages.dart';
 import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
@@ -60,6 +61,8 @@ class CourseHistoryService extends ChangeNotifier {
       return;
     }
 
+    final sw = Stopwatch()..start();
+    var cacheHit = false;
     // Pinned: the getter read after an await wrote a slower load for the campus
     // just left under the new campus's key.
     final cacheKey = 'course_history_$campusId';
@@ -74,6 +77,7 @@ class CourseHistoryService extends ChangeNotifier {
           cacheKey,
           metadataRef: CampusService.metadataDocRef(_firestore, campusId),
         );
+        cacheHit = entries != null;
       }
 
       if (entries == null) {
@@ -96,12 +100,15 @@ class CourseHistoryService extends ChangeNotifier {
       _error = null; // a failed load for another campus may have set it
       SecureLogger.info('CourseHistoryService',
           'Loaded ${_history.terms.length} terms, ${_history.courses.length} courses');
+      sw.stop();
+      SecureLogger.performance('fetch_course_history', sw.elapsed, {
+        'cache_hit': cacheHit,
+      });
     } catch (e) {
-      final message = 'Failed to load course history: $e';
-      SecureLogger.error('CourseHistoryService', message);
+      SecureLogger.error('CourseHistoryService', 'Failed to load course history', e);
       // A superseded load timing out must not wipe the current campus's data.
       if (campusId == CampusService.campusId) {
-        _error = message;
+        _error = getUserFriendlyError('Failed to load course history: $e');
         _history = CourseHistory.empty;
       }
     } finally {

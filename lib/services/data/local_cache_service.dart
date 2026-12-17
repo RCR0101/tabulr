@@ -23,6 +23,8 @@ class LocalCacheService {
   static const _maxAgeHours = 72;
   static const _webKeyPrefix = 'fs_cache_';
   String? _cacheDir;
+  final Map<String, Future<DocumentSnapshot<Map<String, dynamic>>>>
+  _inflightMetadata = {};
 
   Future<String> get _dir async {
     if (_cacheDir != null) return _cacheDir!;
@@ -71,6 +73,9 @@ class LocalCacheService {
   }
 
   static dynamic _sanitize(dynamic value) {
+    if (value == null || value is num || value is bool || value is String) {
+      return value;
+    }
     if (value is Timestamp) return value.toDate().toIso8601String();
     if (value is DateTime) return value.toIso8601String();
     if (value is Map) {
@@ -147,8 +152,22 @@ class LocalCacheService {
         return null;
       }
 
-      final metaSnap =
-          await metadataRef.get().timeout(AppDurations.startupReadTimeout);
+      final metaKey =
+          '${identityHashCode(metadataRef.firestore)}:${metadataRef.path}';
+      var inflight = _inflightMetadata[metaKey];
+      final isOwner = inflight == null;
+      if (isOwner) {
+        inflight = metadataRef.get().timeout(AppDurations.startupReadTimeout);
+        _inflightMetadata[metaKey] = inflight;
+      }
+      final DocumentSnapshot<Map<String, dynamic>> metaSnap;
+      try {
+        metaSnap = await inflight;
+      } finally {
+        if (isOwner && identical(_inflightMetadata[metaKey], inflight)) {
+          _inflightMetadata.remove(metaKey);
+        }
+      }
       onMetadata?.call(metaSnap.exists ? metaSnap.data() : null);
       if (metaSnap.exists) {
         final lastUpdated = metaSnap.data()?[metadataField];

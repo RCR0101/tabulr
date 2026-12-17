@@ -4,6 +4,7 @@ import '../../models/cdc_slot.dart';
 import '../../models/elective_pool.dart';
 import '../../utils/branch_constants.dart' as constants;
 import '../../constants/app_constants.dart';
+import '../ui/secure_logger.dart';
 import 'local_cache_service.dart';
 
 class BranchStructure {
@@ -72,12 +73,19 @@ class BranchStructureService {
   Future<void> _ensureLoaded() async {
     if (_loaded) return;
 
+    final sw = Stopwatch()..start();
+    var cacheHit = false;
     final cached = await _localCache.readIfFresh(
       _cacheKey,
       metadataRef: _metadataRef,
     );
     if (cached != null) {
+      cacheHit = true;
       _populateFromRawDocs(cached);
+      sw.stop();
+      SecureLogger.performance('fetch_branch_structures', sw.elapsed, {
+        'cache_hit': cacheHit,
+      });
       return;
     }
 
@@ -91,6 +99,10 @@ class BranchStructureService {
     }
     await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
     _populateFromRawDocs(rawDocs);
+    sw.stop();
+    SecureLogger.performance('fetch_branch_structures', sw.elapsed, {
+      'cache_hit': cacheHit,
+    });
   }
 
   void _populateFromRawDocs(List<Map<String, dynamic>> rawDocs) {

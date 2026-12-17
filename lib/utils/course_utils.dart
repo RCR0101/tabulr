@@ -53,12 +53,16 @@ class CourseUtils {
       final course = courses[i];
       final code = course.courseCode.toLowerCase();
       // The despaced code goes in the haystack too so a term can straddle the
-      // space in "CS F111"; instructors are searchable alongside code + title.
+      // space in "CS F111"; instructors are checked lazily only when code +
+      // title alone don't already satisfy all terms.
       final flatCode = code.replaceAll(' ', '');
-      final haystack = '$code $flatCode ${course.courseTitle.toLowerCase()} '
-          '${course.sections.map((s) => s.instructor.toLowerCase()).join(' ')}';
-
-      if (!terms.every(haystack.contains)) continue;
+      final title = course.courseTitle.toLowerCase();
+      final quickHaystack = '$code $flatCode $title';
+      if (!terms.every(quickHaystack.contains)) {
+        final fullHaystack =
+            '$quickHaystack ${course.sections.map((s) => s.instructor.toLowerCase()).join(' ')}';
+        if (!terms.every(fullHaystack.contains)) continue;
+      }
 
       hits.add((
         rank: flatCode == flatQuery

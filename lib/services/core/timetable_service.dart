@@ -596,27 +596,26 @@ class TimetableService {
   }
 
   List<TimetableSlot> generateTimetableSlots(List<SelectedSection> selectedSections, List<Course> availableCourses, {Campus? campus}) {
-    List<TimetableSlot> slots = [];
-    
+    if (selectedSections.isEmpty) return const [];
+    final courseIndex = {
+      for (final c in availableCourses) c.courseCode: c,
+    };
+    final List<TimetableSlot> slots = [];
+
     for (var selectedSection in selectedSections) {
       // Find the course title with improved fallback
-      String courseTitle = selectedSection.courseCode; // Default fallback
-      
-      try {
-        final course = availableCourses.firstWhere(
-          (c) => c.courseCode == selectedSection.courseCode,
-        );
+      final course = courseIndex[selectedSection.courseCode];
+      final String courseTitle;
+      if (course != null) {
         courseTitle = course.courseTitle;
-      } catch (e) {
-        // Course not found in current semester
-        // Try to get from cache or use course code as fallback
-        final cachedTitle = _allCourseService.getCachedCourseTitle(selectedSection.courseCode, campus: campus);
-        if (cachedTitle != null) {
-          courseTitle = cachedTitle;
-        }
-        // If no cached title, courseTitle remains as courseCode (better than 'Unknown Course')
+      } else {
+        courseTitle = _allCourseService.getCachedCourseTitle(
+              selectedSection.courseCode,
+              campus: campus,
+            ) ??
+            selectedSection.courseCode;
       }
-      
+
       // Use the new schedule structure to handle different hours for different days
       for (var scheduleEntry in selectedSection.section.schedule) {
         for (var day in scheduleEntry.days) {
@@ -632,48 +631,47 @@ class TimetableService {
         }
       }
     }
-    
+
     return slots;
   }
 
   // Check for incomplete course selections (missing L, P, or T sections)
   List<String> getIncompleteSelectionWarnings(List<SelectedSection> selectedSections, List<Course> availableCourses) {
-    List<String> warnings = [];
-    
+    if (selectedSections.isEmpty) return const [];
+    final courseIndex = {
+      for (final c in availableCourses) c.courseCode: c,
+    };
+    final List<String> warnings = [];
+
     // Group selected sections by course code
-    Map<String, List<SelectedSection>> courseSelections = {};
+    final Map<String, List<SelectedSection>> courseSelections = {};
     for (var selection in selectedSections) {
-      courseSelections[selection.courseCode] ??= [];
-      courseSelections[selection.courseCode]!.add(selection);
+      (courseSelections[selection.courseCode] ??= []).add(selection);
     }
-    
+
     // Check each course for missing section types
     for (var entry in courseSelections.entries) {
       final courseCode = entry.key;
       final selections = entry.value;
-      
+
       // Find the course to see what sections are available
-      final course = availableCourses.firstWhere(
-        (c) => c.courseCode == courseCode,
-        orElse: () => Course(courseCode: courseCode, courseTitle: '', lectureCredits: 0, practicalCredits: 0, totalCredits: 0, sections: []),
-      );
-      
-      if (course.sections.isEmpty) continue;
-      
+      final course = courseIndex[courseCode];
+      if (course == null || course.sections.isEmpty) continue;
+
       // Check what section types are available for this course
       final availableSectionTypes = course.sections.map((s) => s.type).toSet();
-      
+
       // Check what section types are selected
       final selectedSectionTypes = selections.map((s) => s.section.type).toSet();
-      
+
       // Find missing section types
       final missingSectionTypes = availableSectionTypes.difference(selectedSectionTypes);
-      
+
       for (var missingType in missingSectionTypes) {
         warnings.add('$courseCode ${missingType.name} not selected');
       }
     }
-    
+
     return warnings;
   }
 

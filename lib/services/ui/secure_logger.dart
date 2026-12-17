@@ -325,7 +325,14 @@ class SecureLogger {
       debug('PERFORMANCE', '$operation took ${duration.inMilliseconds}ms', perfContext);
     }
 
-    PerformanceMonitor().record(operation, duration.inMilliseconds, perfContext['performance'] as String, context);
+    final safeContext =
+        context == null || context.isEmpty ? null : _sanitizeContext(context);
+    PerformanceMonitor().record(
+      operation,
+      duration.inMilliseconds,
+      perfContext['performance'] as String,
+      safeContext,
+    );
   }
   
   /// Log user actions with privacy protection

@@ -16,7 +16,14 @@ String getUserFriendlyError(String rawError) {
   if (lower.contains('quota') || lower.contains('rate limit') || lower.contains('429')) {
     return 'Too many requests. Please wait a moment and try again.';
   }
-  if (lower.contains('firebase') || lower.contains('firestore')) {
+  if (lower.contains('persistence layer') ||
+      lower.contains('exclusive access') ||
+      lower.contains('b815')) {
+    return 'Another browser tab holds an exclusive local database lock. Close other Tabulr tabs or refresh, then try again.';
+  }
+  if (lower.contains('internal assertion') ||
+      lower.contains('firebase') ||
+      lower.contains('firestore')) {
     return 'There was a problem reaching the database. Please try again in a moment.';
   }
   if (lower.contains('parse') || lower.contains('format')) {
