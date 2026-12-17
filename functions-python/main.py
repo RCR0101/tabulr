@@ -108,15 +108,15 @@ CAMPUS_NAMES = {"pilani": "Pilani", "hyderabad": "Hyderabad", "hyd": "Hyderabad"
 
 def require_admin(req: https_fn.CallableRequest):
     if req.auth is None:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.UNAUTHENTICATED, "Must be signed in")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAUTHENTICATED, "Must be signed in")
     # Email-based admins: source of truth is the `admin_emails` collection
     # (keyed by lowercased email). Matches the Node functions / Firestore rules.
     email = (req.auth.token or {}).get("email")
     if not email:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.PERMISSION_DENIED, "Not an admin")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.PERMISSION_DENIED, "Not an admin")
     doc = get_db().collection("admin_emails").document(email.lower()).get()
     if not doc.exists:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.PERMISSION_DENIED, "Not an admin")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.PERMISSION_DENIED, "Not an admin")
     return req.auth.uid
 
 
@@ -2227,9 +2227,9 @@ def upload_timetable(req: https_fn.CallableRequest):
     EXAM_YEAR = req.data.get("examYear") or default_exam_year()
 
     if not campus_code or not storage_path:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "Missing fields")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Missing fields")
     if campus_code not in ("hyderabad", "pilani", "goa"):
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "Invalid campus")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Invalid campus")
 
     def _as_range(raw):
         if raw and isinstance(raw, list) and len(raw) == 2:
@@ -2272,7 +2272,7 @@ def upload_timetable(req: https_fn.CallableRequest):
         os.unlink(tmp_path)
 
     if not courses:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "No courses found in PDF")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "No courses found in PDF")
 
     # Preview: parse and diff against live, write nothing. The calendar is
     # skipped too — a dry run must have no side effects at all.
@@ -2287,7 +2287,7 @@ def upload_timetable(req: https_fn.CallableRequest):
             courses, campus_code, clear_first=True, force=bool(req.data.get("force")))
     except (CourseCountDropError, CourseSanityError) as e:
         raise https_fn.HttpsError(
-            https_fn.FunctionalErrorCode.FAILED_PRECONDITION, str(e))
+            https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(e))
 
     calendar_uploaded = 0
     if calendar_events:
@@ -2393,9 +2393,9 @@ def upload_exam_seating(req: https_fn.CallableRequest):
     extra_headers = req.data.get("excludeHeaders", [])
 
     if not campus_code or not storage_path:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "Missing fields")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Missing fields")
     if campus_code not in ("hyderabad", "pilani", "goa"):
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "Invalid campus")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Invalid campus")
 
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
         tmp_path = tmp.name
@@ -2408,7 +2408,7 @@ def upload_exam_seating(req: https_fn.CallableRequest):
         os.unlink(tmp_path)
 
     if not exams:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "No exam data found in PDF")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "No exam data found in PDF")
 
     write_exam_seating(campus_code, exams)
     return {"success": True, "examsUploaded": len(exams)}
@@ -2445,13 +2445,13 @@ def apply_seating_notice(req: https_fn.CallableRequest):
     require_admin(req)
     notice_id = req.data.get("noticeId")
     if not isinstance(notice_id, str) or not notice_id.startswith("lms_hyd_"):
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "Unknown notice")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Unknown notice")
     db = get_db()
     ref = db.collection("upstream_notices").document(notice_id)
     notice = (ref.get().to_dict() or {})
     pdf = next((a for a in notice.get("attachments", []) if a.get("name", "").lower().endswith(".pdf")), None)
     if notice.get("kind") != "seating" or not pdf:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.FAILED_PRECONDITION, "Not a seating notice with a PDF")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, "Not a seating notice with a PDF")
 
     path = upstream.download(pdf["url"])
     try:
@@ -2459,7 +2459,7 @@ def apply_seating_notice(req: https_fn.CallableRequest):
     finally:
         os.unlink(path)
     if not exams:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.FAILED_PRECONDITION, "No seating rows found in the PDF")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, "No seating rows found in the PDF")
 
     write_exam_seating("hyderabad", exams)
     ref.update({
@@ -2496,12 +2496,12 @@ def _changes_notice(req, with_snippets=False):
     require_admin(req)
     notice_id = req.data.get("noticeId")
     if not isinstance(notice_id, str) or not notice_id.startswith("lms_hyd_"):
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "Unknown notice")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Unknown notice")
     ref = get_db().collection("upstream_notices").document(notice_id)
     notice = ref.get().to_dict() or {}
     pdf = next((a for a in notice.get("attachments", []) if a.get("name", "").lower().endswith(".pdf")), None)
     if notice.get("kind") != "timetable_changes" or not pdf:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.FAILED_PRECONDITION,
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                                   "Not a timetable-changes notice with a PDF")
     path = upstream.download(pdf["url"])
     try:
@@ -2529,7 +2529,7 @@ def apply_changes_notice(req: https_fn.CallableRequest):
     ref, rows, _ = _changes_notice(req)
     keys = req.data.get("keys")
     if not isinstance(keys, list) or not keys:
-        raise https_fn.HttpsError(https_fn.FunctionalErrorCode.INVALID_ARGUMENT, "No changes selected")
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "No changes selected")
     docs, masters = _changes_inputs(rows)
     touched, applied = changes.apply_selected(rows, docs, masters, keys)
     db = get_db()

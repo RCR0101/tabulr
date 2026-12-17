@@ -154,9 +154,27 @@ def describe_slots(slots):
                      for e in slots_to_schedule(slots)) or "no hours"
 
 
-def parse_exams(cell):
+def live_exam_year(docs):
+    """The calendar year of the live timetable's exams. The PDF prints only
+    day/month, and an amendment always amends the live timetable, so its dates
+    belong to that term. main.EXAM_YEAR is wrong here: it is the upload-time
+    guess, which in December already points at next year's even semester."""
+    years = {}
+    for doc in docs.values():
+        for field in ("mid_sem_exam", "end_sem_exam"):
+            date = ((doc or {}).get(field) or {}).get("date") or ""
+            if date[:4].isdigit():
+                years[date[:4]] = years.get(date[:4], 0) + 1
+    if not years:
+        import main
+        return main.default_exam_year()
+    return int(max(years, key=years.get))
+
+
+def parse_exams(cell, year=None):
     """{"mid_sem_exam": ..., "end_sem_exam": ...} with only the fields the cell
-    states. "NO EXAM" clears whichever of the two the cell does not give."""
+    states. "NO EXAM" clears whichever of the two the cell does not give.
+    `year` replaces the year main's parsers guess (see live_exam_year)."""
     import main
     out = {}
     lines = [_clean(l) for l in (cell or "").split("\n") if _clean(l)]
@@ -166,6 +184,10 @@ def parse_exams(cell):
             out["mid_sem_exam"] = main.parse_midsem_exam(line)
         elif re.match(r"\d{1,2}/\d{1,2}\s+(FN|AN)\b", line):
             out["end_sem_exam"] = main.parse_endsem_exam(line)
+    if year:
+        for exam in out.values():
+            if exam and exam.get("date"):
+                exam["date"] = f"{year:04d}{exam['date'][4:]}"
     if no_exam:
         for field in ("mid_sem_exam", "end_sem_exam"):
             out.setdefault(field, None)
@@ -347,16 +369,16 @@ def _section(doc, section_id):
     return next((s for s in (doc or {}).get("sections", []) if s.get("sectionId") == section_id), None)
 
 
-def evaluate(row, doc, master=None, known=frozenset()):
+def evaluate(row, doc, master=None, known=frozenset(), year=None):
     """(status, reason, before, after, apply) for one row against the live
     course doc. `apply(doc)` returns the doc with the change made."""
     kind = row["kind"]
     if kind == "new_course":
-        return _evaluate_new_course(row, doc, master, known)
+        return _evaluate_new_course(row, doc, master, known, year)
     if doc is None:
         return "missing", f"{row['course']} is not in the timetable", "", "", None
     if kind == "exam":
-        return _evaluate_exam(row, doc)
+        return _evaluate_exam(row, doc, year)
 
     sec = _section(doc, row["section"])
     if kind == "schedule" and row.get("inherited"):
@@ -450,8 +472,8 @@ def evaluate(row, doc, master=None, known=frozenset()):
     return status, "; ".join(reasons), describe(live_slots, live_room), describe(target_slots, target_room), apply
 
 
-def _evaluate_exam(row, doc):
-    ex, new = parse_exams(row["existing"]), parse_exams(row["new"])
+def _evaluate_exam(row, doc, year=None):
+    ex, new = parse_exams(row["existing"], year), parse_exams(row["new"], year)
     if not new:
         return "manual", "No exam dates could be read", "", "", None
     changed = {f: v for f, v in new.items() if _exam_key(doc.get(f)) != _exam_key(v)}
@@ -468,10 +490,10 @@ def _evaluate_exam(row, doc):
     return "apply", "", before, after, apply
 
 
-def _evaluate_new_course(row, doc, master, known):
+def _evaluate_new_course(row, doc, master, known, year=None):
     slots, rooms = parse_slots(row["hours"])
     names = parse_names(row["instructor"], known)
-    exams = parse_exams(row["exam"])
+    exams = parse_exams(row["exam"], year)
     after = " · ".join(filter(None, [" ".join(row["sections"]), ", ".join(names),
                                      describe_slots(slots), ", ".join(rooms)]))
     if doc is not None:
@@ -527,10 +549,11 @@ def propose(rows, docs, masters):
     """The admin-facing list: one entry per row, judged against `docs`
     ({doc id: live course doc}) and `masters` ({doc id: catalogue row})."""
     known = known_names(docs)
+    year = live_exam_year(docs)
     out = []
     for r in keyed(rows):
         did = doc_id(r["course"])
-        status, reason, before, after, _ = evaluate(r, docs.get(did), masters.get(did), known)
+        status, reason, before, after, _ = evaluate(r, docs.get(did), masters.get(did), known, year)
         out.append({
             "key": r["key"], "kind": r["kind"], "course": r["course"],
             "section": r.get("section") or " ".join(r.get("sections", [])),
@@ -544,13 +567,14 @@ def apply_selected(rows, docs, masters, keys):
     doc as the rows before it left it. Returns ({doc id: new doc}, applied)."""
     keys = set(keys)
     known = known_names(docs)
+    year = live_exam_year(docs)
     working = dict(docs)
     touched, applied = {}, []
     for r in keyed(rows):
         if r["key"] not in keys:
             continue
         did = doc_id(r["course"])
-        status, _, before, after, fn = evaluate(r, working.get(did), masters.get(did), known)
+        status, _, before, after, fn = evaluate(r, working.get(did), masters.get(did), known, year)
         if status not in SELECTABLE or fn is None:
             continue
         working[did] = touched[did] = fn(working.get(did))

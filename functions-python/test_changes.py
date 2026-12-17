@@ -128,6 +128,26 @@ def test_tables_and_judging():
     assert list(touched) == ["CHEM_F211"]
 
 
+def test_december_reads_the_live_terms_year():
+    """In December main.EXAM_YEAR already means next year (the even semester's
+    upload), but an amendment posted then still amends this term's exams."""
+    import main
+    saved = main.EXAM_YEAR
+    main.EXAM_YEAR = main.default_exam_year(main.datetime(2026, 12, 15))
+    try:
+        assert main.EXAM_YEAR == 2027
+        rows = changes.rows_from_tables(TABLES)
+        props = {p["key"]: p for p in changes.propose(rows, DOCS, MASTERS)}
+        assert props["exam|CHEM F211||1"]["status"] == "apply", props["exam|CHEM F211||1"]
+        touched, _ = changes.apply_selected(rows, DOCS, MASTERS, ["exam|CHEM F211||1", "new_course|BITS G524||1"])
+        assert touched["CHEM_F211"]["end_sem_exam"]["date"].startswith("2026-12-05"), touched["CHEM_F211"]
+        assert touched["BITS_G524"]["mid_sem_exam"]["date"].startswith("2026-10-08"), touched["BITS_G524"]
+        # Nothing live to go by: fall back to the upload-time guess.
+        assert changes.live_exam_year({}) == main.default_exam_year()
+    finally:
+        main.EXAM_YEAR = saved
+
+
 # Rows per PDF, by kind, as the Timetable Division printed them.
 GOLDEN = {
     4: {"instructor": 2, "schedule": 9, "exam": 2, "new_course": 7},
@@ -155,8 +175,22 @@ def test_real_pdfs():
             assert changes.parse_exams(e["new"])["mid_sem_exam"] is None
 
 
+def test_error_codes_exist():
+    # A misspelt enum ("FunctionalErrorCode") turned every intended error into
+    # INTERNAL; the name is only looked up when an error is raised.
+    import re
+    from firebase_functions import https_fn
+    src = open(os.path.join(os.path.dirname(__file__), "main.py")).read()
+    used = set(re.findall(r"https_fn\.(\w+ErrorCode)\.(\w+)", src))
+    assert used, "no error codes found"
+    for enum, code in used:
+        assert hasattr(getattr(https_fn, enum, None), code), f"https_fn.{enum}.{code} does not exist"
+
+
 if __name__ == "__main__":
     test_cells()
     test_tables_and_judging()
+    test_december_reads_the_live_terms_year()
     test_real_pdfs()
+    test_error_codes_exist()
     print("test_changes.py passed")
