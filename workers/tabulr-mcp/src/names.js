@@ -162,7 +162,10 @@ export function resolveCourse(snap, raw, answers, fields, { offered = true } = {
       throw new ToolError(`${label(snap, meant)} is not offered ${at} this semester.${near.length ? ` Similar ones that are: ${near.map((c) => label(snap, c)).join(', ')}.` : ''}`);
     }
     const current = best.filter(isCurrent);
-    fit = current.length ? current : best;
+    // None runs now, so a nickname means the course it was coined for: "DSA"
+    // is CS F211, whatever other departments have called the same thing.
+    const coined = (nicknames.get(squash(String(raw))) ?? []).filter((c) => best.includes(c));
+    fit = coined.length ? coined : current.length ? current : best;
   }
   if (fit.length === 1) return fit[0];
   const key = answerKey(raw);

@@ -440,7 +440,7 @@ export function listElectives(snap, ref, { branch, kind, next_semester }, answer
       branch: b, kind: k, next_semester: past[0]?.[1].next_semester,
       likely: past.filter(([, h]) => h.ran > 0).sort((x, y) => y[1].ran - x[1].ran).map(([c, h]) => ({ ...row(c), ran_in: h.ran_in })),
       not_seen_count: past.filter(([, h]) => !h.ran).length,
-      note: 'Judged from past terms. The official timetable for next semester is not out yet.',
+      note: 'Judged from past terms, at the campus ran_in names. The official timetable for next semester is not out yet.',
     };
   }
   const offered = [...codes].filter((c) => snap.courses[c]);

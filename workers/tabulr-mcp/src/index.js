@@ -19,7 +19,7 @@ import {
   validate, campusFor, searchCourses, getSections, checkTimetable, listElectives, coreCourses, forgottenCore, linkIn, checkTerm,
   getPrerequisites, findPastPapers, shardId, semesterOf, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
 } from './tools.js';
-import { academicCalendar, courseHistory, examSeating, historyOf, minorRequirements, savedTimetables } from './planning.js';
+import { academicCalendar, canJudge, courseHistory, examSeating, historyOf, minorRequirements, savedTimetables } from './planning.js';
 import { VIEW_HTML, VIEW_MIME, VIEW_URI } from './view.js';
 import { EVERYONE, LOW, NAMES, PER_MINUTE, RESETS, STUDENT } from './limits.js';
 
@@ -166,7 +166,7 @@ const TOOLS = [
     title: 'List electives',
     description: 'A branch\'s discipline electives (DEL) or humanities electives (HUEL): what runs this semester, or with next_semester what is likely to run next, judged from past terms. Example: {"kind":"HUEL","next_semester":true}.',
     inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['DEL', 'HUEL'] }, next_semester: { type: 'boolean', description: 'True when they are planning the coming semester.' }, branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['kind'] },
-    run: async (a, c) => listElectives(c.snap, await c.reference(), a, c.answers, a.next_semester ? historyOf(await c.extra()) : null),
+    run: async (a, c) => listElectives(c.snap, await c.reference(), a, c.answers, a.next_semester ? historyOf(await c.history()) : null),
   },
   {
     name: 'course_history',
@@ -174,7 +174,7 @@ const TOOLS = [
     description: 'Which past semesters courses ran in, who was in charge, and how often they run in the kind of semester coming next. Use for "will DBMS be offered next sem?". Example: {"courses":["DBMS","Operating Systems"]}.',
     inputSchema: { type: 'object', properties: { courses: { type: 'array', maxItems: 12, items: { type: 'string' }, description: 'Courses as the student said them.' }, branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['courses'] },
     about: 'campus',
-    run: async (a, c) => courseHistory(c.snap, await c.extra(), a, c.answers),
+    run: async (a, c) => courseHistory(c.snap, await c.history(), a, c.answers),
   },
   {
     name: 'minor_requirements',
@@ -182,7 +182,7 @@ const TOOLS = [
     description: 'The minors on offer, or one minor\'s course groups, with which run now and how often they run in the coming kind of semester. Example: {"minor":"Data Science"}; omit minor to list them all.',
     inputSchema: { type: 'object', properties: { minor: str('The minor\'s name.'), campus: str('Omit for the student\'s own.') } },
     about: 'campus',
-    run: async (a, c) => minorRequirements(await c.minors(), c.snap, await c.extra(), a),
+    run: async (a, c) => minorRequirements(await c.minors(), c.snap, await c.history(), a),
   },
   {
     name: 'academic_calendar',
@@ -492,6 +492,12 @@ export class Engine extends DurableObject {
         minors: () => snapshot(env, 'mcp/minors.json', ctx),
         extra: () => snapshot(env, `mcp/extra-${snap.campus}.json`, ctx),
         student: () => this.student(email),
+        // Only Hyderabad's old booklets are on record so far.
+        history: async () => {
+          const own = await context.extra();
+          if (canJudge(own) || snap.campus === 'hyderabad') return own;
+          return { ...own, history: (await snapshot(env, 'mcp/extra-hyderabad.json', ctx)).history, standIn: 'hyderabad' };
+        },
       };
       let out;
       try {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Ask, ToolError } from '../src/names.js';
-import { academicCalendar, courseHistory, examSeating, historyOf, minorRequirements, savedTimetables } from '../src/planning.js';
+import { academicCalendar, canJudge, courseHistory, examSeating, historyOf, minorRequirements, savedTimetables } from '../src/planning.js';
 
 const snap = JSON.parse(readFileSync(new URL('./fixtures/hyderabad-mini.json', import.meta.url)));
 const err = (fn, re) => assert.throws(fn, (e) => e instanceof ToolError && re.test(e.message));
@@ -82,4 +82,17 @@ test('saved timetables: listed newest first, and one that no longer fits says so
   assert.equal(savedTimetables(snap, { name: 'plan b' }, on).clash_free, undefined);
   err(() => savedTimetables(snap, { name: 'zzz' }, on), /They have: Goa plan, Plan B, Plan A/);
   err(() => savedTimetables(snap, {}, { on: false }), /Connect AI/);
+});
+
+test('a campus with one semester on record never reads as "it won\'t run"', () => {
+  const pilani = { ...snap, campus: 'pilani' };
+  const one = { history: [ran('2026-27-1', 'CS F212')], seating: {} };
+  assert.equal(canJudge(one), false);
+  assert.equal(canJudge(extra), true);
+  assert.equal(canJudge({ history: [] }), false);
+  const r = courseHistory(pilani, { ...one, history: extra.history, standIn: 'hyderabad' }, { courses: ['DSA'] });
+  assert.equal(r.courses[0].ran_in, '2 of the last 2 second semesters on record at Hyderabad');
+  assert.match(r.judged_from, /no past semesters to judge by for Pilani, so this is how Hyderabad ran them/);
+  assert.equal(courseHistory(snap, extra, { courses: ['DSA'] }).judged_from, undefined);
+  err(() => examSeating(pilani, one, { courses: ['DBMS'] }, {}, { on: false }), /no exam seating for Pilani/);
 });

@@ -3,7 +3,7 @@
 // signed-in-only data, snapshotted by snapshot.js from functions/mcp.js.
 
 import ics from '../../../functions/ics.js';
-import { Ask, ToolError, label, resolveCourses, title } from './names.js';
+import { Ask, ToolError, campusName, label, resolveCourses, title } from './names.js';
 import { checkTimetable } from './tools.js';
 
 const ist = (now) => new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10);
@@ -15,8 +15,16 @@ function nextTerm(t) {
   return t.endsWith('-1') ? `${t.slice(0, 7)}-2` : `${y + 1}-${String((y + 2) % 100).padStart(2, '0')}-1`;
 }
 
+/** Whether [extra] has a past semester of the kind coming next, to judge by. */
+export function canJudge(extra) {
+  const last = extra.history.map((t) => t.term).sort().at(-1);
+  return !!last && extra.history.some((t) => t.term.at(-1) === nextTerm(last).at(-1));
+}
+
 /** code -> when it has run, judged against the semester after the newest on record. */
 export function historyOf(extra) {
+  // Another campus's record, standing in for one that has none (index.js).
+  const where = extra.standIn ? ` at ${campusName(extra.standIn)}` : '';
   const terms = [...extra.history].sort((a, b) => a.term.localeCompare(b.term));
   if (!terms.length) throw new ToolError('Tabulr has no course history for this campus yet.');
   const next = nextTerm(terms.at(-1).term);
@@ -29,7 +37,7 @@ export function historyOf(extra) {
     const last = ran.at(-1);
     return {
       next_semester: termName(next), ran: likeNext,
-      ran_in: `${likeNext} of the last ${alike.length} ${kind} semesters on record`,
+      ran_in: `${likeNext} of the last ${alike.length} ${kind} semesters on record${where}`,
       last_ran: last ? termName(last.term) : null,
       in_charge: last?.courses[id].ic ?? [],
       all: ran.map((t) => termName(t.term)).reverse(),
@@ -40,12 +48,14 @@ export function historyOf(extra) {
 export function courseHistory(snap, extra, { courses }, answers) {
   const codes = resolveCourses(snap, courses, answers, { offered: false });
   const history = historyOf(extra);
+  const elsewhere = extra.standIn && `Tabulr has no past semesters to judge by for ${campusName(snap.campus)}, so this is how ${campusName(extra.standIn)} ran them, people in charge included. Say so: the campuses often match for compulsory courses, less so for electives.`;
   const rows = codes.map((c) => {
     const { next_semester, ran, all, ...h } = history(c);
-    return { title: title(snap, c), code: c, next: next_semester, ...h, ran_every_time_in: all };
+    return { title: title(snap, c), code: c, next: next_semester, ...h, semesters_it_ran: all };
   });
   return {
     next_semester: rows[0].next,
+    ...(elsewhere ? { judged_from: elsewhere } : {}),
     courses: rows.map(({ next, ...r }) => r),
     note: 'Past terms are a guide, not a promise: the next timetable decides. Records have missing semesters.',
   };
@@ -102,6 +112,7 @@ export function academicCalendar(extra, { about, from, to }, now = Date.now()) {
 const newestFirst = (list) => [...list].sort((a, b) => String(b.updated ?? '').localeCompare(String(a.updated ?? '')));
 
 export function examSeating(snap, extra, { courses, bits_id }, answers, student, now = Date.now()) {
+  if (!Object.keys(extra.seating).length) throw new ToolError(`Tabulr has no exam seating for ${campusName(snap.campus)}. Tell the student to check their campus's notice.`);
   let codes;
   if (courses?.length) codes = resolveCourses(snap, courses, answers, { offered: false });
   else {

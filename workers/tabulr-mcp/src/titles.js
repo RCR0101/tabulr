@@ -33,6 +33,7 @@ const evenOut = (s) => s.replace(/(^|[\s/-])([a-z]+)/g, (all, gap, w) => (gap &&
 const cache = new Map();
 export function readable(code, official) {
   if (!official) return null;
+  official = official.replace(/\bA I\b/, 'AI'); // "GENERATIVE A I"
   const key = `${code}|${official}`;
   if (!cache.has(key)) {
     const full = bulletin.get(code);

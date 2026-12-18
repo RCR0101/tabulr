@@ -23,6 +23,7 @@ let dataDown = false;
 const asked = [];
 const waits = [];
 const missing = new Set();
+const past = {};
 globalThis.fetch = async (url, init) => {
   if (!String(url).includes('mcpData')) return Response.json(String(url).includes('mcpIsAdmin') ? { admin } : { fields: {} });
   asked.push([JSON.parse(init.body), init.headers.Authorization]);
@@ -39,7 +40,7 @@ function connect(email = 'f20230001@hyderabad.bits-pilani.ac.in') {
     LOGS_BUCKET: { put: async () => {} },
     QUOTA: { idFromName: () => 0, get: () => quota },
     DRIVES_METER: { idFromName: () => 0, get: () => ({ left: async () => ({ files: { left: 1490, of: 1500 }, everyone: { left: 49000, of: 50000 } }) }) },
-    SNAPSHOTS: { get: async (k) => (missing.has(k) ? null : { json: async () => (k.includes('reference') ? fx('reference-mini.json') : k.includes('extra') ? { history: [], calendar: [], seating: {} } : { ...snap, campus: k.slice(4, -5) }) }) },
+    SNAPSHOTS: { get: async (k) => (missing.has(k) ? null : { json: async () => (k.includes('reference') ? fx('reference-mini.json') : k.includes('extra') ? { history: past[k] ?? [], calendar: [], seating: {} } : { ...snap, campus: k.slice(4, -5) }) }) },
     ENGINE: { idFromName: () => 0, get: () => engine },
   };
   const engine = new Engine({ waitUntil: (p) => waits.push(p), storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, v) } }, env);
@@ -309,4 +310,14 @@ test('a whole timetable\'s link, as the server writes it, can be pasted back', a
   assert.ok((await call('swap_section', { sections: [link], course: 'OOP', type: 'practical' })).changes);
   assert.deepEqual((await call('check_timetable', { sections: ['DBMS L1'], friend: [link] })).with_friend.classes_together, []);
   assert.match((await call('check_timetable', { sections: ['x'.repeat(500)] })).error, /isn't a section pick/);
+});
+
+test('Pilani is judged by Hyderabad\'s record, and the answer says so', async () => {
+  const term = (id, ...codes) => ({ term: id, courses: Object.fromEntries(codes.map((c) => [c, { ic: [] }])) });
+  past['mcp/extra-hyderabad.json'] = [term('2025-26-2', 'CS_F212'), term('2026-27-1', 'CS_F213')];
+  past['mcp/extra-pilani.json'] = [term('2026-27-1', 'CS_F213')];
+  const r = body(await connect().modern('tools/call', { name: 'course_history', arguments: { courses: ['DBMS'], campus: 'pilani' } }));
+  assert.equal(r.campus, 'Pilani');
+  assert.equal(r.courses[0].ran_in, '1 of the last 1 second semesters on record at Hyderabad');
+  assert.match(r.judged_from, /Pilani/);
 });

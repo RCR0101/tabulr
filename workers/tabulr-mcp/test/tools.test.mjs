@@ -99,6 +99,11 @@ test('a name that fits several courses is asked about, never guessed', () => {
   assert.deepEqual(askAsText(ask(mech)).questions[0].options, ['Digital Design (CS F215)', 'Digital Design (EEE F215)']);
 });
 
+test('a nickname for something not running now still means one course', () => {
+  const s = { ...snap, titles: { ...snap.titles, 'ECOM F211': 'DATA STRUCTURES & ALGO', 'MAC F244': 'DATA STRUCTURES & ALGO' } };
+  assert.deepEqual(resolveCourses(s, ['DSA'], {}, { offered: false }), ['CS F211']);
+});
+
 test('a known branch picks its own department\'s course, and says so', () => {
   const answers = { branch: 'B4+A7' };
   assert.deepEqual(resolveCourses(shared, ['Digital Design', 'Principles of Economics (ECON F211)'], answers), ['CS F215', 'ECON F211']);
@@ -369,6 +374,7 @@ test('titles are spelled out only where the Bulletin agrees with the timetable',
   assert.equal(readable('XX F113', 'MATHEMATICS III'), 'Mathematics III');
   assert.equal(readable('XX F114', 'Atomic Structures, Bonding'), 'Atomic Structures, Bonding');
   assert.equal(readable('XX F115', undefined), null);
+  assert.equal(readable('CS F437', 'GENERATIVE A I'), 'Generative AI');
 });
 
 test('a pasted link reads back as its sections, and a bad one says so', () => {
