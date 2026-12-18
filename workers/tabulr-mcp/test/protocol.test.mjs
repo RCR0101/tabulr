@@ -45,7 +45,7 @@ function connect(email = 'f20230001@hyderabad.bits-pilani.ac.in') {
   const modern = (method, params = {}, capabilities = { elicitation: { form: {} } }) => post(method, {
     ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': capabilities },
   }, { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': method, ...(params.name ?? params.uri ? { 'Mcp-Name': params.name ?? params.uri } : {}) });
-  return { post, modern, used: () => store.get('used') };
+  return { post, modern, used: () => store.get('used'), branch: () => store.get('branch') };
 }
 const body = (r) => JSON.parse(r.result.content[0].text);
 const build = { name: 'generate_timetables', arguments: { mandatory: ['DBMS', 'Digital Design', 'M3'] } };
@@ -56,7 +56,7 @@ test('an older assistant still gets its handshake, and questions as text', async
   assert.equal(hello.result.protocolVersion, '2025-06-18');
   assert.equal(hello.result.resultType, undefined);
   assert.match(hello.result.instructions, /ask once/);
-  assert.equal((await c.post('tools/list', {})).result.tools.length, 13);
+  assert.equal((await c.post('tools/list', {})).result.tools.length, 14);
   const r = await c.post('tools/call', build);
   assert.equal(r.result.resultType, undefined);
   assert.match(body(r).questions[0].ask, /^Your branch/);
@@ -82,7 +82,8 @@ test('one form asks what is unclear, and its answers build the timetable', async
   const { method, params } = asked.inputRequests.student;
   assert.equal(method, 'elicitation/create');
   assert.match(params.message, /Hyderabad campus/);
-  assert.deepEqual(Object.keys(params.requestedSchema.properties), ['branch', 'free_day', 'earliest', 'lunch', 'compact']);
+  assert.deepEqual(Object.keys(params.requestedSchema.properties), ['branch', 'branch2', 'campus', 'free_day', 'earliest', 'lunch', 'compact']);
+  assert.equal(params.requestedSchema.properties.campus.default, 'hyderabad'); // from the BITS email, but shown
   assert.deepEqual(params.requestedSchema.required, ['branch']);
   assert.deepEqual([c.used().gen, c.used().call], [0, 1]); // a question isn't a generation
   const r = await c.modern('tools/call', {
@@ -117,7 +118,7 @@ test('an admin on a personal account is asked for the campus, and keeps it', asy
   assert.deepEqual(first.inputRequests.student.params.requestedSchema.required, ['campus']);
   const answer = (from, content) => c.modern('tools/call', { ...build, requestState: from.requestState, inputResponses: { student: { action: 'accept', content } } });
   const second = (await answer(first, { campus: 'goa' })).result;
-  assert.deepEqual(Object.keys(second.inputRequests.student.params.requestedSchema.properties), ['branch', 'free_day', 'earliest', 'lunch', 'compact']);
+  assert.deepEqual(Object.keys(second.inputRequests.student.params.requestedSchema.properties), ['branch', 'branch2', 'free_day', 'earliest', 'lunch', 'compact']);
   assert.match(second.inputRequests.student.params.message, /Goa campus/);
   assert.match(body(await answer(second, { branch: 'A7' })).timetable_for, /^Goa campus/);
 });
@@ -167,4 +168,49 @@ test('timetable tools point at a view that can be read and declares no outside o
   assert.doesNotMatch(page.text, /innerHTML|https?:\/\/(?!tabulr\.net\/s\/)/);
   assert.equal((await c.modern('resources/read', { uri: 'ui://other' })).error.code, -32602);
   assert.equal((await c.post('resources/list', {})).result.resources.length, 1);
+});
+
+test('an assistant with last week\'s tool list still gets answers', async () => {
+  const r = body(await connect().post('tools/call', { name: 'get_sections', arguments: { course: 'DBMS' } }));
+  assert.equal(r.courses[0].code, 'CS F212');
+});
+
+test('when nothing that runs has times, it says so instead of asking what to drop', async () => {
+  const keep = snap.courses['CS F212'];
+  snap.courses['CS F212'] = { ...keep, sections: keep.sections.map((s) => ({ ...s, schedule: [] })) };
+  const r = body(await connect().post('tools/call', { name: 'generate_timetables', arguments: { core: '2-2', branch: 'A7' } }));
+  assert.match(r.error, /^No timetable can be drawn: DATABASE SYSTEMS \(CS F212\): the timetable does not give its times yet\. Not running this semester: .*DATA STRUCTURES/);
+  snap.courses['CS F212'] = keep;
+});
+
+test('"build my 2-1 timetable" takes one call and one form', async () => {
+  const c = connect();
+  const mine = { name: 'generate_timetables', arguments: { core: '2-1' } };
+  const first = (await c.modern('tools/call', mine)).result;
+  assert.deepEqual(first.inputRequests.student.params.requestedSchema.required, ['branch']);
+  const reply = (from, content) => c.modern('tools/call', { ...mine, requestState: from.requestState, inputResponses: { student: { action: 'accept', content } } });
+  const second = (await reply(first, { branch: 'A7', branch2: 'none' })).result;
+  const form = second.inputRequests.student.params.requestedSchema;
+  assert.deepEqual(Object.keys(form.properties), ['choice_ECONF211MGTSF211', 'campus', 'free_day', 'earliest', 'lunch', 'compact']);
+  const out = body(await reply(second, { choice_ECONF211MGTSF211: 'ECON F211', free_day: 'any', earliest: 'any' }));
+  assert.deepEqual([...new Set(out.options[0].sections.map((s) => s.course))].sort(), ['CS F213', 'CS F214', 'CS F215', 'ECON F211', 'MATH F211']);
+  assert.deepEqual(out.compulsory_but_not_running, ['DISCR STRUC FOR COMP SCI (CS F222)']);
+  // A dual degree is kept whole, for next time too.
+  const dual = connect();
+  await dual.modern('tools/call', { name: 'core_courses', arguments: {}, inputResponses: { student: { action: 'accept', content: { branch: 'A7', branch2: 'B4' } } } });
+  assert.equal(dual.branch(), 'A7+B4');
+});
+
+test('the campus on the form can be changed, and a named one is not asked about', async () => {
+  const c = connect();
+  const clear = { name: 'generate_timetables', arguments: { mandatory: ['DBMS', 'M3'] } };
+  const first = (await c.modern('tools/call', clear)).result;
+  const r = await c.modern('tools/call', {
+    ...clear, requestState: first.requestState,
+    inputResponses: { student: { action: 'accept', content: { campus: 'goa', free_day: 'any', earliest: 'any' } } },
+  });
+  assert.match(body(r).timetable_for, /^Goa campus/);
+  const named = (await c.modern('tools/call', { ...clear, arguments: { ...clear.arguments, campus: 'pilani' } })).result.inputRequests.student.params;
+  assert.match(named.message, /Pilani campus/);
+  assert.equal(named.requestedSchema.properties.campus, undefined);
 });

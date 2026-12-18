@@ -99,10 +99,23 @@ const BRANCHES = {
   B1: ['MSc Biology', 'BIO'], B2: ['MSc Chemistry', 'CHEM'], B3: ['MSc Economics', 'ECON'], B4: ['MSc Mathematics', 'MATH'],
   B5: ['MSc Physics', 'PHY'], B7: ['Semiconductors and Nanoscience', 'SNS'],
 };
-export const BRANCH_FIELD = {
-  type: 'string', title: 'Your branch (for a dual degree, the engineering one)',
-  oneOf: Object.entries(BRANCHES).map(([code, [name]]) => ({ const: code, title: `${name} (${code})` })),
+const BRANCH_CHOICES = Object.entries(BRANCHES).map(([code, [name]]) => ({ const: code, title: `${name} (${code})` }));
+export const BRANCH_FIELDS = {
+  branch: { type: 'string', title: 'Your branch', oneOf: BRANCH_CHOICES },
+  branch2: {
+    type: 'string', title: 'Second branch, if you are doing a dual degree', default: 'none',
+    oneOf: [{ const: 'none', title: 'Not a dual degree' }, ...BRANCH_CHOICES],
+  },
 };
+
+/** [own]: the campus from the student's BITS email, ready picked. */
+export const campusField = (own) => ({
+  type: 'string', title: 'Campus', oneOf: ['hyderabad', 'pilani', 'goa'].map((c) => ({ const: c, title: campusName(c) })), ...(own ? { default: own } : {}),
+});
+
+/** The branch in a form's [answers], both halves joined for a dual degree. */
+export const answeredBranch = ({ branch, branch2 }) =>
+  (branch && branch2 && branch2 !== 'none' && branch2 !== branch && !branch.includes('+') ? `${branch}+${branch2}` : branch);
 
 /** "a7", "Computer Science" or "B4+A7" as branch codes joined by "+". */
 export function parseBranch(raw) {
@@ -160,7 +173,7 @@ export function resolveCourse(snap, raw, answers, fields, { offered = true } = {
     }
   } else if (new Set(fit.map(department)).size > 1 && fit.some((c) => Object.values(BRANCHES).some(([, d]) => d === department(c)))) {
     // Knowing the branch settles this one and every one after it.
-    fields.branch = BRANCH_FIELD;
+    Object.assign(fields, BRANCH_FIELDS);
     return null;
   }
   if (fit.length > 30) throw new ToolError(`"${raw}" fits ${fit.length} courses ${at}. Ask the student for more of its name, or their department.`);
@@ -179,9 +192,28 @@ export function resolveCourses(snap, raws, answers = {}, options) {
   return codes;
 }
 
+/**
+ * [row] for each of [raws], so one call can cover a whole semester's courses.
+ * A name that finds nothing reports that in its own row.
+ */
+export function eachCourse(snap, raws, answers = {}, options, row) {
+  const fields = {};
+  const found = raws.map((raw) => {
+    try {
+      return { code: resolveCourse(snap, raw, answers, fields, options) };
+    } catch (e) {
+      if (!(e instanceof ToolError) || raws.length === 1) throw e;
+      return { asked_for: raw, error: e.message };
+    }
+  });
+  if (Object.keys(fields).length) throw new Ask(`${campusName(snap.campus)} runs more than one course by that name.`, fields);
+  return { courses: found.map((f) => (f.error ? f : row(f.code))) };
+}
+
 /** [ask] as an ordinary result, for an assistant that can't show the student a form. */
 export const askAsText = (ask) => ({
   question_for_student: ask.message,
-  questions: Object.values(ask.fields).map((f) => ({ ask: f.title, ...(f.oneOf ? { options: f.oneOf.map((o) => o.title) } : {}) })),
-  next: 'Put this to the student, with your own question or choice UI if you have one. Do not choose for them. Then call this tool again with the answer: for a course its code in brackets, for a branch the branch argument, and without a course they chose to drop.',
+  // Fields with a default are extras that only a form has room for.
+  questions: Object.values(ask.fields).filter((f) => f.default === undefined).map((f) => ({ ask: f.title, ...(f.oneOf ? { options: f.oneOf.map((o) => o.title) } : {}) })),
+  next: 'Put this to the student, with your own question or choice UI if you have one. Do not choose for them. Then call this tool again with the answer: for a course its code in brackets, for a branch the branch argument (both halves of a dual degree, like "B4+A7"), and without a course they chose to drop.',
 });

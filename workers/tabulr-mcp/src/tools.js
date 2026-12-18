@@ -3,7 +3,7 @@
 // Every answer is compact JSON; every error says what to try next.
 
 import { CAMPUSES } from './snapshot.js';
-import { ToolError, Ask, BRANCH_FIELD, campusName, label, matches, normCode, parseBranch, resolveCourse, resolveCourses, suggest, title } from './names.js';
+import { ToolError, Ask, BRANCH_FIELDS, campusField, campusName, eachCourse, label, matches, normCode, parseBranch, resolveCourse, resolveCourses, suggest, title } from './names.js';
 
 const HOURS = { 1: '8AM', 2: '9AM', 3: '10AM', 4: '11AM', 5: '12PM', 6: '1PM', 7: '2PM', 8: '3PM', 9: '4PM', 10: '5PM', 11: '6PM', 12: '7PM' };
 const DAYS = ['M', 'T', 'W', 'Th', 'F', 'S'];
@@ -122,8 +122,9 @@ export function searchCourses(snap, { query }) {
   };
 }
 
-export function getSections(snap, { course }, answers) {
-  const [code] = resolveCourses(snap, [course], answers);
+export const getSections = (snap, { courses }, answers) => eachCourse(snap, courses, answers, {}, (code) => sectionsOf(snap, code));
+
+function sectionsOf(snap, code) {
   const doc = snap.courses[code];
   const by = { L: [], T: [], P: [] };
   for (const s of doc.sections || []) (by[typeOf(s)] ??= []).push({ id: s.sectionId, instructor: s.instructor, room: s.room, times: times(s) });
@@ -253,26 +254,71 @@ export function swapSection(snap, { sections, course, type }, answers) {
 function branchOf(raw, answers, why) {
   if (raw) return parseBranch(raw);
   if (answers.branch) return answers.branch;
-  throw new Ask(why, { branch: BRANCH_FIELD });
+  throw new Ask(why, BRANCH_FIELDS);
+}
+
+// A dual degree does its first two years in the MSc branch, so the BE
+// branch's later semesters all come a year later than its own chart says:
+// getMergedCDCs in lib/services/data/branch_structure_service.dart.
+const BE_SHIFT = { '2-1': '3-1', '2-2': '3-2', '3-1': '4-1', '3-2': '4-2' };
+
+/** "2-1" -> its compulsory courses, each a list of codes to take one of. */
+function coreChart(ref, b) {
+  const parts = b.split('+');
+  for (const part of parts) if (!ref.branches[part]) throw new ToolError(`Tabulr has no course list for branch ${part}. It has: ${Object.keys(ref.branches).sort().join(', ')}.`);
+  const msc = parts.find((p) => p.startsWith('B')), be = parts.find((p) => p.startsWith('A'));
+  const chart = {};
+  const add = (sem, list) => { if (list?.length) chart[sem] = [...new Set([...(chart[sem] ?? []), ...list])]; };
+  const own = (part) => Object.entries(ref.branches[part].cdcs ?? {});
+  const combined = msc && be && ref.branches[`${msc}_${be}`]?.cdcs;
+  if (combined && Object.keys(combined).length) for (const [sem, list] of Object.entries(combined)) add(sem, list);
+  else if (msc && be) {
+    for (const [sem, list] of own(msc)) add(sem, list);
+    for (const [sem, list] of own(be)) if (BE_SHIFT[sem]) add(BE_SHIFT[sem], list);
+  } else for (const part of parts) for (const [sem, list] of own(part)) add(sem, list);
+  // "ECON F211|MGTS F211" is one requirement with a choice (CdcSlot in lib/models/cdc_slot.dart).
+  return Object.fromEntries(Object.entries(chart).sort().map(([sem, list]) => [sem, list.map((x) => x.split('|').map(normCode))]));
+}
+
+function coreOf(ref, b, sem) {
+  const chart = coreChart(ref, b);
+  if (!chart[sem]) throw new ToolError(`No compulsory courses listed for ${b} in "${sem}". Semesters it has: ${Object.keys(chart).join(', ')}. "2-1" is second year, first semester.`);
+  return chart[sem];
+}
+
+const ONE_DEGREE = 'This is for a single degree. For a dual degree the engineering courses come later: pass both branches, like "B4+A7".';
+
+/** What [branch] has to take, in one semester or through the whole degree. */
+export function coreCourses(snap, ref, { branch, year_semester }, answers = {}) {
+  const b = branchOf(branch, answers, 'Which branch are you in?');
+  const split = (slots, show) => {
+    const choices = slots.filter((s) => s.length > 1);
+    return { compulsory: slots.filter((s) => s.length === 1).map(([c]) => show(c)), ...(choices.length ? { choose_one_of: choices.map((s) => s.map(show)) } : {}) };
+  };
+  const note = b.includes('+') ? {} : { note: ONE_DEGREE };
+  if (!year_semester) {
+    return { branch: b, semesters: Object.fromEntries(Object.entries(coreChart(ref, b)).map(([sem, slots]) => [sem, split(slots, (c) => label(snap, c))])), ...note };
+  }
+  return {
+    branch: b, year_semester,
+    ...split(coreOf(ref, b, year_semester), (c) => ({ title: title(snap, c), code: c, units: snap.courses[c]?.total_credits ?? null, offered_this_semester: !!snap.courses[c] })),
+    ...note,
+  };
 }
 
 /**
- * [branch]'s core or elective courses: what runs now, or with [next_semester]
- * what past terms say about the next one ([history] from planning.js).
+ * [branch]'s electives: what runs now, or with [next_semester] what past
+ * terms say about the next one ([history] from planning.js).
  */
-export function listElectives(snap, ref, { branch, kind, next_semester, year_semester }, answers = {}, history = null) {
+export function listElectives(snap, ref, { branch, kind, next_semester }, answers = {}, history = null) {
   const b = branchOf(branch, answers, 'Which branch are you in?');
   const k = String(kind ?? '').toUpperCase();
-  if (!['DEL', 'HUEL', 'CDC'].includes(k)) throw new ToolError('kind must be "DEL" (discipline electives), "HUEL" (humanities electives) or "CDC" (core courses).');
+  if (!['DEL', 'HUEL'].includes(k)) throw new ToolError('kind must be "DEL" (discipline electives) or "HUEL" (humanities electives).');
   const codes = new Set();
   for (const part of b.split('+')) {
     const data = ref.branches[part];
     if (!data) throw new ToolError(`Tabulr has no course list for branch ${part}. It has: ${Object.keys(ref.branches).sort().join(', ')}.`);
-    if (k === 'CDC') {
-      const terms = data.cdcs || {};
-      if (!terms[year_semester]) throw new ToolError(`For core courses pass year_semester, one of ${Object.keys(terms).sort().join(', ')}. Ask the student which they mean.`);
-      terms[year_semester].forEach((c) => codes.add(normCode(c)));
-    } else ((k === 'DEL' ? data.dels : data.huels) || []).forEach((c) => codes.add(normCode(c)));
+    ((k === 'DEL' ? data.dels : data.huels) || []).forEach((c) => codes.add(normCode(c)));
   }
   const row = (c) => ({ title: title(snap, c), code: c, units: snap.courses[c]?.total_credits ?? null });
   if (next_semester) {
@@ -285,16 +331,17 @@ export function listElectives(snap, ref, { branch, kind, next_semester, year_sem
     };
   }
   const offered = [...codes].filter((c) => snap.courses[c]);
-  const missing = [...codes].filter((c) => !snap.courses[c]);
   return {
     branch: b, kind: k,
     offered_this_semester: offered.map(row),
-    ...(k === 'CDC' ? { not_offered: missing.map((c) => label(snap, c)) } : { not_offered_count: missing.length }),
+    not_offered_count: codes.size - offered.length,
   };
 }
 
-export function getPrerequisites(ref, snap, { course }, answers) {
-  const code = ref.prereqs[normCode(course)] ? normCode(course) : resolveCourses(snap, [course], answers, { offered: false })[0];
+export const getPrerequisites = (ref, snap, { courses }, answers) =>
+  eachCourse(snap, courses, answers, { offered: false }, (code) => prerequisitesOf(ref, snap, code));
+
+function prerequisitesOf(ref, snap, code) {
   const p = ref.prereqs[code];
   const head = { title: title(snap, code), code };
   if (!p) return { ...head, prerequisites: 'none listed' };
@@ -327,13 +374,34 @@ const PREFERENCE_ARGS = ['freeDays', 'earliest', 'latest', 'maxHoursPerDay', 'pr
  * answers filled in. Asks (with [canAsk]) about unclear names and, if they
  * haven't said anything about their week, what they'd like from it.
  */
-export function generateRequest(snap, args, answers = {}, canAsk = false) {
+export function generateRequest(snap, args, answers = {}, canAsk = false, ref = null) {
   const fields = {};
   const codes = (list) => (list || []).map((r) => resolveCourse(snap, r, answers, fields));
   let mandatory = [...new Set(codes(args.mandatory))].filter((c) => c !== answers.give_up);
+  const notOffered = [];
+  const core = new Set();
+  if (args.core) {
+    const slots = coreOf(ref, branchOf(args.branch, answers, 'Which branch are you in? It decides your compulsory courses.'), args.core);
+    slots.flat().forEach((c) => core.add(c));
+    // The fixed ones first, so a choice can be checked against them.
+    for (const slot of slots.toSorted((a, b) => (a.length > 1) - (b.length > 1))) {
+      if (slot.some((c) => mandatory.includes(c))) continue; // already chosen by name
+      const runs = slot.filter((c) => snap.courses[c]);
+      const key = `choice_${runs.join('').replace(/\W/g, '')}`;
+      if (!runs.length) notOffered.push(slot.map((c) => label(snap, c)).join(' or '));
+      else if (runs.length === 1 || runs.includes(answers[key])) mandatory.push(runs.length === 1 ? runs[0] : answers[key]);
+      else fields[key] = { type: 'string', title: `Your ${args.core} has one of these. Which are you taking?`, oneOf: runs.map((c) => {
+        const clash = examClashes(snap, [...mandatory, c]).find((x) => x.codes.includes(c));
+        return { const: c, title: `${label(snap, c)}${clash ? `, but same ${clash.kind} as ${label(snap, clash.codes.find((x) => x !== c))}` : ''}` };
+      }) };
+    }
+    mandatory = mandatory.filter((c) => c !== answers.give_up);
+    if (!mandatory.length && !Object.keys(fields).length) throw new ToolError(`None of the compulsory courses for ${args.core} run at ${campusName(snap.campus)} this semester: ${notOffered.join(', ')}. They belong to the other half of the year; course_history shows when they usually run.`);
+  }
   const optional = [...new Set(codes(args.optional))].filter((c) => !mandatory.includes(c));
   const unclear = Object.keys(fields).length > 0;
   let examClash = false;
+  let compulsoryClash = false;
   if (!unclear) {
     const asking = [];
     for (const clash of examClashes(snap, mandatory)) {
@@ -347,6 +415,7 @@ export function generateRequest(snap, args, answers = {}, canAsk = false) {
         continue;
       }
       examClash = true;
+      compulsoryClash ||= group.every((c) => core.has(c));
       asking.push(group);
       fields[key] = {
         type: 'string', title: `These have the same ${kind} (${when}). Which would you keep?`,
@@ -355,18 +424,20 @@ export function generateRequest(snap, args, answers = {}, canAsk = false) {
     }
   }
   const askWeek = canAsk && !answers.asked && args.askPreferences !== false && !PREFERENCE_ARGS.some((k) => args[k] !== undefined);
-  if (askWeek) Object.assign(fields, PREFERENCE_FIELDS);
+  // The campus too, unless they named it: it came from their email unseen.
+  if (askWeek) Object.assign(fields, args.campus ? {} : { campus: campusField(snap.campus) }, PREFERENCE_FIELDS);
   if (unclear || examClash || askWeek) {
     throw new Ask([
       `Building for the ${campusName(snap.campus)} campus.`,
-      unclear ? 'Some names fit more than one course.' : '',
-      examClash ? 'Two exams at the same time can\'t both be taken, so one course has to go.' : '',
+      unclear ? 'A few courses need a choice from you.' : '',
+      compulsoryClash ? 'Two of your compulsory exams are printed at the same time, which your department has to sort out. To see a timetable for now, pick one.'
+        : examClash ? 'Two exams at the same time can\'t both be taken, so one course has to go.' : '',
       askWeek ? 'How would you like your week? Leave anything as it is if you don\'t mind.' : '',
     ].filter(Boolean).join(' '), fields);
   }
-  const { askPreferences, branch, ...rest } = args;
+  const { askPreferences, branch, core: _, ...rest } = args;
   return {
-    ...rest, mandatory, optional,
+    ...rest, mandatory, optional, ...(notOffered.length ? { notOffered } : {}),
     ...(DAYS.includes(answers.free_day) ? { freeDays: [answers.free_day] } : {}),
     ...(['2', '3'].includes(answers.earliest) ? { earliest: Number(answers.earliest) } : {}),
     ...(answers.lunch === true ? { protectLunch: true } : {}),
@@ -476,6 +547,8 @@ function sameTime(snap, code, id) {
 export function describeOptions(snap, out, req = {}) {
   const weeks = distinctWeeks(snap, out.options);
   return {
+    ...(req.leftOut ? { left_out: req.leftOut.map(({ code, why }) => `${label(snap, code)}: ${why}`) } : {}),
+    ...(req.notOffered ? { compulsory_but_not_running: req.notOffered } : {}),
     ...(weeks.length === 1 ? { note: 'Tabulr looked for other kinds of week (more free days, later starts, fewer gaps, earlier finish) and found none better than this one at any of them.' } : {}),
     options: weeks.map(({ rank, pros, cons, ...o }) => ({
       ...o,
@@ -489,6 +562,25 @@ export function describeOptions(snap, out, req = {}) {
       open_in_tabulr: openLink(snap.campus, picksOf(o)),
     })),
   };
+}
+
+/**
+ * Courses in [req] that can't be placed even alone, and why: [{code, why}].
+ * Nothing the student drops or picks would change that.
+ */
+export async function unplaceable(snap, req, generate) {
+  const out = [];
+  for (const code of req.mandatory) {
+    const alone = await generate({ ...req, mandatory: [code], optional: [], limit: 1 });
+    if (alone.options?.length) continue;
+    const sections = snap.courses[code].sections ?? [];
+    const untimed = [...new Set(sections.map(typeOf))].some((t) => sections.filter((s) => typeOf(s) === t).every((s) => !meets(s).length));
+    out.push({
+      code, why: !sections.length ? 'the timetable lists no sections for it'
+        : untimed ? 'the timetable does not give its times yet' : 'its own sections are printed at the same time as each other',
+    });
+  }
+  return out;
 }
 
 /**
@@ -510,7 +602,7 @@ export async function askWhatToDrop(snap, req, generate) {
 /** Same id rule as the crawler's shardKey and AcadDrivesService.shardUrl. */
 export const shardId = (code) => normCode(code).replace(/\s+/g, '_').replace(/\//g, '-');
 
-export function findPastPapers(shard, solutionsOf, { course, exam, year, title: name }, linkFor) {
+export function findPastPapers(shard, solutionsOf, { course, exam, year, title: name, limit = 20 }, linkFor) {
   const code = normCode(course);
   if (!shard) throw new ToolError(`No past papers filed under ${code}. Check the code with search_courses; cross-listed courses are often filed under their other code.`);
   const files = shard.files.filter((f) => f.resource_type === 'pyq' || f.resource_type === 'solutions');
@@ -525,7 +617,7 @@ export function findPastPapers(shard, solutionsOf, { course, exam, year, title: 
     .sort((a, b) => (b.acad_year ?? 0) - (a.acad_year ?? 0));
   // Names come from students' drives, so they reach the model short and flat.
   const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 120);
-  const out = papers.slice(0, 20).map((f) => ({
+  const out = papers.slice(0, limit).map((f) => ({
     name: clean(f.name), exam: f.exam ?? null, term: term(f), link: linkFor(f.storagePath),
     ...(pairs[f.id] && byId[pairs[f.id]] ? { solution: { name: clean(byId[pairs[f.id]].name), link: linkFor(byId[pairs[f.id]].storagePath) } } : {}),
   }));
@@ -535,7 +627,6 @@ export function findPastPapers(shard, solutionsOf, { course, exam, year, title: 
   }
   return {
     ...(name ? { title: name } : {}), code, papers: out,
-    ...(papers.length > 20 ? { more: papers.length - 20, hint: 'Filter by exam or year to see others.' } : {}),
-    note: 'Links work for 24 hours, open only that file, and are tied to your account.',
+    ...(papers.length > limit ? { more: papers.length - limit, hint: 'Filter by exam or year to see others.' } : {}),
   };
 }

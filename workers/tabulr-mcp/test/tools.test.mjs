@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { Ask, SETTLED, ToolError, askAsText, normCode, parseBranch, resolveCourses } from '../src/names.js';
 import {
-  validate, searchCourses, getSections, checkTimetable, listElectives, getPrerequisites,
-  findPastPapers, shardId, semesterOf, openLink, generateRequest, describeOptions, swapSection, askWhatToDrop, withOtherWeeks,
+  validate, coreCourses, searchCourses, getSections, checkTimetable, listElectives, getPrerequisites,
+  findPastPapers, shardId, semesterOf, openLink, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
 } from '../src/tools.js';
 
 globalThis.self ??= globalThis;
@@ -47,7 +47,7 @@ test('search finds by code prefix and title words, offered first', () => {
 });
 
 test('sections come grouped by type with exam dates', () => {
-  const r = getSections(snap, { course: 'cs f212' });
+  const r = getSections(snap, { courses: ['cs f212'] }).courses[0];
   assert.deepEqual(r.pick_one_each_of, ['L', 'P']);
   assert.equal(r.lectures[0].id, 'L1');
   assert.match(r.lectures[0].times[0], /^MWF 10AM$/);
@@ -78,14 +78,14 @@ test('courses are found the way students say them', () => {
   err(() => one('basket weaving'), /No course BASKET WEAVING/);
   assert.equal(resolveCourses(shared, ['DSA'], {}, { offered: false })[0], 'CS F211');
   assert.equal(searchCourses(shared, { query: 'dbms' }).results[0].code, 'CS F212');
-  assert.equal(getSections(snap, { course: 'dbms' }).title, 'DATABASE SYSTEMS');
+  assert.equal(getSections(snap, { courses: ['dbms'] }).courses[0].title, 'DATABASE SYSTEMS');
   assert.equal(checkTimetable(snap, { sections: ['DBMS L1', 'database systems P1'] }).courses[0], 'DATABASE SYSTEMS (CS F212)');
 });
 
 test('a name that fits several courses is asked about, never guessed', () => {
   const ask = (answers) => { try { return resolveCourses(shared, ['DBMS', 'Digital Design'], answers); } catch (e) { assert.ok(e instanceof Ask, e); return e; } };
   // First the branch, which settles this name and later ones.
-  assert.deepEqual(Object.keys(ask({}).fields), ['branch']);
+  assert.deepEqual(Object.keys(ask({}).fields), ['branch', 'branch2']);
   const mech = { branch: 'A4' };
   const field = ask(mech).fields.course_DIGITALDESIGN;
   assert.deepEqual(field.oneOf.map((o) => o.title), ['DIGITAL DESIGN (CS F215)', 'DIGITAL DESIGN (EEE F215)']);
@@ -177,8 +177,8 @@ test('the week is asked about once, and only if nothing was said', () => {
 });
 
 test('a course not offered says so, and a typo gets suggestions', () => {
-  err(() => getSections(snap, { course: 'CS F211' }), /^DATA STRUCTURES & ALGO \(CS F211\) is not offered at Hyderabad/);
-  err(() => getSections(snap, { course: 'CS F2l2' }), /Did you mean DATABASE SYSTEMS \(CS F212\)/);
+  err(() => getSections(snap, { courses: ['CS F211'] }), /^DATA STRUCTURES & ALGO \(CS F211\) is not offered at Hyderabad/);
+  err(() => getSections(snap, { courses: ['CS F2l2'] }), /Did you mean DATABASE SYSTEMS \(CS F212\)/);
 });
 
 test('check_timetable finds class clashes, exam clashes and missing types', () => {
@@ -226,13 +226,70 @@ test('electives are filtered to what is offered', () => {
   err(() => listElectives(snap, ref, { branch: 'A7', kind: 'OPEL' }), /DEL.*HUEL/);
   assert.throws(() => listElectives(snap, ref, { kind: 'DEL' }), (e) => e instanceof Ask && !!e.fields.branch);
   assert.equal(listElectives(snap, ref, { kind: 'DEL' }, { branch: 'A7' }).branch, 'A7');
-  const core = listElectives(snap, ref, { branch: 'A7', kind: 'CDC', year_semester: '3-1' });
-  assert.equal(core.offered_this_semester.length + core.not_offered.length, 4);
-  err(() => listElectives(snap, ref, { branch: 'A7', kind: 'CDC' }), /one of .*3-1/);
+});
+
+test('compulsory courses keep their choices, and shift for a dual degree', () => {
+  const r = coreCourses(snap, ref, { branch: 'A7', year_semester: '2-1' });
+  assert.deepEqual(r.compulsory.map((c) => c.code), ['CS F213', 'CS F214', 'CS F215', 'CS F222', 'MATH F211']);
+  assert.deepEqual(r.choose_one_of.map((s) => s.map((c) => c.code)), [['ECON F211', 'MGTS F211']]);
+  assert.equal(r.compulsory[0].offered_this_semester, true);
+  assert.match(r.note, /pass both branches/);
+  const dual = { branches: { ...ref.branches, B4: { cdcs: { '2-1': ['MATH F212'], '3-1': ['MATH F311'] } } } };
+  const whole = coreCourses(snap, dual, {}, { branch: 'A7+B4' }).semesters;
+  assert.deepEqual(whole['2-1'].compulsory, ['OPTIMIZATION (MATH F212)']);
+  assert.deepEqual(whole['3-1'].compulsory.length, 6); // B4's own, plus A7's 2-1
+  assert.equal(whole['4-1'].compulsory.length, 4); // A7's 3-1
+  err(() => coreCourses(snap, ref, { branch: 'A7', year_semester: '5-1' }), /Semesters it has: 1-1, .*3-2/);
+  assert.throws(() => coreCourses(snap, ref, {}), (e) => e instanceof Ask && !!e.fields.branch);
+});
+
+test('a whole semester is built from its compulsory courses', () => {
+  const build = (args, answers = {}) => generateRequest(snap, { core: '2-1', branch: 'A7', askPreferences: false, ...args }, answers, true, ref);
+  let ask;
+  try { build({}); } catch (e) { ask = e; }
+  assert.ok(ask instanceof Ask, ask);
+  assert.deepEqual(ask.fields.choice_ECONF211MGTSF211.oneOf.map((o) => o.const), ['ECON F211', 'MGTS F211']);
+  const req = build({}, { choice_ECONF211MGTSF211: 'MGTS F211' });
+  assert.deepEqual(req.mandatory, ['CS F213', 'CS F214', 'CS F215', 'MATH F211', 'MGTS F211']);
+  assert.deepEqual(req.notOffered, ['DISCR STRUC FOR COMP SCI (CS F222)']); // not in this small fixture
+  // Naming the choice answers it.
+  assert.ok(build({ mandatory: ['principles of economics'] }).mandatory.includes('ECON F211'));
+  err(() => build({ core: '3-2' }), /None of the compulsory courses for 3-2 run at Hyderabad/);
+});
+
+test('a course that can\'t be placed at all is explained, not put up for dropping', async () => {
+  const s = { campus: 'goa', titles: {}, courses: {
+    A: { sections: [{ sectionId: 'L1', type: 'L', schedule: [] }] },
+    B: { sections: [{ sectionId: 'L1', type: 'L', schedule: [{ days: ['S'], hours: [2] }] }, { sectionId: 'P1', type: 'P', schedule: [{ days: ['S'], hours: [2] }] }] },
+    C: { sections: [{ sectionId: 'L1', type: 'L', schedule: [{ days: ['M'], hours: [2] }] }] },
+    D: { sections: [] },
+  } };
+  const generate = async (r) => ({ options: r.mandatory[0] === 'C' ? [{}] : [] });
+  assert.deepEqual(await unplaceable(s, { mandatory: ['A', 'B', 'C', 'D'] }, generate), [
+    { code: 'A', why: 'the timetable does not give its times yet' },
+    { code: 'B', why: 'its own sections are printed at the same time as each other' },
+    { code: 'D', why: 'the timetable lists no sections for it' },
+  ]);
+});
+
+test('a choice says which side clashes, and a compulsory clash isn\'t the student\'s fault', () => {
+  const chart = { branches: { A7: { cdcs: { '2-1': ['ECON F211|MGTS F211', 'MGTS F211'], '2-2': ['ECON F211', 'MGTS F211'], '3-1': ['ECON F211|CS F212', 'MGTS F211'] } } } };
+  const ask = (core) => { try { return generateRequest(snap, { core, branch: 'A7', askPreferences: false }, {}, true, chart); } catch (e) { return e; } };
+  assert.deepEqual(ask('2-1').mandatory, ['MGTS F211']); // the fixed one already answers the choice
+  assert.match(ask('2-2').message, /your department has to sort out/);
+  assert.deepEqual(ask('3-1').fields.choice_ECONF211CSF212.oneOf.map((o) => o.title), [
+    'PRINCIPLES OF ECONOMICS (ECON F211), but same midsem as PRINCIPLES OF MANAGEMENT (MGTS F211)', 'DATABASE SYSTEMS (CS F212)']);
+});
+
+test('several courses in one call, each with its own answer', () => {
+  const r = getSections(snap, { courses: ['DBMS', 'basket weaving', 'OOP'] }).courses;
+  assert.deepEqual(r.map((c) => c.code ?? c.asked_for), ['CS F212', 'basket weaving', 'CS F213']);
+  assert.match(r[1].error, /No course BASKET WEAVING/);
+  assert.equal(getPrerequisites(ref, snap, { courses: ['DSA', 'DBMS'] }).courses.length, 2);
 });
 
 test('prerequisites read as all_of any_of', () => {
-  const r = getPrerequisites(ref, snap, { course: 'CS F211' });
+  const r = getPrerequisites(ref, snap, { courses: ['CS F211'] }).courses[0];
   assert.deepEqual(r.all_of, [{ any_of: ['DISCR STRUC FOR COMP SCI (CS F222)', 'DISCRETE MATHEMATICS (MATH F213)'] }]);
 });
 

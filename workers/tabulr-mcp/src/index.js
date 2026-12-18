@@ -14,10 +14,10 @@ import { OAuthProvider, authorizationErrorRedirect } from '@cloudflare/workers-o
 import { DurableObject } from 'cloudflare:workers';
 import './generator.js';
 import { CAMPUSES, getDoc, privateData, refresh as refreshSnapshots } from './snapshot.js';
-import { Ask, SETTLED, ToolError, askAsText, campusName, named, parseBranch, resolveCourses, title } from './names.js';
+import { Ask, SETTLED, ToolError, answeredBranch, askAsText, campusField, campusName, eachCourse, named, parseBranch, title } from './names.js';
 import {
-  validate, campusFor, searchCourses, getSections, checkTimetable, listElectives,
-  getPrerequisites, findPastPapers, shardId, semesterOf, generateRequest, describeOptions, swapSection, askWhatToDrop, withOtherWeeks,
+  validate, campusFor, searchCourses, getSections, checkTimetable, listElectives, coreCourses,
+  getPrerequisites, findPastPapers, shardId, semesterOf, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
 } from './tools.js';
 import { academicCalendar, courseHistory, examSeating, historyOf, minorRequirements, savedTimetables } from './planning.js';
 import { VIEW_HTML, VIEW_MIME, VIEW_URI } from './view.js';
@@ -39,13 +39,15 @@ const instructions = (canAsk, canDraw) => `Tabulr answers BITS Pilani timetable 
 - Campus defaults to the student's own (from their BITS email); pass campus only when they ask about another.
 ${canAsk
     ? '- Tabulr shows the student a short form when a name fits several courses or they haven\'t said how they\'d like their week. Don\'t ask those things yourself first. "student_answers" in a result is what they chose; mention it.'
-    : '- Before building a timetable, if the student hasn\'t said how they\'d like their week, ask once, with your question or choice UI if you have one: a free day, earliest class, lunch break, avoiding gaps.'}
+    : '- Before building a timetable, if the student hasn\'t said how they\'d like their week, ask once, with your question or choice UI if you have one: their campus (Tabulr assumes the one in their BITS email), a free day, earliest class, lunch break, avoiding gaps.'}
 - If a result has "question_for_student", put it to the student with its options, then call the tool again. Never choose for them.
 - "chosen_for_branch" lists courses Tabulr picked from several by the student's branch. Say so, in case it's wrong.
+- One call can usually do it: pass every course together rather than calling once per course, and for "build my 2-1 timetable" use generate_timetables with core. Tabulr knows each branch's compulsory courses (core_courses), so don't send students to the bulletin for them.
 - To build a timetable, use generate_timetables. To judge sections the student picked, check_timetable. To change or add one thing and keep the rest, swap_section rather than rebuilding.
 - Options are different kinds of week: introduce each by its "best_for". "same_time" lists sections at identical times; mention it once, as a choice that changes nothing.
 - When the semester is over, students are usually planning the next: use course_history and list_electives with next_semester, and say it is judged from past terms.
-${canDraw ? '- The student sees timetables drawn as a week under your reply, so don\'t repeat them as a table. Say what makes each one worth picking.\n' : ''}- If an option has "not_met", say plainly which of the student's wishes it breaks and which class breaks it. The options are the closest fits Tabulr found.
+${canDraw ? '- The student sees timetables drawn as a week under your reply, so don\'t repeat them as a table. Say what makes each one worth picking.\n' : ''}- "left_out" names courses that couldn't be placed and why, and "compulsory_but_not_running" ones not offered now. Tell the student: they still have to take them.
+- If an option has "not_met", say plainly which of the student's wishes it breaks and which class breaks it. The options are the closest fits Tabulr found.
 - When you show a timetable that has open_in_tabulr, give the student that link exactly as returned. It opens the timetable in Tabulr, where they press Import to save it. You can't save it for them.
 - Times are hour slots: "MWF 9AM" meets 9:00-9:50 on Monday, Wednesday and Friday.
 - Quote section ids, times and dates exactly as returned. If a tool returns an error, follow its suggestion rather than retrying the same call.
@@ -54,7 +56,9 @@ ${canDraw ? '- The student sees timetables drawn as a week under your reply, so 
 // ChatGPT treats a tool without readOnlyHint as one that changes things.
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
-const BRANCH = { type: 'string', description: 'The student\'s branch, like "A7" or "Computer Science", only if they said it. Tabulr remembers it.' };
+const BRANCH = { type: 'string', description: 'The student\'s branch, like "A7" or "Computer Science", only if they said it. Both halves of a dual degree, like "B4+A7". Tabulr remembers it.' };
+const YEAR_SEM = 'Year and semester as BITS writes it: "2-1" is second year, first semester.';
+const courseList = (maxItems) => ({ type: 'array', maxItems, items: { type: 'string' }, description: 'One or more courses as the student said them: names, nicknames ("DBMS") or codes. Ask for all of them in one call.' });
 const COURSE = 'The course as the student said it: a name ("Database Systems"), a nickname ("DBMS") or a code ("CS F212").';
 const str = (description) => ({ type: 'string', description });
 // What a tool's answer is about, so it can say so: this semester's timetable
@@ -71,8 +75,8 @@ const TOOLS = [
   {
     name: 'get_sections',
     title: 'Course sections',
-    description: 'Every lecture, tutorial and practical section of one course this semester, with instructors, rooms, times and exam dates. Example: {"course":"Database Systems"}.',
-    inputSchema: { type: 'object', properties: { course: str(COURSE), branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['course'] },
+    description: 'Every lecture, tutorial and practical section of one or more courses this semester, with instructors, rooms, times and exam dates. Example: {"courses":["DBMS","OOP"]}.',
+    inputSchema: { type: 'object', properties: { courses: courseList(8), branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['courses'] },
     run: (a, c) => getSections(c.snap, a, c.answers),
   },
   {
@@ -93,11 +97,12 @@ const TOOLS = [
   {
     name: 'generate_timetables',
     title: 'Build timetables',
-    description: 'Build ranked clash-free timetables (Tabulr\'s own generator) from mandatory courses, optional extras and preferences. Returns a few genuinely different weeks, each with what it is best for, sections, times, exam dates, pros, cons and a link that opens the option in Tabulr. Example: {"mandatory":["DBMS","Digital Design","MATH F211"],"freeDays":["S"],"earliest":2}.',
+    description: 'Build ranked clash-free timetables (Tabulr\'s own generator) from the student\'s compulsory courses for a semester, courses they name, optional extras and preferences. One call does it all: no need to look up courses or sections first. Returns a few genuinely different weeks, each with what it is best for, sections, times, exam dates, pros, cons and a link that opens the option in Tabulr. Example: {"mandatory":["DBMS","Digital Design","MATH F211"],"freeDays":["S"],"earliest":2}.',
     inputSchema: {
       type: 'object',
       properties: {
-        mandatory: { type: 'array', maxItems: 8, items: { type: 'string' }, description: 'Courses that must be in every option, by name or code, as the student said them.' },
+        core: str(`Adds the branch\'s compulsory courses for this semester, for "build my 2-1 timetable". ${YEAR_SEM}`),
+        mandatory: { type: 'array', maxItems: 8, items: { type: 'string' }, description: 'Courses that must be in every option, by name or code, as the student said them. With core, only the extra ones.' },
         optional: { type: 'array', maxItems: 8, items: { type: 'string' }, description: 'Extra courses to add if they fit, best first.' },
         optionalTarget: { type: 'integer', minimum: 0, maximum: 8, description: 'How many optional courses to aim for.' },
         freeDays: { type: 'array', maxItems: 6, items: { type: 'string', enum: ['M', 'T', 'W', 'Th', 'F', 'S'] }, description: 'Days to keep free of classes (required, not just preferred).' },
@@ -112,30 +117,46 @@ const TOOLS = [
         branch: BRANCH,
         campus: str('Omit for the student\'s own.'),
       },
-      required: ['mandatory'],
+      required: [],
     },
     generator: true,
     view: true,
     run: async (a, c) => {
-      const codes = [...(a.mandatory || []), ...(a.optional || [])];
-      if (!codes.length) throw new ToolError('mandatory needs at least one course.');
-      if (codes.length > MAX_GENERATE_COURSES) throw new ToolError(`At most ${MAX_GENERATE_COURSES} courses per request; move the least important to a second request.`);
+      if (!a.core && !a.mandatory?.length) throw new ToolError('Pass core (like "2-1") for the student\'s compulsory courses, or mandatory with the courses they want.');
       // The whole shortlist, so the few shown can be different kinds of week.
-      const req = { ...generateRequest(c.snap, a, c.answers, c.canAsk), limit: 50 };
+      const req = { ...generateRequest(c.snap, a, c.answers, c.canAsk, a.core ? await c.reference() : null), limit: 50 };
+      const count = req.mandatory.length + req.optional.length;
+      if (count > MAX_GENERATE_COURSES) throw new ToolError(`That is ${count} courses; at most ${MAX_GENERATE_COURSES} fit in one request. Ask the student which to leave out.`);
       const docs = Object.fromEntries([...req.mandatory, ...req.optional].map((code) => [code, c.snap.courses[code]]));
       const generate = async (r) => JSON.parse(await globalThis.tabulrGenerate(
         JSON.stringify(Object.fromEntries([...r.mandatory, ...r.optional].map((code) => [code, docs[code]]))), JSON.stringify(r)));
-      const out = await generate(req);
+      let out = await generate(req);
       if (out.error) throw new ToolError(named(c.snap, out.error));
+      if (!out.options.length) {
+        const stuck = await unplaceable(c.snap, req, generate);
+        if (stuck.length) {
+          if (stuck.length === req.mandatory.length) throw new ToolError(`No timetable can be drawn: ${stuck.map((x) => `${named(c.snap, x.code)}: ${x.why}`).join('; ')}.${req.notOffered ? ` Not running this semester: ${req.notOffered.join(', ')}.` : ''}`);
+          req.leftOut = stuck;
+          req.mandatory = req.mandatory.filter((code) => !stuck.some((x) => x.code === code));
+          out = await generate(req);
+        }
+      }
       if (!out.options.length) throw await askWhatToDrop(c.snap, req, generate);
       return describeOptions(c.snap, await withOtherWeeks(c.snap, req, out, generate), req);
     },
   },
   {
+    name: 'core_courses',
+    title: 'Compulsory courses',
+    description: 'The compulsory courses (CDCs, core courses) in a branch\'s programme chart, for one semester or the whole degree, with the choices it leaves ("Economics or Management"). Use for "which courses do I have to take in 2-1?". To build that semester, go straight to generate_timetables with core. Example: {"year_semester":"2-1"}.',
+    inputSchema: { type: 'object', properties: { year_semester: str(`${YEAR_SEM} Omit for every semester.`), branch: BRANCH, campus: str('Omit for the student\'s own.') } },
+    run: async (a, c) => coreCourses(c.snap, await c.reference(), a, c.answers),
+  },
+  {
     name: 'list_electives',
     title: 'List electives',
-    description: 'A branch\'s discipline electives (DEL), humanities electives (HUEL) or core courses (CDC): what runs this semester, or with next_semester what is likely to run next, judged from past terms. Example: {"kind":"HUEL","next_semester":true}.',
-    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['DEL', 'HUEL', 'CDC'] }, next_semester: { type: 'boolean', description: 'True when they are planning the coming semester.' }, year_semester: str('For CDC: the year and semester, like "2-2".'), branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['kind'] },
+    description: 'A branch\'s discipline electives (DEL) or humanities electives (HUEL): what runs this semester, or with next_semester what is likely to run next, judged from past terms. Example: {"kind":"HUEL","next_semester":true}.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['DEL', 'HUEL'] }, next_semester: { type: 'boolean', description: 'True when they are planning the coming semester.' }, branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['kind'] },
     run: async (a, c) => listElectives(c.snap, await c.reference(), a, c.answers, a.next_semester ? historyOf(await c.extra()) : null),
   },
   {
@@ -181,27 +202,37 @@ const TOOLS = [
   {
     name: 'get_prerequisites',
     title: 'Prerequisites',
-    description: 'What a course requires, from the bulletin: every group in all_of must be met, by any one course in its any_of. Example: {"course":"DSA"}.',
-    inputSchema: { type: 'object', properties: { course: str(COURSE) }, required: ['course'] },
+    description: 'What one or more courses require, from the bulletin: every group in all_of must be met, by any one course in its any_of. Example: {"courses":["DSA","Operating Systems"]}.',
+    inputSchema: { type: 'object', properties: { courses: courseList(12) }, required: ['courses'] },
     about: 'nothing',
     run: async (a, c) => getPrerequisites(await c.reference(), c.snap, a, c.answers),
   },
   {
     name: 'find_past_papers',
     title: 'Find past papers',
-    description: 'Past question papers for a course from Acad Drives, newest first, each with its solution when one matches. Links are personal and last 24 hours. Example: {"course":"DSA","exam":"midsem"}.',
-    inputSchema: { type: 'object', properties: { course: str(COURSE), exam: { type: 'string', enum: ['midsem', 'compre', 'quiz', 'test', 'lab_exam'] }, year: { type: 'integer', minimum: 1980, maximum: 2100, description: 'Calendar year of the exam, e.g. 2024.' } }, required: ['course'] },
+    description: 'Past question papers for one or more courses from Acad Drives, newest first, each with its solution when one matches. Links are personal and last 24 hours. Example: {"courses":["DSA","DBMS"],"exam":"midsem"}.',
+    inputSchema: { type: 'object', properties: { courses: courseList(5), exam: { type: 'string', enum: ['midsem', 'compre', 'quiz', 'test', 'lab_exam'] }, year: { type: 'integer', minimum: 1980, maximum: 2100, description: 'Calendar year of the exam, e.g. 2024.' } }, required: ['courses'] },
     about: 'nothing',
     run: async (a, c) => {
-      const [code] = resolveCourses(c.snap, [a.course], c.answers, { offered: false });
-      const obj = await c.env.DRIVES.get(`tabulr_meta/acad-drives/files/${shardId(code)}.json`);
-      const shard = obj ? await obj.json() : null;
-      const out = findPastPapers(shard, (files) => JSON.parse(globalThis.tabulrSolutions(JSON.stringify(files))), { ...a, course: code, title: title(c.snap, code) }, (p) => p);
+      const { courses } = eachCourse(c.snap, a.courses, c.answers, { offered: false }, (code) => ({ code }));
+      // Each link is signed, so several courses share the one-course limit.
+      const limit = Math.floor(20 / courses.length);
+      const solutions = (files) => JSON.parse(globalThis.tabulrSolutions(JSON.stringify(files)));
+      const papersOf = async ({ code }) => {
+        const obj = await c.env.DRIVES.get(`tabulr_meta/acad-drives/files/${shardId(code)}.json`);
+        try {
+          return findPastPapers(obj ? await obj.json() : null, solutions, { ...a, course: code, title: title(c.snap, code), limit }, (p) => p);
+        } catch (e) {
+          if (!(e instanceof ToolError) || courses.length === 1) throw e;
+          return { title: title(c.snap, code), code, error: e.message };
+        }
+      };
+      const out = await Promise.all(courses.map((x) => (x.error ? x : papersOf(x))));
       // One token per file: these links land in AI chats that get shared.
       const link = async (p) => `${FILES_BASE}/${p.split('/').map(encodeURIComponent).join('/')}?t=${
         encodeURIComponent(await signFileToken(c.userId, c.env.FILE_SECRET, p))}`;
-      await Promise.all(out.papers.flatMap((p) => [p, p.solution].filter(Boolean)).map(async (f) => { f.link = await link(f.link); }));
-      return out;
+      await Promise.all(out.flatMap((x) => x.papers ?? []).flatMap((p) => [p, p.solution].filter(Boolean)).map(async (f) => { f.link = await link(f.link); }));
+      return { courses: out, note: 'Links work for 24 hours, open only that file, and are tied to your account.' };
     },
   },
 ];
@@ -229,7 +260,7 @@ const rpcError = (id, code, message, { status = 200, data } = {}) =>
 const MODERN = '2026-07-28';
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const META = 'io.modelcontextprotocol/';
-const SERVER_INFO = { name: 'tabulr', title: 'Tabulr', version: '1.2.0' };
+const SERVER_INFO = { name: 'tabulr', title: 'Tabulr', version: '1.3.0' };
 const VIEW = { uri: VIEW_URI, name: 'Timetable', description: 'A week drawn as a timetable.', mimeType: VIEW_MIME };
 
 /** What's wrong with a modern request's envelope, as a Response, or null. */
@@ -389,6 +420,9 @@ export class Engine extends DurableObject {
       return text({ error: 'Could not check access just now. Try again in a minute.' }, true);
     }
     const tool = TOOLS.find((t) => t.name === name);
+    // Assistants keep a tool list for hours, so one from before `courses`
+    // took several may still send `course`.
+    if (tool.inputSchema.properties.courses && typeof raw.course === 'string') raw = { courses: [raw.course], ...raw };
     const [kind, max] = tool.generator ? ['gen', GENERATE_PER_USER_DAY] : ['call', PER_USER_DAY];
     const day = today();
     let used = await ctx.storage.get('used');
@@ -408,17 +442,14 @@ export class Engine extends DurableObject {
     try {
       const args = validate(tool.inputSchema, raw);
       // An admin's own Google account doesn't say which campus they mean.
+      if (!args.campus && CAMPUSES.includes(answers.campus)) args.campus = answers.campus;
       if (!args.campus && email && !userFromEmail(email) && tool.about !== 'nothing') {
-        if (!CAMPUSES.includes(answers.campus)) {
-          throw new Ask('Which campus is this for?', {
-            campus: { type: 'string', title: 'Campus', oneOf: CAMPUSES.map((c) => ({ const: c, title: campusName(c) })) },
-          });
-        }
-        args.campus = answers.campus;
+        throw new Ask('Which campus is this for?', { campus: campusField() });
       }
       const snap = await snapshot(env, `mcp/${campusFor(args, { campus })}.json`);
       // The branch: just said, answered on the form, or remembered.
-      const said = args.branch ?? answers.branch;
+      const said = args.branch ?? answeredBranch(answers);
+      delete answers.branch2;
       if (said) {
         answers.branch = parseBranch(said);
         await ctx.storage.put('branch', answers.branch);
