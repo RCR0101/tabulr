@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../models/cdc_slot.dart';
 import '../../models/elective_pool.dart';
 import '../../utils/branch_constants.dart' as constants;
@@ -90,7 +91,13 @@ class BranchStructureService {
   factory BranchStructureService() => _instance;
   BranchStructureService._();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  /// Test seam: an in-memory Firestore. Resolved on use, so a screen that shows
+  /// charts can be built before Firebase is up.
+  @visibleForTesting
+  FirebaseFirestore? firestoreForTest;
+
+  FirebaseFirestore get _firestore =>
+      firestoreForTest ?? FirebaseFirestore.instance;
   final LocalCacheService _localCache = LocalCacheService();
   final Map<String, BranchStructure> _cache = {};
   List<String>? _availableBranches;

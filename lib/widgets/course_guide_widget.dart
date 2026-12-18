@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import 'common/empty_state_widget.dart';
 import 'common/shimmer_loading.dart';
+import '../models/user_profile.dart';
 import '../services/data/course_guide_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/branch_structure_service.dart';
@@ -66,7 +67,12 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
   /// Pre-selects the student's saved defaults where they're valid options, so
   /// the guide opens on their own courses. Everything stays editable.
   void _prefillFromProfile(List<String> branches) {
-    final profile = ProfileService().cached;
+    final UserProfile profile;
+    try {
+      profile = ProfileService().cached;
+    } catch (_) {
+      return; // Firebase isn't up: previews and tests
+    }
     if (profile.primaryBranch != null &&
         branches.contains(profile.primaryBranch)) {
       _selectedPrimaryBranch = profile.primaryBranch;
@@ -624,7 +630,7 @@ class CourseGuideSemesterCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 // A choice is one course to take, not two, so it counts once.
-                '${slots.length} course${slots.length == 1 ? '' : 's'} · ${_unitsLabel(slots)} units',
+                '${slots.length} course${slots.length == 1 ? '' : 's'} · ${_loadLabel(slots)}',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: AppDesign.muted(context),
@@ -654,6 +660,17 @@ class CourseGuideSemesterCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The term's load, in units or credit hours. A few charts hold both kinds
+  /// of course, and those are never added together.
+  static String _loadLabel(List<CourseGuideSlot> slots) {
+    final hours = slots.where((s) => s.first.isInCreditHours).toList();
+    final units = slots.where((s) => !s.first.isInCreditHours).toList();
+    return [
+      if (units.isNotEmpty || hours.isEmpty) '${_unitsLabel(units)} units',
+      if (hours.isNotEmpty) '${_unitsLabel(hours)} credit hours',
+    ].join(' + ');
   }
 
   /// Total units for the term. A choice contributes the one course the student
