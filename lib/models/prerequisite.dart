@@ -60,12 +60,12 @@ class PrerequisiteGroup {
   bool get isEmpty => options.isEmpty;
   bool get isNotEmpty => options.isNotEmpty;
 
-  /// The relationship this requirement bears to the target course. Options are
-  /// expected to share a type; if they differ, the most binding one wins
-  /// (`pre` > `co/pre` > `nan`).
+  /// The relationship this requirement bears to the target course. Any one
+  /// option is enough, so if they differ a `co/pre` option wins: the student can
+  /// still meet the requirement by taking that one alongside.
   String get type {
-    if (options.any((o) => o.type.toLowerCase() == 'pre')) return 'pre';
     if (options.any((o) => o.type.toLowerCase() == 'co/pre')) return 'co/pre';
+    if (options.any((o) => o.type.toLowerCase() == 'pre')) return 'pre';
     return options.isEmpty ? 'pre' : options.first.type;
   }
 
@@ -93,11 +93,44 @@ class CoursePrerequisites {
   final List<PrerequisiteGroup> groups;
   final bool hasPrerequisites;
 
+  /// What the ERP lists, recorded only for courses where it contradicts the
+  /// published list in [groups]. Read it through [erpVariant].
+  final List<PrerequisiteGroup> erpGroups;
+
   const CoursePrerequisites({
     required this.courseCode,
     required this.groups,
     required this.hasPrerequisites,
+    this.erpGroups = const [],
   });
+
+  /// The ERP's version of this course, or null when the two sources agree.
+  /// Compared rather than trusted, so an admin edit that brings [groups] into
+  /// line with the ERP clears the disagreement by itself.
+  CoursePrerequisites? get erpVariant {
+    if (erpGroups.isEmpty || _signature(erpGroups) == _signature(groups)) {
+      return null;
+    }
+    return CoursePrerequisites(
+      courseCode: courseCode,
+      groups: erpGroups,
+      hasPrerequisites: true,
+    );
+  }
+
+  static String _signature(List<PrerequisiteGroup> groups) {
+    final parts = [
+      for (final g in groups)
+        ([for (final o in g.options) '${o.courseCode}:${o.type}']..sort())
+            .join('|'),
+    ]..sort();
+    return parts.join('&');
+  }
+
+  static List<PrerequisiteGroup> _groupsFrom(dynamic raw) => [
+        for (final g in (raw as List?) ?? const [])
+          PrerequisiteGroup.fromMap(g as Map<String, dynamic>),
+      ].where((g) => g.isNotEmpty).toList();
 
   /// Reads both the new grouped shape (`groups`) and the legacy flat shape
   /// (`prereqs` + `all_one`), converting the latter on the fly so the app keeps
@@ -106,14 +139,12 @@ class CoursePrerequisites {
     final courseCode = map['course_code'] ?? '';
 
     if (map['groups'] != null) {
-      final groups = (map['groups'] as List)
-          .map((g) => PrerequisiteGroup.fromMap(g as Map<String, dynamic>))
-          .where((g) => g.isNotEmpty)
-          .toList();
+      final groups = _groupsFrom(map['groups']);
       return CoursePrerequisites(
         courseCode: courseCode,
         groups: groups,
         hasPrerequisites: map['has_prerequisites'] ?? groups.isNotEmpty,
+        erpGroups: _groupsFrom(map['erp_groups']),
       );
     }
 
@@ -136,6 +167,8 @@ class CoursePrerequisites {
       'course_code': courseCode,
       'groups': groups.map((g) => g.toMap()).toList(),
       'has_prerequisites': hasPrerequisites,
+      if (erpGroups.isNotEmpty)
+        'erp_groups': erpGroups.map((g) => g.toMap()).toList(),
     };
   }
 

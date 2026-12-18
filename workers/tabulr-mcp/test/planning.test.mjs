@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Ask, ToolError } from '../src/names.js';
-import { academicCalendar, canJudge, courseHistory, examSeating, historyOf, minorRequirements, savedTimetables } from '../src/planning.js';
+import { academicCalendar, canJudge, courseHistory, examSeating, findProfessor, historyOf, minorRequirements, savedTimetables } from '../src/planning.js';
 
 const snap = JSON.parse(readFileSync(new URL('./fixtures/hyderabad-mini.json', import.meta.url)));
 const err = (fn, re) => assert.throws(fn, (e) => e instanceof ToolError && re.test(e.message));
@@ -50,6 +50,9 @@ test('the calendar starts today, unless asked about something in particular', ()
   assert.deepEqual(academicCalendar(extra, {}, at('2026-12-17')).events.length, 1);
   assert.equal(academicCalendar(extra, { about: 'withdrawal' }, at('2026-12-17')).events[0].date, '2026-10-30');
   assert.equal(academicCalendar(extra, { about: 'holidays' }, at('2026-12-17')).events.length, 1);
+  const withClass = { ...extra, calendar: [...extra.calendar, { date: '2026-08-01', label: 'Classwork begins', category: 'academic' }, { date: '2026-10-10', label: 'Mid-semester exams', category: 'exam' }] };
+  assert.equal(academicCalendar(withClass, { about: 'classes' }, at('2026-08-01')).events[0].what, 'Classwork begins');
+  assert.equal(academicCalendar(withClass, { about: 'midsem' }, at('2026-08-01')).events[0].what, 'Mid-semester exams');
   const none = academicCalendar(extra, { from: '2027-03-01' });
   assert.match(none.note, /may not cover/);
   assert.equal(none.calendar_covers, '2026-10-30 to 2026-12-25');
@@ -67,6 +70,9 @@ test('exam rooms go by BITS ID, asked for only when unknown', () => {
   err(() => examSeating(snap, extra, {}, {}, off), /Say which courses/);
   const on = { on: true, studentId: '2023A7PS0123H', timetables: [{ name: 'old', campus: 'hyderabad', updated: '2025', picks: [['MATH F211', 'L1']] }, { name: 'new', campus: 'hyderabad', updated: '2026', picks: [['CS F212', 'L1']] }] };
   assert.deepEqual(examSeating(snap, extra, {}, {}, on, at('2026-12-10')).exams, [{ course: 'Database Systems (CS F212)', date: '2026-12-03', room: 'F102', already_over: true }]);
+  const unlisted = examSeating(snap, extra, { courses: ['DBMS'], bits_id: '2026A7PS0001H' }, {}, off, at('2026-12-01')).exams[0];
+  assert.equal(unlisted.room, null);
+  assert.match(unlisted.note, /not in any listed room range/);
 });
 
 test('saved timetables: listed newest first, and one that no longer fits says so', () => {
@@ -95,4 +101,29 @@ test('a campus with one semester on record never reads as "it won\'t run"', () =
   assert.match(r.judged_from, /no past semesters to judge by for Pilani, so this is how Hyderabad ran them/);
   assert.equal(courseHistory(snap, extra, { courses: ['DSA'] }).judged_from, undefined);
   err(() => examSeating(pilani, one, { courses: ['DBMS'] }, {}, { on: false }), /no exam seating for Pilani/);
+});
+
+test('saved timetables flag older terms and minors fall back to snapshot units', () => {
+  const on = { on: true, timetables: [{ name: 'Old', campus: 'hyderabad', term: '2025-2026_sem1', updated: '2025-08-01', picks: [['CS F212', 'L1']] }] };
+  const old = savedTimetables(snap, { name: 'Old' }, on);
+  assert.equal(old.timetables[0].from_another_semester, true);
+  assert.equal(old.clash_free, undefined);
+  const minors = [{ name: 'Systems', verified: true, groups: [{ name: 'Core', required: 1, courses: [{ code: 'CS F212' }] }] }];
+  const r = minorRequirements(minors, snap, null, { minor: 'Systems' });
+  assert.equal(r.groups[0].courses[0].units, snap.courses['CS F212'].total_credits);
+});
+
+test('findProfessor matches names and checks IST live class status without leaking contact', () => {
+  const list = [
+    { name: 'Prof. Manik Gupta', chamber: 'H-210', email: 'manik@hyderabad.bits-pilani.ac.in', schedule: [{ courseCode: 'CS F212', sectionId: 'L1', room: 'F102', days: ['DayOfWeek.M'], hours: [3] }] },
+    { name: 'Other Prof', chamber: 'H-100', schedule: [] },
+  ];
+  // Monday 10:15 IST -> 04:45 UTC on 2026-08-03 (Monday)
+  const mon1015 = Date.parse('2026-08-03T04:45:00Z');
+  const r = findProfessor(list, snap, { query: 'Manik' }, mon1015);
+  assert.equal(r.results.length, 1);
+  assert.equal(r.results[0].chamber, 'H-210');
+  assert.equal(r.results[0].in_class_now, 'CS F212 L1 in F102');
+  assert.equal(r.results[0].contact, undefined);
+  assert.equal(findProfessor(list, snap, { query: 'Manik' }, Date.parse('2026-08-03T06:45:00Z')).results[0].in_class_now, false);
 });

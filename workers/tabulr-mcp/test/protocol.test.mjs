@@ -20,14 +20,18 @@ snap.courses['EEE F215'] = snap.courses['CS F215'];
 let admin = false;
 let student = { on: false };
 let dataDown = false;
+let profs = [];
+const drives = new Map();
 const asked = [];
 const waits = [];
 const missing = new Set();
 const past = {};
 globalThis.fetch = async (url, init) => {
   if (!String(url).includes('mcpData')) return Response.json(String(url).includes('mcpIsAdmin') ? { admin } : { fields: {} });
-  asked.push([JSON.parse(init.body), init.headers.Authorization]);
-  return dataDown ? new Response('', { status: 500 }) : Response.json(student);
+  const body = JSON.parse(init.body);
+  asked.push([body, init.headers.Authorization]);
+  if (dataDown) return new Response('', { status: 500 });
+  return Response.json(student);
 };
 
 function connect(email = 'f20230001@hyderabad.bits-pilani.ac.in') {
@@ -37,10 +41,12 @@ function connect(email = 'f20230001@hyderabad.bits-pilani.ac.in') {
   const env = {
     CALL_LIMIT: { limit: async () => ({ success: true }) }, GEN_LIMIT: { limit: async () => ({ success: true }) },
     MCP_CHECK_SECRET: 's3cret',
+    FILE_SECRET: 'file-s3cret',
     LOGS_BUCKET: { put: async () => {} },
+    DRIVES: { get: async (k) => (drives.has(k) ? { json: async () => drives.get(k) } : null) },
     QUOTA: { idFromName: () => 0, get: () => quota },
     DRIVES_METER: { idFromName: () => 0, get: () => ({ left: async () => ({ files: { left: 1490, of: 1500 }, everyone: { left: 49000, of: 50000 } }) }) },
-    SNAPSHOTS: { get: async (k) => (missing.has(k) ? null : { json: async () => (k.includes('reference') ? fx('reference-mini.json') : k.includes('extra') ? { history: past[k] ?? [], calendar: [], seating: {} } : { ...snap, campus: k.slice(4, -5) }) }) },
+    SNAPSHOTS: { get: async (k) => (missing.has(k) ? null : { json: async () => (k.includes('reference') ? { ...fx('reference-mini.json'), duplicates: { 'CS F215': ['EEE F215'] } } : k.includes('changes') ? { term: '2026-1', updates: [{ on: '2026-09-01T00:00:00Z', version: '2', courses: { 'CS F212': { sections: { L1: { room: ['F101', 'F102'] } } } } }] } : k.includes('professors') ? profs : k.includes('extra') ? { history: past[k] ?? [], calendar: [], seating: {} } : { ...snap, campus: k.slice(4, -5) }) }) },
     ENGINE: { idFromName: () => 0, get: () => engine },
   };
   const engine = new Engine({ waitUntil: (p) => waits.push(p), storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, v) } }, env);
@@ -63,7 +69,7 @@ test('an older assistant still gets its handshake, and questions as text', async
   assert.equal(hello.result.protocolVersion, '2025-06-18');
   assert.equal(hello.result.resultType, undefined);
   assert.match(hello.result.instructions, /ask once/);
-  assert.equal((await c.post('tools/list', {})).result.tools.length, 15);
+  assert.equal((await c.post('tools/list', {})).result.tools.length, 17);
   const r = await c.post('tools/call', build);
   assert.equal(r.result.resultType, undefined);
   assert.match(body(r).questions[0].ask, /^Your branch/);
@@ -137,7 +143,7 @@ test('a malformed modern request is refused as the spec says', async () => {
   assert.deepEqual([missing.status, missing.error.code], [400, -32020]);
   const old = await c.post('tools/list', meta('1900-01-01'), { 'MCP-Protocol-Version': '1900-01-01', 'Mcp-Method': 'tools/list' });
   assert.deepEqual([old.status, old.error.code, old.error.data.supported[0]], [400, -32022, '2026-07-28']);
-  const unknown = await c.modern('prompts/list');
+  const unknown = await c.modern('sampling/createMessage');
   assert.deepEqual([unknown.status, unknown.error.code], [404, -32601]);
   assert.ok(body(await c.modern('tools/call', { ...build, requestState: 'not json' }, {})).questions);
 });
@@ -180,6 +186,17 @@ test('timetable tools point at a view that can be read and declares no outside o
 test('an assistant with last week\'s tool list still gets answers', async () => {
   const r = body(await connect().post('tools/call', { name: 'get_sections', arguments: { course: 'DBMS' } }));
   assert.equal(r.courses[0].code, 'CS F212');
+});
+
+test('what is left of a degree, and what changed, through the endpoint', async () => {
+  const c = connect();
+  const left = body(await c.post('tools/call', { name: 'degree_progress', arguments: { completed_through: '2-1', branch: 'A7' } }));
+  assert.equal(left.error, undefined);
+  assert.ok(left.compulsory.done > 0 && left.compulsory.done < left.compulsory.of);
+  const r = body(await c.post('tools/call', { name: 'check_timetable', arguments: { sections: ['DBMS L1'] } }));
+  assert.deepEqual(r.changed, ['Database Systems (CS F212) L1: room was F101, now F102 (timetable update of Tue 1 Sep)']);
+  missing.add('mcp/changes-goa.json'); // nothing has changed there: no file, no error
+  assert.equal(body(await c.post('tools/call', { name: 'check_timetable', arguments: { sections: ['DBMS L1'], campus: 'goa' } })).changed, undefined);
 });
 
 test('when nothing that runs has times, it says so instead of asking what to drop', async () => {
@@ -320,4 +337,54 @@ test('Pilani is judged by Hyderabad\'s record, and the answer says so', async ()
   assert.equal(r.campus, 'Pilani');
   assert.equal(r.courses[0].ran_in, '1 of the last 1 second semesters on record at Hyderabad');
   assert.match(r.judged_from, /Pilani/);
+});
+
+test('prompts list and expand safely, and invalid arguments do not burn quota', async () => {
+  const c = connect();
+  const list = (await c.modern('prompts/list')).result;
+  assert.equal(list.prompts.length, 3);
+  const got = (await c.modern('prompts/get', { name: 'plan_semester', arguments: { year_semester: '2-1', branch: 'A7' } })).result;
+  assert.match(got.messages[0].content.text, /2-1.*branch A7/);
+  assert.equal((await c.modern('prompts/get', { name: 'plan_semester', arguments: {} })).error.code, -32602);
+  assert.equal((await c.modern('prompts/get', { name: 'nope' })).error.code, -32602);
+  // Validation failure on generate_timetables must not burn the student's daily gen quota.
+  const bad = body(await c.modern('tools/call', { name: 'generate_timetables', arguments: {} }));
+  assert.match(bad.error, /Pass core/);
+  assert.equal(c.used(), undefined);
+  // Legacy `course` still works even if `courses` is explicitly null.
+  const legacy = body(await c.post('tools/call', { name: 'get_sections', arguments: { course: 'DBMS', courses: null } }));
+  assert.equal(legacy.courses[0].code, 'CS F212');
+});
+
+test('missing snapshot load refunds quota and global limit does not eat student quota', async () => {
+  const c = connect();
+  missing.add('mcp/minors.json');
+  c.engine.refresh = async () => [];
+  const cold = body(await c.modern('tools/call', { name: 'minor_requirements', arguments: {} }));
+  assert.match(cold.error, /loading this data now/);
+  await Promise.all(waits);
+  assert.equal(c.used().call, 0);
+  missing.clear();
+  const blocked = await c.quota.take('d-full', 0);
+  assert.equal(blocked, false);
+});
+
+test('find_professor, multi-friend links and cross-listed past papers', async () => {
+  profs = [{ name: 'Manik Gupta', chamber: 'H-210', email: 'manik@hyderabad.bits-pilani.ac.in', schedule: [{ courseCode: 'CS F212', sectionId: 'L1', room: 'F102', days: ['M'], hours: [3] }] }];
+  const c = connect();
+  const prof = body(await c.modern('tools/call', { name: 'find_professor', arguments: { query: 'Manik' } }));
+  assert.equal(prof.results[0].chamber, 'H-210');
+  // Cross-listed past papers resolve via reference.json duplicates.
+  drives.set('tabulr_meta/acad-drives/files/EEE_F215.json', {
+    files: [{ id: 'p1', resource_type: 'pyq', name: 'DD-Midsem.pdf', exam: 'midsem', acad_year: 2024, semester: 1, storagePath: 'dd/DD-Midsem.pdf' }],
+  });
+  const papers = body(await c.modern('tools/call', { name: 'find_past_papers', arguments: { courses: ['CS F215'] } }));
+  assert.equal(papers.courses[0].filed_under, 'EEE F215');
+  assert.match(papers.courses[0].papers[0].link, /^https:\/\/acad-drives\.dalmia-aryan\.workers\.dev\/dd\/DD-Midsem\.pdf\?t=/);
+  // Multiple friends compared via `friends`.
+  const built = body(await c.modern('tools/call', { name: 'generate_timetables', arguments: { core: '2-1', branch: 'A7', mandatory: ['principles of economics'], askPreferences: false } }));
+  const link = built.options[0].open_in_tabulr;
+  const multi = body(await c.modern('tools/call', { name: 'check_timetable', arguments: { sections: ['DBMS L1'], friends: [link, link] } }));
+  assert.ok(multi.with_friends.all_free.M);
+  assert.equal(multi.with_friends.friends.length, 2);
 });

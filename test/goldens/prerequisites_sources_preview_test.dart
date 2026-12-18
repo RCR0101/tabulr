@@ -1,0 +1,115 @@
+import 'dart:io';
+
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:timetable_maker/repositories/prerequisites_repository.dart';
+import 'package:timetable_maker/screens/prerequisites_screen.dart';
+import 'package:timetable_maker/services/data/courses_master_service.dart';
+
+import '../helpers/fake_path_provider.dart';
+import '../helpers/preview_harness.dart';
+
+/// Opens a course whose published prerequisites and ERP entry disagree, checks
+/// both are on screen, and writes a PNG of it.
+void main() {
+  late Directory tempDir;
+
+  setUpAll(() async {
+    await loadPreviewFont();
+    tempDir = await Directory.systemTemp.createTemp('prereq_sources_test');
+    PathProviderPlatform.instance = FakePathProvider(tempDir.path);
+    CoursesMasterService().seedForTest([
+      for (final (code, title) in [
+        ('CE F243', 'Soil Mechanics'),
+        ('CE F311', 'Design of Concrete Structures'),
+        ('CE F313', 'Foundation Engineering'),
+        ('CE F320', 'Design of Reinforced Concrete Structures'),
+        ('CE F343', 'Design of Steel Structures'),
+        ('CE F420', 'Introduction to Bridge Engineering'),
+      ])
+        CourseMasterEntry(
+          courseCode: code,
+          title: title,
+          credits: 3,
+          type: 'Normal',
+        ),
+    ]);
+  });
+  tearDownAll(() async {
+    CoursesMasterService().resetForTest();
+    PrerequisitesRepository()
+      ..resetInMemoryCache()
+      ..firestoreForTest = null;
+    await tempDir.delete(recursive: true);
+  });
+
+  Map<String, dynamic> group(List<(String, String)> options) => {
+        'options': [
+          for (final (code, type) in options) {'course_code': code, 'type': type},
+        ],
+      };
+
+  // The awkward pair: AND against OR, with options of different types.
+  final differing = {
+    'course_code': 'CE F420',
+    'has_prerequisites': true,
+    'groups': [
+      group([('CE F311', 'co/pre')]),
+      group([('CE F343', 'pre')]),
+    ],
+    'erp_groups': [
+      group([('CE F311', 'co/pre'), ('CE F320', 'pre')]),
+    ],
+  };
+  final agreeing = {
+    'course_code': 'CE F313',
+    'has_prerequisites': true,
+    'groups': [
+      group([('CE F243', 'pre')]),
+    ],
+  };
+
+  for (final (size, physical) in [
+    ('phone', const Size(820, 2300)),
+    ('desktop', const Size(2400, 1500)),
+  ]) {
+    for (final (name, brightness) in previewBrightnesses) {
+      testWidgets('both sources are shown - $size $name', (tester) async {
+        usePreviewSurface(tester, physical);
+        final db = FakeFirebaseFirestore();
+        final courses =
+            db.collection('reference').doc('prerequisites').collection('courses');
+        await tester.runAsync(() async {
+          await courses.doc('CE_F420').set(differing);
+          await courses.doc('CE_F313').set(agreeing);
+          PrerequisitesRepository()
+            ..resetInMemoryCache()
+            ..firestoreForTest = db;
+          // Warm the in-memory cache here: the disk tier is real I/O, which
+          // never completes inside the fake-async test zone.
+          await PrerequisitesRepository().getAllCourses();
+        });
+
+        await tester.pumpWidget(MaterialApp(
+          theme: previewTheme(brightness),
+          home: const PrerequisitesScreen(),
+        ));
+        await tester.pumpAndSettle();
+
+        // Only the course that disagrees is flagged in the list.
+        expect(find.textContaining('ERP lists different ones'), findsOneWidget);
+        await tester.tap(find.text('CE F420').first);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Published list'), findsOneWidget);
+        expect(find.text('ERP'), findsOneWidget);
+        expect(find.text('CE F343'), findsOneWidget);
+        expect(find.text('CE F320'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await capturePreview(tester, 'prerequisites_sources_${size}_$name');
+      });
+    }
+  }
+}

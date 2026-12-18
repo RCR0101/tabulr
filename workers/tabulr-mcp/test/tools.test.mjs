@@ -18,6 +18,8 @@ const err = (fn, re) => assert.throws(fn, (e) => e instanceof ToolError && re.te
 
 test('codes are normalised however they are typed', () => {
   for (const s of ['cs f212', 'CSF212', 'cs-f212', ' CS  F212 ']) assert.equal(normCode(s), 'CS F212');
+  assert.equal(normCode('cs fg513'), 'CS FG513');
+  assert.equal(normCode('bits f240(rmit)'), 'BITS F240 (RMIT)');
   assert.equal(shardId('BITS F/A'), 'BITS_F-A');
 });
 
@@ -151,6 +153,40 @@ test('other kinds of week are looked for, without breaking what was asked', asyn
   assert.equal(kept.options.length, 1);
 });
 
+test('a timetable comes with a sorted list to register from, exams included', () => {
+  const r = checkTimetable(snap, { sections: ['MATH F211 T2', 'CS F212 P2', 'MATH F211 L1', 'CS F212 L1'] });
+  assert.deepEqual(r.registration.map((x) => [x.code, x.sections.join(' ')]), [['CS F212', 'L1 P2'], ['MATH F211', 'L1 T2']]);
+  assert.equal(r.registration[0].midsem, 'Wed 7 Oct, 4:00PM-5:30PM');
+  const lines = r.registration_table.split('\n');
+  assert.equal(lines[0], '**Course registration list** (2 courses, 7 units)');
+  assert.equal(lines[2], '| Code | Course | Sections | If full | Units | Midsem | Compre |');
+  assert.match(lines[4], /^\| \*\*CS F212\*\* \| Database Systems \| \*\*L1, P2\*\* \| P2 → P\d.* \| 4 \| Wed 7 Oct, 4:00PM-5:30PM \| Tue 8 Dec, 9:30AM-12:30PM \|$/);
+  // Every backup really does fit, one swap at a time.
+  let tried = 0;
+  for (const row of r.registration) for (const [id, to] of Object.entries(row.if_full)) for (const other of to) {
+    const picks = r.registration.flatMap((x) => x.sections.map((s) => `${x.code} ${x === row && s === id ? other : s}`));
+    const again = checkTimetable(snap, { sections: picks });
+    assert.deepEqual([again.class_clashes, again.incomplete], [[], []], `${row.code} ${id} -> ${other}`);
+    tried++;
+  }
+  assert.ok(tried >= 3);
+  // Ids broken over two lines, kinds that aren't L/T/P, and no exams yet.
+  const odd = { campus: 'goa', titles: {}, courses: { 'X F2': { sections: [{ sectionId: 'R1', type: 'R' }, { sectionId: 'L2R\nM', type: 'L' }] } } };
+  const [row] = checkTimetable(odd, { sections: [['X F2', 'R1'], ['X F2', 'L2R\nM']] }).registration;
+  assert.deepEqual([row.sections, row.midsem, row.units], [['L2RM', 'R1'], 'none listed', null]);
+});
+
+test('exams that crowd together are pointed out', () => {
+  const day = (d) => ({ date: `2026-12-${d}T00:00:00.000Z`, timeSlot: 'FN' });
+  const at = (...days) => {
+    const s = { campus: 'goa', titles: {}, courses: Object.fromEntries(days.map((d, i) => [`X F${i}`, { end_sem_exam: day(d), sections: [{ sectionId: 'L1', type: 'L' }] }])) };
+    return checkTimetable(s, { sections: days.map((_, i) => [`X F${i}`, 'L1']) }).exam_crunch;
+  };
+  assert.deepEqual(at('01', '02', '03', '09'), ['3 compres in 3 days, Tue 1 Dec to Thu 3 Dec']);
+  assert.deepEqual(at('01', '01'), ['2 compres on Tue 1 Dec: X F0, X F1']);
+  assert.equal(at('01', '02', '05', '08'), undefined);
+});
+
 test('one section is swapped around the rest', () => {
   const section = (sectionId, day, hour, instructor = 'X') => ({ sectionId, type: sectionId[0], instructor, schedule: [{ days: [day], hours: [hour] }] });
   const s = {
@@ -220,11 +256,55 @@ test('the semester comes from the exam dates, and says when it is over', () => {
 test('a timetable gets a link the app can open, unless its classes clash', () => {
   const r = checkTimetable(snap, { sections: ['CS F212 L1', 'CS F212 P1', 'MATH F211 L1', 'MATH F211 T1'] });
   assert.equal(r.open_in_tabulr, 'https://tabulr.net/s/hyderabad-2026-1.CSF212_L1_P1.MATHF211_L1_T1.xe78ez.~Sem_1_2026-27');
-  assert.equal(openLink({ campus: 'goa', courses: {} }, [{ code: 'BITS F240 (RMIT)', id: 'L2R\nM' }]), 'https://tabulr.net/s/goa-x.BITSF240%28RMIT%29_L2RM.owpgic.~My_timetable');
+  assert.equal(openLink({ campus: 'goa', courses: {} }, [{ code: 'BITS F240 (RMIT)', id: 'L2R\nM' }], 'v1.2 plan'), 'https://tabulr.net/s/goa-x.BITSF240%28RMIT%29_L2RM.owpgic.~v12_plan');
   const doc = { total_credits: 1, sections: ['L1', 'p1'].map((sectionId) => ({ sectionId, type: sectionId[0].toUpperCase(), schedule: [{ days: ['M'], hours: [1] }] })) };
   const clash = checkTimetable({ campus: 'goa', titles: {}, courses: { 'CS F111': doc } }, { sections: ['CS F111 L1', 'CS F111 p1'] });
   assert.equal(clash.class_clashes.length, 1);
   assert.equal(clash.open_in_tabulr, undefined);
+});
+
+test('electives can be narrowed to those that fit the timetable', () => {
+  const at = (id, type, days, hours) => ({ sectionId: id, type: `SectionType.${type}`, instructor: 'A', room: '1', schedule: [{ days: days.map((d) => `DayOfWeek.${d}`), hours }] });
+  const exam = (day) => ({ date: `2026-10-${day}`, timeSlot: 'TimeSlot.MS1' });
+  const course = (sections, mid) => ({ total_credits: 3, sections, mid_sem_exam: mid && exam(mid) });
+  const small = {
+    campus: 'hyderabad',
+    titles: { 'CS F212': 'DATABASE', 'HSS F221': 'ONE', 'HSS F222': 'TWO', 'HSS F223': 'THREE', 'HSS F224': 'FOUR', 'ME F101': 'OPEN', 'EEE F212': 'DATABASE' },
+    courses: {
+      'CS F212': course([at('L1', 'L', ['M', 'W'], [3])], '05'),
+      // Its first lecture clashes, and L2 only works with T2.
+      'HSS F221': course([at('L1', 'L', ['M'], [3]), at('L2', 'L', ['T'], [4]), at('T1', 'T', ['T'], [4]), at('T2', 'T', ['F'], [4])], '06'),
+      'HSS F222': course([at('L1', 'L', ['W'], [3])], '06'), // always clashes
+      'HSS F223': course([at('L1', 'L', ['F'], [9])], '05'), // same midsem
+      'HSS F224': course([{ ...at('L1', 'L', [], []), schedule: [] }]), // no times yet
+      'ME F101': course([at('L1', 'L', ['F'], [2])]),
+      'EEE F212': course([at('L1', 'L', ['F'], [2])]), // the compulsory one under another code
+    },
+  };
+  const r = { prereqs: {}, branches: { A7: { cdcs: { '2-1': ['CS F212'] }, dels: [], huels: ['HSS F221', 'HSS F222', 'HSS F223', 'HSS F224'] } } };
+  const ask = (args) => listElectives(small, r, { branch: 'A7', sections: ['CS F212 L1'], ...args });
+  const h = ask({ kind: 'HUEL' });
+  assert.deepEqual(h.fits.map((f) => [f.code, f.sections]), [['HSS F221', ['L2 T 11AM', 'T2 F 11AM']]]);
+  assert.match(h.fits_but_exam_clash.join(), /HSS F223.*same midsem as .*CS F212/);
+  assert.equal(h.do_not_fit_count, 2);
+  assert.deepEqual(ask({ kind: 'OPEN' }).fits.map((f) => f.code), ['ME F101']);
+  assert.deepEqual(ask({ kind: 'OPEN', about: 'ME' }).fits.map((f) => f.code), ['ME F101']);
+  err(() => ask({ kind: 'OPEN', about: 'astrology' }), /No open elective matches/);
+  // Ids as Goa and Pilani print them.
+  small.courses['ME F101'].sections = [at('L2R\nM', 'L', ['F'], [2]), at('R1', 'L', ['F'], [5])];
+  for (const id of ['L2RM', 'l2r\nm', 'R1']) assert.equal(checkTimetable(small, { sections: [`ME F101 ${id}`] }).clash_free, true, id);
+  err(() => checkTimetable(small, { sections: ['ME F101'] }), /isn't a section pick/);
+  err(() => ask({ kind: 'OPEN', sections: undefined }), /Pass the student's timetable/);
+  err(() => ask({ kind: 'HUEL', next_semester: true }), /no class times yet/);
+});
+
+test('a search that fits no course finds who teaches', () => {
+  const r = searchCourses(snap, { query: 'Prof. Manik Gupta' });
+  assert.deepEqual(r.results.map((c) => c.code), ['CS F212']);
+  assert.deepEqual(r.results[0].sections, ['L1', 'P1']);
+  assert.equal(r.results[0].instructors.length, 1);
+  // Both names must be one person's: these two share a section.
+  err(() => searchCourses(snap, { query: 'Manik Killedar' }), /Nothing matches/);
 });
 
 test('electives are filtered to what is offered', () => {
@@ -310,25 +390,48 @@ test('several courses in one call, each with its own answer', () => {
   assert.equal(getPrerequisites(ref, snap, { courses: ['DSA', 'DBMS'] }).courses.length, 2);
 });
 
-test('prerequisites read as all_of any_of', () => {
+test('prerequisites read as all_of any_of, and unlock mode finds ready courses', () => {
   const r = getPrerequisites(ref, snap, { courses: ['CS F211'] }).courses[0];
   assert.deepEqual(r.all_of, [{ any_of: ['Discrete Structures for Computer Science (CS F222)', 'Discrete Mathematics (MATH F213)'] }]);
+  const customRef = {
+    prereqs: {
+      'CS F301': { has_prerequisites: true, groups: [{ options: [{ course_code: 'CS F211' }] }] },
+      'CS F407': { has_prerequisites: true, groups: [{ options: [{ course_code: 'CS F211' }] }, { options: [{ course_code: 'MATH F211' }] }] },
+    },
+  };
+  const unlocked = getPrerequisites(customRef, snap, { courses: ['DSA'], mode: 'unlocks' });
+  assert.equal(unlocked.ready_to_take[0].code, 'CS F301');
+  assert.equal(unlocked.one_more_prereq_needed[0].code, 'CS F407');
 });
 
-test('past papers: filtered, newest first, solutions paired by the app\'s rule', () => {
+test('prerequisites show the ERP version where it contradicts the published list', () => {
+  const erp_groups = [{ options: [{ course_code: 'MATH F211', type: 'co/pre' }] }];
+  const read = (doc) => getPrerequisites({ prereqs: { 'CS F211': doc } }, snap, { courses: ['CS F211'] }).courses[0];
+  const none = read({ has_prerequisites: false, groups: [], erp_groups });
+  assert.equal(none.prerequisites, 'none');
+  assert.match(none.erp_all_of[0].any_of[0], /MATH F211.*or alongside/);
+  assert.match(none.sources_differ, /AUGSD/);
+  assert.equal(read({ has_prerequisites: true, groups: erp_groups }).sources_differ, undefined);
+});
+
+test('past papers & course resources: filtered by type/year, sorted by term, solutions paired', () => {
   const shard = { files: [
     { id: 'q1', resource_type: 'pyq', name: 'Quiz-1.pdf', exam: 'quiz', acad_year: 2019, semester: 1, storagePath: 'd/Quiz-1.pdf' },
     { id: 'q2', resource_type: 'pyq', name: 'Quiz-2.pdf', exam: 'quiz', acad_year: 2019, semester: 1, storagePath: 'd/Quiz-2.pdf' },
     { id: 's2', resource_type: 'solutions', name: 'Quiz-2-soln.pdf', exam: 'quiz', acad_year: 2019, semester: 1, storagePath: 'd/Quiz-2-soln.pdf' },
+    { id: 'm1', resource_type: 'pyq', name: 'Midsem-S1.pdf', exam: 'midsem', acad_year: 2023, semester: 1, storagePath: 'd/Midsem-S1.pdf' },
     { id: 'm', resource_type: 'pyq', name: 'Midsem.pdf', exam: 'midsem', acad_year: 2023, semester: 2, storagePath: 'd/Midsem.pdf' },
+    { id: 'l1', resource_type: 'lectures', name: 'Week1.pdf', year: 2024, storagePath: 'd/Week1.pdf' },
   ] };
   const pairs = (files) => JSON.parse(globalThis.tabulrSolutions(JSON.stringify(files)));
   const link = (p) => `L:${p}`;
   const r = findPastPapers(shard, pairs, { course: 'CS F211' }, link);
-  assert.deepEqual(r.papers.map((p) => p.name), ['Midsem.pdf', 'Quiz-1.pdf', 'Quiz-2.pdf']);
-  assert.equal(r.papers[2].solution.link, 'L:d/Quiz-2-soln.pdf');
-  assert.equal(r.papers[1].solution, undefined);
-  assert.equal(findPastPapers(shard, pairs, { course: 'CS F211', exam: 'midsem' }, link).papers.length, 1);
+  assert.deepEqual(r.papers.map((p) => p.name), ['Midsem.pdf', 'Midsem-S1.pdf', 'Quiz-1.pdf', 'Quiz-2.pdf']);
+  assert.equal(r.papers[3].solution.link, 'L:d/Quiz-2-soln.pdf');
+  assert.equal(r.papers[2].solution, undefined);
+  assert.equal(findPastPapers(shard, pairs, { course: 'CS F211', exam: 'midsem' }, link).papers.length, 2);
+  const slides = findPastPapers(shard, pairs, { course: 'CS F211', type: 'lectures', year: 2024 }, link);
+  assert.deepEqual(slides.files.map((f) => [f.name, f.term]), [['Week1.pdf', '2024']]);
   err(() => findPastPapers(shard, pairs, { course: 'CS F211', exam: 'compre' }, link), /Exams it has: quiz, midsem/);
   err(() => findPastPapers(null, pairs, { course: 'CS F211' }, link), /No past papers filed/);
 });
@@ -347,7 +450,8 @@ test('the compiled generator matches the golden options', async () => {
   assert.match(shown.best_for, /^Best match overall/);
   assert.equal(new Set(options.map((o) => o.best_for)).size, options.length);
   assert.ok(shown.sections.every((s) => s.title.toUpperCase().startsWith(snap.titles[s.course].split(' ')[0].slice(0, 4))));
-  assert.ok(shown.exams['Database Systems (CS F212)']);
+  assert.deepEqual(shown.registration.map((r) => r.code), ['CS F212', 'CS F213', 'ECON F211', 'MATH F211']);
+  assert.deepEqual(shown.registration.flatMap((r) => r.sections.map((id) => `${r.code} ${id}`)).sort(), got[0]);
   assert.match(shown.open_in_tabulr, /^https:\/\/tabulr\.net\/s\/hyderabad-2026-1\..*\.~Sem_1_best_match$/);
   assert.equal(shown.short, undefined);
   assert.match(describeOptions(snap, out, { plan: '2-1' }).options[0].open_in_tabulr, /\.~2-1_best_match$/);
@@ -405,4 +509,7 @@ test('two timetables are compared for the hours both are free', () => {
   const away = checkTimetable(s, { sections: ['AA F111 L1'] }, {}, { snap: { ...s, campus: 'pilani' }, sections: ['BB F111 L1'] }).with_friend;
   assert.equal(away.friend_campus, 'Pilani');
   assert.equal(away.classes_together, undefined);
+  const group = checkTimetable(s, { sections: ['AA F111 L1'] }, {}, [{ snap: s, sections: ['BB F111 L1'] }, { snap: s, sections: ['AA F111 L1'] }]).with_friends;
+  assert.equal(group.all_free.M, '5PM');
+  assert.deepEqual(group.friends[1].classes_together, ['AA F111 L1']);
 });

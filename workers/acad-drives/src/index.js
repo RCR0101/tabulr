@@ -112,7 +112,8 @@ const SAFE_TYPES = {
 export function contain(headers, key) {
   headers.set('Referrer-Policy', 'no-referrer');
   const byName = SAFE_TYPES[key.split('.').pop().toLowerCase()];
-  if (!headers.get('Content-Type') && byName) headers.set('Content-Type', byName);
+  // Many PDFs were stored as plain bytes, which browsers save instead of show.
+  if (byName && /^(application\/octet-stream|$)/i.test(headers.get('Content-Type') || '')) headers.set('Content-Type', byName);
   const type = (headers.get('Content-Type') || '').toLowerCase();
   // With a declared type, stop the browser guessing HTML instead.
   if (type) headers.set('X-Content-Type-Options', 'nosniff');

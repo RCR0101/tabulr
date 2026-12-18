@@ -352,12 +352,13 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
                                           : AppDesign.muted(context),
                                 ),
                                 const SizedBox(width: 4),
-                                Text(
-                                  course.hasPrerequisites
-                                      ? '${course.groups.length} prerequisite(s)'
-                                      : 'No prerequisites',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
+                                Flexible(
+                                  child: Text(
+                                    '${course.hasPrerequisites ? '${course.groups.length} prerequisite(s)' : 'No prerequisites'}'
+                                    '${course.erpVariant != null ? ' · ERP lists different ones' : ''}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -452,50 +453,190 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
           ),
           const SizedBox(height: 12),
 
-          _buildEligibilityBanner(theme, colorScheme, course),
+          ..._buildSources(theme, colorScheme, course),
+        ],
+      ),
+    );
+  }
 
-          if (course.hasPrerequisites)
-            ..._buildRequirementsList(theme, colorScheme, course)
-          else
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: AppDesign.cardBorderRadius(context),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle,
-                      color: AppDesign.success(context),
-                      size: 32,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'No Prerequisites',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'This course has no prerequisite requirements',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+  /// The requirements, or both versions of them when the published list and the
+  /// ERP disagree: side by side where there is room, stacked on a phone.
+  List<Widget> _buildSources(
+    ThemeData theme,
+    ColorScheme colorScheme,
+    CoursePrerequisites course,
+  ) {
+    final erp = course.erpVariant;
+    if (erp == null) return _buildRequirements(theme, colorScheme, course);
+
+    final published = _buildSource(
+      theme,
+      colorScheme,
+      Icons.description_outlined,
+      'Published list',
+      'The prerequisite list BITS puts out',
+      course,
+    );
+    final inErp = _buildSource(
+      theme,
+      colorScheme,
+      Icons.dns_outlined,
+      'ERP',
+      'What the registration system has',
+      erp,
+    );
+
+    return [
+      _buildSourcesDifferNotice(theme, colorScheme),
+      const SizedBox(height: 16),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 720) {
+            return Column(
+              children: [published, const SizedBox(height: 16), inErp],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: published),
+              const SizedBox(width: 24),
+              Expanded(child: inErp),
+            ],
+          );
+        },
+      ),
+    ];
+  }
+
+  Widget _buildSourcesDifferNotice(ThemeData theme, ColorScheme colorScheme) {
+    final color = AppDesign.warning(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: AppDesign.cardBorderRadius(context),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.compare_arrows, size: 20, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'BITS lists two different sets of prerequisites',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  "The published list and the ERP don't match for this course. "
+                  'Check with the academic office (AUGSD) before you register.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSource(
+    ThemeData theme,
+    ColorScheme colorScheme,
+    IconData icon,
+    String name,
+    String explanation,
+    CoursePrerequisites course,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 20, color: colorScheme.primary),
+            const SizedBox(width: 8),
+            Text(
+              name,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
             ),
-        ],
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          explanation,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
+        ..._buildRequirements(theme, colorScheme, course),
+      ],
+    );
+  }
+
+  List<Widget> _buildRequirements(
+    ThemeData theme,
+    ColorScheme colorScheme,
+    CoursePrerequisites course,
+  ) {
+    return [
+      _buildEligibilityBanner(theme, colorScheme, course),
+      if (course.hasPrerequisites)
+        ..._buildRequirementsList(theme, colorScheme, course)
+      else
+        _buildNoPrerequisitesCard(theme, colorScheme),
+    ];
+  }
+
+  Widget _buildNoPrerequisitesCard(ThemeData theme, ColorScheme colorScheme) {
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: AppDesign.cardBorderRadius(context),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          children: [
+            Icon(
+              Icons.check_circle,
+              color: AppDesign.success(context),
+              size: 32,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'No Prerequisites',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'This course has no prerequisite requirements',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -671,6 +812,7 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
     // A group is one requirement; its options are cross-listed equivalents /
     // alternatives, any one of which satisfies it.
     final isChoice = group.options.length > 1;
+    final mixedTypes = group.options.map((o) => o.type).toSet().length > 1;
     final prereqCode = group.options.first.courseCode;
     final prereqTitle = CoursesMasterService().getTitle(prereqCode);
 
@@ -833,6 +975,18 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
                                       ),
                                       style: theme.textTheme.bodySmall,
                                     ),
+                                  if (mixedTypes)
+                                    Text(
+                                      switch (group.options[oi].type) {
+                                        'pre' => 'Must be completed before',
+                                        'co/pre' => 'Can be taken alongside',
+                                        _ => 'Check ERP for more details',
+                                      },
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -860,7 +1014,7 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    description,
+                    mixedTypes ? 'See the note under each course' : description,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color:
                           isUnclear

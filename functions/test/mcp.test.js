@@ -8,7 +8,7 @@ Module._resolveFilename = function (request, ...args) {
   if (request === "firebase-admin") return STUB;
   return originalResolve.call(this, request, ...args);
 };
-const { handle, handleData, loadStudent, loadShare } = require("../mcp.js")._test;
+const { handle, handleData, loadStudent, loadShare, loadProfessors } = require("../mcp.js")._test;
 Module._resolveFilename = originalResolve;
 
 async function call({ method = "POST", auth = "Bearer s3cret", body = { email: "a@b.com" }, secret = "s3cret" } = {}) {
@@ -97,4 +97,24 @@ test("a shared link opens for BITS accounts only, without naming its owner", asy
   assert.deepEqual(await loadShare("abcd-1234", bits, db), { campus: "goa", picks: [["CS F213", "L1"]] });
   assert.deepEqual(await loadShare("abcd-1234", "someone@gmail.com", db), { picks: [] });
   assert.deepEqual(await loadShare("gone-1234", bits, db), { picks: [] });
+});
+
+test("professors omit contact numbers", async () => {
+  const profDb = {
+    collection: () => ({
+      doc: () => ({
+        collection: () => ({
+          orderBy: () => ({
+            get: async () => ({
+              docs: [{ data: () => ({ name: "Prof. X", chamber: "A-101", email: "x@hyderabad.bits-pilani.ac.in", contact: "9999999999", schedule: [{ course_code: "CS F212", section_id: "L1", days: ["M"], hours: [3] }] }) }],
+            }),
+          }),
+        }),
+      }),
+    }),
+  };
+  const profs = await loadProfessors("hyderabad", profDb);
+  assert.equal(profs[0].chamber, "A-101");
+  assert.equal(profs[0].contact, undefined);
+  assert.equal(profs[0].schedule[0].courseCode, "CS F212");
 });

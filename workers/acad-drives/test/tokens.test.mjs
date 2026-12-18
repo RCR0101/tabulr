@@ -56,6 +56,10 @@ test('contributed files cannot run script; PDFs and images open as before', () =
     assert.equal(h(k).get('X-Content-Type-Options'), 'nosniff');
   }
   assert.equal(h('A.PDF').get('Content-Type'), 'application/pdf');
+  // Stored as plain bytes: shown, not downloaded. HTML gets no such help.
+  assert.equal(h('a.pdf', 'application/octet-stream').get('Content-Type'), 'application/pdf');
+  assert.equal(h('a.pdf', 'application/octet-stream').get('Content-Security-Policy'), null);
+  assert.equal(h('a.html', 'application/octet-stream').get('Content-Security-Policy'), 'sandbox');
 });
 
 test('a day\'s use is counted per person and for everyone', async () => {

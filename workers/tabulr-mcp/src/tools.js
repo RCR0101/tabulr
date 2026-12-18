@@ -2,6 +2,7 @@
 // snapshot and Acad Drives shards, so they test without Cloudflare.
 // Every answer is compact JSON; every error says what to try next.
 
+import { changesTo, removedNote } from './changes.js';
 import { CAMPUSES } from './snapshot.js';
 import { ToolError, Ask, BRANCH_FIELDS, campusField, campusName, eachCourse, label, matches, normCode, parseBranch, resolveCourse, resolveCourses, suggest, title } from './names.js';
 
@@ -63,12 +64,102 @@ function checkValue(name, p, v) {
 }
 
 const typeOf = (s) => String(s.type).replace('SectionType.', '');
-const times = (s) => (s.schedule || []).map((e) =>
+export const times = (s) => (s.schedule || []).map((e) =>
   `${(e.days || []).map((d) => String(d).replace('DayOfWeek.', '')).join('')} ${(e.hours || []).map((h) => HOURS[h] ?? h).join(',')}`);
 function examText(e, campus) {
   if (!e?.date) return null;
   const slot = String(e.timeSlot).replace('TimeSlot.', '');
   return `${String(e.date).slice(0, 10)} ${EXAM_SLOTS[campus]?.[slot] ?? slot}`;
+}
+
+/** "2026-10-07..." as "Wed 7 Oct"; anything that isn't a date unchanged. */
+export function shortDay(iso) {
+  const day = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return String(iso);
+  const part = (o) => day.toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
+  return `${part({ weekday: 'short' })} ${day.getUTCDate()} ${part({ month: 'long' }).slice(0, 3)}`;
+}
+
+/** "Wed 7 Oct, 4:00PM-5:30PM", for a list people read. */
+export function examDay(e, campus) {
+  const raw = examText(e, campus);
+  return raw ? `${shortDay(raw.slice(0, 10))}, ${raw.slice(11)}` : 'none listed';
+}
+
+/** The day of [code]'s compre as a count of days, or null. */
+const compreDay = (snap, code) => {
+  const at = Date.parse(`${String(snap.courses[code].end_sem_exam?.date ?? '').slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(at) ? null : at / 86_400_000;
+};
+
+/** Days of [codes]' exams a student would want warning of, in words. */
+function examCrunch(snap, codes) {
+  const out = [];
+  for (const [kind, field] of [['midsem', 'mid_sem_exam'], ['compre', 'end_sem_exam']]) {
+    const by = Object.groupBy(codes.filter((c) => snap.courses[c][field]?.date), (c) => String(snap.courses[c][field].date).slice(0, 10));
+    for (const day of Object.keys(by).sort()) if (by[day].length > 1) out.push(`${by[day].length} ${kind}s on ${shortDay(day)}: ${by[day].map((c) => label(snap, c)).join(', ')}`);
+  }
+  // Midsems always fall within a week, so only compres on end count as a run.
+  const days = codes.map((c) => compreDay(snap, c)).filter((d) => d !== null).sort((a, b) => a - b);
+  for (let i = 0, j; i < days.length; i = j) {
+    for (j = i + 1; j < days.length && days[j] - days[j - 1] <= 1;) j++;
+    const [from, to] = [days[i], days[j - 1]];
+    const name = (d) => shortDay(new Date(d * 86_400_000).toISOString());
+    if (j - i >= 3 && to > from) out.push(`${j - i} compres in ${to - from + 1} days, ${name(from)} to ${name(to)}`);
+  }
+  return out;
+}
+
+const MAX_BACKUPS = 3;
+
+/** Ids to fall back on if pick [p] is full: the same kind, clear of the other [picks], same time first. */
+function backupsFor(snap, picks, p) {
+  const me = sectionOf(snap, p.code, p.id);
+  const at = (s) => meets(s).map((x) => x.join(' '));
+  const busy = new Set(picks.filter((x) => x !== p).flatMap((x) => at(sectionOf(snap, x.code, x.id))));
+  const when = times(me).join();
+  return snap.courses[p.code].sections
+    .filter((s) => s !== me && typeOf(s) === typeOf(me) && at(s).length && !at(s).some((x) => busy.has(x)))
+    .sort((a, b) => (times(b).join() === when) - (times(a).join() === when))
+    .slice(0, MAX_BACKUPS).map((s) => s.sectionId.replace(/\s+/g, ''));
+}
+
+/**
+ * What to enter at course registration for [picks] ({code, id}): a row per
+ * course in code order, its sections lecture first with others to try if one
+ * is full, and its exams. The view draws the rows; the table is the same
+ * thing for assistants that only write.
+ */
+function registration(snap, picks) {
+  const order = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+  const rank = (s) => 'LTP'.indexOf(typeOf(s)) + 1 || 9;
+  const rows = [...new Set(picks.map((p) => p.code))].sort(order).map((code) => {
+    const doc = snap.courses[code];
+    const mine = picks.filter((p, i) => p.code === code && picks.findIndex((x) => x.code === code && x.id === p.id) === i)
+      .map((p) => ({ p, s: sectionOf(snap, code, p.id) }))
+      .sort((a, b) => rank(a.s) - rank(b.s) || order(a.s.sectionId, b.s.sectionId))
+      .map(({ p }) => ({ id: p.id.replace(/\s+/g, ''), backups: backupsFor(snap, picks, p) }));
+    const spare = mine.filter((x) => x.backups.length);
+    return {
+      code, title: title(snap, code), units: doc.total_credits ?? null,
+      sections: mine.map((x) => x.id),
+      ...(spare.length ? { if_full: Object.fromEntries(spare.map((x) => [x.id, x.backups])) } : {}),
+      midsem: examDay(doc.mid_sem_exam, snap.campus), compre: examDay(doc.end_sem_exam, snap.campus),
+    };
+  });
+  const units = rows.reduce((n, r) => n + (r.units || 0), 0);
+  const crunch = examCrunch(snap, rows.map((r) => r.code));
+  const spare = (r) => Object.entries(r.if_full ?? {}).map(([id, to]) => `${id} → ${to.join(', ')}`).join('; ') || '-';
+  const line = (cells) => `| ${cells.map((c) => String(c).replace(/\|/g, '/')).join(' | ')} |`;
+  return {
+    registration: rows,
+    registration_table: [
+      `**Course registration list** (${rows.length} ${rows.length === 1 ? 'course' : 'courses'}, ${units} units)`, '',
+      line(['Code', 'Course', 'Sections', 'If full', 'Units', 'Midsem', 'Compre']), '|:--|:--|:--|:--|--:|:--|:--|',
+      ...rows.map((r) => line([`**${r.code}**`, r.title, `**${r.sections.join(', ')}**`, spare(r), r.units ?? '-', r.midsem, r.compre])),
+    ].join('\n'),
+    ...(crunch.length ? { exam_crunch: crunch } : {}),
+  };
 }
 
 /**
@@ -77,7 +168,7 @@ function examText(e, campus) {
  * timetable has no exam dates yet. termOf in
  * lib/services/data/timetable_sharing_service.dart must agree.
  */
-function termOf(snap) {
+export function termOf(snap) {
   const dates = Object.values(snap.courses).map((c) => String(c.end_sem_exam?.date ?? '').slice(0, 10))
     .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   if (!dates.length) return null;
@@ -117,7 +208,7 @@ export function openLink(snap, picks, name) {
   for (const { code, id } of picks) by.set(code, [...(by.get(code) ?? []), id]);
   const term = termOf(snap);
   const body = [`${snap.campus}-${term?.id ?? 'x'}`, ...[...by].map(([code, ids]) => [code, ...ids].map((s) => s.replace(/\s+/g, '')).join('_'))].join('.');
-  const called = name ?? (term ? `Sem ${term.id.at(-1)} ${term.years}` : 'My timetable');
+  const called = (name ?? (term ? `Sem ${term.id.at(-1)} ${term.years}` : 'My timetable')).replace(/\./g, '');
   // Brackets would end a Markdown link early ("BITS F240 (RMIT)").
   const esc = (s) => encodeURIComponent(s).replace(/\(/g, '%28').replace(/\)/g, '%29');
   return `https://tabulr.net/s/${esc(`${body}.${linkCheck(body)}.~${called.replace(/\s+/g, '_')}`)}`;
@@ -136,6 +227,8 @@ export function searchCourses(snap, { query }) {
   if (q.length < 2) throw new ToolError('query needs at least 2 characters: a name like "data structures" or "DBMS", or a code like "CS F211".');
   const hits = matches(snap, q);
   if (!hits.length) {
+    const taught = taughtBy(snap, q);
+    if (taught) return taught;
     const near = suggest(normCode(q), Object.keys(snap.titles));
     throw new ToolError(`Nothing matches "${q}".${near.length ? ` Closest: ${near.map((c) => label(snap, c)).join(', ')}.` : ' Try fewer title words, or the full name instead of a short form.'}`);
   }
@@ -145,6 +238,25 @@ export function searchCourses(snap, { query }) {
       return { title: title(snap, c), code: c, units: doc?.total_credits ?? null, offered_this_semester: !!doc };
     }),
     ...(hits.length > 15 ? { more: hits.length - 15, hint: 'Narrow the query to see the rest.' } : {}),
+  };
+}
+
+/** Courses whose instructors' names hold every word of [q], or null. */
+function taughtBy(snap, q) {
+  const want = q.toUpperCase().split(/[^A-Z]+/).filter((w) => w.length > 2 && !['PROF', 'PROFESSOR'].includes(w));
+  if (!want.length) return null;
+  const rows = Object.keys(snap.courses).map((code) => {
+    // One section can list several people, and the words must be one person's.
+    const mine = (snap.courses[code].sections || []).flatMap((s) => String(s.instructor ?? '').split(/[,;/]/).map((n) => n.trim())
+      .filter((n) => { const has = n.toUpperCase().split(/[^A-Z]+/); return want.every((w) => has.some((x) => x.startsWith(w))); })
+      .map((n) => [s.sectionId, n]));
+    return mine.length && { title: title(snap, code), code, sections: [...new Set(mine.map(([id]) => id))], instructors: [...new Map(mine.map(([, n]) => [n.toUpperCase(), n])).values()] };
+  }).filter(Boolean);
+  if (!rows.length) return null;
+  return {
+    taught_by: q, results: rows.slice(0, 15),
+    ...(rows.length > 15 ? { more: rows.length - 15, hint: 'Add more of the name to narrow it.' } : {}),
+    note: 'No course has that name, so these are by instructor. If "instructors" shows different people, ask which one.',
   };
 }
 
@@ -163,35 +275,36 @@ function sectionsOf(snap, code) {
   };
 }
 
-/** ["DBMS L1", ...] as [{code, id, section}]. */
-function parsePicks(snap, sections, answers) {
+/** ["DBMS L1", ...] as [{code, id, section}]. [log]: the campus's timetable changes (changes.js). */
+function parsePicks(snap, sections, answers, log) {
   if (!Array.isArray(sections) || !sections.length) {
     throw new ToolError('sections must list picks like ["DBMS L1", "CS F212 P2", "Maths 3 T3"]; get ids from get_sections.');
   }
-  if (sections.every(Array.isArray)) return linkedPicks(snap, sections);
+  if (sections.every(Array.isArray)) return linkedPicks(snap, sections, log);
   const parts = sections.map((raw) => {
     // Only a link may be long, and those never get here.
-    const m = raw.length <= 100 && raw.trim().match(/^(.*?)[\s-]+([LTP]\d+)$/i);
+    // Goa has R1 and I1, and Pilani L1AJ and "L2R\nM", broken over two lines.
+    const m = raw.length <= 100 && raw.trim().match(/^(.*?)[\s-]+([A-Z]\d{1,2}[A-Z]*(?:\s[A-Z]+)?)$/is);
     if (!m) throw new ToolError(`"${raw.slice(0, 100)}" isn't a section pick; write it as the course then the section id, like "CS F211 L1".`);
-    return [m[1], m[2].toUpperCase()];
+    return [m[1], m[2].replace(/\s/g, '').toUpperCase()];
   });
   const found = resolveCourses(snap, parts.map(([course]) => course), answers);
   return parts.map(([, id], i) => {
     const doc = snap.courses[found[i]];
-    const section = (doc.sections || []).find((s) => s.sectionId.toUpperCase() === id);
-    if (!section) throw new ToolError(`${label(snap, found[i])} has no section ${id}. Its sections: ${(doc.sections || []).map((s) => s.sectionId).join(', ')}.`);
+    const section = (doc.sections || []).find((s) => s.sectionId.replace(/\s/g, '').toUpperCase() === id);
+    if (!section) throw new ToolError(`${label(snap, found[i])} has no section ${id}.${removedNote(snap, log, found[i], id)} Its sections: ${(doc.sections || []).map((s) => s.sectionId).join(', ')}.`);
     return { code: found[i], id: section.sectionId, section };
   });
 }
 
 /** Picks out of a link, as [code, section id] with or without their spaces. */
-function linkedPicks(snap, picks) {
+function linkedPicks(snap, picks, log) {
   const tight = (s) => s.replace(/\s+/g, '');
   const byCode = new Map(Object.keys(snap.courses).map((c) => [tight(c), c]));
   return picks.map(([c, id]) => {
     const code = byCode.get(tight(c));
     const section = snap.courses[code]?.sections?.find((s) => tight(s.sectionId) === tight(id));
-    if (!section) throw new ToolError(`${code ? label(snap, code) : c} ${id} from that link is not in ${campusName(snap.campus)}'s current timetable. It may be from another semester.`);
+    if (!section) throw new ToolError(`${code ? label(snap, code) : c} ${id} from that link is not in ${campusName(snap.campus)}'s current timetable.${(code && removedNote(snap, log, code, id)) || ' It may be from another semester.'}`);
     return { code, id: section.sectionId, section };
   });
 }
@@ -241,15 +354,16 @@ function examClashes(snap, codes) {
   return out;
 }
 
-/** Weekday hours, 8AM to 6PM, when neither [mine] nor [theirs] has class. */
-function bothFree(mine, theirs) {
-  const busy = new Set([...mine, ...theirs].flatMap((p) => meets(p.section).map(([d, h]) => `${d} ${h}`)));
+/** Weekday hours, 8AM to 6PM, when none of [timetables] has class. */
+function bothFree(...timetables) {
+  const busy = new Set(timetables.flat().flatMap((p) => meets(p.section).map(([d, h]) => `${d} ${h}`)));
   return Object.fromEntries(DAYS.slice(0, 5).map((d) => [d, Object.keys(HOURS).map(Number).filter((h) => h <= 10 && !busy.has(`${d} ${h}`)).map((h) => HOURS[h]).join(', ') || 'never']));
 }
 
-/** [friend]: another timetable, {snap, sections}, to compare free time with. */
-export function checkTimetable(snap, { sections }, answers, friend) {
-  const picked = parsePicks(snap, sections, answers);
+/** [friend]: another timetable, or a list of them, {snap, sections}, to compare free time with. */
+export function checkTimetable(snap, { sections }, answers, friend, log) {
+  const picked = parsePicks(snap, sections, answers, log);
+  const changed = changesTo(snap, log, picked);
   const slots = new Map();
   const clashes = [];
   for (const p of picked) for (const [day, h] of meets(p.section)) {
@@ -269,13 +383,17 @@ export function checkTimetable(snap, { sections }, answers, friend) {
     for (const t of types) if (!have.has(t)) missing.push(`${label(snap, c)} needs a ${{ L: 'lecture', T: 'tutorial', P: 'practical' }[t]} section`);
   }
   const days = Object.fromEntries(DAYS.map((d) => [d, [...slots.keys()].filter((k) => k.split(' ')[0] === d).length]));
+  const friends = Array.isArray(friend) ? friend : friend ? [friend] : [];
   return {
     codes, courses: codes.map((c) => label(snap, c)),
     sections: picked.map((p) => ({ title: title(snap, p.code), course: p.code, section: p.id, instructor: p.section.instructor, room: p.section.room, times: times(p.section) })),
     clash_free: !clashes.length && !exams.length,
     class_clashes: [...new Set(clashes)], exam_clashes: exams, incomplete: missing,
+    ...(changed.length ? { changed } : {}),
     hours_per_day: days,
-    ...(friend ? { with_friend: withFriend(snap, picked, friend, answers) } : {}),
+    ...registration(snap, picked),
+    ...(friends.length === 1 ? { with_friend: withFriend(snap, picked, friends[0], answers) }
+      : friends.length > 1 ? { with_friends: withFriends(snap, picked, friends, answers) } : {}),
     units: codes.reduce((n, c) => n + (snap.courses[c].total_credits || 0), 0),
     // The app can't hold two classes in one slot.
     ...(clashes.length ? {} : { open_in_tabulr: openLink(snap, picked) }),
@@ -289,6 +407,21 @@ function withFriend(snap, mine, friend, answers) {
   return {
     both_free: bothFree(mine, theirs),
     ...(here ? { classes_together: together.map((p) => `${label(snap, p.code)} ${p.id}`) } : { friend_campus: campusName(friend.snap.campus) }),
+  };
+}
+
+function withFriends(snap, mine, friends, answers) {
+  const parsed = friends.map((f) => ({ f, picks: parsePicks(f.snap, f.sections, answers) }));
+  return {
+    all_free: bothFree(mine, ...parsed.map((x) => x.picks)),
+    friends: parsed.map(({ f, picks }, i) => {
+      const here = f.snap.campus === snap.campus;
+      const together = here ? mine.filter((p) => picks.some((t) => t.code === p.code && t.id === p.id)) : [];
+      return {
+        friend: i + 1,
+        ...(here ? { classes_together: together.map((p) => `${label(snap, p.code)} ${p.id}`) } : { campus: campusName(f.snap.campus) }),
+      };
+    }),
   };
 }
 
@@ -336,7 +469,7 @@ export function swapSection(snap, { sections, course, type }, answers) {
 }
 
 /** The student's branch, asked for once if it isn't known. */
-function branchOf(raw, answers, why) {
+export function branchOf(raw, answers, why) {
   if (raw) return parseBranch(raw);
   if (answers.branch) return answers.branch;
   throw new Ask(why, BRANCH_FIELDS);
@@ -348,7 +481,7 @@ function branchOf(raw, answers, why) {
 const BE_SHIFT = { '2-1': '3-1', '2-2': '3-2', '3-1': '4-1', '3-2': '4-2' };
 
 /** "2-1" -> its compulsory courses, each a list of codes to take one of. */
-function coreChart(ref, b) {
+export function coreChart(ref, b) {
   const parts = b.split('+');
   for (const part of parts) if (!ref.branches[part]) throw new ToolError(`Tabulr has no course list for branch ${part}. It has: ${Object.keys(ref.branches).sort().join(', ')}.`);
   const msc = parts.find((p) => p.startsWith('B')), be = parts.find((p) => p.startsWith('A'));
@@ -371,7 +504,7 @@ function coreOf(ref, b, sem) {
   return chart[sem];
 }
 
-const ONE_DEGREE = 'This is for a single degree. For a dual degree the engineering courses come later: pass both branches, like "B4+A7".';
+export const ONE_DEGREE = 'This is for a single degree. For a dual degree the engineering courses come later: pass both branches, like "B4+A7".';
 
 /** What [branch] has to take, in one semester or through the whole degree. */
 export function coreCourses(snap, ref, { branch, year_semester }, answers = {}) {
@@ -419,14 +552,87 @@ export function forgottenCore(snap, ref, codes, branch) {
   };
 }
 
+/** One section of each type of [doc] that meets outside [busy] ("M 3"), or null. */
+function fitting(doc, busy) {
+  const types = Object.values(Object.groupBy(doc.sections || [], typeOf));
+  const pick = (i, taken) => {
+    if (i === types.length) return [];
+    for (const s of types[i]) {
+      const at = meets(s).map((x) => x.join(' '));
+      // Without times there is no knowing whether it fits.
+      if (!at.length || at.some((x) => taken.has(x))) continue;
+      const rest = pick(i + 1, new Set([...taken, ...at]));
+      if (rest) return [s, ...rest];
+    }
+    return null;
+  };
+  return types.length ? pick(0, busy) : null;
+}
+
+const MAX_FITS = 40;
+
+/** Which of [codes] can join [sections] with nothing already there moving. */
+function electivesThatFit(snap, ref, codes, sections, answers) {
+  const picked = parsePicks(snap, sections, answers);
+  const mine = [...new Set(picked.map((p) => p.code))];
+  const busy = new Set(picked.flatMap((p) => meets(p.section).map((x) => x.join(' '))));
+  const fits = [], examClash = [], gap = new Map();
+  const others = codes.filter((c) => !mine.includes(c));
+  for (const c of others) {
+    const found = fitting(snap.courses[c], busy);
+    if (!found) continue;
+    const clash = examClashes(snap, [...mine, c]).find((x) => x.codes.includes(c));
+    if (clash) { examClash.push(`${label(snap, c)}: same ${clash.kind} as ${label(snap, clash.codes.find((x) => x !== c))}`); continue; }
+    const day = compreDay(snap, c);
+    const near = day === null ? null : mine.map((m) => [Math.abs(day - (compreDay(snap, m) ?? Infinity)), m]).sort((x, y) => x[0] - y[0])[0];
+    // Three clear days is as good as ten.
+    gap.set(c, Math.min(near?.[0] ?? 3, 3));
+    fits.push({
+      title: title(snap, c), code: c, units: snap.courses[c].total_credits,
+      sections: found.map((s) => `${s.sectionId} ${times(s).join('; ')}`),
+      midsem: examDay(snap.courses[c].mid_sem_exam, snap.campus), compre: examDay(snap.courses[c].end_sem_exam, snap.campus),
+      ...(near && near[0] <= 3 ? { nearest_compre: `${near[0] ? `${near[0]} ${near[0] === 1 ? 'day' : 'days'} from` : 'same day as'} ${label(snap, near[1])}` } : {}),
+      ...(ref.prereqs[c]?.groups?.length ? { has_prerequisites: true } : {}),
+    });
+  }
+  // What anyone can take comes first, then the more room around its compre.
+  fits.sort((a, b) => !!a.has_prerequisites - !!b.has_prerequisites || gap.get(b.code) - gap.get(a.code));
+  return {
+    fits: fits.slice(0, MAX_FITS),
+    ...(fits.length > MAX_FITS ? { more: fits.length - MAX_FITS, hint: 'Ask what subject they would like and pass it as about.' } : {}),
+    ...(examClash.length ? { fits_but_exam_clash: examClash.slice(0, MAX_FITS) } : {}),
+    do_not_fit_count: others.length - fits.length - examClash.length,
+    note: 'Each row shows one set of sections that fits; others may too. Nothing in the timetable was moved to make room. To add one, run check_timetable with its sections added, which also gives the link.',
+  };
+}
+
+/** Courses running now that [b]'s own programme doesn't list: OpenElectivesService in the app. */
+function openElectives(snap, ref, b) {
+  const own = new Set([...Object.values(coreChart(ref, b)).flat(2),
+    ...b.split('+').flatMap((part) => [...(ref.branches[part].dels ?? []), ...(ref.branches[part].huels ?? [])]).map(normCode)]);
+  // Departments list one course under their own codes, so go by title too.
+  const titles = new Set([...own].map((c) => title(snap, c)).filter(Boolean));
+  return Object.keys(snap.courses).filter((c) => !own.has(c) && !titles.has(title(snap, c)));
+}
+
 /**
- * [branch]'s electives: what runs now, or with [next_semester] what past
- * terms say about the next one ([history] from planning.js).
+ * [branch]'s electives: what runs now, with [sections] only what fits around
+ * them, or with [next_semester] what past terms say about the next one
+ * ([history] from planning.js).
  */
-export function listElectives(snap, ref, { branch, kind, next_semester }, answers = {}, history = null) {
+export function listElectives(snap, ref, { branch, kind, next_semester, sections, about }, answers = {}, history = null) {
   const b = branchOf(branch, answers, 'Which branch are you in?');
   const k = String(kind ?? '').toUpperCase();
-  if (!['DEL', 'HUEL'].includes(k)) throw new ToolError('kind must be "DEL" (discipline electives) or "HUEL" (humanities electives).');
+  if (!['DEL', 'HUEL', 'OPEN'].includes(k)) throw new ToolError('kind must be "DEL" (discipline electives), "HUEL" (humanities electives) or "OPEN" (open electives).');
+  if (sections && next_semester) throw new ToolError('Next semester has no class times yet, so nothing can be checked against a timetable. Leave out sections or next_semester.');
+  if (k === 'OPEN') {
+    if (!sections) throw new ToolError('Hundreds of courses count as open electives. Pass the student\'s timetable as sections to get the ones that fit it, or use search_courses for a subject they like.');
+    coreChart(ref, b); // names the branches it knows, if not this one
+    const like = about && new Set(matches(snap, about).map(([, c]) => c));
+    const codes = openElectives(snap, ref, b).filter((c) => !like || like.has(c));
+    if (!codes.length) throw new ToolError(`No open elective matches "${about}". Try one word of a subject ("finance") or a department code ("ECON").`);
+    return { branch: b, kind: k, ...(about ? { about } : {}), ...electivesThatFit(snap, ref, codes, sections, answers) };
+  }
   const codes = new Set();
   for (const part of b.split('+')) {
     const data = ref.branches[part];
@@ -444,6 +650,7 @@ export function listElectives(snap, ref, { branch, kind, next_semester }, answer
     };
   }
   const offered = [...codes].filter((c) => snap.courses[c]);
+  if (sections) return { branch: b, kind: k, ...electivesThatFit(snap, ref, offered, sections, answers) };
   return {
     branch: b, kind: k,
     offered_this_semester: offered.map(row),
@@ -451,19 +658,53 @@ export function listElectives(snap, ref, { branch, kind, next_semester }, answer
   };
 }
 
-export const getPrerequisites = (ref, snap, { courses }, answers) =>
-  eachCourse(snap, courses, answers, { offered: false }, (code) => prerequisitesOf(ref, snap, code));
+export function getPrerequisites(ref, snap, { courses, mode = 'requires' }, answers) {
+  if (mode === 'unlocks') return unlockedBy(ref, snap, courses, answers);
+  return eachCourse(snap, courses, answers, { offered: false }, (code) => prerequisitesOf(ref, snap, code));
+}
+
+function unlockedBy(ref, snap, rawCourses, answers) {
+  const done = new Set(resolveCourses(snap, rawCourses, answers, { offered: false }));
+  const ready = [];
+  const almost = [];
+  for (const [code, p] of Object.entries(ref.prereqs || {})) {
+    if (done.has(code) || !p?.has_prerequisites || !(p.groups || []).length) continue;
+    const touches = p.groups.some((g) => (g.options || []).some((o) => done.has(o.course_code)));
+    if (!touches) continue;
+    const unmet = p.groups.filter((g) => !(g.options || []).some((o) => done.has(o.course_code)));
+    const row = {
+      title: title(snap, code), code, offered_this_semester: !!snap.courses[code],
+      ...(snap.courses[code] ? { units: snap.courses[code].total_credits ?? null } : {}),
+    };
+    if (!unmet.length) ready.push(row);
+    else if (unmet.length === 1) {
+      almost.push({ ...row, still_needs_one_of: (unmet[0].options || []).map((o) => label(snap, o.course_code)) });
+    }
+  }
+  const order = (a, b) => Number(b.offered_this_semester) - Number(a.offered_this_semester) || a.code.localeCompare(b.code);
+  ready.sort(order);
+  almost.sort(order);
+  return {
+    completed: [...done].map((c) => label(snap, c)),
+    ready_to_take: ready.slice(0, 30),
+    ...(ready.length > 30 ? { more_ready: ready.length - 30 } : {}),
+    ...(almost.length ? { one_more_prereq_needed: almost.slice(0, 15) } : {}),
+  };
+}
 
 function prerequisitesOf(ref, snap, code) {
   const p = ref.prereqs[code];
   const head = { title: title(snap, code), code };
   if (!p) return { ...head, prerequisites: 'none listed' };
-  if (!p.has_prerequisites || !(p.groups || []).length) return { ...head, prerequisites: 'none' };
-  return {
-    ...head,
-    // Every group must be met; within a group, any one option does.
-    all_of: p.groups.map((g) => ({ any_of: (g.options || []).map((o) => `${label(snap, o.course_code)}${o.type === 'co/pre' ? ', or alongside' : ''}`) })),
-  };
+  // Every group must be met; within a group, any one option does.
+  const allOf = (groups) => groups.map((g) => ({ any_of: (g.options || []).map((o) => `${label(snap, o.course_code)}${o.type === 'co/pre' ? ', or alongside' : ''}`) }));
+  // Only stored where the ERP contradicts the list BITS publishes.
+  const erp = (p.erp_groups || []).length ? {
+    erp_all_of: allOf(p.erp_groups),
+    sources_differ: "BITS's published list and the ERP disagree on this course. Give both and suggest checking with AUGSD before registering.",
+  } : {};
+  if (!p.has_prerequisites || !(p.groups || []).length) return { ...head, prerequisites: 'none', ...erp };
+  return { ...head, all_of: allOf(p.groups), ...erp };
 }
 
 /** What the generator form asks when the student has said nothing about their week. */
@@ -579,6 +820,28 @@ function notMet(snap, req, picks) {
     });
     return by.length ? `${wish}: ${by.join('; ')}` : null;
   }).filter(Boolean);
+  if (req.maxHoursPerDay) {
+    const byDay = Object.fromEntries(DAYS.map((d) => [d, new Set()]));
+    for (const { code, id } of picks) for (const [d, h] of meets(sectionOf(snap, code, id))) byDay[d]?.add(h);
+    const over = DAYS.filter((d) => byDay[d].size > req.maxHoursPerDay).map((d) => `${d} (${byDay[d].size}h)`);
+    if (over.length) broken.push(`at most ${req.maxHoursPerDay} hours/day: ${over.join(', ')}`);
+  }
+  if (req.avoidedInstructors?.length) {
+    const avoid = new Set(req.avoidedInstructors.map((x) => x.toUpperCase()));
+    const hit = picks.filter(({ code, id }) => avoid.has(String(sectionOf(snap, code, id)?.instructor ?? '').toUpperCase()))
+      .map(({ code, id }) => `${label(snap, code)} ${id} (${sectionOf(snap, code, id).instructor})`);
+    if (hit.length) broken.push(`avoid instructor: ${hit.join('; ')}`);
+  }
+  if (req.preferredInstructors?.length) {
+    const want = new Set(req.preferredInstructors.map((x) => x.toUpperCase()));
+    const byCode = [...new Set(picks.map((p) => p.code))];
+    for (const code of byCode) {
+      const offered = (snap.courses[code].sections || []).filter((s) => want.has(String(s.instructor ?? '').toUpperCase()));
+      if (!offered.length) continue;
+      const got = picks.some((p) => p.code === code && want.has(String(sectionOf(snap, p.code, p.id)?.instructor ?? '').toUpperCase()));
+      if (!got) broken.push(`preferred instructor for ${label(snap, code)}: picked ${picks.filter((p) => p.code === code).map((p) => `${p.id} (${sectionOf(snap, code, p.id).instructor})`).join(', ')}`);
+    }
+  }
   return broken.length ? { not_met: broken } : {};
 }
 
@@ -633,10 +896,11 @@ export async function withOtherWeeks(snap, req, out, generate) {
   const broken = (o) => notMet(snap, req, picksOf(o)).not_met?.length ?? 0;
   const [best] = out.options;
   const week = facts(snap, picksOf(best));
+  const sameSize = out.options.filter((o) => o.sections.length === best.sections.length).map((o) => facts(snap, picksOf(o)));
   const tries = [];
-  if (!req.minimizeGaps && week.gaps) tries.push({ minimizeGaps: true });
-  if (!req.earliest && week.early) tries.push({ earliest: 2 });
-  if (!req.freeDays?.length) {
+  if (!req.minimizeGaps && week.gaps && !sameSize.some((f) => f.gaps === 0)) tries.push({ minimizeGaps: true });
+  if (!req.earliest && week.early && !sameSize.some((f) => f.early === 0)) tries.push({ earliest: 2 });
+  if (!req.freeDays?.length && !sameSize.some((f) => f.free.length > week.free.length)) {
     const hours = (d) => picksOf(best).flatMap(({ code, id }) => meets(sectionOf(snap, code, id))).filter(([x]) => x === d).length;
     const lightest = DAYS.slice(0, 5).filter(hours).sort((a, b) => hours(a) - hours(b))[0];
     if (lightest) tries.push({ freeDays: [lightest] });
@@ -663,14 +927,14 @@ export function describeOptions(snap, out, req = {}) {
     ...(req.leftOut ? { left_out: req.leftOut.map(({ code, why }) => `${label(snap, code)}: ${why}`) } : {}),
     ...(req.notOffered ? { compulsory_but_not_running: req.notOffered } : {}),
     ...(weeks.length === 1 ? { note: 'Tabulr looked for other kinds of week (more free days, later starts, fewer gaps, earlier finish) and found none better than this one at any of them.' } : {}),
-    options: weeks.map(({ rank, pros, cons, short, ...o }) => ({
+    options: weeks.map(({ rank, pros, cons, short, exams, ...o }) => ({
       ...o,
       pros: pros.filter((p) => !p.startsWith('Within')), cons,
       sections: o.sections.map((s) => {
         const same = sameTime(snap, s.course, s.section);
         return { title: title(snap, s.course), ...s, ...(same.length ? { same_time: same } : {}) };
       }),
-      exams: Object.fromEntries(Object.entries(o.exams).map(([c, e]) => [label(snap, c), e])),
+      ...registration(snap, picksOf(o)),
       ...notMet(snap, req, picksOf(o)),
       open_in_tabulr: openLink(snap, picksOf(o), `${req.plan ?? `Sem ${termOf(snap)?.id.at(-1) ?? ''}`.trim()} ${short}`),
     })),
@@ -715,31 +979,49 @@ export async function askWhatToDrop(snap, req, generate) {
 /** Same id rule as the crawler's shardKey and AcadDrivesService.shardUrl. */
 export const shardId = (code) => normCode(code).replace(/\s+/g, '_').replace(/\//g, '-');
 
-export function findPastPapers(shard, solutionsOf, { course, exam, year, title: name, limit = 20 }, linkFor) {
+const termKey = (f) => {
+  const y = Number(f.acad_year);
+  if (Number.isFinite(y) && y > 0) return y * 4 + (f.semester === 2 ? 2 : f.semester === 'summer' ? 3 : 1);
+  const bare = Number(f.year);
+  return Number.isFinite(bare) && bare > 0 ? (bare - 1) * 4 + 3 : 0;
+};
+
+export function findPastPapers(shard, solutionsOf, { course, exam, year, type = 'pyq', title: name, limit = 20 }, linkFor) {
   const code = normCode(course);
-  if (!shard) throw new ToolError(`No past papers filed under ${code}. Check the code with search_courses; cross-listed courses are often filed under their other code.`);
-  const files = shard.files.filter((f) => f.resource_type === 'pyq' || f.resource_type === 'solutions');
-  const pairs = solutionsOf(files);
-  const byId = Object.fromEntries(files.map((f) => [f.id, f]));
-  const term = (f) => (f.acad_year ? `${f.acad_year}-${String((f.acad_year + 1) % 100).padStart(2, '0')}${f.semester ? ` sem ${f.semester}` : ''}` : null);
+  const wantType = String(type || 'pyq').toLowerCase();
+  const isPyq = wantType === 'pyq';
+  if (!shard) throw new ToolError(`No ${isPyq ? 'past papers' : 'files'} filed under ${code}. Check the code with search_courses.`);
+  const all = shard.files || [];
+  const pairs = isPyq || wantType === 'all' ? solutionsOf(all.filter((f) => f.resource_type === 'pyq' || f.resource_type === 'solutions')) : {};
+  const byId = Object.fromEntries(all.map((f) => [f.id, f]));
+  const term = (f) => (f.acad_year
+    ? `${f.acad_year}-${String((f.acad_year + 1) % 100).padStart(2, '0')}${f.semester ? ` sem ${f.semester}` : ''}`
+    : f.year ? String(f.year) : null);
   const want = exam ? String(exam).toLowerCase() : null;
-  const papers = files
-    .filter((f) => f.resource_type === 'pyq')
+  const files = all
+    .filter((f) => (wantType === 'all' ? f.resource_type !== 'solutions' : f.resource_type === wantType))
     .filter((f) => !want || f.exam === want)
-    .filter((f) => !year || f.acad_year === Number(year) || f.acad_year === Number(year) - 1)
-    .sort((a, b) => (b.acad_year ?? 0) - (a.acad_year ?? 0));
+    .filter((f) => !year || f.acad_year === Number(year) || f.acad_year === Number(year) - 1 || (!f.acad_year && Number(f.year) === Number(year)))
+    .sort((a, b) => termKey(b) - termKey(a));
   // Names come from students' drives, so they reach the model short and flat.
   const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 120);
-  const out = papers.slice(0, limit).map((f) => ({
-    name: clean(f.name), exam: f.exam ?? null, term: term(f), link: linkFor(f.storagePath),
+  const out = files.slice(0, limit).map((f) => ({
+    name: clean(f.name),
+    ...(wantType === 'all' ? { type: f.resource_type ?? 'other' } : {}),
+    ...(isPyq || wantType === 'all' ? { exam: f.exam ?? null } : {}),
+    term: term(f),
+    link: linkFor(f.storagePath),
     ...(pairs[f.id] && byId[pairs[f.id]] ? { solution: { name: clean(byId[pairs[f.id]].name), link: linkFor(byId[pairs[f.id]].storagePath) } } : {}),
   }));
   if (!out.length) {
-    const exams = [...new Set(files.map((f) => f.exam).filter(Boolean))];
-    throw new ToolError(`No ${want ?? ''} papers${year ? ` from ${year}` : ''} for ${code}.${exams.length ? ` Exams it has: ${exams.join(', ')}.` : ''}`);
+    const exams = [...new Set(all.filter((f) => f.resource_type === 'pyq').map((f) => f.exam).filter(Boolean))];
+    const types = [...new Set(all.map((f) => f.resource_type).filter((t) => t && t !== 'solutions'))];
+    if (!isPyq) throw new ToolError(`No ${wantType} files for ${code}.${types.length ? ` Available types: ${types.join(', ')}.` : ''}`);
+    throw new ToolError(`No ${want ?? ''} papers${year ? ` from ${year}` : ''} for ${code}.${exams.length ? ` Exams it has: ${exams.join(', ')}.` : types.length ? ` Available types: ${types.join(', ')}.` : ''}`);
   }
   return {
-    ...(name ? { title: name } : {}), code, papers: out,
-    ...(papers.length > limit ? { more: papers.length - limit, hint: 'Filter by exam or year to see others.' } : {}),
+    ...(name ? { title: name } : {}), code,
+    ...(isPyq ? { papers: out } : { files: out }),
+    ...(files.length > limit ? { more: files.length - limit, hint: 'Filter by exam, type or year to see others.' } : {}),
   };
 }

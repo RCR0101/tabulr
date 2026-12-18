@@ -162,6 +162,41 @@ void main() {
       expect(status.isMet, isTrue);
     });
 
+    test('an option that can be taken alongside keeps the group from blocking', () {
+      final status = PrerequisiteStatus.of(
+        courseWith([
+          [('CE F311', 'co/pre'), ('CE F320', 'pre')],
+        ]),
+        recordOf({'CS F111': (grade: 'A', credits: 3)}),
+      );
+      expect(status.outstanding, isEmpty);
+      expect(status.concurrent, hasLength(1));
+    });
+
+    test('the ERP version survives a save and vanishes once the two agree', () {
+      List<Map<String, dynamic>> groups(List<String> codes) => [
+            {
+              'options': [
+                for (final c in codes) {'course_code': c, 'type': 'pre'},
+              ],
+            },
+          ];
+      CoursePrerequisites read(List<String> published) =>
+          CoursePrerequisites.fromMap({
+            'course_code': 'MATH F481',
+            'has_prerequisites': published.isNotEmpty,
+            'groups': published.isEmpty ? [] : groups(published),
+            'erp_groups': groups(['MATH F314', 'MATH F215']),
+          });
+
+      final saved = CoursePrerequisites.fromMap(read(['MATH F215']).toMap());
+      expect(saved.erpVariant!.groups.single.label, 'MATH F314 / MATH F215');
+      // A course the published list leaves empty still shows the ERP's version.
+      expect(read([]).erpVariant, isNotNull);
+      // Same options in another order is agreement.
+      expect(read(['MATH F215', 'MATH F314']).erpVariant, isNull);
+    });
+
     test('co-requisite type aliases are canonicalised on read', () {
       // Whatever spelling the source used, the app only ever sees pre/co/pre/nan.
       for (final alias in ['co', 'co-req', 'coreq', 'pre/co', 'CO/PRE']) {

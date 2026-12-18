@@ -2,8 +2,11 @@
 // kept in R2 so tool calls never read Firestore. Most of it is guest-readable
 // under firestore.rules; the rest comes through [privateData].
 
+import { recordChanges } from './changes.js';
+
 export const CAMPUSES = ['hyderabad', 'pilani', 'goa'];
 const BASE = 'https://firestore.googleapis.com/v1/projects/timetable-maker-3c8e0/databases/(default)/documents';
+const FETCH_TIMEOUT_MS = 10_000;
 
 /** A Firestore REST value as plain JSON. */
 export function decode(v) {
@@ -21,7 +24,7 @@ export function decode(v) {
 const fields = (f = {}) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, decode(v)]));
 
 export async function getDoc(path) {
-  const r = await fetch(`${BASE}/${path}`);
+  const r = await fetch(`${BASE}/${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`Firestore ${r.status} on ${path}`);
   return fields((await r.json()).fields);
@@ -33,6 +36,7 @@ export async function privateData(env, body) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.MCP_CHECK_SECRET}` },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!r.ok) throw new Error(`mcpData ${r.status}`);
   return r.json();
@@ -43,7 +47,7 @@ async function listDocs(path) {
   const out = {};
   let pageToken = '';
   do {
-    const r = await fetch(`${BASE}/${path}?pageSize=300${pageToken ? `&pageToken=${pageToken}` : ''}`);
+    const r = await fetch(`${BASE}/${path}?pageSize=300${pageToken ? `&pageToken=${pageToken}` : ''}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!r.ok) throw new Error(`Firestore ${r.status} on ${path}`);
     const j = await r.json();
     for (const d of j.documents || []) out[d.name.split('/').pop()] = fields(d.fields);
@@ -77,14 +81,32 @@ export async function refresh(env) {
     for (const e of JSON.parse(master?.entriesJson || '[]')) titles[e.course_code] = e.title;
     const courses = {};
     for (const [id, doc] of Object.entries(timetable)) courses[docIdToCode(id)] = doc;
-    const body = JSON.stringify({ campus, version: meta.version, updated: meta.lastUpdated, courses, titles });
+    const snap = { campus, version: meta.version, updated: meta.lastUpdated, courses, titles };
+    // Before the old copy goes. Losing a record of changes must not hold up
+    // the timetable itself.
+    try {
+      const before = head && await bucket.get(key);
+      const changes = `mcp/changes-${campus}.json`;
+      const log = before && recordChanges(await (await bucket.get(changes))?.json() ?? null, await before.json(), snap,
+        { on: String(meta.lastUpdated ?? new Date().toISOString()), version: String(meta.version) });
+      if (log) {
+        await bucket.put(changes, JSON.stringify(log));
+        written.push(changes);
+      }
+    } catch (e) {
+      console.error(`changes ${campus}`, e);
+    }
+    const body = JSON.stringify(snap);
     await bucket.put(key, body, { customMetadata: { version: String(meta.version) } });
     written.push(key);
   }
-  // Branches and prerequisites: shared by every campus.
-  const prereqMeta = await getDoc('reference/prerequisites');
-  const branchMeta = await getDoc('reference/branches/data/_metadata');
-  const version = `${prereqMeta?.lastUpdated}|${branchMeta?.updated_at ?? branchMeta?.lastUpdated}`;
+  // Branches, prerequisites and cross-listed duplicates: shared by every campus.
+  const [prereqMeta, branchMeta, dupDoc] = await Promise.all([
+    getDoc('reference/prerequisites'),
+    getDoc('reference/branches/data/_metadata'),
+    getDoc('reference/duplicate_courses'),
+  ]);
+  const version = `${prereqMeta?.lastUpdated}|${branchMeta?.updated_at ?? branchMeta?.lastUpdated}|${dupDoc?.lastUpdated}`;
   const head = await bucket.head('mcp/reference.json');
   if (head?.customMetadata?.version !== version) {
     const [prereqs, branches] = await Promise.all([
@@ -95,17 +117,23 @@ export async function refresh(env) {
     const body = JSON.stringify({
       prereqs: Object.fromEntries(Object.values(prereqs).filter((p) => p.course_code).map((p) => [p.course_code, p])),
       branches,
+      duplicates: dupDoc?.codeMap ?? {},
     });
     await bucket.put('mcp/reference.json', body, { customMetadata: { version } });
     written.push('mcp/reference.json');
   }
-  // History, seating, dates and minors. The day is in the version because the
-  // calendar and the minors have no marker of their own to compare.
+  // History, seating, dates, minors and professors. The day is in the version
+  // because the calendar and the minors have no marker of their own to compare.
   const day = new Date().toISOString().slice(0, 10);
   const extras = [['mcp/minors.json', { want: 'minors' }, day]];
   for (const campus of CAMPUSES) {
-    const [meta, seats] = await Promise.all([getDoc(`campuses/${campus}/metadata/current`), getDoc(`admin_metadata/exam_seating_${campus}`)]);
+    const [meta, seats, profs] = await Promise.all([
+      getDoc(`campuses/${campus}/metadata/current`),
+      getDoc(`admin_metadata/exam_seating_${campus}`),
+      getDoc(`admin_metadata/professors_${campus}`),
+    ]);
     extras.push([`mcp/extra-${campus}.json`, { want: 'campus', campus }, `${day}|${meta?.version}|${seats?.lastUpdated}`]);
+    extras.push([`mcp/professors-${campus}.json`, { want: 'professors', campus }, `${profs?.lastUpdated ?? day}`]);
   }
   for (const [key, body, v] of extras) {
     if ((await bucket.head(key))?.customMetadata?.version === v) continue;

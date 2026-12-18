@@ -14,18 +14,19 @@ export class Ask extends Error {
   constructor(message, fields) { super(message); this.fields = fields; }
 }
 
-/** "cs f211", "CSF211", "cs-f211" -> "CS F211"; anything else unchanged (upper-cased). */
+/** "cs f211", "CSF211", "cs-f211", "cs fg513" -> "CS F211" / "CS FG513"; anything else unchanged (upper-cased). */
 export function normCode(raw) {
   const s = String(raw ?? '').toUpperCase().trim();
-  const m = s.match(/^([A-Z]{2,5})\s*[-_]?\s*([A-Z])\s*[-_]?\s*(\d{3})$/);
-  return m ? `${m[1]} ${m[2]}${m[3]}` : s.replace(/\s+/g, ' ');
+  const m = s.match(/^([A-Z]{2,5})(?:\s+[-_]?|[-_])([A-Z]{1,2})\s*[-_]?\s*(\d{3}[A-Z]?)(?:\s*(\([A-Z0-9]+\)))?$/)
+    ?? s.match(/^([A-Z]{2,5})\s*[-_]?\s*([A-Z])\s*[-_]?\s*(\d{3}[A-Z]?)(?:\s*(\([A-Z0-9]+\)))?$/);
+  return m ? `${m[1]} ${m[2]}${m[3]}${m[4] ? ` ${m[4]}` : ''}` : s.replace(/\s+/g, ' ');
 }
 
 export const title = (snap, code) => readable(code, snap?.titles[code]);
 /** A course as a student would recognise it: "Database Systems (CS F212)". */
 export const label = (snap, code) => (title(snap, code) ? `${title(snap, code)} (${code})` : code);
 /** [text] with every bare course code spelled out. */
-export const named = (snap, text) => String(text).replace(/\b[A-Z]{2,5} [A-Z]\d{3}\b/g, (c) => label(snap, c));
+export const named = (snap, text) => String(text).replace(/\b[A-Z]{2,5} [A-Z]{1,2}\d{3}[A-Z]?(?: \([A-Z0-9]+\))?(?=\s|$|[.,;:!?])/g, (c) => label(snap, c));
 export const campusName = (c) => c[0].toUpperCase() + c.slice(1);
 
 const squash = (s) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
@@ -144,7 +145,7 @@ const answerKey = (raw) => `course_${squash(raw)}`;
  */
 export function resolveCourse(snap, raw, answers, fields, { offered = true } = {}) {
   // "Database Systems (CS F212)" is how the tools' own answers name a course.
-  const code = normCode(String(raw ?? '').match(/\(([A-Z]{2,5} [A-Z]\d{3}\w*)\)\s*$/)?.[1] ?? raw);
+  const code = normCode(String(raw ?? '').match(/\(([A-Z]{2,5} [A-Z]{1,2}\d{3}\w*(?: \([A-Z0-9]+\))?)\)\s*$/)?.[1] ?? raw);
   const at = `at ${campusName(snap.campus)}`;
   if (snap.courses[code] || (!offered && title(snap, code))) return code;
   const hits = matches(snap, String(raw ?? '')).filter(([how]) => how !== CODE_PREFIX && how !== INSIDE);

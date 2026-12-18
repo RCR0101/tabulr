@@ -38,16 +38,19 @@ async function handle(req, res, secret, lookup) {
 
 /**
  * What the MCP tools need that only signed-in users may read:
- *   {want: "campus", campus}  course history, academic calendar, exam seating
- *   {want: "minors"}          the minor catalogue
- *   {want: "student", email}  one student's saved timetables, if they allow it
- *   {want: "share", code, email}  a timetable someone shared by link
+ *   {want: "campus", campus}              course history, academic calendar, exam seating
+ *   {want: "minors"}                      the minor catalogue
+ *   {want: "professors", campus}          professor chambers, emails and schedules
+ *   {want: "student", email}              one student's saved timetables, if they allow it
+ *   {want: "share", code, email}          a timetable someone shared by link
  */
 async function handleData(req, res, secret, load) {
   if (!admitted(req, res, secret)) return;
   const { want, campus, email, code } = req.body || {};
-  if (want === "campus" && ["hyderabad", "pilani", "goa"].includes(campus)) return res.json(await load.campus(campus));
+  const validCampus = ["hyderabad", "pilani", "goa"].includes(campus);
+  if (want === "campus" && validCampus) return res.json(await load.campus(campus));
   if (want === "minors") return res.json(await load.minors());
+  if (want === "professors" && validCampus) return res.json(await load.professors(campus));
   if (want === "student" && isEmail(email)) return res.json(await load.student(email));
   if (want === "share" && isEmail(email) && /^[a-z0-9-]{8,64}$/.test(code)) return res.json(await load.share(code, email));
   return res.status(400).send("Bad request");
@@ -65,6 +68,30 @@ async function loadMinors() {
   return snap.docs.map((d) => {
     const { name, minCourses, minUnits, groups, campuses, status, needsReview } = d.data();
     return { name, minCourses, minUnits, groups, campuses, verified: status ? status === "verified" : !needsReview };
+  });
+}
+
+/**
+ * Signed-in-only professor directory (firestore.rules: reference/professors).
+ * Omits `contact` phone numbers to avoid leaking personal contact info to AI chats.
+ */
+async function loadProfessors(campus, db = admin.firestore()) {
+  const snap = await db.collection("reference").doc("professors").collection(`${campus}-entries`).orderBy("name").get();
+  return snap.docs.map((d) => {
+    const { name, chamber, email, schedule } = d.data() || {};
+    return {
+      name: String(name || "").slice(0, 120),
+      chamber: String(chamber || "Unavailable").slice(0, 60),
+      ...(email ? { email: String(email).slice(0, 120) } : {}),
+      schedule: (Array.isArray(schedule) ? schedule : []).map((e) => ({
+        courseCode: e.course_code || e.courseCode || "",
+        courseTitle: e.course_title || e.courseTitle || "",
+        sectionId: e.section_id || e.sectionId || "",
+        room: e.room || "",
+        days: Array.isArray(e.days) ? e.days : [],
+        hours: Array.isArray(e.hours) ? e.hours : [],
+      })),
+    };
   });
 }
 
@@ -120,7 +147,9 @@ async function loadShare(code, email, db = admin.firestore()) {
 
 exports.mcpData = onRequest(
   { region: REGION, secrets: [MCP_CHECK_SECRET], maxInstances: 5 },
-  (req, res) => handleData(req, res, MCP_CHECK_SECRET.value(), { campus: loadCampus, minors: loadMinors, student: loadStudent, share: loadShare })
+  (req, res) => handleData(req, res, MCP_CHECK_SECRET.value(), {
+    campus: loadCampus, minors: loadMinors, professors: loadProfessors, student: loadStudent, share: loadShare,
+  })
 );
 
-exports._test = { handle, handleData, loadStudent, loadShare };
+exports._test = { handle, handleData, loadStudent, loadShare, loadProfessors };

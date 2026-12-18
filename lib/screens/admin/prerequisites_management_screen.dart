@@ -517,6 +517,8 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
           courseCode: code,
           groups: groups,
           hasPrerequisites: _hasPrereqs && groups.isNotEmpty,
+          // Not editable here, but the save replaces the whole document.
+          erpGroups: widget.existing?.erpGroups ?? const [],
         ),
       );
       ToastService.showSuccess('Saved $code');
