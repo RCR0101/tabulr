@@ -435,8 +435,9 @@ export class Engine extends DurableObject {
         out = await tool.run(args, context);
       } catch (e) {
         if (!(e instanceof Ask) || !e.fields.branch) throw e;
-        // Their Tabulr profile may already say, if they share it.
-        const { branches = [] } = await this.student(email);
+        // Their Tabulr profile may already say, if they share it. If it can't
+        // be read, asking them still works.
+        const { branches = [] } = await this.student(email).catch(() => ({}));
         if (!branches.length) throw e;
         answers.branch = parseBranch(branches.join('+'));
         out = await tool.run(args, context);

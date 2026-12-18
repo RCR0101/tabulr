@@ -19,11 +19,12 @@ snap.titles['EEE F215'] = 'DIGITAL DESIGN';
 snap.courses['EEE F215'] = snap.courses['CS F215'];
 let admin = false;
 let student = { on: false };
+let dataDown = false;
 const asked = [];
 globalThis.fetch = async (url, init) => {
   if (!String(url).includes('mcpData')) return Response.json(String(url).includes('mcpIsAdmin') ? { admin } : { fields: {} });
   asked.push([JSON.parse(init.body), init.headers.Authorization]);
-  return Response.json(student);
+  return dataDown ? new Response('', { status: 500 }) : Response.json(student);
 };
 
 function connect(email = 'f20230001@hyderabad.bits-pilani.ac.in') {
@@ -148,6 +149,11 @@ test('saved timetables need the student\'s own switch, and fill in the branch', 
   const form = (await connect().modern('tools/call', build)).result.inputRequests.student.params.requestedSchema;
   assert.deepEqual(form.required, []);
   student = { on: false };
+  // Tabulr unreachable: only the tool that needs the account fails.
+  dataDown = true;
+  assert.equal((await connect().modern('tools/call', build)).result.resultType, 'input_required');
+  assert.match(body(await connect().modern('tools/call', mine)).error, /Could not reach/);
+  dataDown = false;
 });
 
 test('timetable tools point at a view that can be read and declares no outside origins', async () => {
