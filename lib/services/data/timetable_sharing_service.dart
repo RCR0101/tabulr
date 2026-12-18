@@ -5,6 +5,7 @@ import '../../models/course.dart';
 import '../../models/timetable.dart';
 import 'auth_service.dart';
 import 'campus_service.dart';
+import 'course_data_service.dart';
 import '../../constants/app_constants.dart';
 
 class SharedTimetableData {
@@ -101,7 +102,70 @@ class TimetableSharingService {
     return input.replaceAll(RegExp(r'[^a-zA-Z0-9\-]'), '').toLowerCase();
   }
 
+  /// The timetable in a link from the MCP server, or null if [code] isn't one.
+  ///
+  /// Such a link holds the picks themselves (`hyderabad.CSF212_L1_P1`, written
+  /// by openLink in workers/tabulr-mcp) rather than the id of a stored share.
+  /// Throws a [FormatException] with a message for the student when the picks
+  /// can't be opened on [campus] with [courses].
+  static Future<SharedTimetableData?> sharedFromPicks(
+    String code,
+    Campus campus,
+    Future<List<Course>> Function() courses,
+  ) async {
+    final parts = code.trim().split('.');
+    final linkCampus =
+        Campus.values.where((c) => c.code == parts.first).firstOrNull;
+    if (linkCampus == null || parts.length < 2) return null;
+    if (linkCampus != campus) {
+      throw FormatException(
+        'This timetable is for ${linkCampus.displayName}. Switch to that campus, then open the link again.',
+      );
+    }
+    String squash(String s) => s.replaceAll(RegExp(r'\s'), '');
+    final byCode = {for (final c in await courses()) squash(c.courseCode): c};
+    final picked = <Course>{};
+    final sections = <SelectedSection>[];
+    for (final part in parts.skip(1)) {
+      final [courseCode, ...ids] = part.split('_');
+      final course = byCode[courseCode];
+      for (final id in ids) {
+        final section =
+            course?.sections.where((s) => squash(s.sectionId) == id).firstOrNull;
+        if (course == null || section == null) {
+          throw FormatException(
+            '$courseCode $id is not in the current timetable. Ask your assistant to build it again.',
+          );
+        }
+        picked.add(course);
+        sections.add(SelectedSection(
+          courseCode: course.courseCode,
+          sectionId: section.sectionId,
+          section: section,
+        ));
+      }
+    }
+    if (sections.isEmpty) return null;
+    return SharedTimetableData(
+      code: code,
+      name: 'AI timetable',
+      ownerName: 'your AI assistant',
+      campus: campus.displayName,
+      sections: sections,
+      createdAt: DateTime.now(),
+      creditBasis: picked.every((c) => c.offersBasis(CreditBasis.units))
+          ? CreditBasis.units
+          : CreditBasis.hours,
+    );
+  }
+
   Future<SharedTimetableData?> fetchSharedTimetable(String code) async {
+    final picks = await sharedFromPicks(
+      code,
+      CampusService.currentCampus,
+      CourseDataService().fetchCourses,
+    );
+    if (picks != null) return picks;
     final trimmed = _sanitizeCode(code);
     if (trimmed.isEmpty) return null;
     final doc = await _firestore.collection(FirestoreCollections.sharedTimetables).doc(trimmed).get();

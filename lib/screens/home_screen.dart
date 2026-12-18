@@ -198,7 +198,7 @@ class _HomeScreenState extends State<HomeScreen>
       final signIn = await AppDialog.confirm(
         context: context,
         icon: Icons.group_add_outlined,
-        title: 'A friend shared a timetable with you',
+        title: 'Sign in to open this timetable',
         message:
             'Shared timetables open only for BITS Google accounts. Sign in '
             'to add it to your timetables. Anything you made as a guest '

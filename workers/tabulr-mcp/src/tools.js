@@ -3,6 +3,7 @@
 // Every answer is compact JSON; every error says what to try next.
 
 import { CAMPUSES } from './snapshot.js';
+import { ToolError, Ask, campusName, label, matches, normCode, resolveCourse, resolveCourses, suggest, title } from './names.js';
 
 const HOURS = { 1: '8AM', 2: '9AM', 3: '10AM', 4: '11AM', 5: '12PM', 6: '1PM', 7: '2PM', 8: '3PM', 9: '4PM', 10: '5PM', 11: '6PM', 12: '7PM' };
 const DAYS = ['M', 'T', 'W', 'Th', 'F', 'S'];
@@ -12,9 +13,6 @@ const EXAM_SLOTS = {
   goa: { FN: '10:00AM-1:00PM', AN: '2:00PM-5:00PM', MS1: '9:30AM-11:00AM', MS2: '11:30AM-1:00PM', MS3: '2:00PM-3:30PM', MS4: '4:00PM-5:30PM' },
   hyderabad: { FN: '9:30AM-12:30PM', AN: '2:00PM-5:00PM', MS1: '9:30AM-11:00AM', MS2: '11:30AM-1:00PM', MS3: '2:00PM-3:30PM', MS4: '4:00PM-5:30PM' },
 };
-
-/** A tool's failure, worded for the model to act on. */
-export class ToolError extends Error {}
 
 /**
  * [args] checked against a tool's inputSchema, with unknown fields dropped.
@@ -56,48 +54,6 @@ function checkValue(name, p, v) {
   }
 }
 
-/** "cs f211", "CSF211", "cs-f211" -> "CS F211"; anything else unchanged (upper-cased). */
-export function normCode(raw) {
-  const s = String(raw ?? '').toUpperCase().trim();
-  const m = s.match(/^([A-Z]{2,5})\s*[-_]?\s*([A-Z])\s*[-_]?\s*(\d{3})$/);
-  return m ? `${m[1]} ${m[2]}${m[3]}` : s.replace(/\s+/g, ' ');
-}
-
-const squash = (s) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-function editDistance(a, b) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
-    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length];
-}
-
-/** Closest codes to a code that wasn't found. */
-function suggest(code, codes) {
-  const q = squash(code);
-  return [...codes]
-    .map((c) => [c, editDistance(q, squash(c)) - (squash(c).startsWith(q) ? 2 : 0)])
-    .sort((a, b) => a[1] - b[1])
-    .slice(0, 3)
-    .filter(([, d]) => d <= 3)
-    .map(([c]) => c);
-}
-
-function title(snap, code) { return snap.titles[code] ?? null; }
-
-function offeredCourse(snap, raw) {
-  const code = normCode(raw);
-  const doc = snap.courses[code];
-  if (doc) return { code, doc };
-  const near = suggest(code, Object.keys(snap.courses));
-  const known = title(snap, code);
-  throw new ToolError(
-    known
-      ? `${code} (${known}) is not offered at ${snap.campus} this semester.${near.length ? ` Offered codes near it: ${near.join(', ')}.` : ''}`
-      : `No course ${code} at ${snap.campus}.${near.length ? ` Did you mean ${near.map((c) => `${c} (${title(snap, c) ?? '?'})`).join(' or ')}?` : ' Use search_courses to find the code.'}`,
-  );
-}
-
 const typeOf = (s) => String(s.type).replace('SectionType.', '');
 const times = (s) => (s.schedule || []).map((e) =>
   `${(e.days || []).map((d) => String(d).replace('DayOfWeek.', '')).join('')} ${(e.hours || []).map((h) => HOURS[h] ?? h).join(',')}`);
@@ -105,6 +61,40 @@ function examText(e, campus) {
   if (!e?.date) return null;
   const slot = String(e.timeSlot).replace('TimeSlot.', '');
   return `${String(e.date).slice(0, 10)} ${EXAM_SLOTS[campus]?.[slot] ?? slot}`;
+}
+
+/**
+ * Which semester [snap] covers, read off its own compre dates: an admin's
+ * calendar can move on before the next timetable is uploaded. Null when the
+ * timetable has no exam dates yet. [now] is overridden in tests.
+ */
+export function semesterOf(snap, now = Date.now()) {
+  const dates = Object.values(snap.courses).map((c) => String(c.end_sem_exam?.date ?? '').slice(0, 10))
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  if (!dates.length) return null;
+  // The middle date names the semester, so one mistyped year can't.
+  const [y, m] = dates[dates.length >> 1].split('-').map(Number);
+  const start = m >= 10 ? y : y - 1;
+  const term = m >= 10 || m <= 2 ? 'First semester' : m <= 6 ? 'Second semester' : 'Summer term';
+  const name = `${term} ${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+  const last = dates.at(-1);
+  const today = new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10); // IST
+  return today > last
+    ? `${name}. This semester is OVER (its last compre was ${last}); Tabulr does not have the next timetable yet.`
+    : name;
+}
+
+/**
+ * A link that opens [picks] ({code, id}) in the app's import window. The picks
+ * are in the link itself, so nothing is stored; sharedFromPicks in
+ * lib/services/data/timetable_sharing_service.dart reads it back.
+ */
+export function openLink(campus, picks) {
+  const by = new Map();
+  for (const { code, id } of picks) by.set(code, [...(by.get(code) ?? []), id]);
+  // Brackets would end a Markdown link early ("BITS F240 (RMIT)").
+  const esc = (s) => encodeURIComponent(s.replace(/\s+/g, '')).replace(/\(/g, '%28').replace(/\)/g, '%29');
+  return `https://tabulr.net/s/${campus}.${[...by].map(([code, ids]) => [code, ...ids].map(esc).join('_')).join('.')}`;
 }
 
 export function campusFor(args, props) {
@@ -117,58 +107,52 @@ export function campusFor(args, props) {
 
 export function searchCourses(snap, { query }) {
   const q = String(query ?? '').trim();
-  if (q.length < 2) throw new ToolError('query needs at least 2 characters: a code like "CS F211" or words from the title like "data structures".');
-  const code = normCode(q);
-  const sq = squash(q);
-  const words = q.toUpperCase().split(/\s+/).filter(Boolean);
-  const codes = new Set([...Object.keys(snap.titles), ...Object.keys(snap.courses)]);
-  const hits = [];
-  for (const c of codes) {
-    const t = (snap.titles[c] ?? '').toUpperCase();
-    const score = c === code ? 0 : squash(c).startsWith(sq) ? 1 : words.every((w) => t.includes(w)) ? 2 : -1;
-    if (score >= 0) hits.push([score, !snap.courses[c], c]);
-  }
-  hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].localeCompare(b[2]));
+  if (q.length < 2) throw new ToolError('query needs at least 2 characters: a name like "data structures" or "DBMS", or a code like "CS F211".');
+  const hits = matches(snap, q);
   if (!hits.length) {
-    const near = suggest(code, codes);
-    throw new ToolError(`Nothing matches "${q}".${near.length ? ` Closest codes: ${near.join(', ')}.` : ' Try fewer title words.'}`);
+    const near = suggest(normCode(q), Object.keys(snap.titles));
+    throw new ToolError(`Nothing matches "${q}".${near.length ? ` Closest: ${near.map((c) => label(snap, c)).join(', ')}.` : ' Try fewer title words, or the full name instead of a short form.'}`);
   }
   return {
-    campus: snap.campus,
-    results: hits.slice(0, 15).map(([, , c]) => {
+    results: hits.slice(0, 15).map(([, c]) => {
       const doc = snap.courses[c];
-      return { code: c, title: title(snap, c), units: doc?.total_credits ?? null, offered_this_semester: !!doc };
+      return { title: title(snap, c), code: c, units: doc?.total_credits ?? null, offered_this_semester: !!doc };
     }),
     ...(hits.length > 15 ? { more: hits.length - 15, hint: 'Narrow the query to see the rest.' } : {}),
   };
 }
 
-export function getSections(snap, { course }) {
-  const { code, doc } = offeredCourse(snap, course);
+export function getSections(snap, { course }, answers) {
+  const [code] = resolveCourses(snap, [course], answers);
+  const doc = snap.courses[code];
   const by = { L: [], T: [], P: [] };
   for (const s of doc.sections || []) (by[typeOf(s)] ??= []).push({ id: s.sectionId, instructor: s.instructor, room: s.room, times: times(s) });
   const need = Object.entries(by).filter(([, v]) => v.length).map(([k]) => k);
   return {
-    course: code, title: title(snap, code), units: doc.total_credits,
+    title: title(snap, code), code, units: doc.total_credits,
     pick_one_each_of: need,
     lectures: by.L, tutorials: by.T, practicals: by.P,
     midsem: examText(doc.mid_sem_exam, snap.campus), compre: examText(doc.end_sem_exam, snap.campus),
   };
 }
 
-export function checkTimetable(snap, { sections }) {
+export function checkTimetable(snap, { sections }, answers) {
   if (!Array.isArray(sections) || !sections.length) {
-    throw new ToolError('sections must list picks like ["CS F211 L1", "CS F211 P2", "MATH F211 T3"]; get ids from get_sections.');
+    throw new ToolError('sections must list picks like ["DBMS L1", "CS F212 P2", "Maths 3 T3"]; get ids from get_sections.');
   }
-  const picked = []; // {course, id, doc, section}
-  for (const raw of sections) {
+  const picked = []; // {code, id, section}
+  const parts = sections.map((raw) => {
     const m = String(raw).trim().match(/^(.*?)[\s-]+([LTP]\d+)$/i);
-    if (!m) throw new ToolError(`"${raw}" isn't a section pick; write it as course code then section id, like "CS F211 L1".`);
-    const { code, doc } = offeredCourse(snap, m[1]);
-    const id = m[2].toUpperCase();
-    const section = (doc.sections || []).find((s) => s.sectionId === id);
-    if (!section) throw new ToolError(`${code} has no section ${id}. Its sections: ${(doc.sections || []).map((s) => s.sectionId).join(', ')}.`);
-    picked.push({ code, id, doc, section });
+    if (!m) throw new ToolError(`"${raw}" isn't a section pick; write it as the course then the section id, like "CS F211 L1".`);
+    return [m[1], m[2].toUpperCase()];
+  });
+  const found = resolveCourses(snap, parts.map(([course]) => course), answers);
+  for (const [i, [, id]] of parts.entries()) {
+    const code = found[i];
+    const doc = snap.courses[code];
+    const section = (doc.sections || []).find((s) => s.sectionId.toUpperCase() === id);
+    if (!section) throw new ToolError(`${label(snap, code)} has no section ${id}. Its sections: ${(doc.sections || []).map((s) => s.sectionId).join(', ')}.`);
+    picked.push({ code, id: section.sectionId, section });
   }
   const slots = new Map();
   const clashes = [];
@@ -176,8 +160,9 @@ export function checkTimetable(snap, { sections }) {
     const day = String(d).replace('DayOfWeek.', '');
     const k = `${day} ${HOURS[h] ?? h}`;
     const other = slots.get(k);
-    if (other && other !== `${p.code} ${p.id}`) clashes.push(`${k}: ${other} and ${p.code} ${p.id}`);
-    else slots.set(k, `${p.code} ${p.id}`);
+    const me = `${label(snap, p.code)} ${p.id}`;
+    if (other && other !== me) clashes.push(`${k}: ${other} and ${me}`);
+    else slots.set(k, me);
   }
   const exams = [];
   const codes = [...new Set(picked.map((p) => p.code))];
@@ -186,7 +171,7 @@ export function checkTimetable(snap, { sections }) {
     for (const c of codes) {
       const t = examText(snap.courses[c][kind], snap.campus);
       if (!t) continue;
-      if (seen.has(t)) exams.push(`${kind === 'mid_sem_exam' ? 'Midsem' : 'Compre'} ${t}: ${seen.get(t)} and ${c}`);
+      if (seen.has(t)) exams.push(`${kind === 'mid_sem_exam' ? 'Midsem' : 'Compre'} ${t}: ${label(snap, seen.get(t))} and ${label(snap, c)}`);
       else seen.set(t, c);
     }
   }
@@ -194,14 +179,17 @@ export function checkTimetable(snap, { sections }) {
   for (const c of codes) {
     const types = new Set((snap.courses[c].sections || []).map(typeOf));
     const have = new Set(picked.filter((p) => p.code === c).map((p) => typeOf(p.section)));
-    for (const t of types) if (!have.has(t)) missing.push(`${c} needs a ${{ L: 'lecture', T: 'tutorial', P: 'practical' }[t]} section`);
+    for (const t of types) if (!have.has(t)) missing.push(`${label(snap, c)} needs a ${{ L: 'lecture', T: 'tutorial', P: 'practical' }[t]} section`);
   }
   const days = Object.fromEntries(DAYS.map((d) => [d, [...slots.keys()].filter((k) => k.split(' ')[0] === d).length]));
   return {
+    courses: codes.map((c) => label(snap, c)),
     clash_free: !clashes.length && !exams.length,
     class_clashes: [...new Set(clashes)], exam_clashes: exams, incomplete: missing,
     hours_per_day: days,
     units: codes.reduce((n, c) => n + (snap.courses[c].total_credits || 0), 0),
+    // The app can't hold two classes in one slot.
+    ...(clashes.length ? {} : { open_in_tabulr: openLink(snap.campus, picked) }),
   };
 }
 
@@ -214,33 +202,114 @@ export function listElectives(snap, ref, { branch, kind }) {
   const list = (k === 'DEL' ? data.dels : data.huels) || [];
   const offered = list.map(normCode).filter((c) => snap.courses[c]);
   return {
-    campus: snap.campus, branch: b, kind: k,
-    offered_this_semester: offered.map((c) => ({ code: c, title: title(snap, c), units: snap.courses[c].total_credits })),
+    branch: b, kind: k,
+    offered_this_semester: offered.map((c) => ({ title: title(snap, c), code: c, units: snap.courses[c].total_credits })),
     not_offered_count: list.length - offered.length,
   };
 }
 
-export function getPrerequisites(ref, snap, { course }) {
-  const code = normCode(course);
+export function getPrerequisites(ref, snap, { course }, answers) {
+  const code = ref.prereqs[normCode(course)] ? normCode(course) : resolveCourses(snap, [course], answers, { offered: false })[0];
   const p = ref.prereqs[code];
-  if (!p) {
-    const known = snap?.titles[code];
-    if (known) return { course: code, title: known, prerequisites: 'none listed' };
-    const near = suggest(code, Object.keys(ref.prereqs));
-    throw new ToolError(`No course ${code} in the bulletin data.${near.length ? ` Did you mean ${near.join(' or ')}?` : ''}`);
-  }
-  if (!p.has_prerequisites || !(p.groups || []).length) return { course: code, title: snap?.titles[code] ?? null, prerequisites: 'none' };
+  const head = { title: title(snap, code), code };
+  if (!p) return { ...head, prerequisites: 'none listed' };
+  if (!p.has_prerequisites || !(p.groups || []).length) return { ...head, prerequisites: 'none' };
   return {
-    course: code, title: snap?.titles[code] ?? null,
+    ...head,
     // Every group must be met; within a group, any one option does.
-    all_of: p.groups.map((g) => ({ any_of: (g.options || []).map((o) => o.type === 'co/pre' ? `${o.course_code} (or alongside)` : o.course_code) })),
+    all_of: p.groups.map((g) => ({ any_of: (g.options || []).map((o) => `${label(snap, o.course_code)}${o.type === 'co/pre' ? ', or alongside' : ''}`) })),
+  };
+}
+
+/** What the generator form asks when the student has said nothing about their week. */
+export const PREFERENCE_FIELDS = {
+  free_day: {
+    type: 'string', title: 'A day with no classes', default: 'any',
+    oneOf: [['any', 'No preference'], ['M', 'Monday'], ['T', 'Tuesday'], ['W', 'Wednesday'], ['Th', 'Thursday'], ['F', 'Friday'], ['S', 'Saturday']]
+      .map(([value, text]) => ({ const: value, title: text })),
+  },
+  earliest: {
+    type: 'string', title: 'Earliest class', default: 'any',
+    oneOf: [['any', 'No preference'], ['2', '9 AM'], ['3', '10 AM']].map(([value, text]) => ({ const: value, title: text })),
+  },
+  lunch: { type: 'boolean', title: 'Keep 12 to 2 PM free for lunch', default: false },
+  compact: { type: 'boolean', title: 'Avoid long gaps between classes', default: false },
+};
+const PREFERENCE_ARGS = ['freeDays', 'earliest', 'latest', 'maxHoursPerDay', 'preferredInstructors', 'avoidedInstructors', 'minimizeGaps', 'protectLunch'];
+
+/**
+ * The generator's request for [args]: names resolved, and the student's form
+ * answers filled in. Asks (with [canAsk]) about unclear names and, if they
+ * haven't said anything about their week, what they'd like from it.
+ */
+export function generateRequest(snap, args, answers = {}, canAsk = false) {
+  const fields = {};
+  const codes = (list) => (list || []).map((r) => resolveCourse(snap, r, answers, fields));
+  const mandatory = [...new Set(codes(args.mandatory))];
+  const optional = [...new Set(codes(args.optional))].filter((c) => !mandatory.includes(c));
+  const unclear = Object.keys(fields).length > 0;
+  const askWeek = canAsk && !answers.asked && args.askPreferences !== false && !PREFERENCE_ARGS.some((k) => args[k] !== undefined);
+  if (askWeek) Object.assign(fields, PREFERENCE_FIELDS);
+  if (unclear || askWeek) {
+    throw new Ask([
+      `Building for the ${campusName(snap.campus)} campus.`,
+      unclear ? 'Some names fit more than one course.' : '',
+      askWeek ? 'How would you like your week? Leave anything as it is if you don\'t mind.' : '',
+    ].filter(Boolean).join(' '), fields);
+  }
+  const { askPreferences, ...rest } = args;
+  return {
+    ...rest, mandatory, optional,
+    ...(DAYS.includes(answers.free_day) ? { freeDays: [answers.free_day] } : {}),
+    ...(['2', '3'].includes(answers.earliest) ? { earliest: Number(answers.earliest) } : {}),
+    ...(answers.lunch === true ? { protectLunch: true } : {}),
+    ...(answers.compact === true ? { minimizeGaps: true } : {}),
+    campus: snap.campus,
+  };
+}
+
+/**
+ * What the student asked for in [req] that [picks] break. The generator
+ * returns its closest fits rather than nothing, so this has to say.
+ */
+function notMet(snap, req, picks) {
+  const rules = [
+    [`no classes on ${(req.freeDays || []).join(', ')}`, (d) => req.freeDays?.includes(d)],
+    [`nothing before ${HOURS[req.earliest]}`, (d, h) => h < req.earliest],
+    [`nothing after ${HOURS[req.latest]}`, (d, h) => h > req.latest],
+    ['12PM-2PM free', (d, h) => req.protectLunch && (h === 5 || h === 6)],
+  ];
+  const broken = rules.map(([wish, breaks]) => {
+    const by = picks.flatMap(({ code, id }) => {
+      const section = snap.courses[code].sections.find((s) => s.sectionId === id);
+      const bad = (section.schedule || []).flatMap((e) => (e.days || []).map((d) => String(d).replace('DayOfWeek.', ''))
+        .flatMap((d) => (e.hours || []).filter((h) => breaks(d, h)).map((h) => `${d} ${HOURS[h]}`)));
+      return bad.length ? [`${label(snap, code)} ${id} on ${bad.join(', ')}`] : [];
+    });
+    return by.length ? `${wish}: ${by.join('; ')}` : null;
+  }).filter(Boolean);
+  return broken.length ? { not_met: broken } : {};
+}
+
+/** The generator's [out] for [req], with course names, unmet wishes and a link to open each option. */
+export function describeOptions(snap, out, req = {}) {
+  const picks = (o) => o.sections.map((s) => ({ code: s.course, id: s.section }));
+  return {
+    ...out,
+    options: out.options.map((o) => ({
+      ...o,
+      sections: o.sections.map((s) => ({ title: title(snap, s.course), ...s })),
+      exams: Object.fromEntries(Object.entries(o.exams).map(([c, e]) => [label(snap, c), e])),
+      ...notMet(snap, req, picks(o)),
+      open_in_tabulr: openLink(snap.campus, picks(o)),
+    })),
   };
 }
 
 /** Same id rule as the crawler's shardKey and AcadDrivesService.shardUrl. */
 export const shardId = (code) => normCode(code).replace(/\s+/g, '_').replace(/\//g, '-');
 
-export function findPastPapers(shard, solutionsOf, { course, exam, year }, linkFor) {
+export function findPastPapers(shard, solutionsOf, { course, exam, year, title: name }, linkFor) {
   const code = normCode(course);
   if (!shard) throw new ToolError(`No past papers filed under ${code}. Check the code with search_courses; cross-listed courses are often filed under their other code.`);
   const files = shard.files.filter((f) => f.resource_type === 'pyq' || f.resource_type === 'solutions');
@@ -264,7 +333,7 @@ export function findPastPapers(shard, solutionsOf, { course, exam, year }, linkF
     throw new ToolError(`No ${want ?? ''} papers${year ? ` from ${year}` : ''} for ${code}.${exams.length ? ` Exams it has: ${exams.join(', ')}.` : ''}`);
   }
   return {
-    course: code, papers: out,
+    ...(name ? { title: name } : {}), code, papers: out,
     ...(papers.length > 20 ? { more: papers.length - 20, hint: 'Filter by exam or year to see others.' } : {}),
     note: 'Links work for 24 hours, open only that file, and are tied to your account.',
   };

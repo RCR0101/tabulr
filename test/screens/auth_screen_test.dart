@@ -61,7 +61,7 @@ void main() {
           size: size,
           signIn: () async => AuthSignInResult.signedIn,
           guest: () async {});
-      expect(find.text('A friend shared a timetable with you'), findsOneWidget);
+      expect(find.text('Sign in to open this timetable'), findsOneWidget);
       expect(find.textContaining("Guest mode can't open"), findsOneWidget);
       expect(find.text('Sign in with Google'), findsOneWidget);
       expect(tester.takeException(), isNull);

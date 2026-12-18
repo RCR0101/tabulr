@@ -23,7 +23,8 @@ import 'page_transitions.dart';
 /// changes, so a URL that could push or pop it would be a way around that
 /// guard, and it needs a timetable id a path does not carry.
 abstract final class AppRoutes {
-  /// `tabulr.net/s/<code>` — a shared timetable.
+  /// `tabulr.net/s/<code>` — a shared timetable, or the picks themselves in a
+  /// link from the MCP server (TimetableSharingService.sharedFromPicks).
   static const String shareSegment = 's';
 
   /// Where `/` lands, and where any path this app doesn't recognise lands.

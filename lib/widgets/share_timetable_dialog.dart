@@ -356,8 +356,9 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
         setState(() {
           // Shares are readable by BITS accounts only (firestore.rules); a
           // personal Google account gets a denial, not a missing link.
-          _error =
-              e is FirebaseException && e.code == 'permission-denied'
+          _error = e is FormatException
+              ? e.message
+              : e is FirebaseException && e.code == 'permission-denied'
                   ? 'Shared timetables open only for BITS accounts. Sign out '
                       'and sign in with your BITS Google account to add it.'
                   : 'Error looking up that link';
