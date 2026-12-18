@@ -24,7 +24,8 @@ export default {
     }
 
     const url = new URL(request.url);
-    const key = decodeURIComponent(url.pathname.slice(1));
+    let key;
+    try { key = decodeURIComponent(url.pathname.slice(1)); } catch { return json({ error: 'Not found' }, 404, cors); }
     if (!key || key.includes('..')) return json({ error: 'Not found' }, 404, cors);
 
     let userId;
@@ -36,7 +37,7 @@ export default {
         : null;
       userId = payload && userIdFor(payload);
     } else {
-      userId = await verifyFileToken(url.searchParams.get('t') || '', env.FILE_SECRET);
+      userId = await verifyFileToken(url.searchParams.get('t') || '', env.FILE_SECRET, key);
     }
     if (!userId) return json({ error: 'Sign in to open Acad Drives' }, 401, cors);
 
@@ -52,6 +53,7 @@ export default {
 
     const headers = new Headers(cors);
     object.writeHttpMetadata(headers);
+    contain(headers, key);
     headers.set('ETag', object.httpEtag);
     headers.set('Accept-Ranges', 'bytes');
     // Per user, so never in a shared cache.
@@ -67,6 +69,27 @@ export default {
     return new Response(request.method === 'HEAD' ? null : object.body, { status, headers });
   },
 };
+
+const SAFE_TYPES = {
+  pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+};
+
+/**
+ * The drives hold thousands of HTML files from many contributors, and the
+ * page's own URL carries the reader's link token, so a script in one could
+ * read and send it away. Anything that isn't plainly a PDF, image, audio or
+ * video is sandboxed: it still shows, but runs no script. PDFs stay out of
+ * the sandbox because it breaks Chrome's viewer.
+ */
+export function contain(headers, key) {
+  headers.set('Referrer-Policy', 'no-referrer');
+  const byName = SAFE_TYPES[key.split('.').pop().toLowerCase()];
+  if (!headers.get('Content-Type') && byName) headers.set('Content-Type', byName);
+  const type = (headers.get('Content-Type') || '').toLowerCase();
+  // With a declared type, stop the browser guessing HTML instead.
+  if (type) headers.set('X-Content-Type-Options', 'nosniff');
+  if (!/^(application\/pdf|image\/(?!svg)|audio\/|video\/)/.test(type)) headers.set('Content-Security-Policy', 'sandbox');
+}
 
 function corsHeaders(request, env) {
   const origin = request.headers.get('Origin') || '';
@@ -111,23 +134,34 @@ async function hmac(secret, data) {
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function signFileToken(userId, secret, now = Date.now()) {
+// A token opens any file, or just [path] when it was signed for one (the MCP
+// server's links, which end up in AI chats, are always for one file).
+
+const signed = (userId, exp, path) => (path == null ? `${userId}.${exp}` : `${userId}.${exp}\n${path}`);
+
+export async function signFileToken(userId, secret, { now = Date.now(), path } = {}) {
   const exp = Math.floor(now / 1000) + FILE_TOKEN_HOURS * 3600;
-  return `${userId}.${exp}.${await hmac(secret, `${userId}.${exp}`)}`;
+  return `${userId}.${exp}.${await hmac(secret, signed(userId, exp, path))}`;
 }
 
-export async function verifyFileToken(token, secret, now = Date.now()) {
+export async function verifyFileToken(token, secret, path, now = Date.now()) {
   if (!secret) return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  const [userId, exp, sig] = parts;
-  if (!userId || !(Number(exp) > now / 1000)) return null;
-  const expected = await hmac(secret, `${userId}.${exp}`);
-  // Constant-time compare.
-  if (expected.length !== sig.length) return null;
+  // From the right: a user id can hold dots (first.last@...).
+  const m = token.match(/^(.+)\.(\d+)\.([\w-]+)$/);
+  if (!m) return null;
+  const [, userId, exp, sig] = m;
+  if (!(Number(exp) > now / 1000)) return null;
+  const any = same(sig, await hmac(secret, signed(userId, exp)));
+  const one = path != null && same(sig, await hmac(secret, signed(userId, exp, path)));
+  return any || one ? userId : null;
+}
+
+/** Constant-time compare. */
+function same(a, b) {
+  if (a.length !== b.length) return false;
   let diff = 0;
-  for (let i = 0; i < sig.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
-  return diff === 0 ? userId : null;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 // --- Firebase ID token verification ---

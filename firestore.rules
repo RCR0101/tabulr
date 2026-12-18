@@ -211,7 +211,10 @@ service cloud.firestore {
     // Academic drives — three top-level collections. Signed-in only: the file
     // list is the scrape target (122k docs), and guests never see the screen.
     match /acad_drives_files/{docId} {
-      allow read: if isSignedIn();
+      // By id only (bookmarks). Listing would hand out the whole catalogue
+      // around the worker's rate limit.
+      allow get: if isSignedIn();
+      allow list: if false;
       allow write: if false;
     }
     match /acad_drives_submissions/{docId} {
@@ -294,12 +297,14 @@ service cloud.firestore {
     match /acad_drives_sources/{docId} {
       allow read, write: if isAdmin();
     }
+    // Server-side only; the app reads the index from R2.
     match /acad_drives_tags/{docId} {
-      allow read: if isSignedIn();
+      allow read: if false;
       allow write: if false;
     }
+    // Server-side only; the app reads the index from R2.
     match /acad_drives_index/{docId} {
-      allow read: if isSignedIn();
+      allow read: if false;
       allow write: if false;
     }
 

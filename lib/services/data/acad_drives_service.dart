@@ -154,20 +154,12 @@ class AcadDrivesService {
     // These come from Firestore, not a shard, so a session that only read
     // the cached index has no link token yet.
     if (fileToken == null) await fetchAllCoursesData(refresh: true);
-    final idList = fileIds.toList();
-    final snapshots = await Future.wait([
-      for (var i = 0; i < idList.length; i += 30)
-        _filesRef
-            .where(
-              FieldPath.documentId,
-              whereIn: idList.sublist(i, (i + 30).clamp(0, idList.length)),
-            )
-            .get(),
-    ]);
+    // One get per id: the rules refuse queries here, which would let anyone
+    // page through every file.
+    final docs = await Future.wait([for (final id in fileIds) _filesRef.doc(id).get()]);
     return [
-      for (final snapshot in snapshots)
-        for (final doc in snapshot.docs)
-          normalizeFile({'id': doc.id, ...doc.data()}),
+      for (final doc in docs)
+        if (doc.data() case final data?) normalizeFile({'id': doc.id, ...data}),
     ];
   }
 

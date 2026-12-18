@@ -12,7 +12,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, serverTimestamp,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, limit, serverTimestamp,
 } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -491,8 +491,6 @@ await test('a guest reads reference data', async () => {
 const SIGNED_IN_ONLY = [
   'minors/finance',
   'acad_drives_files/f1',
-  'acad_drives_index/i1',
-  'acad_drives_tags/t1',
   'campuses/hyderabad/exam_seating/current',
   'campuses/hyderabad/academicCalendar/current',
   'campuses/hyderabad/catalog/course_history',
@@ -516,6 +514,16 @@ await test('a guest reads what building a timetable needs', async () => {
     'campuses/hyderabad/catalog/courses_master', 'reference/duplicate_courses/data/x']) {
     await assertSucceeds(getDoc(doc(guest, path)));
   }
+});
+
+await test('a signed-in user CANNOT list acad drive files in bulk', async () => {
+  await assertFails(getDocs(collection(user(HYD), 'acad_drives_files')));
+  await assertFails(getDocs(query(collection(user(HYD), 'acad_drives_files'), limit(1))));
+});
+
+await test('nobody reads the old drive index or tags collections', async () => {
+  await assertFails(getDoc(doc(user(HYD), 'acad_drives_index/i1')));
+  await assertFails(getDoc(doc(user(HYD), 'acad_drives_tags/t1')));
 });
 
 await test('a guest CANNOT list acad drive files in bulk', async () => {
