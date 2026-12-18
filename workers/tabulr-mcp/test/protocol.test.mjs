@@ -11,7 +11,7 @@ registerHooks({
     : next(s, ctx)),
 });
 globalThis.self ??= globalThis;
-const { Engine, handleMcp } = await import('../src/index.js');
+const { Engine, Quota, handleMcp } = await import('../src/index.js');
 
 const fx = (f) => JSON.parse(readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
 const snap = fx('hyderabad-mini.json');
@@ -21,6 +21,8 @@ let admin = false;
 let student = { on: false };
 let dataDown = false;
 const asked = [];
+const waits = [];
+const missing = new Set();
 globalThis.fetch = async (url, init) => {
   if (!String(url).includes('mcpData')) return Response.json(String(url).includes('mcpIsAdmin') ? { admin } : { fields: {} });
   asked.push([JSON.parse(init.body), init.headers.Authorization]);
@@ -29,14 +31,18 @@ globalThis.fetch = async (url, init) => {
 
 function connect(email = 'f20230001@hyderabad.bits-pilani.ac.in') {
   const store = new Map();
+  const shared = new Map();
+  const quota = new Quota({ storage: { get: async (k) => shared.get(k), put: async (k, v) => shared.set(k, v) } }, {});
   const env = {
     CALL_LIMIT: { limit: async () => ({ success: true }) }, GEN_LIMIT: { limit: async () => ({ success: true }) },
     MCP_CHECK_SECRET: 's3cret',
-    QUOTA: { idFromName: () => 0, get: () => ({ take: async () => true }) },
-    SNAPSHOTS: { get: async (k) => ({ json: async () => (k.includes('reference') ? fx('reference-mini.json') : k.includes('extra') ? { history: [], calendar: [], seating: {} } : { ...snap, campus: k.slice(4, -5) }) }) },
+    LOGS_BUCKET: { put: async () => {} },
+    QUOTA: { idFromName: () => 0, get: () => quota },
+    DRIVES_METER: { idFromName: () => 0, get: () => ({ left: async () => ({ files: { left: 1490, of: 1500 }, everyone: { left: 49000, of: 50000 } }) }) },
+    SNAPSHOTS: { get: async (k) => (missing.has(k) ? null : { json: async () => (k.includes('reference') ? fx('reference-mini.json') : k.includes('extra') ? { history: [], calendar: [], seating: {} } : { ...snap, campus: k.slice(4, -5) }) }) },
     ENGINE: { idFromName: () => 0, get: () => engine },
   };
-  const engine = new Engine({ storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, v) } }, env);
+  const engine = new Engine({ waitUntil: (p) => waits.push(p), storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, v) } }, env);
   const ctx = { props: { userId: 'f20230001H', campus: 'hyderabad', email } };
   const post = async (method, params, headers = {}) => {
     const r = await handleMcp(new Request('https://x/mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }), env, ctx);
@@ -45,7 +51,7 @@ function connect(email = 'f20230001@hyderabad.bits-pilani.ac.in') {
   const modern = (method, params = {}, capabilities = { elicitation: { form: {} } }) => post(method, {
     ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': capabilities },
   }, { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': method, ...(params.name ?? params.uri ? { 'Mcp-Name': params.name ?? params.uri } : {}) });
-  return { post, modern, used: () => store.get('used'), branch: () => store.get('branch') };
+  return { post, modern, used: () => store.get('used'), branch: () => store.get('branch'), store, quota, engine };
 }
 const body = (r) => JSON.parse(r.result.content[0].text);
 const build = { name: 'generate_timetables', arguments: { mandatory: ['DBMS', 'Digital Design', 'M3'] } };
@@ -56,13 +62,13 @@ test('an older assistant still gets its handshake, and questions as text', async
   assert.equal(hello.result.protocolVersion, '2025-06-18');
   assert.equal(hello.result.resultType, undefined);
   assert.match(hello.result.instructions, /ask once/);
-  assert.equal((await c.post('tools/list', {})).result.tools.length, 14);
+  assert.equal((await c.post('tools/list', {})).result.tools.length, 15);
   const r = await c.post('tools/call', build);
   assert.equal(r.result.resultType, undefined);
   assert.match(body(r).questions[0].ask, /^Your branch/);
   // Naming the branch once is enough, then and later.
   assert.deepEqual(body(await c.post('tools/call', { ...build, arguments: { ...build.arguments, branch: 'eee' } })).error?.slice(0, 15), 'No branch "eee"');
-  assert.deepEqual(body(await c.post('tools/call', { ...build, arguments: { ...build.arguments, branch: 'A3' } })).chosen_for_branch, { 'Digital Design': 'DIGITAL DESIGN (EEE F215)' });
+  assert.deepEqual(body(await c.post('tools/call', { ...build, arguments: { ...build.arguments, branch: 'A3' } })).chosen_for_branch, { 'Digital Design': 'Digital Design (EEE F215)' });
   assert.ok(body(await c.post('tools/call', build)).options);
 });
 
@@ -94,8 +100,8 @@ test('one form asks what is unclear, and its answers build the timetable', async
   const out = body(r);
   assert.match(out.timetable_for, /^Hyderabad campus, First semester 2026-27/);
   assert.equal(out.student_answers.free_day, 'S');
-  assert.equal(out.chosen_for_branch['Digital Design'], 'DIGITAL DESIGN (EEE F215)');
-  assert.ok(out.options[0].sections.some((s) => s.course === 'EEE F215' && s.title === 'DIGITAL DESIGN'));
+  assert.equal(out.chosen_for_branch['Digital Design'], 'Digital Design (EEE F215)');
+  assert.ok(out.options[0].sections.some((s) => s.course === 'EEE F215' && s.title === 'Digital Design'));
   assert.ok(out.options[0].sections.every((s) => s.times.every((t) => !t.startsWith('S '))));
   assert.equal(c.used().gen, 1);
 });
@@ -179,7 +185,7 @@ test('when nothing that runs has times, it says so instead of asking what to dro
   const keep = snap.courses['CS F212'];
   snap.courses['CS F212'] = { ...keep, sections: keep.sections.map((s) => ({ ...s, schedule: [] })) };
   const r = body(await connect().post('tools/call', { name: 'generate_timetables', arguments: { core: '2-2', branch: 'A7' } }));
-  assert.match(r.error, /^No timetable can be drawn: DATABASE SYSTEMS \(CS F212\): the timetable does not give its times yet\. Not running this semester: .*DATA STRUCTURES/);
+  assert.match(r.error, /^No timetable can be drawn: Database Systems \(CS F212\): the timetable does not give its times yet\. Not running this semester: .*Data Structures/);
   snap.courses['CS F212'] = keep;
 });
 
@@ -194,7 +200,7 @@ test('"build my 2-1 timetable" takes one call and one form', async () => {
   assert.deepEqual(Object.keys(form.properties), ['choice_ECONF211MGTSF211', 'campus', 'free_day', 'earliest', 'lunch', 'compact']);
   const out = body(await reply(second, { choice_ECONF211MGTSF211: 'ECON F211', free_day: 'any', earliest: 'any' }));
   assert.deepEqual([...new Set(out.options[0].sections.map((s) => s.course))].sort(), ['CS F213', 'CS F214', 'CS F215', 'ECON F211', 'MATH F211']);
-  assert.deepEqual(out.compulsory_but_not_running, ['DISCR STRUC FOR COMP SCI (CS F222)']);
+  assert.deepEqual(out.compulsory_but_not_running, ['Discrete Structures for Computer Science (CS F222)']);
   // A dual degree is kept whole, for next time too.
   const dual = connect();
   await dual.modern('tools/call', { name: 'core_courses', arguments: {}, inputResponses: { student: { action: 'accept', content: { branch: 'A7', branch2: 'B4' } } } });
@@ -213,4 +219,81 @@ test('the campus on the form can be changed, and a named one is not asked about'
   const named = (await c.modern('tools/call', { ...clear, arguments: { ...clear.arguments, campus: 'pilani' } })).result.inputRequests.student.params;
   assert.match(named.message, /Pilani campus/);
   assert.equal(named.requestedSchema.properties.campus, undefined);
+});
+
+test('usage left: the student\'s own, free to ask, and everyone\'s only for an admin', async () => {
+  admin = false;
+  const c = connect();
+  const day = new Date().toISOString().slice(0, 10);
+  await c.modern('tools/call', { name: 'search_courses', arguments: { query: 'dbms' } });
+  const ask = async (x) => body(await x.modern('tools/call', { name: 'usage_left', arguments: {} }));
+  const mine = await ask(c);
+  assert.deepEqual([mine.lookups.left, mine.timetable_builds.left, mine.acad_drives_files.left], [199, 30, 1490]);
+  assert.deepEqual((await ask(c)).lookups.left, 199);
+  assert.equal(mine.everyone_admin_only, undefined);
+  // Still answers once the day's lookups are gone, and near the end it warns.
+  c.store.set('used', { day, gen: 0, call: 199 });
+  const last = body(await c.modern('tools/call', { name: 'search_courses', arguments: { query: 'dbms' } }));
+  assert.match(last.usage_low, /^0 lookups left today/);
+  assert.match(body(await c.modern('tools/call', { name: 'search_courses', arguments: { query: 'dbms' } })).error, /Daily limit reached \(200 lookups\)/);
+  assert.equal((await ask(c)).lookups.left, 0);
+  admin = true;
+  const boss = connect('boss@gmail.com');
+  const all = (await ask(boss)).everyone_admin_only;
+  assert.equal(all.ai_requests.left, 10_000);
+  assert.equal(all.new_connections.of, 140);
+});
+
+test('new connections have their own count, apart from tool calls', async () => {
+  const { quota } = connect();
+  assert.equal(await quota.take('d1', 2, 'authorize'), true);
+  assert.equal(await quota.take('d1', 2, 'authorize'), true);
+  assert.equal(await quota.take('d1', 2, 'authorize'), false);
+  assert.equal(await quota.take('d1', 2), true);
+  assert.deepEqual(await quota.peek('d1'), { day: 'd1', calls: 1, authorize: 2, register: 0 });
+  assert.equal(await quota.take('d2', 2, 'authorize'), true);
+});
+
+test('data that is missing is fetched when someone asks, once', async () => {
+  missing.add('mcp/minors.json');
+  const c = connect();
+  let refreshes = 0;
+  c.engine.refresh = async () => { refreshes++; return []; };
+  const r = body(await c.modern('tools/call', { name: 'minor_requirements', arguments: {} }));
+  assert.match(r.error, /loading this data now/);
+  await Promise.all(waits);
+  assert.equal(refreshes, 1);
+  missing.clear();
+  delete c.engine.refresh;
+  c.engine.refreshedAt = Date.now();
+  assert.deepEqual(await c.engine.refresh(), []); // too soon to go again
+});
+
+test('an assistant that lists the semester from memory is told what it forgot', async () => {
+  const recalled = ['OOP', 'CS F214', 'CS F215', 'CS F222', 'M3'].filter((c) => c !== 'CS F222'); // not in the small fixture
+  const c = connect();
+  const built = body(await c.post('tools/call', { name: 'generate_timetables', arguments: { mandatory: recalled } }));
+  assert.match(built.compulsory_missing, /Principles of Economics/);
+  assert.ok(built.options.length);
+  const checked = body(await c.post('tools/call', { name: 'check_timetable', arguments: { sections: ['OOP L1', 'CS F214 L1', 'CS F215 L1', 'M3 L1'] } }));
+  assert.match(checked.compulsory_missing, /Principles of Economics/);
+  assert.equal(checked.codes, undefined);
+  const whole = body(await c.post('tools/call', { name: 'generate_timetables', arguments: { core: '2-1', branch: 'A7', mandatory: ['principles of economics'] } }));
+  assert.equal(whole.compulsory_missing, undefined);
+});
+
+test('a friend\'s shared link is opened by the server and compared', async () => {
+  student = { campus: 'goa', picks: [['CS F213', 'L1']] }; // what mcpData answers for the share
+  const c = connect();
+  const mine = ['DBMS L1', 'DBMS P1'];
+  const r = body(await c.modern('tools/call', { name: 'check_timetable', arguments: { sections: mine, friend: ['https://tabulr.net/s/5f2c9b1a-0000-4000-8000-abcdefabcdef'] } }));
+  assert.deepEqual(asked.at(-1)[0], { want: 'share', code: '5f2c9b1a-0000-4000-8000-abcdefabcdef', email: 'f20230001@hyderabad.bits-pilani.ac.in' });
+  assert.match(r.timetable_for, /^Hyderabad/);
+  assert.equal(r.with_friend.friend_campus, 'Goa');
+  // As one's own timetable, the link decides the campus.
+  const own = body(await c.modern('tools/call', { name: 'check_timetable', arguments: { sections: ['tabulr.net/s/5f2c9b1a-0000-4000-8000-abcdefabcdef'] } }));
+  assert.match(own.timetable_for, /^Goa/);
+  student = { picks: [] };
+  assert.match(body(await c.modern('tools/call', { name: 'check_timetable', arguments: { sections: ['tabulr.net/s/5f2c9b1a-0000-4000-8000-abcdefabcdef'] } })).error, /doesn't open a timetable/);
+  student = { on: false };
 });

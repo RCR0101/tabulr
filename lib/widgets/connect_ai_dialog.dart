@@ -101,6 +101,13 @@ abstract final class ConnectAi {
     ),
   ];
 
+  /// What it's good for, in words to paste into the chat.
+  static const examples = [
+    'Use Tabulr to build my 2-1 timetable with Fridays free',
+    'Use Tabulr to find last year\'s DBMS midsem with solutions',
+    'Use Tabulr to see which of my electives usually run next semester',
+  ];
+
   static Future<void> _open(Uri url) async {
     final web = url.isScheme('https');
     try {
@@ -154,6 +161,19 @@ abstract final class ConnectAi {
             _choice('ChatGPT', 'Four steps on the web', Icons.chevron_right, () => _showChatGpt(context, open)),
             _choice('Other assistants', 'Claude Code, Codex, Gemini, Cursor, VS Code and more', Icons.chevron_right,
                 () => _showOthers(context, open)),
+            const Divider(),
+            Text('Try asking', style: Theme.of(context).textTheme.titleSmall),
+            for (final question in examples)
+              Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(question),
+                  trailing: const Icon(Icons.copy, size: 18),
+                  onTap: () => _copy(question, 'Question'),
+                ),
+              ),
             const Divider(),
             _SavedAccessSwitch(access ?? _savedAccess),
           ],

@@ -33,3 +33,12 @@ namespace_id = "2002"
   [ratelimits.simple]
   limit = 150
   period = 60
+
+# Daily counts (src/meter.js). The tabulr-mcp Worker reads them too.
+[[durable_objects.bindings]]
+name = "METER"
+class_name = "Meter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Meter"]

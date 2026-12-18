@@ -155,7 +155,7 @@ export function savedTimetables(snap, { name }, student) {
   const [one] = hits;
   if (hits.length === 1 && one.campus === snap.campus && one.picks.length && one.picks.every(runs)) {
     // Already in Tabulr, so no link to import it again.
-    const { open_in_tabulr, ...check } = checkTimetable(snap, { sections: one.picks.map((p) => p.join(' ')) });
+    const { open_in_tabulr, codes, ...check } = checkTimetable(snap, { sections: one.picks.map((p) => p.join(' ')) });
     return { ...out[0], ...check };
   }
   return { timetables: out, ...(hits.length > 20 ? { more: hits.length - 20 } : {}) };

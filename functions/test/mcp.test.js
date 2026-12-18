@@ -8,7 +8,7 @@ Module._resolveFilename = function (request, ...args) {
   if (request === "firebase-admin") return STUB;
   return originalResolve.call(this, request, ...args);
 };
-const { handle, handleData, loadStudent } = require("../mcp.js")._test;
+const { handle, handleData, loadStudent, loadShare } = require("../mcp.js")._test;
 Module._resolveFilename = originalResolve;
 
 async function call({ method = "POST", auth = "Bearer s3cret", body = { email: "a@b.com" }, secret = "s3cret" } = {}) {
@@ -47,14 +47,14 @@ test("campus and student data go only to the caller with the secret", async () =
     const out = { status: 200, loaded: [] };
     const res = { status(c) { out.status = c; return this; }, send() { return this; }, json(b) { out.body = b; return this; } };
     const load = (kind) => async (x) => { out.loaded.push([kind, x]); return { kind }; };
-    await handleData({ method: "POST", body, get: () => auth }, res, "s3cret", { campus: load("campus"), minors: load("minors"), student: load("student") });
+    await handleData({ method: "POST", body, get: () => auth }, res, "s3cret", { campus: load("campus"), minors: load("minors"), student: load("student"), share: load("share") });
     return out;
   };
   assert.deepEqual((await ask({ want: "campus", campus: "goa" })).loaded, [["campus", "goa"]]);
   assert.deepEqual((await ask({ want: "student", email: "a@b.com" })).loaded, [["student", "a@b.com"]]);
   const refused = await ask({ want: "student", email: "a@b.com" }, "Bearer nope");
   assert.deepEqual([refused.status, refused.loaded], [401, []]);
-  for (const body of [null, {}, { want: "campus", campus: "../users" }, { want: "student" }, { want: "cgpa", email: "a@b.com" }]) {
+  for (const body of [null, {}, { want: "campus", campus: "../users" }, { want: "student" }, { want: "share", code: "../users/x", email: "a@b.com" }, { want: "share", code: "abcd-1234" }, { want: "cgpa", email: "a@b.com" }]) {
     const r = await ask(body);
     assert.deepEqual([r.status, r.loaded], [400, []]);
   }
@@ -88,4 +88,13 @@ test("saved timetables are read only once the student has switched it on", async
     timetables: [{ name: "Plan A", campus: "goa", term: null, updated: null, picks: [["CS F213", "L1"]] }],
   });
   assert.ok(reads.every((p) => !/cgpa|grade|semesters/i.test(p)));
+});
+
+test("a shared link opens for BITS accounts only, without naming its owner", async () => {
+  const doc = { name: "x", ownerName: "Someone", ownerId: "f1H", campus: "goa", sections: [{ courseCode: "CS F213", sectionId: "L1" }] };
+  const db = { collection: () => ({ doc: (id) => ({ get: async () => ({ data: () => (id === "abcd-1234" ? doc : undefined) }) }) }) };
+  const bits = "f20230001@goa.bits-pilani.ac.in";
+  assert.deepEqual(await loadShare("abcd-1234", bits, db), { campus: "goa", picks: [["CS F213", "L1"]] });
+  assert.deepEqual(await loadShare("abcd-1234", "someone@gmail.com", db), { picks: [] });
+  assert.deepEqual(await loadShare("gone-1234", bits, db), { picks: [] });
 });

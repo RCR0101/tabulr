@@ -1,7 +1,15 @@
 // node --test workers/acad-drives/test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signFileToken, verifyFileToken, userIdFor, contain } from '../src/index.js';
+import { registerHooks } from 'node:module';
+
+registerHooks({
+  resolve: (s, ctx, next) => (s === 'cloudflare:workers'
+    ? { shortCircuit: true, url: 'data:text/javascript,export class DurableObject{constructor(c,e){this.ctx=c;this.env=e}}' }
+    : next(s, ctx)),
+});
+const { signFileToken, verifyFileToken, userIdFor, contain, overDaily, Meter } = await import('../src/index.js');
+const { DAILY } = await import('../src/meter.js');
 
 const S = 'secret';
 
@@ -48,4 +56,31 @@ test('contributed files cannot run script; PDFs and images open as before', () =
     assert.equal(h(k).get('X-Content-Type-Options'), 'nosniff');
   }
   assert.equal(h('A.PDF').get('Content-Type'), 'application/pdf');
+});
+
+test('a day\'s use is counted per person and for everyone', async () => {
+  const store = new Map();
+  const ctx = { storage: { get: async (k) => structuredClone(store.get(k)), put: async (k, v) => store.set(k, structuredClone(v)) } };
+  let meter = new Meter(ctx, {});
+  for (let i = 0; i < DAILY.file; i++) assert.equal(await meter.take('a', 'file'), null);
+  assert.equal(await meter.take('a', 'file'), 'you');
+  assert.equal(await meter.take('a', 'meta'), null); // browsing still works
+  assert.equal(await meter.take('b', 'file'), null);
+  meter = new Meter(ctx, {}); // evicted and started again
+  assert.equal(await meter.take('a', 'file'), 'you');
+  assert.deepEqual((await meter.left('b')).files, { left: DAILY.file - 1, of: DAILY.file });
+  assert.equal((await meter.left('b')).everyone.left, DAILY.everyone - DAILY.file - 2);
+  store.get('counts').total = DAILY.everyone;
+  assert.equal(await new Meter(ctx, {}).take('c', 'file'), 'everyone');
+  store.get('counts').day = '2020-01-01';
+  assert.equal(await new Meter(ctx, {}).take('a', 'file'), null);
+});
+
+test('a refusal is remembered, and a broken counter lets people in', async () => {
+  let asked = 0;
+  const env = (take) => ({ METER: { idFromName: () => 0, get: () => ({ take: async () => { asked++; return take(); } }) } });
+  assert.equal(await overDaily(env(() => 'you'), 'z', 'file'), 'you');
+  assert.equal(await overDaily(env(() => 'you'), 'z', 'file'), 'you');
+  assert.equal(asked, 1);
+  assert.equal(await overDaily(env(() => { throw new Error('down'); }), 'y', 'file'), null);
 });

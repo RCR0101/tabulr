@@ -307,6 +307,7 @@ class ImportTimetableDialog extends StatefulWidget {
 
 class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
   final _controller = TextEditingController();
+  final _name = TextEditingController();
   bool _isLoading = false;
   SharedTimetableData? _preview;
   String? _error;
@@ -323,7 +324,13 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
   @override
   void dispose() {
     _controller.dispose();
+    _name.dispose();
     super.dispose();
+  }
+
+  void _import() {
+    final name = _name.text.trim();
+    Navigator.pop(context, name.isEmpty ? _preview : _preview!.named(name));
   }
 
   Future<void> _lookup() async {
@@ -346,6 +353,7 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
           _isLoading = false;
         });
       } else {
+        _name.text = data.name;
         setState(() {
           _preview = data;
           _isLoading = false;
@@ -432,14 +440,16 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _preview!.name,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
+                    TextField(
+                      controller: _name,
+                      maxLength: 60,
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Name',
+                      ).copyWith(counterText: ''),
+                      onSubmitted: (_) => _import(),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     Text(
                       'By ${_preview!.ownerName} · ${_preview!.campus}',
                       style: TextStyle(
@@ -473,7 +483,7 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
           AppButton(
             label: 'Import',
             compact: true,
-            onTap: () => Navigator.pop(context, _preview),
+            onTap: _import,
           ),
       ],
     );

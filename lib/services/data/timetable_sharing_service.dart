@@ -29,6 +29,16 @@ class SharedTimetableData {
     required this.createdAt,
     this.creditBasis = CreditBasis.units,
   });
+
+  SharedTimetableData named(String name) => SharedTimetableData(
+        code: code,
+        name: name,
+        ownerName: ownerName,
+        campus: campus,
+        sections: sections,
+        createdAt: createdAt,
+        creditBasis: creditBasis,
+      );
 }
 
 class TimetableSharingService {
@@ -102,31 +112,65 @@ class TimetableSharingService {
     return input.replaceAll(RegExp(r'[^a-zA-Z0-9\-]'), '').toLowerCase();
   }
 
+  /// The term [courses] are for (`2026-1`), read off their own compre dates, or
+  /// null before any are set. Mirrors termOf in workers/tabulr-mcp/src/tools.js.
+  static String? termOf(Iterable<Course> courses) {
+    final dates = [
+      for (final c in courses)
+        if (c.endSemExam != null) c.endSemExam!.date,
+    ]..sort();
+    if (dates.isEmpty) return null;
+    final mid = dates[dates.length ~/ 2];
+    final half = mid.month >= 10 || mid.month <= 2 ? 1 : mid.month <= 6 ? 2 : 3;
+    return '${mid.month >= 10 ? mid.year : mid.year - 1}-$half';
+  }
+
+  /// Mirrors linkCheck in workers/tabulr-mcp/src/tools.js.
+  static String linkCheck(String s) =>
+      s.codeUnits.fold(7, (h, c) => (h * 131 + c) % 2147483629).toRadixString(36);
+
   /// The timetable in a link from the MCP server, or null if [code] isn't one.
   ///
-  /// Such a link holds the picks themselves (`hyderabad.CSF212_L1_P1`, written
-  /// by openLink in workers/tabulr-mcp) rather than the id of a stored share.
-  /// Throws a [FormatException] with a message for the student when the picks
-  /// can't be opened on [campus] with [courses].
+  /// Such a link holds the picks themselves rather than the id of a stored
+  /// share: `hyderabad-2026-1.CSF212_L1_P1.<check>.~2-1_fewest_gaps`, written
+  /// by openLink in workers/tabulr-mcp/src/tools.js. Throws a
+  /// [FormatException] with a message for the student when the picks can't be
+  /// opened on [campus] with [courses].
   static Future<SharedTimetableData?> sharedFromPicks(
     String code,
     Campus campus,
     Future<List<Course>> Function() courses,
   ) async {
-    final parts = code.trim().split('.');
+    final [head, ...rest] = code.trim().split('.');
+    final [campusCode, ...termParts] = head.split('-');
     final linkCampus =
-        Campus.values.where((c) => c.code == parts.first).firstOrNull;
-    if (linkCampus == null || parts.length < 2) return null;
+        Campus.values.where((c) => c.code == campusCode).firstOrNull;
+    if (linkCampus == null || rest.isEmpty) return null;
+    final name = rest.last.startsWith('~') ? rest.removeLast().substring(1) : '';
+    if (rest.length < 2 || rest.removeLast() != linkCheck([head, ...rest].join('.'))) {
+      throw const FormatException(
+        'This link is incomplete or was changed on the way. Ask your assistant for it again.',
+      );
+    }
     if (linkCampus != campus) {
       throw FormatException(
         'This timetable is for ${linkCampus.displayName}. Switch to that campus, then open the link again.',
       );
     }
+    final available = await courses();
+    final term = termParts.join('-');
+    final now = termOf(available);
+    if (term != 'x' && now != null && term != now) {
+      // The same section ids are different classes in another semester.
+      throw const FormatException(
+        'This timetable was made for another semester, so its sections are not the same classes now. Ask your assistant to build it again.',
+      );
+    }
     String squash(String s) => s.replaceAll(RegExp(r'\s'), '');
-    final byCode = {for (final c in await courses()) squash(c.courseCode): c};
+    final byCode = {for (final c in available) squash(c.courseCode): c};
     final picked = <Course>{};
     final sections = <SelectedSection>[];
-    for (final part in parts.skip(1)) {
+    for (final part in rest) {
       final [courseCode, ...ids] = part.split('_');
       final course = byCode[courseCode];
       for (final id in ids) {
@@ -148,7 +192,7 @@ class TimetableSharingService {
     if (sections.isEmpty) return null;
     return SharedTimetableData(
       code: code,
-      name: 'AI timetable',
+      name: _linkName(name),
       ownerName: 'your AI assistant',
       campus: campus.displayName,
       sections: sections,
@@ -157,6 +201,13 @@ class TimetableSharingService {
           ? CreditBasis.units
           : CreditBasis.hours,
     );
+  }
+
+  /// Only a suggestion, and anyone can type a link: short, plain, editable.
+  static String _linkName(String raw) {
+    final name = _sanitize(raw.replaceAll('_', ' '));
+    if (name.isEmpty) return 'My timetable';
+    return name.length > 60 ? name.substring(0, 60) : name;
   }
 
   Future<SharedTimetableData?> fetchSharedTimetable(String code) async {

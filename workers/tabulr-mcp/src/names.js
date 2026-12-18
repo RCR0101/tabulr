@@ -4,6 +4,8 @@
 // The Acad Drives matcher's list; add nicknames there.
 import NICKNAMES from '../../../scripts/acad-drives/nicknames.json' with { type: 'json' };
 
+import { readable } from './titles.js';
+
 /** A tool's failure, worded for the model to act on. */
 export class ToolError extends Error {}
 
@@ -19,8 +21,8 @@ export function normCode(raw) {
   return m ? `${m[1]} ${m[2]}${m[3]}` : s.replace(/\s+/g, ' ');
 }
 
-export const title = (snap, code) => snap?.titles[code] ?? null;
-/** A course as a student would recognise it: "DATABASE SYSTEMS (CS F212)". */
+export const title = (snap, code) => readable(code, snap?.titles[code]);
+/** A course as a student would recognise it: "Database Systems (CS F212)". */
 export const label = (snap, code) => (title(snap, code) ? `${title(snap, code)} (${code})` : code);
 /** [text] with every bare course code spelled out. */
 export const named = (snap, text) => String(text).replace(/\b[A-Z]{2,5} [A-Z]\d{3}\b/g, (c) => label(snap, c));
@@ -141,7 +143,7 @@ const answerKey = (raw) => `course_${squash(raw)}`;
  * null. [offered] refuses courses not running this semester.
  */
 export function resolveCourse(snap, raw, answers, fields, { offered = true } = {}) {
-  // "DATABASE SYSTEMS (CS F212)" is how the tools' own answers name a course.
+  // "Database Systems (CS F212)" is how the tools' own answers name a course.
   const code = normCode(String(raw ?? '').match(/\(([A-Z]{2,5} [A-Z]\d{3}\w*)\)\s*$/)?.[1] ?? raw);
   const at = `at ${campusName(snap.campus)}`;
   if (snap.courses[code] || (!offered && title(snap, code))) return code;

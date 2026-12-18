@@ -66,7 +66,7 @@ test('exam rooms go by BITS ID, asked for only when unknown', () => {
   err(() => seat('f20230001'), /isn't a BITS ID/);
   err(() => examSeating(snap, extra, {}, {}, off), /Say which courses/);
   const on = { on: true, studentId: '2023A7PS0123H', timetables: [{ name: 'old', campus: 'hyderabad', updated: '2025', picks: [['MATH F211', 'L1']] }, { name: 'new', campus: 'hyderabad', updated: '2026', picks: [['CS F212', 'L1']] }] };
-  assert.deepEqual(examSeating(snap, extra, {}, {}, on, at('2026-12-10')).exams, [{ course: 'DATABASE SYSTEMS (CS F212)', date: '2026-12-03', room: 'F102', already_over: true }]);
+  assert.deepEqual(examSeating(snap, extra, {}, {}, on, at('2026-12-10')).exams, [{ course: 'Database Systems (CS F212)', date: '2026-12-03', room: 'F102', already_over: true }]);
 });
 
 test('saved timetables: listed newest first, and one that no longer fits says so', () => {
@@ -77,8 +77,8 @@ test('saved timetables: listed newest first, and one that no longer fits says so
   ] };
   const all = savedTimetables(snap, {}, on).timetables;
   assert.deepEqual(all.map((t) => t.name), ['Goa plan', 'Plan B', 'Plan A']);
-  assert.deepEqual(all[1].not_in_current_timetable, ['DATABASE SYSTEMS (CS F212) L99']);
-  assert.deepEqual(savedTimetables(snap, { name: 'plan a' }, on).incomplete, ['DATABASE SYSTEMS (CS F212) needs a practical section']);
+  assert.deepEqual(all[1].not_in_current_timetable, ['Database Systems (CS F212) L99']);
+  assert.deepEqual(savedTimetables(snap, { name: 'plan a' }, on).incomplete, ['Database Systems (CS F212) needs a practical section']);
   assert.equal(savedTimetables(snap, { name: 'plan b' }, on).clash_free, undefined);
   err(() => savedTimetables(snap, { name: 'zzz' }, on), /They have: Goa plan, Plan B, Plan A/);
   err(() => savedTimetables(snap, {}, { on: false }), /Connect AI/);

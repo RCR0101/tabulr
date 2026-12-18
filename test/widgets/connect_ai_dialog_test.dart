@@ -84,6 +84,13 @@ void main() {
     await tester.pump(const Duration(seconds: 10)); // the toast
   });
 
+  testWidgets('an example question is copied with one tap', (tester) async {
+    await pump(tester);
+    await tapOn(tester, find.text(ConnectAi.examples.first));
+    expect(copied, [ConnectAi.examples.first]);
+    await tester.pump(const Duration(seconds: 10)); // the toast
+  });
+
   test('a profile save cannot switch AI access', () {
     const profile = UserProfile(studentId: 'x', aiAccess: true);
     expect(profile.toMap().containsKey('aiAccess'), isFalse);

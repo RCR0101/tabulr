@@ -40,6 +40,17 @@ import '../widgets/app_tools.dart';
 import '../widgets/connect_ai_dialog.dart';
 import '../widgets/timetables/timetable_library_card.dart';
 
+/// [name], numbered if a timetable is already called that.
+@visibleForTesting
+String freeName(String name, Set<String> taken) {
+  if (!taken.contains(name)) return name;
+  var n = 2;
+  while (taken.contains('$name ($n)')) {
+    n++;
+  }
+  return '$name ($n)';
+}
+
 class TimetablesScreen extends StatefulWidget {
   const TimetablesScreen({super.key});
 
@@ -305,11 +316,14 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   }
 
   Future<void> _importFromShareCode({String? initialCode}) async {
-    final result = await ImportTimetableDialog.show(
+    final shared = await ImportTimetableDialog.show(
       context,
       initialCode: initialCode,
     );
-    if (result == null || !mounted) return;
+    if (shared == null || !mounted) return;
+    final result = shared.named(
+      freeName(shared.name, {for (final t in _timetables) t.name}),
+    );
     try {
       final newTimetable = await _timetableService.createNewTimetable(
         result.name,

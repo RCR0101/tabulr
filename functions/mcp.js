@@ -41,13 +41,15 @@ async function handle(req, res, secret, lookup) {
  *   {want: "campus", campus}  course history, academic calendar, exam seating
  *   {want: "minors"}          the minor catalogue
  *   {want: "student", email}  one student's saved timetables, if they allow it
+ *   {want: "share", code, email}  a timetable someone shared by link
  */
 async function handleData(req, res, secret, load) {
   if (!admitted(req, res, secret)) return;
-  const { want, campus, email } = req.body || {};
+  const { want, campus, email, code } = req.body || {};
   if (want === "campus" && ["hyderabad", "pilani", "goa"].includes(campus)) return res.json(await load.campus(campus));
   if (want === "minors") return res.json(await load.minors());
   if (want === "student" && isEmail(email)) return res.json(await load.student(email));
+  if (want === "share" && isEmail(email) && /^[a-z0-9-]{8,64}$/.test(code)) return res.json(await load.share(code, email));
   return res.status(400).send("Bad request");
 }
 
@@ -108,9 +110,17 @@ exports.mcpIsAdmin = onRequest(
   (req, res) => handle(req, res, MCP_CHECK_SECRET.value(), isAdminEmail)
 );
 
+/** Shares open for BITS accounts only, as in firestore.rules. The owner isn't named. */
+async function loadShare(code, email, db = admin.firestore()) {
+  if (!deriveUserDocId(email)) return { picks: [] };
+  const t = (await db.collection("shared_timetables").doc(code).get()).data();
+  if (!t) return { picks: [] };
+  return { campus: t.campus || "hyderabad", picks: (t.sections || []).map((s) => [s.courseCode, s.sectionId]) };
+}
+
 exports.mcpData = onRequest(
   { region: REGION, secrets: [MCP_CHECK_SECRET], maxInstances: 5 },
-  (req, res) => handleData(req, res, MCP_CHECK_SECRET.value(), { campus: loadCampus, minors: loadMinors, student: loadStudent })
+  (req, res) => handleData(req, res, MCP_CHECK_SECRET.value(), { campus: loadCampus, minors: loadMinors, student: loadStudent, share: loadShare })
 );
 
-exports._test = { handle, handleData, loadStudent };
+exports._test = { handle, handleData, loadStudent, loadShare };

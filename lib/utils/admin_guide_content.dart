@@ -337,6 +337,7 @@ final List<GuideSection> adminGuideSections = [
           'Turned off, assistants are refused within about a minute, and the app hides the button the next time it opens.',
           'Admin accounts (anyone in admin_emails) keep working, with any Google account.',
           'Turning it back on restores everyone; nobody needs to reconnect.',
+          'To see what is left today, connect an assistant with an admin account and ask "how much usage is left?". It lists AI requests, new connections and Acad Drives for everyone.',
           'Use it if AI traffic eats into the 100,000 daily Cloudflare requests it shares with Acad Drives and the CGPA calculator.',
         ],
         keywords: ['mcp', 'claude', 'chatgpt', 'ai', 'kill switch', 'cloudflare'],

@@ -66,35 +66,53 @@ function examText(e, campus) {
 /**
  * Which semester [snap] covers, read off its own compre dates: an admin's
  * calendar can move on before the next timetable is uploaded. Null when the
- * timetable has no exam dates yet. [now] is overridden in tests.
+ * timetable has no exam dates yet. termOf in
+ * lib/services/data/timetable_sharing_service.dart must agree.
  */
-export function semesterOf(snap, now = Date.now()) {
+function termOf(snap) {
   const dates = Object.values(snap.courses).map((c) => String(c.end_sem_exam?.date ?? '').slice(0, 10))
     .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   if (!dates.length) return null;
   // The middle date names the semester, so one mistyped year can't.
   const [y, m] = dates[dates.length >> 1].split('-').map(Number);
-  const start = m >= 10 ? y : y - 1;
-  const term = m >= 10 || m <= 2 ? 'First semester' : m <= 6 ? 'Second semester' : 'Summer term';
-  const name = `${term} ${start}-${String((start + 1) % 100).padStart(2, '0')}`;
-  const last = dates.at(-1);
+  const year = m >= 10 ? y : y - 1;
+  return { id: `${year}-${m >= 10 || m <= 2 ? 1 : m <= 6 ? 2 : 3}`, years: `${year}-${String((year + 1) % 100).padStart(2, '0')}`, last: dates.at(-1) };
+}
+
+/** The semester in words, saying so once it is over. [now] is overridden in tests. */
+export function semesterOf(snap, now = Date.now()) {
+  const t = termOf(snap);
+  if (!t) return null;
+  const name = `${{ 1: 'First semester', 2: 'Second semester', 3: 'Summer term' }[t.id.at(-1)]} ${t.years}`;
   const today = new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10); // IST
-  return today > last
-    ? `${name}. This semester is OVER (its last compre was ${last}); Tabulr does not have the next timetable yet.`
+  return today > t.last
+    ? `${name}. This semester is OVER (its last compre was ${t.last}); Tabulr does not have the next timetable yet.`
     : name;
 }
 
+/** Catches a link an assistant copied wrongly; linkCheck in the app's reader must agree. */
+export function linkCheck(s) {
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 131 + s.charCodeAt(i)) % 2147483629;
+  return h.toString(36);
+}
+
 /**
- * A link that opens [picks] ({code, id}) in the app's import window. The picks
- * are in the link itself, so nothing is stored; sharedFromPicks in
+ * A link that opens [picks] ({code, id}) in the app's import window:
+ *   /s/<campus>-<term>.<CODE>_<section>_…….<check>.~<name>
+ * The picks are in the link itself, so nothing is stored. The term is there
+ * because next semester's "CS F213 L1" is another class. sharedFromPicks in
  * lib/services/data/timetable_sharing_service.dart reads it back.
  */
-export function openLink(campus, picks) {
+export function openLink(snap, picks, name) {
   const by = new Map();
   for (const { code, id } of picks) by.set(code, [...(by.get(code) ?? []), id]);
+  const term = termOf(snap);
+  const body = [`${snap.campus}-${term?.id ?? 'x'}`, ...[...by].map(([code, ids]) => [code, ...ids].map((s) => s.replace(/\s+/g, '')).join('_'))].join('.');
+  const called = name ?? (term ? `Sem ${term.id.at(-1)} ${term.years}` : 'My timetable');
   // Brackets would end a Markdown link early ("BITS F240 (RMIT)").
-  const esc = (s) => encodeURIComponent(s.replace(/\s+/g, '')).replace(/\(/g, '%28').replace(/\)/g, '%29');
-  return `https://tabulr.net/s/${campus}.${[...by].map(([code, ids]) => [code, ...ids].map(esc).join('_')).join('.')}`;
+  const esc = (s) => encodeURIComponent(s).replace(/\(/g, '%28').replace(/\)/g, '%29');
+  return `https://tabulr.net/s/${esc(`${body}.${linkCheck(body)}.~${called.replace(/\s+/g, '_')}`)}`;
 }
 
 export function campusFor(args, props) {
@@ -142,6 +160,7 @@ function parsePicks(snap, sections, answers) {
   if (!Array.isArray(sections) || !sections.length) {
     throw new ToolError('sections must list picks like ["DBMS L1", "CS F212 P2", "Maths 3 T3"]; get ids from get_sections.');
   }
+  if (sections.every(Array.isArray)) return linkedPicks(snap, sections);
   const parts = sections.map((raw) => {
     const m = String(raw).trim().match(/^(.*?)[\s-]+([LTP]\d+)$/i);
     if (!m) throw new ToolError(`"${raw}" isn't a section pick; write it as the course then the section id, like "CS F211 L1".`);
@@ -154,6 +173,45 @@ function parsePicks(snap, sections, answers) {
     if (!section) throw new ToolError(`${label(snap, found[i])} has no section ${id}. Its sections: ${(doc.sections || []).map((s) => s.sectionId).join(', ')}.`);
     return { code: found[i], id: section.sectionId, section };
   });
+}
+
+/** Picks out of a link, as [code, section id] with or without their spaces. */
+function linkedPicks(snap, picks) {
+  const tight = (s) => s.replace(/\s+/g, '');
+  const byCode = new Map(Object.keys(snap.courses).map((c) => [tight(c), c]));
+  return picks.map(([c, id]) => {
+    const code = byCode.get(tight(c));
+    const section = snap.courses[code]?.sections?.find((s) => tight(s.sectionId) === tight(id));
+    if (!section) throw new ToolError(`${code ? label(snap, code) : c} ${id} from that link is not in ${campusName(snap.campus)}'s current timetable. It may be from another semester.`);
+    return { code, id: section.sectionId, section };
+  });
+}
+
+/**
+ * The Tabulr link in [list], or null if it holds none: {campus, term, picks}
+ * for one of ours (openLink), {share} for one made with the app's Share.
+ */
+export function linkIn(list) {
+  const at = list.findIndex((x) => /tabulr\.net\/s\//i.test(x));
+  if (at < 0) return null;
+  if (list.length > 1) throw new ToolError('Pass a Tabulr link on its own, not mixed with sections.');
+  let code;
+  try { code = decodeURIComponent(list[at].match(/tabulr\.net\/s\/([^\s)>\]"'?#]+)/i)?.[1] ?? ''); } catch { code = ''; }
+  const [head, ...rest] = code.split('.');
+  const m = head.match(/^([a-z]+)-(x|\d{4}-[123])$/);
+  if (!m || !CAMPUSES.includes(m[1])) {
+    if (/^[a-z0-9-]{8,64}$/i.test(code)) return { share: code.toLowerCase() };
+    throw new ToolError('That Tabulr link is incomplete. Ask the student to copy it again.');
+  }
+  if (rest.at(-1)?.startsWith('~')) rest.pop();
+  if (rest.length < 2 || rest.pop() !== linkCheck([head, ...rest].join('.'))) throw new ToolError('That Tabulr link is incomplete or was changed. Ask the student to copy it again.');
+  return { campus: m[1], term: m[2], picks: rest.flatMap((p) => { const [c, ...ids] = p.split('_'); return ids.map((id) => [c, id]); }) };
+}
+
+/** Refuses a link's [term] when [snap] is for another: its ids are other classes now. */
+export function checkTerm(snap, term) {
+  const now = termOf(snap)?.id;
+  if (term && term !== 'x' && now && term !== now) throw new ToolError('That link is from another semester, so its sections are not the same classes now. Build the timetable again.');
 }
 
 /** Every [day, hour] a section meets. */
@@ -174,7 +232,14 @@ function examClashes(snap, codes) {
   return out;
 }
 
-export function checkTimetable(snap, { sections }, answers) {
+/** Weekday hours, 8AM to 6PM, when neither [mine] nor [theirs] has class. */
+function bothFree(mine, theirs) {
+  const busy = new Set([...mine, ...theirs].flatMap((p) => meets(p.section).map(([d, h]) => `${d} ${h}`)));
+  return Object.fromEntries(DAYS.slice(0, 5).map((d) => [d, Object.keys(HOURS).map(Number).filter((h) => h <= 10 && !busy.has(`${d} ${h}`)).map((h) => HOURS[h]).join(', ') || 'never']));
+}
+
+/** [friend]: another timetable, {snap, sections}, to compare free time with. */
+export function checkTimetable(snap, { sections }, answers, friend) {
   const picked = parsePicks(snap, sections, answers);
   const slots = new Map();
   const clashes = [];
@@ -196,14 +261,25 @@ export function checkTimetable(snap, { sections }, answers) {
   }
   const days = Object.fromEntries(DAYS.map((d) => [d, [...slots.keys()].filter((k) => k.split(' ')[0] === d).length]));
   return {
-    courses: codes.map((c) => label(snap, c)),
+    codes, courses: codes.map((c) => label(snap, c)),
     sections: picked.map((p) => ({ title: title(snap, p.code), course: p.code, section: p.id, instructor: p.section.instructor, room: p.section.room, times: times(p.section) })),
     clash_free: !clashes.length && !exams.length,
     class_clashes: [...new Set(clashes)], exam_clashes: exams, incomplete: missing,
     hours_per_day: days,
+    ...(friend ? { with_friend: withFriend(snap, picked, friend, answers) } : {}),
     units: codes.reduce((n, c) => n + (snap.courses[c].total_credits || 0), 0),
     // The app can't hold two classes in one slot.
-    ...(clashes.length ? {} : { open_in_tabulr: openLink(snap.campus, picked) }),
+    ...(clashes.length ? {} : { open_in_tabulr: openLink(snap, picked) }),
+  };
+}
+
+function withFriend(snap, mine, friend, answers) {
+  const theirs = parsePicks(friend.snap, friend.sections, answers);
+  const here = friend.snap.campus === snap.campus;
+  const together = here ? mine.filter((p) => theirs.some((t) => t.code === p.code && t.id === p.id)) : [];
+  return {
+    both_free: bothFree(mine, theirs),
+    ...(here ? { classes_together: together.map((p) => `${label(snap, p.code)} ${p.id}`) } : { friend_campus: campusName(friend.snap.campus) }),
   };
 }
 
@@ -234,7 +310,7 @@ export function swapSection(snap, { sections, course, type }, answers) {
       const against = [...new Set(meets(same[0]).map(([d, h]) => busy.get(`${d} ${h}`)).filter(Boolean))];
       const row = { sections: same.map((s) => `${s.sectionId} (${s.instructor})`), times: when };
       if (against.length) clash.push({ ...row, clashes_with: against });
-      else fits.push({ ...row, ...(now ? { open_in_tabulr: openLink(snap.campus, picked.map((p) => (p === now ? { code, id: same[0].sectionId } : p))) } : {}) });
+      else fits.push({ ...row, ...(now ? { open_in_tabulr: openLink(snap, picked.map((p) => (p === now ? { code, id: same[0].sectionId } : p))) } : {}) });
     }
     return {
       type: Object.keys(SLOT_TYPES).find((k) => SLOT_TYPES[k] === t) ?? t,
@@ -303,6 +379,34 @@ export function coreCourses(snap, ref, { branch, year_semester }, answers = {}) 
     branch: b, year_semester,
     ...split(coreOf(ref, b, year_semester), (c) => ({ title: title(snap, c), code: c, units: snap.courses[c]?.total_credits ?? null, offered_this_semester: !!snap.courses[c] })),
     ...note,
+  };
+}
+
+/**
+ * Compulsory courses [codes] seem to have forgotten, as {compulsory_missing},
+ * or {}. Assistants fill in a semester from memory and drop one, and those
+ * with an old tool list can't look it up, so the answer itself has to say.
+ * Without a [branch], goes by the one chart the courses nearly complete.
+ */
+export function forgottenCore(snap, ref, codes, branch) {
+  const near = [];
+  for (const b of branch ? [branch] : Object.keys(ref.branches).filter((x) => /^[A-Z][A-Z\d]$/.test(x))) {
+    let chart;
+    try { chart = coreChart(ref, b); } catch { continue; } // no chart for this branch
+    for (const [sem, slots] of Object.entries(chart)) {
+      const missing = slots.filter((s) => !s.some((c) => codes.includes(c)));
+      const have = slots.length - missing.length;
+      if (have < 3 || have / slots.length < 0.6) continue;
+      if (!missing.length) return {}; // a whole semester: nothing forgotten
+      near.push({ b, sem, share: have / slots.length, missing: missing.map((s) => s.map((c) => label(snap, c)).join(' or ')) });
+    }
+  }
+  const best = Math.max(...near.map((n) => n.share));
+  const top = near.filter((n) => n.share === best);
+  // Branches that disagree about what is missing can't say anything.
+  if (!top.length || new Set(top.map((n) => n.missing.join())).size > 1) return {};
+  return {
+    compulsory_missing: `${branch ? '' : 'These look like '}${top.map((n) => `${n.b} ${n.sem}`).join(' / ')}${branch ? '\'s compulsory courses' : ', whose compulsory courses'} also include ${top[0].missing.join(', and ')}. Tell the student, and ask if they meant to leave it out.`,
   };
 }
 
@@ -437,7 +541,7 @@ export function generateRequest(snap, args, answers = {}, canAsk = false, ref = 
   }
   const { askPreferences, branch, core: _, ...rest } = args;
   return {
-    ...rest, mandatory, optional, ...(notOffered.length ? { notOffered } : {}),
+    ...rest, mandatory, optional, ...(notOffered.length ? { notOffered } : {}), ...(args.core ? { plan: args.core } : {}),
     ...(DAYS.includes(answers.free_day) ? { freeDays: [answers.free_day] } : {}),
     ...(['2', '3'].includes(answers.earliest) ? { earliest: Number(answers.earliest) } : {}),
     ...(answers.lunch === true ? { protectLunch: true } : {}),
@@ -492,19 +596,19 @@ function distinctWeeks(snap, options) {
   const size = (o) => new Set(o.sections.map((s) => s.course)).size;
   const all = options.filter((o) => size(o) === size(options[0])).map((o) => ({ o, f: facts(snap, picksOf(o)) }));
   const best = all[0];
-  const chosen = new Map([[best, ['Best match overall']]]);
+  const chosen = new Map([[best, [['Best match overall', 'best match']]]]);
   const goals = [
-    [(f) => -f.free.length, (f) => `Most free days (${f.free.join(', ')})`],
-    [(f) => f.early, (f) => (f.early ? `Fewest 8AM starts (${f.early})` : 'No 8AM classes')],
-    [(f) => f.gaps, (f) => `Fewest gaps (${f.gaps} free ${f.gaps === 1 ? 'hour' : 'hours'} between classes a week)`],
-    [(f) => f.end, (f) => `Earliest finish (last class at ${HOURS[f.end]})`],
+    [(f) => -f.free.length, (f) => `Most free days (${f.free.join(', ')})`, 'most free days'],
+    [(f) => f.early, (f) => (f.early ? `Fewest 8AM starts (${f.early})` : 'No 8AM classes'), 'fewest 8AMs'],
+    [(f) => f.gaps, (f) => `Fewest gaps (${f.gaps} free ${f.gaps === 1 ? 'hour' : 'hours'} between classes a week)`, 'fewest gaps'],
+    [(f) => f.end, (f) => `Earliest finish (last class at ${HOURS[f.end]})`, 'early finish'],
   ];
-  for (const [cost, why] of goals) {
+  for (const [cost, why, short] of goals) {
     const win = all.reduce((a, b) => (cost(b.f) < cost(a.f) ? b : a));
-    if (cost(win.f) < cost(best.f)) chosen.set(win, [...(chosen.get(win) ?? []), why(win.f)]);
+    if (cost(win.f) < cost(best.f)) chosen.set(win, [...(chosen.get(win) ?? []), [why(win.f), short]]);
   }
   return [...chosen].map(([{ o, f }, why]) => ({
-    ...o, best_for: why.join('; '),
+    ...o, best_for: why.map(([text]) => text).join('; '), short: why[0][1],
     week: { free_days: f.free, first_class: HOURS[f.start], last_class: HOURS[f.end], gap_hours: f.gaps },
   }));
 }
@@ -550,7 +654,7 @@ export function describeOptions(snap, out, req = {}) {
     ...(req.leftOut ? { left_out: req.leftOut.map(({ code, why }) => `${label(snap, code)}: ${why}`) } : {}),
     ...(req.notOffered ? { compulsory_but_not_running: req.notOffered } : {}),
     ...(weeks.length === 1 ? { note: 'Tabulr looked for other kinds of week (more free days, later starts, fewer gaps, earlier finish) and found none better than this one at any of them.' } : {}),
-    options: weeks.map(({ rank, pros, cons, ...o }) => ({
+    options: weeks.map(({ rank, pros, cons, short, ...o }) => ({
       ...o,
       pros: pros.filter((p) => !p.startsWith('Within')), cons,
       sections: o.sections.map((s) => {
@@ -559,7 +663,7 @@ export function describeOptions(snap, out, req = {}) {
       }),
       exams: Object.fromEntries(Object.entries(o.exams).map(([c, e]) => [label(snap, c), e])),
       ...notMet(snap, req, picksOf(o)),
-      open_in_tabulr: openLink(snap.campus, picksOf(o)),
+      open_in_tabulr: openLink(snap, picksOf(o), `${req.plan ?? `Sem ${termOf(snap)?.id.at(-1) ?? ''}`.trim()} ${short}`),
     })),
   };
 }

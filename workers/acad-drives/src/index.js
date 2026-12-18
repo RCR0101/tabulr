@@ -9,8 +9,13 @@
 //                          the URL. It names the user, so a leaked link is
 //                          rate-limited and logged against them, and expires.
 //
+// Limits are per minute (wrangler.toml) and per day (meter.js).
 // Anyone over a limit gets 429 and one line in LOGS_BUCKET under
 // scrape-alerts/, at most once a minute per user per worker instance.
+
+import { Meter } from './meter.js';
+
+export { Meter };
 
 const META_PREFIX = 'tabulr_meta/';
 const FILE_TOKEN_HOURS = 24;
@@ -48,6 +53,14 @@ export default {
       return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, cors);
     }
 
+    const spent = await overDaily(env, userId, isMeta ? 'meta' : 'file');
+    if (spent) {
+      ctx.waitUntil(logOverLimit(env, spent === 'you' ? userId : 'everyone', 'day', key, request));
+      return json({
+        error: `${spent === 'you' ? 'You have' : 'Everyone together has'} used up Acad Drives for today. It opens again at 05:30 IST.`,
+      }, 429, { ...cors, 'X-Limit': 'day' });
+    }
+
     const object = await env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
     if (!object) return json({ error: 'Not found' }, 404, cors);
 
@@ -69,6 +82,21 @@ export default {
     return new Response(request.method === 'HEAD' ? null : object.body, { status, headers });
   },
 };
+
+const spentToday = new Map(); // "<user> <kind>" -> day, so a refused user costs no more counting
+export async function overDaily(env, userId, kind) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (spentToday.get('everyone') === day) return 'everyone';
+  if (spentToday.get(`${userId} ${kind}`) === day) return 'you';
+  try {
+    const spent = await env.METER.get(env.METER.idFromName('all')).take(userId, kind);
+    if (spent) spentToday.set(spent === 'you' ? `${userId} ${kind}` : 'everyone', day);
+    return spent;
+  } catch (e) {
+    console.error('meter', e); // a broken counter mustn't close Acad Drives
+    return null;
+  }
+}
 
 const SAFE_TYPES = {
   pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
@@ -100,7 +128,7 @@ function corsHeaders(request, env) {
     'Access-Control-Allow-Origin': allowed.includes(origin) || isLocalhost ? origin : allowed[0] || '',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Range',
-    'Access-Control-Expose-Headers': 'X-File-Token, Content-Range',
+    'Access-Control-Expose-Headers': 'X-File-Token, Content-Range, X-Limit',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };

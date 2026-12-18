@@ -622,10 +622,18 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       final archive = arch.Archive();
       int fetched = 0;
       int failed = 0;
+      var daySpent = false;
 
       for (final entry in downloadable) {
         if (_downloadCancelled) break;
         final url = entry.file['url'].toString().trim();
+        if (daySpent) {
+          // Every further request would be refused, and refusals count too.
+          failed++;
+          failures.add((path: entry.path, url: url,
+              reason: downloadFailureReason(status: 429, daily: true)));
+          continue;
+        }
         try {
           final response = await http.get(Uri.parse(url)).timeout(const Duration(minutes: 2));
           if (_downloadCancelled) break;
@@ -640,8 +648,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             fetched++;
           } else {
             failed++;
+            daySpent = response.headers['x-limit'] == 'day';
             failures.add((path: entry.path, url: url,
-                reason: downloadFailureReason(status: response.statusCode)));
+                reason: downloadFailureReason(status: response.statusCode, daily: daySpent)));
           }
         } catch (e) {
           failed++;

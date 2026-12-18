@@ -34,6 +34,12 @@ class_name = "Quota"
 name = "ENGINE"
 class_name = "Engine"
 
+# Acad Drives' daily counts, for usage_left. Deploy acad-drives first.
+[[durable_objects.bindings]]
+name = "DRIVES_METER"
+class_name = "Meter"
+script_name = "acad-drives"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Quota"]
@@ -42,7 +48,7 @@ new_sqlite_classes = ["Quota"]
 tag = "v2"
 new_sqlite_classes = ["Engine"]
 
-# Per user, per minute.
+# Per user, per minute; PER_MINUTE in src/limits.js repeats them for usage_left.
 [[ratelimits]]
 name = "CALL_LIMIT"
 namespace_id = "3001"
