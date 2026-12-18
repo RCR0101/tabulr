@@ -51,6 +51,29 @@ void main() {
     expect(pairs['p1']?['id'], 's1');
   });
 
+  test('in a term with several papers, each solution goes to the paper it names', () {
+    Map<String, dynamic> f(String id, String type, String name) => {
+          'id': id, 'resource_type': type, 'name': name,
+          'exam': 'quiz', 'acad_year': 2019, 'semester': 1,
+        };
+    final pairs = acadSolutionsFor([
+      f('q1', 'pyq', 'Quiz-1.pdf'),
+      f('q1m', 'pyq', 'Quiz-1-makeup.pdf'),
+      f('q2', 'pyq', 'Quiz-2.pdf'),
+      f('s1', 'solutions', 'Quiz-1-sol.pdf'),
+      f('s2', 'solutions', 'Quiz-2-soln (1).pdf'),
+    ]);
+    expect(pairs['q1']?['id'], 's1');
+    expect(pairs['q2']?['id'], 's2');
+    // The makeup is a different paper; no badge beats the wrong answers.
+    expect(pairs.containsKey('q1m'), isFalse);
+    // A solution that names neither paper pairs with nothing.
+    expect(
+      acadSolutionsFor([f('a', 'pyq', 'compre part1.pdf'), f('b', 'pyq', 'compre part2.pdf'), f('s', 'solutions', 'SOLUTION.pdf')]),
+      isEmpty,
+    );
+  });
+
   test("a file is your instructor's when its folders name them as a word", () {
     final tokens = acadNameTokens(['Chittaranjan Hota', 'Dr. Ravi Kumar']);
     expect(tokens, {'CHITTARANJAN', 'HOTA', 'RAVI'});

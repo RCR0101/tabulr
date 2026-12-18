@@ -77,22 +77,80 @@ int acadTermKey(Map<String, dynamic> file) {
 /// Each past paper's solution, keyed by the paper's id: a solutions file
 /// from the same exam, academic year and semester. Papers whose term isn't
 /// fully known get none, since Sem 1 and Sem 2 papers of a year differ.
+///
+/// A term often has several papers (Quiz-1 and Quiz-2, a makeup, Part A and
+/// Part B), so when there is more than one of either, each solution goes only
+/// to the paper whose name it matches best ("Quiz-2-soln" to "Quiz-2"), and
+/// a paper no solution clearly matches gets none: no badge beats a wrong one.
 Map<String, Map<String, dynamic>> acadSolutionsFor(List<Map<String, dynamic>> files) {
   String? key(Map<String, dynamic> f) =>
       f['exam'] == null || f['acad_year'] == null || f['semester'] == null
           ? null
           : '${f['exam']}|${f['acad_year']}|${f['semester']}';
-  final solutions = <String, Map<String, dynamic>>{};
+  final solutions = <String, List<Map<String, dynamic>>>{};
+  final papers = <String, List<Map<String, dynamic>>>{};
   for (final f in files) {
-    if (f['resource_type'] != 'solutions') continue;
     final k = key(f);
-    if (k != null) solutions.putIfAbsent(k, () => f);
+    if (k == null) continue;
+    if (f['resource_type'] == 'solutions') (solutions[k] ??= []).add(f);
+    if (f['resource_type'] == 'pyq') (papers[k] ??= []).add(f);
   }
-  return {
-    for (final f in files)
-      if (f['resource_type'] == 'pyq' && solutions[key(f)] != null)
-        (f['id'] ?? '').toString(): solutions[key(f)]!,
-  };
+  final out = <String, Map<String, dynamic>>{};
+  for (final MapEntry(key: k, value: ps) in papers.entries) {
+    final ss = solutions[k];
+    if (ss == null) continue;
+    if (ps.length == 1 && ss.length == 1) {
+      out[(ps.single['id'] ?? '').toString()] = ss.single;
+      continue;
+    }
+    for (final s in ss) {
+      final st = _nameTokens(s);
+      var best = 0.0;
+      final winners = <Map<String, dynamic>>[];
+      for (final p in ps) {
+        final score = _nameMatch(_nameTokens(p), st);
+        if (score > best) {
+          best = score;
+          winners..clear()..add(p);
+        } else if (score == best && score > 0) {
+          winners.add(p);
+        }
+      }
+      if (best < 0.5) continue;
+      for (final p in winners) {
+        out.putIfAbsent((p['id'] ?? '').toString(), () => s);
+      }
+    }
+  }
+  return out;
+}
+
+const _pairingNoise = {
+  'sol', 'sols', 'soln', 'solns', 'solution', 'solutions', 'answer', 'answers',
+  'ans', 'key', 'qp', 'question', 'questions', 'paper', 'with', 'and', 'the',
+};
+
+/// A file name's words, without the extension, a "(1)" copy suffix, or the
+/// words that only say paper or solution.
+Set<String> _nameTokens(Map<String, dynamic> f) => (f['name'] ?? '')
+    .toString()
+    .toLowerCase()
+    .replaceFirst(RegExp(r'\.[a-z0-9]+$'), '')
+    .replaceAll(RegExp(r'\s*\(\d+\)$'), '')
+    .split(RegExp(r'[^a-z0-9]+'))
+    .where((w) => w.isNotEmpty && !_pairingNoise.contains(w))
+    .toSet();
+
+/// Overlap of two names, 0 to 1; 0 when they carry different small numbers,
+/// since those tell Quiz-1 from Quiz-2 and Test 1 from Test 2.
+double _nameMatch(Set<String> a, Set<String> b) {
+  bool small(String w) => RegExp(r'^\d{1,2}$').hasMatch(w);
+  if (!a.where(small).toSet().containsAll(b.where(small)) ||
+      !b.where(small).toSet().containsAll(a.where(small))) {
+    return 0;
+  }
+  final union = a.union(b).length;
+  return union == 0 ? 0 : a.intersection(b).length / union;
 }
 
 /// Words from instructor names that would mark a file as theirs: four letters
