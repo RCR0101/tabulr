@@ -1,0 +1,70 @@
+name = "tabulr-mcp"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+# global_fetch_strictly_public: client metadata documents are fetched from URLs
+# that callers supply, so those fetches must not reach anything internal.
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+# Secrets (wrangler secret put):
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET  OAuth client, redirect URI <origin>/callback
+#   FILE_SECRET                             same value as the acad-drives Worker's
+
+[[r2_buckets]]
+binding = "SNAPSHOTS"
+bucket_name = "tabulr-drives"
+
+[[r2_buckets]]
+binding = "DRIVES"
+bucket_name = "tabulr-drives"
+
+[[r2_buckets]]
+binding = "LOGS_BUCKET"
+bucket_name = "tabulr-test-logs"
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "6219668b1aaf43fca989bccca1ccb30d"
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[durable_objects.bindings]]
+name = "ENGINE"
+class_name = "Engine"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Engine"]
+
+# Per user, per minute.
+[[ratelimits]]
+name = "CALL_LIMIT"
+namespace_id = "3001"
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+[[ratelimits]]
+name = "GEN_LIMIT"
+namespace_id = "3002"
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+# Sign-in endpoints, per IP and path per minute. Loose, because a campus and
+# an AI provider's servers each share a few addresses.
+[[ratelimits]]
+name = "AUTH_LIMIT"
+namespace_id = "3003"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+# Snapshot refresh: one Firestore read per campus unless the timetable changed.
+[triggers]
+crons = ["17 * * * *"]

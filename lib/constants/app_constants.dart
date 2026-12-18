@@ -89,6 +89,9 @@ abstract final class AppUrls {
       'https://test-logger.dalmia-aryan.workers.dev';
   static const String cgpaEncryptionWorker =
       'https://cgpa-encryption.dalmia-aryan.workers.dev';
+  /// Tabulr's MCP server (workers/tabulr-mcp), for AI assistants.
+  static const String mcpServer =
+      'https://tabulr-mcp.dalmia-aryan.workers.dev/mcp';
   static const String githubRepo =
       'https://github.com/RCR0101/tabulr';
   /// The Acad Drives bucket, served by workers/acad-drives to signed-in

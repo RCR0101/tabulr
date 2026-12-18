@@ -950,6 +950,25 @@ final List<GuideSection> guideSections = [
         ],
       ),
       const GuideTopic(
+        title: 'Claude and ChatGPT',
+        anchor: 'ai-assistants',
+        icon: Icons.smart_toy_outlined,
+        lead:
+            'Connect your own AI assistant from the Profile page, then ask it '
+            'to build a clash-free timetable, check the sections you picked, '
+            'list electives or find past papers. It needs a Hyderabad, Pilani '
+            'or Goa BITS account, and it can only look things up: your saved '
+            'timetables and CGPA stay private.',
+        keywords: [
+          'ai',
+          'claude',
+          'chatgpt',
+          'mcp',
+          'connector',
+          'assistant',
+        ],
+      ),
+      const GuideTopic(
         title: 'Themes',
         anchor: 'themes',
         icon: Icons.palette_outlined,

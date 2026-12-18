@@ -1,0 +1,44 @@
+{
+ "request": {
+  "mandatory": [
+   "CS F212",
+   "MATH F211",
+   "ECON F211",
+   "CS F213"
+  ],
+  "freeDays": [
+   "S"
+  ],
+  "campus": "hyderabad",
+  "limit": 3
+ },
+ "options": [
+  [
+   "CS F212 L1",
+   "CS F212 P1",
+   "CS F213 L1",
+   "CS F213 P2",
+   "ECON F211 L4",
+   "MATH F211 L1",
+   "MATH F211 T1"
+  ],
+  [
+   "CS F212 L1",
+   "CS F212 P1",
+   "CS F213 L1",
+   "CS F213 P5",
+   "ECON F211 L4",
+   "MATH F211 L2",
+   "MATH F211 T2"
+  ],
+  [
+   "CS F212 L1",
+   "CS F212 P3",
+   "CS F213 L1",
+   "CS F213 P1",
+   "ECON F211 L4",
+   "MATH F211 L1",
+   "MATH F211 T1"
+  ]
+ ]
+}

@@ -1,0 +1,4 @@
+node_modules/
+.wrangler/
+src/generator.js
+src/generator.js.deps

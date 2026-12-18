@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import '../models/user_profile.dart';
+import '../services/data/auth_service.dart';
 import '../services/data/profile_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/branch_constants.dart' as branch_constants;
@@ -8,6 +9,7 @@ import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
+import '../widgets/connect_ai_card.dart';
 import '../utils/page_info_helper.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -106,6 +108,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _infoBanner(context),
                       const SizedBox(height: AppDesign.spacingMd),
                       _card(context),
+                      if (ConnectAiCard.isFor(AuthService().bitsDocId)) ...[
+                        const SizedBox(height: AppDesign.spacingMd),
+                        const ConnectAiCard(),
+                      ],
                       const SizedBox(height: AppDesign.spacingXl),
                     ],
                   ),

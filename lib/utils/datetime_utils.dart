@@ -1,12 +1,11 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../constants/app_constants.dart';
 import '../models/course.dart';
 
 DateTime parseDateTime(dynamic value) {
   if (value == null) {
     return DateTime.now();
-  } else if (value is Timestamp) {
-    return value.toDate();
+  } else if (value is DateTime) {
+    return value;
   } else if (value is String) {
     return DateTime.parse(value);
   } else if (value is Map && value['_seconds'] != null) {
@@ -14,6 +13,12 @@ DateTime parseDateTime(dynamic value) {
     final nanoseconds = value['_nanoseconds'] ?? 0;
     return DateTime.fromMillisecondsSinceEpoch(seconds * 1000 + (nanoseconds ~/ 1000000));
   } else {
+    // A Firestore Timestamp, called dynamically so this file (and the
+    // generator that imports it) builds without Flutter, e.g. for the MCP
+    // server's compiled copy.
+    try {
+      return (value as dynamic).toDate() as DateTime;
+    } catch (_) {}
     try {
       return DateTime.parse(value.toString());
     } catch (e) {
