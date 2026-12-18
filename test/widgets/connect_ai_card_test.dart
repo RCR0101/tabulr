@@ -20,6 +20,10 @@ void main() {
     expect(ConnectAiCard.isFor('f20220123G'), isTrue);
     expect(ConnectAiCard.isFor('f20220123D'), isFalse); // Dubai
     expect(ConnectAiCard.isFor(null), isFalse); // a personal Google account
+    // Switched off by an admin: gone for students, kept for admins.
+    expect(ConnectAiCard.isFor('f20220123H', off: true), isFalse);
+    expect(ConnectAiCard.isFor('f20220123H', off: true, admin: true), isTrue);
+    expect(ConnectAiCard.isFor(null, admin: true), isTrue);
   });
 
   testWidgets('Claude opens with the address filled in', (tester) async {

@@ -1506,51 +1506,88 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
-  bool _savingFeedSwitch = false;
+  /// Titles of the [_switchSection]s being saved.
+  final Set<String> _savingSwitches = {};
 
   /// Switches every live calendar (webcal) link off at once, e.g. if links
   /// are being shared around or the feed misbehaves. Feeds then serve an empty
   /// calendar, which clears the events from subscribers' calendars.
-  Widget _calendarLinksSection() {
-    final off = ConfigService().calendarFeedsOff;
+  Widget _calendarLinksSection() => _switchSection(
+        title: 'Live Calendar Links',
+        icon: Icons.event_repeat_rounded,
+        off: ConfigService().calendarFeedsOff,
+        onText: 'On: students can subscribe to their timetable from their calendar app.',
+        offText: 'Off: every link serves an empty calendar and the app hides the option.',
+        confirmTitle: 'Turn off all calendar links?',
+        confirmMessage: 'Every subscribed calendar empties at its next refresh. '
+            'Turning them back on restores them; nobody needs to resubscribe.',
+        subject: 'Calendar links are',
+        setOff: ConfigService().setCalendarFeedsOff,
+      );
+
+  /// Switches the MCP server (workers/tabulr-mcp) off for students, e.g. if it
+  /// eats into the Cloudflare account's shared daily requests.
+  Widget _aiAccessSection() => _switchSection(
+        title: 'Claude and ChatGPT Access',
+        icon: Icons.smart_toy_outlined,
+        off: ConfigService().mcpOff,
+        onText: 'On: students can connect Claude or ChatGPT from their Profile page.',
+        offText: 'Off for students: their assistants are refused and the app hides '
+            'the buttons. Admin accounts still work.',
+        confirmTitle: 'Turn off AI access for students?',
+        confirmMessage: 'Claude and ChatGPT stop answering from Tabulr within about a minute. '
+            'Admin accounts keep working. Turning it back on restores '
+            'everyone; nobody needs to reconnect.',
+        subject: 'AI access is',
+        setOff: ConfigService().setMcpOff,
+      );
+
+  Widget _switchSection({
+    required String title,
+    required IconData icon,
+    required bool off,
+    required String onText,
+    required String offText,
+    required String confirmTitle,
+    required String confirmMessage,
+    required String subject,
+    required Future<void> Function(bool off) setOff,
+  }) {
     final color = off ? AppDesign.danger(context) : AppDesign.success(context);
     return _buildSection(
-      title: 'Live Calendar Links',
-      icon: Icons.event_repeat_rounded,
+      title: title,
+      icon: icon,
       children: [
         Row(
           children: [
             Expanded(
               child: Text(
-                off
-                    ? 'Off: every link serves an empty calendar and the app hides the option.'
-                    : 'On: students can subscribe to their timetable from their calendar app.',
+                off ? offText : onText,
                 style: TextStyle(fontSize: 13, color: color, fontWeight: FontWeight.w600),
               ),
             ),
             Switch(
               value: !off,
-              onChanged: _savingFeedSwitch
+              onChanged: _savingSwitches.contains(title)
                   ? null
                   : (on) async {
                       if (!on) {
                         final ok = await AppDialog.confirm(
                           context: context,
-                          title: 'Turn off all calendar links?',
-                          message: 'Every subscribed calendar empties at its next refresh. '
-                              'Turning them back on restores them; nobody needs to resubscribe.',
+                          title: confirmTitle,
+                          message: confirmMessage,
                           confirmLabel: 'Turn off',
                         );
                         if (!ok) return;
                       }
-                      _setStateIfMounted(() => _savingFeedSwitch = true);
+                      _setStateIfMounted(() => _savingSwitches.add(title));
                       try {
-                        await ConfigService().setCalendarFeedsOff(!on);
-                        ToastService.showSuccess(on ? 'Calendar links are on' : 'Calendar links are off');
+                        await setOff(!on);
+                        ToastService.showSuccess('$subject ${on ? 'on' : 'off'}');
                       } catch (e) {
                         ToastService.showError('Could not change it: $e');
                       } finally {
-                        _setStateIfMounted(() => _savingFeedSwitch = false);
+                        _setStateIfMounted(() => _savingSwitches.remove(title));
                       }
                     },
             ),
@@ -1698,6 +1735,7 @@ class _AdminScreenState extends State<AdminScreen> {
         _profsSection(),
         _semesterDatesSection(),
         _calendarLinksSection(),
+        _aiAccessSection(),
       ],
     );
   }
@@ -1766,6 +1804,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   _profsSection(),
                   _semesterDatesSection(),
                   _calendarLinksSection(),
+                  _aiAccessSection(),
                 ],
               ),
             ),

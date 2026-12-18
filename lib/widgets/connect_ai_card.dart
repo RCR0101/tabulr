@@ -17,8 +17,11 @@ class ConnectAiCard extends StatelessWidget {
 
   /// The server signs in these campuses' accounts only (userFromEmail in
   /// workers/tabulr-mcp): Dubai has no timetable in Tabulr.
-  static bool isFor(String? bitsDocId) =>
-      bitsDocId != null && RegExp(r'[HPG]$').hasMatch(bitsDocId);
+  /// An admin's switch ([off]) hides it from everyone but admins, who may also
+  /// connect with any Google account.
+  static bool isFor(String? bitsDocId, {bool off = false, bool admin = false}) =>
+      admin ||
+      (!off && bitsDocId != null && RegExp(r'[HPG]$').hasMatch(bitsDocId));
 
   /// Opens Claude's "add custom connector" window with the name and address
   /// filled in; the student still confirms there.

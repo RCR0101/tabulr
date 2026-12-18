@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import '../models/user_profile.dart';
+import '../services/data/admin_service.dart';
 import '../services/data/auth_service.dart';
+import '../services/data/config_service.dart';
 import '../services/data/profile_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/branch_constants.dart' as branch_constants;
@@ -108,7 +110,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _infoBanner(context),
                       const SizedBox(height: AppDesign.spacingMd),
                       _card(context),
-                      if (ConnectAiCard.isFor(AuthService().bitsDocId)) ...[
+                      if (ConnectAiCard.isFor(
+                        AuthService().bitsDocId,
+                        off: ConfigService().mcpOff,
+                        admin: AdminService().isAdmin,
+                      )) ...[
                         const SizedBox(height: AppDesign.spacingMd),
                         const ConnectAiCard(),
                       ],

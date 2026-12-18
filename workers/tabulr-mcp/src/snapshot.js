@@ -20,7 +20,7 @@ export function decode(v) {
 }
 const fields = (f = {}) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, decode(v)]));
 
-async function getDoc(path) {
+export async function getDoc(path) {
   const r = await fetch(`${BASE}/${path}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`Firestore ${r.status} on ${path}`);

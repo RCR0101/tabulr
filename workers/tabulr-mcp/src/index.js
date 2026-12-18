@@ -13,7 +13,7 @@
 import { OAuthProvider, authorizationErrorRedirect } from '@cloudflare/workers-oauth-provider';
 import { DurableObject } from 'cloudflare:workers';
 import './generator.js';
-import { refresh as refreshSnapshots } from './snapshot.js';
+import { getDoc, refresh as refreshSnapshots } from './snapshot.js';
 import {
   ToolError, validate, campusFor, normCode, searchCourses, getSections, checkTimetable,
   listElectives, getPrerequisites, findPastPapers, shardId,
@@ -190,13 +190,45 @@ const text = (obj, isError = false) => ({ content: [{ type: 'text', text: JSON.s
 async function callTool({ name, arguments: args }, env, ctx) {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return text({ error: `No tool ${name}.` }, true);
-  const { userId, campus } = ctx.props;
+  const { userId, campus, email } = ctx.props;
   const { success } = await (tool.generator ? env.GEN_LIMIT : env.CALL_LIMIT).limit({ key: userId });
   if (!success) {
     logOverLimit(env, ctx, userId, 'minute');
     return text({ error: 'Too many requests this minute. Wait a minute, then continue.' }, true);
   }
-  return env.ENGINE.get(env.ENGINE.idFromName(userId)).run(name, args ?? {}, { userId, campus });
+  return env.ENGINE.get(env.ENGINE.idFromName(userId)).run(name, args ?? {}, { userId, campus, email });
+}
+
+// --- The admin dashboard's switch: `mcp_off` on reference/app_config ---
+
+let access = { at: 0, off: false };
+/** Read at most once a minute per instance; if it can't be read, as it last was. */
+async function switchedOff() {
+  if (Date.now() - access.at > 60_000) {
+    try {
+      access = { at: Date.now(), off: (await getDoc('reference/app_config'))?.mcp_off === true };
+    } catch (e) {
+      console.error('app_config', e);
+      access = { ...access, at: Date.now() };
+    }
+  }
+  return access.off;
+}
+
+const adminCache = new Map(); // email -> { admin, at }
+/** Whether [email] is in admin_emails, which only functions/mcp.js can read. */
+async function isAdmin(env, email) {
+  const hit = adminCache.get(email);
+  if (hit && Date.now() - hit.at < 600_000) return hit.admin;
+  const r = await fetch('https://asia-south1-timetable-maker-3c8e0.cloudfunctions.net/mcpIsAdmin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.MCP_CHECK_SECRET}` },
+    body: JSON.stringify({ email }),
+  });
+  if (!r.ok) throw new Error(`mcpIsAdmin ${r.status}`);
+  const { admin } = await r.json();
+  adminCache.set(email, { admin: admin === true, at: Date.now() });
+  return admin === true;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -207,8 +239,16 @@ const today = () => new Date().toISOString().slice(0, 10);
  * and the snapshot refresh (the object named "refresh").
  */
 export class Engine extends DurableObject {
-  async run(name, raw, { userId, campus }) {
+  async run(name, raw, { userId, campus, email }) {
     const { env, ctx } = this;
+    try {
+      if (await switchedOff() && !(email && await isAdmin(env, email))) {
+        return text({ error: 'Tabulr\'s admins have turned AI access off for now. Everything is still available at https://tabulr.net.' }, true);
+      }
+    } catch (e) {
+      console.error('admin check', e);
+      return text({ error: 'Could not check access just now. Try again in a minute.' }, true);
+    }
     const tool = TOOLS.find((t) => t.name === name);
     const [kind, max] = tool.generator ? ['gen', GENERATE_PER_USER_DAY] : ['call', PER_USER_DAY];
     const day = today();
@@ -291,7 +331,7 @@ export function userFromEmail(email) {
   const m = String(email || '').toLowerCase().match(/^([^@]+)@(hyderabad|pilani|goa)\.bits-pilani\.ac\.in$/);
   if (!m) return null;
   const suffix = { hyderabad: 'H', pilani: 'P', goa: 'G' }[m[2]];
-  return { userId: `${m[1]}${suffix}`, campus: CAMPUS_BY_SUFFIX[suffix] };
+  return { userId: `${m[1]}${suffix}`, campus: CAMPUS_BY_SUFFIX[suffix], email: m[0] };
 }
 
 const defaultHandler = {
@@ -352,7 +392,10 @@ ${d.redirectIsLoopback ? '<p><b>This sends access to an app on your computer.</b
         // Straight from Google's token endpoint over TLS with our secret, so
         // the ID token's claims can be read without checking its signature.
         const claims = JSON.parse(atob(tok.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-        const user = claims.email_verified ? userFromEmail(claims.email) : null;
+        let user = claims.email_verified ? userFromEmail(claims.email) : null;
+        // Admins may use any Google account.
+        const email = String(claims.email || '').toLowerCase();
+        if (!user && claims.email_verified && await isAdmin(env, email)) user = { userId: email, campus: 'hyderabad', email };
         if (!user) {
           return new Response(page('<h1>BITS accounts only</h1><p>Sign in with your <b>@hyderabad</b>, <b>@pilani</b> or <b>@goa.bits-pilani.ac.in</b> Google account. Close this tab and connect again.</p>'),
             { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

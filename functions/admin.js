@@ -710,4 +710,5 @@ exports.archiveTimetables = onCall(
   }
 );
 
+exports.isAdminEmail = isAdminEmail;
 exports._test = { professorFields, matchExisting, sameProfessor, rebuildSchedules };

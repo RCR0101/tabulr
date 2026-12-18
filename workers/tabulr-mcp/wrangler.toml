@@ -8,6 +8,7 @@ compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 # Secrets (wrangler secret put):
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET  OAuth client, redirect URI <origin>/callback
 #   FILE_SECRET                             same value as the acad-drives Worker's
+#   MCP_CHECK_SECRET                        same value as the mcpIsAdmin function's
 
 [[r2_buckets]]
 binding = "SNAPSHOTS"
