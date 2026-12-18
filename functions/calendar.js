@@ -177,3 +177,6 @@ exports.calendarFeed = onRequest({ region: REGION, memory: "256MiB" }, async (re
 });
 
 exports._test = { parseSeatingDate, liveSections, docIdFor, context };
+
+// Also what the MCP server's lookups read (mcp.js).
+exports._data = { seating, academicEvents };

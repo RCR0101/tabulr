@@ -8,10 +8,17 @@ import '../constants/app_constants.dart';
 import '../services/data/admin_service.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/config_service.dart';
+import '../services/data/profile_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import 'common/app_button.dart';
 import 'common/app_dialog.dart';
+
+/// Reads and writes the student's "Use my saved timetables" switch.
+typedef SavedAccess = ({
+  Future<bool> Function() load,
+  Future<bool> Function(bool on) save,
+});
 
 /// Home-page button that opens [ConnectAi.show]; nothing at all for accounts
 /// the MCP server would turn away.
@@ -116,10 +123,17 @@ abstract final class ConnectAi {
     ToastService.showSuccess('$what copied');
   }
 
-  /// [open] is overridden in tests.
+  static final SavedAccess _savedAccess = (
+    // Forced: another device may have switched it since.
+    load: () async => (await ProfileService().load(force: true)).aiAccess,
+    save: (on) => ProfileService().setAiAccess(on),
+  );
+
+  /// [open] and [access] are overridden in tests.
   static Future<void> show(
     BuildContext context, {
     Future<void> Function(Uri url) open = _open,
+    SavedAccess? access,
   }) =>
       AppDialog.adaptive<void>(
         context: context,
@@ -140,6 +154,8 @@ abstract final class ConnectAi {
             _choice('ChatGPT', 'Four steps on the web', Icons.chevron_right, () => _showChatGpt(context, open)),
             _choice('Other assistants', 'Claude Code, Codex, Gemini, Cursor, VS Code and more', Icons.chevron_right,
                 () => _showOthers(context, open)),
+            const Divider(),
+            _SavedAccessSwitch(access ?? _savedAccess),
           ],
         ),
       );
@@ -255,6 +271,53 @@ abstract final class ConnectAi {
       ),
     );
   }
+}
+
+/// Off until the student turns it on: connecting an assistant is not consent
+/// to show it their account.
+class _SavedAccessSwitch extends StatefulWidget {
+  const _SavedAccessSwitch(this.access);
+
+  final SavedAccess access;
+
+  @override
+  State<_SavedAccessSwitch> createState() => _SavedAccessSwitchState();
+}
+
+class _SavedAccessSwitchState extends State<_SavedAccessSwitch> {
+  /// Null until loaded, and while saving.
+  bool? _on;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.access.load().then((on) {
+      if (mounted) setState(() => _on = on);
+    });
+  }
+
+  Future<void> _set(bool on) async {
+    setState(() => _on = null);
+    final ok = await widget.access.save(on);
+    if (!ok) ToastService.showError('Could not save that. Check your connection and try again.');
+    if (mounted) setState(() => _on = ok ? on : !on);
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Use my saved timetables'),
+          subtitle: const Text(
+            'Assistants you connect can read your saved timetables, branch and '
+            'BITS ID. Never your grades or CGPA. Turning it off takes up to '
+            'five minutes.',
+          ),
+          value: _on ?? false,
+          onChanged: _on == null ? null : _set,
+        ),
+      );
 }
 
 /// Text to paste elsewhere: shown whole, selectable, with a copy button.

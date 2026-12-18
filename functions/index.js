@@ -750,3 +750,4 @@ exports.calendarFeed = calendarFunctions.calendarFeed;
 exports.archiveTimetables = adminFunctions.archiveTimetables;
 
 exports.mcpIsAdmin = require("./mcp").mcpIsAdmin;
+exports.mcpData = require("./mcp").mcpData;

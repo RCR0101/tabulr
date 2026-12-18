@@ -89,6 +89,37 @@ export function suggest(code, codes) {
     .map(([c]) => c);
 }
 
+// branchCodeToName in lib/utils/branch_constants.dart, with the department
+// whose course codes each branch registers under.
+const BRANCHES = {
+  A1: ['Chemical', 'CHE'], A2: ['Civil', 'CE'], A3: ['Electrical and Electronics', 'EEE'], A4: ['Mechanical', 'ME'],
+  A5: ['Pharma', 'PHA'], A7: ['Computer Science', 'CS'], A8: ['Electronics and Instrumentation', 'INSTR'],
+  AA: ['Electronics and Communication', 'ECE'], AB: ['Manufacturing', 'MF'], AC: ['Electronics and Computer', 'ECOM'],
+  AD: ['Math and Computing', 'MAC'], AJ: ['Environmental and Sustainability Engineering', null], AL: ['Pharmaceutical Engineering', null],
+  B1: ['MSc Biology', 'BIO'], B2: ['MSc Chemistry', 'CHEM'], B3: ['MSc Economics', 'ECON'], B4: ['MSc Mathematics', 'MATH'],
+  B5: ['MSc Physics', 'PHY'], B7: ['Semiconductors and Nanoscience', 'SNS'],
+};
+export const BRANCH_FIELD = {
+  type: 'string', title: 'Your branch (for a dual degree, the engineering one)',
+  oneOf: Object.entries(BRANCHES).map(([code, [name]]) => ({ const: code, title: `${name} (${code})` })),
+};
+
+/** "a7", "Computer Science" or "B4+A7" as branch codes joined by "+". */
+export function parseBranch(raw) {
+  return String(raw).split(/\s*(?:\+|&|,)\s*/).filter(Boolean).map((part) => {
+    const q = part.trim().toUpperCase();
+    const code = q.replace(/RMIT$/, '');
+    if (BRANCHES[code]) return code;
+    const named = Object.entries(BRANCHES).filter(([, [name]]) => name.toUpperCase() === q || name.toUpperCase() === `MSC ${q}`);
+    if (named.length === 1) return named[0][0];
+    throw new ToolError(`No branch "${part}". Branches: ${Object.entries(BRANCHES).map(([c, [name]]) => `${c} ${name}`).join(', ')}.`);
+  }).join('+');
+}
+
+/** What was settled by the student's branch, to tell them; kept off the JSON. */
+export const SETTLED = Symbol('settled');
+const department = (code) => code.split(' ')[0];
+
 const answerKey = (raw) => `course_${squash(raw)}`;
 
 /**
@@ -97,7 +128,8 @@ const answerKey = (raw) => `course_${squash(raw)}`;
  * null. [offered] refuses courses not running this semester.
  */
 export function resolveCourse(snap, raw, answers, fields, { offered = true } = {}) {
-  const code = normCode(raw);
+  // "DATABASE SYSTEMS (CS F212)" is how the tools' own answers name a course.
+  const code = normCode(String(raw ?? '').match(/\(([A-Z]{2,5} [A-Z]\d{3}\w*)\)\s*$/)?.[1] ?? raw);
   const at = `at ${campusName(snap.campus)}`;
   if (snap.courses[code] || (!offered && title(snap, code))) return code;
   const hits = matches(snap, String(raw ?? '')).filter(([how]) => how !== CODE_PREFIX && how !== INSIDE);
@@ -120,6 +152,17 @@ export function resolveCourse(snap, raw, answers, fields, { offered = true } = {
   if (fit.length === 1) return fit[0];
   const key = answerKey(raw);
   if (fit.includes(answers[key])) return answers[key];
+  if (answers.branch) {
+    const mine = fit.filter((c) => answers.branch.split('+').some((b) => BRANCHES[b]?.[1] === department(c)));
+    if (mine.length === 1) {
+      (answers[SETTLED] ??= {})[raw] = label(snap, mine[0]);
+      return mine[0];
+    }
+  } else if (new Set(fit.map(department)).size > 1 && fit.some((c) => Object.values(BRANCHES).some(([, d]) => d === department(c)))) {
+    // Knowing the branch settles this one and every one after it.
+    fields.branch = BRANCH_FIELD;
+    return null;
+  }
   if (fit.length > 30) throw new ToolError(`"${raw}" fits ${fit.length} courses ${at}. Ask the student for more of its name, or their department.`);
   fields[key] = {
     type: 'string', title: `Which "${raw}" do you mean?`,
@@ -132,13 +175,13 @@ export function resolveCourse(snap, raw, answers, fields, { offered = true } = {
 export function resolveCourses(snap, raws, answers = {}, options) {
   const fields = {};
   const codes = raws.map((r) => resolveCourse(snap, r, answers, fields, options));
-  if (Object.keys(fields).length) throw new Ask(`More than one course at ${campusName(snap.campus)} goes by that name.`, fields);
+  if (Object.keys(fields).length) throw new Ask(`${campusName(snap.campus)} runs more than one course by that name.`, fields);
   return codes;
 }
 
 /** [ask] as an ordinary result, for an assistant that can't show the student a form. */
 export const askAsText = (ask) => ({
   question_for_student: ask.message,
-  questions: Object.values(ask.fields).map((f) => ({ ask: f.title, options: f.oneOf.map((o) => o.title) })),
-  next: 'Put this to the student, with your own question or choice UI if you have one. Do not choose for them. Then call this tool again with the answer (for a course, the code in brackets).',
+  questions: Object.values(ask.fields).map((f) => ({ ask: f.title, ...(f.oneOf ? { options: f.oneOf.map((o) => o.title) } : {}) })),
+  next: 'Put this to the student, with your own question or choice UI if you have one. Do not choose for them. Then call this tool again with the answer: for a course its code in brackets, for a branch the branch argument, and without a course they chose to drop.',
 });

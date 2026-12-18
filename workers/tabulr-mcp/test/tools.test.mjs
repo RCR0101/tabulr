@@ -2,10 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { Ask, ToolError, askAsText, normCode, resolveCourses } from '../src/names.js';
+import { Ask, SETTLED, ToolError, askAsText, normCode, parseBranch, resolveCourses } from '../src/names.js';
 import {
   validate, searchCourses, getSections, checkTimetable, listElectives, getPrerequisites,
-  findPastPapers, shardId, semesterOf, openLink, generateRequest, describeOptions,
+  findPastPapers, shardId, semesterOf, openLink, generateRequest, describeOptions, swapSection, askWhatToDrop, withOtherWeeks,
 } from '../src/tools.js';
 
 globalThis.self ??= globalThis;
@@ -84,12 +84,83 @@ test('courses are found the way students say them', () => {
 
 test('a name that fits several courses is asked about, never guessed', () => {
   const ask = (answers) => { try { return resolveCourses(shared, ['DBMS', 'Digital Design'], answers); } catch (e) { assert.ok(e instanceof Ask, e); return e; } };
-  const field = ask({}).fields.course_DIGITALDESIGN;
+  // First the branch, which settles this name and later ones.
+  assert.deepEqual(Object.keys(ask({}).fields), ['branch']);
+  const mech = { branch: 'A4' };
+  const field = ask(mech).fields.course_DIGITALDESIGN;
   assert.deepEqual(field.oneOf.map((o) => o.title), ['DIGITAL DESIGN (CS F215)', 'DIGITAL DESIGN (EEE F215)']);
-  assert.deepEqual(ask({ course_DIGITALDESIGN: 'EEE F215' }), ['CS F212', 'EEE F215']);
+  assert.deepEqual(ask({ ...mech, course_DIGITALDESIGN: 'EEE F215' }), ['CS F212', 'EEE F215']);
   // An answer that wasn't one of the choices is no answer.
-  assert.ok(ask({ course_DIGITALDESIGN: 'MGTS F211' }) instanceof Ask);
-  assert.deepEqual(askAsText(ask({})).questions[0].options, ['DIGITAL DESIGN (CS F215)', 'DIGITAL DESIGN (EEE F215)']);
+  assert.ok(ask({ ...mech, course_DIGITALDESIGN: 'MGTS F211' }) instanceof Ask);
+  assert.deepEqual(askAsText(ask(mech)).questions[0].options, ['DIGITAL DESIGN (CS F215)', 'DIGITAL DESIGN (EEE F215)']);
+});
+
+test('a known branch picks its own department\'s course, and says so', () => {
+  const answers = { branch: 'B4+A7' };
+  assert.deepEqual(resolveCourses(shared, ['Digital Design', 'PRINCIPLES OF ECONOMICS (ECON F211)'], answers), ['CS F215', 'ECON F211']);
+  assert.deepEqual(answers[SETTLED], { 'Digital Design': 'DIGITAL DESIGN (CS F215)' });
+  assert.equal(JSON.stringify(answers), '{"branch":"B4+A7"}');
+  assert.equal(parseBranch('computer science'), 'A7');
+  assert.equal(parseBranch('b4 + a7'), 'B4+A7');
+  assert.equal(parseBranch('economics'), 'B3');
+  err(() => parseBranch('wizardry'), /No branch "wizardry"\. Branches: A1 Chemical/);
+});
+
+test('two exams in one slot become a choice, not a dead end', () => {
+  const args = { mandatory: ['ECON F211', 'MGTS F211', 'DBMS'], askPreferences: false };
+  let ask;
+  try { generateRequest(snap, args, {}, true); } catch (e) { ask = e; }
+  const [key, ...more] = Object.keys(ask.fields);
+  assert.deepEqual(more, []); // these two clash in both exams; asked once
+  assert.match(key, /^midsem_\w+$/);
+  assert.deepEqual(ask.fields[key].oneOf.map((o) => o.const), ['ECON F211', 'MGTS F211']);
+  assert.deepEqual(generateRequest(snap, args, { [key]: 'MGTS F211' }).mandatory, ['MGTS F211', 'CS F212']);
+  assert.deepEqual(generateRequest(snap, { ...args, mandatory: ['DBMS', 'OOP'] }, { give_up: 'CS F213' }).mandatory, ['CS F212']);
+});
+
+test('courses that can\'t share a week: only the ones worth dropping are offered', async () => {
+  const req = { mandatory: ['CS F212', 'CS F213', 'MATH F211'], campus: 'hyderabad' };
+  const withoutOop = async (r) => ({ options: r.mandatory.includes('CS F213') ? [] : [{}] });
+  const ask = await askWhatToDrop(snap, req, withoutOop);
+  assert.deepEqual(ask.fields.give_up.oneOf.map((o) => o.const), ['CS F213']);
+  assert.ok(await askWhatToDrop(snap, req, async () => ({ options: [] })) instanceof ToolError);
+});
+
+test('other kinds of week are looked for, without breaking what was asked', async () => {
+  const section = (sectionId, day, hour) => ({ sectionId, type: 'L', schedule: [{ days: [day], hours: [hour] }] });
+  const s = { campus: 'goa', titles: {}, courses: { A: { sections: [section('L1', 'M', 1), section('L2', 'F', 4)] }, B: { sections: [section('L1', 'M', 5), section('L2', 'F', 5)] } } };
+  const week = (a, b) => ({ rank: 1, pros: [], cons: [], exams: {}, sections: [{ course: 'A', section: a }, ...(b ? [{ course: 'B', section: b }] : [])] });
+  const tried = [];
+  const generate = async (r) => { tried.push(r); return { options: [week('L2', 'L2'), week('L2', null)] }; };
+  const out = await withOtherWeeks(s, { earliest: undefined }, { options: [week('L1', 'L1')] }, generate);
+  assert.deepEqual(tried.map(({ minimizeGaps, earliest, freeDays }) => minimizeGaps ?? earliest ?? freeDays), [true, 2, ['M']]);
+  const shown = describeOptions(s, out).options;
+  // The one-course week would win every goal; it isn't the same timetable.
+  assert.deepEqual(shown.map((o) => o.best_for), ['Best match overall', 'No 8AM classes; Fewest gaps (0 free hours between classes a week)']);
+  // Asked for Friday free: a Friday week is no alternative.
+  const kept = await withOtherWeeks(s, { freeDays: ['F'] }, { options: [week('L1', 'L1')] }, generate);
+  assert.equal(kept.options.length, 1);
+});
+
+test('one section is swapped around the rest', () => {
+  const section = (sectionId, day, hour, instructor = 'X') => ({ sectionId, type: sectionId[0], instructor, schedule: [{ days: [day], hours: [hour] }] });
+  const s = {
+    campus: 'goa', titles: { 'CS F111': 'PROGRAMMING', 'MATH F111': 'MATHS' },
+    courses: {
+      'CS F111': { sections: [section('L1', 'M', 1)] },
+      'MATH F111': { sections: [section('L1', 'T', 2), section('T1', 'W', 3), section('T2', 'M', 1), section('T3', 'Th', 4, 'A'), section('T4', 'Th', 4, 'B')] },
+    },
+  };
+  const now = ['CS F111 L1', 'MATH F111 L1', 'MATH F111 T1'];
+  const r = swapSection(s, { sections: now, course: 'maths', type: 'tutorial' });
+  assert.deepEqual(r.changes, [{
+    type: 'tutorial', now: 'T1 W 10AM',
+    fits: [{ sections: ['T3 (A)', 'T4 (B)'], times: 'Th 11AM', open_in_tabulr: 'https://tabulr.net/s/goa.CSF111_L1.MATHF111_L1_T3' }],
+    clash: [{ sections: ['T2 (X)'], times: 'M 8AM', clashes_with: ['PROGRAMMING (CS F111) L1'] }],
+  }]);
+  const add = swapSection(s, { sections: ['CS F111 L1'], course: 'maths' });
+  assert.deepEqual(add.changes.map((c) => [c.type, c.now, c.fits.length]), [['lecture', null, 1], ['tutorial', null, 2]]);
+  err(() => swapSection(s, { sections: now, course: 'maths', type: 'practical' }), /no practical sections/);
 });
 
 test('the week is asked about once, and only if nothing was said', () => {
@@ -151,8 +222,13 @@ test('electives are filtered to what is offered', () => {
   const r = listElectives(snap, ref, { branch: 'a7', kind: 'huel' });
   assert.equal(r.branch, 'A7');
   assert.ok(r.offered_this_semester.every((c) => snap.courses[c.code]));
-  err(() => listElectives(snap, ref, { branch: 'Z9', kind: 'DEL' }), /Branch codes: A7/);
+  err(() => listElectives(snap, ref, { branch: 'Z9', kind: 'DEL' }), /No branch "Z9"/);
   err(() => listElectives(snap, ref, { branch: 'A7', kind: 'OPEL' }), /DEL.*HUEL/);
+  assert.throws(() => listElectives(snap, ref, { kind: 'DEL' }), (e) => e instanceof Ask && !!e.fields.branch);
+  assert.equal(listElectives(snap, ref, { kind: 'DEL' }, { branch: 'A7' }).branch, 'A7');
+  const core = listElectives(snap, ref, { branch: 'A7', kind: 'CDC', year_semester: '3-1' });
+  assert.equal(core.offered_this_semester.length + core.not_offered.length, 4);
+  err(() => listElectives(snap, ref, { branch: 'A7', kind: 'CDC' }), /one of .*3-1/);
 });
 
 test('prerequisites read as all_of any_of', () => {
@@ -187,7 +263,10 @@ test('the compiled generator matches the golden options', async () => {
   const file = new URL('./fixtures/generator-golden.json', import.meta.url);
   if (!existsSync(file)) writeFileSync(file, JSON.stringify({ request: req, options: got }, null, 1));
   assert.deepEqual(got, JSON.parse(readFileSync(file)).options);
-  const shown = describeOptions(snap, out).options[0];
+  const options = describeOptions(snap, out).options;
+  const shown = options[0];
+  assert.match(shown.best_for, /^Best match overall/);
+  assert.equal(new Set(options.map((o) => o.best_for)).size, options.length);
   assert.ok(shown.sections.every((s) => s.title === snap.titles[s.course]));
   assert.ok(shown.exams['DATABASE SYSTEMS (CS F212)']);
   assert.match(shown.open_in_tabulr, /^https:\/\/tabulr\.net\/s\/hyderabad\./);

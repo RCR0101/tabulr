@@ -14,11 +14,17 @@ class UserProfile {
   /// Current year-semester, e.g. `2-1` (matches the CDC loader's values).
   final String? currentSemester;
 
+  /// Whether AI assistants connected to Tabulr may read this student's saved
+  /// timetables, branch and BITS ID. `loadStudent` in functions/mcp.js checks
+  /// it. Only [ProfileService.setAiAccess] writes it, so it is not in [toMap].
+  final bool aiAccess;
+
   const UserProfile({
     this.studentId = '',
     this.primaryBranch,
     this.secondaryBranch,
     this.currentSemester,
+    this.aiAccess = false,
   });
 
   static const empty = UserProfile();
@@ -40,6 +46,7 @@ class UserProfile {
       primaryBranch: nn(map['primaryBranch']),
       secondaryBranch: nn(map['secondaryBranch']),
       currentSemester: nn(map['currentSemester']),
+      aiAccess: map['aiAccess'] == true,
     );
   }
 
@@ -55,6 +62,7 @@ class UserProfile {
     String? primaryBranch,
     String? secondaryBranch,
     String? currentSemester,
+    bool? aiAccess,
     bool clearSecondaryBranch = false,
   }) {
     return UserProfile(
@@ -63,6 +71,7 @@ class UserProfile {
       secondaryBranch:
           clearSecondaryBranch ? null : (secondaryBranch ?? this.secondaryBranch),
       currentSemester: currentSemester ?? this.currentSemester,
+      aiAccess: aiAccess ?? this.aiAccess,
     );
   }
 }

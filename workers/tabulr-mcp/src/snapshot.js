@@ -1,6 +1,6 @@
 // Campus snapshots for the MCP tools, built from Firestore's REST API and
-// kept in R2 so tool calls never read Firestore. Everything read here is
-// guest-readable under firestore.rules, so no credentials are needed.
+// kept in R2 so tool calls never read Firestore. Most of it is guest-readable
+// under firestore.rules; the rest comes through [privateData].
 
 export const CAMPUSES = ['hyderabad', 'pilani', 'goa'];
 const BASE = 'https://firestore.googleapis.com/v1/projects/timetable-maker-3c8e0/databases/(default)/documents';
@@ -27,6 +27,17 @@ export async function getDoc(path) {
   return fields((await r.json()).fields);
 }
 
+/** What only signed-in users may read, from mcpData in functions/mcp.js. */
+export async function privateData(env, body) {
+  const r = await fetch('https://asia-south1-timetable-maker-3c8e0.cloudfunctions.net/mcpData', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.MCP_CHECK_SECRET}` },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`mcpData ${r.status}`);
+  return r.json();
+}
+
 /** Every doc of a collection, {docId: data}. */
 async function listDocs(path) {
   const out = {};
@@ -49,7 +60,8 @@ export const docIdToCode = (id) => id.replace(/_/g, ' ');
  * which keys to write. Costs one read per campus, plus the full set only for
  * a campus whose timetable version moved.
  */
-export async function refresh(bucket) {
+export async function refresh(env) {
+  const bucket = env.SNAPSHOTS;
   const written = [];
   for (const campus of CAMPUSES) {
     const meta = await getDoc(`campuses/${campus}/metadata/current`);
@@ -86,6 +98,23 @@ export async function refresh(bucket) {
     });
     await bucket.put('mcp/reference.json', body, { customMetadata: { version } });
     written.push('mcp/reference.json');
+  }
+  // History, seating, dates and minors. The day is in the version because the
+  // calendar and the minors have no marker of their own to compare.
+  const day = new Date().toISOString().slice(0, 10);
+  const extras = [['mcp/minors.json', { want: 'minors' }, day]];
+  for (const campus of CAMPUSES) {
+    const [meta, seats] = await Promise.all([getDoc(`campuses/${campus}/metadata/current`), getDoc(`admin_metadata/exam_seating_${campus}`)]);
+    extras.push([`mcp/extra-${campus}.json`, { want: 'campus', campus }, `${day}|${meta?.version}|${seats?.lastUpdated}`]);
+  }
+  for (const [key, body, v] of extras) {
+    if ((await bucket.head(key))?.customMetadata?.version === v) continue;
+    try {
+      await bucket.put(key, JSON.stringify(await privateData(env, body)), { customMetadata: { version: v } });
+      written.push(key);
+    } catch (e) {
+      console.error(key, e); // yesterday's copy stays
+    }
   }
   return written;
 }

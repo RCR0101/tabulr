@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/constants/app_constants.dart';
+import 'package:timetable_maker/models/user_profile.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
 import 'package:timetable_maker/widgets/connect_ai_dialog.dart';
@@ -14,10 +15,13 @@ import '../helpers/preview_harness.dart';
 void main() {
   late List<Uri> opened;
   late List<String> copied;
+  late bool saved;
+  var saveWorks = true;
 
   Future<void> pump(WidgetTester tester, {Size size = const Size(780, 1600), Brightness b = Brightness.light}) async {
     opened = [];
     copied = [];
+    saved = false;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
       return null;
@@ -35,7 +39,17 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () {
                 ToastService.init(context); // as AppShell does
-                ConnectAi.show(context, open: (u) async => opened.add(u));
+                ConnectAi.show(
+                  context,
+                  open: (u) async => opened.add(u),
+                  access: (
+                    load: () async => saved,
+                    save: (on) async {
+                      if (saveWorks) saved = on;
+                      return saveWorks;
+                    },
+                  ),
+                );
               },
               child: const Text('go'),
             ),
@@ -53,6 +67,30 @@ void main() {
     await tester.tap(f);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('saved timetables stay private until the student switches them on', (tester) async {
+    await pump(tester);
+    Switch toggle() => tester.widget<Switch>(find.byType(Switch));
+    expect(toggle().value, isFalse);
+    await tapOn(tester, find.byType(Switch));
+    expect(saved, isTrue);
+    expect(toggle().value, isTrue);
+    // A save that fails must not leave the switch claiming otherwise.
+    saveWorks = false;
+    addTearDown(() => saveWorks = true);
+    await tapOn(tester, find.byType(Switch));
+    expect(saved, isTrue);
+    expect(toggle().value, isTrue);
+    await tester.pump(const Duration(seconds: 10)); // the toast
+  });
+
+  test('a profile save cannot switch AI access', () {
+    const profile = UserProfile(studentId: 'x', aiAccess: true);
+    expect(profile.toMap().containsKey('aiAccess'), isFalse);
+    expect(profile.copyWith(studentId: 'y').aiAccess, isTrue);
+    expect(UserProfile.fromMap(const {'aiAccess': 'true'}).aiAccess, isFalse);
+    expect(UserProfile.fromMap(const {'aiAccess': true}).aiAccess, isTrue);
+  });
 
   test('only accounts the server signs in see the button', () {
     expect(ConnectAi.isFor('f20220123H'), isTrue);

@@ -76,11 +76,31 @@ class ProfileService extends ChangeNotifier {
         ...profile.toMap(),
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-      _cache.write(uid, profile);
+      // The form doesn't carry aiAccess, and the merge above left it alone.
+      _cache.write(uid, profile.copyWith(aiAccess: _cache.read(uid)?.aiAccess));
       notifyListeners();
       return true;
     } catch (e) {
       SecureLogger.error('PROFILE', 'Failed to save profile', e);
+      return false;
+    }
+  }
+
+  /// Lets connected AI assistants read the saved timetables, or stops them.
+  /// Returns false when signed out or the write fails.
+  Future<bool> setAiAccess(bool on) async {
+    final uid = _auth.userDocId;
+    if (uid == null) return false;
+    try {
+      await _docRef(uid).set({
+        'aiAccess': on,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      _cache.write(uid, (_cache.read(uid) ?? UserProfile.empty).copyWith(aiAccess: on));
+      notifyListeners();
+      return true;
+    } catch (e) {
+      SecureLogger.error('PROFILE', 'Failed to save AI access', e);
       return false;
     }
   }

@@ -8,7 +8,7 @@ Module._resolveFilename = function (request, ...args) {
   if (request === "firebase-admin") return STUB;
   return originalResolve.call(this, request, ...args);
 };
-const { handle } = require("../mcp.js")._test;
+const { handle, handleData, loadStudent } = require("../mcp.js")._test;
 Module._resolveFilename = originalResolve;
 
 async function call({ method = "POST", auth = "Bearer s3cret", body = { email: "a@b.com" }, secret = "s3cret" } = {}) {
@@ -40,4 +40,52 @@ test("malformed requests never reach the admin list", async () => {
     assert.deepEqual(r.asked, []);
   }
   assert.equal((await call({ method: "GET" })).status, 405);
+});
+
+test("campus and student data go only to the caller with the secret", async () => {
+  const ask = async (body, auth = "Bearer s3cret") => {
+    const out = { status: 200, loaded: [] };
+    const res = { status(c) { out.status = c; return this; }, send() { return this; }, json(b) { out.body = b; return this; } };
+    const load = (kind) => async (x) => { out.loaded.push([kind, x]); return { kind }; };
+    await handleData({ method: "POST", body, get: () => auth }, res, "s3cret", { campus: load("campus"), minors: load("minors"), student: load("student") });
+    return out;
+  };
+  assert.deepEqual((await ask({ want: "campus", campus: "goa" })).loaded, [["campus", "goa"]]);
+  assert.deepEqual((await ask({ want: "student", email: "a@b.com" })).loaded, [["student", "a@b.com"]]);
+  const refused = await ask({ want: "student", email: "a@b.com" }, "Bearer nope");
+  assert.deepEqual([refused.status, refused.loaded], [401, []]);
+  for (const body of [null, {}, { want: "campus", campus: "../users" }, { want: "student" }, { want: "cgpa", email: "a@b.com" }]) {
+    const r = await ask(body);
+    assert.deepEqual([r.status, r.loaded], [400, []]);
+  }
+});
+
+test("saved timetables are read only once the student has switched it on", async () => {
+  const run = async (profile) => {
+    const reads = [];
+    const at = (path) => ({
+      collection: (c) => at(`${path}/${c}`),
+      doc: (d) => at(`${path}/${d}`),
+      limit: () => at(path),
+      get: async () => {
+        reads.push(path);
+        if (path.endsWith("/profile/data")) return { data: () => profile };
+        if (path.endsWith("/timetables")) return { docs: [{ data: () => ({ timetableData: { name: "Plan A", campus: "goa", selectedSections: [{ courseCode: "CS F213", sectionId: "L1" }] } }) }] };
+        return { data: () => ({ student_id: "2023A7PS0123G" }) };
+      },
+    });
+    const out = await loadStudent("f20230001@goa.bits-pilani.ac.in", { collection: (c) => at(c) });
+    return { out, reads };
+  };
+  for (const profile of [undefined, {}, { aiAccess: false }, { aiAccess: "true" }]) {
+    const { out, reads } = await run(profile);
+    assert.deepEqual(out, { on: false });
+    assert.deepEqual(reads, ["users/f20230001G/profile/data"]);
+  }
+  const { out, reads } = await run({ aiAccess: true, primaryBranch: "A7", secondaryBranch: null });
+  assert.deepEqual(out, {
+    on: true, studentId: "2023A7PS0123G", branches: ["A7"],
+    timetables: [{ name: "Plan A", campus: "goa", term: null, updated: null, picks: [["CS F213", "L1"]] }],
+  });
+  assert.ok(reads.every((p) => !/cgpa|grade|semesters/i.test(p)));
 });

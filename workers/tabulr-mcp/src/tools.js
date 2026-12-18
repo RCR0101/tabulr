@@ -3,7 +3,7 @@
 // Every answer is compact JSON; every error says what to try next.
 
 import { CAMPUSES } from './snapshot.js';
-import { ToolError, Ask, campusName, label, matches, normCode, resolveCourse, resolveCourses, suggest, title } from './names.js';
+import { ToolError, Ask, BRANCH_FIELD, campusName, label, matches, normCode, parseBranch, resolveCourse, resolveCourses, suggest, title } from './names.js';
 
 const HOURS = { 1: '8AM', 2: '9AM', 3: '10AM', 4: '11AM', 5: '12PM', 6: '1PM', 7: '2PM', 8: '3PM', 9: '4PM', 10: '5PM', 11: '6PM', 12: '7PM' };
 const DAYS = ['M', 'T', 'W', 'Th', 'F', 'S'];
@@ -136,45 +136,57 @@ export function getSections(snap, { course }, answers) {
   };
 }
 
-export function checkTimetable(snap, { sections }, answers) {
+/** ["DBMS L1", ...] as [{code, id, section}]. */
+function parsePicks(snap, sections, answers) {
   if (!Array.isArray(sections) || !sections.length) {
     throw new ToolError('sections must list picks like ["DBMS L1", "CS F212 P2", "Maths 3 T3"]; get ids from get_sections.');
   }
-  const picked = []; // {code, id, section}
   const parts = sections.map((raw) => {
     const m = String(raw).trim().match(/^(.*?)[\s-]+([LTP]\d+)$/i);
     if (!m) throw new ToolError(`"${raw}" isn't a section pick; write it as the course then the section id, like "CS F211 L1".`);
     return [m[1], m[2].toUpperCase()];
   });
   const found = resolveCourses(snap, parts.map(([course]) => course), answers);
-  for (const [i, [, id]] of parts.entries()) {
-    const code = found[i];
-    const doc = snap.courses[code];
+  return parts.map(([, id], i) => {
+    const doc = snap.courses[found[i]];
     const section = (doc.sections || []).find((s) => s.sectionId.toUpperCase() === id);
-    if (!section) throw new ToolError(`${label(snap, code)} has no section ${id}. Its sections: ${(doc.sections || []).map((s) => s.sectionId).join(', ')}.`);
-    picked.push({ code, id: section.sectionId, section });
+    if (!section) throw new ToolError(`${label(snap, found[i])} has no section ${id}. Its sections: ${(doc.sections || []).map((s) => s.sectionId).join(', ')}.`);
+    return { code: found[i], id: section.sectionId, section };
+  });
+}
+
+/** Every [day, hour] a section meets. */
+const meets = (section) => (section.schedule || []).flatMap((e) => (e.days || [])
+  .flatMap((d) => (e.hours || []).map((h) => [String(d).replace('DayOfWeek.', ''), h])));
+
+/** Courses in [codes] that share an exam slot: [{kind, when, codes}]. */
+function examClashes(snap, codes) {
+  const out = [];
+  for (const [kind, field] of [['midsem', 'mid_sem_exam'], ['compre', 'end_sem_exam']]) {
+    const at = new Map();
+    for (const c of codes) {
+      const when = examText(snap.courses[c][field], snap.campus);
+      if (when) at.set(when, [...(at.get(when) ?? []), c]);
+    }
+    for (const [when, group] of at) if (group.length > 1) out.push({ kind, when, codes: group });
   }
+  return out;
+}
+
+export function checkTimetable(snap, { sections }, answers) {
+  const picked = parsePicks(snap, sections, answers);
   const slots = new Map();
   const clashes = [];
-  for (const p of picked) for (const e of p.section.schedule || []) for (const d of e.days || []) for (const h of e.hours || []) {
-    const day = String(d).replace('DayOfWeek.', '');
+  for (const p of picked) for (const [day, h] of meets(p.section)) {
     const k = `${day} ${HOURS[h] ?? h}`;
     const other = slots.get(k);
     const me = `${label(snap, p.code)} ${p.id}`;
     if (other && other !== me) clashes.push(`${k}: ${other} and ${me}`);
     else slots.set(k, me);
   }
-  const exams = [];
   const codes = [...new Set(picked.map((p) => p.code))];
-  for (const kind of ['mid_sem_exam', 'end_sem_exam']) {
-    const seen = new Map();
-    for (const c of codes) {
-      const t = examText(snap.courses[c][kind], snap.campus);
-      if (!t) continue;
-      if (seen.has(t)) exams.push(`${kind === 'mid_sem_exam' ? 'Midsem' : 'Compre'} ${t}: ${label(snap, seen.get(t))} and ${label(snap, c)}`);
-      else seen.set(t, c);
-    }
-  }
+  const exams = examClashes(snap, codes).map(({ kind, when, codes: group }) =>
+    `${kind === 'midsem' ? 'Midsem' : 'Compre'} ${when}: ${group.map((c) => label(snap, c)).join(' and ')}`);
   const missing = [];
   for (const c of codes) {
     const types = new Set((snap.courses[c].sections || []).map(typeOf));
@@ -184,6 +196,7 @@ export function checkTimetable(snap, { sections }, answers) {
   const days = Object.fromEntries(DAYS.map((d) => [d, [...slots.keys()].filter((k) => k.split(' ')[0] === d).length]));
   return {
     courses: codes.map((c) => label(snap, c)),
+    sections: picked.map((p) => ({ title: title(snap, p.code), course: p.code, section: p.id, instructor: p.section.instructor, room: p.section.room, times: times(p.section) })),
     clash_free: !clashes.length && !exams.length,
     class_clashes: [...new Set(clashes)], exam_clashes: exams, incomplete: missing,
     hours_per_day: days,
@@ -193,18 +206,90 @@ export function checkTimetable(snap, { sections }, answers) {
   };
 }
 
-export function listElectives(snap, ref, { branch, kind }) {
-  const b = String(branch ?? '').toUpperCase().trim();
+const SLOT_TYPES = { lecture: 'L', tutorial: 'T', practical: 'P' };
+
+/**
+ * The other sections of [course] that fit around the rest of [sections],
+ * grouped by time. Works for a course not in the timetable yet, too.
+ */
+export function swapSection(snap, { sections, course, type }, answers) {
+  const picked = parsePicks(snap, sections, answers);
+  const [code] = resolveCourses(snap, [course], answers);
+  const doc = snap.courses[code];
+  const have = picked.filter((p) => p.code === code);
+  const types = [...new Set((doc.sections || []).map(typeOf))].filter((t) => !type || t === SLOT_TYPES[type]);
+  if (!types.length) throw new ToolError(`${label(snap, code)} has no ${type} sections.`);
+  const result = types.map((t) => {
+    const now = have.find((p) => typeOf(p.section) === t);
+    const rest = picked.filter((p) => p !== now);
+    const busy = new Map(rest.flatMap((p) => meets(p.section).map(([d, h]) => [`${d} ${h}`, `${label(snap, p.code)} ${p.id}`])));
+    const groups = new Map();
+    for (const s of (doc.sections || []).filter((x) => typeOf(x) === t && x.sectionId !== now?.id)) {
+      const when = times(s).join('; ');
+      groups.set(when, [...(groups.get(when) ?? []), s]);
+    }
+    const fits = [], clash = [];
+    for (const [when, same] of groups) {
+      const against = [...new Set(meets(same[0]).map(([d, h]) => busy.get(`${d} ${h}`)).filter(Boolean))];
+      const row = { sections: same.map((s) => `${s.sectionId} (${s.instructor})`), times: when };
+      if (against.length) clash.push({ ...row, clashes_with: against });
+      else fits.push({ ...row, ...(now ? { open_in_tabulr: openLink(snap.campus, picked.map((p) => (p === now ? { code, id: same[0].sectionId } : p))) } : {}) });
+    }
+    return {
+      type: Object.keys(SLOT_TYPES).find((k) => SLOT_TYPES[k] === t) ?? t,
+      now: now ? `${now.id} ${times(now.section).join('; ')}` : null, fits, clash,
+    };
+  });
+  const exams = have.length ? [] : examClashes(snap, [...new Set([...picked.map((p) => p.code), code])]).filter((x) => x.codes.includes(code));
+  return {
+    course: label(snap, code), changes: result,
+    ...(exams.length ? { exam_clashes: exams.map((x) => `${x.kind} ${x.when}: ${x.codes.map((c) => label(snap, c)).join(' and ')}`) } : {}),
+    note: have.length ? 'Each link opens the whole timetable with the first section of that row swapped in.'
+      : 'Not in the timetable yet: pick one row of each type, then run check_timetable on the full list.',
+  };
+}
+
+/** The student's branch, asked for once if it isn't known. */
+function branchOf(raw, answers, why) {
+  if (raw) return parseBranch(raw);
+  if (answers.branch) return answers.branch;
+  throw new Ask(why, { branch: BRANCH_FIELD });
+}
+
+/**
+ * [branch]'s core or elective courses: what runs now, or with [next_semester]
+ * what past terms say about the next one ([history] from planning.js).
+ */
+export function listElectives(snap, ref, { branch, kind, next_semester, year_semester }, answers = {}, history = null) {
+  const b = branchOf(branch, answers, 'Which branch are you in?');
   const k = String(kind ?? '').toUpperCase();
-  if (!['DEL', 'HUEL'].includes(k)) throw new ToolError('kind must be "DEL" (discipline electives) or "HUEL" (humanities electives).');
-  const data = ref.branches[b];
-  if (!data) throw new ToolError(`No branch ${b || '(none given)'}. Branch codes: ${Object.keys(ref.branches).sort().join(', ')}.`);
-  const list = (k === 'DEL' ? data.dels : data.huels) || [];
-  const offered = list.map(normCode).filter((c) => snap.courses[c]);
+  if (!['DEL', 'HUEL', 'CDC'].includes(k)) throw new ToolError('kind must be "DEL" (discipline electives), "HUEL" (humanities electives) or "CDC" (core courses).');
+  const codes = new Set();
+  for (const part of b.split('+')) {
+    const data = ref.branches[part];
+    if (!data) throw new ToolError(`Tabulr has no course list for branch ${part}. It has: ${Object.keys(ref.branches).sort().join(', ')}.`);
+    if (k === 'CDC') {
+      const terms = data.cdcs || {};
+      if (!terms[year_semester]) throw new ToolError(`For core courses pass year_semester, one of ${Object.keys(terms).sort().join(', ')}. Ask the student which they mean.`);
+      terms[year_semester].forEach((c) => codes.add(normCode(c)));
+    } else ((k === 'DEL' ? data.dels : data.huels) || []).forEach((c) => codes.add(normCode(c)));
+  }
+  const row = (c) => ({ title: title(snap, c), code: c, units: snap.courses[c]?.total_credits ?? null });
+  if (next_semester) {
+    const past = [...codes].map((c) => [c, history(c)]);
+    return {
+      branch: b, kind: k, next_semester: past[0]?.[1].next_semester,
+      likely: past.filter(([, h]) => h.ran > 0).sort((x, y) => y[1].ran - x[1].ran).map(([c, h]) => ({ ...row(c), ran_in: h.ran_in })),
+      not_seen_count: past.filter(([, h]) => !h.ran).length,
+      note: 'Judged from past terms. The official timetable for next semester is not out yet.',
+    };
+  }
+  const offered = [...codes].filter((c) => snap.courses[c]);
+  const missing = [...codes].filter((c) => !snap.courses[c]);
   return {
     branch: b, kind: k,
-    offered_this_semester: offered.map((c) => ({ title: title(snap, c), code: c, units: snap.courses[c].total_credits })),
-    not_offered_count: list.length - offered.length,
+    offered_this_semester: offered.map(row),
+    ...(k === 'CDC' ? { not_offered: missing.map((c) => label(snap, c)) } : { not_offered_count: missing.length }),
   };
 }
 
@@ -245,19 +330,41 @@ const PREFERENCE_ARGS = ['freeDays', 'earliest', 'latest', 'maxHoursPerDay', 'pr
 export function generateRequest(snap, args, answers = {}, canAsk = false) {
   const fields = {};
   const codes = (list) => (list || []).map((r) => resolveCourse(snap, r, answers, fields));
-  const mandatory = [...new Set(codes(args.mandatory))];
+  let mandatory = [...new Set(codes(args.mandatory))].filter((c) => c !== answers.give_up);
   const optional = [...new Set(codes(args.optional))].filter((c) => !mandatory.includes(c));
   const unclear = Object.keys(fields).length > 0;
+  let examClash = false;
+  if (!unclear) {
+    const asking = [];
+    for (const clash of examClashes(snap, mandatory)) {
+      const { kind, when } = clash;
+      // A pair often clashes in both exams: one answer settles both.
+      const group = clash.codes.filter((c) => mandatory.includes(c));
+      if (group.length < 2 || asking.some((g) => group.every((c) => g.includes(c)))) continue;
+      const key = `${kind}_${when.replace(/\W/g, '')}`;
+      if (group.includes(answers[key])) {
+        mandatory = mandatory.filter((c) => c === answers[key] || !group.includes(c));
+        continue;
+      }
+      examClash = true;
+      asking.push(group);
+      fields[key] = {
+        type: 'string', title: `These have the same ${kind} (${when}). Which would you keep?`,
+        oneOf: group.map((c) => ({ const: c, title: label(snap, c) })),
+      };
+    }
+  }
   const askWeek = canAsk && !answers.asked && args.askPreferences !== false && !PREFERENCE_ARGS.some((k) => args[k] !== undefined);
   if (askWeek) Object.assign(fields, PREFERENCE_FIELDS);
-  if (unclear || askWeek) {
+  if (unclear || examClash || askWeek) {
     throw new Ask([
       `Building for the ${campusName(snap.campus)} campus.`,
       unclear ? 'Some names fit more than one course.' : '',
+      examClash ? 'Two exams at the same time can\'t both be taken, so one course has to go.' : '',
       askWeek ? 'How would you like your week? Leave anything as it is if you don\'t mind.' : '',
     ].filter(Boolean).join(' '), fields);
   }
-  const { askPreferences, ...rest } = args;
+  const { askPreferences, branch, ...rest } = args;
   return {
     ...rest, mandatory, optional,
     ...(DAYS.includes(answers.free_day) ? { freeDays: [answers.free_day] } : {}),
@@ -291,19 +398,113 @@ function notMet(snap, req, picks) {
   return broken.length ? { not_met: broken } : {};
 }
 
-/** The generator's [out] for [req], with course names, unmet wishes and a link to open each option. */
-export function describeOptions(snap, out, req = {}) {
-  const picks = (o) => o.sections.map((s) => ({ code: s.course, id: s.section }));
+const facts = (snap, picks) => {
+  const days = Object.fromEntries(DAYS.map((d) => [d, []]));
+  for (const { code, id } of picks) for (const [d, h] of meets(sectionOf(snap, code, id))) days[d]?.push(h);
+  const used = Object.values(days).filter((h) => h.length);
   return {
-    ...out,
-    options: out.options.map((o) => ({
+    free: DAYS.filter((d) => !days[d].length),
+    early: used.filter((h) => h.includes(1)).length,
+    gaps: used.reduce((n, h) => n + Math.max(...h) - Math.min(...h) + 1 - new Set(h).size, 0),
+    start: Math.min(...used.flat()), end: Math.max(...used.flat()),
+  };
+};
+const sectionOf = (snap, code, id) => snap.courses[code].sections.find((s) => s.sectionId === id);
+
+/**
+ * The kinds of week among the generator's ranked [options]: its best, then
+ * the best-ranked one that beats it at something a student would choose by.
+ * Ranked neighbours mostly differ by a tutorial number, which is no choice.
+ */
+function distinctWeeks(snap, options) {
+  // Fewer optional courses would win every goal, so compare like with like.
+  const size = (o) => new Set(o.sections.map((s) => s.course)).size;
+  const all = options.filter((o) => size(o) === size(options[0])).map((o) => ({ o, f: facts(snap, picksOf(o)) }));
+  const best = all[0];
+  const chosen = new Map([[best, ['Best match overall']]]);
+  const goals = [
+    [(f) => -f.free.length, (f) => `Most free days (${f.free.join(', ')})`],
+    [(f) => f.early, (f) => (f.early ? `Fewest 8AM starts (${f.early})` : 'No 8AM classes')],
+    [(f) => f.gaps, (f) => `Fewest gaps (${f.gaps} free ${f.gaps === 1 ? 'hour' : 'hours'} between classes a week)`],
+    [(f) => f.end, (f) => `Earliest finish (last class at ${HOURS[f.end]})`],
+  ];
+  for (const [cost, why] of goals) {
+    const win = all.reduce((a, b) => (cost(b.f) < cost(a.f) ? b : a));
+    if (cost(win.f) < cost(best.f)) chosen.set(win, [...(chosen.get(win) ?? []), why(win.f)]);
+  }
+  return [...chosen].map(([{ o, f }, why]) => ({
+    ...o, best_for: why.join('; '),
+    week: { free_days: f.free, first_class: HOURS[f.start], last_class: HOURS[f.end], gap_hours: f.gaps },
+  }));
+}
+
+const picksOf = (o) => o.sections.map((s) => ({ code: s.course, id: s.section }));
+
+/**
+ * [out] with weeks its shortlist may lack: the top fifty are often one week
+ * with different tutorials. Tries wishes the student didn't state, and keeps
+ * only results that break no more of the ones they did.
+ */
+export async function withOtherWeeks(snap, req, out, generate) {
+  const broken = (o) => notMet(snap, req, picksOf(o)).not_met?.length ?? 0;
+  const [best] = out.options;
+  const week = facts(snap, picksOf(best));
+  const tries = [];
+  if (!req.minimizeGaps && week.gaps) tries.push({ minimizeGaps: true });
+  if (!req.earliest && week.early) tries.push({ earliest: 2 });
+  if (!req.freeDays?.length) {
+    const hours = (d) => picksOf(best).flatMap(({ code, id }) => meets(sectionOf(snap, code, id))).filter(([x]) => x === d).length;
+    const lightest = DAYS.slice(0, 5).filter(hours).sort((a, b) => hours(a) - hours(b))[0];
+    if (lightest) tries.push({ freeDays: [lightest] });
+  }
+  const options = [...out.options];
+  for (const wish of tries) {
+    const more = await generate({ ...req, ...wish, limit: 5 });
+    options.push(...(more.options ?? []).filter((o) => broken(o) <= broken(best)));
+  }
+  return { ...out, options };
+}
+
+/** Other sections of the same kind that meet at exactly the same times. */
+function sameTime(snap, code, id) {
+  const me = sectionOf(snap, code, id);
+  const when = times(me).join();
+  return snap.courses[code].sections.filter((s) => s !== me && typeOf(s) === typeOf(me) && times(s).join() === when).map((s) => s.sectionId);
+}
+
+/** The generator's [out] for [req]: distinct weeks, with course names, unmet wishes and a link to open each. */
+export function describeOptions(snap, out, req = {}) {
+  const weeks = distinctWeeks(snap, out.options);
+  return {
+    ...(weeks.length === 1 ? { note: 'Tabulr looked for other kinds of week (more free days, later starts, fewer gaps, earlier finish) and found none better than this one at any of them.' } : {}),
+    options: weeks.map(({ rank, pros, cons, ...o }) => ({
       ...o,
-      sections: o.sections.map((s) => ({ title: title(snap, s.course), ...s })),
+      pros: pros.filter((p) => !p.startsWith('Within')), cons,
+      sections: o.sections.map((s) => {
+        const same = sameTime(snap, s.course, s.section);
+        return { title: title(snap, s.course), ...s, ...(same.length ? { same_time: same } : {}) };
+      }),
       exams: Object.fromEntries(Object.entries(o.exams).map(([c, e]) => [label(snap, c), e])),
-      ...notMet(snap, req, picks(o)),
-      open_in_tabulr: openLink(snap.campus, picks(o)),
+      ...notMet(snap, req, picksOf(o)),
+      open_in_tabulr: openLink(snap.campus, picksOf(o)),
     })),
   };
+}
+
+/**
+ * When [req]'s courses can't share a week, asks which to drop, offering only
+ * those whose loss leaves a timetable. [generate] runs the generator.
+ */
+export async function askWhatToDrop(snap, req, generate) {
+  const works = [];
+  for (const c of req.mandatory.length > 1 ? req.mandatory : []) {
+    const out = await generate({ ...req, mandatory: req.mandatory.filter((x) => x !== c), optional: [], limit: 1 });
+    if (out.options?.length) works.push(c);
+  }
+  if (!works.length) return new ToolError('These courses clash however their sections are chosen, and dropping any one of them doesn\'t help. Ask the student which are essential and start from those.');
+  return new Ask('These courses can\'t all fit in one week, whichever sections you pick.', {
+    give_up: { type: 'string', title: 'Which would you leave out?', oneOf: works.map((c) => ({ const: c, title: label(snap, c) })) },
+  });
 }
 
 /** Same id rule as the crawler's shardKey and AcadDrivesService.shardUrl. */

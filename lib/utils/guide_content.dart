@@ -957,9 +957,12 @@ final List<GuideSection> guideSections = [
             'Press Connect AI on the My timetables page, then ask your '
             'assistant to build a clash-free timetable, check the sections you picked, '
             'list electives or find past papers. Each timetable comes with a '
-            'link that opens it here, ready to import. It needs a Hyderabad, Pilani '
-            'or Goa BITS account, and it can only look things up: your saved '
-            'timetables and CGPA stay private.',
+            'link that opens it here, ready to import. It can also tell you '
+            'which courses usually run next semester, what a minor needs, your '
+            'exam rooms and calendar dates. It needs a Hyderabad, Pilani or Goa '
+            'BITS account and can only look things up. It sees your saved '
+            'timetables only if you turn on "Use my saved timetables" in the '
+            'same window, and never your CGPA.',
         keywords: [
           'ai',
           'claude',
