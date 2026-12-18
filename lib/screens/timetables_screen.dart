@@ -37,6 +37,7 @@ import 'timetable_editor_screen.dart';
 import 'archived_timetables_screen.dart';
 import '../utils/app_routes.dart';
 import '../widgets/app_tools.dart';
+import '../widgets/connect_ai_dialog.dart';
 import '../widgets/timetables/timetable_library_card.dart';
 
 class TimetablesScreen extends StatefulWidget {
@@ -854,6 +855,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           icon: const Icon(Icons.compare_arrows_rounded, size: 18),
           label: const Text('Compare'),
         ),
+        const ConnectAiButton(),
         const SizedBox(width: 4),
         FilledButton.icon(
           key: TutorialKeys.newTimetableBtn,

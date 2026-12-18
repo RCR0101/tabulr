@@ -1531,11 +1531,11 @@ class _AdminScreenState extends State<AdminScreen> {
         title: 'Claude and ChatGPT Access',
         icon: Icons.smart_toy_outlined,
         off: ConfigService().mcpOff,
-        onText: 'On: students can connect Claude or ChatGPT from their Profile page.',
+        onText: 'On: students can connect an AI assistant from the My timetables page.',
         offText: 'Off for students: their assistants are refused and the app hides '
-            'the buttons. Admin accounts still work.',
+            'the button. Admin accounts still work.',
         confirmTitle: 'Turn off AI access for students?',
-        confirmMessage: 'Claude and ChatGPT stop answering from Tabulr within about a minute. '
+        confirmMessage: 'Their assistants stop getting answers from Tabulr within about a minute. '
             'Admin accounts keep working. Turning it back on restores '
             'everyone; nobody needs to reconnect.',
         subject: 'AI access is',

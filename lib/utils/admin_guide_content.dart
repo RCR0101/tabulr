@@ -332,9 +332,9 @@ final List<GuideSection> adminGuideSections = [
         anchor: 'admin-ai-access',
         icon: Icons.smart_toy_outlined,
         lead:
-            "Students can connect Claude or ChatGPT to Tabulr from their Profile page. This switch turns that off for students at once.",
+            "Students can connect Claude, ChatGPT or another assistant to Tabulr with Connect AI on the My timetables page. This switch turns that off for students at once.",
         steps: [
-          'Turned off, assistants are refused within about a minute, and the app hides the buttons the next time it opens.',
+          'Turned off, assistants are refused within about a minute, and the app hides the button the next time it opens.',
           'Admin accounts (anyone in admin_emails) keep working, with any Google account.',
           'Turning it back on restores everyone; nobody needs to reconnect.',
           'Use it if AI traffic eats into the 100,000 daily Cloudflare requests it shares with Acad Drives and the CGPA calculator.',

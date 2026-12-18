@@ -88,7 +88,8 @@ class AppDialog {
                         ],
                       ),
                       const SizedBox(height: AppDesign.spacingMd),
-                      content,
+                      // Long content scrolls; the title and actions stay put.
+                      Flexible(child: SingleChildScrollView(child: content)),
                       if (actions != null) ...[
                         const SizedBox(height: AppDesign.spacingLg),
                         Row(
@@ -210,7 +211,8 @@ class AppDialog {
                         ],
                       ),
                       const SizedBox(height: AppDesign.spacingMd),
-                      content,
+                      // Long content scrolls; the title and actions stay put.
+                      Flexible(child: SingleChildScrollView(child: content)),
                       if (actions != null) ...[
                         const SizedBox(height: AppDesign.spacingLg),
                         Row(

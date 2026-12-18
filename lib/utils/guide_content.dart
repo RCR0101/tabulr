@@ -950,13 +950,14 @@ final List<GuideSection> guideSections = [
         ],
       ),
       const GuideTopic(
-        title: 'Claude and ChatGPT',
+        title: 'Claude, ChatGPT and other AI assistants',
         anchor: 'ai-assistants',
         icon: Icons.smart_toy_outlined,
         lead:
-            'Connect your own AI assistant from the Profile page, then ask it '
-            'to build a clash-free timetable, check the sections you picked, '
-            'list electives or find past papers. It needs a Hyderabad, Pilani '
+            'Press Connect AI on the My timetables page, then ask your '
+            'assistant to build a clash-free timetable, check the sections you picked, '
+            'list electives or find past papers. Each timetable comes with a '
+            'link that opens it here, ready to import. It needs a Hyderabad, Pilani '
             'or Goa BITS account, and it can only look things up: your saved '
             'timetables and CGPA stay private.',
         keywords: [
@@ -966,6 +967,9 @@ final List<GuideSection> guideSections = [
           'mcp',
           'connector',
           'assistant',
+          'cursor',
+          'codex',
+          'gemini',
         ],
       ),
       const GuideTopic(
