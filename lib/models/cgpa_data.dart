@@ -190,6 +190,50 @@ class CGPAData {
     return null;
   }
 
+  static final RegExp _revisedCode = RegExp(r'^[A-Z]+ U\d', caseSensitive: false);
+
+  /// Whether this is a 2026-batch record still holding courses in units.
+  ///
+  /// Hyderabad's catalogue gave that batch's courses in units until December
+  /// 2026, and sheet imports lost the label everywhere, but the batch's CGPA is
+  /// weighted by credit hours. Only a record made up entirely of the revised
+  /// curriculum's U-coded courses qualifies: an earlier batch's stays in units.
+  bool get needsCreditHours {
+    final all = semesters.values.expand((s) => s.courses);
+    return all.isNotEmpty &&
+        all.every((c) => _revisedCode.hasMatch(c.courseCode)) &&
+        all.any((c) => !c.isInCreditHours);
+  }
+
+  /// This record weighted by [hoursOf] each course, when [needsCreditHours].
+  /// Unchanged if any course's hours are unknown (0), since a record can't hold
+  /// both kinds.
+  CGPAData restatedInHours(double Function(String courseCode) hoursOf) {
+    if (!needsCreditHours) return this;
+    final all = semesters.values.expand((s) => s.courses);
+    if (all.any((c) => !c.isInCreditHours && hoursOf(c.courseCode) <= 0)) {
+      return this;
+    }
+    return copyWith(
+      semesters: semesters.map(
+        (name, s) => MapEntry(
+          name,
+          s.copyWith(
+            courses: [
+              for (final c in s.courses)
+                c.isInCreditHours
+                    ? c
+                    : c.copyWith(
+                      credits: hoursOf(c.courseCode),
+                      isInCreditHours: true,
+                    ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   // Calculate overall CGPA (only counts the latest attempt for repeated courses)
   double get cgpa {
     if (semesters.isEmpty) return 0.0;

@@ -441,6 +441,7 @@ class PerformanceSheetParser {
           courseCode: entry.courseCode,
           courseTitle: lookup?.courseTitle ?? entry.courseCode,
           credits: lookup?.credits ?? 3.0,
+          isInCreditHours: lookup?.isInCreditHours ?? false,
           courseType: isATC ? CourseType.atc : CourseType.normal,
           grade: entry.grade,
         ));

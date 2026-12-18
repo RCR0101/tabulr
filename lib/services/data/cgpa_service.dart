@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../models/cgpa_data.dart';
 import '../core/account_scoped_cache.dart';
 import 'auth_service.dart';
+import 'courses_master_service.dart';
 import '../ui/secure_logger.dart';
 import '../../constants/app_constants.dart';
 
@@ -311,6 +312,25 @@ class CGPAService {
     await loadAllCGPAData();
   }
 
+  /// [data] with a 2026-batch record's units turned into credit hours. Done on
+  /// every load rather than saved back, so it can't half-apply to a record.
+  Future<CGPAData> _inCreditHours(CGPAData data) async {
+    if (!data.needsCreditHours) return data;
+    try {
+      final master = CoursesMasterService();
+      await master.loadForCampus();
+      return data.restatedInHours((code) {
+        final entry = master.get(code);
+        return entry != null && entry.isInCreditHours ? entry.creditHours : 0;
+      });
+    } catch (e) {
+      SecureLogger.warning('CGPA', 'Could not restate record in credit hours', {
+        'error': e.toString(),
+      });
+      return data;
+    }
+  }
+
   /// Loads the main record, or [profileId]'s. Only the main record is cached:
   /// it is what AcademicRecordService reads on every screen.
   Future<CGPAData> loadAllCGPAData({String? profileId}) async {
@@ -385,7 +405,7 @@ class CGPAService {
         'totalDocuments': snapshot.docs.length,
       });
       
-      final data = CGPAData(semesters: semesters);
+      final data = await _inCreditHours(CGPAData(semesters: semesters));
       if (useCache) _cachedData.write(uid, data);
       return data;
     } catch (e) {

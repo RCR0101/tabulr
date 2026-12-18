@@ -46,6 +46,12 @@ async function uploadBranchStructure() {
   const allBranches = new Set([...Object.keys(cdcData), ...Object.keys(courseData)]);
   console.log(`Total unique branches: ${allBranches.size}`);
 
+  // This deletes every chart, including edits made in the admin screens.
+  if (!process.argv.includes('--commit')) {
+    console.log(`\nDry run. --commit would DELETE every document in reference/branches/data and write ${allBranches.size} from the two JSON files.`);
+    return;
+  }
+
   // Clear existing branch documents
   console.log('Clearing existing reference/branches/data collection...');
   const branchesRef = db.collection('reference').doc('branches').collection('data');

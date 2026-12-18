@@ -56,6 +56,16 @@ void main() {
       }
     });
 
+    test('an answer that quotes a unit limit also covers the 2026 batch', () {
+      // They count in credit hours, so the figure alone is wrong for them.
+      for (final e in allEntries) {
+        final text = [e.answer, ...e.bullets].join(' ');
+        if (!RegExp(r'\b(25|10|144) units').hasMatch(text)) continue;
+        expect(text, contains('2026'), reason: '"${e.question}"');
+      }
+      expect(faqCategories.map((c) => c.title), contains('2026 Batch Onwards'));
+    });
+
     test('no bullet is empty', () {
       for (final e in allEntries) {
         for (final b in e.bullets) {

@@ -47,13 +47,113 @@ class FaqCategory {
 }
 
 /// Curated answers drawn from the BITS Pilani Academic Regulations (18th
-/// printing, March 2023) and the Bulletin 2025-26.
+/// printing, March 2023), the Bulletin 2025-26, and AUGSD's summary of the
+/// Revised Curriculum 2026.
+///
+/// The 2026 batch onwards has its own category. Elsewhere, an answer that
+/// quotes units says which batches it is for and gives the 2026 figure.
 ///
 /// Deliberately not a transcription: each entry is the short version of a rule
 /// students actually ask about, with the clause cited so the full text can be
 /// looked up when the detail matters. Keep answers to a few lines — anything
 /// longer belongs in the source document, not here.
 const List<FaqCategory> faqCategories = [
+  FaqCategory(
+    title: '2026 Batch Onwards',
+    icon: Icons.auto_awesome_outlined,
+    entries: [
+      FaqEntry(
+        question: 'What is different if I joined in 2026 or later?',
+        answer:
+            'You follow a revised curriculum. Courses are counted in credit hours instead of units, and some requirements are new. If you joined in 2025 or earlier, none of this applies to you.',
+        bullets: [
+          'Your courses have a U in the code, like MATH U101.',
+          'Your CGPA is weighted by credit hours.',
+          'Everyone now takes well-being courses, which earn Points of Experience instead of credit.',
+          'M.Sc. students can leave with a B.S. degree.',
+        ],
+        source: 'Revised Curriculum 2026 (AUGSD, 26 October 2026)',
+        keywords: ['2026', 'new curriculum', 'revised', 'batch', 'u code'],
+      ),
+      FaqEntry(
+        question: 'What is a credit hour?',
+        answer:
+            'It is the total time a course should take you each week: classes plus your own study.',
+        bullets: [
+          'Credit hours = lectures + tutorials + practicals + self-study, in hours a week.',
+          'Self-study is usually two hours for each lecture hour, plus half of the practical hours.',
+          'Example: 3 lectures and 1 tutorial a week, with 6 hours of study, is 10 credit hours.',
+          'Courses with a lot of work outside the lab can count more.',
+        ],
+        source: 'Revised Curriculum 2026 (AUGSD, 26 October 2026), point 2',
+        keywords: ['ch', 'credit hours', 'units', 'self study', 'workload'],
+      ),
+      FaqEntry(
+        question: 'What will I take in first year?',
+        answer:
+            'Nearly everyone takes the same courses, about 116 credit hours over two semesters. Which semester each one falls in depends on your campus.',
+        bullets: [
+          'Maths — Multivariable Calculus, Linear Algebra and Differential Equations, Probability and Statistics',
+          'Sciences — Classical and Quantum Waves, Atomic Structures, Biological Sciences, and the Physics and Chemistry labs',
+          'Engineering — Electrical Sciences, Engineering Design and Prototyping, Chemical Process Calculations',
+          'Also Computational Thinking and Programming, Foundations of Measurement and Experimentation, and Innovation and Design Thinking',
+          'B. Pharm., M.Sc. Biology and Environmental Engineering swap in a few of their own, with easier maths and science options for students who came in with Biology.',
+        ],
+        source: 'Revised Curriculum 2026 (AUGSD, 26 October 2026), point 8',
+        keywords: ['first year', '1-1', '1-2', 'fresher', 'subjects'],
+      ),
+      FaqEntry(
+        question: 'How many credit hours does a 2026 degree need?',
+        answer:
+            'Normally 399 to 450 for a B.E. or B.S., and 435 to 498 for an M.Sc., over eight semesters.',
+        bullets: [
+          'General Institutional Requirement — at least 170, across 20 courses, plus 30 Points of Experience',
+          'Discipline core and electives — 136 to 168 for a B.E. or B.S., 172 to 216 for an M.Sc.',
+          'Open electives — 36 to 72, across 4 to 8 courses',
+          'Practice School or Thesis — 27 to 75',
+          'These ranges are guidelines. Your department publishes the exact chart.',
+        ],
+        source: 'Revised Curriculum 2026 (AUGSD, 26 October 2026), point 7',
+        keywords: ['total', 'graduate', 'graduation', 'requirement', 'gir', 'open elective'],
+      ),
+      FaqEntry(
+        question: 'What are restricted electives?',
+        answer:
+            'Electives you pick from a short list. They are part of the General Institutional Requirement, and start in second year.',
+        bullets: [
+          'STEM — at least 1, like Optimization or Food Chemistry',
+          'Computing — at least 1, like Foundations of Data Science',
+          'Economics and Management — at least 1: Principles of Economics or Contemporary Management',
+          'Humanities, Arts and Social Sciences (HASS) — at least 3',
+        ],
+        source: 'Revised Curriculum 2026 (AUGSD, 26 October 2026), points 4, 7 and 10',
+        keywords: ['rel', 'hass', 'huel', 'humanities', 'stem', 'electives'],
+      ),
+      FaqEntry(
+        question: 'What are well-being courses and Points of Experience?',
+        answer:
+            'Points of Experience (PE) are for activities that carry no academic credit. You need 30 PE, from at least 6 well-being courses worth 5 PE each.',
+        bullets: [
+          'Basic Fitness, and one physical or creative course you choose',
+          'Social Conduct I and II',
+          'Wellbeing Workshop',
+          'Community Engagement Project',
+        ],
+        source: 'Revised Curriculum 2026 (AUGSD, 26 October 2026), points 5 and 6',
+        keywords: ['pe', 'wellness', 'fitness', 'sports', 'social conduct', 'community'],
+      ),
+      FaqEntry(
+        question: 'Can I leave an M.Sc. with a B.S. degree?',
+        answer:
+            'Yes. If you joined an M.Sc. programme in 2026 or later, you can exit with a B.S. once you meet the credit requirements of the matching B.S. programme.',
+        bullets: [
+          'M.Sc. students are still offered a B.E. as a second degree under the dual degree scheme.',
+        ],
+        source: 'Revised Curriculum 2026 (AUGSD, 26 October 2026), point 1',
+        keywords: ['bs', 'msc', 'exit', 'dual degree'],
+      ),
+    ],
+  ),
   FaqCategory(
     title: 'Grades & CGPA',
     icon: Icons.calculate_outlined,
@@ -83,6 +183,7 @@ const List<FaqCategory> faqCategories = [
           'CGPA = Σ(units × grade points) ÷ Σ(units)',
           'Only letter grades count — reports like NC or W are excluded entirely.',
           'It covers everything from entry up to the latest semester or term.',
+          '2026 batch onwards: the same formula, with credit hours in place of units.',
         ],
         source: 'Academic Regulations 4.21',
         keywords: ['cg', 'sgpa', 'formula', 'average'],
@@ -175,8 +276,9 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How many units can I register for?',
         answer:
-            'A first-degree student may register up to 25 units in a semester; a higher-degree student up to 20, excluding any deficiency or audit courses.',
+            'Up to 25 units a semester in a first degree if you joined in 2025 or earlier, and 20 in a higher degree. Deficiency and audit courses don\'t count.',
         bullets: [
+          '2026 batch onwards: up to 70 credit hours a semester in a first degree.',
           'One unit is roughly three hours of total effort per week, including self-study.',
           'A higher-degree student may take at most 2 deficiency or audit courses.',
         ],
@@ -349,7 +451,8 @@ const List<FaqCategory> faqCategories = [
         answer:
             'Summer term is an accelerated eight-week term, used to catch up or get ahead.',
         bullets: [
-          'You may register for at most 3 courses, totalling no more than 10 units.',
+          '2025 batch and earlier: at most 3 courses, totalling no more than 10 units.',
+          '2026 batch onwards: at most 30 credit hours.',
           'Some courses — Practice School II, Thesis, Dissertation — cannot be compressed into it.',
         ],
         source: 'Academic Regulations 1.02, 1.03',
@@ -368,13 +471,14 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How many courses and units does my degree need in total?',
         answer:
-            'An integrated first degree needs at least 42 courses and 144 units, split across three requirement buckets plus Practice School or Thesis.',
+            'If you joined in 2025 or earlier, an integrated first degree needs at least 42 courses and 144 units, split across three requirement buckets plus Practice School or Thesis.',
         bullets: [
           'General Institutional Requirement — 51 to 54 units across 19 to 22 courses.',
           'Discipline requirement (Core + Electives) — 57 to 60 units across 15 to 20 courses.',
           'Open Electives — 15 to 27 units across 5 to 9 courses.',
           'PS-I and PS-II together are 25 units; the Thesis route is 9 to 20 units instead.',
           'You must clear the minimum in every category, not just the overall total.',
+          '2026 batch onwards: normally 399 to 450 credit hours for a B.E. See 2026 Batch Onwards.',
         ],
         source: 'Bulletin 2025-26, Part IV',
         keywords: ['units', 'total', 'requirement', 'how many', 'graduation', '144'],
@@ -391,6 +495,7 @@ const List<FaqCategory> faqCategories = [
           'Technical Arts — 10 units, 4 courses',
           'General Awareness / Professional — 6 to 9 units, 3 to 6 courses',
           'In a dual degree the GIR is shared — you do not repeat it for the second degree.',
+          'These are for the 2025 batch and earlier. 2026 batch onwards: 20 courses, at least 170 credit hours, and 30 Points of Experience.',
         ],
         source: 'Bulletin 2025-26, Part IV',
         keywords: ['gir', 'general institutional', 'foundation', 'technical arts'],
@@ -398,10 +503,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How many electives do I need?',
         answer:
-            'An integrated first-degree student completes at least 12 elective courses, chosen across the elective categories.',
+            'If you joined in 2025 or earlier, at least 12 elective courses, chosen across the elective categories.',
         bullets: [
           'Humanities electives (HEL), Discipline electives (DEL) and Open electives.',
           'Chosen well, they let you go deeper in your discipline or broaden into another area.',
+          '2026 batch onwards, for a B.E.: 4 to 6 discipline electives, 4 to 8 open electives and at least 6 restricted electives.',
         ],
         source: 'Bulletin 2025-26, Part II',
         keywords: ['electives', 'huel', 'del', 'open elective'],
@@ -599,6 +705,7 @@ const List<FaqCategory> faqCategories = [
           '9-unit Thesis — you may take courses concurrently, but must add at least 2 more electives (6+ units), lifting the Open Electives requirement to at least 7 courses and 21 units.',
           'Graduation needs either a 16-unit Thesis, or PS-I (5 units) plus PS-II (20 units).',
           'If you did PS-I and then took a 9-unit Thesis, PS-I can count toward that raised elective requirement.',
+          '2026 batch onwards: PS-II is 60 credit hours, a Thesis is 48, and a Reduced Thesis is 27 with two more electives.',
         ],
         source: 'Academic Regulations 6.16(c), 6.16(d)',
         keywords: ['thesis', 'ts', '9 units', '16 units', 'dissertation'],

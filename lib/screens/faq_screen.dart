@@ -211,11 +211,13 @@ class _FaqScreenState extends State<FaqScreen> {
             children: [
               Icon(category.icon, size: 18, color: scheme.primary),
               const SizedBox(width: AppDesign.spacingSm),
-              Text(
-                category.title,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.primary,
+              Expanded(
+                child: Text(
+                  category.title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
                 ),
               ),
             ],

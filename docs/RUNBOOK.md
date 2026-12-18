@@ -81,7 +81,10 @@ In this order:
   The page range is the course-description section, which moves every edition.
   AUGSD's requisite CSV goes through `scripts/upload-prerequisites.js`.
 - **Minors.** Admin → Minor Programmes. Check the "Needs review" filter.
-- **New batch CDCs.** `scripts/upload-branch-structure.js`, and Admin → Course Guide.
+- **New batch CDCs.** Admin → Branch Groups for first year, Admin → Course Guide for the rest.
+  There is one chart per branch, shared by every batch, so changing it changes what older
+  batches see too. `scripts/upload-branch-structure.js` **replaces every branch chart**: use it
+  only to rebuild them all from scratch, and read its dry run first.
 
 ## Ground rules
 

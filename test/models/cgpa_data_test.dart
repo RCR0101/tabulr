@@ -18,6 +18,35 @@ CourseEntry _entry(String code, double credits, String grade, {CourseType type =
 }
 
 void main() {
+  group('restatedInHours', () {
+    const hours = {'MATH U101': 10.0, 'PHY U110': 3.0};
+    double hoursOf(String code) => hours[code] ?? 0;
+    CGPAData record(List<CourseEntry> courses) => CGPAData(
+        semesters: {'1-1': SemesterData(semesterName: '1-1', courses: courses)});
+
+    test('a 2026 record saved in units is weighted by credit hours', () {
+      // In units the lab weighs 0, so its grade vanished from the CGPA.
+      final units = record([_entry('MATH U101', 3, 'A'), _entry('PHY U110', 0, 'C')]);
+      expect(units.cgpa, 10);
+      final restated = units.restatedInHours(hoursOf);
+      expect(restated.isInCreditHours, isTrue);
+      expect(restated.cgpa, closeTo((10 * 10 + 3 * 6) / 13, 1e-9));
+      expect(restated.semesters['1-1']!.courses.map((c) => c.grade), ['A', 'C']);
+      expect(restated.needsCreditHours, isFalse);
+    });
+
+    test('an earlier batch, or a course with unknown hours, is left alone', () {
+      for (final courses in [
+        [_entry('MATH F111', 3, 'A')],
+        [_entry('MATH U101', 3, 'A'), _entry('CS F111', 4, 'B')],
+        [_entry('MATH U101', 3, 'A'), _entry('XYZ U999', 3, 'B')],
+      ]) {
+        final data = record(courses);
+        expect(identical(data.restatedInHours(hoursOf), data), isTrue);
+      }
+    });
+  });
+
   group('attemptHistory', () {
     test('lists repeats oldest first, ignoring W and RC', () {
       final data = CGPAData(semesters: {
