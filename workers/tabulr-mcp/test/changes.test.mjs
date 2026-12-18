@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { changesTo, recordChanges } from '../src/changes.js';
 import { degreeProgress, savedTimetables } from '../src/planning.js';
-import { checkTimetable, listElectives } from '../src/tools.js';
+import { checkTimetable, coreCourses, listElectives } from '../src/tools.js';
 import { refresh } from '../src/snapshot.js';
 
 const section = (sectionId, day, hour, more = {}) => ({ sectionId, type: sectionId[0], instructor: 'A', room: 'F1', schedule: [{ days: [day], hours: [hour] }], ...more });
@@ -90,6 +90,18 @@ test('what is left of a degree comes from the chart, prerequisites included', ()
   assert.match(r.note, /doesn't know how many electives/);
   assert.throws(() => degreeProgress(now, ref, { branch: 'A7' }), /completed_through/);
   assert.throws(() => degreeProgress(now, ref, { branch: 'A7', completed_through: 'second year' }), /like "2-2"/);
+});
+
+test('each batch gets its own curriculum', () => {
+  const A7 = { ...ref.branches.A7, by_batch: { 2024: { '1-1': ['MATH F112'] }, 2026: { '2-1': [], '2-2': [] } } };
+  const r = (batch, through = '1-1') => degreeProgress(now, { ...ref, branches: { A7 } }, { branch: 'A7', completed_through: through }, { batch });
+  assert.deepEqual([r(2023).batch, r(2023).compulsory.of], ['2024 and earlier', 6]);
+  assert.equal(r(2025).not_published_yet, undefined);
+  assert.deepEqual(r(2027).compulsory, { done: 1, of: 1, remaining: {} });
+  assert.match(r(2027).not_published_yet, /not published years 2 to 4/);
+  const core = (batch, sem) => coreCourses(now, { ...ref, branches: { A7 } }, { branch: 'A7', year_semester: sem }, { batch });
+  assert.deepEqual(core(2021, '1-1').compulsory.map((c) => c.code), ['MATH F112']);
+  assert.throws(() => core(2026, '2-1'), /not published years 2 to 4/);
 });
 
 test('progress towards a minor counts alternatives', () => {

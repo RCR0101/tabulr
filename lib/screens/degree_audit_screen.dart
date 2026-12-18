@@ -6,6 +6,7 @@ import '../services/data/academic_record_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/course_history_service.dart';
 import '../services/data/profile_service.dart';
+import '../services/data/student_batch.dart';
 import '../utils/course_code.dart';
 import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
@@ -26,6 +27,9 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   bool _loading = true;
   String? _branch; // resolved primary branch, for the "set your branch" prompt
   bool _recordEmpty = false;
+
+  /// The 2026 batch's charts stop at first year until departments publish more.
+  bool _laterYearsPending = false;
   DegreeAudit? _audit;
   BottleneckReport? _report;
 
@@ -73,6 +77,9 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       _loading = false;
       _branch = primary;
       _recordEmpty = record.isEmpty;
+      _laterYearsPending =
+          (currentStudentBatch() ?? 0) >= 2026 &&
+          cdcs.entries.every((e) => e.key.startsWith('1-') || e.value.isEmpty);
       _audit = audit;
       _report = report;
     });
@@ -174,6 +181,16 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
           padding: const EdgeInsets.all(AppDesign.spacingMd),
           children: [
             _headerCard(context, audit),
+            if (_laterYearsPending) ...[
+              const SizedBox(height: AppDesign.spacingSm),
+              Text(
+                'First year only. Years 2 to 4 of the 2026 curriculum will be '
+                'counted once departments publish them.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             if (_recordEmpty) ...[
               const SizedBox(height: AppDesign.spacingMd),
               _prompt(

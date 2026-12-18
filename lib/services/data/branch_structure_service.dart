@@ -6,6 +6,7 @@ import '../../utils/branch_constants.dart' as constants;
 import '../../constants/app_constants.dart';
 import '../ui/secure_logger.dart';
 import 'local_cache_service.dart';
+import 'student_batch.dart';
 
 class BranchStructure {
   final String branchCode;
@@ -17,27 +18,60 @@ class BranchStructure {
   final List<String> dels;
   final List<String> huels;
 
+  /// Semesters that differ from [cdcs] for a batch, keyed by [batchKey]. BITS
+  /// changed first year in 2025 and the whole curriculum in 2026. An empty
+  /// semester is one that batch's chart hasn't been published for.
+  final Map<String, Map<String, List<String>>> byBatch;
+
   BranchStructure({
     required this.branchCode,
     required this.cdcs,
     required this.dels,
     required this.huels,
+    this.byBatch = const {},
   });
 
   factory BranchStructure.fromMap(Map<String, dynamic> data) {
-    final rawCdcs = data['cdcs'] as Map<String, dynamic>? ?? {};
-    final cdcs = <String, List<String>>{};
-    for (final entry in rawCdcs.entries) {
-      cdcs[entry.key] = List<String>.from(entry.value as List? ?? []);
-    }
+    Map<String, List<String>> semesters(dynamic raw) => {
+      for (final e in (raw as Map? ?? const {}).entries)
+        e.key as String: List<String>.from(e.value as List? ?? []),
+    };
 
     return BranchStructure(
       branchCode: data['branch_code'] as String? ?? '',
-      cdcs: cdcs,
+      cdcs: semesters(data['cdcs']),
       dels: List<String>.from(data['dels'] as List? ?? []),
       huels: List<String>.from(data['huels'] as List? ?? []),
+      byBatch: {
+        for (final e in (data['by_batch'] as Map? ?? const {}).entries)
+          e.key as String: semesters(e.value),
+      },
     );
   }
+
+  /// '2024' covers every batch up to 2024, and '2026' every one from 2026.
+  static String batchKey(int batch) => '${batch.clamp(2024, 2026)}';
+
+  /// This branch as the [batch] that joined that year takes it. Unchanged when
+  /// the year isn't known.
+  BranchStructure forBatch(int? batch) {
+    final own = batch == null ? null : byBatch[batchKey(batch)];
+    if (own == null) return this;
+    return BranchStructure(
+      branchCode: branchCode,
+      cdcs: {...cdcs, ...own},
+      dels: dels,
+      huels: huels,
+      byBatch: byBatch,
+    );
+  }
+
+  /// Every batch's core courses, choices flattened. For the branch as stored:
+  /// [forBatch] drops the semesters a batch replaces.
+  List<String> get everyCdc => CdcSlot.expandAll([
+    ...cdcs.values.expand((v) => v),
+    for (final semesters in byBatch.values) ...semesters.values.expand((v) => v),
+  ]);
 
   /// Every course code required at [semester], with any choice flattened to all
   /// of its alternatives — the right answer for "is this a core course?", which
@@ -129,9 +163,11 @@ class BranchStructureService {
     return _availableBranches!;
   }
 
-  Future<BranchStructure> getBranchData(String branchCode) async {
+  /// [branchCode] as [batch] takes it: the signed-in student's own batch unless
+  /// one is given.
+  Future<BranchStructure> getBranchData(String branchCode, {int? batch}) async {
     await _ensureLoaded();
-    return _cache[branchCode] ?? BranchStructure(
+    return _cache[branchCode]?.forBatch(batch ?? currentStudentBatch()) ?? BranchStructure(
       branchCode: branchCode,
       cdcs: {},
       dels: [],
@@ -140,9 +176,12 @@ class BranchStructureService {
   }
 
   Future<List<String>> getCDCs(String branchCode, String? semester) async {
-    final data = await getBranchData(branchCode);
-    if (semester != null) return data.cdcsForSemester(semester);
-    return CdcSlot.expandAll(data.cdcs.values.expand((v) => v));
+    if (semester != null) {
+      return (await getBranchData(branchCode)).cdcsForSemester(semester);
+    }
+    // "Is this one of my branch's cores?", for elective pools: whichever batch.
+    await _ensureLoaded();
+    return _cache[branchCode]?.everyCdc ?? const [];
   }
 
   Future<List<String>> getDELs(String branchCode) async {
@@ -182,14 +221,15 @@ class BranchStructureService {
 
   Future<Map<String, List<String>>> getMergedCDCs(
     String mscBranch,
-    String beBranch,
-  ) async {
+    String beBranch, {
+    int? batch,
+  }) async {
     final overrideKey = '${mscBranch}_$beBranch';
-    final overrideData = await getBranchData(overrideKey);
+    final overrideData = await getBranchData(overrideKey, batch: batch);
     if (overrideData.cdcs.isNotEmpty) return overrideData.cdcs;
 
-    final mscData = await getBranchData(mscBranch);
-    final beData = await getBranchData(beBranch);
+    final mscData = await getBranchData(mscBranch, batch: batch);
+    final beData = await getBranchData(beBranch, batch: batch);
 
     final merged = <String, List<String>>{};
 

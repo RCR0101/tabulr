@@ -480,14 +480,22 @@ export function branchOf(raw, answers, why) {
 // getMergedCDCs in lib/services/data/branch_structure_service.dart.
 const BE_SHIFT = { '2-1': '3-1', '2-2': '3-2', '3-1': '4-1', '3-2': '4-2' };
 
-/** "2-1" -> its compulsory courses, each a list of codes to take one of. */
-export function coreChart(ref, b) {
+// BranchStructure.batchKey in lib/services/data/branch_structure_service.dart.
+const batchKey = (batch) => String(Math.min(Math.max(batch, 2024), 2026));
+/** Which batch an answer is for, once the year they joined is known. */
+export const batchName = (batch) => (batch ? { batch: { 2024: '2024 and earlier', 2025: '2025', 2026: '2026 onwards' }[batchKey(batch)] } : {});
+export const NOT_PUBLISHED = 'BITS revised the curriculum for students who joined in 2026 or later, and has not published years 2 to 4 of it yet.';
+const onlyFirstYear = (chart, batch) => batch >= 2026 && Object.keys(chart).every((sem) => sem.startsWith('1-'));
+export const pendingNote = (chart, batch) => (onlyFirstYear(chart, batch) ? { not_published_yet: NOT_PUBLISHED } : {});
+
+/** "2-1" -> its compulsory courses for the [batch] that joined that year, each a list of codes to take one of. */
+export function coreChart(ref, b, batch) {
   const parts = b.split('+');
   for (const part of parts) if (!ref.branches[part]) throw new ToolError(`Tabulr has no course list for branch ${part}. It has: ${Object.keys(ref.branches).sort().join(', ')}.`);
   const msc = parts.find((p) => p.startsWith('B')), be = parts.find((p) => p.startsWith('A'));
   const chart = {};
   const add = (sem, list) => { if (list?.length) chart[sem] = [...new Set([...(chart[sem] ?? []), ...list])]; };
-  const own = (part) => Object.entries(ref.branches[part].cdcs ?? {});
+  const own = (part) => Object.entries({ ...ref.branches[part].cdcs, ...(batch ? ref.branches[part].by_batch?.[batchKey(batch)] : {}) });
   const combined = msc && be && ref.branches[`${msc}_${be}`]?.cdcs;
   if (combined && Object.keys(combined).length) for (const [sem, list] of Object.entries(combined)) add(sem, list);
   else if (msc && be) {
@@ -498,8 +506,9 @@ export function coreChart(ref, b) {
   return Object.fromEntries(Object.entries(chart).sort().map(([sem, list]) => [sem, list.map((x) => x.split('|').map(normCode))]));
 }
 
-function coreOf(ref, b, sem) {
-  const chart = coreChart(ref, b);
+function coreOf(ref, b, sem, batch) {
+  const chart = coreChart(ref, b, batch);
+  if (!chart[sem] && onlyFirstYear(chart, batch)) throw new ToolError(`${NOT_PUBLISHED} So there are no compulsory courses to give for "${sem}".`);
   if (!chart[sem]) throw new ToolError(`No compulsory courses listed for ${b} in "${sem}". Semesters it has: ${Object.keys(chart).join(', ')}. "2-1" is second year, first semester.`);
   return chart[sem];
 }
@@ -508,6 +517,7 @@ export const ONE_DEGREE = 'This is for a single degree. For a dual degree the en
 
 /** What [branch] has to take, in one semester or through the whole degree. */
 export function coreCourses(snap, ref, { branch, year_semester }, answers = {}) {
+  const { batch } = answers;
   const b = branchOf(branch, answers, 'Which branch are you in?');
   const split = (slots, show) => {
     const choices = slots.filter((s) => s.length > 1);
@@ -515,11 +525,12 @@ export function coreCourses(snap, ref, { branch, year_semester }, answers = {}) 
   };
   const note = b.includes('+') ? {} : { note: ONE_DEGREE };
   if (!year_semester) {
-    return { branch: b, semesters: Object.fromEntries(Object.entries(coreChart(ref, b)).map(([sem, slots]) => [sem, split(slots, (c) => label(snap, c))])), ...note };
+    const chart = coreChart(ref, b, batch);
+    return { branch: b, ...batchName(batch), semesters: Object.fromEntries(Object.entries(chart).map(([sem, slots]) => [sem, split(slots, (c) => label(snap, c))])), ...pendingNote(chart, batch), ...note };
   }
   return {
-    branch: b, year_semester,
-    ...split(coreOf(ref, b, year_semester), (c) => ({ title: title(snap, c), code: c, units: snap.courses[c]?.total_credits ?? null, offered_this_semester: !!snap.courses[c] })),
+    branch: b, ...batchName(batch), year_semester,
+    ...split(coreOf(ref, b, year_semester, batch), (c) => ({ title: title(snap, c), code: c, units: snap.courses[c]?.total_credits ?? null, offered_this_semester: !!snap.courses[c] })),
     ...note,
   };
 }
@@ -530,11 +541,11 @@ export function coreCourses(snap, ref, { branch, year_semester }, answers = {}) 
  * with an old tool list can't look it up, so the answer itself has to say.
  * Without a [branch], goes by the one chart the courses nearly complete.
  */
-export function forgottenCore(snap, ref, codes, branch) {
+export function forgottenCore(snap, ref, codes, branch, batch) {
   const near = [];
   for (const b of branch ? [branch] : Object.keys(ref.branches).filter((x) => /^[A-Z][A-Z\d]$/.test(x))) {
     let chart;
-    try { chart = coreChart(ref, b); } catch { continue; } // no chart for this branch
+    try { chart = coreChart(ref, b, batch); } catch { continue; } // no chart for this branch
     for (const [sem, slots] of Object.entries(chart)) {
       const missing = slots.filter((s) => !s.some((c) => codes.includes(c)));
       const have = slots.length - missing.length;
@@ -608,7 +619,8 @@ function electivesThatFit(snap, ref, codes, sections, answers) {
 
 /** Courses running now that [b]'s own programme doesn't list: OpenElectivesService in the app. */
 function openElectives(snap, ref, b) {
-  const own = new Set([...Object.values(coreChart(ref, b)).flat(2),
+  const everyBatch = b.split('+').flatMap((part) => Object.values(ref.branches[part].by_batch ?? {}).flatMap((x) => Object.values(x).flat()));
+  const own = new Set([...Object.values(coreChart(ref, b)).flat(2), ...everyBatch.flatMap((x) => x.split('|')).map(normCode),
     ...b.split('+').flatMap((part) => [...(ref.branches[part].dels ?? []), ...(ref.branches[part].huels ?? [])]).map(normCode)]);
   // Departments list one course under their own codes, so go by title too.
   const titles = new Set([...own].map((c) => title(snap, c)).filter(Boolean));
@@ -735,7 +747,7 @@ export function generateRequest(snap, args, answers = {}, canAsk = false, ref = 
   const notOffered = [];
   const core = new Set();
   if (args.core) {
-    const slots = coreOf(ref, branchOf(args.branch, answers, 'Which branch are you in? It decides your compulsory courses.'), args.core);
+    const slots = coreOf(ref, branchOf(args.branch, answers, 'Which branch are you in? It decides your compulsory courses.'), args.core, answers.batch);
     slots.flat().forEach((c) => core.add(c));
     // The fixed ones first, so a choice can be checked against them.
     for (const slot of slots.toSorted((a, b) => (a.length > 1) - (b.length > 1))) {
@@ -789,7 +801,7 @@ export function generateRequest(snap, args, answers = {}, canAsk = false, ref = 
       askWeek ? 'How would you like your week? Leave anything as it is if you don\'t mind.' : '',
     ].filter(Boolean).join(' '), fields);
   }
-  const { askPreferences, branch, core: _, ...rest } = args;
+  const { askPreferences, branch, batch, core: _, ...rest } = args;
   return {
     ...rest, mandatory, optional, ...(notOffered.length ? { notOffered } : {}), ...(args.core ? { plan: args.core } : {}),
     ...(DAYS.includes(answers.free_day) ? { freeDays: [answers.free_day] } : {}),

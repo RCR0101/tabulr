@@ -44,7 +44,7 @@ ${canAsk
 - A student may paste a Tabulr link, theirs or a friend's (tabulr.net/s/...). Pass it whole as the only item of sections, or as friend in check_timetable to find when both are free.
 - "if_full" (the "If full" column) lists sections to try when a seat is gone. Each fits while the rest stays as it is, so after using one, check the new timetable.
 - "exam_crunch" names days with several exams close together: mention it when the student is choosing. "changed" and "changed_since_saved" say what moved in an official timetable update: lead with them. If the student asks whether their timetable changed and neither is there, Tabulr has recorded no change to it.
-- For what is left of a degree, use degree_progress with the courses they have finished, or the last semester they finished. Never ask for grades.
+- For what is left of a degree, use degree_progress with the courses they have finished, or the last semester they finished. Never ask for grades. Students who joined in 2026 or later have a new curriculum; Tabulr picks the right one from their email.
 - To build a timetable, use generate_timetables. To judge sections the student picked, check_timetable. To change or add one thing and keep the rest, swap_section rather than rebuilding. To find an elective that fits a timetable, list_electives with sections, never one course at a time.
 - Options are different kinds of week: introduce each by its "best_for". "same_time" lists sections at identical times; mention it once, as a choice that changes nothing.
 - When the semester is over, students are usually planning the next: use course_history and list_electives with next_semester, and say it is judged from past terms.
@@ -62,6 +62,7 @@ ${canDraw
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 const BRANCH = { type: 'string', description: 'The student\'s branch, like "A7" or "Computer Science", only if they said it. Both halves of a dual degree, like "B4+A7". Tabulr remembers it.' };
+const BATCH = { type: 'integer', minimum: 2008, maximum: 2100, description: 'The year they joined, which decides their curriculum. Omit: Tabulr reads it from their BITS email. Pass it only to ask about another batch.' };
 const YEAR_SEM = 'Year and semester as BITS writes it: "2-1" is second year, first semester.';
 const PICK = { type: 'string', maxLength: 1000 }; // room for a link to a whole timetable
 const courseList = (maxItems) => ({ type: 'array', maxItems, items: { type: 'string' }, description: 'One or more courses as the student said them: names, nicknames ("DBMS") or codes. Ask for all of them in one call.' });
@@ -93,7 +94,7 @@ const TOOLS = [
     view: true,
     run: async (a, c) => {
       const { codes, ...out } = checkTimetable(c.snap, a, c.answers, c.friend, await c.changes());
-      return { ...forgottenCore(c.snap, await c.reference(), codes, c.answers.branch), ...out };
+      return { ...forgottenCore(c.snap, await c.reference(), codes, c.answers.branch, c.answers.batch), ...out };
     },
   },
   {
@@ -124,6 +125,7 @@ const TOOLS = [
         protectLunch: { type: 'boolean', description: 'Keep 12PM-2PM free.' },
         askPreferences: { type: 'boolean', description: 'Set false once the student has given their preferences in this chat, or said they don\'t mind.' },
         branch: BRANCH,
+        batch: BATCH,
         campus: str('Omit for the student\'s own.'),
       },
       required: [],
@@ -154,7 +156,7 @@ const TOOLS = [
       // Not after `core`, which adds them all, nor once they chose what to drop.
       const chose = a.core || Object.keys(c.answers).some((k) => /^(give_up|midsem_|compre_)/.test(k));
       return {
-        ...(chose ? {} : forgottenCore(c.snap, await c.reference(), [...req.mandatory, ...req.optional, ...(req.leftOut ?? []).map((x) => x.code)], c.answers.branch)),
+        ...(chose ? {} : forgottenCore(c.snap, await c.reference(), [...req.mandatory, ...req.optional, ...(req.leftOut ?? []).map((x) => x.code)], c.answers.branch, c.answers.batch)),
         ...describeOptions(c.snap, await withOtherWeeks(c.snap, req, out, generate), req),
       };
     },
@@ -163,14 +165,14 @@ const TOOLS = [
     name: 'core_courses',
     title: 'Compulsory courses',
     description: 'The compulsory courses (CDCs, core courses) in a branch\'s programme chart, for one semester or the whole degree, with the choices it leaves ("Economics or Management"). Use for "which courses do I have to take in 2-1?". To build that semester, go straight to generate_timetables with core. Example: {"year_semester":"2-1"}.',
-    inputSchema: { type: 'object', properties: { year_semester: str(`${YEAR_SEM} Omit for every semester.`), branch: BRANCH, campus: str('Omit for the student\'s own.') } },
+    inputSchema: { type: 'object', properties: { year_semester: str(`${YEAR_SEM} Omit for every semester.`), branch: BRANCH, batch: BATCH, campus: str('Omit for the student\'s own.') } },
     run: async (a, c) => coreCourses(c.snap, await c.reference(), a, c.answers),
   },
   {
     name: 'degree_progress',
     title: 'What is left in a degree',
     description: 'Which compulsory courses a student still has to take, which of them run now with prerequisites met, which electives they have done, and progress towards a minor. Needs the courses they finished, or the last semester they finished; never grades. Example: {"completed_through":"2-1","completed":["Economics"],"minor":"Data Science"}.',
-    inputSchema: { type: 'object', properties: { completed: { ...courseList(60), description: 'Courses they have passed, as they said them: names, nicknames or codes.' }, completed_through: str('The last semester they finished with nothing pending, like "2-2": counts every compulsory course up to it as done.'), minor: str('A minor they are doing or considering.'), branch: BRANCH, campus: str('Omit for the student\'s own.') } },
+    inputSchema: { type: 'object', properties: { completed: { ...courseList(60), description: 'Courses they have passed, as they said them: names, nicknames or codes.' }, completed_through: str('The last semester they finished with nothing pending, like "2-2": counts every compulsory course up to it as done.'), minor: str('A minor they are doing or considering.'), branch: BRANCH, batch: BATCH, campus: str('Omit for the student\'s own.') } },
     run: async (a, c) => degreeProgress(c.snap, await c.reference(), a, c.answers, a.minor ? await c.minors() : []),
   },
   {
@@ -597,6 +599,7 @@ export class Engine extends DurableObject {
         answers.branch = parseBranch(said);
         await ctx.storage.put('branch', answers.branch);
       } else answers.branch = await ctx.storage.get('branch');
+      answers.batch = args.batch ?? batchOf(email);
       if (name === 'exam_seating' && !answers.bits_id) {
         const savedId = await ctx.storage.get('bits_id');
         if (savedId) answers.bits_id = savedId;
@@ -633,7 +636,7 @@ export class Engine extends DurableObject {
         await ctx.storage.put('bits_id', out.bits_id);
       }
       const chosen = Object.fromEntries(Object.entries(answers).filter(([k, v]) =>
-        !['asked', 'branch', 'bits_id'].includes(k) && !/^(choice_|course_)/.test(k) && v !== 'any' && v !== false));
+        !['asked', 'branch', 'batch', 'bits_id'].includes(k) && !/^(choice_|course_)/.test(k) && v !== 'any' && v !== false));
       return text({
         ...(tool.about === 'nothing' ? {} : tool.about === 'campus' ? { campus: campusName(snap.campus) }
           : { timetable_for: [`${campusName(snap.campus)} campus`, semesterOf(snap)].filter(Boolean).join(', ') }),
@@ -803,6 +806,9 @@ export function userFromEmail(email) {
   const suffix = { hyderabad: 'H', pilani: 'P', goa: 'G' }[m[2]];
   return { userId: `${m[1]}${suffix}`, campus: CAMPUS_BY_SUFFIX[suffix], email: m[0] };
 }
+
+/** The year in a BITS email (f2023...), or undefined. */
+export const batchOf = (email) => Number(userFromEmail(email)?.userId.match(/^[a-z]?(20\d{2})/)?.[1]) || undefined;
 
 const defaultHandler = {
   async fetch(req, env) {

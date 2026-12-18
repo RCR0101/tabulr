@@ -82,8 +82,10 @@ In this order:
   AUGSD's requisite CSV goes through `scripts/upload-prerequisites.js`.
 - **Minors.** Admin → Minor Programmes. Check the "Needs review" filter.
 - **New batch CDCs.** Admin → Branch Groups for first year, Admin → Course Guide for the rest.
-  There is one chart per branch, shared by every batch, so changing it changes what older
-  batches see too. `scripts/upload-branch-structure.js` **replaces every branch chart**: use it
+  Those edit the chart's `cdcs`: first year for 2026 onwards, later years for 2025 and earlier.
+  Where a batch differs, the branch's `by_batch` (`2024` = that and earlier, `2025`, `2026` = that
+  and later) replaces those semesters, and has no admin screen yet. The 2026 batch's years 2 to 4
+  are empty there until departments publish them. `scripts/upload-branch-structure.js` **replaces every branch chart**: use it
   only to rebuild them all from scratch, and read its dry run first.
 
 ## Ground rules

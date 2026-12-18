@@ -5,7 +5,7 @@
 import ics from '../../../functions/ics.js';
 import { changesTo } from './changes.js';
 import { Ask, ToolError, campusName, eachCourse, label, normCode, resolveCourses, title } from './names.js';
-import { ONE_DEGREE, branchOf, checkTimetable, coreChart, termOf } from './tools.js';
+import { ONE_DEGREE, batchName, branchOf, checkTimetable, coreChart, pendingNote, termOf } from './tools.js';
 
 const ist = (now) => new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const HOURS = { 1: '8AM', 2: '9AM', 3: '10AM', 4: '11AM', 5: '12PM', 6: '1PM', 7: '2PM', 8: '3PM', 9: '4PM', 10: '5PM', 11: '6PM', 12: '7PM' };
@@ -112,7 +112,8 @@ export function degreeProgress(snap, ref, { branch, completed = [], completed_th
   if (!completed.length && !through) throw new ToolError('Pass completed with the courses they have finished, or completed_through with the last semester they finished, like "2-2".');
   if (through && !/^[1-5]-[12]$/.test(through)) throw new ToolError('completed_through must be a year and semester like "2-2".');
   const b = branchOf(branch, answers, 'Which branch are you in? It decides your compulsory courses.');
-  const chart = Object.entries(coreChart(ref, b));
+  const charts = coreChart(ref, b, answers.batch);
+  const chart = Object.entries(charts);
   const found = completed.length ? eachCourse(snap, completed, answers, { offered: false }, (code) => ({ code })).courses : [];
   const said = [...new Set(found.filter((f) => f.code).map((f) => f.code))];
   // Departments teach one course under their own codes; any of them counts.
@@ -148,7 +149,7 @@ export function degreeProgress(snap, ref, { branch, completed = [], completed_th
     towards = { minor: { name: m.name, min_courses: m.minCourses ?? null, min_units: m.minUnits ?? null, courses_done: new Set(groups.flatMap((g) => g.done)).size, groups, ...(m.verified ? {} : { unchecked: 'This list has not been checked against the Bulletin yet; tell the student to confirm it.' }) } };
   }
   return {
-    branch: b,
+    branch: b, ...batchName(answers.batch), ...pendingNote(charts, answers.batch),
     ...(through ? { assumed: `Every compulsory course up to ${through} is counted as done. Ask if they have a backlog.` } : {}),
     compulsory: { done: slots.length - left.length, of: slots.length, remaining },
     can_take_now: now,

@@ -46,8 +46,9 @@ class CourseGuideService {
   Future<Map<String, List<CourseGuideSlot>>> getCDCsForBranch(
     String branchCode, {
     String? semester,
+    int? batch,
   }) async {
-    final data = await _branchService.getBranchData(branchCode);
+    final data = await _branchService.getBranchData(branchCode, batch: batch);
 
     // The raw entries, not `cdcsForSemester` — that flattens choices, and a
     // guide that lists both halves of a choice as required is the bug this
@@ -69,20 +70,31 @@ class CourseGuideService {
     String primaryBranch,
     String? secondaryBranch, {
     String? semester,
+    int? batch,
   }) async {
     final pair = constants.dualDegreePair(primaryBranch, secondaryBranch);
     if (pair != null) {
-      return getMergedCDCs(pair.msc, pair.be, semester: semester);
+      return getMergedCDCs(
+        pair.msc,
+        pair.be,
+        semester: semester,
+        batch: batch,
+      );
     }
-    return getCDCsForBranch(primaryBranch, semester: semester);
+    return getCDCsForBranch(primaryBranch, semester: semester, batch: batch);
   }
 
   Future<Map<String, List<CourseGuideSlot>>> getMergedCDCs(
     String mscBranch,
     String beBranch, {
     String? semester,
+    int? batch,
   }) async {
-    final merged = await _branchService.getMergedCDCs(mscBranch, beBranch);
+    final merged = await _branchService.getMergedCDCs(
+      mscBranch,
+      beBranch,
+      batch: batch,
+    );
 
     final semesters = semester != null
         ? {semester: merged[semester] ?? <String>[]}

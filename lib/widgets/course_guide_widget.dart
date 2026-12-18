@@ -6,6 +6,7 @@ import '../services/data/course_guide_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/profile_service.dart';
+import '../services/data/student_batch.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../utils/branch_constants.dart' as constants;
@@ -27,6 +28,16 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
   String? _selectedPrimaryBranch;
   String? _selectedSecondaryBranch;
   String? _selectedSemester;
+
+  /// The year they joined: 2024 stands for that and earlier, 2026 for that and
+  /// later. Known from a BITS email; anyone else starts on the newest.
+  int _batch = (currentStudentBatch() ?? 2026).clamp(2024, 2026);
+
+  static const _batchLabels = {
+    2026: '2026 onwards',
+    2025: '2025',
+    2024: '2024 and earlier',
+  };
 
   /// Whether the second-branch picker is on screen. Hidden by default because
   /// most students are single degree, and a dropdown they must ignore is one
@@ -135,6 +146,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
         _selectedPrimaryBranch!,
         _selectedSecondaryBranch,
         semester: _selectedSemester,
+        batch: _batch,
       );
       if (!mounted || seq != _loadSeq) return;
       setState(() {
@@ -242,6 +254,31 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
                 if (_selectedSecondaryBranch == v) {
                   _selectedSecondaryBranch = null;
                 }
+              });
+              _loadCDCs();
+            },
+          ),
+          const SizedBox(height: AppDesign.spacingSm + 4),
+          DropdownButtonFormField<int>(
+            initialValue: _batch,
+            isExpanded: true,
+            decoration: AppDesign.inputDecoration(
+              context,
+              label: 'Year you joined',
+              prefixIcon: const Icon(
+                Icons.event_outlined,
+                size: AppDesign.iconSizeMd,
+              ),
+            ),
+            items: [
+              for (final e in _batchLabels.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              setState(() {
+                _batch = v;
+                _filtersExpanded = false;
               });
               _loadCDCs();
             },
@@ -383,7 +420,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  semester,
+                  '$semester · Joined ${_batchLabels[_batch]}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -452,6 +489,10 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
 
   // ── Results ────────────────────────────────────────────────────────────────
 
+  static const _laterYearsNote =
+      'BITS revised the curriculum for students who join in 2026 or later. '
+      'Years 2 to 4 will show here once departments publish them.';
+
   Widget _buildResults() {
     if (_isSearching && _cdcData.isEmpty) {
       return const CourseListSkeleton(count: 4);
@@ -475,6 +516,13 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
 
     final semesters =
         _cdcData.keys.where((k) => _cdcData[k]!.isNotEmpty).toList()..sort();
+    if (semesters.isEmpty && _batch == 2026 && !(_selectedSemester ?? '1-').startsWith('1-')) {
+      return EmptyStateWidget(
+        icon: Icons.hourglass_empty_rounded,
+        title: 'Year $_selectedSemester isn\'t published yet',
+        subtitle: _laterYearsNote,
+      );
+    }
     if (semesters.isEmpty) {
       return EmptyStateWidget(
         icon: Icons.search_off_rounded,
@@ -489,15 +537,30 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
       );
     }
 
+    final laterYearsPending =
+        _batch == 2026 &&
+        _selectedSemester == null &&
+        semesters.every((s) => s.startsWith('1-'));
+
     return Opacity(
       // A reload keeps the old list on screen rather than flashing a spinner —
       // dimmed so it's clear the numbers are about to change.
       opacity: _isSearching ? 0.5 : 1,
       child: ListView.builder(
         padding: const EdgeInsets.symmetric(vertical: AppDesign.spacingSm),
-        itemCount: semesters.length,
+        itemCount: semesters.length + (laterYearsPending ? 1 : 0),
         itemBuilder:
-            (context, i) => CourseGuideSemesterCard(
+            (context, i) => i == semesters.length
+                ? Padding(
+                  padding: const EdgeInsets.all(AppDesign.spacingSm),
+                  child: Text(
+                    _laterYearsNote,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+                : CourseGuideSemesterCard(
               semester: semesters[i],
               slots: _cdcData[semesters[i]]!,
               // One semester on screen is the answer itself; eight is a menu.
