@@ -1,0 +1,196 @@
+// Serves the Acad Drives bucket to signed-in users, rate-limited per user, so
+// the bucket's public r2.dev URL can be switched off.
+//
+//   GET /tabulr_meta/...   the index and course shards. Needs a Firebase ID
+//                          token (Authorization: Bearer). The response carries
+//                          X-File-Token, a signed link token for files.
+//   GET /<storagePath>?t=  a file. Browsers open these in a new tab, which
+//                          can't send a header, so the signed token rides in
+//                          the URL. It names the user, so a leaked link is
+//                          rate-limited and logged against them, and expires.
+//
+// Anyone over a limit gets 429 and one line in LOGS_BUCKET under
+// scrape-alerts/, at most once a minute per user per worker instance.
+
+const META_PREFIX = 'tabulr_meta/';
+const FILE_TOKEN_HOURS = 24;
+
+export default {
+  async fetch(request, env, ctx) {
+    const cors = corsHeaders(request, env);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return json({ error: 'Method not allowed' }, 405, cors);
+    }
+
+    const url = new URL(request.url);
+    const key = decodeURIComponent(url.pathname.slice(1));
+    if (!key || key.includes('..')) return json({ error: 'Not found' }, 404, cors);
+
+    let userId;
+    const isMeta = key.startsWith(META_PREFIX);
+    if (isMeta) {
+      const auth = request.headers.get('Authorization') || '';
+      const payload = auth.startsWith('Bearer ')
+        ? await verifyFirebaseToken(auth.slice(7), env.FIREBASE_PROJECT_ID)
+        : null;
+      userId = payload && userIdFor(payload);
+    } else {
+      userId = await verifyFileToken(url.searchParams.get('t') || '', env.FILE_SECRET);
+    }
+    if (!userId) return json({ error: 'Sign in to open Acad Drives' }, 401, cors);
+
+    const limiter = isMeta ? env.META_LIMIT : env.FILE_LIMIT;
+    const { success } = await limiter.limit({ key: userId });
+    if (!success) {
+      ctx.waitUntil(logOverLimit(env, userId, isMeta ? 'meta' : 'file', key, request));
+      return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, cors);
+    }
+
+    const object = await env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
+    if (!object) return json({ error: 'Not found' }, 404, cors);
+
+    const headers = new Headers(cors);
+    object.writeHttpMetadata(headers);
+    headers.set('ETag', object.httpEtag);
+    headers.set('Accept-Ranges', 'bytes');
+    // Per user, so never in a shared cache.
+    headers.set('Cache-Control', 'private, max-age=300');
+    if (isMeta) headers.set('X-File-Token', await signFileToken(userId, env.FILE_SECRET));
+    if (!('body' in object)) return new Response(null, { status: 304, headers });
+    let status = 200;
+    if (object.range && request.headers.has('Range')) {
+      const { offset = 0, length = object.size - offset } = object.range;
+      headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
+      status = 206;
+    }
+    return new Response(request.method === 'HEAD' ? null : object.body, { status, headers });
+  },
+};
+
+function corsHeaders(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  let allowed = [];
+  try { allowed = JSON.parse(env.ALLOWED_ORIGINS || '[]'); } catch { /* none */ }
+  const isLocalhost = /^http:\/\/localhost(:\d+)?$/.test(origin);
+  return {
+    'Access-Control-Allow-Origin': allowed.includes(origin) || isLocalhost ? origin : allowed[0] || '',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Range',
+    'Access-Control-Expose-Headers': 'X-File-Token, Content-Range',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+
+const json = (body, status, headers) => Response.json(body, { status, headers });
+
+// --- Over-limit log ---
+
+const lastLogged = new Map(); // userId -> ms, per isolate
+async function logOverLimit(env, userId, kind, key, request) {
+  const now = Date.now();
+  if (now - (lastLogged.get(userId) || 0) < 60_000) return;
+  lastLogged.set(userId, now);
+  const day = new Date(now).toISOString().slice(0, 10);
+  const line = {
+    at: new Date(now).toISOString(), userId, kind, key,
+    ip: request.headers.get('CF-Connecting-IP'), ua: request.headers.get('User-Agent'),
+  };
+  await env.LOGS_BUCKET?.put(`scrape-alerts/${day}/${userId}-${now}.json`, JSON.stringify(line));
+}
+
+// --- Signed file tokens: <userId>.<expiry seconds>.<hmac> ---
+
+async function hmac(secret, data) {
+  const key = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
+  return btoa(String.fromCharCode(...new Uint8Array(sig)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export async function signFileToken(userId, secret, now = Date.now()) {
+  const exp = Math.floor(now / 1000) + FILE_TOKEN_HOURS * 3600;
+  return `${userId}.${exp}.${await hmac(secret, `${userId}.${exp}`)}`;
+}
+
+export async function verifyFileToken(token, secret, now = Date.now()) {
+  if (!secret) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [userId, exp, sig] = parts;
+  if (!userId || !(Number(exp) > now / 1000)) return null;
+  const expected = await hmac(secret, `${userId}.${exp}`);
+  // Constant-time compare.
+  if (expected.length !== sig.length) return null;
+  let diff = 0;
+  for (let i = 0; i < sig.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
+  return diff === 0 ? userId : null;
+}
+
+// --- Firebase ID token verification ---
+// ponytail: copied from workers/cgpa-encryption (its test loads the source
+// as one module, so it can't import a shared file); keep the two in step.
+
+let cachedKeys = null;
+let cachedKeysExpiry = 0;
+
+async function getGoogleJwks() {
+  if (cachedKeys && Date.now() < cachedKeysExpiry) return cachedKeys;
+  const resp = await fetch(
+    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
+  );
+  const maxAge = Number((resp.headers.get('Cache-Control') || '').match(/max-age=(\d+)/)?.[1] || 3600);
+  const keyMap = {};
+  for (const key of (await resp.json()).keys) {
+    keyMap[key.kid] = await crypto.subtle.importKey(
+      'jwk', key, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
+    );
+  }
+  cachedKeys = keyMap;
+  cachedKeysExpiry = Date.now() + maxAge * 1000;
+  return cachedKeys;
+}
+
+function base64UrlDecode(str) {
+  const binary = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+async function verifyFirebaseToken(token, projectId) {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const header = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1])));
+    if (header.alg !== 'RS256') return null;
+    if (payload.aud !== projectId) return null;
+    if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp < now || payload.iat > now + 5) return null;
+    if (!payload.sub || !payload.email) return null;
+    const publicKey = (await getGoogleJwks())[header.kid];
+    if (!publicKey) return null;
+    const valid = await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5', publicKey, base64UrlDecode(parts[2]),
+      new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
+    );
+    return valid ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+// The users/{id} doc id, as AuthService.docIdFor: the BITS id, else
+// ext_<firebase uid> for a Google account. Anonymous accounts get nothing.
+export function userIdFor(payload) {
+  if (payload.firebase?.sign_in_provider !== 'google.com') return null;
+  const [username, domain = ''] = (payload.email || '').split('@');
+  const campus = {
+    'hyderabad.bits-pilani.ac.in': 'H', 'pilani.bits-pilani.ac.in': 'P',
+    'goa.bits-pilani.ac.in': 'G', 'dubai.bits-pilani.ac.in': 'D',
+  }[domain.toLowerCase()];
+  return campus ? `${username}${campus}` : `ext_${payload.sub}`;
+}

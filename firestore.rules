@@ -37,6 +37,14 @@ service cloud.firestore {
              email.matches('.*@dubai[.]bits-pilani[.]ac[.]in$') ? username + 'D' : '';
     }
 
+    // A real Google sign-in. Not just `request.auth != null`: an anonymous
+    // account, if that provider is ever switched on, would pass that check
+    // for anyone holding the public API key.
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
     // ── Kill switch ────────────────────────────────────────────────────────
     // Writes only: get()/exists() in rules are billed reads, so gating reads too
     // cost 2 extra per request. The client's MaintenanceGate covers the read
@@ -49,12 +57,29 @@ service cloud.firestore {
       return !maintenanceOn() || isAdmin();
     }
 
-    // Campus data (courses_master, timetable, exam_seating, metadata).
-    // Reads open for guest mode, and ungated by the kill switch: highest-volume
-    // path in the app, so its lookup cost landed on every catalogue load.
+    // Campus data. Signed-in by default; guests (timetables and electives
+    // only) get just what building a timetable reads. Exam seating, the
+    // academic calendar and course history stay behind sign-in so they can't
+    // be scraped with the API key from the web bundle. Reads are ungated by
+    // the kill switch: highest-volume path in the app.
     match /campuses/{campusId}/{sub=**} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow write: if isAdmin() && writesAllowed();
+    }
+    match /campuses/{campusId} {
+      allow read: if true;
+    }
+    match /campuses/{campusId}/timetable/{sub=**} {
+      allow read: if true;
+    }
+    match /campuses/{campusId}/metadata/{sub=**} {
+      allow read: if true;
+    }
+    match /campuses/{campusId}/courses_master/{sub=**} {
+      allow read: if true;
+    }
+    match /campuses/{campusId}/catalog/courses_master {
+      allow read: if true;
     }
 
     // Reference data. Categories are listed explicitly rather than matched with
@@ -62,8 +87,9 @@ service cloud.firestore {
     // re-grant anything a narrower rule below tried to restrict. Listing them
     // also means a NEW category is denied until someone decides its audience.
     //
-    // Public — guests build timetables without signing in, and the kill-switch
-    // message has to be fetchable while the app is down.
+    // Public — guests build timetables without signing in (the editor and
+    // generator read prerequisites, branches and duplicate courses), and the
+    // kill-switch message has to be fetchable while the app is down.
     match /reference/app_config/{sub=**} {
       allow read: if true;
       allow write: if isAdmin() && writesAllowed();
@@ -182,9 +208,10 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Academic drives — three top-level collections
+    // Academic drives — three top-level collections. Signed-in only: the file
+    // list is the scrape target (122k docs), and guests never see the screen.
     match /acad_drives_files/{docId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow write: if false;
     }
     match /acad_drives_submissions/{docId} {
@@ -268,11 +295,11 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
     match /acad_drives_tags/{docId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow write: if false;
     }
     match /acad_drives_index/{docId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow write: if false;
     }
 
@@ -291,10 +318,10 @@ service cloud.firestore {
         && resource.data.ownerId == userDocId();
     }
 
-    // Minor programmes — reference data from the Bulletin. Readable by anyone
-    // using the app (guests included, like the FAQ); only admins can edit.
+    // Minor programmes — reference data from the Bulletin. Signed-in only
+    // (guests get timetables and electives); only admins can edit.
     match /minors/{minorId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow write: if isAdmin() && writesAllowed();
     }
 

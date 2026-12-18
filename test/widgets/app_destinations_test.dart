@@ -45,11 +45,9 @@ void main() {
       expect(
         open,
         {
+          // Guests build timetables (and pick electives, a tool); the rules
+          // keep everything else to signed-in accounts.
           DrawerScreen.timetables,
-          DrawerScreen.examSeating,
-          // The Bulletin and the regulations are public.
-          DrawerScreen.minors,
-          DrawerScreen.faq,
         },
       );
     });

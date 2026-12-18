@@ -23,10 +23,14 @@ void main() {
   group('AppRoutes.screenIn', () {
     test('resolves a public destination by its slug', () {
       expect(
-        AppRoutes.screenIn(Uri.parse('https://tabulr.net/exam-seating')),
-        DrawerScreen.examSeating,
+        AppRoutes.screenIn(Uri.parse('https://tabulr.net/timetables')),
+        DrawerScreen.timetables,
       );
-      expect(AppRoutes.screenIn(Uri.parse('/minors')), DrawerScreen.minors);
+    });
+
+    test('a guest cannot open a signed-in screen by its slug', () {
+      expect(AppRoutes.screenIn(Uri.parse('/exam-seating')), isNull);
+      expect(AppRoutes.screenIn(Uri.parse('/minors')), isNull);
     });
 
     test('ignores a destination the current user cannot reach', () {
@@ -144,7 +148,7 @@ void main() {
             'to the app instead of showing an empty profile form',
       );
       // The tools reached from the timetable list are gated the same way.
-      for (final tool in [AppTool.electives, AppTool.prerequisites]) {
+      for (final tool in [AppTool.prerequisites, AppTool.courseHistory]) {
         expect(AppRoutes.pathForTool(tool), isNotNull, reason: tool.name);
         expect(
           AppRoutes.pageIn(Uri.parse(AppRoutes.pathForTool(tool)!)),

@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 import '../../constants/app_constants.dart';
+import '../../services/data/acad_drives_service.dart';
 import '../../models/data_freshness.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
@@ -85,7 +85,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
 
     Future<DateTime?> drivesIndex() async {
       try {
-        final res = await http.get(Uri.parse(AppUrls.acadDrivesIndexUrl)).timeout(const Duration(seconds: 8));
+        final res = await AcadDrivesService.authedGet(Uri.parse(AppUrls.acadDrivesIndexUrl), const Duration(seconds: 8));
         return parseUploadStamp((jsonDecode(res.body) as Map)['updatedAt']);
       } catch (_) {
         return null;

@@ -15,6 +15,26 @@ class AcadDrivesService {
   final LocalCacheService _localCache = LocalCacheService();
 
   static const _cacheKey = 'acad_drives_index';
+
+  /// The worker's signed link token (X-File-Token), added to file URLs:
+  /// files open in a new tab, which can't send the sign-in header.
+  static String? fileToken;
+
+  /// GET from the Acad Drives worker with the user's Firebase ID token.
+  static Future<http.Response> authedGet(Uri uri, Duration timeout) async {
+    String? idToken;
+    try {
+      idToken = await AuthService().currentUser?.getIdToken();
+    } catch (_) {
+      // Firebase not up (tests, early startup): the worker answers 401.
+    }
+    final response = await http.get(uri, headers: {
+      if (idToken != null) 'Authorization': 'Bearer $idToken',
+    }).timeout(timeout);
+    final token = response.headers['x-file-token'];
+    if (token != null) fileToken = token;
+    return response;
+  }
   List<Map<String, dynamic>>? _allCoursesCache;
   final Map<String, AcadCourseFiles> _filesCache = {};
 
@@ -41,9 +61,10 @@ class AcadDrivesService {
           await _localCache.read(_cacheKey, maxAgeHours: _indexCacheHours);
       if (cached != null) return _allCoursesCache = cached;
     }
-    final response = await http
-        .get(Uri.parse(AppUrls.acadDrivesIndexUrl))
-        .timeout(const Duration(seconds: 20));
+    final response = await authedGet(
+      Uri.parse(AppUrls.acadDrivesIndexUrl),
+      const Duration(seconds: 20),
+    );
     if (response.statusCode != 200) {
       throw Exception('Course index unavailable (${response.statusCode})');
     }
@@ -80,9 +101,8 @@ class AcadDrivesService {
     if (!refresh && _filesCache[courseCode] != null) {
       return _filesCache[courseCode]!;
     }
-    final response = await http
-        .get(shardUrl(courseCode))
-        .timeout(const Duration(seconds: 30));
+    final response =
+        await authedGet(shardUrl(courseCode), const Duration(seconds: 30));
     if (response.statusCode == 404) {
       return const AcadCourseFiles(files: [], driveLinks: {});
     }
@@ -116,7 +136,8 @@ class AcadDrivesService {
   ]) {
     final storagePath = file['storagePath'];
     if (storagePath is String && storagePath.isNotEmpty) {
-      file['url'] = '${AppUrls.acadDrivesBase}/$storagePath';
+      file['url'] = '${AppUrls.acadDrivesBase}/$storagePath'
+          '${fileToken == null ? '' : '?t=${Uri.encodeQueryComponent(fileToken!)}'}';
     }
     final driveFileId = file['driveFileId'];
     if (file['folderMetadata'] == null && driveFileId is String) {
@@ -130,6 +151,9 @@ class AcadDrivesService {
 
   Future<List<Map<String, dynamic>>> fetchFilesByIds(Set<String> fileIds) async {
     if (fileIds.isEmpty) return [];
+    // These come from Firestore, not a shard, so a session that only read
+    // the cached index has no link token yet.
+    if (fileToken == null) await fetchAllCoursesData(refresh: true);
     final idList = fileIds.toList();
     final snapshots = await Future.wait([
       for (var i = 0; i < idList.length; i += 30)

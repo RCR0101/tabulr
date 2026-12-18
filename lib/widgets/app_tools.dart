@@ -206,6 +206,9 @@ abstract final class AppTools {
           'Browse discipline, humanities and open electives in one place',
       inEditorMenu: true,
       segment: 'electives',
+      // Guests get timetables and electives only; the Firestore rules keep
+      // every other collection to signed-in accounts.
+      signedInOnly: false,
       build:
           (link) => DeferredScreen(
             load: electives_screen.loadLibrary,
@@ -226,8 +229,6 @@ abstract final class AppTools {
             builder: () => minors_screen.MinorsScreen(selectionLink: link),
           ),
     ),
-    // Open to guests: it is registrar data, and someone deciding whether a
-    // course is worth waiting for benefits from it before signing up.
     AppTool.courseHistory => AppToolInfo(
       tool: tool,
       icon: Icons.history_toggle_off,
@@ -237,7 +238,6 @@ abstract final class AppTools {
           'one was last offered',
       inEditorMenu: false,
       segment: 'course-history',
-      signedInOnly: false,
       build:
           (_) => DeferredScreen(
             load: course_history_screen.loadLibrary,

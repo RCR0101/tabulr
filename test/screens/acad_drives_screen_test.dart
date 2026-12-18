@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/screens/acad_drives_screen.dart';
+import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/services/data/acad_drives_service.dart';
 
 /// 3,000 files: D1 has 20 week folders of 100 lectures, D2 a PYQ tree.
@@ -58,7 +59,15 @@ void main() {
       {'storagePath': 'tabulr_drives/x.pdf', 'url': 'https://old/x.pdf', 'driveFileId': 'g1'},
       {'contributor': 'Asha'},
     );
-    expect(f['url'], endsWith('.r2.dev/tabulr_drives/x.pdf'));
+    expect(f['url'], '${AppUrls.acadDrivesBase}/tabulr_drives/x.pdf');
+    // Signed in: the worker's link token rides along, since a new tab can't
+    // send the sign-in header.
+    AcadDrivesService.fileToken = 'f1H.9.s+g';
+    addTearDown(() => AcadDrivesService.fileToken = null);
+    expect(
+      AcadDrivesService.normalizeFile({'storagePath': 'a.pdf'})['url'],
+      '${AppUrls.acadDrivesBase}/a.pdf?t=f1H.9.s%2Bg',
+    );
     expect(f['folderMetadata'], {'drive_link': 'https://drive.google.com/file/d/g1/view'});
     expect(f['contributor'], 'Asha');
   });

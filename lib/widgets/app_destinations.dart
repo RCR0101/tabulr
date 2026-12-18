@@ -139,7 +139,7 @@ abstract final class AppDestinations {
       icon: Icons.event_seat,
       label: 'Exam Seating',
       description: 'Find your exam room from your student ID',
-      access: DestinationAccess.everyone,
+      access: DestinationAccess.signedIn,
     ),
     DrawerScreen.acadDrives => const AppDestination(
       screen: DrawerScreen.acadDrives,
@@ -163,15 +163,13 @@ abstract final class AppDestinations {
       description: 'Course announcements from your classmates',
       access: DestinationAccess.hyderabad,
     ),
-    // Open to guests: the Bulletin is public, and someone deciding whether
-    // to sign up benefits from it as much as a logged-in student.
     DrawerScreen.minors => const AppDestination(
       screen: DrawerScreen.minors,
       slug: 'minors',
       icon: Icons.workspace_premium_outlined,
       label: 'Minors',
       description: 'Browse minor programmes and track your progress',
-      access: DestinationAccess.everyone,
+      access: DestinationAccess.signedIn,
     ),
     DrawerScreen.faq => const AppDestination(
       screen: DrawerScreen.faq,
@@ -179,7 +177,7 @@ abstract final class AppDestinations {
       icon: Icons.help_outline,
       label: 'Academic FAQ',
       description: 'Rules on grades, attendance, registration and more',
-      access: DestinationAccess.everyone,
+      access: DestinationAccess.signedIn,
     ),
     DrawerScreen.bugReport => const AppDestination(
       screen: DrawerScreen.bugReport,

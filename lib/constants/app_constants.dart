@@ -91,13 +91,11 @@ abstract final class AppUrls {
       'https://cgpa-encryption.dalmia-aryan.workers.dev';
   static const String githubRepo =
       'https://github.com/RCR0101/tabulr';
-  /// Public base of the Acad Drives bucket. Every file URL, the index and
-  /// the per-course shards are built from it, so moving the bucket to a custom
-  /// domain is this one line.
-  // ponytail: r2.dev is Cloudflare's rate-limited dev endpoint (no edge cache,
-  // no compression); swap for a custom domain once tabulr.net is on Cloudflare.
+  /// The Acad Drives bucket, served by workers/acad-drives to signed-in
+  /// users only (rate-limited per user). Every file URL, the index and the
+  /// per-course shards are built from it.
   static const String acadDrivesBase =
-      'https://pub-f49326688b9147a48953bfe887abd9ce.r2.dev';
+      'https://acad-drives.dalmia-aryan.workers.dev';
   static const String acadDrivesIndexUrl =
       '$acadDrivesBase/tabulr_meta/acad-drives-index.json';
 }

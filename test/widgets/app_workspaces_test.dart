@@ -45,15 +45,15 @@ void main() {
   test('guests retain public features without inheriting private access', () {
     expect(
       AppWorkspaces.of(AppWorkspace.degree).visibleEntries.map((e) => e.id),
-      ['minors'],
+      ['electives'],
     );
     expect(
       AppWorkspaces.of(AppWorkspace.explore).visibleEntries.map((e) => e.id),
-      ['courseHistory'],
+      isEmpty,
     );
     expect(
       AppWorkspaces.of(AppWorkspace.help).visibleEntries.map((e) => e.id),
-      ['guide', 'faq', 'credits'],
+      ['guide', 'credits'],
     );
     expect(AppWorkspaces.of(AppWorkspace.calendar).visibleEntries, isEmpty);
     expect(AppWorkspaces.of(AppWorkspace.admin).visibleEntries, isEmpty);

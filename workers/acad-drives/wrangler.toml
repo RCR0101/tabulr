@@ -1,0 +1,35 @@
+name = "acad-drives"
+main = "src/index.js"
+compatibility_date = "2024-09-23"
+
+# Serves the Acad Drives bucket to signed-in users only, so the r2.dev public
+# URL can be switched off. FILE_SECRET signs the short-lived file links:
+#   wrangler secret put FILE_SECRET
+[vars]
+ALLOWED_ORIGINS = '["https://tabulr.net","https://timetable-maker-3c8e0--preview-4mkkw3uw.web.app"]'
+FIREBASE_PROJECT_ID = "timetable-maker-3c8e0"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "tabulr-drives"
+
+# Over-limit events land here, next to the app's own logs.
+[[r2_buckets]]
+binding = "LOGS_BUCKET"
+bucket_name = "tabulr-test-logs"
+
+# Per user, per minute. Browsing a course is one shard; a bulk zip of a big
+# course is the heaviest real use of files.
+[[ratelimits]]
+name = "META_LIMIT"
+namespace_id = "2001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[ratelimits]]
+name = "FILE_LIMIT"
+namespace_id = "2002"
+  [ratelimits.simple]
+  limit = 150
+  period = 60

@@ -19,7 +19,19 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const BASE = 'https://pub-f49326688b9147a48953bfe887abd9ce.r2.dev';
+// The bucket's public URL is off (workers/acad-drives serves the app), so
+// read it with the crawler's R2 keys from the same .env.
+let s3;
+async function r2Get(key) {
+  const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
+  s3 ??= new S3Client({
+    endpoint: process.env.CLOUDFLARE_R2_ENDPOINT, region: 'auto',
+    credentials: { accessKeyId: process.env.CLOUDFLARE_R2_ACCESS_KEY_ID, secretAccessKey: process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY },
+  });
+  const res = await s3.send(new GetObjectCommand({ Bucket: process.env.CLOUDFLARE_R2_BUCKET_NAME || 'tabulr-drives', Key: key }),
+    { abortSignal: AbortSignal.timeout(120000) });
+  return Buffer.from(await res.Body.transformToByteArray());
+}
 const OLLAMA = process.env.OLLAMA_HOST || 'http://127.0.0.1:11434';
 // Speed knobs. 80 dpi scored the same as 110 on the CS F211 labels with images 40% faster; cropping to the header lost papers, and less text saved nothing.
 const TEXT_CHARS = +(process.env.ENRICH_TEXT_CHARS || 3000);
@@ -250,7 +262,7 @@ async function main() {
       // A file that gave nothing last time (unreadable then) is tried again.
       .filter((f) => redo || (f.content_meta?.v ?? 0) < ENRICH_VERSION || f.content_meta?.source === 'none');
   } else {
-    files = (await (await fetch(`${BASE}/tabulr_meta/acad-drives/files/${shard}.json`)).json()).files;
+    files = JSON.parse(await r2Get(`tabulr_meta/acad-drives/files/${shard}.json`)).files;
   }
   const labels = opt('--labels', null);
   const only = labels && new Set(Object.keys(JSON.parse(fs.readFileSync(labels, 'utf8'))));
@@ -267,9 +279,7 @@ async function main() {
     if (fs.existsSync(local)) return local;
     for (let attempt = 1; ; attempt++) {
       try {
-        const r = await fetch(`${BASE}/${encodeURI(f.storagePath)}`, { signal: AbortSignal.timeout(120000) });
-        if (!r.ok) throw new Error(`R2 ${r.status}`);
-        fs.writeFileSync(local, Buffer.from(await r.arrayBuffer()));
+        fs.writeFileSync(local, await r2Get(f.storagePath));
         return local;
       } catch (e) { if (attempt >= 3) throw e; await new Promise((res) => setTimeout(res, 5000 * attempt)); }
     }

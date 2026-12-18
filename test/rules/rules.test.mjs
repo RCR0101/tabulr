@@ -486,9 +486,40 @@ await test('a guest reads reference data', async () => {
   await assertSucceeds(getDoc(doc(guest, 'reference/prerequisites/courses/CS_F211')));
 });
 
-await test('a guest reads minors', async () => {
+// Guests get timetables and electives only; anything else would be
+// scrapable with the API key from the web bundle.
+const SIGNED_IN_ONLY = [
+  'minors/finance',
+  'acad_drives_files/f1',
+  'acad_drives_index/i1',
+  'acad_drives_tags/t1',
+  'campuses/hyderabad/exam_seating/current',
+  'campuses/hyderabad/academicCalendar/current',
+  'campuses/hyderabad/catalog/course_history',
+];
+for (const path of SIGNED_IN_ONLY) {
+  await test(`a guest CANNOT read ${path}`, async () => {
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+  });
+  await test(`an anonymous account CANNOT read ${path}`, async () => {
+    const anon = env.authenticatedContext('anon1', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+    await assertFails(getDoc(doc(anon, path)));
+  });
+  await test(`a signed-in user reads ${path}`, async () => {
+    await assertSucceeds(getDoc(doc(user(HYD), path)));
+  });
+}
+
+await test('a guest reads what building a timetable needs', async () => {
   const guest = env.unauthenticatedContext().firestore();
-  await assertSucceeds(getDoc(doc(guest, 'minors/finance')));
+  for (const path of ['campuses/hyderabad', 'campuses/hyderabad/courses_master/CS_F111',
+    'campuses/hyderabad/catalog/courses_master', 'reference/duplicate_courses/data/x']) {
+    await assertSucceeds(getDoc(doc(guest, path)));
+  }
+});
+
+await test('a guest CANNOT list acad drive files in bulk', async () => {
+  await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'acad_drives_files')));
 });
 
 await test('a non-admin still cannot write campus data', async () => {
