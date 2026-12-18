@@ -297,3 +297,16 @@ test('a friend\'s shared link is opened by the server and compared', async () =>
   assert.match(body(await c.modern('tools/call', { name: 'check_timetable', arguments: { sections: ['tabulr.net/s/5f2c9b1a-0000-4000-8000-abcdefabcdef'] } })).error, /doesn't open a timetable/);
   student = { on: false };
 });
+
+test('a whole timetable\'s link, as the server writes it, can be pasted back', async () => {
+  const c = connect();
+  const call = async (name, args) => body(await c.modern('tools/call', { name, arguments: args }));
+  const built = await call('generate_timetables', { core: '2-1', branch: 'A7', mandatory: ['principles of economics'], askPreferences: false });
+  const link = built.options[0].open_in_tabulr;
+  assert.ok(link.length > 100, link);
+  const checked = await call('check_timetable', { sections: [link] });
+  assert.equal(checked.sections?.length, built.options[0].sections.length, checked.error);
+  assert.ok((await call('swap_section', { sections: [link], course: 'OOP', type: 'practical' })).changes);
+  assert.deepEqual((await call('check_timetable', { sections: ['DBMS L1'], friend: [link] })).with_friend.classes_together, []);
+  assert.match((await call('check_timetable', { sections: ['x'.repeat(500)] })).error, /isn't a section pick/);
+});

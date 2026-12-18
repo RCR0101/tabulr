@@ -58,6 +58,7 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: 
 
 const BRANCH = { type: 'string', description: 'The student\'s branch, like "A7" or "Computer Science", only if they said it. Both halves of a dual degree, like "B4+A7". Tabulr remembers it.' };
 const YEAR_SEM = 'Year and semester as BITS writes it: "2-1" is second year, first semester.';
+const PICK = { type: 'string', maxLength: 1000 }; // room for a link to a whole timetable
 const courseList = (maxItems) => ({ type: 'array', maxItems, items: { type: 'string' }, description: 'One or more courses as the student said them: names, nicknames ("DBMS") or codes. Ask for all of them in one call.' });
 const COURSE = 'The course as the student said it: a name ("Database Systems"), a nickname ("DBMS") or a code ("CS F212").';
 const str = (description) => ({ type: 'string', description });
@@ -83,7 +84,7 @@ const TOOLS = [
     name: 'check_timetable',
     title: 'Check a timetable',
     description: 'Check a set of chosen sections, or a Tabulr link the student pasted, for class clashes, exam clashes and missing section types, with hours per day and total units. Example: {"sections":["DBMS L1","DBMS P2","MATH F211 L1","MATH F211 T3"]}.',
-    inputSchema: { type: 'object', properties: { sections: { type: 'array', maxItems: 30, items: { type: 'string' }, description: 'Picks as "<course name or code> <section id>", or one tabulr.net/s/ link on its own.' }, friend: { type: 'array', maxItems: 30, items: { type: 'string' }, description: 'A friend\'s timetable, in the same form, to see when both are free.' }, branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['sections'] },
+    inputSchema: { type: 'object', properties: { sections: { type: 'array', maxItems: 30, items: PICK, description: 'Picks as "<course name or code> <section id>", or one tabulr.net/s/ link on its own.' }, friend: { type: 'array', maxItems: 30, items: PICK, description: 'A friend\'s timetable, in the same form, to see when both are free.' }, branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['sections'] },
     view: true,
     run: async (a, c) => {
       const { codes, ...out } = checkTimetable(c.snap, a, c.answers, c.friend);
@@ -94,7 +95,7 @@ const TOOLS = [
     name: 'swap_section',
     title: 'Change one section',
     description: 'For a student who likes their timetable but wants one thing changed ("same, but move my Maths tutorial") or one course added: which other sections of that course fit around the rest. Example: {"sections":["DBMS L1","DBMS P2","M3 L1","M3 T3"],"course":"M3","type":"tutorial"}.',
-    inputSchema: { type: 'object', properties: { sections: { type: 'array', maxItems: 30, items: { type: 'string' }, description: 'The whole current timetable: picks as for check_timetable, or one tabulr.net/s/ link on its own.' }, course: str('The course to change or add, as the student said it.'), type: { type: 'string', enum: ['lecture', 'tutorial', 'practical'], description: 'Omit to see every type.' }, branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['sections', 'course'] },
+    inputSchema: { type: 'object', properties: { sections: { type: 'array', maxItems: 30, items: PICK, description: 'The whole current timetable: picks as for check_timetable, or one tabulr.net/s/ link on its own.' }, course: str('The course to change or add, as the student said it.'), type: { type: 'string', enum: ['lecture', 'tutorial', 'practical'], description: 'Omit to see every type.' }, branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['sections', 'course'] },
     run: (a, c) => swapSection(c.snap, a, c.answers),
   },
   {

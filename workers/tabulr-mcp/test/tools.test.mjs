@@ -25,15 +25,19 @@ test('hostile arguments are refused before any tool runs', () => {
   const schema = {
     properties: {
       query: { type: 'string', description: 'words' }, kind: { type: 'string', enum: ['DEL'] },
-      n: { type: 'integer', minimum: 1, maximum: 3 }, list: { type: 'array', maxItems: 2, items: { type: 'string' } },
+      n: { type: 'integer', minimum: 1, maximum: 3 }, on: { type: 'boolean' }, list: { type: 'array', maxItems: 2, items: { type: 'string' } },
     },
     required: ['query'],
   };
   assert.deepEqual(validate(schema, { query: 'a', n: 2, extra: 1 }), { query: 'a', n: 2 });
+  // Sent as text by an assistant that has an old tool list.
+  assert.deepEqual(validate(schema, { query: 'a', n: '2', on: 'true', list: 'ab' }), { query: 'a', n: 2, on: true, list: ['ab'] });
+  assert.deepEqual(validate(schema, { query: 'a', list: '["x","y"]' }).list, ['x', 'y']);
   for (const [bad, re] of [
     [null, /object/], [[], /object/], [{}, /query is required/], [{ query: 1 }, /text/], [{ query: 'q'.repeat(101) }, /too long/],
     [{ query: 'a', kind: 'x' }, /one of DEL/], [{ query: 'a', n: 9 }, /from 1 to 3/], [{ query: 'a', n: 1.5 }, /whole number/],
-    [{ query: 'a', list: ['a', 'b', 'c'] }, /at most 2/], [{ query: 'a', list: [{}] }, /text/], [{ query: 'a', list: 'ab' }, /list/],
+    [{ query: 'a', list: ['a', 'b', 'c'] }, /at most 2/], [{ query: 'a', list: [{}] }, /text/], [{ query: 'a', list: '[oops' }, /list/],
+    [{ query: 'a', n: 'two' }, /whole number/], [{ query: 'a', on: 'yes' }, /true or false/],
   ]) err(() => validate(schema, bad), re);
 });
 

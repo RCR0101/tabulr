@@ -33,10 +33,18 @@ export function validate(schema, args) {
 }
 
 function checkValue(name, p, v) {
+  // An assistant with an old tool list doesn't know a newer argument's type
+  // and sends it as text.
+  if (typeof v === 'string') {
+    if (p.type === 'boolean' && /^(true|false)$/i.test(v)) v = v.toLowerCase() === 'true';
+    else if (p.type === 'integer' && /^\d{1,4}$/.test(v)) v = Number(v);
+    else if (p.type === 'array' && v.startsWith('[')) { try { v = JSON.parse(v); } catch { /* refused below */ } }
+    else if (p.type === 'array') v = [v];
+  }
   switch (p.type) {
     case 'string':
       if (typeof v !== 'string') throw new ToolError(`${name} must be text.`);
-      if (v.length > 100) throw new ToolError(`${name} is too long; keep it under 100 characters.`);
+      if (v.length > (p.maxLength ?? 100)) throw new ToolError(`${name} is too long; keep it under ${p.maxLength ?? 100} characters.`);
       if (p.enum && !p.enum.includes(v)) throw new ToolError(`${name} must be one of ${p.enum.join(', ')}.`);
       return v;
     case 'integer':
@@ -162,8 +170,9 @@ function parsePicks(snap, sections, answers) {
   }
   if (sections.every(Array.isArray)) return linkedPicks(snap, sections);
   const parts = sections.map((raw) => {
-    const m = String(raw).trim().match(/^(.*?)[\s-]+([LTP]\d+)$/i);
-    if (!m) throw new ToolError(`"${raw}" isn't a section pick; write it as the course then the section id, like "CS F211 L1".`);
+    // Only a link may be long, and those never get here.
+    const m = raw.length <= 100 && raw.trim().match(/^(.*?)[\s-]+([LTP]\d+)$/i);
+    if (!m) throw new ToolError(`"${raw.slice(0, 100)}" isn't a section pick; write it as the course then the section id, like "CS F211 L1".`);
     return [m[1], m[2].toUpperCase()];
   });
   const found = resolveCourses(snap, parts.map(([course]) => course), answers);
