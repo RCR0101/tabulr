@@ -382,12 +382,13 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
       if (selectedCourses == null || selectedCourses.isEmpty) return;
 
-      final importedCount = _controller.importCoursesFromTimetable(
-        selectedCourses,
-      );
+      final (added: importedCount, :leftOut) = _controller
+          .importCoursesFromTimetable(selectedCourses);
       _rebuildTabController();
 
-      if (mounted && importedCount > 0) {
+      if (mounted && leftOut.isNotEmpty) {
+        _showLeftOut(importedCount, leftOut);
+      } else if (mounted && importedCount > 0) {
         ToastService.showSuccess(
           'Imported $importedCount course${importedCount != 1 ? 's' : ''}!',
         );
@@ -451,7 +452,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       _rebuildTabController();
 
       if (mounted) {
-        if (importResult.saveSuccess) {
+        if (importResult.saveSuccess && importResult.leftOut.isNotEmpty) {
+          _showLeftOut(importResult.importedCount, importResult.leftOut);
+        } else if (importResult.saveSuccess) {
           ToastService.showSuccess(
             'Imported ${importResult.importedCount} courses from ${parsed.semesters.length} semesters!',
           );
@@ -469,6 +472,17 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     }
   }
 
+  /// Names the courses an import kept out, since a record is counted in units
+  /// or credit hours and never both.
+  void _showLeftOut(int added, List<String> codes) {
+    final kind =
+        _controller.cgpaData.isInCreditHours ?? false ? 'credit hours' : 'units';
+    ToastService.showWarning(
+      'Added $added. Left out ${codes.join(', ')}: your record is in $kind, '
+      'and Tabulr has no $kind for ${codes.length == 1 ? 'it' : 'them'}.',
+    );
+  }
+
   Future<void> _loadCDCs() async {
     try {
       final result = await AppDialog.adaptive<AutoLoadCDCResult>(
@@ -480,7 +494,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       if (result == null || !mounted) return;
 
       final semesterName = _controller.semesters[_tabController.index];
-      final importedCount = await _controller.loadCDCs(
+      final (added: importedCount, :leftOut) = await _controller.loadCDCs(
         primaryBranch: result.primaryBranch,
         secondaryBranch: result.secondaryBranch,
         semester: result.semester,
@@ -489,7 +503,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       );
 
       if (mounted) {
-        if (importedCount > 0) {
+        if (leftOut.isNotEmpty) {
+          _showLeftOut(importedCount, leftOut);
+        } else if (importedCount > 0) {
           ToastService.showSuccess(
             'Added $importedCount CDC course${importedCount != 1 ? 's' : ''} from ${result.semester} to $semesterName!',
           );
@@ -611,7 +627,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    '${semesterData.courses.length} courses • ${semesterData.totalCredits.toStringAsFixed(0)} credits',
+                                    '${semesterData.courses.length} courses • ${semesterData.totalCredits.toStringAsFixed(0)} ${_controller.cgpaData.isInCreditHours == true ? 'credit hours' : 'credits'}',
                                     style: Theme.of(
                                       context,
                                     ).textTheme.bodySmall?.copyWith(
@@ -1396,7 +1412,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
   Widget _buildCGPASummary() {
     final isMobile = ResponsiveService.isMobile(context);
 
-    return Container(
+    final summary = Container(
       key: TutorialKeys.cgpaSummary,
       margin: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 20, vertical: 6),
       child:
@@ -1420,7 +1436,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                     child: AppTappable(
                       onTap: () => _showSemesterCreditsDetails(),
                       child: _buildSummaryCard(
-                        'Credits',
+                        _controller.cgpaData.isInCreditHours == true ? 'Hours' : 'Credits',
                         _controller.cgpaData.effectiveTotalCredits
                             .toStringAsFixed(0),
                         Icons.school_rounded,
@@ -1457,7 +1473,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                     child: AppTappable(
                       onTap: () => _showSemesterCreditsDetails(),
                       child: _buildSummaryCard(
-                        'Total Credits',
+                        _controller.cgpaData.isInCreditHours == true
+                            ? 'Total Credit Hours'
+                            : 'Total Credits',
                         _controller.cgpaData.effectiveTotalCredits
                             .toStringAsFixed(0),
                         Icons.school_rounded,
@@ -1476,6 +1494,48 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                   ),
                 ],
               ),
+    );
+    final odd = _controller.cgpaData.oddlyCounted;
+    if (odd.isEmpty) return summary;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [summary, _buildMixedCreditsNotice(odd)],
+    );
+  }
+
+  /// Only a record saved before imports were checked can get here.
+  Widget _buildMixedCreditsNotice(List<String> odd) {
+    final scheme = Theme.of(context).colorScheme;
+    final most =
+        _controller.cgpaData.semesters.values
+                    .expand((s) => s.courses)
+                    .firstWhere((c) => !odd.contains(c.courseCode))
+                    .isInCreditHours
+            ? 'credit hours'
+            : 'units';
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: AppDesign.cardBorderRadius(context),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded, size: 20, color: scheme.onErrorContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'This CGPA is wrong: your record mixes units and credit hours. '
+              'Most of it is in $most. Remove ${odd.join(', ')}, then add '
+              '${odd.length == 1 ? 'it' : 'them'} again.',
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

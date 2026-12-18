@@ -417,14 +417,36 @@ class PerformanceSheetParser {
     return rawName;
   }
 
+  /// The sheet as a CGPA record, counted one way throughout: [inHours] when the
+  /// record it joins has decided, else whichever keeps more of the sheet.
+  /// Courses with no weight that way are added to [leftOut] instead.
   static CGPAData toCGPAData(
     ParsedPerformanceSheet parsed,
-    List<AllCourse> allCourses,
-  ) {
+    List<AllCourse> allCourses, {
+    bool? inHours,
+    List<String>? leftOut,
+  }) {
     final courseMap = <String, AllCourse>{};
     for (final course in allCourses) {
       courseMap[course.courseCode.toUpperCase()] = course;
     }
+
+    double? weightOf(String code, bool hours) {
+      final course = courseMap[code.toUpperCase()];
+      if (hours) return (course?.creditHours ?? 0) > 0 ? course!.creditHours : null;
+      if (course == null) return 3.0;
+      return course.isInCreditHours ? null : course.creditValue;
+    }
+
+    final codes = [
+      for (final s in parsed.semesters)
+        for (final c in s.courses) c.courseCode,
+    ];
+    int lost(bool hours) => codes.where((c) => weightOf(c, hours) == null).length;
+    final hours =
+        inHours ??
+        (lost(true) < lost(false) ||
+            (lost(true) == lost(false) && codes.any(CGPAData.isRevisedCode)));
 
     final semesterMap = <String, SemesterData>{};
 
@@ -433,6 +455,11 @@ class PerformanceSheetParser {
 
       for (final entry in semester.courses) {
         final lookup = courseMap[entry.courseCode.toUpperCase()];
+        final weight = weightOf(entry.courseCode, hours);
+        if (weight == null) {
+          leftOut?.add(entry.courseCode);
+          continue;
+        }
         // ATCs minus NC — an NC report doesn't mark a course as ATC.
         final isATC = GradeConstants.atc.contains(entry.grade) &&
             entry.grade != 'NC';
@@ -440,12 +467,15 @@ class PerformanceSheetParser {
         courses.add(CourseEntry(
           courseCode: entry.courseCode,
           courseTitle: lookup?.courseTitle ?? entry.courseCode,
-          credits: lookup?.credits ?? 3.0,
-          isInCreditHours: lookup?.isInCreditHours ?? false,
+          credits: weight,
+          isInCreditHours: hours,
           courseType: isATC ? CourseType.atc : CourseType.normal,
           grade: entry.grade,
         ));
       }
+
+      // An empty one would wipe what the record already has for it.
+      if (courses.isEmpty) continue;
 
       final existing = semesterMap[semester.normalizedName];
       semesterMap[semester.normalizedName] = SemesterData(

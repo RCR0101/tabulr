@@ -199,6 +199,41 @@ void main() {
         );
       });
 
+      AllCourse course(String code, {double units = 0, double hours = 0}) => AllCourse(
+            courseCode: code,
+            courseTitle: code,
+            creditValue: units,
+            creditHours: hours,
+            type: 'Normal',
+          );
+
+      test('a course published both ways joins the way the record counts', () {
+        controller.addCourseToSemester('1-1', course('CS F211', units: 4));
+        controller.addCourseToSemester('1-1', course('BIO G512', units: 5, hours: 15));
+        expect(controller.cgpaData.semesters['1-1']!.courses.last.credits, 5);
+
+        final hours = CGPACalculatorController();
+        addTearDown(hours.dispose);
+        hours.addCourseToSemester('1-1', course('MATH U101', units: 3, hours: 10));
+        hours.addCourseToSemester('1-1', course('BITS F234', units: 4, hours: 6));
+        expect(hours.cgpaData.semesters['1-1']!.courses.map((c) => c.credits), [10, 6]);
+        expect(hours.cgpaData.oddlyCounted, isEmpty);
+      });
+
+      test('a timetable import names what it leaves out, and never mixes', () {
+        final result = controller.importCoursesFromTimetable({
+          '1-1': [
+            course('MATH U101', units: 3, hours: 10),
+            course('PHY U110', hours: 3),
+            course('CS F211', units: 4),
+          ],
+        });
+        expect(result.added, 2);
+        expect(result.leftOut, ['CS F211']);
+        expect(controller.cgpaData.isInCreditHours, isTrue);
+        expect(controller.cgpaData.oddlyCounted, isEmpty);
+      });
+
       test('removeCourseFromSemester removes course', () {
         controller.addSemester('1-1');
         final course = AllCourse(
@@ -303,7 +338,7 @@ void main() {
           AllCourse(courseCode: 'MATH F111', courseTitle: 'Math I', creditValue: 4, type: 'Normal'),
         ];
 
-        final count = controller.importCoursesFromTimetable({'1-1': courses});
+        final count = controller.importCoursesFromTimetable({'1-1': courses}).added;
         expect(count, 2);
         expect(controller.cgpaData.semesters['1-1']!.courses.length, 2);
       });

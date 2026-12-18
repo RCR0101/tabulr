@@ -319,10 +319,7 @@ class CGPAService {
     try {
       final master = CoursesMasterService();
       await master.loadForCampus();
-      return data.restatedInHours((code) {
-        final entry = master.get(code);
-        return entry != null && entry.isInCreditHours ? entry.creditHours : 0;
-      });
+      return data.restatedInHours((code) => master.get(code)?.creditHours ?? 0);
     } catch (e) {
       SecureLogger.warning('CGPA', 'Could not restate record in credit hours', {
         'error': e.toString(),

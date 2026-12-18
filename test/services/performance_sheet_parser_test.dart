@@ -339,6 +339,36 @@ void main() {
       expect(sem.courses[1].credits, 3.0);
     });
 
+    test('a sheet is counted one way throughout', () {
+      AllCourse both(String code, double units, double hours) => AllCourse(
+          courseCode: code, courseTitle: code, creditValue: units, creditHours: hours, type: 'Normal');
+      final catalog = [
+        both('MATH U101', 0, 10),
+        both('PHY U110', 0, 3),
+        both('BIO G512', 5, 15),
+        both('CS F111', 4, 0),
+        both('CS F211', 4, 0),
+      ];
+      List<(String, double, bool)> read(List<String> codes, {bool? inHours, List<String>? leftOut}) => [
+            for (final s in PerformanceSheetParser.toCGPAData(
+                    _sheet([_semester('1-1', [for (final c in codes) _entry(c, 'A')])]), catalog,
+                    inHours: inHours, leftOut: leftOut)
+                .semesters
+                .values)
+              for (final c in s.courses) (c.courseCode, c.credits, c.isInCreditHours),
+          ];
+
+      final out = <String>[];
+      expect(read(['MATH U101', 'PHY U110', 'UNKNOWN F999'], leftOut: out),
+          [('MATH U101', 10.0, true), ('PHY U110', 3.0, true)]);
+      expect(out, ['UNKNOWN F999']); // no invented 3 among hours
+      // Published both ways, and nothing says 2026: units, as before.
+      expect(read(['BIO G512']), [('BIO G512', 5.0, false)]);
+      expect(read(['CS F111', 'CS F211', 'PHY U110']), [('CS F111', 4.0, false), ('CS F211', 4.0, false)]);
+      expect(read(['BIO G512', 'CS F111'], inHours: true), [('BIO G512', 15.0, true)]);
+      expect(read(['CS F111'], inHours: true), isEmpty);
+    });
+
     test('GD grade produces ATC course type', () {
       final parsed = _sheet([
         _semester('1-1', [_entry('BITS F312', 'GD')]),

@@ -192,27 +192,28 @@ class CGPAData {
 
   static final RegExp _revisedCode = RegExp(r'^[A-Z]+ U\d', caseSensitive: false);
 
-  /// Whether this is a 2026-batch record still holding courses in units.
-  ///
-  /// Hyderabad's catalogue gave that batch's courses in units until December
-  /// 2026, and sheet imports lost the label everywhere, but the batch's CGPA is
-  /// weighted by credit hours. Only a record made up entirely of the revised
-  /// curriculum's U-coded courses qualifies: an earlier batch's stays in units.
-  bool get needsCreditHours {
-    final all = semesters.values.expand((s) => s.courses);
-    return all.isNotEmpty &&
-        all.every((c) => _revisedCode.hasMatch(c.courseCode)) &&
-        all.any((c) => !c.isInCreditHours);
+  /// Whether [courseCode] belongs to the 2026 curriculum, which is graded in
+  /// credit hours.
+  static bool isRevisedCode(String courseCode) =>
+      _revisedCode.hasMatch(courseCode.trim());
+
+  Iterable<CourseEntry> get _allEntries =>
+      semesters.values.expand((s) => s.courses);
+
+  /// The courses counted the other way from most of the record. Always empty
+  /// for a record built since every import was checked; older ones may hold some,
+  /// and their CGPA averages two different quantities until these are removed.
+  List<String> get oddlyCounted {
+    final hours = [for (final c in _allEntries) if (c.isInCreditHours) c.courseCode];
+    final units = [for (final c in _allEntries) if (!c.isInCreditHours) c.courseCode];
+    return hours.length < units.length ? hours : units;
   }
 
-  /// This record weighted by [hoursOf] each course, when [needsCreditHours].
-  /// Unchanged if any course's hours are unknown (0), since a record can't hold
-  /// both kinds.
-  CGPAData restatedInHours(double Function(String courseCode) hoursOf) {
-    if (!needsCreditHours) return this;
-    final all = semesters.values.expand((s) => s.courses);
-    if (all.any((c) => !c.isInCreditHours && hoursOf(c.courseCode) <= 0)) {
-      return this;
+  /// This record with every course in credit hours, or null if [hoursOf] one
+  /// of them is unknown (0).
+  CGPAData? inCreditHours(double Function(String courseCode) hoursOf) {
+    if (_allEntries.any((c) => !c.isInCreditHours && hoursOf(c.courseCode) <= 0)) {
+      return null;
     }
     return copyWith(
       semesters: semesters.map(
@@ -233,6 +234,18 @@ class CGPAData {
       ),
     );
   }
+
+  /// Whether this is a 2026-batch record still holding courses in units.
+  /// Hyderabad's catalogue gave that batch units until December 2026, and some
+  /// imports lost the label everywhere.
+  bool get needsCreditHours =>
+      _allEntries.any((c) => isRevisedCode(c.courseCode)) &&
+      _allEntries.any((c) => !c.isInCreditHours);
+
+  /// [inCreditHours] where [needsCreditHours] and it can be done, else this. An
+  /// earlier batch's record has courses with no hours, so it stays in units.
+  CGPAData restatedInHours(double Function(String courseCode) hoursOf) =>
+      needsCreditHours ? inCreditHours(hoursOf) ?? this : this;
 
   // Calculate overall CGPA (only counts the latest attempt for repeated courses)
   double get cgpa {

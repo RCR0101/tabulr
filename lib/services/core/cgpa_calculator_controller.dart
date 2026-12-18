@@ -140,32 +140,57 @@ class CGPACalculatorController extends ChangeNotifier {
     return success ? SemesterSaveResult.saved : SemesterSaveResult.failed;
   }
 
-  AddCourseResult addCourseToSemester(String semesterName, AllCourse course) {
-    final semester = _cgpaData.semesters[semesterName] ??
-        SemesterData(semesterName: semesterName);
+  /// Contact hours the catalogue gives [courseCode], 0 when it gives none.
+  double _hoursOf(String courseCode) {
+    for (final c in _allCourses) {
+      if (c.courseCode == courseCode) return c.creditHours;
+    }
+    return 0;
+  }
 
-    if (semester.courses.any((c) => c.courseCode == course.courseCode)) {
+  /// The one way a course joins the record, whatever screen it came from, so
+  /// the record is counted in units or credit hours throughout.
+  ///
+  /// A student registers as one batch. A record holding both a 4-unit course
+  /// and a 12-hour one is not a load anyone can have, and its CGPA would weigh
+  /// them 1:3 against each other by accident. A course published both ways is
+  /// added the way the record already counts.
+  AddCourseResult addCourseToSemester(String semesterName, AllCourse course) {
+    if (_cgpaData.semesters[semesterName]?.courses.any(
+          (c) => c.courseCode == course.courseCode,
+        ) ??
+        false) {
       return AddCourseResult.duplicate;
     }
 
-    // One basis per record. A student registers as one batch, so a record
-    // holding both a 4-credit course and a 12-credit-hour one is not a load
-    // anyone can have — and its CGPA would be an average of two different
-    // quantities, weighted 1:3 against each other by accident.
-    final existing = _cgpaData.isInCreditHours;
-    if (existing != null && existing != course.isInCreditHours) {
+    final hours =
+        course.creditHours > 0 ? course.creditHours : _hoursOf(course.courseCode);
+    final revised = CGPAData.isRevisedCode(course.courseCode);
+    var inHours = _cgpaData.isInCreditHours;
+    if (inHours == null) {
+      inHours = hours > 0 && (revised || course.creditValue <= 0);
+    } else if (!inHours && revised && hours > 0) {
+      // A 2026 student whose first courses went in as units.
+      final restated = _cgpaData.inCreditHours(_hoursOf);
+      if (restated != null) {
+        _cgpaData = restated;
+        inHours = true;
+      }
+    }
+    final weight = inHours ? hours : course.creditValue;
+    if (weight <= 0 && (inHours || hours > 0)) {
       return AddCourseResult.basisMismatch;
     }
 
-    final courseEntry = CourseEntry(
+    final semester = _cgpaData.semesters[semesterName] ??
+        SemesterData(semesterName: semesterName);
+    semester.courses.add(CourseEntry(
       courseCode: course.courseCode,
       courseTitle: course.courseTitle,
-      credits: course.credits,
-      isInCreditHours: course.isInCreditHours,
+      credits: weight,
+      isInCreditHours: inHours,
       courseType: CourseType.fromJson(course.type),
-    );
-
-    semester.courses.add(courseEntry);
+    ));
     _cgpaData.semesters[semesterName] = semester;
     _markDirty(semesterName);
     notifyListeners();
@@ -331,10 +356,12 @@ class CGPACalculatorController extends ChangeNotifier {
     return by;
   }
 
-  int importCoursesFromTimetable(
+  /// `leftOut` are the courses the record's units or credit hours ruled out.
+  ({int added, List<String> leftOut}) importCoursesFromTimetable(
     Map<String, List<AllCourse>> selectedCourses,
   ) {
     int importedCount = 0;
+    final leftOut = <String>[];
 
     for (final entry in selectedCourses.entries) {
       final semesterName = entry.key;
@@ -345,21 +372,50 @@ class CGPACalculatorController extends ChangeNotifier {
       }
 
       for (final course in courses) {
-        if (addCourseToSemester(semesterName, course) == AddCourseResult.added) {
-          importedCount++;
+        switch (addCourseToSemester(semesterName, course)) {
+          case AddCourseResult.added:
+            importedCount++;
+          case AddCourseResult.basisMismatch:
+            leftOut.add(course.courseCode);
+          case AddCourseResult.duplicate:
+            break;
         }
       }
     }
 
     notifyListeners();
-    return importedCount;
+    return (added: importedCount, leftOut: leftOut);
   }
 
-  Future<({int importedCount, bool saveSuccess})> importPerformanceSheetData(
-    ParsedPerformanceSheet parsed,
-  ) async {
-    final importedData =
-        PerformanceSheetParser.toCGPAData(parsed, _allCourses);
+  Future<({int importedCount, bool saveSuccess, List<String> leftOut})>
+  importPerformanceSheetData(ParsedPerformanceSheet parsed) async {
+    // The sheet replaces the semesters it fills; the rest of the record stays
+    // and decides how the sheet is counted, unless it can switch to hours.
+    final leftOut = <String>[];
+    var importedData =
+        PerformanceSheetParser.toCGPAData(parsed, _allCourses, leftOut: leftOut);
+    final rest = CGPAData(semesters: {
+      for (final e in _cgpaData.semesters.entries)
+        if (!importedData.semesters.containsKey(e.key)) e.key: e.value,
+    });
+    final sheetInHours = importedData.isInCreditHours;
+    final restInHours = rest.isInCreditHours;
+    if (restInHours != null && sheetInHours != null && restInHours != sheetInHours) {
+      final restated = sheetInHours ? rest.inCreditHours(_hoursOf) : null;
+      if (restated != null) {
+        _cgpaData = _cgpaData.copyWith(
+          semesters: {..._cgpaData.semesters, ...restated.semesters},
+        );
+      } else {
+        leftOut.clear();
+        importedData = PerformanceSheetParser.toCGPAData(
+          parsed,
+          _allCourses,
+          inHours: restInHours,
+          leftOut: leftOut,
+        );
+      }
+    }
 
     for (final entry in importedData.semesters.entries) {
       final semName = entry.key;
@@ -390,16 +446,21 @@ class CGPACalculatorController extends ChangeNotifier {
     // These were just persisted; drop any prior dirty flags for them.
     if (success) _markSaved(semestersToSave.keys, before);
 
-    return (importedCount: parsed.totalCourses, saveSuccess: success);
+    return (
+      importedCount: parsed.totalCourses - leftOut.length,
+      saveSuccess: success,
+      leftOut: leftOut,
+    );
   }
 
   /// Imports the CDCs of [primaryBranch] (plus [secondaryBranch] for a dual
-  /// degree) at [semester] into [targetSemester]. Returns how many were added.
+  /// degree) at [semester] into [targetSemester]. Returns how many were added,
+  /// and which the record's units or credit hours ruled out.
   /// [chosen] answers the optional CDCs — slots offering a choice of course.
   /// An unanswered choice is skipped rather than imported as one of its
   /// alternatives, which would put a course the student may not be taking into
   /// their grade sheet.
-  Future<int> loadCDCs({
+  Future<({int added, List<String> leftOut})> loadCDCs({
     required String primaryBranch,
     String? secondaryBranch,
     required String semester,
@@ -414,7 +475,7 @@ class CGPACalculatorController extends ChangeNotifier {
     );
 
     final cdcSlots = cdcData[semester] ?? <CourseGuideSlot>[];
-    if (cdcSlots.isEmpty) return 0;
+    if (cdcSlots.isEmpty) return (added: 0, leftOut: const <String>[]);
 
     final unused = {...chosen};
     final cdcCourses = <CourseGuideEntry>[];
@@ -432,6 +493,7 @@ class CGPACalculatorController extends ChangeNotifier {
     }
 
     int importedCount = 0;
+    final leftOut = <String>[];
     for (final cdcCourse in cdcCourses) {
       final existingSemester = _cgpaData.semesters[targetSemester];
       final courseExists = existingSemester?.courses
@@ -446,18 +508,18 @@ class CGPACalculatorController extends ChangeNotifier {
         final allCourse = AllCourse(
           courseCode: cdcCourse.code,
           courseTitle: title,
-          creditValue: cdcCourse.credits,
+          // The guide's one number is hours where no units are published.
+          creditValue: cdcCourse.isInCreditHours ? 0 : cdcCourse.credits,
+          creditHours: cdcCourse.isInCreditHours ? cdcCourse.credits : 0,
           type: 'Normal',
         );
-        if (addCourseToSemester(targetSemester, allCourse) !=
-            AddCourseResult.added) {
-          continue;
-        }
-        importedCount++;
+        final result = addCourseToSemester(targetSemester, allCourse);
+        if (result == AddCourseResult.added) importedCount++;
+        if (result == AddCourseResult.basisMismatch) leftOut.add(cdcCourse.code);
       }
     }
 
-    return importedCount;
+    return (added: importedCount, leftOut: leftOut);
   }
 
   static String getGradeDescription(String grade) =>

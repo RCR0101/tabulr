@@ -19,6 +19,9 @@ class CgpaTrajectoryScreen extends StatefulWidget {
 }
 
 class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
+  String get _unit =>
+      widget.cgpaData.isInCreditHours == true ? 'credit hours' : 'credits';
+
   final _targetCtrl = TextEditingController();
   final _creditsCtrl = TextEditingController();
 
@@ -30,7 +33,12 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
     // Seed the next-semester credit load with the most recent semester's, or a
     // sensible default, so the readout means something before the user edits.
     final points = widget.cgpaData.trajectory();
-    final seed = points.isNotEmpty ? points.last.credits : 20.0;
+    final seed =
+        points.isNotEmpty
+            ? points.last.credits
+            : widget.cgpaData.isInCreditHours == true
+            ? 57.0
+            : 20.0;
     _creditsCtrl.text =
         seed % 1 == 0 ? seed.toInt().toString() : seed.toString();
   }
@@ -196,7 +204,7 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: AppDesign.inputDecoration(context, hint: 'Credits'),
+                decoration: AppDesign.inputDecoration(context, hint: widget.cgpaData.isInCreditHours == true ? 'Hours' : 'Credits'),
                 onChanged: (_) => setState(() {}),
               ),
             ),
@@ -213,7 +221,7 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
     final credits = double.tryParse(_creditsCtrl.text.trim()) ?? 0;
     if (target == null || target <= 0 || credits <= 0) {
       return Text(
-        'Enter a target CGPA and next-semester credits to see the SGPA you\'d need.',
+        'Enter a target CGPA and next-semester $_unit to see the SGPA you\'d need.',
         style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.6)),
       );
     }
@@ -231,12 +239,12 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
             )
             : needed > 10
             ? (
-              'Out of reach in one semester — a perfect 10.0 over $credits credits still falls short of ${target.toStringAsFixed(2)}.',
+              'Out of reach in one semester — a perfect 10.0 over $credits $_unit still falls short of ${target.toStringAsFixed(2)}.',
               scheme.error,
               Icons.error_outline,
             )
             : (
-              'Score ${needed.toStringAsFixed(2)} SGPA over $credits credits to reach ${target.toStringAsFixed(2)}.',
+              'Score ${needed.toStringAsFixed(2)} SGPA over $credits $_unit to reach ${target.toStringAsFixed(2)}.',
               scheme.secondary,
               Icons.flag_outlined,
             );

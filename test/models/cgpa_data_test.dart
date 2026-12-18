@@ -35,6 +35,22 @@ void main() {
       expect(restated.needsCreditHours, isFalse);
     });
 
+    test('a 2026 record with one older course converts whole', () {
+      final rmit = record([_entry('BITS F234', 4, 'A'), _entry('MATH U101', 3, 'B')]);
+      final restated = rmit.restatedInHours((c) => c == 'BITS F234' ? 6 : 10);
+      expect(restated.semesters['1-1']!.courses.map((c) => c.credits), [6, 10]);
+      expect(restated.oddlyCounted, isEmpty);
+    });
+
+    test('a mix across semesters is caught, not just within one', () {
+      final mixed = CGPAData(semesters: {
+        '1-1': SemesterData(semesterName: '1-1', courses: [_entry('CS F111', 4, 'A'), _entry('MATH F111', 3, 'A')]),
+        '1-2': SemesterData(semesterName: '1-2', courses: [_entry('PHY U110', 3, 'B').copyWith(isInCreditHours: true)]),
+      });
+      expect(mixed.semesters.values.any((s) => s.mixesCreditBasis), isFalse);
+      expect(mixed.oddlyCounted, ['PHY U110']);
+    });
+
     test('an earlier batch, or a course with unknown hours, is left alone', () {
       for (final courses in [
         [_entry('MATH F111', 3, 'A')],

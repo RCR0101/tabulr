@@ -504,7 +504,7 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
                   borderRadius: AppDesign.inputBorderRadius(context),
                 ),
                 child: Text(
-                  '${course.credits.toStringAsFixed(0)} credits',
+                  '${course.credits.toStringAsFixed(0)} ${course.isInCreditHours ? 'credit hours' : 'credits'}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,

@@ -300,6 +300,7 @@ class _CourseSelectionDialogState extends State<CourseSelectionDialog> {
           courseCode: course.courseCode,
           courseTitle: course.courseTitle,
           creditValue: course.totalCredits,
+          creditHours: course.totalCreditHours,
           type: 'Normal',
         ),
       );
