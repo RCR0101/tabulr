@@ -3,6 +3,7 @@ import 'package:timetable_maker/models/academic_record.dart';
 import 'package:timetable_maker/models/cdc_slot.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/course_type.dart';
+import 'package:timetable_maker/models/elective_requirements.dart';
 import 'package:timetable_maker/services/core/degree_auditor.dart';
 
 /// Builds a record from code -> grade. 'E' is the failing grade.
@@ -92,6 +93,64 @@ void main() {
       );
       expect(audit.clearedDels, 1);
       expect(audit.clearedHuels, 1);
+    });
+
+    test('lists cleared DEL, HUEL and OPEL courses and excludes CDC/PS/Thesis', () {
+      final audit = DegreeAuditor.audit(
+        cdcsBySemester: {
+          '1-1': [const CdcSlot(['CS F111'])],
+        },
+        record: _record({
+          'CS F111': 'A', // CDC -> excluded
+          'BITS F221': 'A', // PS-I -> excluded
+          'BITS F412': 'A', // PS-II -> excluded
+          'BITS F421T': 'GD', // Thesis -> excluded
+          'CS F441': 'A-', // DEL
+          'GS F211': 'B', // HUEL
+          'ECON F311': 'B-', // OPEL
+          'ME F312': 'E', // failed -> excluded
+        }),
+        dels: const ['CS F441'],
+        huels: const ['GS F211'],
+      );
+
+      expect(audit.delCourses.map((e) => e.courseCode), ['CS F441']);
+      expect(audit.huelCourses.map((e) => e.courseCode), ['GS F211']);
+      expect(audit.opelCourses.map((e) => e.courseCode), ['ECON F311']);
+      expect(audit.clearedOpels, 1);
+      expect(audit.delUnitsCleared, 3);
+      expect(audit.huelUnitsCleared, 3);
+      expect(audit.opelUnitsCleared, 3);
+    });
+
+    test('extra DELs beyond requirement overflow into OPELs', () {
+      final audit = DegreeAuditor.audit(
+        cdcsBySemester: const {},
+        record: _record({
+          'CS F401': 'A',
+          'CS F402': 'A',
+          'CS F403': 'B',
+          'CS F404': 'B',
+          'CS F405': 'A-',
+          'CS F406': 'B+',
+        }),
+        dels: const ['CS F401', 'CS F402', 'CS F403', 'CS F404', 'CS F405', 'CS F406'],
+        electiveReq: const ElectiveRequirement(
+          huelUnitsMin: 8,
+          huelCoursesMin: 3,
+          delUnitsMin: 12,
+          delCoursesMin: 4,
+          opelUnitsMin: 15,
+          opelCoursesMin: 5,
+        ),
+      );
+
+      expect(audit.clearedDels, 4);
+      expect(audit.delUnitsCleared, 12);
+      expect(audit.clearedOpels, 2);
+      expect(audit.opelUnitsCleared, 6);
+      expect(audit.opelCourses.map((e) => e.courseCode), ['CS F405', 'CS F406']);
+      expect(audit.opelCourses.every((e) => e.overflowFrom == 'DEL'), isTrue);
     });
   });
 }

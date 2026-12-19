@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/academic_record.dart';
+import '../models/elective_requirements.dart';
 import '../repositories/prerequisites_repository.dart';
 import '../services/core/bottleneck_analyzer.dart';
 import '../services/core/degree_auditor.dart';
@@ -12,6 +13,8 @@ import '../services/data/student_batch.dart';
 import '../utils/course_code.dart';
 import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/app_tools.dart';
+import '../widgets/command_palette.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
@@ -30,10 +33,16 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   bool _loading = true;
   String? _branch; // resolved primary branch, for the "set your branch" prompt
 
+  /// Optional override; defaults to the student's batch from their BITS ID.
+  int? _batchOverride;
+  int? get _effectiveBatch => _batchOverride ?? clampedStudentBatch();
+  CoreStatus? _statusFilter;
+
   /// The 2026 batch's charts stop at first year until departments publish more.
   bool _laterYearsPending = false;
   DegreeAudit? _audit;
   BottleneckReport? _report;
+  ElectiveRequirement? _electiveReq;
   AcademicRecord _record = AcademicRecord.empty;
 
   /// Course names by normalised code. The rows fall back to codes alone.
@@ -43,6 +52,76 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   void initState() {
     super.initState();
     _load();
+    CommandPaletteActions.registerTool(AppTool.degreeAudit, () => [
+      CommandPaletteEntry(
+        label: 'Filter: All core courses',
+        subtitle: _statusFilter == null ? 'Current filter' : 'Clear status filter',
+        icon: Icons.list_alt_rounded,
+        category: CommandCategory.context,
+        onSelect: () {
+          if (mounted) setState(() => _statusFilter = null);
+        },
+      ),
+      CommandPaletteEntry(
+        label: 'Filter: To retake',
+        subtitle: 'Show failed core courses needing a retake',
+        icon: Icons.replay_rounded,
+        category: CommandCategory.context,
+        onSelect: () {
+          if (mounted) setState(() => _statusFilter = CoreStatus.failed);
+        },
+      ),
+      CommandPaletteEntry(
+        label: 'Filter: To do',
+        subtitle: 'Show remaining untaken core courses',
+        icon: Icons.hourglass_empty_rounded,
+        category: CommandCategory.context,
+        onSelect: () {
+          if (mounted) setState(() => _statusFilter = CoreStatus.pending);
+        },
+      ),
+      CommandPaletteEntry(
+        label: 'Filter: Cleared',
+        subtitle: 'Show completed core courses',
+        icon: Icons.check_circle_outline_rounded,
+        category: CommandCategory.context,
+        onSelect: () {
+          if (mounted) setState(() => _statusFilter = CoreStatus.cleared);
+        },
+      ),
+      for (final e in curriculumBatchLabels.entries)
+        CommandPaletteEntry(
+          label: 'Audit curriculum: ${e.value}',
+          subtitle: _effectiveBatch == e.key ? 'Current curriculum year' : 'Override joining year',
+          icon: Icons.event_outlined,
+          category: CommandCategory.context,
+          onSelect: () {
+            if (!mounted || e.key == _effectiveBatch) return;
+            setState(() {
+              _batchOverride = e.key;
+              _loading = true;
+            });
+            _load();
+          },
+        ),
+      CommandPaletteEntry(
+        label: 'Reload Degree Audit',
+        subtitle: 'Refresh transcript and core requirements',
+        icon: Icons.refresh_rounded,
+        category: CommandCategory.context,
+        onSelect: () {
+          if (!mounted) return;
+          setState(() => _loading = true);
+          _load();
+        },
+      ),
+    ]);
+  }
+
+  @override
+  void dispose() {
+    CommandPaletteActions.unregisterTool(AppTool.degreeAudit);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -58,23 +137,40 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
 
     final record = await AcademicRecordService().load();
     final service = BranchStructureService();
+    final batch = _effectiveBatch;
     final cdcs = await service.coreSlotsBySemester(
       primary,
       secondaryBranch: profile.secondaryBranch,
+      batch: batch,
     );
-    final dels = <String>{...await service.getDELs(primary)};
-    final huels = <String>{...await service.getHUELs(primary)};
+    final rawDels = <String>[...await service.getDELs(primary)];
+    final rawHuels = <String>[...await service.getHUELs(primary)];
     if (profile.secondaryBranch != null &&
         profile.secondaryBranch!.isNotEmpty) {
-      dels.addAll(await service.getDELs(profile.secondaryBranch!));
-      huels.addAll(await service.getHUELs(profile.secondaryBranch!));
+      rawDels.addAll(await service.getDELs(profile.secondaryBranch!));
+      rawHuels.addAll(await service.getHUELs(profile.secondaryBranch!));
     }
+    Set<String> dedupeNormalized(Iterable<String> codes) {
+      final seen = <String>{};
+      return {
+        for (final code in codes)
+          if (seen.add(normalizeCourseCode(code))) code,
+      };
+    }
+    final dels = dedupeNormalized(rawDels);
+    final huels = dedupeNormalized(rawHuels);
+    final electiveReq = electiveRequirementFor(
+      primaryBranch: primary,
+      secondaryBranch: profile.secondaryBranch,
+      batch: batch,
+    );
 
     final audit = DegreeAuditor.audit(
       cdcsBySemester: cdcs,
       record: record,
       dels: dels,
       huels: huels,
+      electiveReq: electiveReq,
     );
     final report = await _analyzeBottlenecks(audit);
     final titles = await _loadTitles();
@@ -86,10 +182,11 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       _record = record;
       _titles = titles;
       _laterYearsPending =
-          (currentStudentBatch() ?? 0) >= 2026 &&
+          (batch ?? 0) >= 2026 &&
           cdcs.entries.every((e) => e.key.startsWith('1-') || e.value.isEmpty);
       _audit = audit;
       _report = report;
+      _electiveReq = electiveReq;
     });
   }
 
@@ -161,6 +258,50 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
           subtitle: 'Core & elective completion',
         ),
         actions: [
+          PopupMenuButton<int>(
+            tooltip: _batchOverride == null
+                ? 'Curriculum year (from ID)'
+                : 'Curriculum year (override)',
+            initialValue: _effectiveBatch,
+            onSelected: (year) {
+              if (year == _effectiveBatch) return;
+              setState(() {
+                _batchOverride = year;
+                _loading = true;
+              });
+              _load();
+            },
+            itemBuilder: (context) => [
+              for (final e in curriculumBatchLabels.entries)
+                CheckedPopupMenuItem<int>(
+                  value: e.key,
+                  checked: _effectiveBatch == e.key,
+                  child: Text(e.value),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.event_outlined, size: 16),
+                  const SizedBox(width: 4),
+                  Text(
+                    switch (_effectiveBatch) {
+                      2026 => '2026+',
+                      2025 => '2025',
+                      2024 => '≤2024',
+                      _ => 'Year',
+                    },
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                ],
+              ),
+            ),
+          ),
           PageInfoHelper.infoButton(context, PageInfoHelper.degreeAudit),
         ],
       ),
@@ -201,7 +342,10 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       record: _record,
       titles: _titles,
       report: _report,
+      electiveReq: _electiveReq,
       laterYearsPending: _laterYearsPending,
+      statusFilter: _statusFilter,
+      onStatusFilterChanged: (status) => setState(() => _statusFilter = status),
     );
   }
 }
@@ -214,7 +358,10 @@ class DegreeAuditView extends StatefulWidget {
     required this.record,
     this.titles = const {},
     this.report,
+    this.electiveReq,
     this.laterYearsPending = false,
+    this.statusFilter,
+    this.onStatusFilterChanged,
   });
 
   final DegreeAudit audit;
@@ -223,15 +370,20 @@ class DegreeAuditView extends StatefulWidget {
   /// Keyed by [normalizeCourseCode].
   final Map<String, String> titles;
   final BottleneckReport? report;
+  final ElectiveRequirement? electiveReq;
   final bool laterYearsPending;
+  final CoreStatus? statusFilter;
+  final ValueChanged<CoreStatus?>? onStatusFilterChanged;
 
   @override
   State<DegreeAuditView> createState() => _DegreeAuditViewState();
 }
 
 class _DegreeAuditViewState extends State<DegreeAuditView> {
-  /// Null shows every course.
-  CoreStatus? _only;
+  /// Local fallback when the caller doesn't control the status filter.
+  CoreStatus? _localOnly;
+  CoreStatus? get _only =>
+      widget.onStatusFilterChanged != null ? widget.statusFilter : _localOnly;
 
   static const double _gap = AppDesign.spacingMd;
 
@@ -279,6 +431,8 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                   spacing: _gap,
                   children: [
                     _overview(wide: columns == 2),
+                    if (widget.record.isNotEmpty)
+                      _electivesSection(wide: box.maxWidth >= 820),
                     if (widget.record.isEmpty)
                       _note(
                         Icons.calculate_outlined,
@@ -311,9 +465,13 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                       ],
                     ),
                     Text(
-                      'Core (CDC) courses only. The branch data has no elective '
-                      'or total-credit requirement, so electives are counted but '
-                      'not marked as remaining.',
+                      widget.electiveReq != null
+                          ? 'Core (CDC) status uses your branch chart. Elective targets '
+                              '(Bulletin 2025–26): DEL ${widget.electiveReq!.delTargetLabel}, '
+                              'HUEL ${widget.electiveReq!.huelTargetLabel}, '
+                              'Open ${widget.electiveReq!.opelTargetLabel}.'
+                          : 'Core (CDC) courses only. Elective targets shown here are '
+                              'from Bulletin 2025–26 (2025 & earlier batches).',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -381,15 +539,75 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
         ),
       ],
     );
-    final stats = IntrinsicHeight(child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppDesign.spacingSm,
-      children: [
-        _stat('To retake', audit.failed, _look(CoreStatus.failed).$2),
-        _stat('Discipline electives', audit.clearedDels, scheme.primary),
-        _stat('Humanities electives', audit.clearedHuels, scheme.tertiary),
-      ],
-    ));
+    final req = widget.electiveReq;
+    String fmtUnits(double u) => u == u.truncateToDouble() ? '${u.toInt()} U' : '${u.toStringAsFixed(1)} U';
+    final delTile = _stat(
+      'DELs',
+      audit.clearedDels,
+      scheme.primary,
+      subtitle: req != null
+          ? '${fmtUnits(audit.delUnitsCleared)} · ${req.delTargetLabel}'
+          : fmtUnits(audit.delUnitsCleared),
+    );
+    final huelTile = _stat(
+      'HUELs',
+      audit.clearedHuels,
+      scheme.tertiary,
+      subtitle: req != null
+          ? '${fmtUnits(audit.huelUnitsCleared)} · ${req.huelTargetLabel}'
+          : fmtUnits(audit.huelUnitsCleared),
+    );
+    final opelTile = _stat(
+      'OPELs',
+      audit.clearedOpels,
+      scheme.secondary,
+      subtitle: req != null
+          ? '${fmtUnits(audit.opelUnitsCleared)} · ${req.opelTargetLabel}'
+          : fmtUnits(audit.opelUnitsCleared),
+    );
+    final retakeTile = _stat(
+      'To retake',
+      audit.failed,
+      _look(CoreStatus.failed).$2,
+    );
+    final stats = wide
+        ? IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppDesign.spacingSm,
+              children: [
+                Expanded(child: retakeTile),
+                Expanded(child: delTile),
+                Expanded(child: huelTile),
+                Expanded(child: opelTile),
+              ],
+            ),
+          )
+        : Column(
+            spacing: AppDesign.spacingSm,
+            children: [
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppDesign.spacingSm,
+                  children: [
+                    Expanded(child: retakeTile),
+                    Expanded(child: delTile),
+                  ],
+                ),
+              ),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppDesign.spacingSm,
+                  children: [
+                    Expanded(child: huelTile),
+                    Expanded(child: opelTile),
+                  ],
+                ),
+              ),
+            ],
+          );
 
     return TabulrSurface(
       padding: const EdgeInsets.all(AppDesign.spacingLg),
@@ -411,37 +629,267 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
     );
   }
 
-  Widget _stat(String label, int count, Color color) {
+  Widget _stat(String label, int count, Color color, {String? subtitle}) {
     final text = Theme.of(context).textTheme;
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(AppDesign.spacingSm + 4),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.09),
-          borderRadius: AppDesign.cardBorderRadius(context),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return Container(
+      padding: const EdgeInsets.all(AppDesign.spacingSm + 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.09),
+        borderRadius: AppDesign.cardBorderRadius(context),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$count',
+            style: AppDesign.tabular(
+              text.titleLarge!.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.labelSmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
             Text(
-              '$count',
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: AppDesign.tabular(
-                text.titleLarge!.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
+                text.labelSmall!.copyWith(
+                  color: color.withValues(alpha: 0.9),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 10.5,
                 ),
               ),
             ),
-            Text(
-              label,
-              maxLines: 2,
-              style: text.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _electivesSection({required bool wide}) {
+    final audit = widget.audit;
+    final req = widget.electiveReq;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    String fmtUnits(double u) =>
+        u == u.truncateToDouble() ? '${u.toInt()} U' : '${u.toStringAsFixed(1)} U';
+
+    Widget groupCard({
+      required String title,
+      required IconData icon,
+      required Color color,
+      required List<ClearedElective> items,
+      required double units,
+      String? target,
+    }) {
+      return TabulrSurface(
+        padding: const EdgeInsets.all(AppDesign.spacingMd),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 17, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${items.length} · ${fmtUnits(units)}',
+                    style: AppDesign.tabular(
+                      text.labelSmall!.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
+            if (target != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Bulletin 2025–26: $target',
+                style: text.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppDesign.spacingSm),
+            if (items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  'None cleared yet.',
+                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              )
+            else
+              for (final (i, item) in items.indexed) ...[
+                if (i > 0)
+                  Divider(
+                    height: 12,
+                    color: scheme.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  item.courseCode,
+                                  style: text.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (item.overflowFrom != null) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    'from ${item.overflowFrom}',
+                                    style: text.labelSmall?.copyWith(
+                                      color: scheme.primary,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          Text(
+                            widget.titles[normalizeCourseCode(item.courseCode)] ??
+                                item.courseTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          item.grade ?? '—',
+                          style: AppDesign.tabular(
+                            text.labelMedium!.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: color,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${item.semester} · ${fmtUnits(item.credits)}',
+                          style: AppDesign.tabular(
+                            text.labelSmall!.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
           ],
         ),
-      ),
+      );
+    }
+
+    final delCard = groupCard(
+      title: 'Discipline (DEL)',
+      icon: Icons.school_outlined,
+      color: scheme.primary,
+      items: audit.delCourses,
+      units: audit.delUnitsCleared,
+      target: req?.delTargetLabel,
+    );
+    final huelCard = groupCard(
+      title: 'Humanities (HUEL)',
+      icon: Icons.library_books_outlined,
+      color: scheme.tertiary,
+      items: audit.huelCourses,
+      units: audit.huelUnitsCleared,
+      target: req?.huelTargetLabel,
+    );
+    final opelCard = groupCard(
+      title: 'Open (OPEL)',
+      icon: Icons.explore_outlined,
+      color: scheme.secondary,
+      items: audit.opelCourses,
+      units: audit.opelUnitsCleared,
+      target: req?.opelTargetLabel,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppDesign.spacingSm,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(
+            'Electives completed',
+            style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (wide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: _gap,
+            children: [
+              Expanded(child: delCard),
+              Expanded(child: huelCard),
+              Expanded(child: opelCard),
+            ],
+          )
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: _gap,
+            children: [delCard, huelCard, opelCard],
+          ),
+      ],
     );
   }
 
@@ -451,7 +899,13 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
       showCheckmark: false,
       label: Text('$label · $count'),
       selected: _only == status,
-      onSelected: (_) => setState(() => _only = status),
+      onSelected: (_) {
+        if (widget.onStatusFilterChanged != null) {
+          widget.onStatusFilterChanged!(status);
+        } else {
+          setState(() => _localOnly = status);
+        }
+      },
     );
     return Wrap(
       spacing: AppDesign.spacingSm,
