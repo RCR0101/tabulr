@@ -30,6 +30,9 @@ class CoursesTabWidget extends StatefulWidget {
   /// timetable.
   final void Function(CreditBasis basis)? onRemoveBasis;
 
+  /// Optional shortcut offered when the timetable exceeds its semester cap.
+  final VoidCallback? onTrimToFit;
+
   const CoursesTabWidget({
     super.key,
     required this.courses,
@@ -41,6 +44,7 @@ class CoursesTabWidget extends StatefulWidget {
     this.allowSectionClash = false,
     this.creditBasis = CreditBasis.units,
     this.onRemoveBasis,
+    this.onTrimToFit,
   });
 
   @override
@@ -250,6 +254,28 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
               ],
             ),
           ),
+          if (isOver && widget.onTrimToFit != null) ...[
+            const SizedBox(width: 6),
+            ActionChip(
+              visualDensity: VisualDensity.compact,
+              backgroundColor: scheme.error.withValues(alpha: 0.12),
+              side: BorderSide(color: scheme.error.withValues(alpha: 0.35)),
+              avatar: Icon(
+                Icons.content_cut_rounded,
+                size: 13,
+                color: scheme.error,
+              ),
+              label: Text(
+                'Trim to Fit',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.error,
+                ),
+              ),
+              onPressed: widget.onTrimToFit,
+            ),
+          ],
           // Only on timetables saved while projects were a bare count.
           if (!inHours && widget.projectCount > 0)
             InputChip(

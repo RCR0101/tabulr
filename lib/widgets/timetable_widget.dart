@@ -686,13 +686,15 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     );
   }
 
-  Widget _buildOverflowMenu() {
+  Widget _buildOverflowMenu({bool includeOnlyClear = false}) {
     if (widget.isForExport) return const SizedBox.shrink();
-    final hasAutoLoad = widget.onAutoLoadCDCs != null;
-    final hasReplace = _canShowQuickReplace;
+    final hasAutoLoad = !includeOnlyClear && widget.onAutoLoadCDCs != null;
+    final hasReplace = !includeOnlyClear && _canShowQuickReplace;
     final hasClear = widget.timetableSlots.isNotEmpty && widget.onClear != null;
     final hasStats =
-        widget.onShowStats != null && widget.timetableSlots.isNotEmpty;
+        !includeOnlyClear &&
+        widget.onShowStats != null &&
+        widget.timetableSlots.isNotEmpty;
     if (!hasAutoLoad && !hasReplace && !hasClear && !hasStats) {
       return const SizedBox.shrink();
     }
@@ -802,8 +804,36 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     ],
   ];
 
-  List<Widget> _buildDirectActions() {
+  List<Widget> _buildDirectActions({bool iconOnly = false}) {
     final scheme = Theme.of(context).colorScheme;
+    if (iconOnly) {
+      return [
+        if (widget.onAutoLoadCDCs != null)
+          IconButton(
+            onPressed: () {
+              ResponsiveService.triggerLightFeedback(context);
+              widget.onAutoLoadCDCs!();
+            },
+            icon: const Icon(Icons.school_outlined, size: 19),
+            tooltip: 'Auto Load CDCs',
+            visualDensity: VisualDensity.compact,
+          ),
+        if (_canShowQuickReplace)
+          IconButton(
+            onPressed: _showQuickReplaceDialog,
+            icon: const Icon(Icons.swap_horiz_rounded, size: 19),
+            tooltip: 'Quick Replace',
+            visualDensity: VisualDensity.compact,
+          ),
+        if (widget.onShowStats != null && widget.timetableSlots.isNotEmpty)
+          IconButton(
+            onPressed: widget.onShowStats,
+            icon: const Icon(Icons.insights_outlined, size: 19),
+            tooltip: 'Timetable stats',
+            visualDensity: VisualDensity.compact,
+          ),
+      ];
+    }
     return [
       if (widget.onAutoLoadCDCs != null)
         TextButton.icon(
@@ -857,18 +887,35 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(1);
-          final baseBreakpoint =
-              widget.onCreditBasisChanged == null ? 1120.0 : 1280.0;
-          final roomy =
+          final fullBreakpoint =
+              widget.onCreditBasisChanged == null ? 960.0 : 1080.0;
+          final mediumBreakpoint =
+              widget.onCreditBasisChanged == null ? 780.0 : 880.0;
+          final full =
               !_isMobile &&
-              constraints.maxWidth >= baseBreakpoint * scale.clamp(1, 1.25);
+              constraints.maxWidth >= fullBreakpoint * scale.clamp(1, 1.25);
+          final medium =
+              !_isMobile &&
+              constraints.maxWidth >= mediumBreakpoint * scale.clamp(1, 1.25);
 
-          if (roomy) {
+          if (full) {
             return Row(
               children: [
                 ..._buildPrimaryControls(compact: false),
                 const Spacer(),
                 ..._buildDirectActions(),
+                _buildSaveControl(),
+              ],
+            );
+          }
+
+          if (medium) {
+            return Row(
+              children: [
+                ..._buildPrimaryControls(compact: true),
+                const Spacer(),
+                ..._buildDirectActions(iconOnly: true),
+                _buildOverflowMenu(includeOnlyClear: true),
                 _buildSaveControl(),
               ],
             );

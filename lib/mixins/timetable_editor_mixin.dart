@@ -1025,6 +1025,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           semester: result.semester,
           availableCourses: tt.availableCourses,
           chosen: result.chosen,
+          batch: result.batch,
         );
 
         if (!mounted) return;
@@ -1736,6 +1737,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                 await removeAllInBasis(basis);
                 onPanelChanged?.call();
               },
+              onTrimToFit:
+                  AppTools.of(AppTool.trimTimetable).isReachable
+                      ? () => openTool(AppTool.trimTimetable)
+                      : null,
               onProjectCountChanged: (count) {
                 setState(() {
                   tt.projectCount = count;
@@ -2159,6 +2164,74 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           confirmSwitch: () => confirmCampusSwitch(),
           onCampusChanged: onCampusChanged,
         ),
+        PopupMenuButton<String>(
+          icon: const Icon(Icons.download_rounded),
+          tooltip: 'Export & calendar sync',
+          onSelected: (value) {
+            switch (value) {
+              case 'import_tt':
+                importFromTT();
+                break;
+              case 'export_tt':
+                exportToTTWithFilePicker();
+                break;
+              case 'export_ics':
+                exportToICS();
+                break;
+              case 'calendar_feed':
+                subscribeToCalendar();
+                break;
+              case 'export_png':
+                exportToPNG();
+                break;
+            }
+          },
+          itemBuilder:
+              (context) => [
+                const PopupMenuItem(
+                  value: 'export_ics',
+                  child: ListTile(
+                    leading: Icon(Icons.calendar_today_outlined),
+                    title: Text('Export calendar (.ics)'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                if (authService.isBitsAccount && !ConfigService().calendarFeedsOff)
+                  const PopupMenuItem(
+                    value: 'calendar_feed',
+                    child: ListTile(
+                      leading: Icon(Icons.event_repeat_rounded),
+                      title: Text('Live calendar link'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'export_png',
+                  child: ListTile(
+                    leading: Icon(Icons.image_outlined),
+                    title: Text('Export image (.png)'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'import_tt',
+                  child: ListTile(
+                    leading: Icon(Icons.file_download_outlined),
+                    title: Text('Import .tt file'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'export_tt',
+                  child: ListTile(
+                    leading: Icon(Icons.file_upload_outlined),
+                    title: Text('Export .tt file'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+        ),
         IconButton(
           key: TutorialKeys.shareButton,
           icon: const Icon(Icons.ios_share_rounded),
@@ -2243,48 +2316,50 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'import_tt',
-                child: ListTile(
-                  leading: Icon(Icons.file_download_outlined),
-                  title: Text('Import .tt file'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'export_tt',
-                child: ListTile(
-                  leading: Icon(Icons.file_upload_outlined),
-                  title: Text('Export .tt file'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'export_ics',
-                child: ListTile(
-                  leading: Icon(Icons.calendar_today_outlined),
-                  title: Text('Export calendar'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              if (authService.isBitsAccount && !ConfigService().calendarFeedsOff)
+              if (isCompactLayout) ...[
+                const PopupMenuDivider(),
                 const PopupMenuItem(
-                  value: 'calendar_feed',
+                  value: 'import_tt',
                   child: ListTile(
-                    leading: Icon(Icons.event_repeat_rounded),
-                    title: Text('Live calendar link'),
+                    leading: Icon(Icons.file_download_outlined),
+                    title: Text('Import .tt file'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-              const PopupMenuItem(
-                value: 'export_png',
-                child: ListTile(
-                  leading: Icon(Icons.image_outlined),
-                  title: Text('Export image'),
-                  contentPadding: EdgeInsets.zero,
+                const PopupMenuItem(
+                  value: 'export_tt',
+                  child: ListTile(
+                    leading: Icon(Icons.file_upload_outlined),
+                    title: Text('Export .tt file'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
                 ),
-              ),
+                const PopupMenuItem(
+                  value: 'export_ics',
+                  child: ListTile(
+                    leading: Icon(Icons.calendar_today_outlined),
+                    title: Text('Export calendar'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                if (authService.isBitsAccount && !ConfigService().calendarFeedsOff)
+                  const PopupMenuItem(
+                    value: 'calendar_feed',
+                    child: ListTile(
+                      leading: Icon(Icons.event_repeat_rounded),
+                      title: Text('Live calendar link'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'export_png',
+                  child: ListTile(
+                    leading: Icon(Icons.image_outlined),
+                    title: Text('Export image'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
               const PopupMenuDivider(),
               const PopupMenuItem(
                 value: 'appearance',

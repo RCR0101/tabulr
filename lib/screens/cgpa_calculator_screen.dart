@@ -500,6 +500,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         semester: result.semester,
         targetSemester: semesterName,
         chosen: result.chosen,
+        batch: result.batch,
       );
 
       if (mounted) {
@@ -1397,6 +1398,18 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                         ),
                       ),
                 ),
+                if (_authService.isAuthenticated) ...[
+                  TextButton.icon(
+                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                    label: const Text('Import PDF'),
+                    onPressed: _importFromPerformanceSheet,
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.school_outlined, size: 18),
+                    label: const Text('Load CDCs'),
+                    onPressed: _loadCDCs,
+                  ),
+                ],
               ],
             ),
           ),
