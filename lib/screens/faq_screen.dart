@@ -18,7 +18,10 @@ class FaqScreen extends StatefulWidget {
   /// the student here for a specific topic. Must match a [FaqCategory.title].
   final String? initialCategory;
 
-  const FaqScreen({super.key, this.initialCategory});
+  /// Optional search text to pre-fill (e.g. when jumping straight from ⌘K).
+  final String? initialQuery;
+
+  const FaqScreen({super.key, this.initialCategory, this.initialQuery});
 
   @override
   State<FaqScreen> createState() => _FaqScreenState();
@@ -26,12 +29,26 @@ class FaqScreen extends StatefulWidget {
 
 class _FaqScreenState extends State<FaqScreen> {
   final TextEditingController _search = TextEditingController();
-  String _query = '';
+  late String _query = widget.initialQuery?.trim() ?? '';
   late String? _category = widget.initialCategory; // null = all
 
   /// Identified by "category · question" so the same question text in two
   /// categories can't share expansion state.
   final Set<String> _expanded = {};
+
+  @override
+  void initState() {
+    super.initState();
+    if (_query.isNotEmpty) {
+      _search.text = _query;
+      // Auto-expand the matching card(s) so the answer is visible immediately.
+      for (final cat in _visible) {
+        for (final entry in cat.entries) {
+          _expanded.add('${cat.title} · ${entry.question}');
+        }
+      }
+    }
+  }
 
   @override
   void dispose() {

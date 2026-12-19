@@ -13,6 +13,7 @@ import '../utils/design_constants.dart';
 import '../widgets/common/course_record_badge.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
+import '../widgets/command_palette.dart';
 import '../utils/page_info_helper.dart';
 
 class PrerequisitesScreen extends StatefulWidget {
@@ -44,6 +45,13 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
   @override
   void initState() {
     super.initState();
+    final pending = CommandPaletteActions.takePendingCourseQuery();
+    if (pending != null && pending.trim().isNotEmpty) {
+      _searchController.text = pending.trim();
+      _loadRecord();
+      _performSearch(pending.trim());
+      return;
+    }
     _loadInitialCourses();
     _loadRecord();
   }

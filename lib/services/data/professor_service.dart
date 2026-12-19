@@ -252,6 +252,8 @@ class ProfessorService extends ChangeNotifier {
   String? _loadedCampusId;
 
   List<Professor> get professors => _filteredProfessors;
+  /// Unfiltered cached professors for quick palette lookup without extra reads.
+  List<Professor> get cachedProfessors => List.unmodifiable(_professors);
   bool get isLoading => _isLoading;
   String? get error => _error;
   String get searchQuery => _searchQuery;

@@ -20,6 +20,8 @@ import '../utils/branch_constants.dart';
 import '../utils/design_constants.dart';
 import '../utils/error_messages.dart';
 import '../utils/page_transitions.dart';
+import '../widgets/app_tools.dart';
+import '../widgets/command_palette.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/deferred_screen.dart';
@@ -157,6 +159,34 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     _campusSub = CampusService.campusChangeStream.listen(
       (_) => _loadInitialData(),
     );
+    CommandPaletteActions.registerTool(AppTool.electives, () => [
+      for (final pool in ElectivePool.values)
+        CommandPaletteEntry(
+          label: 'Show ${pool.label} Electives (${pool.short})',
+          subtitle: _pool == pool ? 'Current tab' : 'Switch elective pool',
+          icon: pool.icon,
+          category: CommandCategory.context,
+          keywords: [pool.short, pool.label, 'electives'],
+          onSelect: () => _tabs.animateTo(pool.index),
+        ),
+      CommandPaletteEntry(
+        label: _hideCoreClashes ? 'Show core-clashing DELs' : 'Hide core-clashing DELs',
+        subtitle: 'Toggle clash filter against your core courses',
+        icon: _hideCoreClashes ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        category: CommandCategory.context,
+        keywords: const ['clash', 'core', 'filter'],
+        onSelect: () {
+          if (mounted) setState(() => _hideCoreClashes = !_hideCoreClashes);
+        },
+      ),
+      CommandPaletteEntry(
+        label: 'Reload Electives',
+        subtitle: 'Refresh pools and offered sections',
+        icon: Icons.refresh_rounded,
+        category: CommandCategory.context,
+        onSelect: _loadInitialData,
+      ),
+    ]);
   }
 
   @override
@@ -174,6 +204,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
 
   @override
   void dispose() {
+    CommandPaletteActions.unregisterTool(AppTool.electives);
     widget.selectionLink?.revision.removeListener(_onSelectionRevision);
     _tabs.removeListener(_onTabChanged);
     _tabs.dispose();

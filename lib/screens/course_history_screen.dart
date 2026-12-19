@@ -19,6 +19,7 @@ import '../utils/name_utils.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/campus_selector_widget.dart';
+import '../widgets/command_palette.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_search_field.dart';
@@ -106,6 +107,12 @@ class _CourseHistoryScreenState extends State<CourseHistoryScreen> {
   @override
   void initState() {
     super.initState();
+    final pending = CommandPaletteActions.takePendingCourseQuery();
+    if (pending != null && pending.trim().isNotEmpty) {
+      final q = pending.trim();
+      _searchController.text = q;
+      _query = q.toLowerCase();
+    }
     _load();
     _loadPools();
     _searchController.addListener(() {

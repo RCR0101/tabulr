@@ -22,6 +22,10 @@ class MinorService {
 
   List<MinorProgramme>? _cache;
 
+  /// Session-cached minors for quick palette lookup without extra reads.
+  List<MinorProgramme> get cached =>
+      _cache == null ? const [] : List.unmodifiable(_cache!);
+
   CollectionReference<Map<String, dynamic>> get _col =>
       _firestore.collection(FirestoreCollections.minors);
 

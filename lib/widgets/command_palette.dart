@@ -4,8 +4,15 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/courses_master_service.dart';
+import '../models/faq_content.dart';
 import '../models/timetable_selection_link.dart';
+import '../screens/faq_screen.dart' deferred as faq_screen;
 import '../screens/guide_screen.dart';
+import '../services/data/admin_service.dart';
+import '../services/data/campus_service.dart';
+import '../services/data/config_service.dart';
+import '../services/data/minor_service.dart';
+import '../services/data/professor_service.dart';
 import '../services/ui/theme_service.dart';
 import '../services/ui/theme_preferences_controller.dart';
 import '../models/user_settings.dart' as user_settings;
@@ -13,9 +20,13 @@ import '../utils/design_constants.dart';
 import '../utils/platform_shortcuts.dart';
 import '../utils/guide_content.dart';
 import '../utils/page_transitions.dart';
+import 'admin/admin_palette_entries.dart';
 import 'app_destinations.dart';
+import 'app_shell.dart';
 import 'app_tools.dart';
 import 'app_workspaces.dart';
+import 'common/deferred_screen.dart';
+import 'connect_ai_dialog.dart';
 
 class CommandPaletteEntry {
   final String label;
@@ -42,9 +53,11 @@ enum CommandCategory {
   context('This Page', Icons.push_pin_outlined),
   plan('Saved Plans', Icons.view_week_outlined),
   course('Courses', Icons.menu_book_outlined),
+  professor('Professors', Icons.person_search_outlined),
+  minor('Minors', Icons.workspace_premium_outlined),
   navigation('Navigate', Icons.navigation),
   action('Actions', Icons.bolt),
-  guide('Guide', Icons.auto_stories_outlined);
+  guide('Guide & FAQ', Icons.auto_stories_outlined);
 
   final String label;
   final IconData icon;
@@ -83,6 +96,8 @@ class CommandPaletteActions {
 
   static final Map<DrawerScreen, List<CommandPaletteEntry> Function()>
   _providers = {};
+  static final Map<AppTool, List<CommandPaletteEntry> Function()>
+  _toolProviders = {};
   static final List<String> _recentLabels = [];
   static const int _maxRecent = 5;
   static const String _recentStorageKey = 'command_palette_recent_v1';
@@ -120,6 +135,21 @@ class CommandPaletteActions {
     return _providers[screen]?.call() ?? [];
   }
 
+  static void registerTool(
+    AppTool tool,
+    List<CommandPaletteEntry> Function() provider,
+  ) {
+    _toolProviders[tool] = provider;
+  }
+
+  static void unregisterTool(AppTool tool) {
+    _toolProviders.remove(tool);
+  }
+
+  static List<CommandPaletteEntry> entriesForTool(AppTool tool) {
+    return _toolProviders[tool]?.call() ?? [];
+  }
+
   static Future<void> restoreRecents() async {
     if (_recentsLoaded) return;
     _recentsLoaded = true;
@@ -153,6 +183,7 @@ class CommandPaletteActions {
 
   @visibleForTesting
   static void resetForTest() {
+    _toolProviders.clear();
     _recentLabels.clear();
     _recentsLoaded = false;
     _savedTimetables = const [];
@@ -224,10 +255,16 @@ class CommandPalette extends StatefulWidget {
         );
         return FadeTransition(
           opacity: eased,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.975, end: 1).animate(eased),
-            alignment: Alignment.topCenter,
-            child: child,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, -0.025),
+              end: Offset.zero,
+            ).animate(eased),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.975, end: 1).animate(eased),
+              alignment: Alignment.topCenter,
+              child: child,
+            ),
           ),
         );
       },
@@ -242,7 +279,9 @@ class _CommandPaletteState extends State<CommandPalette> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   final _scrollController = ScrollController();
-  int _selectedIndex = 0;
+  final _selectedIndexNotifier = ValueNotifier<int>(0);
+  int get _selectedIndex => _selectedIndexNotifier.value;
+  set _selectedIndex(int v) => _selectedIndexNotifier.value = v;
   PaletteScope _scope = PaletteScope.all;
   List<CommandPaletteEntry> _filtered = [];
   late List<CommandPaletteEntry> _allEntries;
@@ -256,11 +295,41 @@ class _CommandPaletteState extends State<CommandPalette> {
     CommandPaletteActions.restoreRecents().then((_) {
       if (!mounted) return;
       _allEntries = _buildEntries();
-      _applyFilter(_controller.text);
+      final untouched =
+          _controller.text.isEmpty &&
+          _selectedIndex == 0 &&
+          (!_scrollController.hasClients || _scrollController.offset == 0);
+      if (untouched) {
+        _applyFilter(_controller.text);
+      } else {
+        // Keep the user's active search query, selection, and scroll position.
+        setState(() {});
+      }
     });
+    // Lazily warm courses_master so course search works even on first load
+    // from Home/Degree Audit without visiting Catalog first.
+    _warmCourseCatalog();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
+  }
+
+  void _warmCourseCatalog() {
+    try {
+      final master = CoursesMasterService();
+      if (master.isLoaded) return;
+      master
+          .loadForCampus()
+          .then((_) {
+            if (!mounted) return;
+            if (_controller.text.trim().isNotEmpty) {
+              _applyFilter(_controller.text);
+            }
+          })
+          .catchError((_) {});
+    } catch (_) {
+      // Firebase/services unavailable in isolated widget tests.
+    }
   }
 
   @override
@@ -269,6 +338,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     _focusNode.removeListener(_onFocusChanged);
     _focusNode.dispose();
     _scrollController.dispose();
+    _selectedIndexNotifier.dispose();
     super.dispose();
   }
 
@@ -289,9 +359,14 @@ class _CommandPaletteState extends State<CommandPalette> {
     // All non-recent entries first (we'll inject recents at the end)
     final nonRecentEntries = <CommandPaletteEntry>[];
 
-    // Context-specific actions for the current screen (shown first)
+    // Context-specific actions for the active tool or screen (shown first).
     if (widget.contextEntries.isNotEmpty) {
       nonRecentEntries.addAll(widget.contextEntries);
+    } else if (AppShell.currentTool != null &&
+        CommandPaletteActions.entriesForTool(AppShell.currentTool!).isNotEmpty) {
+      nonRecentEntries.addAll(
+        CommandPaletteActions.entriesForTool(AppShell.currentTool!),
+      );
     } else if (widget.currentScreen != null) {
       nonRecentEntries.addAll(
         CommandPaletteActions.entriesFor(widget.currentScreen!),
@@ -425,6 +500,101 @@ class _CommandPaletteState extends State<CommandPalette> {
       );
     }
 
+    // Instant campus switching right from the palette.
+    for (final campus in Campus.values) {
+      final current = CampusService.currentCampus == campus;
+      nonRecentEntries.add(
+        CommandPaletteEntry(
+          label: 'Campus: ${campus.displayName}',
+          subtitle: current ? 'Current campus' : 'Switch active campus',
+          icon: Icons.location_city_outlined,
+          category: CommandCategory.action,
+          keywords: ['campus', campus.code, campus.displayName],
+          onSelect: () {
+            if (!current) CampusService.setCampus(campus);
+          },
+        ),
+      );
+    }
+
+    // All 12 admin sub-screens (deferred-loaded, admin-only).
+    try {
+      if (AdminService().isAdmin) {
+        nonRecentEntries.addAll(buildAdminPaletteEntries(nav));
+      }
+    } catch (_) {
+      // Firebase/services unavailable in isolated widget tests.
+    }
+
+    // Session-cached professors (chamber lookup without leaving the page).
+    try {
+      for (final prof in ProfessorService().cachedProfessors) {
+        final occupied = prof.isCurrentlyOccupied();
+        final chamber = prof.chamber.isNotEmpty ? prof.chamber : 'Chamber unlisted';
+        nonRecentEntries.add(
+          CommandPaletteEntry(
+            label: prof.name,
+            subtitle: '$chamber${occupied ? ' · In class now' : ''}',
+            icon: Icons.person_search_outlined,
+            category: CommandCategory.professor,
+            keywords: [prof.name, chamber, if (prof.email != null) prof.email!, 'prof', 'chamber'],
+            onSelect: () => widget.onNavigate(DrawerScreen.profChambers),
+          ),
+        );
+      }
+    } catch (_) {
+      // Firebase/services unavailable in isolated widget tests.
+    }
+
+    // Session-cached minor programmes.
+    try {
+      for (final minor in MinorService().cached) {
+        final req = [
+          if (minor.minCourses != null) '${minor.minCourses} courses',
+          if (minor.minUnits != null) '${minor.minUnits} units',
+        ].join(' · ');
+        nonRecentEntries.add(
+          CommandPaletteEntry(
+            label: 'Minor: ${minor.name}',
+            subtitle: req.isNotEmpty ? req : 'View minor curriculum',
+            icon: Icons.workspace_premium_outlined,
+            category: CommandCategory.minor,
+            keywords: [
+              'minor',
+              minor.name,
+              for (final g in minor.groups)
+                for (final c in g.courses) ...c.codes,
+            ],
+            onSelect: () => widget.onNavigate(DrawerScreen.minors),
+          ),
+        );
+      }
+    } catch (_) {
+      // Firebase/services unavailable in isolated widget tests.
+    }
+
+    // Connect AI (MCP) when available for this account.
+    try {
+      if (ConnectAi.isFor(
+        auth?.bitsDocId,
+        off: ConfigService().mcpOff,
+        admin: AdminService().isAdmin,
+      )) {
+        nonRecentEntries.add(
+          CommandPaletteEntry(
+            label: 'Connect AI Assistant',
+            subtitle: 'Link Claude, ChatGPT, Gemini CLI, Cursor or VS Code',
+            icon: Icons.smart_toy_outlined,
+            category: CommandCategory.action,
+            keywords: const ['ai', 'mcp', 'claude', 'chatgpt', 'gemini', 'cursor'],
+            onSelect: () => ConnectAi.show(nav.context),
+          ),
+        );
+      }
+    } catch (_) {
+      // Firebase/services unavailable in isolated widget tests.
+    }
+
     nonRecentEntries.addAll([
       for (final plan in CommandPaletteActions.savedTimetables)
         CommandPaletteEntry(
@@ -452,6 +622,32 @@ class _CommandPaletteState extends State<CommandPalette> {
                 ),
               ),
         ),
+    ]);
+
+    // Index Academic FAQ entries under Guides so '?' searches both guides & FAQs.
+    nonRecentEntries.addAll([
+      for (final category in faqCategories)
+        for (final faq in category.entries)
+          CommandPaletteEntry(
+            label: faq.question,
+            subtitle: '${category.title}: ${_firstSentence(faq.answer)}',
+            icon: Icons.quiz_outlined,
+            category: CommandCategory.guide,
+            keywords: ['faq', category.title, ...faq.keywords],
+            onSelect:
+                () => nav.push(
+                  FadeSlidePageRoute<void>(
+                    page: DeferredScreen(
+                      load: faq_screen.loadLibrary,
+                      builder:
+                          () => faq_screen.FaqScreen(
+                            initialCategory: category.title,
+                            initialQuery: faq.question,
+                          ),
+                    ),
+                  ),
+                ),
+          ),
     ]);
 
     // Promote recent commands instead of showing each command twice.
@@ -539,7 +735,9 @@ class _CommandPaletteState extends State<CommandPalette> {
         PaletteScope.guides => entry.category == CommandCategory.guide,
         PaletteScope.plansAndCourses =>
           entry.category == CommandCategory.plan ||
-              entry.category == CommandCategory.course,
+              entry.category == CommandCategory.course ||
+              entry.category == CommandCategory.professor ||
+              entry.category == CommandCategory.minor,
       };
 
   List<CommandPaletteEntry> _matchingCourseEntries(
@@ -556,6 +754,36 @@ class _CommandPaletteState extends State<CommandPalette> {
     if (q.length < 2 && scope != PaletteScope.plansAndCourses) {
       return const [];
     }
+    const aliases = <String, String>{
+      'dsa': 'data structures',
+      'oop': 'object oriented',
+      'oops': 'object oriented',
+      'dbms': 'database systems',
+      'os': 'operating systems',
+      'cn': 'computer networks',
+      'toc': 'theory of computation',
+      'disco': 'discrete structures',
+      'm3': 'mathematics iii',
+      'prob': 'probability and statistics',
+      'laca': 'linear algebra',
+      'thermo': 'thermodynamics',
+      'trw': 'technical report writing',
+      'evs': 'environmental studies',
+      'poe': 'principles of economics',
+      'pom': 'principles of management',
+      'es': 'electrical sciences',
+      'cp': 'computer programming',
+      'dd': 'digital design',
+      'mpi': 'microprocessors',
+      'arch': 'computer architecture',
+      'ppl': 'principles of programming languages',
+      'ml': 'machine learning',
+      'ai': 'artificial intelligence',
+      'nlp': 'natural language',
+      'cv': 'computer vision',
+    };
+    final words = q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final expandedQ = aliases[q] ?? (words.isNotEmpty ? aliases[words.first] : null);
     final compactQ = q.replaceAll(' ', '');
     final nav = Navigator.of(context);
     final matches = <(CourseMasterEntry, double)>[];
@@ -574,35 +802,105 @@ class _CommandPaletteState extends State<CommandPalette> {
         score = 96;
       } else if (compactCode.startsWith(compactQ)) {
         score = 86;
+      } else if (expandedQ != null && title.contains(expandedQ)) {
+        score = 82;
       } else if (title.startsWith(q)) {
         score = 78;
       } else if (code.contains(q) || compactCode.contains(compactQ)) {
         score = 70;
       } else if (title.contains(q)) {
         score = 58;
+      } else if (words.length >= 2 &&
+          (compactCode.contains(words.first.toLowerCase()) ||
+              (aliases[words.first] != null &&
+                  title.contains(aliases[words.first]!)))) {
+        // Multi-word intent query like "dsa prereq" or "dbms pyq".
+        score = 68;
       }
       if (score > 0) matches.add((c, score));
     }
 
     matches.sort((a, b) => b.$2.compareTo(a.$2));
-    return [
-      for (final (c, _) in matches.take(8))
+    final top = matches.take(8).toList();
+    final out = <CommandPaletteEntry>[
+      for (final (c, _) in top)
         CommandPaletteEntry(
           label: '${c.courseCode} — ${c.title}',
           subtitle: 'View in Full Catalog (${c.effectiveCredits.toStringAsFixed(0)} cr)',
           icon: Icons.menu_book_outlined,
           category: CommandCategory.course,
-          keywords: [c.courseCode, c.courseCode.replaceAll(' ', ''), c.title],
+          keywords: [
+            c.courseCode,
+            c.courseCode.replaceAll(' ', ''),
+            c.title,
+            if (expandedQ != null) q,
+          ],
           onSelect: () {
             CommandPaletteActions.pendingCourseQuery = c.courseCode;
             AppTools.of(AppTool.courseCatalog).pushOn(nav, widget.selectionLink);
           },
         ),
     ];
+    // For a specific course query, add direct Prerequisites & History jumps.
+    if (q.isNotEmpty && top.isNotEmpty) {
+      final first = top.first.$1;
+      if (AppTools.of(AppTool.prerequisites).isReachable) {
+        out.add(
+          CommandPaletteEntry(
+            label: 'Prerequisites: ${first.courseCode}',
+            subtitle: 'Open prereq chain for ${first.title}',
+            icon: Icons.account_tree_outlined,
+            category: CommandCategory.course,
+            keywords: [first.courseCode, 'prereq', 'prerequisites', if (expandedQ != null) q],
+            onSelect: () {
+              CommandPaletteActions.pendingCourseQuery = first.courseCode;
+              AppTools.of(AppTool.prerequisites).pushOn(nav, widget.selectionLink);
+            },
+          ),
+        );
+      }
+      if (AppTools.of(AppTool.courseHistory).isReachable) {
+        out.add(
+          CommandPaletteEntry(
+            label: 'Course History: ${first.courseCode}',
+            subtitle: 'Past offerings and instructors for ${first.title}',
+            icon: Icons.history_toggle_off_rounded,
+            category: CommandCategory.course,
+            keywords: [first.courseCode, 'history', 'past', 'profs', if (expandedQ != null) q],
+            onSelect: () {
+              CommandPaletteActions.pendingCourseQuery = first.courseCode;
+              AppTools.of(AppTool.courseHistory).pushOn(nav, widget.selectionLink);
+            },
+          ),
+        );
+      }
+      out.add(
+        CommandPaletteEntry(
+          label: 'Past papers: ${first.courseCode}',
+          subtitle: 'Open Acad Drives resources for ${first.title}',
+          icon: Icons.folder_outlined,
+          category: CommandCategory.course,
+          keywords: [
+            first.courseCode,
+            'pyq',
+            'papers',
+            'drive',
+            'notes',
+            'solutions',
+            if (expandedQ != null) q,
+            if (words.isNotEmpty) words.first,
+          ],
+          onSelect: () => AppShell.openAcadDrives(first.courseCode),
+        ),
+      );
+    }
+    return out;
   }
 
   double _fuzzyScore(CommandPaletteEntry entry, String query) {
     final label = entry.label.toLowerCase();
+    final compactLabel = label.replaceAll(' ', '');
+    final compactQuery = query.replaceAll(' ', '');
     final subtitle = (entry.subtitle ?? '').toLowerCase();
     final keywords = entry.keywords.map((k) => k.toLowerCase()).toList();
     final combined = '$label $subtitle ${keywords.join(' ')}';
@@ -611,7 +909,10 @@ class _CommandPaletteState extends State<CommandPalette> {
     if (label == query) return 100;
 
     // Prefix match
-    if (label.startsWith(query)) return 90;
+    if (label.startsWith(query) ||
+        (compactQuery.length >= 3 && compactLabel.startsWith(compactQuery))) {
+      return 90;
+    }
 
     // Word-start match (e.g. "gen" matches "TT Generator")
     final words = label.split(RegExp(r'[\s/]+'));
@@ -669,9 +970,9 @@ class _CommandPaletteState extends State<CommandPalette> {
   /// before it finished.
   void _moveSelection(int delta, {required bool animate}) {
     if (_filtered.isEmpty) return;
-    setState(() {
-      _selectedIndex = (_selectedIndex + delta).clamp(0, _filtered.length - 1);
-    });
+    final next = (_selectedIndex + delta).clamp(0, _filtered.length - 1);
+    if (next == _selectedIndex) return;
+    _selectedIndex = next;
     _ensureVisible(animate: animate);
   }
 
@@ -707,9 +1008,9 @@ class _CommandPaletteState extends State<CommandPalette> {
     final bottom = top + _rowExtent(_selectedIndex);
     final position = _scrollController.position;
     final target =
-        top < position.pixels
-            ? (_selectedIndex == 0 ? 0.0 : top)
-            : bottom > position.pixels + position.viewportDimension
+        top < position.pixels + _listPadding
+            ? (_selectedIndex == 0 ? 0.0 : top - _listPadding)
+            : bottom > position.pixels + position.viewportDimension - _listPadding
             ? bottom + _listPadding - position.viewportDimension
             : null;
     if (target == null) return;
@@ -754,6 +1055,17 @@ class _CommandPaletteState extends State<CommandPalette> {
         }
         if (event.logicalKey == LogicalKeyboardKey.enter) {
           _selectCurrent();
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.tab) {
+          final values = PaletteScope.values;
+          final shift = HardwareKeyboard.instance.isShiftPressed;
+          final nextIdx =
+              (values.indexOf(_scope) + (shift ? -1 : 1) + values.length) %
+              values.length;
+          _scope = values[nextIdx];
+          _applyFilter(_controller.text);
+          _focusNode.requestFocus();
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -1032,173 +1344,198 @@ class _CommandPaletteState extends State<CommandPalette> {
     }
 
     final entries = _filtered;
-    return ListView.custom(
+    final categoryCounts = <CommandCategory, int>{};
+    for (final e in entries) {
+      categoryCounts[e.category] = (categoryCounts[e.category] ?? 0) + 1;
+    }
+    final extents = List<double>.generate(entries.length, _rowExtent);
+    var totalExtent = _listPadding * 2;
+    for (final h in extents) {
+      totalExtent += h;
+    }
+    return Scrollbar(
       controller: _scrollController,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: _listPadding,
-      ),
-      itemExtentBuilder:
-          (index, _) => index < entries.length ? _rowExtent(index) : null,
-      childrenDelegate: _PaletteRows(
-        childCount: entries.length,
-        totalExtent: [
-          for (var i = 0; i < entries.length; i++) _rowExtent(i),
-        ].fold(0.0, (a, b) => a + b),
-        (context, index) {
-        final entry = entries[index];
-        final isSelected = index == _selectedIndex;
-        final headerExtent = _headerExtent(index);
+      child: ListView.custom(
+        controller: _scrollController,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: _listPadding,
+        ),
+        itemExtentBuilder:
+            (index, _) => index < extents.length ? extents[index] : null,
+        childrenDelegate: _PaletteRows(
+          childCount: entries.length,
+          totalExtent: totalExtent,
+          (context, index) {
+            final entry = entries[index];
+            final headerExtent = _headerExtent(index);
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (headerExtent > 0)
-              Container(
-                height: headerExtent,
-                alignment: Alignment.bottomLeft,
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      entry.category.icon,
-                      size: 13,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      entry.category.label.toUpperCase(),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.05,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: Semantics(
-              selected: isSelected,
-              button: true,
-              // Only a pointer that moves selects. onEnter also fires for rows
-              // scrolling past a still one, and the selection ran after them.
-              child: MouseRegion(
-                onHover: (_) {
-                  if (_selectedIndex != index) {
-                    setState(() => _selectedIndex = index);
-                  }
-                },
-                child: InkWell(
-                onTap: () {
-                  setState(() => _selectedIndex = index);
-                  _selectCurrent();
-                },
-                hoverColor: Colors.transparent,
-                borderRadius: AppDesign.cardBorderRadius(context),
-                child: AnimatedContainer(
-                  duration:
-                      MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : AppDesign.animDurationFast,
-                  curve: Curves.easeOutCubic,
-                  margin: const EdgeInsets.symmetric(vertical: 2),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color:
-                        isSelected
-                            ? scheme.primary.withValues(alpha: 0.095)
-                            : Colors.transparent,
-                    borderRadius: AppDesign.cardBorderRadius(context),
-                    border: Border.all(
-                      color:
-                          isSelected
-                              ? scheme.primary.withValues(alpha: 0.16)
-                              : Colors.transparent,
+            return Column(
+              key: ValueKey('palette-row-${entry.category.name}-${entry.label}-$index'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (headerExtent > 0)
+                  Container(
+                    height: headerExtent,
+                    alignment: Alignment.bottomLeft,
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                    child: Row(
+                      children: [
+                        Icon(
+                          entry.category.icon,
+                          size: 13,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          '${entry.category.label.toUpperCase()} · ${categoryCounts[entry.category] ?? 0}',
+                          style: AppDesign.tabular(
+                            Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.05,
+                                ) ??
+                                const TextStyle(),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      AnimatedContainer(
-                        duration:
-                            MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : AppDesign.animDurationFast,
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color:
-                              isSelected
-                                  ? scheme.primary
-                                  : scheme.surfaceContainerHighest,
-                          borderRadius: AppDesign.cardBorderRadius(context),
-                        ),
-                        child: Icon(
-                          entry.icon,
-                          size: 18,
-                          color:
-                              isSelected
-                                  ? scheme.onPrimary
-                                  : scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              entry.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(
-                                context,
-                              ).textTheme.titleSmall?.copyWith(
-                                fontFamily: 'SpaceGrotesk',
-                                fontWeight: FontWeight.w600,
+                Expanded(
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _selectedIndexNotifier,
+                    builder: (context, selectedIdx, _) {
+                      final isSelected = index == selectedIdx;
+                      return Semantics(
+                        selected: isSelected,
+                        button: true,
+                        // Only a pointer that moves selects, and never mid-scroll.
+                        child: MouseRegion(
+                          onHover: (_) {
+                            if (_scrollController.hasClients &&
+                                _scrollController
+                                    .position
+                                    .isScrollingNotifier
+                                    .value) {
+                              return;
+                            }
+                            if (_selectedIndex != index) {
+                              _selectedIndex = index;
+                            }
+                          },
+                          child: InkWell(
+                            onTap: () {
+                              _selectedIndex = index;
+                              _selectCurrent();
+                            },
+                            hoverColor: Colors.transparent,
+                            borderRadius: AppDesign.cardBorderRadius(context),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    isSelected
+                                        ? scheme.primary.withValues(alpha: 0.095)
+                                        : Colors.transparent,
+                                borderRadius: AppDesign.cardBorderRadius(context),
+                                border: Border.all(
+                                  color:
+                                      isSelected
+                                          ? scheme.primary.withValues(alpha: 0.16)
+                                          : Colors.transparent,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color:
+                                          isSelected
+                                              ? scheme.primary
+                                              : scheme.surfaceContainerHighest,
+                                      borderRadius:
+                                          AppDesign.cardBorderRadius(context),
+                                    ),
+                                    child: Icon(
+                                      entry.icon,
+                                      size: 18,
+                                      color:
+                                          isSelected
+                                              ? scheme.onPrimary
+                                              : scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          entry.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleSmall?.copyWith(
+                                            fontFamily: 'SpaceGrotesk',
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        if (entry.subtitle != null) ...[
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            entry.subtitle!,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  if (entry.shortcut != null) ...[
+                                    const SizedBox(width: 10),
+                                    _keycap(scheme, entry.shortcut!),
+                                  ],
+                                  // Always takes its space, so selecting a row never
+                                  // reflows the text beside it.
+                                  const SizedBox(width: 10),
+                                  Icon(
+                                    Icons.keyboard_return_rounded,
+                                    size: 16,
+                                    color:
+                                        isSelected
+                                            ? scheme.primary
+                                            : Colors.transparent,
+                                  ),
+                                ],
                               ),
                             ),
-                            if (entry.subtitle != null) ...[
-                              const SizedBox(height: 1),
-                              Text(
-                                entry.subtitle!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: scheme.onSurfaceVariant),
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
-                      ),
-                      if (entry.shortcut != null) ...[
-                        const SizedBox(width: 10),
-                        _keycap(scheme, entry.shortcut!),
-                      ],
-                      // Always takes its space, so selecting a row never
-                      // reflows the text beside it.
-                      const SizedBox(width: 10),
-                      Icon(
-                        Icons.keyboard_return_rounded,
-                        size: 16,
-                        color:
-                            isSelected ? scheme.primary : Colors.transparent,
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
-              ),
-              ),
-            ),
-            ),
-          ],
-        );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -1258,7 +1595,10 @@ class _CommandPaletteState extends State<CommandPalette> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _buildPreviewStrip(scheme),
+        ValueListenableBuilder<int>(
+          valueListenable: _selectedIndexNotifier,
+          builder: (_, _, _) => _buildPreviewStrip(scheme),
+        ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
@@ -1285,6 +1625,8 @@ class _CommandPaletteState extends State<CommandPalette> {
                   const Spacer(),
                   if (!compact) ...[
                     _footerHint(scheme, PlatformShortcuts.arrows, 'navigate'),
+                    const SizedBox(width: 12),
+                    _footerHint(scheme, 'Tab', 'scope'),
                     const SizedBox(width: 12),
                   ],
                   _footerHint(

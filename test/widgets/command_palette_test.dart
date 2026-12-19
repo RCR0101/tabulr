@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
+import 'package:timetable_maker/widgets/app_tools.dart';
 import 'package:timetable_maker/widgets/command_palette.dart';
 
 import '../helpers/layout_audit.dart';
@@ -87,6 +88,70 @@ void main() {
     expect(find.text('Nothing matches "zzzz-no-command"'), findsOneWidget);
     expect(find.byTooltip('Clear search'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('searches Academic FAQs, campuses, and BITS course acronyms', (
+    tester,
+  ) async {
+    CoursesMasterService().seedForTest([
+      CourseMasterEntry(
+        courseCode: 'CS F211',
+        title: 'Data Structures and Algorithms',
+        credits: 4,
+        type: 'Normal',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommandPalette(onNavigate: (_) {}, currentScreen: null),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Acronym search finds CS F211 via "dsa" plus quick sub-actions.
+    await tester.enterText(find.byType(TextField), 'dsa');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('CS F211 — Data Structures and Algorithms'),
+      findsOneWidget,
+    );
+    expect(find.text('Past papers: CS F211'), findsOneWidget);
+
+    // Multi-word intent query ("dsa pyq") narrows to past papers.
+    await tester.enterText(find.byType(TextField), 'dsa pyq');
+    await tester.pumpAndSettle();
+    expect(find.text('Past papers: CS F211'), findsOneWidget);
+
+    // Campus switching action.
+    await tester.enterText(find.byType(TextField), '> pilani');
+    await tester.pumpAndSettle();
+    expect(find.text('Campus: Pilani'), findsOneWidget);
+
+    // FAQ search under '?' scope.
+    await tester.enterText(find.byType(TextField), '? how many electives');
+    await tester.pumpAndSettle();
+    expect(find.text('How many electives do I need?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('CommandPaletteActions registers and clears AppTool context entries', () {
+    CommandPaletteActions.registerTool(AppTool.electives, () => [
+      CommandPaletteEntry(
+        label: 'Show Humanities Electives (HUEL)',
+        icon: Icons.library_books_outlined,
+        category: CommandCategory.context,
+        onSelect: () {},
+      ),
+    ]);
+    expect(
+      CommandPaletteActions.entriesForTool(AppTool.electives).map((e) => e.label),
+      ['Show Humanities Electives (HUEL)'],
+    );
+    CommandPaletteActions.unregisterTool(AppTool.electives);
+    expect(CommandPaletteActions.entriesForTool(AppTool.electives), isEmpty);
   });
 
   testWidgets(
