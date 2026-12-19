@@ -452,6 +452,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         semester: result.semester,
         availableCourses: widget.availableCourses,
         chosen: result.chosen,
+        batch: result.batch,
       );
       if (!mounted) return;
 

@@ -52,6 +52,7 @@ abstract final class SampleTimetableService {
     required String semester,
     required List<Course> availableCourses,
     Set<String> chosen = const {},
+    int? batch,
     int limit = 20,
   }) async {
     final codes = await AutoLoadCDCService().loadCDCCodesForDegree(
@@ -60,6 +61,7 @@ abstract final class SampleTimetableService {
       semester: semester,
       availableCourses: availableCourses,
       chosen: chosen,
+      batch: batch,
     );
     if (codes.isEmpty) {
       return const SampleTimetables(codes: [], samples: []);

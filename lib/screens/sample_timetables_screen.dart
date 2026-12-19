@@ -143,6 +143,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
                 semester: pick.semester,
                 availableCourses: _courses,
                 chosen: pick.chosen,
+                batch: pick.batch,
               );
       if (!mounted || seq != _generateSeq) return;
       setState(() {

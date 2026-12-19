@@ -273,13 +273,15 @@ class BranchStructureService {
     String primarySemester,
     String primaryBranch,
     String? secondarySemester,
-    String? secondaryBranch,
-  ) async {
+    String? secondaryBranch, {
+    int? batch,
+  }) async {
     final slots = await getCoreCourseSlots(
       primarySemester,
       primaryBranch,
       secondarySemester,
       secondaryBranch,
+      batch: batch,
     );
     return {for (final slot in slots) ...slot.options};
   }
@@ -289,22 +291,23 @@ class BranchStructureService {
     String primarySemester,
     String primaryBranch,
     String? secondarySemester,
-    String? secondaryBranch,
-  ) async {
+    String? secondaryBranch, {
+    int? batch,
+  }) async {
     final raw = <String>[];
     final pair = constants.dualDegreePair(primaryBranch, secondaryBranch);
     if (pair != null) {
-      final merged = await getMergedCDCs(pair.msc, pair.be);
+      final merged = await getMergedCDCs(pair.msc, pair.be, batch: batch);
       raw.addAll(merged[primarySemester] ?? const []);
       if (secondarySemester != null && secondarySemester != primarySemester) {
         raw.addAll(merged[secondarySemester] ?? const []);
       }
     } else {
-      final primaryData = await getBranchData(primaryBranch);
+      final primaryData = await getBranchData(primaryBranch, batch: batch);
       raw.addAll(primaryData.cdcs[primarySemester] ?? const []);
 
       if (secondaryBranch != null && secondarySemester != null) {
-        final secondaryData = await getBranchData(secondaryBranch);
+        final secondaryData = await getBranchData(secondaryBranch, batch: batch);
         raw.addAll(secondaryData.cdcs[secondarySemester] ?? const []);
       }
     }
@@ -325,15 +328,16 @@ class BranchStructureService {
   Future<Map<String, List<CdcSlot>>> coreSlotsBySemester(
     String primaryBranch, {
     String? secondaryBranch,
+    int? batch,
   }) async {
     final pair = constants.dualDegreePair(primaryBranch, secondaryBranch);
     final Map<String, List<String>> raw;
     if (pair != null) {
-      raw = await getMergedCDCs(pair.msc, pair.be);
+      raw = await getMergedCDCs(pair.msc, pair.be, batch: batch);
     } else {
-      raw = {...(await getBranchData(primaryBranch)).cdcs};
+      raw = {...(await getBranchData(primaryBranch, batch: batch)).cdcs};
       if (secondaryBranch != null && secondaryBranch.isNotEmpty) {
-        final sec = await getBranchData(secondaryBranch);
+        final sec = await getBranchData(secondaryBranch, batch: batch);
         for (final e in sec.cdcs.entries) {
           raw[e.key] = [...(raw[e.key] ?? const []), ...e.value];
         }

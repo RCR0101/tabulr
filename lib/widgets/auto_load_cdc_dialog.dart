@@ -5,6 +5,7 @@ import '../models/cdc_slot.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/profile_service.dart';
+import '../services/data/student_batch.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../utils/branch_constants.dart' as constants;
@@ -15,12 +16,14 @@ class AutoLoadCDCResult {
   final String? secondaryBranch;
   final String semester;
   final Set<String> chosen;
+  final int? batch;
 
   AutoLoadCDCResult({
     required this.primaryBranch,
     this.secondaryBranch,
     required this.semester,
     this.chosen = const {},
+    this.batch,
   });
 }
 
@@ -54,6 +57,8 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
   String? _selectedBranch;
   String? _selectedSecondaryBranch;
   String? _selectedSemester;
+  int? _selectedBatch;
+  int? _detectedBatch;
   List<CdcSlot>? _choices;
   final Map<int, String> _picks = {};
   bool _resolving = false;
@@ -66,13 +71,16 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
   @override
   void initState() {
     super.initState();
+    _detectedBatch = clampedStudentBatch();
     final initial = widget.initialValue;
     if (initial != null) {
       _selectedBranch = initial.primaryBranch;
       _selectedSecondaryBranch = initial.secondaryBranch;
       _selectedSemester = initial.semester;
+      _selectedBatch = initial.batch?.clamp(2024, 2026) ?? _detectedBatch;
       return;
     }
+    _selectedBatch = _detectedBatch;
 
     // Profile access is best-effort because previews and tests may not boot Firebase.
     try {
@@ -97,6 +105,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
     secondaryBranch: _selectedSecondaryBranch,
     semester: _selectedSemester!,
     chosen: _picks.values.toSet(),
+    batch: _selectedBatch,
   );
 
   Future<void> _submit() async {
@@ -110,6 +119,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
         _selectedBranch!,
         null,
         _selectedSecondaryBranch,
+        batch: _selectedBatch,
       );
     } catch (error) {
       SecureLogger.warning('AUTO_LOAD_CDC', 'Could not resolve optional CDCs', {
@@ -180,10 +190,24 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
           duration: reduceMotion ? Duration.zero : AppDesign.animDurationNormal,
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SizeTransition(sizeFactor: animation, child: child),
-          ),
+          transitionBuilder: (child, animation) {
+            if (reduceMotion) return child;
+            final isChoice = child.key == const ValueKey('choice-step');
+            final forward = _choices != null;
+            final dx = isChoice == forward
+                ? (forward ? 0.04 : -0.04)
+                : (forward ? -0.04 : 0.04);
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset(dx, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            );
+          },
           child: _choices == null
               ? _degreeStep(key: const ValueKey('degree-step'))
               : _choiceStep(key: const ValueKey('choice-step')),
@@ -300,6 +324,77 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
         ),
       );
 
+      final secondary = _field(
+        label: 'Second branch (optional)',
+        child: DropdownButtonFormField<String?>(
+          borderRadius: AppDesign.cardBorderRadius(context),
+          initialValue: _selectedSecondaryBranch,
+          decoration: AppDesign.inputDecoration(
+            context,
+            prefixIcon: const Icon(Icons.call_split_rounded),
+          ),
+          items: [
+            const DropdownMenuItem<String?>(
+              value: null,
+              child: Text('None - single degree'),
+            ),
+            for (final branch in _branches.where(
+              (item) => item != _selectedBranch,
+            ))
+              DropdownMenuItem<String?>(
+                value: branch,
+                child: Text(
+                  '$branch - ${constants.branchCodeToName[branch] ?? branch}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (value) {
+            ResponsiveService.triggerSelectionFeedback(context);
+            setState(() {
+              _selectedSecondaryBranch = value;
+              _resetChoices();
+            });
+          },
+          isExpanded: true,
+        ),
+      );
+      final yearLabel = _detectedBatch != null && _selectedBatch == _detectedBatch
+          ? 'Joining year (from ID)'
+          : 'Joining year (optional)';
+      final batch = _field(
+        label: yearLabel,
+        child: DropdownButtonFormField<int?>(
+          borderRadius: AppDesign.cardBorderRadius(context),
+          initialValue: _selectedBatch,
+          decoration: AppDesign.inputDecoration(
+            context,
+            hint: 'Auto / default',
+            prefixIcon: const Icon(Icons.event_outlined),
+          ),
+          items: [
+            if (_detectedBatch == null)
+              const DropdownMenuItem<int?>(
+                value: null,
+                child: Text('Default curriculum'),
+              ),
+            for (final e in curriculumBatchLabels.entries)
+              DropdownMenuItem<int?>(
+                value: e.key,
+                child: Text(e.value),
+              ),
+          ],
+          onChanged: (value) {
+            ResponsiveService.triggerSelectionFeedback(context);
+            setState(() {
+              _selectedBatch = value;
+              _resetChoices();
+            });
+          },
+          isExpanded: true,
+        ),
+      );
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -310,7 +405,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
             ),
           ),
           const SizedBox(height: 20),
-          if (wide)
+          if (wide) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -318,48 +413,25 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
                 const SizedBox(width: 16),
                 Expanded(child: semester),
               ],
-            )
-          else ...[
+            ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: secondary),
+                const SizedBox(width: 16),
+                Expanded(child: batch),
+              ],
+            ),
+          ] else ...[
             branch,
             const SizedBox(height: 16),
             semester,
+            const SizedBox(height: 16),
+            secondary,
+            const SizedBox(height: 16),
+            batch,
           ],
-          const SizedBox(height: 16),
-          _field(
-            label: 'Second branch (optional)',
-            child: DropdownButtonFormField<String?>(
-              borderRadius: AppDesign.cardBorderRadius(context),
-              initialValue: _selectedSecondaryBranch,
-              decoration: AppDesign.inputDecoration(
-                context,
-                prefixIcon: const Icon(Icons.call_split_rounded),
-              ),
-              items: [
-                const DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text('None - single degree'),
-                ),
-                for (final branch in _branches.where(
-                  (item) => item != _selectedBranch,
-                ))
-                  DropdownMenuItem<String?>(
-                    value: branch,
-                    child: Text(
-                      '$branch - ${constants.branchCodeToName[branch] ?? branch}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (value) {
-                ResponsiveService.triggerSelectionFeedback(context);
-                setState(() {
-                  _selectedSecondaryBranch = value;
-                  _resetChoices();
-                });
-              },
-              isExpanded: true,
-            ),
-          ),
         ],
       );
     },

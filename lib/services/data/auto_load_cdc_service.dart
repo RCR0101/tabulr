@@ -40,12 +40,14 @@ class AutoLoadCDCService {
     required String semester,
     required List<Course> availableCourses,
     Set<String> chosen = const {},
+    int? batch,
   }) async {
     final slots = await _branchService.getCoreCourseSlots(
       semester,
       primaryBranch,
       null,
       secondaryBranch,
+      batch: batch,
     );
     final offered = {for (final c in availableCourses) c.courseCode};
     return [
@@ -76,6 +78,7 @@ class AutoLoadCDCService {
     required String semester,
     required List<Course> availableCourses,
     Set<String> chosen = const {},
+    int? batch,
   }) async {
     try {
       final cdcCodes = await loadCDCCodesForDegree(
@@ -84,6 +87,7 @@ class AutoLoadCDCService {
         semester: semester,
         availableCourses: availableCourses,
         chosen: chosen,
+        batch: batch,
       );
 
       final selectedSections = <SelectedSection>[];

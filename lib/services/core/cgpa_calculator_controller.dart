@@ -466,12 +466,14 @@ class CGPACalculatorController extends ChangeNotifier {
     required String semester,
     required String targetSemester,
     Set<String> chosen = const {},
+    int? batch,
   }) async {
     final courseGuideService = CourseGuideService();
     final cdcData = await courseGuideService.getCDCsForDegree(
       primaryBranch,
       secondaryBranch,
       semester: semester,
+      batch: batch,
     );
 
     final cdcSlots = cdcData[semester] ?? <CourseGuideSlot>[];

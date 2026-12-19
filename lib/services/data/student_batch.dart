@@ -16,6 +16,17 @@ int? batchFromId(String? id) {
 @visibleForTesting
 int? studentBatchForTest;
 
+/// Supported curriculum bands for BITS degree charts.
+const Map<int, String> curriculumBatchLabels = {
+  2026: '2026 onwards',
+  2025: '2025',
+  2024: '2024 and earlier',
+};
+
+/// The signed-in student's batch clamped to [curriculumBatchLabels], or null
+/// when no BITS ID is known.
+int? clampedStudentBatch() => currentStudentBatch()?.clamp(2024, 2026);
+
 /// The year the signed-in student joined, which decides their curriculum. Null
 /// for guests and other accounts, unless their profile has a BITS ID.
 int? currentStudentBatch() {
