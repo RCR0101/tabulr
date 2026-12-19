@@ -270,6 +270,7 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
               const SizedBox(height: AppDesign.spacingSm),
               Text(note, style: text.bodyMedium),
             ],
+            const Spacer(),
             const SizedBox(height: AppDesign.spacingSm),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -333,7 +334,12 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
             ),
             const SizedBox(height: AppDesign.spacingSm),
             InkWell(
-              onTap: () => launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication),
+              onTap: () {
+                final uri = Uri.tryParse(link);
+                if (uri != null && (uri.isScheme('https') || uri.isScheme('http'))) {
+                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
               child: Text(link,
                   style: text.bodyMedium?.copyWith(color: scheme.primary),
                   maxLines: 1,
@@ -346,6 +352,7 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
                 if (type != null) Chip(label: Text(type.label)),
               ]),
             ],
+            const Spacer(),
             const SizedBox(height: AppDesign.spacingSm),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,

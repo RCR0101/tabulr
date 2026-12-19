@@ -11,6 +11,7 @@ import '../services/core/clash_detector.dart';
 import '../utils/datetime_utils.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
+import '../utils/course_utils.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
@@ -68,7 +69,9 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
     if (widget.availableCourses.isNotEmpty) {
       setState(() {
         _availableCourses = widget.availableCourses;
-        _filteredCourses = widget.availableCourses;
+        _filteredCourses = CourseUtils.filterOutSectionless(
+          widget.availableCourses,
+        );
         _isLoading = false;
       });
       return;
@@ -77,7 +80,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
       final courses = await _courseDataService.fetchCourses();
       setState(() {
         _availableCourses = courses;
-        _filteredCourses = courses;
+        _filteredCourses = CourseUtils.filterOutSectionless(courses);
         _isLoading = false;
       });
     } catch (e) {
@@ -97,7 +100,11 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
     setState(() {
       _filteredCourses =
           _availableCourses.where((course) {
-            if (!_includeSectionless && course.sections.isEmpty) return false;
+            if (!_includeSectionless &&
+                course.sections.isEmpty &&
+                !course.isProject) {
+              return false;
+            }
             return _searchQuery.isEmpty ||
                 course.courseCode.toLowerCase().contains(
                   _searchQuery.toLowerCase(),

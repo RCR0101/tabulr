@@ -1,4 +1,5 @@
 import '../constants/app_constants.dart';
+import '../utils/course_code.dart';
 import 'course_type.dart';
 
 class CourseEntry {
@@ -311,12 +312,22 @@ class CGPAData {
         final grade = course.grade;
         final cleared = GradeConstants.clearingReports.contains(grade);
         if (!cleared && !GradeConstants.failingReports.contains(grade)) continue;
-        final earlier = out[course.courseCode]?.entry.grade;
+        final key = normalizeCourseCode(course.courseCode);
+        final earlier = out[key]?.entry.grade;
         if (!cleared && GradeConstants.clearingReports.contains(earlier)) continue;
-        out[course.courseCode] = (semester: entry.key, entry: course);
+        out[key] = (semester: entry.key, entry: course);
       }
     }
-    return out..addAll(latestAttempts());
+    for (final e in latestAttempts().entries) {
+      final key = normalizeCourseCode(e.key);
+      final earlier = out[key]?.entry.grade;
+      if (e.value.entry.grade == 'E' &&
+          GradeConstants.clearingReports.contains(earlier)) {
+        continue;
+      }
+      out[key] = e.value;
+    }
+    return out;
   }
 
   /// A course may be repeated at most this many times (taken 1 + this).
