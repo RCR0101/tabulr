@@ -107,6 +107,9 @@ abstract final class ConnectAi {
   ];
 
   static const _claudeColor = Color(0xFFD97757);
+  static const _geminiColor = Color(0xFF4285F4);
+  static const geminiCliCommand =
+      'gemini mcp add --transport http --scope user tabulr $_address';
 
   static Widget _claudeMark(BuildContext context, {double size = 20}) =>
       Image.asset('images/mark_claude.png', width: size, height: size, color: _claudeColor);
@@ -115,6 +118,12 @@ abstract final class ConnectAi {
   static Widget _openAiMark(BuildContext context, {double size = 20}) =>
       Image.asset('images/mark_openai.png',
           width: size, height: size, color: Theme.of(context).colorScheme.onSurface);
+
+  /// Clean geometric Gemini mark drawn natively (no extra image asset needed).
+  static Widget _geminiMark({double size = 20}) => SizedBox.square(
+        dimension: size,
+        child: CustomPaint(painter: _GeminiMarkPainter()),
+      );
 
   static Future<void> _open(Uri url) async {
     final web = url.isScheme('https');
@@ -155,113 +164,114 @@ abstract final class ConnectAi {
         title: 'Connect your AI assistant',
         actions: _done(context),
         icon: Icons.smart_toy_outlined,
-        maxWidth: 720,
+        maxWidth: 680,
         content: LayoutBuilder(
             builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 560;
+              final wide = constraints.maxWidth >= 500;
               final scheme = Theme.of(context).colorScheme;
               final claude = _choice(
                 context,
                 'Claude',
-                wide ? '1-click setup' : 'One-click custom connector',
-                _claudeMark(context),
-                Icons.open_in_new_rounded,
-                () => open(claudeUrl),
-                accent: _claudeColor,
-                vertical: wide,
-              );
-              final claudeCode = _choice(
-                context,
-                'Claude Code',
-                wide ? 'One command' : 'One command in your terminal',
-                _claudeMark(context),
+                wide ? 'Web, desktop & Claude Code' : 'Web, desktop & Claude Code CLI',
+                _claudeMark(context, size: 22),
                 Icons.chevron_right_rounded,
-                () => _showClaudeCode(context),
+                () => _showClaude(context, open),
                 accent: _claudeColor,
                 vertical: wide,
               );
               final chatGpt = _choice(
                 context,
                 'ChatGPT',
-                wide ? '4-step setup' : 'Four steps on the web',
-                _openAiMark(context),
+                wide ? '4-step web setup' : 'Four steps on the web',
+                _openAiMark(context, size: 22),
                 Icons.chevron_right_rounded,
                 () => _showChatGpt(context, open),
                 accent: scheme.onSurface,
                 vertical: wide,
               );
+              final gemini = _choice(
+                context,
+                'Gemini CLI',
+                wide ? 'One terminal command' : 'One command in your terminal',
+                _geminiMark(size: 22),
+                Icons.chevron_right_rounded,
+                () => _showGemini(context),
+                accent: _geminiColor,
+                vertical: wide,
+              );
               final others = _choice(
                 context,
                 'Other assistants',
-                wide ? 'Gemini, Cursor & more' : 'Codex, Gemini CLI, Cursor, VS Code & more',
-                Icon(Icons.terminal_rounded, size: 18, color: scheme.primary),
+                'Codex, Cursor, VS Code & mcp.json',
+                Icon(Icons.terminal_rounded, size: 20, color: scheme.primary),
                 Icons.chevron_right_rounded,
                 () => _showOthers(context, open),
-                vertical: wide,
               );
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _scopeStrip(context),
-                  const SizedBox(height: 12),
-                  if (wide)
-                    Row(
-                      children: [
-                        Expanded(child: claude),
-                        const SizedBox(width: 8),
-                        Expanded(child: claudeCode),
-                        const SizedBox(width: 8),
-                        Expanded(child: chatGpt),
-                        const SizedBox(width: 8),
-                        Expanded(child: others),
-                      ],
-                    )
-                  else ...[
+                  const SizedBox(height: 14),
+                  if (wide) ...[
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: claude),
+                          const SizedBox(width: 10),
+                          Expanded(child: chatGpt),
+                          const SizedBox(width: 10),
+                          Expanded(child: gemini),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    others,
+                  ] else ...[
                     claude,
-                    const SizedBox(height: 6),
-                    claudeCode,
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     chatGpt,
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
+                    gemini,
+                    const SizedBox(height: 8),
                     others,
                   ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Text(
                     'Try asking',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           color: scheme.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
                         ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       for (final question in examples)
                         ActionChip(
                           avatar: Icon(
                             Icons.copy_rounded,
-                            size: 13,
+                            size: 14,
                             color: scheme.primary,
                           ),
                           label: Text(
                             question,
-                            style: Theme.of(context).textTheme.labelSmall,
+                            style: Theme.of(context).textTheme.bodySmall,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          visualDensity: VisualDensity.compact,
                           onPressed: () => _copy(question, 'Question'),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   _SavedAccessSwitch(access ?? _savedAccess),
                   Text(
                     'Daily limit: 200 lookups / 30 builds · resets 05:30 IST. '
                     'Disconnect anytime in your assistant settings.',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
                   ),
@@ -286,7 +296,7 @@ abstract final class ConnectAi {
               const SizedBox(width: 4),
               Text(
                 label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: color,
                       fontWeight: FontWeight.w600,
                     ),
@@ -366,9 +376,9 @@ abstract final class ConnectAi {
                     const SizedBox(height: 1),
                     Text(
                       subtitle,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
                     ),
@@ -377,7 +387,7 @@ abstract final class ConnectAi {
               : Row(
                   children: [
                     iconBox,
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -390,9 +400,9 @@ abstract final class ConnectAi {
                           ),
                           Text(
                             subtitle,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                   color: scheme.onSurfaceVariant,
                                 ),
                           ),
@@ -415,10 +425,10 @@ abstract final class ConnectAi {
         ),
       ];
 
-  static Future<void> _showClaudeCode(BuildContext context) =>
+  static Future<void> _showGemini(BuildContext context) =>
       AppDialog.adaptive<void>(
         context: context,
-        title: 'Connect Claude Code',
+        title: 'Connect Gemini CLI',
         actions: _done(context),
         maxWidth: 560,
         content: Column(
@@ -427,21 +437,122 @@ abstract final class ConnectAi {
           children: [
             Row(
               children: [
-                _claudeMark(context, size: 28),
+                _geminiMark(size: 28),
                 const SizedBox(width: AppDesign.spacingSm + 4),
                 const Expanded(child: Text('Run this in your terminal:')),
               ],
             ),
             const SizedBox(height: AppDesign.spacingSm + 4),
-            const _CopyBox(text: claudeCodeCommand, what: 'Command', monospace: true),
+            const _CopyBox(text: geminiCliCommand, what: 'Command', monospace: true),
             const SizedBox(height: AppDesign.spacingMd),
             const Text(
-              'Then type /mcp in Claude Code, choose tabulr and sign in with '
-              'your BITS Google account. It is there in every project after that.',
+              'Then type /mcp auth tabulr in Gemini CLI and sign in with '
+              'your BITS Google account.',
             ),
           ],
         ),
       );
+
+  static Future<void> _showClaude(
+    BuildContext context,
+    Future<void> Function(Uri) open,
+  ) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    Widget card({required Widget child}) => Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: AppDesign.cardBorderRadius(context),
+            border: Border.all(color: scheme.outline.withValues(alpha: 0.2)),
+          ),
+          child: child,
+        );
+    final webCard = card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              _claudeMark(context, size: 22),
+              const SizedBox(width: 8),
+              Text(
+                'Web & desktop',
+                style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Opens Claude with Tabulr pre-filled as a custom connector. Confirm once and sign in with your BITS Google account.',
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          AppButton(
+            label: 'Open Claude',
+            icon: Icons.open_in_new_rounded,
+            onTap: () => open(claudeUrl),
+          ),
+        ],
+      ),
+    );
+    final codeCard = card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.terminal_rounded, size: 20, color: _claudeColor),
+              const SizedBox(width: 8),
+              Text(
+                'Claude Code',
+                style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const _CopyBox(text: claudeCodeCommand, what: 'Command', monospace: true),
+          const SizedBox(height: 8),
+          Text(
+            'Then type /mcp in Claude Code, pick tabulr and sign in.',
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+    return AppDialog.adaptive<void>(
+      context: context,
+      title: 'Connect Claude',
+      actions: _done(context),
+      maxWidth: 720,
+      content: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 520;
+          if (wide) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 5, child: webCard),
+                const SizedBox(width: 12),
+                Expanded(flex: 6, child: codeCard),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              webCard,
+              const SizedBox(height: 12),
+              codeCard,
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   static Future<void> _showChatGpt(BuildContext context, Future<void> Function(Uri) open) {
     const steps = [
@@ -575,6 +686,13 @@ abstract final class ConnectAi {
             if (i > 0) const SizedBox(height: 10),
             Row(
               children: [
+                if (name == 'Codex') ...[
+                  _openAiMark(context, size: 14),
+                  const SizedBox(width: 6),
+                ] else if (name == 'Gemini CLI') ...[
+                  _geminiMark(size: 14),
+                  const SizedBox(width: 6),
+                ],
                 Text(
                   name,
                   style: text.labelMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -586,9 +704,8 @@ abstract final class ConnectAi {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
-                    style: text.labelSmall?.copyWith(
+                    style: text.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
-                      fontSize: 10.5,
                     ),
                   ),
                 ),
@@ -664,6 +781,34 @@ abstract final class ConnectAi {
       ),
     );
   }
+}
+
+/// Minimal geometric four-point star mark for Gemini CLI.
+class _GeminiMarkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final cx = w / 2;
+    final cy = h / 2;
+    final path = Path()
+      ..moveTo(cx, 0)
+      ..quadraticBezierTo(cx, cy, w, cy)
+      ..quadraticBezierTo(cx, cy, cx, h)
+      ..quadraticBezierTo(cx, cy, 0, cy)
+      ..quadraticBezierTo(cx, cy, cx, 0)
+      ..close();
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF4285F4), Color(0xFF9B72CB)],
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Off until the student turns it on: connecting an assistant is not consent
@@ -751,8 +896,8 @@ class _CopyBox extends StatelessWidget {
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface,
                   fontFamily: monospace ? 'monospace' : null,
-                  fontSize: monospace ? (compact ? 11 : 11.5) : null,
-                  height: monospace ? 1.35 : null,
+                  fontSize: monospace ? (compact ? 12 : 12.5) : null,
+                  height: monospace ? 1.4 : null,
                 ),
               ),
             ),

@@ -128,17 +128,23 @@ void main() {
         {'mcpServers': {'tabulr': {'type': 'http', 'url': AppUrls.mcpServer}}});
   });
 
-  testWidgets('Claude opens straight from the first dialog', (tester) async {
+  testWidgets('Claude groups web/desktop setup and Claude Code together', (tester) async {
     await pump(tester);
     await tapOn(tester, find.text('Claude'));
+    expect(find.text('Claude Code'), findsOneWidget);
+    await tapOn(tester, find.byTooltip('Copy command'));
+    await tapOn(tester, find.text('Open Claude'));
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(copied, [ConnectAi.claudeCodeCommand]);
     expect(opened, [ConnectAi.claudeUrl]);
   });
 
-  testWidgets('Claude Code has its own page with the command', (tester) async {
+  testWidgets('Gemini CLI has its own page with the command', (tester) async {
     await pump(tester);
-    await tapOn(tester, find.text('Claude Code'));
+    await tapOn(tester, find.text('Gemini CLI'));
     await tapOn(tester, find.byTooltip('Copy command'));
-    expect(copied, [ConnectAi.claudeCodeCommand]);
+    expect(copied, [ConnectAi.geminiCliCommand]);
     await tester.pump(const Duration(seconds: 10)); // the toast
     await tester.pumpAndSettle();
   });
@@ -174,7 +180,7 @@ void main() {
   // PREVIEW=1 flutter test ... writes test/goldens/connect_ai_*.png to look at.
   for (final (device, size) in [('phone', const Size(820, 2500)), ('desktop', const Size(2000, 2100))]) {
     for (final (label, b) in previewBrightnesses) {
-      for (final page in ['start', 'Claude Code', 'ChatGPT', 'Other assistants']) {
+      for (final page in ['start', 'Claude', 'Gemini CLI', 'ChatGPT', 'Other assistants']) {
         testWidgets('preview $device $label $page', (tester) async {
           await loadPreviewFont();
           await pump(tester, size: size, b: b);
