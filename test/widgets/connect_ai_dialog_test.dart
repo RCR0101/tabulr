@@ -134,6 +134,15 @@ void main() {
     expect(opened, [ConnectAi.claudeUrl]);
   });
 
+  testWidgets('Claude Code has its own page with the command', (tester) async {
+    await pump(tester);
+    await tapOn(tester, find.text('Claude Code'));
+    await tapOn(tester, find.byTooltip('Copy command'));
+    expect(copied, [ConnectAi.claudeCodeCommand]);
+    await tester.pump(const Duration(seconds: 10)); // the toast
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('ChatGPT shows the steps, copies the address and opens Plugins', (tester) async {
     await pump(tester);
     await tapOn(tester, find.text('ChatGPT'));
@@ -165,7 +174,7 @@ void main() {
   // PREVIEW=1 flutter test ... writes test/goldens/connect_ai_*.png to look at.
   for (final (device, size) in [('phone', const Size(820, 2500)), ('desktop', const Size(2000, 2100))]) {
     for (final (label, b) in previewBrightnesses) {
-      for (final page in ['start', 'ChatGPT', 'Other assistants']) {
+      for (final page in ['start', 'Claude Code', 'ChatGPT', 'Other assistants']) {
         testWidgets('preview $device $label $page', (tester) async {
           await loadPreviewFont();
           await pump(tester, size: size, b: b);

@@ -6,33 +6,81 @@ import { DurableObject } from 'cloudflare:workers';
 // in pieces, and each piece is a request.
 export const DAILY = { file: 1500, meta: 300, everyone: 50_000 };
 
-/** Today's counts for everyone, in one object: one request and one row per count. */
+/**
+ * Today's counts for everyone, stored as one small row per user + one row for
+ * the global total instead of rewriting a growing all-users map on every hit.
+ */
 export class Meter extends DurableObject {
-  async #today() {
+  #day = null;
+  #epoch = 0;
+  #total = 0;
+  #users = new Map();
+
+  async #ensureDay() {
     const day = new Date().toISOString().slice(0, 10); // resets at 00:00 UTC, as the plan does
-    this.counts ??= await this.ctx.storage.get('counts');
-    if (this.counts?.day !== day) this.counts = { day, total: 0, users: {} };
-    return this.counts;
+    if (this.#day === day) return this.#epoch;
+    const [savedDay, savedEpoch] = await Promise.all([
+      this.ctx.storage.get('day'),
+      this.ctx.storage.get('epoch'),
+    ]);
+    if (savedDay !== day) {
+      this.#day = day;
+      this.#epoch = (savedEpoch ?? 0) + 1;
+      this.#total = 0;
+      this.#users.clear();
+      await Promise.all([
+        this.ctx.storage.put('day', day),
+        this.ctx.storage.put('epoch', this.#epoch),
+        this.ctx.storage.put('total', 0),
+      ]);
+      // Clean up yesterday's per-user rows best-effort so DO storage stays tiny.
+      if (this.ctx.storage.list && this.ctx.storage.delete) {
+        const prefix = `u:${this.#epoch}:`;
+        const old = [];
+        for (const k of (await this.ctx.storage.list({ prefix: 'u:' })).keys()) {
+          if (!k.startsWith(prefix)) old.push(k);
+        }
+        if (old.length) await this.ctx.storage.delete(old);
+      }
+      return this.#epoch;
+    }
+    this.#day = day;
+    this.#epoch = savedEpoch ?? 0;
+    this.#total = (await this.ctx.storage.get('total')) ?? 0;
+    this.#users.clear();
+    return this.#epoch;
+  }
+
+  async #userCount(epoch, userId) {
+    if (this.#users.has(userId)) return this.#users.get(userId);
+    const saved = await this.ctx.storage.get(`u:${epoch}:${userId}`);
+    const counts = saved ?? { file: 0, meta: 0 };
+    this.#users.set(userId, counts);
+    return counts;
   }
 
   /** Counts one request, or says which limit refuses it: 'you' or 'everyone'. */
   async take(userId, kind) {
-    const c = await this.#today();
-    const mine = (c.users[userId] ??= { file: 0, meta: 0 });
+    const epoch = await this.#ensureDay();
+    const mine = await this.#userCount(epoch, userId);
     if (mine[kind] >= DAILY[kind]) return 'you';
-    if (c.total >= DAILY.everyone) return 'everyone';
+    if (this.#total >= DAILY.everyone) return 'everyone';
     mine[kind]++;
-    c.total++;
-    await this.ctx.storage.put('counts', c);
+    this.#total++;
+    await Promise.all([
+      this.ctx.storage.put(`u:${epoch}:${userId}`, mine),
+      this.ctx.storage.put('total', this.#total),
+    ]);
     return null;
   }
 
   /** What is left today; the MCP server's usage_left shows it. */
   async left(userId) {
-    const c = await this.#today();
+    const epoch = await this.#ensureDay();
+    const mine = await this.#userCount(epoch, userId);
     return {
-      files: { left: DAILY.file - (c.users[userId]?.file ?? 0), of: DAILY.file },
-      everyone: { left: DAILY.everyone - c.total, of: DAILY.everyone },
+      files: { left: DAILY.file - (mine.file ?? 0), of: DAILY.file },
+      everyone: { left: DAILY.everyone - this.#total, of: DAILY.everyone },
     };
   }
 }

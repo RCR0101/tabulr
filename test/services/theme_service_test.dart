@@ -230,6 +230,23 @@ void main() {
                 reason: '${appTheme.name} ${brightness.name} $role',
               );
             }
+
+            // Switch thumb vs track contrast (both on and off states).
+            final sw = theme.switchTheme;
+            final onThumb = sw.thumbColor!.resolve({WidgetState.selected})!;
+            final onTrack = sw.trackColor!.resolve({WidgetState.selected})!;
+            final offThumb = sw.thumbColor!.resolve(const {})!;
+            final offTrack = sw.trackColor!.resolve(const {})!;
+            expect(
+              ratio(onThumb, onTrack),
+              greaterThanOrEqualTo(4.5),
+              reason: '${appTheme.name} ${brightness.name} switch (on)',
+            );
+            expect(
+              ratio(offThumb, offTrack),
+              greaterThanOrEqualTo(3.0),
+              reason: '${appTheme.name} ${brightness.name} switch (off)',
+            );
           },
         );
       }

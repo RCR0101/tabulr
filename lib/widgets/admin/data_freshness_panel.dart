@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import '../../constants/app_constants.dart';
 import '../../services/data/acad_drives_service.dart';
 import '../../models/data_freshness.dart';
+import '../../services/ui/responsive_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 import 'admin_workspace.dart';
@@ -62,6 +64,10 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
   late final Future<List<FreshnessRow>> _rows =
       widget.rows != null ? Future.value(widget.rows) : _load();
 
+  static DateTime? _cachedDrivesAt;
+  static DateTime? _cachedMcpAt;
+  static DateTime? _lastWorkerProbe;
+
   static Future<List<FreshnessRow>> _load() async {
     final db = FirebaseFirestore.instance;
     Future<DateTime?> stamp(String path, List<String> fields) async {
@@ -83,33 +89,60 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
       return {for (var i = 0; i < ids.length; i++) ids[i]: values[i]};
     }
 
+    final workerFresh = _lastWorkerProbe != null &&
+        DateTime.now().difference(_lastWorkerProbe!) < const Duration(minutes: 5);
+
     Future<DateTime?> drivesIndex() async {
+      if (workerFresh) return _cachedDrivesAt;
       try {
         final res = await AcadDrivesService.authedGet(Uri.parse(AppUrls.acadDrivesIndexUrl), const Duration(seconds: 8));
-        return parseUploadStamp((jsonDecode(res.body) as Map)['updatedAt']);
+        final parsed = parseUploadStamp((jsonDecode(res.body) as Map)['updatedAt']);
+        _cachedDrivesAt = parsed;
+        _lastWorkerProbe = DateTime.now();
+        return parsed;
       } catch (_) {
-        return null;
+        return _cachedDrivesAt;
+      }
+    }
+
+    Future<DateTime?> mcpHealth() async {
+      if (workerFresh) return _cachedMcpAt;
+      try {
+        final healthUrl = AppUrls.mcpServer.replaceFirst(RegExp(r'/mcp$'), '/health');
+        final res = await http.get(Uri.parse(healthUrl)).timeout(const Duration(seconds: 6));
+        if (res.statusCode != 200) return _cachedMcpAt;
+        final parsed = parseUploadStamp((jsonDecode(res.body) as Map)['refreshedAt']);
+        _cachedMcpAt = parsed;
+        _lastWorkerProbe = DateTime.now();
+        return parsed;
+      } catch (_) {
+        return _cachedMcpAt;
       }
     }
 
     final results = await Future.wait([
       perCampus((c) => 'campuses/$c/metadata/current', ['uploadedAt', 'lastUpdated']),
       perCampus((c) => 'campuses/$c/academicCalendar/current', ['updatedAt']),
-      // Seating and professor schedules are only uploaded for Hyderabad.
-      stamp('admin_metadata/exam_seating_hyderabad', ['lastUpdated']).then((t) => {'hyderabad': t}),
-      // `professors` is the marker the pre-callable admin script wrote.
-      stamp('admin_metadata/professors_hyderabad', ['lastUpdated'])
-          .then((t) async => {'hyderabad': t ?? await stamp('admin_metadata/professors', ['lastUpdated'])}),
+      perCampus((c) => 'admin_metadata/exam_seating_$c', ['lastUpdated']),
+      perCampus((c) => 'admin_metadata/professors_$c', ['lastUpdated']).then(
+        (m) async => {
+          ...m,
+          if (m['hyderabad'] == null)
+            'hyderabad': await stamp('admin_metadata/professors', ['lastUpdated']),
+        },
+      ),
       stamp('reference/prerequisites', ['lastUpdated']).then((t) => {null: t}),
       drivesIndex().then((t) => {null: t}),
+      mcpHealth().then((t) => {null: t}),
     ]);
     return [
       FreshnessRow('Timetable', results[0], howTo: 'Timetable Upload below'),
       FreshnessRow('Academic calendar', results[1], howTo: 'Rides along with the timetable PDF'),
-      FreshnessRow('Exam seating', results[2], howTo: 'From the LMS: Apply it under Upstream changes'),
+      FreshnessRow('Exam seating', results[2], howTo: 'Exam Seating below or Upstream changes'),
       FreshnessRow('Professor schedules', results[3], howTo: 'Professor Schedules → Rebuild Schedules'),
       FreshnessRow('Prerequisites', results[4], howTo: 'scripts/upload-prerequisites.js'),
       FreshnessRow('Acad Drives', results[5], howTo: 'Weekly sync, Monday mornings'),
+      FreshnessRow('AI Assistant (MCP)', results[6], howTo: 'Hourly snapshot refresh (:17)'),
     ];
   }
 
@@ -148,10 +181,9 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 170,
+            width: ResponsiveService.isMobile(context) ? 150 : 280,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -161,6 +193,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
               ],
             ),
           ),
+          const SizedBox(width: AppDesign.spacingSm),
           Expanded(
             child: Wrap(
               spacing: 8,

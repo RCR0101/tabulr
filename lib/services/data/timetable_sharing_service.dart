@@ -77,6 +77,8 @@ class TimetableSharingService {
       // one: the com cods survive on the sections, but the timetable itself
       // reopens filtered to the wrong half of the catalogue.
       'creditBasis': timetable.creditBasis.name,
+      if (timetable.term != null && timetable.term!.isNotEmpty)
+        'term': timetable.term,
       'createdAt': FieldValue.serverTimestamp(),
     });
   }

@@ -127,7 +127,7 @@ async function loadStudent(email, db = admin.firestore()) {
     branches: [profile.primaryBranch, profile.secondaryBranch].filter(Boolean),
     timetables: saved.docs.map((d) => d.data().timetableData).filter(Boolean).map((t) => ({
       name: String(t.name || "Untitled"), campus: t.campus || "hyderabad", term: t.term || null, updated: t.updatedAt || null,
-      picks: (t.selectedSections || []).map((s) => [s.courseCode, s.sectionId]),
+      picks: picksOf(t.selectedSections),
     })),
   };
 }
@@ -137,12 +137,21 @@ exports.mcpIsAdmin = onRequest(
   (req, res) => handle(req, res, MCP_CHECK_SECRET.value(), isAdminEmail)
 );
 
+/** [course, section] pairs. A project added without a section has none to check. */
+const picksOf = (sections) => (sections || [])
+  .filter((s) => s.sectionId !== "TBA")
+  .map((s) => [s.courseCode, s.sectionId]);
+
 /** Shares open for BITS accounts only, as in firestore.rules. The owner isn't named. */
 async function loadShare(code, email, db = admin.firestore()) {
   if (!deriveUserDocId(email)) return { picks: [] };
   const t = (await db.collection("shared_timetables").doc(code).get()).data();
   if (!t) return { picks: [] };
-  return { campus: t.campus || "hyderabad", picks: (t.sections || []).map((s) => [s.courseCode, s.sectionId]) };
+  return {
+    campus: t.campus || "hyderabad",
+    ...(t.term ? { term: t.term } : {}),
+    picks: picksOf(t.sections),
+  };
 }
 
 exports.mcpData = onRequest(

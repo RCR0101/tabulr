@@ -22,6 +22,7 @@ class TimetablePreview {
     required this.problems,
     required this.parserVersion,
     required this.term,
+    this.storagePath,
   });
 
   final int parsed;
@@ -48,6 +49,10 @@ class TimetablePreview {
   /// mislabels a whole semester of history with nothing else to catch it.
   final String? term;
 
+  /// Storage path of the previewed PDF, so committing the upload can reuse it
+  /// instead of uploading the same multi-MB PDF a second time.
+  final String? storagePath;
+
   static List<String> _strings(dynamic v) =>
       (v as List?)?.map((e) => e.toString()).toList() ?? const [];
 
@@ -64,6 +69,7 @@ class TimetablePreview {
         problems: _strings(m['problems']),
         parserVersion: (m['parserVersion'] ?? 'unknown').toString(),
         term: m['term'] as String?,
+        storagePath: m['storagePath'] as String?,
       );
 
   /// A first upload has nothing to compare against, so a big diff is expected.
@@ -170,11 +176,17 @@ class AdminService extends ChangeNotifier {
     return path;
   }
 
+  Future<void> deleteUploadedPdf(String? storagePath) async {
+    if (storagePath == null || storagePath.isEmpty) return;
+    _storage.ref(storagePath).delete().ignore();
+  }
+
   /// Parses the PDF and reports what an upload would change, writing nothing.
   ///
-  /// A course total cannot tell "the registrar moved two labs" apart from "the
-  /// columns shifted and every row is subtly wrong" — both come back 377. This
-  /// is what puts the actual diff in front of the admin before they commit it.
+  /// When [keepUploadedFile] is true, the uploaded PDF stays in Storage and its
+  /// path is returned on [TimetablePreview.storagePath] so [uploadTimetable]
+  /// can reuse it (avoiding a second upload of the same PDF). Call
+  /// [deleteUploadedPdf] if the admin cancels.
   Future<TimetablePreview> previewTimetable({
     required String campusCode,
     required Uint8List fileBytes,
@@ -183,11 +195,13 @@ class AdminService extends ChangeNotifier {
     List<int>? pageRange,
     int examYear = 2026,
     required int semester,
+    bool keepUploadedFile = false,
   }) async {
     const action = 'preview_timetable';
     _validatePdf(fileBytes, action);
     final storagePath =
         await _uploadToStorage(fileBytes, 'timetable/$campusCode', fileName);
+    var deleteNow = !keepUploadedFile;
     try {
       final payload = <String, dynamic>{
         'campusCode': campusCode,
@@ -205,14 +219,16 @@ class AdminService extends ChangeNotifier {
               options: HttpsCallableOptions(
                   timeout: AppDurations.uploadTimetableTimeout))
           .call(payload);
-      return TimetablePreview.fromMap(
-          Map<String, dynamic>.from(result.data as Map));
+      final map = Map<String, dynamic>.from(result.data as Map);
+      map.putIfAbsent('storagePath', () => storagePath);
+      return TimetablePreview.fromMap(map);
     } catch (e) {
+      deleteNow = true;
       _audit.error(action, 'Preview failed for $campusCode', e,
           {'campusCode': campusCode});
       rethrow;
     } finally {
-      _storage.ref(storagePath).delete().ignore();
+      if (deleteNow) _storage.ref(storagePath).delete().ignore();
     }
   }
 
@@ -226,11 +242,14 @@ class AdminService extends ChangeNotifier {
     int examYear = 2026,
     required int semester,
     bool force = false,
+    String? existingStoragePath,
   }) async {
     const action = 'upload_timetable';
-    _validatePdf(fileBytes, action);
-    final storagePath =
-        await _uploadToStorage(fileBytes, 'timetable/$campusCode', fileName);
+    final reusing = existingStoragePath != null && existingStoragePath.isNotEmpty;
+    if (!reusing) _validatePdf(fileBytes, action);
+    final storagePath = reusing
+        ? existingStoragePath
+        : await _uploadToStorage(fileBytes, 'timetable/$campusCode', fileName);
     try {
       final payload = <String, dynamic>{
         'campusCode': campusCode,

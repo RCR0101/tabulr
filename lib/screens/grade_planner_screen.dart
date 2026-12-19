@@ -267,6 +267,7 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            borderRadius: AppDesign.cardBorderRadius(context),
             initialValue: _selectedSemester,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
@@ -504,7 +505,7 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
                   borderRadius: AppDesign.inputBorderRadius(context),
                 ),
                 child: Text(
-                  '${course.credits.toStringAsFixed(0)} ${course.isInCreditHours ? 'credit hours' : 'credits'}',
+                  '${course.credits.toStringAsFixed(0)} ${course.isInCreditHours ? 'credit hours' : 'units'}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,

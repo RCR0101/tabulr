@@ -226,12 +226,13 @@ function deriveUserDocId(email) {
 }
 
 // The users/{id} doc id, as AuthService.docIdFor and isOwner() in
-// firestore.rules: the BITS id, else ext_<firebase uid> for a Google account.
+// firestore.rules: the BITS id, else ext_<firebase uid> for a verified Google
+// account. Non-Google or unverified tokens get nothing.
 function userIdFor(payload) {
-  const bits = deriveUserDocId(payload.email);
-  if (bits) return bits;
   if (payload.firebase?.sign_in_provider !== 'google.com') return null;
-  return `ext_${payload.sub}`;
+  if (payload.email_verified !== true) return null;
+  const bits = deriveUserDocId(payload.email);
+  return bits || `ext_${payload.sub}`;
 }
 
 // --- Encryption ---

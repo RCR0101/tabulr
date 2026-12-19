@@ -77,12 +77,12 @@ void main() {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Mandatory Courses (0.0 credits)'),
+      expect(find.textContaining('Mandatory Courses (0.0 units)'),
           findsOneWidget);
 
       await _searchAndPick(tester, 'CS F111');
 
-      expect(find.textContaining('Mandatory Courses (4.0 credits)'),
+      expect(find.textContaining('Mandatory Courses (4.0 units)'),
           findsOneWidget);
     });
 

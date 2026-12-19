@@ -25,6 +25,8 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null &&
              request.auth.token.email != null &&
+             request.auth.token.get('email_verified', false) == true &&
+             request.auth.token.firebase.sign_in_provider == 'google.com' &&
              exists(/databases/$(database)/documents/admin_emails/$(request.auth.token.email.lower()));
     }
 
@@ -35,6 +37,13 @@ service cloud.firestore {
              email.matches('.*@pilani[.]bits-pilani[.]ac[.]in$') ? username + 'P' :
              email.matches('.*@goa[.]bits-pilani[.]ac[.]in$') ? username + 'G' :
              email.matches('.*@dubai[.]bits-pilani[.]ac[.]in$') ? username + 'D' : '';
+    }
+
+    function userCampus() {
+      let email = request.auth.token.email;
+      return email.matches('.*@hyderabad[.]bits-pilani[.]ac[.]in$') ? 'hyderabad' :
+             email.matches('.*@pilani[.]bits-pilani[.]ac[.]in$') ? 'pilani' :
+             email.matches('.*@goa[.]bits-pilani[.]ac[.]in$') ? 'goa' : '';
     }
 
     // A real Google sign-in. Not just `request.auth != null`: an anonymous
@@ -128,10 +137,13 @@ service cloud.firestore {
       allow write: if isOwner(userId) && writesAllowed();
     }
 
-    // Announcements — reads by BITS users; create/delete by author; updates only via Cloud Functions
+    // Announcements — campus-scoped for Hyderabad, Pilani & Goa BITS users;
+    // updates and deletes only via Cloud Functions.
     match /announcements/{announcementId} {
-      allow read: if isBitsEmail();
+      allow read: if isBitsEmail() && userCampus() != ''
+        && resource.data.campus == userCampus();
       allow create: if isBitsEmail() && writesAllowed()
+        && userCampus() != ''
         && request.resource.data.authorUid == userDocId()
         && request.resource.data.upvotes == 0
         && request.resource.data.downvotes == 0
@@ -154,9 +166,8 @@ service cloud.firestore {
         && request.resource.data.courseCode.size() <= 50
         && request.resource.data.sectionId is string
         && request.resource.data.sectionId.size() <= 30
-        // Campus scopes the feed — a free-text value here would make a post
-        // invisible (no reader queries it) or leak into another campus's feed.
-        && request.resource.data.campus in ['hyderabad', 'pilani', 'goa']
+        // Campus scopes the feed strictly to the author's own BITS campus.
+        && request.resource.data.campus == userCampus()
         && request.resource.data.authorName is string
         && request.resource.data.authorName.size() <= 120
         && request.resource.data.confidence is string
@@ -297,6 +308,25 @@ service cloud.firestore {
     match /acad_drives_sources/{docId} {
       allow read, write: if isAdmin();
     }
+    // An admin's corrections to one file's tags, laid over the crawler's when the
+    // index is built (scripts/acad-drives). Students read the result from R2.
+    match /acad_drives_overrides/{fileId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(
+             ['resource_type', 'exam', 'acad_year', 'semester', 'course_codes', 'tags',
+              'updatedBy', 'updatedAt'])
+        && request.resource.data.resource_type in
+             ['pyq', 'solutions', 'lectures', 'notes', 'assignments', 'books', 'handout', 'other']
+        && request.resource.data.exam in [null, 'midsem', 'compre', 'quiz', 'test']
+        && (request.resource.data.acad_year == null || request.resource.data.acad_year is int)
+        && request.resource.data.semester in [null, 1, 2, 'summer']
+        && request.resource.data.course_codes is list
+        && request.resource.data.course_codes.size() > 0
+        && request.resource.data.course_codes.size() <= 10
+        && request.resource.data.tags is list
+        && request.resource.data.tags.size() <= 10;
+    }
     // Server-side only; the app reads the index from R2.
     match /acad_drives_tags/{docId} {
       allow read: if false;
@@ -380,15 +410,16 @@ service cloud.firestore {
 
         allow read: if isAdmin() || isReporter();
         allow create: if writesAllowed()
-          && request.resource.data.authorUid == userDocId()
           && request.resource.data.isAdmin is bool
           && request.resource.data.body is string
           && request.resource.data.body.size() > 0
           && request.resource.data.body.size() < 5000
           && request.resource.data.createdAt == request.time
           && (
-            (isAdmin() && request.resource.data.isAdmin == true)
-            || (isReporter() && request.resource.data.isAdmin == false)
+            (isAdmin() && request.resource.data.isAdmin == true
+              && request.resource.data.authorUid == (userDocId() != '' ? userDocId() : 'ext_' + request.auth.uid))
+            || (isReporter() && request.resource.data.isAdmin == false
+              && request.resource.data.authorUid == userDocId())
           );
         // Threads are an audit trail — nothing is editable or removable.
         allow update, delete: if false;
@@ -398,14 +429,14 @@ service cloud.firestore {
     // Admin metadata — upload stats, written only by the Admin SDK.
     match /admin_metadata/{docId} {
       allow read: if true;
-      // Students cache the professor list until this marker moves, so an
-      // admin's chamber edit bumps it. Only that field, only those docs.
+      // Students cache these collections until their marker moves, so admin
+      // edits bump `lastUpdated`. Only that field, only those marker docs.
       allow update: if isAdmin() && writesAllowed()
-        && docId.matches('professors_(hyderabad|pilani|goa)')
+        && docId.matches('(professors|exam_seating|calendar)_(hyderabad|pilani|goa)|minors')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastUpdated']);
       // Never rebuilt through the app yet (the marker is missing): first edit makes it.
       allow create: if isAdmin() && writesAllowed()
-        && docId.matches('professors_(hyderabad|pilani|goa)')
+        && docId.matches('(professors|exam_seating|calendar)_(hyderabad|pilani|goa)|minors')
         && request.resource.data.keys().hasOnly(['lastUpdated']);
       allow delete: if false;
     }

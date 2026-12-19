@@ -1678,6 +1678,8 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                         canvasColor: Theme.of(context).colorScheme.surface,
                       ),
                       child: DropdownButtonFormField<String>(
+                        borderRadius: AppDesign.cardBorderRadius(context),
+                        isExpanded: true,
                         initialValue: _primaryBranch,
                         decoration: AppDesign.inputDecoration(
                           context,
@@ -1720,6 +1722,8 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                         canvasColor: Theme.of(context).colorScheme.surface,
                       ),
                       child: DropdownButtonFormField<String>(
+                        borderRadius: AppDesign.cardBorderRadius(context),
+                        isExpanded: true,
                         initialValue: _primarySemester,
                         decoration: AppDesign.inputDecoration(
                           context,
@@ -1776,6 +1780,8 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                         canvasColor: Theme.of(context).colorScheme.surface,
                       ),
                       child: DropdownButtonFormField<String>(
+                        borderRadius: AppDesign.cardBorderRadius(context),
+                        isExpanded: true,
                         initialValue: _secondaryBranch,
                         decoration: AppDesign.inputDecoration(
                           context,
@@ -1829,6 +1835,8 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
                         canvasColor: Theme.of(context).colorScheme.surface,
                       ),
                       child: DropdownButtonFormField<String>(
+                        borderRadius: AppDesign.cardBorderRadius(context),
+                        isExpanded: true,
                         initialValue: _secondarySemester,
                         decoration: AppDesign.inputDecoration(
                           context,
@@ -1900,6 +1908,8 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: DropdownButtonFormField<String>(
+            borderRadius: AppDesign.cardBorderRadius(context),
+            isExpanded: true,
             initialValue: _shuffleCourse?.courseCode,
             decoration: AppDesign.inputDecoration(
               context,

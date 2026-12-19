@@ -58,6 +58,14 @@ node acad-drive-master.js reclassify > /tmp/reclassify.txt   # every change, unc
 node acad-drive-master.js reclassify --apply   # rebuilds the index and shards itself
 ```
 
+## Corrections from the app
+
+An admin can fix one file from its menu in Acad Drives (**Edit tags**): type, exam, year, semester,
+courses and free tags. That writes `acad_drives_overrides/<file id>`, and `build-index` lays it over
+the crawler's values, so `reclassify` and `rescore` never undo it. The admin sees the change at once;
+students see it after the next index build. Deleting the doc puts the crawler's values back. To fix a
+whole folder, use `pin` instead.
+
 ## Course matching
 
 `match.js` decides each file's course; the crawl and `rescore` both call it. The most trusted

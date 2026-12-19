@@ -104,6 +104,8 @@ class _AdminScreenState extends State<AdminScreen> {
   bool _uploadingExam = false;
   bool _rebuildingProfs = false;
   bool _archiving = false;
+  String _examCampus = 'hyderabad';
+  String _profsCampus = 'hyderabad';
 
   String? _timetableResult;
   String? _timetableProgress;
@@ -335,6 +337,7 @@ class _AdminScreenState extends State<AdminScreen> {
       // Dry run first: parse and diff against live without writing, so the
       // upload is confirmed against the actual change rather than a total.
       // A column shift keeps the count healthy and rewrites every row.
+      // Keep the uploaded PDFs so commit reuses them instead of uploading twice.
       final previews = <String, TimetablePreview>{};
       for (final entry in toUpload.entries) {
         final campus = entry.key;
@@ -353,13 +356,22 @@ class _AdminScreenState extends State<AdminScreen> {
           pageRange: (from != null && to != null) ? [from, to] : null,
           examYear: int.tryParse(_examYearController.text.trim()) ?? defaultExamYear(DateTime.now()),
           semester: _uploadSemester,
+          keepUploadedFile: true,
         );
       }
 
       _setStateIfMounted(() => _timetableProgress = null);
-      if (!mounted) return;
+      if (!mounted) {
+        for (final p in previews.values) {
+          _adminService.deleteUploadedPdf(p.storagePath);
+        }
+        return;
+      }
       final confirmed = await _showTimetableDiff(previews);
       if (confirmed != true) {
+        for (final p in previews.values) {
+          _adminService.deleteUploadedPdf(p.storagePath);
+        }
         _setStateIfMounted(() {
           _timetableResult = 'Upload cancelled — nothing was written.';
           _timetableProgress = null;
@@ -367,36 +379,47 @@ class _AdminScreenState extends State<AdminScreen> {
         return;
       }
 
-      for (final entry in toUpload.entries) {
-        final campus = entry.key;
-        final label = _campusLabels[campus]!;
-        _setStateIfMounted(
-          () => _timetableProgress = 'Uploading $label (${done + 1}/$total)...',
-        );
-        final from = int.tryParse(_pageFromControllers[campus]!.text.trim());
-        final to = int.tryParse(_pageToControllers[campus]!.text.trim());
-        final calFrom = int.tryParse(_calFromControllers[campus]!.text.trim());
-        final calTo = int.tryParse(_calToControllers[campus]!.text.trim());
-        final year = int.tryParse(_examYearController.text.trim()) ?? defaultExamYear(DateTime.now());
-        final count = await _adminService.uploadTimetable(
-          campusCode: campus,
-          fileBytes: entry.value.bytes!,
-          fileName: entry.value.name,
-          excludeHeaders: _getHeaders(_timetableHeaders[campus]!),
-          pageRange: (from != null && to != null) ? [from, to] : null,
-          calendarPageRange:
-              (calFrom != null && calTo != null) ? [calFrom, calTo] : null,
-          examYear: year,
-          semester: _uploadSemester,
-          force: _forceTimetableUpload,
-        );
-        done++;
-        results.add('$label: $count courses');
-        _setStateIfMounted(
-          () =>
-              _timetableProgress =
-                  '${results.join(' | ')}${done < total ? ' | Processing...' : ''}',
-        );
+      final remainingPaths = {
+        for (final e in previews.entries) e.key: e.value.storagePath,
+      };
+      try {
+        for (final entry in toUpload.entries) {
+          final campus = entry.key;
+          final label = _campusLabels[campus]!;
+          _setStateIfMounted(
+            () => _timetableProgress = 'Uploading $label (${done + 1}/$total)...',
+          );
+          final from = int.tryParse(_pageFromControllers[campus]!.text.trim());
+          final to = int.tryParse(_pageToControllers[campus]!.text.trim());
+          final calFrom = int.tryParse(_calFromControllers[campus]!.text.trim());
+          final calTo = int.tryParse(_calToControllers[campus]!.text.trim());
+          final year = int.tryParse(_examYearController.text.trim()) ?? defaultExamYear(DateTime.now());
+          final reusedPath = remainingPaths.remove(campus);
+          final count = await _adminService.uploadTimetable(
+            campusCode: campus,
+            fileBytes: entry.value.bytes!,
+            fileName: entry.value.name,
+            excludeHeaders: _getHeaders(_timetableHeaders[campus]!),
+            pageRange: (from != null && to != null) ? [from, to] : null,
+            calendarPageRange:
+                (calFrom != null && calTo != null) ? [calFrom, calTo] : null,
+            examYear: year,
+            semester: _uploadSemester,
+            force: _forceTimetableUpload,
+            existingStoragePath: reusedPath,
+          );
+          done++;
+          results.add('$label: $count courses');
+          _setStateIfMounted(
+            () =>
+                _timetableProgress =
+                    '${results.join(' | ')}${done < total ? ' | Processing...' : ''}',
+          );
+        }
+      } finally {
+        for (final unused in remainingPaths.values) {
+          _adminService.deleteUploadedPdf(unused);
+        }
       }
       _setStateIfMounted(() {
         _timetableResult = results.join('\n');
@@ -425,7 +448,7 @@ class _AdminScreenState extends State<AdminScreen> {
     try {
       _setStateIfMounted(() => _examProgress = 'Processing exam seating...');
       final count = await _adminService.uploadExamSeating(
-        campusCode: 'hyderabad',
+        campusCode: _examCampus,
         fileBytes: _examFile!.bytes!,
         fileName: _examFile!.name,
         excludeHeaders: _getHeaders(_examHeaders),
@@ -491,6 +514,7 @@ class _AdminScreenState extends State<AdminScreen> {
     try {
       final result = await _adminService.rebuildProfessorSchedules(
         profsJsonBytes: _profsFile?.bytes,
+        campusCode: _profsCampus,
       );
       final total = result['professorsUpdated'] ?? 0;
       final matched = result['withSchedule'] ?? 0;
@@ -604,13 +628,14 @@ class _AdminScreenState extends State<AdminScreen> {
     required String title,
     required IconData icon,
     required List<Widget> children,
+    String? subtitle,
     Key? key,
   }) {
     final scheme = Theme.of(context).colorScheme;
     return AdminSection(
       key: key,
       title: title,
-      subtitle: 'Operational controls and data maintenance',
+      subtitle: subtitle,
       trailing: Icon(icon, size: 19, color: scheme.primary),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1336,6 +1361,7 @@ class _AdminScreenState extends State<AdminScreen> {
     return _buildSection(
       key: TutorialKeys.adminTimetableUpload,
       title: 'Timetable Upload',
+      subtitle: 'Preview diffs against live before writing any changes',
       icon: Icons.schedule_rounded,
       children: [
         for (final campus in _campuses) ...[
@@ -1392,9 +1418,23 @@ class _AdminScreenState extends State<AdminScreen> {
   Widget _examUploadSection() {
     return _buildSection(
       key: TutorialKeys.adminExamUpload,
-      title: 'Exam Seating (Hyderabad)',
+      title: 'Exam Seating',
+      subtitle: 'Parse and diff-update room allocations for any campus',
       icon: Icons.event_seat_rounded,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+          child: AppDropdown<String>(
+            value: _examCampus,
+            items: [
+              for (final c in _campuses)
+                DropdownMenuItem(value: c, child: Text(_campusLabels[c] ?? c)),
+            ],
+            onChanged: (v) {
+              if (v != null) _setStateIfMounted(() => _examCampus = v);
+            },
+          ),
+        ),
         _buildFilePicker(
           label: 'PDF File',
           file: _examFile,
@@ -1420,8 +1460,22 @@ class _AdminScreenState extends State<AdminScreen> {
   Widget _profsSection() {
     return _buildSection(
       title: 'Professor Schedules',
+      subtitle: 'Refresh faculty contacts and rebuild class timings',
       icon: Icons.school_rounded,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+          child: AppDropdown<String>(
+            value: _profsCampus,
+            items: [
+              for (final c in _campuses)
+                DropdownMenuItem(value: c, child: Text(_campusLabels[c] ?? c)),
+            ],
+            onChanged: (v) {
+              if (v != null) _setStateIfMounted(() => _profsCampus = v);
+            },
+          ),
+        ),
         _buildFilePicker(
           label: 'profs.json',
           file: _profsFile,
@@ -1465,6 +1519,7 @@ class _AdminScreenState extends State<AdminScreen> {
   Widget _archiveSection() {
     return _buildSection(
       title: 'Archive Timetables',
+      subtitle: 'Move saved timetables into each student\'s archive and open the next term',
       icon: Icons.archive_rounded,
       children: [
         TextField(
@@ -1479,6 +1534,8 @@ class _AdminScreenState extends State<AdminScreen> {
         ),
         const SizedBox(height: AppDesign.spacingSm),
         DropdownButtonFormField<int>(
+          borderRadius: AppDesign.cardBorderRadius(context),
+          isExpanded: true,
           initialValue: _archiveSemester,
           decoration: AppDesign.inputDecoration(
             context,
@@ -1604,6 +1661,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
     return _buildSection(
       title: 'Semester Dates',
+      subtitle: 'Start, end, and exam windows used across calendars & exports',
       icon: Icons.date_range_rounded,
       children: [
         Text(
@@ -1728,14 +1786,19 @@ class _AdminScreenState extends State<AdminScreen> {
         ),
         const SizedBox(height: AppDesign.spacingSm),
         const UpstreamNoticesPanel(),
-        const DataFreshnessPanel(),
-        _timetableUploadSection(),
-        _archiveSection(),
-        _examUploadSection(),
-        _profsSection(),
-        _semesterDatesSection(),
-        _calendarLinksSection(),
-        _aiAccessSection(),
+        Column(
+          spacing: AppDesign.spacingMd,
+          children: [
+            const DataFreshnessPanel(),
+            _timetableUploadSection(),
+            _archiveSection(),
+            _examUploadSection(),
+            _profsSection(),
+            _semesterDatesSection(),
+            _calendarLinksSection(),
+            _aiAccessSection(),
+          ],
+        ),
       ],
     );
   }
@@ -1761,6 +1824,33 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
+  Widget _statusPill(String label, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withValues(alpha: 0.28)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ],
+        ),
+      );
+
   Widget _wideLayout() {
     return Column(
       children: [
@@ -1770,13 +1860,23 @@ class _AdminScreenState extends State<AdminScreen> {
             style: TextStyle(fontWeight: FontWeight.w700),
           ),
           children: [
-            Text(
+            _statusPill(
               '${_campuses.length} campuses',
-              style: TextStyle(color: AppDesign.muted(context)),
+              Theme.of(context).colorScheme.primary,
             ),
-            Text(
-              'Uploads are previewed before writing',
-              style: TextStyle(color: AppDesign.muted(context)),
+            _statusPill(
+              ConfigService().mcpOff ? 'MCP paused' : 'MCP live',
+              ConfigService().mcpOff
+                  ? AppDesign.warning(context)
+                  : AppDesign.success(context),
+            ),
+            _statusPill(
+              ConfigService().calendarFeedsOff
+                  ? 'Calendar feeds off'
+                  : 'Calendar feeds live',
+              ConfigService().calendarFeedsOff
+                  ? AppDesign.warning(context)
+                  : AppDesign.success(context),
             ),
           ],
         ),
@@ -1792,6 +1892,7 @@ class _AdminScreenState extends State<AdminScreen> {
             Expanded(
               flex: 3,
               child: Column(
+                spacing: AppDesign.spacingMd,
                 children: [_timetableUploadSection(), _archiveSection()],
               ),
             ),
@@ -1799,6 +1900,7 @@ class _AdminScreenState extends State<AdminScreen> {
             Expanded(
               flex: 2,
               child: Column(
+                spacing: AppDesign.spacingMd,
                 children: [
                   _examUploadSection(),
                   _profsSection(),

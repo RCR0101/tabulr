@@ -111,8 +111,10 @@ def require_admin(req: https_fn.CallableRequest):
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAUTHENTICATED, "Must be signed in")
     # Email-based admins: source of truth is the `admin_emails` collection
     # (keyed by lowercased email). Matches the Node functions / Firestore rules.
-    email = (req.auth.token or {}).get("email")
-    if not email:
+    token = req.auth.token or {}
+    email = token.get("email")
+    provider = (token.get("firebase") or {}).get("sign_in_provider")
+    if not email or token.get("email_verified") is not True or provider != "google.com":
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.PERMISSION_DENIED, "Not an admin")
     doc = get_db().collection("admin_emails").document(email.lower()).get()
     if not doc.exists:
@@ -252,7 +254,7 @@ def parse_hours(hours_str):
     return hours
 
 
-def parse_midsem_exam(exam_str):
+def parse_midsem_exam(exam_str, exam_year=None):
     if not exam_str:
         return None
     s = str(exam_str).strip()
@@ -270,7 +272,7 @@ def parse_midsem_exam(exam_str):
         day, month = int(dc[0]), int(dc[1])
     except ValueError:
         return None
-    year = EXAM_YEAR
+    year = exam_year if exam_year is not None else EXAM_YEAR
     clean = time_part.replace(".", ":").replace(" ", "")
     if "9:30" in clean:
         slot = "TimeSlot.MS1"
@@ -285,7 +287,7 @@ def parse_midsem_exam(exam_str):
     return {"date": f"{year}-{month:02d}-{day:02d}T00:00:00.000Z", "timeSlot": slot}
 
 
-def parse_endsem_exam(exam_str):
+def parse_endsem_exam(exam_str, exam_year=None):
     if not exam_str:
         return None
     s = str(exam_str).strip()
@@ -301,7 +303,7 @@ def parse_endsem_exam(exam_str):
         day, month = int(dc[0]), int(dc[1])
     except ValueError:
         return None
-    year = EXAM_YEAR
+    year = exam_year if exam_year is not None else EXAM_YEAR
     slot_str = parts[1].strip()
     if slot_str == "FN":
         slot = "TimeSlot.FN"
@@ -362,7 +364,7 @@ def parse_section(data, start_row):
     }
 
 
-def parse_course_group(data, start_row, inherited_comp=None):
+def parse_course_group(data, start_row, inherited_comp=None, exam_year=None):
     main_row = data[start_row]
     comp_code = get_cell_str(main_row, 0) or inherited_comp
     course_no = get_cell_str(main_row, 1)
@@ -404,8 +406,8 @@ def parse_course_group(data, start_row, inherited_comp=None):
             else:
                 current_row += 1
 
-    mid = parse_midsem_exam(get_cell(main_row, 11) if len(main_row) > 11 else None)
-    end = parse_endsem_exam(get_cell(main_row, 12) if len(main_row) > 12 else None)
+    mid = parse_midsem_exam(get_cell(main_row, 11) if len(main_row) > 11 else None, exam_year=exam_year)
+    end = parse_endsem_exam(get_cell(main_row, 12) if len(main_row) > 12 else None, exam_year=exam_year)
 
     return {
         "course": {
@@ -425,7 +427,7 @@ def parse_course_group(data, start_row, inherited_comp=None):
     }
 
 
-def parse_timetable_rows_hyd(data):
+def parse_timetable_rows_hyd(data, exam_year=None):
     courses = []
     if not data:
         return courses
@@ -442,7 +444,7 @@ def parse_timetable_rows_hyd(data):
         if comp:
             last_comp = comp
         if comp or course_no:
-            result = parse_course_group(data, current_row, last_comp)
+            result = parse_course_group(data, current_row, last_comp, exam_year=exam_year)
             if result:
                 courses.append(result["course"])
                 current_row = result["nextRow"]
@@ -504,7 +506,7 @@ def parse_merged_schedule(schedule_str):
     return schedule
 
 
-def parse_pilani_exam(exam_str, is_midsem):
+def parse_pilani_exam(exam_str, is_midsem, exam_year=None):
     if not exam_str:
         return None
     s = str(exam_str).strip()
@@ -513,11 +515,12 @@ def parse_pilani_exam(exam_str, is_midsem):
     date_pattern = re.compile(r"(\d{1,2})[/\-](\d{1,2})(?:[/\-](\d{4}))?")
     exam_date = None
     session = None
+    default_year = exam_year if exam_year is not None else EXAM_YEAR
     for part in s.split():
         dm = date_pattern.match(part)
         if dm:
             day, month = int(dm.group(1)), int(dm.group(2))
-            year = int(dm.group(3)) if dm.group(3) else EXAM_YEAR
+            year = int(dm.group(3)) if dm.group(3) else default_year
             exam_date = f"{year}-{month:02d}-{day:02d}T00:00:00.000Z"
         elif part in PILANI_EXAM_SESSIONS or part in ("FN", "AN"):
             session = part
@@ -586,7 +589,7 @@ def parse_pilani_section(data, start_row):
 PILANI_CREDIT_HOUR_COM_CODE = 5000
 
 
-def parse_pilani_course_group(data, start_row):
+def parse_pilani_course_group(data, start_row, exam_year=None):
     main_row = data[start_row]
     comp_code = get_cell_str(main_row, 0)
     course_no = get_cell_str(main_row, 1)
@@ -635,8 +638,8 @@ def parse_pilani_course_group(data, start_row):
     if not sections:
         return None
 
-    mid = parse_pilani_exam(get_cell(main_row, 10) if len(main_row) > 10 else None, True)
-    end = parse_pilani_exam(get_cell(main_row, 11) if len(main_row) > 11 else None, False)
+    mid = parse_pilani_exam(get_cell(main_row, 10) if len(main_row) > 10 else None, True, exam_year=exam_year)
+    end = parse_pilani_exam(get_cell(main_row, 11) if len(main_row) > 11 else None, False, exam_year=exam_year)
 
     return {
         "course": {
@@ -655,7 +658,7 @@ def parse_pilani_course_group(data, start_row):
     }
 
 
-def parse_timetable_rows_pilani(data):
+def parse_timetable_rows_pilani(data, exam_year=None):
     courses = []
     if not data:
         return courses
@@ -670,7 +673,7 @@ def parse_timetable_rows_pilani(data):
         if not comp:
             current_row += 1
             continue
-        result = parse_pilani_course_group(data, current_row)
+        result = parse_pilani_course_group(data, current_row, exam_year=exam_year)
         if result:
             courses.append(result["course"])
             current_row = result["nextRow"]
@@ -890,6 +893,18 @@ def parse_goa_course_group(data, start_row, code_col):
         instructors = [n.strip() for n in re.split(r"[,/]+", instructor_str) if n.strip()] if instructor_str else []
         schedule = parse_goa_days_hours(days_hr)
 
+        # A lab that meets in two places is printed as two rows (ME U103's P1:
+        # CC 219 on Monday, the workshop on Friday). It is one section, and
+        # leaving it as two let a student pick P1 without its second class.
+        same = next((s for s in sections if s["sectionId"] == section_id), None)
+        if same:
+            same["schedule"] = same["schedule"] + [e for e in schedule if e not in same["schedule"]]
+            same["room"] = " / ".join(dict.fromkeys(r for r in (same["room"], room) if r))
+            same["instructor"] = ", ".join(dict.fromkeys(
+                n for n in same["instructor"].split(", ") + instructors if n))
+            current_row += 1
+            continue
+
         sections.append({
             "sectionId": section_id,
             "type": section_type,
@@ -970,13 +985,13 @@ def is_course_row(course):
     return bool(COURSE_CODE_RE.match((course.get("courseCode") or "").strip()))
 
 
-def parse_timetable_rows(data, campus_code):
+def parse_timetable_rows(data, campus_code, exam_year=None):
     if campus_code == "pilani":
-        courses = parse_timetable_rows_pilani(data)
+        courses = parse_timetable_rows_pilani(data, exam_year=exam_year)
     elif campus_code == "goa":
         courses = parse_timetable_rows_goa(data)
     else:
-        courses = parse_timetable_rows_hyd(data)
+        courses = parse_timetable_rows_hyd(data, exam_year=exam_year)
 
     kept = [c for c in courses if is_course_row(c)]
     dropped = len(courses) - len(kept)
@@ -1456,12 +1471,15 @@ def upload_calendar_to_firestore(events, campus_code, exam_year):
     campus_id = CAMPUS_IDS.get(campus_code.lower(), "hyderabad")
     db = get_db()
     from datetime import datetime
+    stamp = datetime.utcnow().isoformat() + "Z"
     db.collection("campuses").document(campus_id).collection(
         "academicCalendar").document("current").set({
             "events": events,
             "examYear": exam_year,
-            "updatedAt": datetime.utcnow().isoformat() + "Z",
+            "updatedAt": stamp,
         })
+    db.document(f"admin_metadata/calendar_{campus_id}").set(
+        {"lastUpdated": stamp}, merge=True)
 
 
 # ─── Firestore batch upload (ported from base-parser.js) ───
@@ -1679,7 +1697,7 @@ def _guard_course_count(timetable_ref, courses, force=False):
     print(f"[upload] WARNING: {message}")
 
 
-def upload_courses_to_firestore(courses, campus_code, clear_first=True, force=False):
+def upload_courses_to_firestore(courses, campus_code, clear_first=True, force=False, bump_metadata=True):
     campus_id = CAMPUS_IDS.get(campus_code.lower(), "hyderabad")
     db = get_db()
     timetable_ref = db.collection(f"campuses/{campus_id}/timetable")
@@ -1756,7 +1774,7 @@ def upload_courses_to_firestore(courses, campus_code, clear_first=True, force=Fa
             batch.delete(ref)
         batch.commit()
 
-    sync_courses_master(courses, campus_id)
+    sync_courses_master(courses, campus_id, bump_metadata=bump_metadata)
 
 
 # ─── Upload preview ───
@@ -1845,7 +1863,7 @@ def build_timetable_preview(courses, campus_code):
 MASTER_BUNDLE_MAX_BYTES = 900 * 1024  # Firestore caps a document at 1 MiB.
 
 
-def sync_courses_master(courses, campus_id):
+def sync_courses_master(courses, campus_id, bump_metadata=True):
     """Adds any newly-offered course to courses_master and refreshes the bundle.
 
     Without this a course that appears in the timetable PDF but not in
@@ -1855,16 +1873,34 @@ def sync_courses_master(courses, campus_id):
     db = get_db()
     master_ref = db.collection(f"campuses/{campus_id}/courses_master")
 
+    # Prefer the single pre-bundled catalogue doc (1 read instead of ~2.8k);
+    # fall back to scanning courses_master only when the bundle is missing.
     existing = {}
-    for doc in master_ref.get():
-        data = doc.to_dict() or {}
-        existing[doc.id] = {
-            "course_code": data.get("course_code") or doc.id.replace("_", " "),
-            "title": data.get("title", ""),
-            "credits": data.get("credits", 0),
-            "credit_hours": data.get("credit_hours", 0),
-            "type": data.get("type", "Normal"),
-        }
+    bundle_snap = db.document(f"campuses/{campus_id}/catalog/courses_master").get()
+    raw_bundle = (bundle_snap.to_dict() or {}).get("entriesJson") if bundle_snap.exists else None
+    if raw_bundle:
+        for data in json.loads(raw_bundle):
+            code = data.get("course_code") or ""
+            doc_id = course_code_to_doc_id(code)
+            if not doc_id:
+                continue
+            existing[doc_id] = {
+                "course_code": code or doc_id.replace("_", " "),
+                "title": data.get("title", ""),
+                "credits": data.get("credits", 0),
+                "credit_hours": data.get("credit_hours", 0),
+                "type": data.get("type", "Normal"),
+            }
+    else:
+        for doc in master_ref.get():
+            data = doc.to_dict() or {}
+            existing[doc.id] = {
+                "course_code": data.get("course_code") or doc.id.replace("_", " "),
+                "title": data.get("title", ""),
+                "credits": data.get("credits", 0),
+                "credit_hours": data.get("credit_hours", 0),
+                "type": data.get("type", "Normal"),
+            }
 
     now_iso = datetime.utcnow().isoformat() + "Z"
     added = []
@@ -1912,10 +1948,10 @@ def sync_courses_master(courses, campus_id):
     else:
         print("[courses_master] no new courses")
 
-    _write_catalog_bundle(db, campus_id, existing, force=bool(added))
+    _write_catalog_bundle(db, campus_id, existing, force=bool(added), bump_metadata=bump_metadata)
 
 
-def _write_catalog_bundle(db, campus_id, entries_by_id, force):
+def _write_catalog_bundle(db, campus_id, entries_by_id, force, bump_metadata=True):
     """Rewrites the single-document catalogue bundle clients read on cold load.
 
     The client reads this bundle first and only falls back to scanning the
@@ -1961,10 +1997,17 @@ def _write_catalog_bundle(db, campus_id, entries_by_id, force):
         "entriesJson": entries_json,
     })
     # Clients only re-read the bundle when campus metadata says it is newer.
-    db.document(f"campuses/{campus_id}/metadata/current").set(
-        {"lastUpdated": stamp.isoformat() + "Z", "version": str(int(stamp.timestamp() * 1000))},
-        merge=True,
-    )
+    # upload_timetable bumps metadata once itself at the end so onTimetableChanged
+    # doesn't trigger two full professor-schedule rebuilds.
+    if bump_metadata:
+        db.document(f"campuses/{campus_id}/metadata/current").set(
+            {
+                "lastUpdated": stamp.isoformat() + "Z",
+                "version": str(int(stamp.timestamp() * 1000)),
+                "lastChangeKind": "timetable",
+            },
+            merge=True,
+        )
     print(f"[courses_master] bundle written: {len(entries)} entries, {size / 1024:.1f} KB")
 
 
@@ -2217,19 +2260,20 @@ def upload_timetable(req: https_fn.CallableRequest):
     db = get_db()
     bucket = get_bucket()
 
-    global EXAM_YEAR
     campus_code = req.data.get("campusCode")
     storage_path = req.data.get("storagePath")
     extra_headers = req.data.get("excludeHeaders", [])
     exclude_headers = DEFAULT_TIMETABLE_HEADERS.get(campus_code, []) + extra_headers
     page_range_raw = req.data.get("pageRange")
     calendar_range_raw = req.data.get("calendarPageRange")
-    EXAM_YEAR = req.data.get("examYear") or default_exam_year()
+    exam_year = req.data.get("examYear") or default_exam_year()
 
     if not campus_code or not storage_path:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Missing fields")
     if campus_code not in ("hyderabad", "pilani", "goa"):
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Invalid campus")
+    if not isinstance(storage_path, str) or not storage_path.startswith("admin_uploads/") or ".." in storage_path:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, "Invalid storage path")
 
     def _as_range(raw):
         if raw and isinstance(raw, list) and len(raw) == 2:
@@ -2251,7 +2295,7 @@ def upload_timetable(req: https_fn.CallableRequest):
     semester = req.data.get("semester")
     if semester not in (1, 2):
         semester = calendar_semester
-    term = term_id(EXAM_YEAR, semester) if semester in (1, 2) else None
+    term = term_id(exam_year, semester) if semester in (1, 2) else None
 
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
         tmp_path = tmp.name
@@ -2261,13 +2305,13 @@ def upload_timetable(req: https_fn.CallableRequest):
     try:
         exact_headers = PILANI_EXTRA_HEADERS if campus_code == "pilani" else None
         rows = extract_pdf_tables(tmp_path, exclude_headers, page_range, exact_headers)
-        courses = parse_timetable_rows(rows, campus_code)
+        courses = parse_timetable_rows(rows, campus_code, exam_year=exam_year)
         # The academic calendar rides along on the same PDF: only parse it when
         # the admin supplies its page range, otherwise leave the stored one be.
         calendar_events = None
         if calendar_range:
             calendar_events = parse_academic_calendar(
-                tmp_path, calendar_range, EXAM_YEAR, semester=calendar_semester)
+                tmp_path, calendar_range, exam_year, semester=calendar_semester)
     finally:
         os.unlink(tmp_path)
 
@@ -2277,21 +2321,22 @@ def upload_timetable(req: https_fn.CallableRequest):
     # Preview: parse and diff against live, write nothing. The calendar is
     # skipped too — a dry run must have no side effects at all.
     if bool(req.data.get("dryRun")):
-        return {"success": True, "dryRun": True, "term": term,
+        return {"success": True, "dryRun": True, "term": term, "storagePath": storage_path,
                 **build_timetable_preview(courses, campus_code)}
 
     # `force` lets an admin push through a genuine large drop (a campus really
     # trimming its offering); without it the guards below refuse and explain.
     try:
         upload_courses_to_firestore(
-            courses, campus_code, clear_first=True, force=bool(req.data.get("force")))
+            courses, campus_code, clear_first=True,
+            force=bool(req.data.get("force")), bump_metadata=False)
     except (CourseCountDropError, CourseSanityError) as e:
         raise https_fn.HttpsError(
             https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(e))
 
     calendar_uploaded = 0
     if calendar_events:
-        upload_calendar_to_firestore(calendar_events, campus_code, EXAM_YEAR)
+        upload_calendar_to_firestore(calendar_events, campus_code, exam_year)
         calendar_uploaded = len(calendar_events)
 
     campus_id = CAMPUS_IDS.get(campus_code.lower(), "hyderabad")
@@ -2311,11 +2356,13 @@ def upload_timetable(req: https_fn.CallableRequest):
     # exactly `courses`, so that's the total. Re-reading the whole collection
     # just to count it doubled the read cost of every upload.
     from datetime import datetime
+    now = datetime.utcnow()
     db.collection("campuses").document(campus_id).collection("metadata").document("current").set({
-        "lastUpdated": datetime.utcnow().isoformat() + "Z",
+        "lastUpdated": now.isoformat() + "Z",
         "totalCourses": len(courses),
-        "uploadedAt": datetime.utcnow().isoformat() + "Z",
-        "version": str(int(datetime.utcnow().timestamp() * 1000)),
+        "uploadedAt": now.isoformat() + "Z",
+        "version": str(int(now.timestamp() * 1000)),
+        "lastChangeKind": "timetable",
         "campus": CAMPUS_NAMES.get(campus_code.lower(), "Hyderabad"),
         "campusCode": campus_code,
         "parserVersion": PARSER_VERSION,
@@ -2338,40 +2385,41 @@ def parse_seating_pdf(pdf_path, extra_headers=()):
 
 
 def write_exam_seating(campus_code, exams):
-    """Replaces a campus's exam seating with [exams]. Shared by the admin
-    upload and the LMS notice's Apply."""
+    """Updates a campus's exam seating in place (write new/changed first, then
+    delete only stale docs) so students never see an empty window and unchanged
+    exams incur no unnecessary writes."""
     db = get_db()
     campus_id = CAMPUS_IDS.get(campus_code.lower(), "hyderabad")
     collection_path = f"campuses/{campus_id}/exam_seating"
+    col_ref = db.collection(collection_path)
 
-    existing = db.collection(collection_path).get()
-    batch = db.batch()
-    count = 0
-    for doc in existing:
-        batch.delete(doc.reference)
-        count += 1
-        if count >= BATCH_SIZE:
-            batch.commit()
-            batch = db.batch()
-            count = 0
-    if count > 0:
-        batch.commit()
-
-    batch = db.batch()
-    op_count = 0
+    existing = {d.id: (d.to_dict() or {}) for d in col_ref.get()}
+    incoming = {}
     for exam in exams:
         doc_id = re.sub(r"\s+", "_", exam["courseCode"]).replace("/", "-")
-        batch.set(db.collection(collection_path).document(doc_id), {
+        incoming[doc_id] = {
             "exam_date": sanitize(exam.get("examDate", "")),
             "rooms": exam["rooms"],
-            "updated_at": firestore.SERVER_TIMESTAMP,
-        })
-        op_count += 1
-        if op_count >= BATCH_SIZE:
-            batch.commit()
-            batch = db.batch()
-            op_count = 0
-    if op_count > 0:
+        }
+
+    to_write = []
+    for doc_id, payload in incoming.items():
+        prev = existing.get(doc_id)
+        if prev and prev.get("exam_date") == payload["exam_date"] and prev.get("rooms") == payload["rooms"]:
+            continue
+        to_write.append((doc_id, {**payload, "updated_at": firestore.SERVER_TIMESTAMP}))
+
+    for i in range(0, len(to_write), BATCH_SIZE):
+        batch = db.batch()
+        for doc_id, data in to_write[i : i + BATCH_SIZE]:
+            batch.set(col_ref.document(doc_id), data)
+        batch.commit()
+
+    stale = [doc_id for doc_id in existing.keys() if doc_id not in incoming]
+    for i in range(0, len(stale), BATCH_SIZE):
+        batch = db.batch()
+        for doc_id in stale[i : i + BATCH_SIZE]:
+            batch.delete(col_ref.document(doc_id))
         batch.commit()
 
     from datetime import datetime
@@ -2439,6 +2487,17 @@ def check_upstream_now(req: https_fn.CallableRequest):
 
 # Applies a seating PDF the poller found on the LMS: the same parse and write
 # as a manual upload, re-reading the PDF so what is written is what is posted.
+ALLOWED_NOTICE_HOSTS = {"lms.bits-hyderabad.ac.in"}
+
+
+def _validated_notice_pdf_url(url):
+    from urllib.parse import urlparse
+    parsed = urlparse(url or "")
+    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_NOTICE_HOSTS:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, "Unexpected PDF host")
+    return url
+
+
 @https_fn.on_call(region="asia-south1", enforce_app_check=False, timeout_sec=300,
                   memory=options.MemoryOption.GB_1)
 def apply_seating_notice(req: https_fn.CallableRequest):
@@ -2453,7 +2512,7 @@ def apply_seating_notice(req: https_fn.CallableRequest):
     if notice.get("kind") != "seating" or not pdf:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, "Not a seating notice with a PDF")
 
-    path = upstream.download(pdf["url"])
+    path = upstream.download(_validated_notice_pdf_url(pdf["url"]))
     try:
         exams = parse_seating_pdf(path)
     finally:
@@ -2479,11 +2538,13 @@ CHANGES_CAMPUS = "hyderabad"  # the LMS watched is Hyderabad's
 
 
 def _changes_inputs(rows):
+    # changes.propose needs the full timetable's instructor names (`known`) to
+    # split stacked names in PDF cells, plus exam dates for live_exam_year.
     db = get_db()
     docs = {d.id: d.to_dict() or {} for d in db.collection(f"campuses/{CHANGES_CAMPUS}/timetable").stream()}
     wanted = {changes.doc_id(r["course"]) for r in rows if r["kind"] == "new_course"}
     master_ref = db.collection(f"campuses/{CHANGES_CAMPUS}/courses_master")
-    masters = {d.id: d.to_dict() for d in db.get_all([master_ref.document(i) for i in wanted]) if d.exists}
+    masters = {d.id: d.to_dict() for d in db.get_all([master_ref.document(i) for i in wanted]) if d.exists} if wanted else {}
     return docs, masters
 
 
@@ -2503,7 +2564,7 @@ def _changes_notice(req, with_snippets=False):
     if notice.get("kind") != "timetable_changes" or not pdf:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                                   "Not a timetable-changes notice with a PDF")
-    path = upstream.download(pdf["url"])
+    path = upstream.download(_validated_notice_pdf_url(pdf["url"]))
     try:
         rows = changes.parse_pdf(path)
         shots = changes.snippets(path, rows) if with_snippets else {}
@@ -2545,6 +2606,7 @@ def apply_changes_notice(req: https_fn.CallableRequest):
         batch.set(db.document(f"campuses/{CHANGES_CAMPUS}/metadata/current"), {
             "lastUpdated": now.isoformat() + "Z",
             "version": str(int(now.timestamp() * 1000)),
+            "lastChangeKind": "timetable",
         }, merge=True)
     remaining = changes.propose(rows, {**docs, **touched}, masters)
     update = {"appliedChanges": firestore.ArrayUnion([{**a, "by": email, "at": now.isoformat() + "Z"} for a in applied])} if applied else {}
@@ -2567,11 +2629,11 @@ import faculty  # noqa: E402
 def check_faculty_roster(event: scheduler_fn.ScheduledEvent) -> None:
     import hashlib
     db = get_db()
-    roster = faculty.scrape("hyderabad")
+    existing = [d.to_dict() for d in db.collection("reference/professors/hyderabad-entries").stream()]
+    roster = faculty.scrape("hyderabad", existing=existing)
     if len(roster) < 100:  # the site changed or failed; don't propose a broken roster
         print(f"[faculty] only {len(roster)} entries scraped; skipping")
         return
-    existing = [d.to_dict() for d in db.collection("reference/professors/hyderabad-entries").stream()]
     new = faculty.new_faculty(roster, existing)
     print(f"[faculty] {len(roster)} on the site, {len(new)} new")
     if not new:

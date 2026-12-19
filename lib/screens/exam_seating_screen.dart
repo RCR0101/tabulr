@@ -1383,6 +1383,8 @@ class _TimetableCourseSelectionDialogState
           children: [
             // Timetable selector
             DropdownButtonFormField<Timetable>(
+              borderRadius: AppDesign.cardBorderRadius(context),
+              isExpanded: true,
               initialValue: _selectedTimetable,
               decoration: AppDesign.inputDecoration(
                 context,

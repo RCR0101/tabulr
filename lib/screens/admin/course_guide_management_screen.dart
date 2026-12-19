@@ -308,6 +308,8 @@ class _CourseGuideManagementScreenState
                         ),
                         const SizedBox(height: 16),
                         DropdownButtonFormField<String>(
+                          borderRadius: AppDesign.cardBorderRadius(context),
+                          isExpanded: true,
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             label: 'MSc Branch (Primary)',
@@ -328,6 +330,8 @@ class _CourseGuideManagementScreenState
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(
+                          borderRadius: AppDesign.cardBorderRadius(context),
+                          isExpanded: true,
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             label: 'BE Branch (Secondary)',
@@ -471,6 +475,8 @@ class _CourseGuideManagementScreenState
                       Padding(
                         padding: const EdgeInsets.all(AppDesign.spacingMd),
                         child: DropdownButtonFormField<String>(
+                          borderRadius: AppDesign.cardBorderRadius(context),
+                          isExpanded: true,
                           key: ValueKey(
                             'branch-$_selectedBranch-$_branchPickerEpoch',
                           ),

@@ -627,7 +627,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    '${semesterData.courses.length} courses • ${semesterData.totalCredits.toStringAsFixed(0)} ${_controller.cgpaData.isInCreditHours == true ? 'credit hours' : 'credits'}',
+                                    '${semesterData.courses.length} courses • ${semesterData.totalCredits.toStringAsFixed(0)} ${_controller.cgpaData.isInCreditHours == true ? 'credit hours' : 'units'}',
                                     style: Theme.of(
                                       context,
                                     ).textTheme.bodySmall?.copyWith(
@@ -739,14 +739,18 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
     AppDialog.show(
       context: context,
-      title: 'Credits Breakdown',
+      title: _controller.cgpaData.isInCreditHours == true
+          ? 'Credit Hours Breakdown'
+          : 'Units Breakdown',
       icon: Icons.school_rounded,
       iconColor: Theme.of(context).colorScheme.secondary,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Credits for each semester',
+            _controller.cgpaData.isInCreditHours == true
+                ? 'Credit hours for each semester'
+                : 'Units for each semester',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(
                 context,
@@ -878,7 +882,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                                 ),
                               ),
                               Text(
-                                'Credits',
+                                _controller.cgpaData.isInCreditHours == true
+                                    ? 'Hours'
+                                    : 'Units',
                                 style: Theme.of(
                                   context,
                                 ).textTheme.labelSmall?.copyWith(
@@ -909,7 +915,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
               ),
               const SizedBox(width: 8),
               Text(
-                'Total Credits: ${_controller.cgpaData.semesters.values.fold<double>(0.0, (sum, sem) => sum + sem.totalCredits).toStringAsFixed(0)}',
+                '${_controller.cgpaData.isInCreditHours == true ? 'Total Credit Hours' : 'Total Units'}: ${_controller.cgpaData.semesters.values.fold<double>(0.0, (sum, sem) => sum + sem.totalCredits).toStringAsFixed(0)}',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurface,
                   fontWeight: FontWeight.w600,
@@ -1436,7 +1442,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                     child: AppTappable(
                       onTap: () => _showSemesterCreditsDetails(),
                       child: _buildSummaryCard(
-                        _controller.cgpaData.isInCreditHours == true ? 'Hours' : 'Credits',
+                        _controller.cgpaData.isInCreditHours == true ? 'Hours' : 'Units',
                         _controller.cgpaData.effectiveTotalCredits
                             .toStringAsFixed(0),
                         Icons.school_rounded,
@@ -1475,7 +1481,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                       child: _buildSummaryCard(
                         _controller.cgpaData.isInCreditHours == true
                             ? 'Total Credit Hours'
-                            : 'Total Credits',
+                            : 'Total Units',
                         _controller.cgpaData.effectiveTotalCredits
                             .toStringAsFixed(0),
                         Icons.school_rounded,
@@ -1647,7 +1653,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: _buildStatItem(
-                  'Courses · Credits',
+                  _controller.cgpaData.isInCreditHours == true
+                      ? 'Courses · Hours'
+                      : 'Courses · Units',
                   '${courses.length} · ${semester?.totalCredits.toStringAsFixed(0) ?? '0'}',
                   Icons.school_rounded,
                 ),
@@ -2504,8 +2512,8 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                               _controller.cgpaData.isInCreditHours ?? false;
                           ToastService.showError(
                             '${course.courseCode} is counted in '
-                            '${course.isInCreditHours ? 'credit hours' : 'credits'}, '
-                            'and your record is in ${inHours ? 'credit hours' : 'credits'}. '
+                            '${course.isInCreditHours ? 'credit hours' : 'units'}, '
+                            'and your record is in ${inHours ? 'credit hours' : 'units'}. '
                             'A record uses one or the other, never both.',
                           );
                         }

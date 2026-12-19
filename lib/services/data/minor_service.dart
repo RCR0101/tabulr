@@ -3,6 +3,7 @@ import '../../constants/app_constants.dart';
 import '../../models/minor_programme.dart';
 import '../../utils/course_code.dart';
 import 'courses_master_service.dart';
+import 'local_cache_service.dart';
 import '../ui/secure_logger.dart';
 
 /// Reads and writes the `minors` collection.
@@ -16,23 +17,61 @@ class MinorService {
   MinorService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final LocalCacheService _localCache = LocalCacheService();
+  static const _cacheKey = 'minors_catalog';
 
   List<MinorProgramme>? _cache;
 
   CollectionReference<Map<String, dynamic>> get _col =>
       _firestore.collection(FirestoreCollections.minors);
 
+  DocumentReference<Map<String, dynamic>> get _metadataRef =>
+      _firestore.doc('admin_metadata/minors');
+
   /// Drops the cache so the next read hits Firestore. Called after an admin
   /// edit so the student-facing list reflects it without a restart.
-  void invalidateCache() => _cache = null;
+  void invalidateCache() {
+    _cache = null;
+    _localCache.invalidate(_cacheKey);
+  }
+
+  Future<void> _bumpMetadata() async {
+    try {
+      await _metadataRef.set(
+        {'lastUpdated': DateTime.now().toUtc().toIso8601String()},
+        SetOptions(merge: true),
+      );
+    } catch (_) {
+      // Non-fatal: the write itself succeeded.
+    }
+  }
 
   /// All minors, alphabetical. Returns an empty list rather than throwing so a
   /// fetch failure degrades to an empty state instead of breaking the screen.
   Future<List<MinorProgramme>> getMinors({bool forceRefresh = false}) async {
     if (!forceRefresh && _cache != null) return _cache!;
     try {
+      if (!forceRefresh) {
+        final cached = await _localCache.readIfFresh(
+          _cacheKey,
+          metadataRef: _metadataRef,
+        );
+        if (cached != null) {
+          final minors = [
+            for (final raw in cached)
+              MinorProgramme.fromMap(raw, id: (raw['_id'] ?? '').toString()),
+          ];
+          _cache = await _withCourseTitles(minors);
+          return _cache!;
+        }
+      }
+      final readAt = DateTime.now();
       final snap = await _col.orderBy('name').get();
       final minors = snap.docs.map(MinorProgramme.fromFirestore).toList();
+      final rawDocs = [
+        for (final m in minors) {'_id': m.id, ...m.toMap()},
+      ];
+      await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
       _cache = await _withCourseTitles(minors);
       return _cache!;
     } catch (e) {
@@ -67,6 +106,7 @@ class MinorService {
             for (final group in minor.groups)
               MinorCourseGroup(
                 name: group.name,
+                required: group.required,
                 courses: [
                   for (final course in group.courses)
                     course.copyWith(
@@ -96,6 +136,7 @@ class MinorService {
       } else {
         await _col.doc(minor.id).set(data, SetOptions(merge: true));
       }
+      await _bumpMetadata();
       invalidateCache();
       return true;
     } catch (e) {
@@ -114,6 +155,7 @@ class MinorService {
         'needsReview': status != MinorStatus.verified,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+      await _bumpMetadata();
       invalidateCache();
       return true;
     } catch (e) {
@@ -125,6 +167,7 @@ class MinorService {
   Future<bool> delete(String id) async {
     try {
       await _col.doc(id).delete();
+      await _bumpMetadata();
       invalidateCache();
       return true;
     } catch (e) {

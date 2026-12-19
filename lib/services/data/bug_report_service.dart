@@ -103,7 +103,7 @@ class BugReportService {
     required String body,
     required bool asAdmin,
   }) async {
-    final uid = _auth.bitsDocId;
+    final uid = _auth.bitsDocId ?? (asAdmin ? _auth.userDocId : null);
     final trimmed = body.trim();
     if (uid == null || trimmed.isEmpty) return false;
 
@@ -139,6 +139,8 @@ class BugReportService {
   }
 
   /// Reports waiting on an admin, for the sidebar and dashboard badges.
+  /// Shares the same bounded query shape as [allReports] so replies on fixed
+  /// reports and legacy docs lacking a `hidden` field are still counted.
   Stream<int> attentionCount() => allReports()
       .map((all) => all.where((r) => r.needsAdminAttention).length)
       .handleError((_) {}); // non-admins get a permission error: show nothing

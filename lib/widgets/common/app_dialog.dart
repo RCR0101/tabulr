@@ -14,6 +14,7 @@ class AppDialog {
     List<Widget>? actions,
     IconData? icon,
     Color? iconColor,
+    double? maxWidth,
   }) {
     if (ResponsiveService.isMobile(context)) {
       final dialogRadius = ThemeGeometry.of(context).dialogRadius;
@@ -40,7 +41,7 @@ class AppDialog {
                     left: 20,
                     right: 20,
                     top: 16,
-                    bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+                    bottom: MediaQuery.viewInsetsOf(ctx).bottom + 16,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -124,6 +125,7 @@ class AppDialog {
       actions: actions,
       icon: icon,
       iconColor: iconColor,
+      maxWidth: maxWidth,
     );
   }
 
@@ -134,6 +136,7 @@ class AppDialog {
     List<Widget>? actions,
     IconData? icon,
     Color? iconColor,
+    double? maxWidth,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final isMobile = ResponsiveService.isMobile(context);
@@ -174,7 +177,7 @@ class AppDialog {
                   maxWidth:
                       isMobile
                           ? MediaQuery.sizeOf(context).width * 0.92
-                          : AppDesign.maxDialogWidth,
+                          : (maxWidth ?? AppDesign.maxDialogWidth),
                 ),
                 child: Padding(
                   padding: AppDesign.dialogPadding,

@@ -594,7 +594,16 @@ void main() {
       expect(find.textContaining('Other sections of MATH F211'), findsOneWidget);
       expect(find.byKey(const ValueKey('ghost-L2-DayOfWeek.T-4')), findsOneWidget);
       // L3 lands on CS F211's hour, so it is offered but flagged.
-      expect(find.text('L3 · clash'), findsOneWidget);
+      final clashing = find.byKey(const ValueKey('ghost-L3-DayOfWeek.M-3'));
+      expect(find.descendant(of: clashing, matching: find.text('clash')),
+          findsOneWidget);
+      // Beside the class it clashes with, not on top of it.
+      expect(
+        tester.getRect(clashing).overlaps(
+              tester.getRect(find.byKey(const ValueKey('block-CS F211-L1-3'))),
+            ),
+        isFalse,
+      );
       // The tutorial section is a different kind and is not offered.
       expect(find.byKey(const ValueKey('ghost-T1-DayOfWeek.W-6')), findsNothing);
 
@@ -603,6 +612,63 @@ void main() {
       expect(swapped, 'MATH F211 L1>L2');
       expect(find.textContaining('Other sections'), findsNothing);
     });
+
+    for (final layout in TimetableLayout.values) {
+      testWidgets('ten sections at one hour share it without overlapping ($layout)',
+          (tester) async {
+        final busy = Course(
+          courseCode: 'MATH F211',
+          courseTitle: 'Mathematics III',
+          lectureCredits: 3,
+          practicalCredits: 0,
+          totalCredits: 3,
+          sections: [
+            for (var i = 1; i <= 10; i++) sec('L$i', [DayOfWeek.M], [2]),
+            sec('L11', [DayOfWeek.M], [2, 3]), // overlaps the rest, not the same time
+          ],
+        );
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 760,
+              height: 700,
+              child: Builder(
+                builder: (context) => TimetableGrid(
+                  slots: week,
+                  layout: layout,
+                  size: TimetableSize.medium,
+                  palette: CoursePalette.forCourses(
+                    context,
+                    week.map((s) => s.courseCode),
+                  ),
+                  alternatives: [busy],
+                  onSectionSwap: (_, _, _) {},
+                  onRemoveSection: (_, _) {},
+                ),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.longPress(
+          find.byKey(const ValueKey('block-MATH F211-L1-2')),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final rects = [
+          tester.getRect(find.byKey(const ValueKey('block-MATH F211-L1-2'))),
+          tester.getRect(find.byKey(const ValueKey('block-CS F211-L1-3'))),
+          for (var i = 2; i <= 11; i++)
+            tester.getRect(find.byKey(ValueKey('ghost-L$i-DayOfWeek.M-2'))),
+        ];
+        for (var i = 0; i < rects.length; i++) {
+          for (var j = i + 1; j < rects.length; j++) {
+            expect(rects[i].deflate(0.01).overlaps(rects[j].deflate(0.01)), isFalse,
+                reason: '$i and $j overlap: ${rects[i]} ${rects[j]}');
+          }
+        }
+      });
+    }
 
     testWidgets('without alternatives, long-press does nothing', (tester) async {
       await tester.pumpWidget(MaterialApp(

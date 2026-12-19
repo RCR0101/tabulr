@@ -113,7 +113,7 @@ class _Tiles extends StatelessWidget {
 
   /// Credits are whole numbers in practice; don't print "18.0".
   static String _basisLabel(CreditBasis b) =>
-      b == CreditBasis.hours ? 'Credit hours' : 'Credits';
+      b == CreditBasis.hours ? 'Credit hours' : 'Units';
 
   static String _credits(double c) =>
       c == c.roundToDouble() ? c.toInt().toString() : c.toStringAsFixed(1);

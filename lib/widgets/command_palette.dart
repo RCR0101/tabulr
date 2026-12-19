@@ -10,6 +10,7 @@ import '../services/ui/theme_service.dart';
 import '../services/ui/theme_preferences_controller.dart';
 import '../models/user_settings.dart' as user_settings;
 import '../utils/design_constants.dart';
+import '../utils/platform_shortcuts.dart';
 import '../utils/guide_content.dart';
 import '../utils/page_transitions.dart';
 import 'app_destinations.dart';
@@ -483,6 +484,8 @@ class _CommandPaletteState extends State<CommandPalette> {
   }
 
   void _applyFilter(String rawQuery) {
+    // New results read from the top, wherever the last ones were scrolled to.
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
     final trimmed = rawQuery.trim();
     var effectiveScope = _scope;
     var query = trimmed;
@@ -662,42 +665,72 @@ class _CommandPaletteState extends State<CommandPalette> {
     entry.onSelect();
   }
 
-  void _moveSelection(int delta) {
+  /// [animate] is off while a key is held: each repeat would restart the glide
+  /// before it finished.
+  void _moveSelection(int delta, {required bool animate}) {
     if (_filtered.isEmpty) return;
     setState(() {
       _selectedIndex = (_selectedIndex + delta).clamp(0, _filtered.length - 1);
     });
-    _ensureVisible();
+    _ensureVisible(animate: animate);
   }
 
-  void _ensureVisible() {
-    if (_scrollController.hasClients) {
-      const itemHeight = 64.0;
-      final targetOffset = _selectedIndex * itemHeight;
-      final viewportHeight = _scrollController.position.viewportDimension;
-      final currentScroll = _scrollController.offset;
+  /// Whether row [index] opens a category. Read off the list itself: deciding it
+  /// by build order gave rows a different height depending on which way the list
+  /// was scrolled, and every row after them jumped.
+  bool _startsCategory(int index) =>
+      _controller.text.trim().isEmpty &&
+      _scope == PaletteScope.all &&
+      (index == 0 ||
+          _filtered[index - 1].category != _filtered[index].category);
 
-      if (targetOffset < currentScroll) {
-        _scrollController.animateTo(
-          targetOffset,
-          duration: const Duration(milliseconds: 100),
-          curve: Curves.easeOut,
-        );
-      } else if (targetOffset + itemHeight > currentScroll + viewportHeight) {
-        _scrollController.animateTo(
-          targetOffset + itemHeight - viewportHeight,
-          duration: const Duration(milliseconds: 100),
-          curve: Curves.easeOut,
-        );
-      }
+  static const double _listPadding = 4;
+
+  double _headerExtent(int index) =>
+      !_startsCategory(index)
+          ? 0
+          : (index == 0 ? 14 : 24) + MediaQuery.textScalerOf(context).scale(18);
+
+  /// Known up front, so the scroll position and the scrollbar are exact instead
+  /// of estimated from whichever rows happen to be built.
+  double _rowExtent(int index) =>
+      _headerExtent(index) +
+      24 +
+      math.max(38, MediaQuery.textScalerOf(context).scale(38));
+
+  void _ensureVisible({required bool animate}) {
+    if (!_scrollController.hasClients) return;
+    var top = _listPadding;
+    for (var i = 0; i < _selectedIndex; i++) {
+      top += _rowExtent(i);
+    }
+    final bottom = top + _rowExtent(_selectedIndex);
+    final position = _scrollController.position;
+    final target =
+        top < position.pixels
+            ? (_selectedIndex == 0 ? 0.0 : top)
+            : bottom > position.pixels + position.viewportDimension
+            ? bottom + _listPadding - position.viewportDimension
+            : null;
+    if (target == null) return;
+    final to = target.clamp(0.0, position.maxScrollExtent);
+    if (animate && !MediaQuery.disableAnimationsOf(context)) {
+      _scrollController.animateTo(
+        to,
+        duration: AppDesign.animDurationFast,
+        curve: AppDesign.animCurve,
+      );
+    } else {
+      _scrollController.jumpTo(to);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final media = MediaQuery.of(context);
-    final screenSize = media.size;
+    final screenSize = MediaQuery.sizeOf(context);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
     final compact = screenSize.width < 600;
     final maxHeight = math.min(
       screenSize.height * (compact ? 0.86 : 0.74),
@@ -712,11 +745,11 @@ class _CommandPaletteState extends State<CommandPalette> {
           return KeyEventResult.ignored;
         }
         if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-          _moveSelection(1);
+          _moveSelection(1, animate: event is KeyDownEvent);
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-          _moveSelection(-1);
+          _moveSelection(-1, animate: event is KeyDownEvent);
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.enter) {
@@ -731,18 +764,18 @@ class _CommandPaletteState extends State<CommandPalette> {
       },
       child: AnimatedPadding(
         duration:
-            media.disableAnimations
+            disableAnimations
                 ? Duration.zero
                 : AppDesign.animDurationNormal,
         curve: Curves.easeOutCubic,
         padding: EdgeInsets.fromLTRB(
           compact ? 12 : 24,
-          compact ? 20 : 52,
+          compact ? 16 : 24,
           compact ? 12 : 24,
-          math.max(compact ? 20 : 52, media.viewInsets.bottom + 12),
+          math.max(compact ? 16 : 24, viewInsetsBottom + 12),
         ),
         child: Align(
-          alignment: Alignment.topCenter,
+          alignment: compact ? const Alignment(0, -0.1) : Alignment.center,
           child: Material(
             color: Colors.transparent,
             child: ClipRRect(
@@ -776,22 +809,9 @@ class _CommandPaletteState extends State<CommandPalette> {
                     _buildSearchField(scheme),
                     _buildScopeChips(scheme),
                     const SizedBox(height: 6),
-                    Flexible(
-                      child: AnimatedSwitcher(
-                        duration:
-                            media.disableAnimations
-                                ? Duration.zero
-                                : AppDesign.animDurationFast,
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        child: KeyedSubtree(
-                          key: ValueKey(
-                            '${_scope.name}:${_controller.text}:${_filtered.length}',
-                          ),
-                          child: _buildResults(scheme),
-                        ),
-                      ),
-                    ),
+                    // Fills the box whatever the number of results, so it does not
+                    // resize and shift under the cursor on every keystroke.
+                    Expanded(child: _buildResults(scheme)),
                     _buildFooter(scheme),
                   ],
                 ),
@@ -857,8 +877,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     );
   }
 
-  String get _paletteShortcut =>
-      Theme.of(context).platform == TargetPlatform.macOS ? 'Cmd K' : 'Ctrl K';
+  String get _paletteShortcut => PlatformShortcuts.commandPalette(context);
 
   Widget _buildSearchField(ColorScheme scheme) {
     final focused = _focusNode.hasFocus;
@@ -870,6 +889,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                 ? Duration.zero
                 : AppDesign.animDurationFast,
         curve: Curves.easeOutCubic,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: scheme.surfaceContainerLow,
           borderRadius: AppDesign.cardBorderRadius(context),
@@ -897,6 +917,9 @@ class _CommandPaletteState extends State<CommandPalette> {
             context,
           ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
           decoration: InputDecoration(
+            filled: false,
+            fillColor: Colors.transparent,
+            hoverColor: Colors.transparent,
             hintText: 'Search pages, plans, courses, or > actions / ? guides',
             hintStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: scheme.onSurfaceVariant.withValues(alpha: 0.62),
@@ -921,7 +944,10 @@ class _CommandPaletteState extends State<CommandPalette> {
             border: InputBorder.none,
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(vertical: 17),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 15,
+            ),
           ),
           onChanged: _filter,
           onSubmitted: (_) => _selectCurrent(),
@@ -1005,28 +1031,34 @@ class _CommandPaletteState extends State<CommandPalette> {
       );
     }
 
-    CommandCategory? lastCategory;
-    return ListView.builder(
+    final entries = _filtered;
+    return ListView.custom(
       controller: _scrollController,
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
-      shrinkWrap: true,
-      itemCount: _filtered.length,
-      itemBuilder: (context, index) {
-        final entry = _filtered[index];
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: _listPadding,
+      ),
+      itemExtentBuilder:
+          (index, _) => index < entries.length ? _rowExtent(index) : null,
+      childrenDelegate: _PaletteRows(
+        childCount: entries.length,
+        totalExtent: [
+          for (var i = 0; i < entries.length; i++) _rowExtent(i),
+        ].fold(0.0, (a, b) => a + b),
+        (context, index) {
+        final entry = entries[index];
         final isSelected = index == _selectedIndex;
-        final showHeader =
-            entry.category != lastCategory &&
-            _controller.text.trim().isEmpty &&
-            _scope == PaletteScope.all;
-        lastCategory = entry.category;
+        final headerExtent = _headerExtent(index);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (showHeader)
-              Padding(
-                padding: EdgeInsets.fromLTRB(8, index == 0 ? 6 : 16, 8, 7),
+            if (headerExtent > 0)
+              Container(
+                height: headerExtent,
+                alignment: Alignment.bottomLeft,
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
                 child: Row(
                   children: [
                     Icon(
@@ -1046,17 +1078,24 @@ class _CommandPaletteState extends State<CommandPalette> {
                   ],
                 ),
               ),
-            Semantics(
+            Expanded(
+              child: Semantics(
               selected: isSelected,
               button: true,
-              child: InkWell(
+              // Only a pointer that moves selects. onEnter also fires for rows
+              // scrolling past a still one, and the selection ran after them.
+              child: MouseRegion(
+                onHover: (_) {
+                  if (_selectedIndex != index) {
+                    setState(() => _selectedIndex = index);
+                  }
+                },
+                child: InkWell(
                 onTap: () {
                   setState(() => _selectedIndex = index);
                   _selectCurrent();
                 },
-                onHover: (hovering) {
-                  if (hovering) setState(() => _selectedIndex = index);
-                },
+                hoverColor: Colors.transparent,
                 borderRadius: AppDesign.cardBorderRadius(context),
                 child: AnimatedContainer(
                   duration:
@@ -1121,10 +1160,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                                 context,
                               ).textTheme.titleSmall?.copyWith(
                                 fontFamily: 'SpaceGrotesk',
-                                fontWeight:
-                                    isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             if (entry.subtitle != null) ...[
@@ -1144,58 +1180,130 @@ class _CommandPaletteState extends State<CommandPalette> {
                         const SizedBox(width: 10),
                         _keycap(scheme, entry.shortcut!),
                       ],
-                      if (isSelected) ...[
-                        const SizedBox(width: 10),
-                        Icon(
-                          Icons.keyboard_return_rounded,
-                          size: 16,
-                          color: scheme.primary,
-                        ),
-                      ],
+                      // Always takes its space, so selecting a row never
+                      // reflows the text beside it.
+                      const SizedBox(width: 10),
+                      Icon(
+                        Icons.keyboard_return_rounded,
+                        size: 16,
+                        color:
+                            isSelected ? scheme.primary : Colors.transparent,
+                      ),
                     ],
                   ),
                 ),
               ),
+              ),
+            ),
             ),
           ],
         );
-      },
+        },
+      ),
+    );
+  }
+
+  Widget _buildPreviewStrip(ColorScheme scheme) {
+    if (_filtered.isEmpty) return const SizedBox.shrink();
+    final safeIdx = _selectedIndex.clamp(0, _filtered.length - 1);
+    final entry = _filtered[safeIdx];
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          scheme.primary.withValues(alpha: 0.04),
+          scheme.surfaceContainerLow,
+        ),
+        border: Border(
+          top: BorderSide(color: scheme.outline.withValues(alpha: 0.08)),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(entry.icon, size: 16, color: scheme.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              entry.subtitle != null && entry.subtitle!.isNotEmpty
+                  ? '${entry.label} — ${entry.subtitle}'
+                  : entry.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.labelSmall?.copyWith(color: scheme.onSurface),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              entry.category.label,
+              style: text.labelSmall?.copyWith(
+                fontSize: 10,
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildFooter(ColorScheme scheme) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow.withValues(alpha: 0.72),
-        border: Border(
-          top: BorderSide(color: scheme.outline.withValues(alpha: 0.1)),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildPreviewStrip(scheme),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow.withValues(alpha: 0.72),
+            border: Border(
+              top: BorderSide(color: scheme.outline.withValues(alpha: 0.1)),
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 440;
+              return Row(
+                children: [
+                  Text(
+                    '${_filtered.length} result${_filtered.length == 1 ? '' : 's'}',
+                    style: AppDesign.tabular(
+                      Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ) ??
+                          const TextStyle(),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (!compact) ...[
+                    _footerHint(scheme, PlatformShortcuts.arrows, 'navigate'),
+                    const SizedBox(width: 12),
+                  ],
+                  _footerHint(
+                    scheme,
+                    PlatformShortcuts.enter,
+                    compact ? null : 'open',
+                  ),
+                  const SizedBox(width: 12),
+                  _footerHint(
+                    scheme,
+                    PlatformShortcuts.escape,
+                    compact ? null : 'close',
+                  ),
+                ],
+              );
+            },
+          ),
         ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 440;
-          return Row(
-            children: [
-              Text(
-                '${_filtered.length} result${_filtered.length == 1 ? '' : 's'}',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              if (!compact) ...[
-                _footerHint(scheme, 'Up/Down', 'navigate'),
-                const SizedBox(width: 12),
-              ],
-              _footerHint(scheme, 'Enter', compact ? null : 'open'),
-              const SizedBox(width: 12),
-              _footerHint(scheme, 'Esc', compact ? null : 'close'),
-            ],
-          );
-        },
-      ),
+      ],
     );
   }
 
@@ -1235,4 +1343,24 @@ class _CommandPaletteState extends State<CommandPalette> {
       ),
     );
   }
+}
+
+/// Reports the list's real length. Flutter otherwise guesses it from the rows
+/// on screen, so the scrollbar changed size as section headers came and went.
+class _PaletteRows extends SliverChildBuilderDelegate {
+  const _PaletteRows(
+    super.builder, {
+    required super.childCount,
+    required this.totalExtent,
+  });
+
+  final double totalExtent;
+
+  @override
+  double? estimateMaxScrollOffset(
+    int firstIndex,
+    int lastIndex,
+    double leadingScrollOffset,
+    double trailingScrollOffset,
+  ) => totalExtent;
 }

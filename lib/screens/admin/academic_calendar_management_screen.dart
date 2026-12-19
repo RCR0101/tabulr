@@ -442,6 +442,8 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
             ),
             const SizedBox(height: AppDesign.spacingMd),
             DropdownButtonFormField<AcademicEventCategory>(
+              borderRadius: AppDesign.cardBorderRadius(context),
+              isExpanded: true,
               initialValue: _category,
               decoration: AppDesign.inputDecoration(context, hint: 'Category'),
               items: [

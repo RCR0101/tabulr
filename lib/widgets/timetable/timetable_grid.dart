@@ -124,6 +124,7 @@ class _TimetableGridState extends State<TimetableGrid>
       duration: const Duration(milliseconds: 1100),
     );
     _bodyHorizontal.addListener(_syncHeaderScroll);
+    _focus.addListener(_syncGhostKey);
     if (!widget.isForExport) {
       // The current-time line owns its own ticker (_NowIndicator); advancing it
       // here rebuilt every day column and course block once a minute. All this
@@ -148,8 +149,14 @@ class _TimetableGridState extends State<TimetableGrid>
     _bodyHorizontal.dispose();
     _headerHorizontal.dispose();
     _focus.dispose();
+    _ghostKey.dispose();
     super.dispose();
   }
+
+  /// [_GridFocus.ghostKey] on its own. A day column is laid out again while the
+  /// other sections are showing, and must not be for every hover.
+  final _ghostKey = ValueNotifier<String?>(null);
+  void _syncGhostKey() => _ghostKey.value = _focus.value.ghostKey;
 
   /// The header scrolls under `NeverScrollableScrollPhysics`; the body drives it
   /// so the two axes stay locked without a linked-controller package.
@@ -431,11 +438,11 @@ class _TimetableGridState extends State<TimetableGrid>
           Text(
             ScheduleConstants.hourLabels[hour] ?? '',
             textScaler: TextScaler.noScaling,
-            style: TextStyle(
+            style: AppDesign.tabular(TextStyle(
               fontSize: _textScaler.scale(12.0),
               fontWeight: FontWeight.w600,
               color: scheme.onSurface.withValues(alpha: 0.75),
-            ),
+            )),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -496,11 +503,11 @@ class _TimetableGridState extends State<TimetableGrid>
         Text(
           ScheduleConstants.hourLabels[hour] ?? '',
           textScaler: TextScaler.noScaling,
-          style: TextStyle(
+          style: AppDesign.tabular(TextStyle(
             fontSize: _textScaler.scale(11.5),
             fontWeight: FontWeight.w600,
             color: scheme.onSurface.withValues(alpha: 0.7),
-          ),
+          )),
           maxLines: 1,
         ),
         if (showHourNumber)
@@ -633,11 +640,26 @@ class _TimetableGridState extends State<TimetableGrid>
     _GridGeometry geo,
     DayOfWeek day,
   ) {
+    if (!_canGhost) return _layBlocks(context, blocks.laidOutFor(day), geo);
+    return ValueListenableBuilder<String?>(
+      valueListenable: _ghostKey,
+      builder: (context, key, _) => key == null
+          ? _layBlocks(context, blocks.laidOutFor(day), geo)
+          : _layWithGhosts(context, blocks, geo, day),
+    );
+  }
+
+  Widget _layBlocks(
+    BuildContext context,
+    List<LaidOutBlock> laidOut,
+    _GridGeometry geo, {
+    Map<CourseBlock, Widget> instead = const {},
+  }) {
     final firstHour = geo.hours.first;
     final lastHour = geo.hours.last;
     final children = <Widget>[];
 
-    for (final laid in blocks.laidOutFor(day)) {
+    for (final laid in laidOut) {
       final block = laid.block;
       if (block.startHour < firstHour || block.startHour > lastHour) continue;
       // Clamp against the visible tail so a cropped grid cannot overflow.
@@ -646,40 +668,17 @@ class _TimetableGridState extends State<TimetableGrid>
           1;
       final along = (block.startHour - firstHour).toDouble();
       final share = 1.0 / laid.laneCount;
-
-      if (geo.vertical) {
-        final width = geo.columnExtent * share;
-        final height = geo.rowExtent * span;
-        children.add(Positioned(
-          top: along * geo.rowExtent,
-          left: laid.lane * width,
-          width: width,
-          height: height,
-          child: _buildBlock(context, block, width, height, laid.laneCount),
-        ));
-      } else {
-        final width = geo.columnExtent * span;
-        final height = geo.rowExtent * share;
-        children.add(Positioned(
-          left: along * geo.columnExtent,
-          top: laid.lane * height,
-          width: width,
-          height: height,
-          child: _buildBlock(context, block, width, height, laid.laneCount),
-        ));
-      }
-    }
-
-    // Ghosts live under their own listener: the column is built once per
-    // layout, and entering ghost mode only pokes the focus notifier.
-    if (_canGhost) {
-      children.add(Positioned.fill(
-        child: ValueListenableBuilder<_GridFocus>(
-          valueListenable: _focus,
-          builder: (context, focus, _) => focus.ghostKey == null
-              ? const SizedBox.shrink()
-              : Stack(children: _ghostBlocks(context, blocks, geo, day)),
-        ),
+      final width =
+          geo.vertical ? geo.columnExtent * share : geo.columnExtent * span;
+      final height =
+          geo.vertical ? geo.rowExtent * span : geo.rowExtent * share;
+      children.add(Positioned(
+        top: geo.vertical ? along * geo.rowExtent : laid.lane * height,
+        left: geo.vertical ? laid.lane * width : along * geo.columnExtent,
+        width: width,
+        height: height,
+        child: instead[block] ??
+            _buildBlock(context, block, width, height, laid.laneCount),
       ));
     }
     return Stack(children: children);
@@ -779,70 +778,71 @@ class _TimetableGridState extends State<TimetableGrid>
     );
   }
 
-  /// Translucent dashed cards for every alternative section meeting on [day].
-  /// Red when the alternative would collide with something already placed.
-  List<Widget> _ghostBlocks(
+  /// The day with every alternative section meeting on it given a share of its
+  /// slot: beside the classes already there, never on top of them. Sections at
+  /// the same hours share one lane and tile it. Red when the alternative would
+  /// collide with something already placed.
+  Widget _layWithGhosts(
     BuildContext context,
     TimetableBlockMap blocks,
     _GridGeometry geo,
     DayOfWeek day,
   ) {
+    final placed = blocks.blocksFor(day);
     final source = _ghostSource(blocks);
-    if (source == null) return const [];
-    final firstHour = geo.hours.first;
-    final lastHour = geo.hours.last;
-    final accent = widget.palette.colorFor(source.slot.courseCode);
-    final occupied = <int>{
-      for (final laid in blocks.laidOutFor(day))
-        if (laid.block.sectionKey != source.sectionKey)
-          for (int h = laid.block.startHour; h <= laid.block.endHour; h++) h,
-    };
-
-    final out = <Widget>[];
+    if (source == null) {
+      return _layBlocks(context, blocks.laidOutFor(day), geo);
+    }
+    final byTime = <(int, int), List<Section>>{};
     for (final section in _alternativesFor(source)) {
       for (final entry in section.schedule) {
         if (!entry.days.contains(day) || entry.hours.isEmpty) continue;
         for (final run in _runs(entry.hours)) {
-          final start = run.$1;
-          final end = run.$2.clamp(start, lastHour);
-          if (start < firstHour || start > lastHour) continue;
-          final span = end - start + 1;
-          final along = (start - firstHour).toDouble();
-          final clashes = [for (int h = start; h <= end; h++) h]
-              .any(occupied.contains);
-          final card = _GhostCard(
-            key: ValueKey('ghost-${section.sectionId}-$day-$start'),
-            section: section,
-            accent: accent,
-            clashes: clashes,
-            onTap: () {
-              widget.onSectionSwap!(
-                source.slot.courseCode,
-                source.slot.sectionId,
-                section.sectionId,
-              );
-              _selectSection(null);
-            },
-          );
-          out.add(geo.vertical
-              ? Positioned(
-                  top: along * geo.rowExtent,
-                  left: 0,
-                  width: geo.columnExtent,
-                  height: geo.rowExtent * span,
-                  child: card,
-                )
-              : Positioned(
-                  left: along * geo.columnExtent,
-                  top: 0,
-                  width: geo.columnExtent * span,
-                  height: geo.rowExtent,
-                  child: card,
-                ));
+          if (run.$1 < geo.hours.first || run.$1 > geo.hours.last) continue;
+          (byTime[run] ??= []).add(section);
         }
       }
     }
-    return out;
+    if (byTime.isEmpty) return _layBlocks(context, blocks.laidOutFor(day), geo);
+
+    final accent = widget.palette.colorFor(source.slot.courseCode);
+    final tiles = <CourseBlock, Widget>{};
+    for (final MapEntry(key: (start, end), value: sections) in byTime.entries) {
+      final clashes = placed.any((b) =>
+          b.sectionKey != source.sectionKey &&
+          b.startHour <= end &&
+          b.endHour >= start);
+      tiles[CourseBlock(
+        day: day,
+        startHour: start,
+        endHour: end,
+        slot: source.slot,
+      )] = _GhostTiles(
+        children: [
+          for (final section in sections)
+            _GhostCard(
+              key: ValueKey('ghost-${section.sectionId}-$day-$start'),
+              section: section,
+              accent: accent,
+              clashes: clashes,
+              onTap: () {
+                widget.onSectionSwap!(
+                  source.slot.courseCode,
+                  source.slot.sectionId,
+                  section.sectionId,
+                );
+                _selectSection(null);
+              },
+            ),
+        ],
+      );
+    }
+    return _layBlocks(
+      context,
+      TimetableBlockMap.layOut([...placed, ...tiles.keys]),
+      geo,
+      instead: tiles,
+    );
   }
 
   /// Contiguous runs of a sorted hour list: `[2, 3, 5]` → `(2,3), (5,5)`.
@@ -996,14 +996,47 @@ class _NowIndicatorState extends State<_NowIndicator> {
     final offset = _offset();
     if (offset == null) return const SizedBox.shrink();
     final geo = widget.geo;
+    final today = _todayOfWeek(_now);
+    final todayIdx = today == null ? -1 : geo.days.indexOf(today);
+    const dotSize = 7.0;
     return Positioned(
-      top: geo.vertical ? offset : 0,
-      left: geo.vertical ? 0 : offset,
-      width: geo.vertical ? geo.bodyWidth : 1.5,
-      height: geo.vertical ? 1.5 : geo.bodyHeight,
+      top: geo.vertical ? offset - dotSize / 2 : 0,
+      left: geo.vertical ? 0 : offset - dotSize / 2,
+      width: geo.vertical ? geo.bodyWidth : dotSize,
+      height: geo.vertical ? dotSize : geo.bodyHeight,
       child: IgnorePointer(
         child: RepaintBoundary(
-          child: DecoratedBox(decoration: BoxDecoration(color: widget.color)),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                top: geo.vertical ? (dotSize - 1.5) / 2 : 0,
+                left: geo.vertical ? 0 : (dotSize - 1.5) / 2,
+                width: geo.vertical ? geo.bodyWidth : 1.5,
+                height: geo.vertical ? 1.5 : geo.bodyHeight,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: widget.color),
+                ),
+              ),
+              if (todayIdx >= 0)
+                Positioned(
+                  left: geo.vertical
+                      ? todayIdx * geo.columnExtent - dotSize / 2 + 1
+                      : 0,
+                  top: geo.vertical
+                      ? 0
+                      : todayIdx * geo.rowExtent - dotSize / 2 + 1,
+                  width: dotSize,
+                  height: dotSize,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: widget.color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1185,8 +1218,16 @@ class _BlockCard extends StatelessWidget {
 
     // The remove affordance was hover-only, so it never appeared on touch —
     // `MouseRegion.onEnter` does not fire for a finger. Selection covers it.
-    final showsRemove = onRemove != null && !isForExport && (isHovered || isSelected);
-    final showsSwap = onAlternatives != null && (isHovered || isSelected);
+    // A lane this thin fits one button: the one that closes the other sections
+    // while they show, else remove. Tapping the card still offers the rest.
+    final oneButton = width < 46;
+    final showsRemove = onRemove != null &&
+        !isForExport &&
+        (isHovered || isSelected) &&
+        !(oneButton && isGhostSource);
+    final showsSwap = onAlternatives != null &&
+        (isHovered || isSelected) &&
+        (!oneButton || isGhostSource || onRemove == null);
 
     // Follows the theme's card radius, scaled down so a one-hour card at high
     // density is not all corner.
@@ -1250,6 +1291,37 @@ class _BlockCard extends StatelessWidget {
       );
     }
 
+    final actions = <Widget>[
+      if (showsSwap)
+        _cornerButton(
+          icon: Icons.swap_horiz_rounded,
+          fill: scheme.primary,
+          foreground: scheme.onPrimary,
+          label: 'Show other sections of ${slot.courseCode}',
+          tooltip: 'Other sections',
+          onTap: onAlternatives!,
+          reduceMotion: reduceMotion,
+        ),
+      if (showsRemove)
+        _cornerButton(
+          icon: Icons.close_rounded,
+          fill: scheme.error,
+          foreground: scheme.onError,
+          label: 'Remove ${slot.courseCode} ${slot.sectionId}',
+          onTap: onRemove!,
+          reduceMotion: reduceMotion,
+        ),
+    ];
+    // On a card sharing its slot the code stacks ("MATH" over "F211") and the
+    // buttons go along the bottom, so neither squeezes the other.
+    final narrow = width < 100 && height >= 60;
+    // The text makes room for the buttons rather than running underneath.
+    final reserved = actions.isEmpty
+        ? 0.0
+        : narrow
+            ? 20.0
+            : actions.length * 21.0 - 3;
+
     final card = shell(
       Stack(
         children: [
@@ -1261,9 +1333,11 @@ class _BlockCard extends StatelessWidget {
               Container(width: 3, color: accent),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: metrics.padding,
-                    vertical: metrics.padding * 0.7,
+                  padding: EdgeInsets.fromLTRB(
+                    metrics.padding,
+                    metrics.padding * 0.7,
+                    metrics.padding,
+                    metrics.padding * 0.7 + (narrow ? reserved : 0),
                   ),
                   // Measured rather than derived: computing the content box by
                   // subtracting insets and padding from the card height missed
@@ -1276,19 +1350,24 @@ class _BlockCard extends StatelessWidget {
                       metrics,
                       _ContentPlan.fit(
                         metrics,
-                        constraints.maxHeight,
+                        // Less the second line a narrow card's code may take.
+                        constraints.maxHeight -
+                            (narrow ? metrics.codeLine : 0),
                         constraints.maxWidth,
                       ),
+                      stackCode: narrow,
+                      codeInset: narrow ? 0 : reserved,
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          if (incompleteWarning != null)
+          // Its own corner, clear of the buttons and of the course code.
+          if (incompleteWarning != null && !(narrow && actions.isNotEmpty))
             Positioned(
-              top: 1,
-              right: showsRemove ? 22 : 1,
+              bottom: 2,
+              right: 2,
               child: Tooltip(
                 message: incompleteWarning!,
                 child: Icon(
@@ -1298,63 +1377,16 @@ class _BlockCard extends StatelessWidget {
                 ),
               ),
             ),
-          if (showsSwap)
+          if (actions.isNotEmpty)
             Positioned(
-              top: 1,
-              right: showsRemove ? 22 : 1,
-              child: _popBadge(
-                reduceMotion: reduceMotion,
-                child: Semantics(
-                  label: 'Show other sections of ${slot.courseCode}',
-                  button: true,
-                  child: Tooltip(
-                    message: 'Other sections',
-                    child: AppTappable(
-                      onTap: onAlternatives,
-                      child: Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: scheme.primary.withValues(alpha: 0.9),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.swap_horiz_rounded,
-                          size: 12,
-                          color: scheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (showsRemove)
-            Positioned(
-              top: 1,
-              right: 1,
-              child: _popBadge(
-                reduceMotion: reduceMotion,
-                child: Semantics(
-                  label: 'Remove ${slot.courseCode} ${slot.sectionId}',
-                  button: true,
-                  child: AppTappable(
-                    onTap: onRemove,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: scheme.error.withValues(alpha: 0.9),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.close,
-                        size: 11,
-                        color: scheme.onError,
-                      ),
-                    ),
-                  ),
-                ),
+              top: narrow ? null : 2,
+              bottom: narrow ? 2 : null,
+              right: 2,
+              // One strip, so swap and remove each keep a place.
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 3,
+                children: actions,
               ),
             ),
         ],
@@ -1380,42 +1412,73 @@ class _BlockCard extends StatelessWidget {
     );
   }
 
-  Widget _popBadge({required bool reduceMotion, required Widget child}) {
-    if (reduceMotion) return child;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 110),
-      curve: AppDesign.curveStandard,
-      child: child,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.scale(scale: 0.72 + 0.28 * t, child: child),
+  Widget _cornerButton({
+    required IconData icon,
+    required Color fill,
+    required Color foreground,
+    required String label,
+    required VoidCallback onTap,
+    required bool reduceMotion,
+    String? tooltip,
+  }) {
+    final button = AppTappable(
+      onTap: onTap,
+      child: Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+        child: Icon(icon, size: 12, color: foreground),
       ),
     );
+    return _popBadge(
+      reduceMotion: reduceMotion,
+      child: Semantics(
+        label: label,
+        button: true,
+        child: tooltip == null
+            ? button
+            : Tooltip(message: tooltip, child: button),
+      ),
+    );
+  }
+
+  Widget _popBadge({required bool reduceMotion, required Widget child}) {
+    if (reduceMotion) return child;
+    return _PopBadge(child: child);
   }
 
   Widget _content(
     BuildContext context,
     ColorScheme scheme,
     _CardMetrics metrics,
-    _ContentPlan plan,
-  ) {
+    _ContentPlan plan, {
+    required double codeInset,
+    required bool stackCode,
+  }) {
     final slot = block.slot;
     final lines = <Widget>[];
 
     if (_shows(TimetableField.courseCode)) {
       lines.add(
-        Text(
-          slot.courseCode,
-          textScaler: TextScaler.noScaling,
-          style: TextStyle(
-            fontSize: metrics.codeSize,
-            fontWeight: FontWeight.w700,
-            color: accent,
-            height: 1.12,
+        Padding(
+          padding: EdgeInsets.only(right: codeInset),
+          // Shrinks to fit instead of breaking inside "MATH".
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              stackCode
+                  ? slot.courseCode.replaceFirst(' ', '\n')
+                  : slot.courseCode,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontSize: metrics.codeSize,
+                fontWeight: FontWeight.w700,
+                color: accent,
+                height: 1.12,
+              ),
+            ),
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
       );
     }
@@ -1490,6 +1553,38 @@ class _BlockCard extends StatelessWidget {
   }
 }
 
+/// Splits one slot between the sections that meet in it: side by side while
+/// there is room, then in rows, so ten tutorials at the same hour still each
+/// get their own spot to tap.
+class _GhostTiles extends StatelessWidget {
+  const _GhostTiles({required this.children});
+
+  final List<Widget> children;
+
+  /// Enough for a section id like "T10".
+  static const double _minWidth = 36;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          final columns = (box.maxWidth ~/ _minWidth).clamp(1, children.length);
+          return Column(
+            children: [
+              for (var i = 0; i < children.length; i += columns)
+                Expanded(
+                  child: Row(
+                    children: [
+                      for (final child in children.skip(i).take(columns))
+                        Expanded(child: child),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+}
+
 /// Where an alternative section would sit: a dashed, translucent card that
 /// takes the course's accent when the slot is free and the error colour when it
 /// would collide with something already placed.
@@ -1522,32 +1617,43 @@ class _GhostCard extends StatelessWidget {
         child: GestureDetector(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(2.5),
+            padding: const EdgeInsets.all(1.5),
             child: CustomPaint(
               painter: _DashedBorderPainter(
                 color: tint.withValues(alpha: 0.9),
                 fill: tint.withValues(alpha: 0.10),
                 radius: radius,
               ),
-              // A corner pill rather than centred text, so the label stays
-              // legible when the ghost sits over a card it would clash with.
-              child: Align(
-                alignment: Alignment.topRight,
-                child: Container(
-                  margin: const EdgeInsets.all(4),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: scheme.surface.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(radius),
-                    border: Border.all(color: tint.withValues(alpha: 0.7)),
-                  ),
-                  child: Text(
-                    clashes ? '${section.sectionId} · clash' : section.sectionId,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: tint,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  // Shrinks with its share of the slot rather than cutting the
+                  // id short, which is the one thing that tells these apart.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          section.sectionId,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                            color: tint,
+                          ),
+                        ),
+                        if (clashes)
+                          Text(
+                            'clash',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
+                              color: tint,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -1601,6 +1707,44 @@ class _DashedBorderPainter extends CustomPainter {
 /// Type and spacing for a card, chosen from its overall height in three coarse
 /// steps. Separate from [_ContentPlan] because the padding has to be decided
 /// before the content box can be measured.
+class _PopBadge extends StatefulWidget {
+  final Widget child;
+  const _PopBadge({required this.child});
+
+  @override
+  State<_PopBadge> createState() => _PopBadgeState();
+}
+
+class _PopBadgeState extends State<_PopBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 110),
+  )..forward();
+  late final Animation<double> _curved = CurvedAnimation(
+    parent: _controller,
+    curve: AppDesign.curveStandard,
+  );
+  late final Animation<double> _scale = Tween<double>(
+    begin: 0.72,
+    end: 1.0,
+  ).animate(_curved);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _curved,
+      child: ScaleTransition(scale: _scale, child: widget.child),
+    );
+  }
+}
+
 class _CardMetrics {
   const _CardMetrics({
     required this.codeSize,

@@ -201,7 +201,7 @@ void main() {
                 .widgetList<Tooltip>(find.byType(Tooltip))
                 .map((t) => t.message)
                 .toList();
-        expect(messages, contains('Credits — 2025 batch and earlier'));
+        expect(messages, contains('Units — 2025 batch and earlier'));
         expect(messages, contains('Credit hours — 2026 batch onwards'));
       }
     });

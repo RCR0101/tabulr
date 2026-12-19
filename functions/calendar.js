@@ -121,7 +121,7 @@ function checkSelections(selections) {
   }
 }
 
-exports.exportIcs = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.exportIcs = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
   const { selections, campus, options, timetableId, calendarName } = request.data || {};
   if (!CAMPUSES.includes(campus)) throw new HttpsError("invalid-argument", "Invalid campus");
   checkSelections(selections);
@@ -137,22 +137,31 @@ exports.exportIcs = onCall({ region: REGION, enforceAppCheck: false }, async (re
   };
 });
 
-exports.calendarFeed = onRequest({ region: REGION, memory: "256MiB" }, async (req, res) => {
+// Short TTL so switching feeds off still takes effect within a minute while
+// avoiding a fresh Firestore read on every single poll (incl. bad tokens).
+let feedsOffCache = { at: 0, off: false };
+async function isFeedsOff() {
+  if (Date.now() - feedsOffCache.at < 30 * 1000) return feedsOffCache.off;
+  const off = (await db.doc("reference/app_config").get()).data()?.calendar_feeds_off === true;
+  feedsOffCache = { at: Date.now(), off };
+  return off;
+}
+
+exports.calendarFeed = onRequest({ region: REGION, memory: "256MiB", maxInstances: 10 }, async (req, res) => {
   // /cal/<token>.ics through the Hosting rewrite, or ?t=<token> directly.
   const token = (req.query.t || req.path.split("/").pop() || "").replace(/\.ics$/, "");
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return res.status(404).send("Not found");
 
   res.set("Content-Type", "text/calendar; charset=utf-8");
-  // An admin can switch every link off. Read fresh, not from the cache, so it
-  // takes effect at once; an empty calendar (not an error) is what makes
-  // calendar apps drop the events they already hold.
-  if ((await db.doc("reference/app_config").get()).data()?.calendar_feeds_off === true) {
+  // An admin can switch every link off. Cached briefly (30s) so an empty
+  // calendar (not an error) clears subscribers' calendars without reading
+  // app_config on every invalid token probe.
+  const feed = (await db.doc(`calendar_feeds/${token}`).get()).data();
+  if (!feed) return res.status(404).send("This calendar link was turned off.");
+  if (await isFeedsOff()) {
     res.set("Cache-Control", "public, max-age=300, s-maxage=300");
     return res.send(buildIcs({ selections: [], courses: {}, campus: "hyderabad", calendarName: "turned off" }));
   }
-
-  const feed = (await db.doc(`calendar_feeds/${token}`).get()).data();
-  if (!feed) return res.status(404).send("This calendar link was turned off.");
   // The app saves {userId, timetableData: <Timetable JSON>, lastUpdated}.
   const raw = (await db.doc(`users/${feed.owner}/timetables/${feed.timetableId}`).get()).data();
   const tt = raw?.timetableData || raw;

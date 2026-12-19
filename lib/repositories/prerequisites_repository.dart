@@ -168,11 +168,10 @@ class PrerequisitesRepository {
 
   Future<CoursePrerequisites?> getCoursePrerequisites(String courseCode) async {
     try {
-      final docId = courseCodeToDocId(courseCode);
-      final doc = await _prereqsRef.doc(docId).get();
-
-      if (doc.exists) {
-        return CoursePrerequisites.fromMap(doc.data()!);
+      final normalized = courseCodeToDocId(courseCode);
+      final cached = _cache ?? await _loadAll();
+      for (final c in cached) {
+        if (courseCodeToDocId(c.courseCode) == normalized) return c;
       }
       return null;
     } catch (e) {

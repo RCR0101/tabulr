@@ -67,8 +67,10 @@ export const docIdToCode = (id) => id.replace(/_/g, ' ');
 export async function refresh(env) {
   const bucket = env.SNAPSHOTS;
   const written = [];
+  const campusMetas = {};
   for (const campus of CAMPUSES) {
     const meta = await getDoc(`campuses/${campus}/metadata/current`);
+    campusMetas[campus] = meta;
     if (!meta) continue;
     const key = `mcp/${campus}.json`;
     const head = await bucket.head(key);
@@ -122,17 +124,21 @@ export async function refresh(env) {
     await bucket.put('mcp/reference.json', body, { customMetadata: { version } });
     written.push('mcp/reference.json');
   }
-  // History, seating, dates, minors and professors. The day is in the version
-  // because the calendar and the minors have no marker of their own to compare.
+  // History, seating, dates, minors and professors. Prefer real marker docs
+  // when present so unchanged days avoid calling mcpData; fall back to `day`
+  // until each marker exists. Reuses campusMetas instead of re-reading them.
   const day = new Date().toISOString().slice(0, 10);
-  const extras = [['mcp/minors.json', { want: 'minors' }, day]];
+  const minorsMeta = await getDoc('admin_metadata/minors');
+  const extras = [['mcp/minors.json', { want: 'minors' }, minorsMeta?.lastUpdated ? `m:${minorsMeta.lastUpdated}` : day]];
   for (const campus of CAMPUSES) {
-    const [meta, seats, profs] = await Promise.all([
-      getDoc(`campuses/${campus}/metadata/current`),
+    const meta = campusMetas[campus];
+    const [seats, profs, cal] = await Promise.all([
       getDoc(`admin_metadata/exam_seating_${campus}`),
       getDoc(`admin_metadata/professors_${campus}`),
+      getDoc(`admin_metadata/calendar_${campus}`),
     ]);
-    extras.push([`mcp/extra-${campus}.json`, { want: 'campus', campus }, `${day}|${meta?.version}|${seats?.lastUpdated}`]);
+    const calStamp = cal?.lastUpdated ?? day;
+    extras.push([`mcp/extra-${campus}.json`, { want: 'campus', campus }, `${calStamp}|${meta?.version}|${seats?.lastUpdated}`]);
     extras.push([`mcp/professors-${campus}.json`, { want: 'professors', campus }, `${profs?.lastUpdated ?? day}`]);
   }
   for (const [key, body, v] of extras) {
@@ -143,6 +149,20 @@ export async function refresh(env) {
     } catch (e) {
       console.error(key, e); // yesterday's copy stays
     }
+  }
+  // Lightweight public health summary (versions & refresh time only, zero PII).
+  try {
+    await bucket.put('mcp/health.json', JSON.stringify({
+      ok: true,
+      refreshedAt: new Date().toISOString(),
+      written,
+      campuses: Object.fromEntries(CAMPUSES.map((c) => [c, {
+        version: campusMetas[c]?.version ?? null,
+        updated: campusMetas[c]?.lastUpdated ?? null,
+      }])),
+    }), { httpMetadata: { contentType: 'application/json' } });
+  } catch (e) {
+    console.error('mcp/health.json', e);
   }
   return written;
 }

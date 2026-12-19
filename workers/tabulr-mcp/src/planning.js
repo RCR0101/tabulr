@@ -112,7 +112,7 @@ export function degreeProgress(snap, ref, { branch, completed = [], completed_th
   if (!completed.length && !through) throw new ToolError('Pass completed with the courses they have finished, or completed_through with the last semester they finished, like "2-2".');
   if (through && !/^[1-5]-[12]$/.test(through)) throw new ToolError('completed_through must be a year and semester like "2-2".');
   const b = branchOf(branch, answers, 'Which branch are you in? It decides your compulsory courses.');
-  const charts = coreChart(ref, b, answers.batch);
+  const charts = coreChart(ref, b, answers.batch, snap);
   const chart = Object.entries(charts);
   const found = completed.length ? eachCourse(snap, completed, answers, { offered: false }, (code) => ({ code })).courses : [];
   const said = [...new Set(found.filter((f) => f.code).map((f) => f.code))];
@@ -257,10 +257,14 @@ export function savedTimetables(snap, { name }, student, log) {
     };
   });
   const [one] = hits;
-  if (hits.length === 1 && one.campus === snap.campus && one.picks.length && one.picks.every(runs) && !(one.term && nowTerm && shortTerm(one.term) !== nowTerm)) {
-    // Already in Tabulr, so no link to import it again.
-    const { open_in_tabulr, codes, ...check } = checkTimetable(snap, { sections: one.picks.map((p) => p.join(' ')) });
-    return { ...out[0], ...check };
+  if (hits.length === 1 && one.campus === snap.campus && one.picks.length && !(one.term && nowTerm && shortTerm(one.term) !== nowTerm)) {
+    const valid = one.picks.filter(runs);
+    if (valid.length) {
+      // Already in Tabulr, so no link to import it again. Check the valid subset
+      // even when one section was removed mid-semester, keeping the warning.
+      const { open_in_tabulr, codes, ...check } = checkTimetable(snap, { sections: valid.map((p) => p.join(' ')) });
+      return { ...out[0], ...check };
+    }
   }
   return { timetables: out, ...(hits.length > 20 ? { more: hits.length - 20 } : {}) };
 }

@@ -354,7 +354,9 @@ await test('an admin can bump the professors cache marker, and nothing else ther
 await test('an admin can create a missing professors marker, holding only the stamp', async () => {
   await assertSucceeds(setDoc(doc(user(ADMIN), 'admin_metadata/professors_goa'), { lastUpdated: 'y' }));
   await assertFails(setDoc(doc(user(ADMIN), 'admin_metadata/professors_pilani'), { lastUpdated: 'y', x: 1 }));
-  await assertFails(setDoc(doc(user(ADMIN), 'admin_metadata/exam_seating_goa'), { lastUpdated: 'y' }));
+  // Seating and calendar edits bump their own markers the same way; nothing else does.
+  await assertSucceeds(setDoc(doc(user(ADMIN), 'admin_metadata/exam_seating_goa'), { lastUpdated: 'y' }));
+  await assertFails(setDoc(doc(user(ADMIN), 'admin_metadata/courses_goa'), { lastUpdated: 'y' }));
 });
 
 await test('only an admin can hide a bug report', async () => {
@@ -604,6 +606,35 @@ await test('a non-admin still cannot bump the prerequisites marker', async () =>
   await assertFails(
     setDoc(doc(user(HYD), 'reference/prerequisites'),
         { lastUpdated: 'x' }, { merge: true }));
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+group('acad_drives_overrides: only admins correct a file');
+
+const override = (over = {}) => ({
+  resource_type: 'pyq', exam: 'midsem', acad_year: 2023, semester: 1,
+  course_codes: ['CS F211'], tags: ['Makeup'], updatedBy: ADMIN, ...over,
+});
+
+await test('an admin can tag a file, clear what is unknown, and undo it', async () => {
+  const ref = doc(user(ADMIN), 'acad_drives_overrides/f1');
+  await assertSucceeds(setDoc(ref, override()));
+  await assertSucceeds(setDoc(ref, override({ exam: null, acad_year: null, semester: null, tags: [] })));
+  await assertSucceeds(setDoc(ref, override({ semester: 'summer' })));
+  await assertSucceeds(getDoc(ref));
+  await assertSucceeds(deleteDoc(ref));
+});
+
+await test('an admin CANNOT save a type the app does not know, no course, or extra fields', async () => {
+  const ref = doc(user(ADMIN), 'acad_drives_overrides/f2');
+  await assertFails(setDoc(ref, override({ resource_type: 'memes' })));
+  await assertFails(setDoc(ref, override({ course_codes: [] })));
+  await assertFails(setDoc(ref, override({ storagePath: 'x' })));
+});
+
+await test('a student CANNOT tag or read corrections', async () => {
+  await assertFails(setDoc(doc(user(HYD), 'acad_drives_overrides/f3'), override()));
+  await assertFails(getDoc(doc(user(HYD), 'acad_drives_overrides/f1')));
 });
 
 // ───────────────────────────────────────────────────────────────────────────

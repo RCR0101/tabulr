@@ -155,6 +155,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
                 borderRadius: AppDesign.inputBorderRadius(context),
               ),
               child: DropdownButton<Timetable>(
+                borderRadius: AppDesign.cardBorderRadius(context),
                 // A square highlight inside a rounded box reads as a stray
                 // grey block; the box border is the focus affordance.
                 focusColor: Colors.transparent,
@@ -483,7 +484,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
                       leftStats.creditBasis == rightStats.creditBasis &&
                               leftStats.creditBasis == CreditBasis.hours
                           ? 'Credit hours'
-                          : 'Credits', '${leftStats.totalCredits % 1 == 0 ? leftStats.totalCredits.toInt() : leftStats.totalCredits.toStringAsFixed(1)}', '${rightStats.totalCredits % 1 == 0 ? rightStats.totalCredits.toInt() : rightStats.totalCredits.toStringAsFixed(1)}'),
+                          : 'Units', '${leftStats.totalCredits % 1 == 0 ? leftStats.totalCredits.toInt() : leftStats.totalCredits.toStringAsFixed(1)}', '${rightStats.totalCredits % 1 == 0 ? rightStats.totalCredits.toInt() : rightStats.totalCredits.toStringAsFixed(1)}'),
                   _buildStatCompare('Busiest day', '${_dayLabel(leftStats.busiestDay)} (${leftStats.busiestDayHours}h)', '${_dayLabel(rightStats.busiestDay)} (${rightStats.busiestDayHours}h)'),
                   _buildStatCompare('Free days', '${leftStats.freeDayCount}', '${rightStats.freeDayCount}'),
                   if (leftStats.longestGapHours > 0 || rightStats.longestGapHours > 0)

@@ -123,7 +123,7 @@ await test('rejects non-BITS domains instead of defaulting to Dubai', () => {
 });
 
 await test('a non-BITS Google account gets its own ext_ key id', () => {
-  const google = { firebase: { sign_in_provider: 'google.com' } };
+  const google = { firebase: { sign_in_provider: 'google.com' }, email_verified: true };
   assert.equal(
     userIdFor({ ...google, sub: 'abc123', email: 'jane@gmail.com' }),
     'ext_abc123',
@@ -133,9 +133,17 @@ await test('a non-BITS Google account gets its own ext_ key id', () => {
     userIdFor({ ...google, sub: 'abc123', email: 'f20220123@goa.bits-pilani.ac.in' }),
     'f20220123G',
   );
-  // Mirrors isOwner() in firestore.rules: no ext_ id for other providers.
+  // Mirrors isOwner() in firestore.rules: no ext_ id for other providers or unverified emails.
   assert.equal(
-    userIdFor({ firebase: { sign_in_provider: 'password' }, sub: 'x', email: 'a@b.com' }),
+    userIdFor({ firebase: { sign_in_provider: 'password' }, email_verified: true, sub: 'x', email: 'a@b.com' }),
+    null,
+  );
+  assert.equal(
+    userIdFor({ firebase: { sign_in_provider: 'password' }, email_verified: true, sub: 'x', email: 'f20220123@hyderabad.bits-pilani.ac.in' }),
+    null,
+  );
+  assert.equal(
+    userIdFor({ firebase: { sign_in_provider: 'google.com' }, email_verified: false, sub: 'x', email: 'f20220123@hyderabad.bits-pilani.ac.in' }),
     null,
   );
 });

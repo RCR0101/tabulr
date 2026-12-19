@@ -342,7 +342,7 @@ final List<GuideSection> guideSections = [
         ],
       ),
       const GuideTopic(
-        title: 'Credits and credit hours',
+        title: 'Units and credit hours',
         anchor: 'credits',
         icon: Icons.schedule_outlined,
         lead:

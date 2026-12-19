@@ -729,6 +729,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                       ),
                       const SizedBox(width: 8),
                       DropdownButton<TimeSlot>(
+                        borderRadius: AppDesign.cardBorderRadius(context),
                         // A square highlight inside a rounded box reads as a stray
                         // grey block; the box border is the focus affordance.
                         focusColor: Colors.transparent,
@@ -823,6 +824,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                       ),
                       const SizedBox(width: 8),
                       DropdownButton<String>(
+                        borderRadius: AppDesign.cardBorderRadius(context),
                         // A square highlight inside a rounded box reads as a stray
                         // grey block; the box border is the focus affordance.
                         focusColor: Colors.transparent,
@@ -1195,7 +1197,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
         hoverElevation: 3,
         backgroundColor: accent,
         onPressed: () => _showCourseDialog(),
-        child: const Icon(Icons.add_rounded, color: Colors.white),
+        child: Icon(Icons.add_rounded, color: scheme.onPrimary),
       ),
       body: Column(
         children: [

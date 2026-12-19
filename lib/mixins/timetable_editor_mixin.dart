@@ -32,6 +32,7 @@ import '../services/ui/responsive_service.dart';
 import '../services/ui/theme_service.dart';
 import '../services/data/user_settings_service.dart';
 import '../utils/design_constants.dart';
+import '../utils/platform_shortcuts.dart';
 import '../widgets/error_dialog.dart';
 import '../widgets/timetable_widget.dart';
 import '../widgets/export_options_dialog.dart';
@@ -355,7 +356,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
             subtitle: 'Save current changes',
             icon: Icons.save,
             category: CommandCategory.context,
-            shortcut: '⌘S',
+            shortcut: PlatformShortcuts.save(context),
             onSelect: saveTimetable,
           ),
         if (undoRedoService.canUndo)
@@ -364,7 +365,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
             subtitle: undoRedoService.undoDescription ?? 'Undo last change',
             icon: Icons.undo,
             category: CommandCategory.context,
-            shortcut: '⌘Z',
+            shortcut: PlatformShortcuts.undo(context),
             onSelect: undo,
           ),
         if (undoRedoService.canRedo)
@@ -373,7 +374,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
             subtitle: undoRedoService.redoDescription ?? 'Redo last change',
             icon: Icons.redo,
             category: CommandCategory.context,
-            shortcut: '⇧⌘Z',
+            shortcut: PlatformShortcuts.redo(context),
             onSelect: redo,
           ),
         CommandPaletteEntry(
@@ -501,8 +502,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
       courses = CourseUtils.searchCourses(courses, query);
 
-      // A course with no sections cannot be added to anything, so it is hidden
-      // unless explicitly asked for in the advanced filters.
+      // Most courses with no sections are simply not running this term, so they
+      // are hidden unless asked for in the advanced filters. Projects stay.
       if (filters['includeSectionless'] != true) {
         courses = CourseUtils.filterOutSectionless(courses);
       }
@@ -653,9 +654,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     if (tt == null) return 0;
     final basis = creditBasis;
     final credits = creditMix.amountFor(basis);
-    // A project is worth 3 units and the booklet prints no hours figure for
-    // one, so it counts toward a unit total only — converting it would be
-    // inventing the number this model exists to avoid inventing.
+    // Timetables saved before projects were added as courses still carry a
+    // count of them, 3 units each with no hours figure.
     return basis == CreditBasis.units ? credits + tt.projectCount * 3 : credits;
   }
 
@@ -1700,7 +1700,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       noticeId: tt.id,
       courses: tt.availableCourses,
       toggleHint:
-          'Set it with the Credits / Credit hours toggle above the '
+          'Set it with the Units / Credit hours toggle above the '
           'timetable',
     );
   }
@@ -2105,18 +2105,22 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         key: TutorialKeys.commandPalette,
         icon: const Icon(Icons.search_rounded),
         onPressed: _showCommandPalette,
-        tooltip: isCompactLayout ? 'Search actions' : 'Search actions  ·  ⌘K',
+        tooltip: isCompactLayout
+            ? 'Search actions'
+            : 'Search actions  ·  ${PlatformShortcuts.commandPalette(context)}',
       ),
       if (!isCompactLayout) ...[
         IconButton(
           onPressed: undoRedoService.canUndo ? undo : null,
           icon: const Icon(Icons.undo_rounded),
-          tooltip: undoRedoService.undoDescription ?? 'Undo',
+          tooltip: undoRedoService.undoDescription ??
+              'Undo (${PlatformShortcuts.undo(context)})',
         ),
         IconButton(
           onPressed: undoRedoService.canRedo ? redo : null,
           icon: const Icon(Icons.redo_rounded),
-          tooltip: undoRedoService.redoDescription ?? 'Redo',
+          tooltip: undoRedoService.redoDescription ??
+              'Redo (${PlatformShortcuts.redo(context)})',
         ),
       ],
       if (!authService.isGuest && !isCompactLayout)

@@ -8,6 +8,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:http/http.dart' as http;
 import 'package:archive/archive.dart' deferred as arch;
 import '../services/data/acad_drives_service.dart';
+import '../services/data/admin_service.dart';
 import '../services/data/user_settings_service.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/responsive_service.dart';
@@ -15,6 +16,7 @@ import '../services/ui/toast_service.dart';
 import '../services/data/auth_service.dart';
 import '../utils/design_constants.dart';
 import '../models/acad_resource_type.dart';
+import '../widgets/acad_tag_editor.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
@@ -298,6 +300,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         courseCode,
         refresh: refresh,
       );
+      if (_isAdmin) {
+        try {
+          await _drivesService.applyTagFixes(result.files);
+        } catch (e) {
+          SecureLogger.warning('ACAD_DRIVES', 'Tag fixes unavailable', {'error': e.toString()});
+        }
+      }
       if (!mounted || requestId != _fileRequestId) return;
       setState(() {
         _courseFiles = result.files;
@@ -869,6 +878,37 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     }
   }
 
+  /// False, not an error, where Firebase isn't up: whether to offer tagging must
+  /// never be what stops a course's files from showing.
+  bool get _isAdmin {
+    try {
+      return AdminService().isAdmin;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Lets an admin put a file under the right type, exam, term and courses.
+  Future<void> _editTags(Map<String, dynamic> file) async {
+    final fileId = (file['id'] ?? '').toString();
+    final tags = await showAcadTagEditor(context, file, course: _selectedCourse);
+    if (tags == null || !mounted) return;
+    try {
+      await _drivesService.saveFileTags(fileId, tags);
+      if (!mounted) return;
+      setState(() {
+        AcadDrivesService.applyTags(file, tags);
+        // New lists: the filtered and paired views are cached against these.
+        _courseFiles = [..._courseFiles];
+        _bookmarkedFiles = [..._bookmarkedFiles];
+      });
+      ToastService.showSuccess('Tags saved. Students see them after the next Acad Drives sync.');
+    } catch (e) {
+      SecureLogger.warning('ACAD_DRIVES', 'Retag failed', {'error': e.toString()});
+      ToastService.showError("Couldn't save the tags. Check your admin access and try again.");
+    }
+  }
+
   Future<void> _showSubmitDialog() async {
     if (!AuthService().isBitsAccount) {
       ToastService.showInfo('Sign in with your BITS email to submit a drive link.');
@@ -937,6 +977,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<AcadResourceType?>(
+                    borderRadius: AppDesign.cardBorderRadius(context),
+                    isExpanded: true,
                     initialValue: _submitType,
                     decoration: AppDesign.inputDecoration(
                       context,
@@ -1955,6 +1997,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       onOpenSolution: solution == null ? null : () => _openFile(solution, 'download'),
       onInfo: () => _showFileInfo(file),
       onReport: () => _reportFile(file),
+      onEditTags: _isAdmin && fileId.isNotEmpty ? () => _editTags(file) : null,
       formatFileSize: _formatFileSize,
       isBookmarked: UserSettingsService().isAcadDriveBookmarked(fileId),
       onToggleBookmark:
@@ -2595,7 +2638,11 @@ class _FileCard extends StatelessWidget {
     this.onToggleBookmark,
     this.onOpenSolution,
     this.onReport,
+    this.onEditTags,
   });
+
+  /// Opens the tag editor; admins only.
+  final VoidCallback? onEditTags;
 
   /// Opens the report dialog for this file.
   final VoidCallback? onReport;
@@ -2746,6 +2793,7 @@ class _FileCard extends StatelessWidget {
               onSelected: (value) => switch (value) {
                 'info' => onInfo(),
                 'report' => onReport?.call(),
+                'tags' => onEditTags?.call(),
                 _ => onOpen(value),
               },
               itemBuilder:
@@ -2776,6 +2824,15 @@ class _FileCard extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
+                    if (onEditTags != null)
+                      const PopupMenuItem(
+                        value: 'tags',
+                        child: ListTile(
+                          leading: Icon(Icons.sell_outlined),
+                          title: Text('Edit tags'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
                     if (onReport != null)
                       const PopupMenuItem(
                         value: 'report',

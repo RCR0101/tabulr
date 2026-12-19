@@ -39,11 +39,12 @@ test('a token cannot be moved to another user or forged', async () => {
   assert.equal(await verifyFileToken(await signFileToken('x', S), undefined, 'a'), null);
 });
 
-test('only Google sign-ins get a user id', () => {
-  const g = { firebase: { sign_in_provider: 'google.com' } };
+test('only verified Google sign-ins get a user id', () => {
+  const g = { firebase: { sign_in_provider: 'google.com' }, email_verified: true };
   assert.equal(userIdFor({ ...g, email: 'f20220123@hyderabad.bits-pilani.ac.in', sub: 'u' }), 'f20220123H');
   assert.equal(userIdFor({ ...g, email: 'a@gmail.com', sub: 'u1' }), 'ext_u1');
-  assert.equal(userIdFor({ firebase: { sign_in_provider: 'anonymous' }, email: 'a@gmail.com', sub: 'u1' }), null);
+  assert.equal(userIdFor({ firebase: { sign_in_provider: 'google.com' }, email_verified: false, email: 'a@gmail.com', sub: 'u1' }), null);
+  assert.equal(userIdFor({ firebase: { sign_in_provider: 'anonymous' }, email_verified: true, email: 'a@gmail.com', sub: 'u1' }), null);
 });
 
 test('contributed files cannot run script; PDFs and images open as before', () => {
@@ -74,9 +75,9 @@ test('a day\'s use is counted per person and for everyone', async () => {
   assert.equal(await meter.take('a', 'file'), 'you');
   assert.deepEqual((await meter.left('b')).files, { left: DAILY.file - 1, of: DAILY.file });
   assert.equal((await meter.left('b')).everyone.left, DAILY.everyone - DAILY.file - 2);
-  store.get('counts').total = DAILY.everyone;
+  store.set('total', DAILY.everyone);
   assert.equal(await new Meter(ctx, {}).take('c', 'file'), 'everyone');
-  store.get('counts').day = '2020-01-01';
+  store.set('day', '2020-01-01');
   assert.equal(await new Meter(ctx, {}).take('a', 'file'), null);
 });
 

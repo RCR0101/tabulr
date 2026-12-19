@@ -24,14 +24,14 @@
  * then the "Open in Tabulr" link into the app itself.
  *
  * Pages are deliberately thin on purpose-built content and carry only what
- * stays true: what the course is, its units, and its prerequisites. Section
+ * stays true: what the course is and its units or credit hours. Section
  * tables (instructor, room, timings) were cut — nobody searches for a room
  * number, all of it changes every semester, and a page Google has indexed
  * would go on answering with last semester's lecturer. Exam dates survive as
  * one line each because "MATH F211 compre date" is a query people run.
  *
- * ponytail: only courses with something real to say get a page — offered this
- * semester, or with prerequisites recorded. A few thousand pages reading
+ * ponytail: only courses with something real to say get a page: those offered
+ * this semester. A few thousand pages reading
  * "CS F211, 4 units" and nothing else is thin content, which costs ranking
  * rather than earning it.
  */
@@ -173,13 +173,6 @@ async function fetchOfferings(key, campusId) {
   return docs.map((doc) => ({ ...doc, courseCode: doc.id.replace(/_/g, ' ') }));
 }
 
-async function fetchPrerequisites(key) {
-  const docs = await listDocs(key, 'reference/prerequisites/courses');
-  return new Map(
-    docs.filter((d) => (d.groups?.length ?? 0) > 0).map((d) => [d.course_code, d.groups]),
-  );
-}
-
 // ── Page assembly ────────────────────────────────────────────────────────────
 
 /**
@@ -189,11 +182,11 @@ async function fetchPrerequisites(key) {
  * that three campuses happen to offer, and three near-identical pages competing
  * for the same query is worse for all three than one page that answers it.
  */
-function collate({ catalogues, offerings, prereqs }) {
+function collate({ catalogues, offerings }) {
   const courses = new Map();
   const ensure = (code) => {
     if (!courses.has(code)) {
-      courses.set(code, { code, title: '', credits: 0, type: '', campuses: [] });
+      courses.set(code, { code, title: '', credits: 0, hours: 0, type: '', campuses: [] });
     }
     return courses.get(code);
   };
@@ -205,6 +198,7 @@ function collate({ catalogues, offerings, prereqs }) {
       // title from one campus must not erase a good one from another.
       course.title ||= entry.title ?? '';
       course.credits ||= Number(entry.credits) || 0;
+      course.hours ||= Number(entry.credit_hours) || 0;
       course.type ||= entry.type ?? '';
     }
   }
@@ -283,12 +277,13 @@ function coursePage(course, cssHref) {
 
   const description = [
     `${course.code}${course.title ? ` (${course.title})` : ''} at BITS Pilani`,
-    course.credits ? `${course.credits} units` : null,
+    course.credits ? `${course.credits} units` : course.hours ? `${course.hours} credit hours` : null,
     campusNames.length ? `offered at ${campusNames.join(', ')}` : null,
   ].filter(Boolean).join(' · ');
 
   const facts = [
     course.credits ? `<dt>Units</dt><dd>${esc(course.credits)}</dd>` : '',
+    course.hours ? `<dt>Credit hours</dt><dd>${esc(course.hours)} (2026 batch onwards)</dd>` : '',
     course.type ? `<dt>Type</dt><dd>${esc(course.type)}</dd>` : '',
     campusNames.length ? `<dt>Offered at</dt><dd>${esc(campusNames.join(', '))}</dd>` : '',
   ].join('');
@@ -357,12 +352,12 @@ ${list.sort((a, b) => a.code.localeCompare(b.code))
     .join('\n');
 
   return page({
-    title: 'All BITS Pilani courses — units, prerequisites and exam dates | Tabulr',
-    description: `Every course in the BITS course booklet: ${courses.length} ${plural(courses.length, 'course')} across Pilani, Goa and Hyderabad, with units, prerequisites and exam dates.`,
+    title: 'All BITS Pilani courses — units, credit hours and exam dates | Tabulr',
+    description: `Every course in the BITS course booklet: ${courses.length} ${plural(courses.length, 'course')} across Pilani, Goa and Hyderabad, with units, credit hours and exam dates.`,
     canonical: `${ORIGIN}/courses/`,
     cssHref,
     body: `<h1>BITS Pilani course catalogue</h1>
-<p>${courses.length} ${plural(courses.length, 'course')} with units, prerequisites and exam dates, across the Pilani, Goa and Hyderabad campuses.</p>
+<p>${courses.length} ${plural(courses.length, 'course')} with units, credit hours and exam dates, across the Pilani, Goa and Hyderabad campuses.</p>
 ${body}`,
   });
 }
@@ -397,8 +392,7 @@ a{color:var(--accent)}
 dl.facts{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:16px 0;padding:16px;background:var(--card);border-radius:8px}
 dl.facts dt{color:var(--muted)}
 dl.facts dd{margin:0}
-ul.prereqs{list-style:none;padding:0}
-ul.prereqs li,ul.semester li{padding:10px 12px;background:var(--card);border-radius:8px;margin-bottom:8px}
+ul.semester li{padding:10px 12px;background:var(--card);border-radius:8px;margin-bottom:8px}
 ul.semester{list-style:none;padding:0}
 .exams{color:var(--muted);font-size:14px}
 .tag{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-left:8px}
@@ -512,6 +506,7 @@ function writeSample(outDir) {
     code: 'CS F211',
     title: 'Data Structures and Algorithms',
     credits: 4,
+    hours: 12,
     type: 'Normal',
     groups: [
       { options: [{ course_code: 'CS F111', type: 'pre' }] },
@@ -546,6 +541,7 @@ function writeSample(outDir) {
     'Midsem 5 March 2026 (FN) · Compre 11 May 2026 (AN)',
     '<strong>BITS Goa</strong> <span class="tag">1 section</span>', // singular, no exam line
     '"@type":"Course"',
+    '<dt>Credit hours</dt><dd>12 (2026 batch onwards)</dd>',
   ]) {
     if (!html.includes(needle)) throw new Error(`sample page is missing: ${needle}`);
   }
@@ -595,9 +591,7 @@ async function main() {
 
   const key = apiKey();
 
-  // Every campus and prerequisite collection is independent. Fetching all of
-  // them together removes avoidable network latency from every web build.
-  const prereqsPromise = fetchPrerequisites(key);
+  // Every campus is independent. Fetching all of them together removes avoidable network latency from every web build.
   const catalogues = {};
   const offerings = {};
   const campusEntries = await Promise.all(
@@ -617,10 +611,7 @@ async function main() {
     offerings[campusId] = campusOfferings;
   }
 
-  const prereqs = await prereqsPromise;
-  console.log(`prerequisites: ${prereqs.size} courses`);
-
-  const collated = collate({ catalogues, offerings, prereqs });
+  const collated = collate({ catalogues, offerings });
   const worthAPage = [...collated.values()].filter(
     (c) => c.campuses.some((x) => x.sectionCount > 0),
   );

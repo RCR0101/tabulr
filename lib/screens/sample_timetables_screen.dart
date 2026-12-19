@@ -445,7 +445,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
                         borderRadius: AppDesign.innerBorderRadius(context),
                       ),
                       child: Icon(
-                        Icons.auto_awesome_rounded,
+                        Icons.calendar_view_week_rounded,
                         color: scheme.onPrimary,
                       ),
                     ),

@@ -220,8 +220,13 @@ class MinorProgramme {
 
   factory MinorProgramme.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
+    return MinorProgramme.fromMap(data, id: doc.id);
+  }
+
+  factory MinorProgramme.fromMap(Map<String, dynamic> data, {required String id}) {
+    final rawUpdated = data['updatedAt'];
     return MinorProgramme(
-      id: doc.id,
+      id: id,
       name: (data['name'] ?? '').toString(),
       description: (data['description'] ?? '').toString(),
       minCourses: (data['minCourses'] as num?)?.toInt(),
@@ -234,9 +239,11 @@ class MinorProgramme {
           .map((c) => c.toString())
           .toList(),
       status: MinorStatus.fromData(data),
-      updatedAt: data['updatedAt'] is Timestamp
-          ? (data['updatedAt'] as Timestamp).toDate()
-          : null,
+      updatedAt: rawUpdated is Timestamp
+          ? rawUpdated.toDate()
+          : rawUpdated is String
+              ? DateTime.tryParse(rawUpdated)
+              : null,
     );
   }
 

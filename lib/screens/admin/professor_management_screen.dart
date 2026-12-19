@@ -386,7 +386,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
         hoverElevation: 3,
         backgroundColor: scheme.primary,
         onPressed: () => _showDialog(),
-        child: const Icon(Icons.person_add_rounded, color: Colors.white),
+        child: Icon(Icons.person_add_rounded, color: scheme.onPrimary),
       ),
       body: Column(
         children: [

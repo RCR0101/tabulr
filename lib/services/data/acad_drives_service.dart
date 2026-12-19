@@ -92,14 +92,24 @@ class AcadDrivesService {
     );
   }
 
-  /// All of a course's files in one CDN read, so opening a course costs no
-  /// Firestore reads however many files it has.
+  /// All of a course's files in one CDN read, cached on disk for 6 hours so
+  /// reopening a course across reloads avoids spending Worker daily requests.
   Future<AcadCourseFiles> fetchCourseFiles(
     String courseCode, {
     bool refresh = false,
   }) async {
-    if (!refresh && _filesCache[courseCode] != null) {
-      return _filesCache[courseCode]!;
+    final cacheKey = 'acad_shard_${courseCode.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}';
+    if (!refresh) {
+      if (_filesCache[courseCode] != null) return _filesCache[courseCode]!;
+      final cached = await _localCache.read(cacheKey, maxAgeHours: _indexCacheHours);
+      if (cached != null && cached.isNotEmpty) {
+        final body = cached.first;
+        // Ensure we have a fileToken if links need signing.
+        if (fileToken == null) {
+          await _refreshFileToken();
+        }
+        return _filesCache[courseCode] = _parseShardBody(body);
+      }
     }
     final response =
         await authedGet(shardUrl(courseCode), const Duration(seconds: 30));
@@ -110,10 +120,15 @@ class AcadDrivesService {
       throw Exception('Course files unavailable (${response.statusCode})');
     }
     final body = jsonDecode(response.body) as Map<String, dynamic>;
+    await _localCache.write(cacheKey, [body]);
+    return _filesCache[courseCode] = _parseShardBody(body);
+  }
+
+  AcadCourseFiles _parseShardBody(Map<String, dynamic> body) {
     final drives = (body['drives'] as Map?)?.cast<String, dynamic>() ?? {};
-    final result = AcadCourseFiles(
+    return AcadCourseFiles(
       files: [
-        for (final f in body['files'] as List)
+        for (final f in (body['files'] as List? ?? const []))
           normalizeFile(
             Map<String, dynamic>.from(f as Map),
             drives[f['driveName']] as Map?,
@@ -125,7 +140,17 @@ class AcadDrivesService {
             e.key: (e.value as Map)['link'] as String,
       },
     );
-    return _filesCache[courseCode] = result;
+  }
+
+  Future<void> _refreshFileToken() async {
+    try {
+      await authedGet(
+        Uri.parse('${AppUrls.acadDrivesBase}/tabulr_meta/token'),
+        const Duration(seconds: 10),
+      );
+    } catch (_) {
+      // Fallback: leave fileToken null; callers can still fetch metadata.
+    }
   }
 
   /// Puts back what shards leave out, and rebuilds `url` from `storagePath`
@@ -152,7 +177,9 @@ class AcadDrivesService {
   Future<List<Map<String, dynamic>>> fetchFilesByIds(Set<String> fileIds) async {
     if (fileIds.isEmpty) return [];
     // These come from Firestore, not a shard, so a session that only read
-    // the cached index has no link token yet.
+    // the cached index has no link token yet. Fetch just the token endpoint
+    // instead of re-downloading the whole course index.
+    if (fileToken == null) await _refreshFileToken();
     if (fileToken == null) await fetchAllCoursesData(refresh: true);
     // One get per id: the rules refuse queries here, which would let anyone
     // page through every file.
@@ -166,6 +193,48 @@ class AcadDrivesService {
   /// A student's report that a file is misfiled or broken (see firestore.rules).
   Future<void> reportFile(Map<String, dynamic> data) =>
       _firestore.collection(FirestoreCollections.acadDrivesReports).add(data);
+
+  Map<String, Map<String, dynamic>>? _fixes;
+
+  /// Lays every admin correction over [files], for the admin who made them:
+  /// students get them from the next index build. Admins only, by the rules.
+  Future<void> applyTagFixes(List<Map<String, dynamic>> files) async {
+    final fixes = _fixes ??= {
+      for (final d in (await _firestore
+              .collection(FirestoreCollections.acadDrivesOverrides)
+              .get())
+          .docs)
+        d.id: d.data(),
+    };
+    for (final f in files) {
+      if (fixes[f['id']] case final fix?) applyTags(f, fix);
+    }
+  }
+
+  /// Mirrors applyOverride in scripts/acad-drives/acad-drive-master.js.
+  static void applyTags(Map<String, dynamic> file, Map<String, dynamic> tags) {
+    for (final k in const [
+      'resource_type', 'exam', 'acad_year', 'semester', 'course_codes', 'tags',
+    ]) {
+      if (tags.containsKey(k)) file[k] = tags[k];
+    }
+    // `year` is only a fallback for when the term isn't known.
+    if (tags.containsKey('acad_year')) file['year'] = null;
+  }
+
+  /// Saves an admin's tags for one file. They outlive every later crawl.
+  Future<void> saveFileTags(String fileId, Map<String, dynamic> tags) async {
+    await _firestore
+        .collection(FirestoreCollections.acadDrivesOverrides)
+        .doc(fileId)
+        .set({
+      ...tags,
+      'updatedBy': AuthService().userEmail,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    _fixes?[fileId] = tags;
+    AdminAuditLogger().success('acad_drive_retag', fileId, tags);
+  }
 
   Future<void> submitDriveLink(Map<String, dynamic> data) {
     return _submissionsRef.add(data);
@@ -224,6 +293,33 @@ class AcadDrivesService {
       'reviewedAt': FieldValue.serverTimestamp(),
     });
     AdminAuditLogger().success('acad_drive_reject', ref.id);
+  }
+
+  /// Open student reports of broken or misfiled Acad Drives files, oldest first.
+  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> openReports() {
+    return _firestore
+        .collection(FirestoreCollections.acadDrivesReports)
+        .where('status', isEqualTo: 'open')
+        .snapshots()
+        .map((s) {
+      final docs = s.docs.toList();
+      int at(QueryDocumentSnapshot<Map<String, dynamic>> d) =>
+          (d.data()['reportedAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0;
+      docs.sort((a, b) => at(a).compareTo(at(b)));
+      return docs;
+    });
+  }
+
+  Future<void> resolveReport(
+    DocumentReference<Map<String, dynamic>> ref, {
+    required String status, // 'fixed' or 'dismissed'
+  }) async {
+    await ref.update({
+      'status': status,
+      'reviewedBy': AuthService().userEmail,
+      'reviewedAt': FieldValue.serverTimestamp(),
+    });
+    AdminAuditLogger().success('acad_drive_report_$status', ref.id);
   }
 }
 

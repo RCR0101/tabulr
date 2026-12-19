@@ -34,9 +34,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+          cache-dependency-path: scripts/acad-drives/package-lock.json
 
-      # Only files over 500 MB are compressed, but the tools must exist.
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qpdf ffmpeg > /dev/null
+      # Only files over 500 MB are compressed, and apt installs take ~20s.
+      - run: |
+          command -v qpdf >/dev/null && command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq qpdf ffmpeg > /dev/null)
 
       - name: Credentials
         env:

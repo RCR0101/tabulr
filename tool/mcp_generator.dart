@@ -8,7 +8,7 @@
 // coursesJson: {code: timetableDoc} as stored in campuses/<c>/timetable.
 // requestJson: {mandatory, optional?, optionalTarget?, freeDays?, earliest?,
 //   latest?, maxHoursPerDay?, preferredInstructors?, avoidedInstructors?,
-//   minimizeGaps?, protectLunch?, campus, limit?}
+//   minimizeGaps?, protectLunch?, campus, limit?, hours?}  (hours: count in credit hours)
 import 'dart:convert';
 import 'dart:js_interop';
 
@@ -65,6 +65,7 @@ Future<String> _generate(String coursesJson, String requestJson) async {
       avoidedInstructors: _strings(req['avoidedInstructors']),
       minimizeGaps: req['minimizeGaps'] == true,
       protectLunchBreak: req['protectLunch'] == true,
+      creditBasis: req['hours'] == true ? CreditBasis.hours : CreditBasis.units,
     );
     final campus = (req['campus'] ?? 'hyderabad').toString();
     final out = await TimetableGenerator.generateTimetables(

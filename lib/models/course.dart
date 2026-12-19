@@ -4,12 +4,12 @@ export '../constants/app_constants.dart' show TimeSlot, ExamSlotConstants;
 /// What a course counts in. The two cannot be added together — 4 units and 12
 /// credit hours are the same course, described for different batches.
 enum CreditBasis {
-  units('credits'),
+  units('units'),
   hours('credit hours');
 
   const CreditBasis(this.label);
 
-  /// For prose: "12 credit hours", "over the credit limit".
+  /// For prose: "12 credit hours", "over the 25 units limit".
   final String label;
 }
 
@@ -122,6 +122,21 @@ class Course {
 
   /// Every section offered for this course (L, P, and T combined).
   final List<Section> sections;
+
+  /// What can be added to a timetable: [sections], or one [Section.unlisted]
+  /// for a course the booklet prints without any, like most projects.
+  List<Section> get addableSections =>
+      sections.isEmpty ? [Section.unlisted()] : sections;
+
+  /// No section has a class hour, so the course can never clash. Capped per
+  /// timetable (see [AppLimits.maxUnscheduledCourses]).
+  bool get isUnscheduled => sections.every((s) => s.isUnscheduled);
+
+  /// A project or thesis. The booklet usually lists these with no sections even
+  /// in the term they run, unlike the other section-less courses.
+  bool get isProject =>
+      RegExp(r'\b(PROJECTS?|THESIS|DISSERTATION)\b', caseSensitive: false)
+          .hasMatch(courseTitle);
   final ExamSchedule? midSemExam;
   final ExamSchedule? endSemExam;
 
@@ -222,6 +237,21 @@ class Section {
     required this.room,
     required this.schedule,
   });
+
+  /// Stands in for the section of a course listed with none.
+  static const unlistedId = 'TBA';
+
+  factory Section.unlisted() => Section(
+        sectionId: unlistedId,
+        type: SectionType.L,
+        instructor: '',
+        room: '',
+        schedule: const [],
+      );
+
+  /// Has no class hour on any day.
+  bool get isUnscheduled =>
+      schedule.every((e) => e.days.isEmpty || e.hours.isEmpty);
 
   // Convenience getters for backward compatibility
   List<DayOfWeek> get days => schedule.expand((entry) => entry.days).toSet().toList();

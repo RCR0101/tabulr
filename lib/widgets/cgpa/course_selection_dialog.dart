@@ -42,6 +42,7 @@ class _CourseSelectionDialogState extends State<CourseSelectionDialog> {
                     borderRadius: AppDesign.buttonBorderRadius(context),
                   ),
                   child: DropdownButton<Timetable>(
+                    borderRadius: AppDesign.cardBorderRadius(context),
                     // A square highlight inside a rounded box reads as a stray
                     // grey block; the box border is the focus affordance.
                     focusColor: Colors.transparent,
@@ -97,6 +98,7 @@ class _CourseSelectionDialogState extends State<CourseSelectionDialog> {
                       borderRadius: AppDesign.buttonBorderRadius(context),
                     ),
                     child: DropdownButton<String>(
+                      borderRadius: AppDesign.cardBorderRadius(context),
                       // A square highlight inside a rounded box reads as a stray
                       // grey block; the box border is the focus affordance.
                       focusColor: Colors.transparent,

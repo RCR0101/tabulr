@@ -35,7 +35,7 @@ class ShareTimetableDialog extends StatefulWidget {
                 left: 20,
                 right: 20,
                 top: 16,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom + 16,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

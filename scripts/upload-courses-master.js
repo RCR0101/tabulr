@@ -27,6 +27,9 @@ initializeApp({ credential: cert(serviceAccount) });
 const db = getFirestore();
 
 const CAMPUSES = ['pilani', 'goa', 'hyderabad'];
+const COMMIT = process.argv.includes('--commit');
+const DELETE_MISSING = process.argv.includes('--delete-missing');
+const docIdFor = (code) => code.replace(/[^a-zA-Z0-9]/g, '_');
 
 // Firestore's hard document limit is 1MiB; leave headroom.
 const MAX_BUNDLE_BYTES = 900 * 1024;
@@ -50,6 +53,7 @@ async function writeCatalogBundle(campusId, courses) {
       title: c.title,
       credits: typeof c.credits === 'number' ? c.credits : Number(c.credits) || 0,
       type: c.type || 'Normal',
+      ...(c.credit_hours ? { credit_hours: c.credit_hours } : {}),
     }))
     .sort((a, b) => a.course_code.localeCompare(b.course_code));
 
@@ -83,73 +87,53 @@ async function writeCatalogBundle(campusId, courses) {
   );
 }
 
-async function clearCollection(collectionRef) {
-  const snapshot = await collectionRef.get();
-  if (snapshot.empty) return 0;
-
-  let deleted = 0;
-  const batchSize = 450;
-
-  for (let i = 0; i < snapshot.docs.length; i += batchSize) {
-    const batch = db.batch();
-    const chunk = snapshot.docs.slice(i, i + batchSize);
-    chunk.forEach(doc => batch.delete(doc.ref));
-    await batch.commit();
-    deleted += chunk.length;
-  }
-  return deleted;
-}
-
+/**
+ * Brings one campus in line with the course list. Compared with the live
+ * catalogue first, so a dry run shows exactly what would change, and so what
+ * the list doesn't know survives: credit hours, which only the timetable
+ * booklets print, and courses the timetable upload added by itself.
+ */
 async function uploadForCampus(campusId, courses) {
-  console.log(`\nUploading to campus: ${campusId}`);
+  const bundle = await db.doc(`campuses/${campusId}/catalog/courses_master`).get();
+  const live = new Map(JSON.parse(bundle.data()?.entriesJson || '[]').map((e) => [e.course_code, e]));
+  // The list repeats some codes; the last one wins, as it did doc by doc.
+  const unique = [...new Map(courses.map((c) => [c.course_code, c])).values()];
+  const next = unique.map((c) => {
+    const was = live.get(c.course_code);
+    const hours = was?.credit_hours || 0;
+    // A 2026 course counts in hours only; a unit count would put it back in units.
+    return { ...c, credits: hours && !was.credits ? 0 : c.credits, ...(hours ? { credit_hours: hours } : {}) };
+  });
+  const listed = new Set(next.map((c) => c.course_code));
+  const added = next.filter((c) => !live.has(c.course_code));
+  const changed = next.filter((c) => {
+    const was = live.get(c.course_code);
+    return was && (was.title !== c.title || was.credits !== c.credits || (was.type || 'Normal') !== c.type);
+  });
+  const missing = [...live.values()].filter((e) => !listed.has(e.course_code));
+  console.log(`\n${campusId}: ${added.length} to add, ${changed.length} to change, ${missing.length} live but not in the list (${DELETE_MISSING ? 'DELETED' : 'kept'})`);
+  for (const c of added.slice(0, 20)) console.log(`  + ${c.course_code} ${c.title}`);
+  for (const c of changed.slice(0, 20)) console.log(`  ~ ${c.course_code} ${live.get(c.course_code).title} (${live.get(c.course_code).credits}) -> ${c.title} (${c.credits})`);
+  if (missing.length) console.log(`  not in the list: ${missing.slice(0, 20).map((e) => e.course_code).join(', ')}${missing.length > 20 ? ', …' : ''}`);
+  if (!COMMIT) return;
+
   const masterRef = db.collection(`campuses/${campusId}/courses_master`);
-
-  const deleted = await clearCollection(masterRef);
-  console.log(`  Cleared ${deleted} existing documents`);
-
-  let batchCount = 0;
-  let currentBatch = db.batch();
-  let opCount = 0;
-  let totalDocs = 0;
-
-  for (const course of courses) {
-    const docId = course.course_code.replace(/[^a-zA-Z0-9]/g, '_');
-    const docRef = masterRef.doc(docId);
-
-    currentBatch.set(docRef, {
-      course_code: course.course_code,
-      title: course.title,
-      credits: course.credits,
-      type: course.type,
-      updated_at: new Date().toISOString(),
-    });
-    opCount++;
-    totalDocs++;
-
-    if (opCount >= 450) {
-      await currentBatch.commit();
-      batchCount++;
-      console.log(`  Batch ${batchCount} committed (${opCount} ops)`);
-      currentBatch = db.batch();
-      opCount = 0;
-    }
+  const ops = [
+    ...[...added, ...changed].map((c) => (batch) => batch.set(masterRef.doc(docIdFor(c.course_code)), { ...c, updated_at: new Date().toISOString() }, { merge: true })),
+    ...(DELETE_MISSING ? missing.map((e) => (batch) => batch.delete(masterRef.doc(docIdFor(e.course_code)))) : []),
+  ];
+  for (let i = 0; i < ops.length; i += 450) {
+    const batch = db.batch();
+    ops.slice(i, i + 450).forEach((op) => op(batch));
+    await batch.commit();
   }
-
-  if (opCount > 0) {
-    await currentBatch.commit();
-    batchCount++;
-    console.log(`  Final batch committed (${opCount} ops)`);
-  }
-
-  console.log(`  ${campusId}: ${totalDocs} courses uploaded`);
-
-  await writeCatalogBundle(campusId, courses);
+  await writeCatalogBundle(campusId, [...next, ...(DELETE_MISSING ? [] : missing)]);
 }
 
 async function uploadCoursesMaster() {
   console.log('Starting courses_master upload...');
 
-  const dataPath = path.join(__dirname, '..', '..', 'courses_final.json');
+  const dataPath = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? path.join(__dirname, '..', '..', 'courses_final.json');
   if (!fs.existsSync(dataPath)) throw new Error('courses_final.json not found at ' + dataPath);
 
   const rawData = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
@@ -175,7 +159,7 @@ async function uploadCoursesMaster() {
     await uploadForCampus(campus, courses);
   }
 
-  console.log(`\nUpload complete: ${courses.length} courses to ${CAMPUSES.length} campuses`);
+  console.log(COMMIT ? '\nUpload complete' : '\nDry run. Re-run with --commit to write.');
 }
 
 async function main() {

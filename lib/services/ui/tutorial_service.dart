@@ -195,7 +195,7 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.commandPalette,
-      title: 'Search anything (⌘K)',
+      title: 'Search anything (⌘K / Ctrl+K)',
       description:
           'Press this — or ⌘K / Ctrl+K — to jump to any feature, action, theme or saved timetable from one search box. The fastest way around Tabulr.',
       shape: TutorialHighlightShape.circle,
@@ -276,7 +276,7 @@ class TutorialService {
       key: TutorialKeys.cgpaSummary,
       title: 'Your CGPA',
       description:
-          'Your overall CGPA and total credits at a glance. Tap to see a semester-by-semester breakdown.',
+          'Your overall CGPA and total units or credit hours at a glance. Tap to see a semester-by-semester breakdown.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );

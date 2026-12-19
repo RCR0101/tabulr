@@ -63,6 +63,24 @@ function checkValue(name, p, v) {
   }
 }
 
+/** Whether [code] is from the 2026 curriculum, which counts in credit hours. */
+const isRevised = (code) => / U\d/.test(code);
+/** What a course counts for: units, credit hours, or both where the booklet prints both. */
+export function loadOf(code, doc) {
+  const hours = doc?.total_credit_hours || 0;
+  if (hours && (isRevised(code) || !doc.total_credits)) return { credit_hours: hours };
+  return { units: doc?.total_credits ?? null, ...(hours ? { credit_hours: hours } : {}) };
+}
+/** A student registers one way, so a timetable is counted one way: hours once it holds a 2026 course
+ *  (a U-series code, or a Pilani com cod >= 5000 course that publishes only credit hours). */
+export const countsInHours = (snap, codes) => codes.some((c) => {
+  const doc = snap.courses[c];
+  return (doc?.total_credit_hours || 0) > 0 && (isRevised(c) || !doc?.total_credits);
+});
+const totalLoad = (snap, codes) => (countsInHours(snap, codes)
+  ? { credit_hours: codes.reduce((n, c) => n + (snap.courses[c].total_credit_hours || 0), 0) }
+  : { units: codes.reduce((n, c) => n + (snap.courses[c].total_credits || 0), 0) });
+
 const typeOf = (s) => String(s.type).replace('SectionType.', '');
 export const times = (s) => (s.schedule || []).map((e) =>
   `${(e.days || []).map((d) => String(d).replace('DayOfWeek.', '')).join('')} ${(e.hours || []).map((h) => HOURS[h] ?? h).join(',')}`);
@@ -133,7 +151,9 @@ function backupsFor(snap, picks, p) {
 function registration(snap, picks) {
   const order = (a, b) => a.localeCompare(b, 'en', { numeric: true });
   const rank = (s) => 'LTP'.indexOf(typeOf(s)) + 1 || 9;
-  const rows = [...new Set(picks.map((p) => p.code))].sort(order).map((code) => {
+  const codes = [...new Set(picks.map((p) => p.code))].sort(order);
+  const inHours = countsInHours(snap, codes);
+  const rows = codes.map((code) => {
     const doc = snap.courses[code];
     const mine = picks.filter((p, i) => p.code === code && picks.findIndex((x) => x.code === code && x.id === p.id) === i)
       .map((p) => ({ p, s: sectionOf(snap, code, p.id) }))
@@ -141,22 +161,23 @@ function registration(snap, picks) {
       .map(({ p }) => ({ id: p.id.replace(/\s+/g, ''), backups: backupsFor(snap, picks, p) }));
     const spare = mine.filter((x) => x.backups.length);
     return {
-      code, title: title(snap, code), units: doc.total_credits ?? null,
+      code, title: title(snap, code),
+      ...(inHours ? { credit_hours: doc.total_credit_hours || null } : { units: doc.total_credits ?? null }),
       sections: mine.map((x) => x.id),
       ...(spare.length ? { if_full: Object.fromEntries(spare.map((x) => [x.id, x.backups])) } : {}),
       midsem: examDay(doc.mid_sem_exam, snap.campus), compre: examDay(doc.end_sem_exam, snap.campus),
     };
   });
-  const units = rows.reduce((n, r) => n + (r.units || 0), 0);
-  const crunch = examCrunch(snap, rows.map((r) => r.code));
+  const total = inHours ? `${totalLoad(snap, codes).credit_hours} credit hours` : `${totalLoad(snap, codes).units} units`;
+  const crunch = examCrunch(snap, codes);
   const spare = (r) => Object.entries(r.if_full ?? {}).map(([id, to]) => `${id} → ${to.join(', ')}`).join('; ') || '-';
   const line = (cells) => `| ${cells.map((c) => String(c).replace(/\|/g, '/')).join(' | ')} |`;
   return {
     registration: rows,
     registration_table: [
-      `**Course registration list** (${rows.length} ${rows.length === 1 ? 'course' : 'courses'}, ${units} units)`, '',
-      line(['Code', 'Course', 'Sections', 'If full', 'Units', 'Midsem', 'Compre']), '|:--|:--|:--|:--|--:|:--|:--|',
-      ...rows.map((r) => line([`**${r.code}**`, r.title, `**${r.sections.join(', ')}**`, spare(r), r.units ?? '-', r.midsem, r.compre])),
+      `**Course registration list** (${rows.length} ${rows.length === 1 ? 'course' : 'courses'}, ${total})`, '',
+      line(['Code', 'Course', 'Sections', 'If full', inHours ? 'Credit hours' : 'Units', 'Midsem', 'Compre']), '|:--|:--|:--|:--|--:|:--|:--|',
+      ...rows.map((r) => line([`**${r.code}**`, r.title, `**${r.sections.join(', ')}**`, spare(r), (inHours ? r.credit_hours : r.units) ?? '-', r.midsem, r.compre])),
     ].join('\n'),
     ...(crunch.length ? { exam_crunch: crunch } : {}),
   };
@@ -235,7 +256,7 @@ export function searchCourses(snap, { query }) {
   return {
     results: hits.slice(0, 15).map(([, c]) => {
       const doc = snap.courses[c];
-      return { title: title(snap, c), code: c, units: doc?.total_credits ?? null, offered_this_semester: !!doc };
+      return { title: title(snap, c), code: c, ...loadOf(c, doc), offered_this_semester: !!doc };
     }),
     ...(hits.length > 15 ? { more: hits.length - 15, hint: 'Narrow the query to see the rest.' } : {}),
   };
@@ -268,7 +289,7 @@ function sectionsOf(snap, code) {
   for (const s of doc.sections || []) (by[typeOf(s)] ??= []).push({ id: s.sectionId, instructor: s.instructor, room: s.room, times: times(s) });
   const need = Object.entries(by).filter(([, v]) => v.length).map(([k]) => k);
   return {
-    title: title(snap, code), code, units: doc.total_credits,
+    title: title(snap, code), code, ...loadOf(code, doc),
     pick_one_each_of: need,
     lectures: by.L, tutorials: by.T, practicals: by.P,
     midsem: examText(doc.mid_sem_exam, snap.campus), compre: examText(doc.end_sem_exam, snap.campus),
@@ -394,7 +415,7 @@ export function checkTimetable(snap, { sections }, answers, friend, log) {
     ...registration(snap, picked),
     ...(friends.length === 1 ? { with_friend: withFriend(snap, picked, friends[0], answers) }
       : friends.length > 1 ? { with_friends: withFriends(snap, picked, friends, answers) } : {}),
-    units: codes.reduce((n, c) => n + (snap.courses[c].total_credits || 0), 0),
+    ...totalLoad(snap, codes),
     // The app can't hold two classes in one slot.
     ...(clashes.length ? {} : { open_in_tabulr: openLink(snap, picked) }),
   };
@@ -488,8 +509,12 @@ export const NOT_PUBLISHED = 'BITS revised the curriculum for students who joine
 const onlyFirstYear = (chart, batch) => batch >= 2026 && Object.keys(chart).every((sem) => sem.startsWith('1-'));
 export const pendingNote = (chart, batch) => (onlyFirstYear(chart, batch) ? { not_published_yet: NOT_PUBLISHED } : {});
 
+// Goa's timetable prints this one under its own code: AutoLoadCDCService.printedAs in the app.
+const PRINTED_AS = { 'BITS U103': 'ME U103' };
+const printedHere = (snap, c) => (snap && !snap.courses[c] && snap.courses[PRINTED_AS[c]] ? PRINTED_AS[c] : c);
+
 /** "2-1" -> its compulsory courses for the [batch] that joined that year, each a list of codes to take one of. */
-export function coreChart(ref, b, batch) {
+export function coreChart(ref, b, batch, snap) {
   const parts = b.split('+');
   for (const part of parts) if (!ref.branches[part]) throw new ToolError(`Tabulr has no course list for branch ${part}. It has: ${Object.keys(ref.branches).sort().join(', ')}.`);
   const msc = parts.find((p) => p.startsWith('B')), be = parts.find((p) => p.startsWith('A'));
@@ -503,11 +528,11 @@ export function coreChart(ref, b, batch) {
     for (const [sem, list] of own(be)) if (BE_SHIFT[sem]) add(BE_SHIFT[sem], list);
   } else for (const part of parts) for (const [sem, list] of own(part)) add(sem, list);
   // "ECON F211|MGTS F211" is one requirement with a choice (CdcSlot in lib/models/cdc_slot.dart).
-  return Object.fromEntries(Object.entries(chart).sort().map(([sem, list]) => [sem, list.map((x) => x.split('|').map(normCode))]));
+  return Object.fromEntries(Object.entries(chart).sort().map(([sem, list]) => [sem, list.map((x) => x.split('|').map(normCode).map((c) => printedHere(snap, c)))]));
 }
 
-function coreOf(ref, b, sem, batch) {
-  const chart = coreChart(ref, b, batch);
+function coreOf(ref, b, sem, batch, snap) {
+  const chart = coreChart(ref, b, batch, snap);
   if (!chart[sem] && onlyFirstYear(chart, batch)) throw new ToolError(`${NOT_PUBLISHED} So there are no compulsory courses to give for "${sem}".`);
   if (!chart[sem]) throw new ToolError(`No compulsory courses listed for ${b} in "${sem}". Semesters it has: ${Object.keys(chart).join(', ')}. "2-1" is second year, first semester.`);
   return chart[sem];
@@ -525,12 +550,12 @@ export function coreCourses(snap, ref, { branch, year_semester }, answers = {}) 
   };
   const note = b.includes('+') ? {} : { note: ONE_DEGREE };
   if (!year_semester) {
-    const chart = coreChart(ref, b, batch);
+    const chart = coreChart(ref, b, batch, snap);
     return { branch: b, ...batchName(batch), semesters: Object.fromEntries(Object.entries(chart).map(([sem, slots]) => [sem, split(slots, (c) => label(snap, c))])), ...pendingNote(chart, batch), ...note };
   }
   return {
     branch: b, ...batchName(batch), year_semester,
-    ...split(coreOf(ref, b, year_semester, batch), (c) => ({ title: title(snap, c), code: c, units: snap.courses[c]?.total_credits ?? null, offered_this_semester: !!snap.courses[c] })),
+    ...split(coreOf(ref, b, year_semester, batch, snap), (c) => ({ title: title(snap, c), code: c, ...loadOf(c, snap.courses[c]), offered_this_semester: !!snap.courses[c] })),
     ...note,
   };
 }
@@ -545,7 +570,7 @@ export function forgottenCore(snap, ref, codes, branch, batch) {
   const near = [];
   for (const b of branch ? [branch] : Object.keys(ref.branches).filter((x) => /^[A-Z][A-Z\d]$/.test(x))) {
     let chart;
-    try { chart = coreChart(ref, b, batch); } catch { continue; } // no chart for this branch
+    try { chart = coreChart(ref, b, batch, snap); } catch { continue; } // no chart for this branch
     for (const [sem, slots] of Object.entries(chart)) {
       const missing = slots.filter((s) => !s.some((c) => codes.includes(c)));
       const have = slots.length - missing.length;
@@ -599,7 +624,7 @@ function electivesThatFit(snap, ref, codes, sections, answers) {
     // Three clear days is as good as ten.
     gap.set(c, Math.min(near?.[0] ?? 3, 3));
     fits.push({
-      title: title(snap, c), code: c, units: snap.courses[c].total_credits,
+      title: title(snap, c), code: c, ...loadOf(c, snap.courses[c]),
       sections: found.map((s) => `${s.sectionId} ${times(s).join('; ')}`),
       midsem: examDay(snap.courses[c].mid_sem_exam, snap.campus), compre: examDay(snap.courses[c].end_sem_exam, snap.campus),
       ...(near && near[0] <= 3 ? { nearest_compre: `${near[0] ? `${near[0]} ${near[0] === 1 ? 'day' : 'days'} from` : 'same day as'} ${label(snap, near[1])}` } : {}),
@@ -651,7 +676,7 @@ export function listElectives(snap, ref, { branch, kind, next_semester, sections
     if (!data) throw new ToolError(`Tabulr has no course list for branch ${part}. It has: ${Object.keys(ref.branches).sort().join(', ')}.`);
     ((k === 'DEL' ? data.dels : data.huels) || []).forEach((c) => codes.add(normCode(c)));
   }
-  const row = (c) => ({ title: title(snap, c), code: c, units: snap.courses[c]?.total_credits ?? null });
+  const row = (c) => ({ title: title(snap, c), code: c, ...loadOf(c, snap.courses[c]) });
   if (next_semester) {
     const past = [...codes].map((c) => [c, history(c)]);
     return {
@@ -686,7 +711,7 @@ function unlockedBy(ref, snap, rawCourses, answers) {
     const unmet = p.groups.filter((g) => !(g.options || []).some((o) => done.has(o.course_code)));
     const row = {
       title: title(snap, code), code, offered_this_semester: !!snap.courses[code],
-      ...(snap.courses[code] ? { units: snap.courses[code].total_credits ?? null } : {}),
+      ...(snap.courses[code] ? loadOf(code, snap.courses[code]) : {}),
     };
     if (!unmet.length) ready.push(row);
     else if (unmet.length === 1) {
@@ -747,7 +772,7 @@ export function generateRequest(snap, args, answers = {}, canAsk = false, ref = 
   const notOffered = [];
   const core = new Set();
   if (args.core) {
-    const slots = coreOf(ref, branchOf(args.branch, answers, 'Which branch are you in? It decides your compulsory courses.'), args.core, answers.batch);
+    const slots = coreOf(ref, branchOf(args.branch, answers, 'Which branch are you in? It decides your compulsory courses.'), args.core, answers.batch, snap);
     slots.flat().forEach((c) => core.add(c));
     // The fixed ones first, so a choice can be checked against them.
     for (const slot of slots.toSorted((a, b) => (a.length > 1) - (b.length > 1))) {
@@ -809,6 +834,7 @@ export function generateRequest(snap, args, answers = {}, canAsk = false, ref = 
     ...(answers.lunch === true ? { protectLunch: true } : {}),
     ...(answers.compact === true ? { minimizeGaps: true } : {}),
     campus: snap.campus,
+    ...(countsInHours(snap, [...mandatory, ...optional]) ? { hours: true } : {}),
   };
 }
 
@@ -904,7 +930,8 @@ const picksOf = (o) => o.sections.map((s) => ({ code: s.course, id: s.section })
  * with different tutorials. Tries wishes the student didn't state, and keeps
  * only results that break no more of the ones they did.
  */
-export async function withOtherWeeks(snap, req, out, generate) {
+export async function withOtherWeeks(snap, req, out, generate, { budgetMs = 12_000 } = {}) {
+  const startedAt = Date.now();
   const broken = (o) => notMet(snap, req, picksOf(o)).not_met?.length ?? 0;
   const [best] = out.options;
   const week = facts(snap, picksOf(best));
@@ -919,6 +946,8 @@ export async function withOtherWeeks(snap, req, out, generate) {
   }
   const options = [...out.options];
   for (const wish of tries) {
+    // Stay comfortably under the Durable Object CPU ceiling on heavy inputs.
+    if (Date.now() - startedAt > budgetMs) break;
     const more = await generate({ ...req, ...wish, limit: 5 });
     options.push(...(more.options ?? []).filter((o) => broken(o) <= broken(best)));
   }
@@ -939,8 +968,8 @@ export function describeOptions(snap, out, req = {}) {
     ...(req.leftOut ? { left_out: req.leftOut.map(({ code, why }) => `${label(snap, code)}: ${why}`) } : {}),
     ...(req.notOffered ? { compulsory_but_not_running: req.notOffered } : {}),
     ...(weeks.length === 1 ? { note: 'Tabulr looked for other kinds of week (more free days, later starts, fewer gaps, earlier finish) and found none better than this one at any of them.' } : {}),
-    options: weeks.map(({ rank, pros, cons, short, exams, ...o }) => ({
-      ...o,
+    options: weeks.map(({ rank, pros, cons, short, exams, credits, ...o }) => ({
+      ...o, ...totalLoad(snap, [...new Set(o.sections.map((s) => s.course))]),
       pros: pros.filter((p) => !p.startsWith('Within')), cons,
       sections: o.sections.map((s) => {
         const same = sameTime(snap, s.course, s.section);
@@ -1027,9 +1056,11 @@ export function findPastPapers(shard, solutionsOf, { course, exam, year, type = 
   }));
   if (!out.length) {
     const exams = [...new Set(all.filter((f) => f.resource_type === 'pyq').map((f) => f.exam).filter(Boolean))];
+    const untagged = all.filter((f) => f.resource_type === 'pyq' && !f.exam).length;
     const types = [...new Set(all.map((f) => f.resource_type).filter((t) => t && t !== 'solutions'))];
     if (!isPyq) throw new ToolError(`No ${wantType} files for ${code}.${types.length ? ` Available types: ${types.join(', ')}.` : ''}`);
-    throw new ToolError(`No ${want ?? ''} papers${year ? ` from ${year}` : ''} for ${code}.${exams.length ? ` Exams it has: ${exams.join(', ')}.` : types.length ? ` Available types: ${types.join(', ')}.` : ''}`);
+    const extraHint = want && untagged ? ` There are also ${untagged} untagged past papers — omit exam to see them.` : '';
+    throw new ToolError(`No ${want ?? ''} papers${year ? ` from ${year}` : ''} for ${code}.${exams.length ? ` Exams it has: ${exams.join(', ')}.` : types.length ? ` Available types: ${types.join(', ')}.` : ''}${extraHint}`);
   }
   return {
     ...(name ? { title: name } : {}), code,

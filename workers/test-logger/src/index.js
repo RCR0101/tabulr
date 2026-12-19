@@ -27,13 +27,14 @@ export default {
       return Response.json({ error: 'Method not allowed' }, { status: 405, headers: corsHeaders });
     }
 
-    // API key authentication for write endpoints
-    if (env.API_KEY) {
-      const authHeader = request.headers.get('Authorization') || '';
-      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-      if (token !== env.API_KEY) {
-        return Response.json({ error: 'Unauthorized' }, { status: 401, headers: corsHeaders });
-      }
+    // API key authentication for write endpoints (fail closed if unset).
+    if (!env.API_KEY) {
+      return Response.json({ error: 'Logger API key not configured' }, { status: 503, headers: corsHeaders });
+    }
+    const authHeader = request.headers.get('Authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    if (!sameSecret(token, env.API_KEY)) {
+      return Response.json({ error: 'Unauthorized' }, { status: 401, headers: corsHeaders });
     }
 
     if (path === '/perf') {
@@ -151,6 +152,13 @@ async function handleLog(request, env, corsHeaders) {
   } catch (e) {
     return Response.json({ error: 'Processing failed' }, { status: 500, headers: corsHeaders });
   }
+}
+
+function sameSecret(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function buildKey(prefix) {

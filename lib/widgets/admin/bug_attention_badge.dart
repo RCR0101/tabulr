@@ -33,6 +33,10 @@ class _BugAttentionBadgeState extends State<BugAttentionBadge> {
         final n = snap.data ?? 0;
         if (n == 0) return const SizedBox.shrink();
         final color = AppDesign.warning(context);
+        final foreground =
+            ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+                ? Colors.white
+                : Colors.black;
         if (widget.dotOnly) {
           return Container(
             width: 9,
@@ -48,7 +52,7 @@ class _BugAttentionBadgeState extends State<BugAttentionBadge> {
             child: Text(
               '$n',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Colors.white,
+                    color: foreground,
                     fontWeight: FontWeight.w700,
                   ),
             ),

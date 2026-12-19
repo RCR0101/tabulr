@@ -111,10 +111,10 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFF7EE787),
       ],
       geometry: ThemeGeometry(
-        cardRadius: 6,
-        buttonRadius: 6,
-        dialogRadius: 12,
-        inputRadius: 8,
+        cardRadius: 10,
+        buttonRadius: 8,
+        dialogRadius: 14,
+        inputRadius: 10,
         chipRadius: 16,
         cardBorderWidth: 1,
       ),
@@ -152,10 +152,10 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFF116329),
       ],
       geometry: ThemeGeometry(
-        cardRadius: 6,
-        buttonRadius: 6,
-        dialogRadius: 12,
-        inputRadius: 8,
+        cardRadius: 10,
+        buttonRadius: 8,
+        dialogRadius: 14,
+        inputRadius: 10,
         chipRadius: 16,
         cardBorderWidth: 1,
       ),
@@ -304,7 +304,7 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       outline: Color(0xFFD8DEE9),
       inputFill: Color(0xFFFFFFFF),
       labelColor: Color(0xFF4C566A),
-      hintColor: Color(0xFFD8DEE9),
+      hintColor: Color(0xFF7B88A1),
       headingRowColor: Color(0xFFFFFFFF),
       dataRowColor: Color(0xFFECEFF4),
       timetableAccents: [
@@ -451,10 +451,10 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFFB8BB26),
       ],
       geometry: ThemeGeometry(
-        cardRadius: 8,
-        buttonRadius: 6,
-        dialogRadius: 12,
-        inputRadius: 8,
+        cardRadius: 10,
+        buttonRadius: 8,
+        dialogRadius: 14,
+        inputRadius: 10,
         chipRadius: 14,
         cardElevation: 0,
         cardBorderWidth: 1.5,
@@ -493,10 +493,10 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFF6A8538),
       ],
       geometry: ThemeGeometry(
-        cardRadius: 8,
-        buttonRadius: 6,
-        dialogRadius: 12,
-        inputRadius: 8,
+        cardRadius: 10,
+        buttonRadius: 8,
+        dialogRadius: 14,
+        inputRadius: 10,
         chipRadius: 14,
         cardElevation: 0,
         cardBorderWidth: 1.5,
@@ -622,10 +622,10 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFF93A1A1),
       ],
       geometry: ThemeGeometry(
-        cardRadius: 8,
-        buttonRadius: 6,
-        dialogRadius: 12,
-        inputRadius: 8,
+        cardRadius: 10,
+        buttonRadius: 8,
+        dialogRadius: 14,
+        inputRadius: 10,
         chipRadius: 16,
         cardElevation: 1,
         cardBorderWidth: 0.5,
@@ -663,10 +663,10 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFF657B83),
       ],
       geometry: ThemeGeometry(
-        cardRadius: 8,
-        buttonRadius: 6,
-        dialogRadius: 12,
-        inputRadius: 8,
+        cardRadius: 10,
+        buttonRadius: 8,
+        dialogRadius: 14,
+        inputRadius: 10,
         chipRadius: 16,
         cardElevation: 1,
         cardBorderWidth: 0.5,
@@ -738,7 +738,9 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       outline: Color(0xFFD0DBE6),
       inputFill: Color(0xFFF5F9FC),
       labelColor: Color(0xFF4A90A4),
-      hintColor: Color(0xFF94A8BC),
+      hintColor: Color(0xFF6B8499),
+      headingRowColor: Color(0xFFE8F0F6),
+      dataRowColor: Color(0xFFF8FBFF),
       timetableAccents: [
         Color(0xFF4A90A4),
         Color(0xFF5A8F6A),
@@ -800,10 +802,10 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFF34D399),
       ],
       geometry: ThemeGeometry(
-        cardRadius: 4,
-        buttonRadius: 4,
-        dialogRadius: 8,
-        inputRadius: 6,
+        cardRadius: 10,
+        buttonRadius: 8,
+        dialogRadius: 14,
+        inputRadius: 10,
         chipRadius: 12,
         cardElevation: 0,
         cardBorderWidth: 1,
@@ -847,10 +849,10 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFF059669),
       ],
       geometry: ThemeGeometry(
-        cardRadius: 4,
-        buttonRadius: 4,
-        dialogRadius: 8,
-        inputRadius: 6,
+        cardRadius: 10,
+        buttonRadius: 8,
+        dialogRadius: 14,
+        inputRadius: 10,
         chipRadius: 12,
         cardElevation: 0,
         cardBorderWidth: 1,
@@ -1132,7 +1134,7 @@ ThemeData _buildTheme(_ThemeColors c) {
           onErrorContainer: onContainer(c.error, errorContainer),
           // labelColor is the theme's muted text tone; null keeps the M3 default.
           onSurfaceVariant: c.labelColor,
-          outlineVariant: c.outline,
+          outlineVariant: c.outline.withValues(alpha: 0.45),
           surfaceTint: c.primary,
           inversePrimary: c.primary,
         ),
@@ -1147,6 +1149,8 @@ ThemeData _buildTheme(_ThemeColors c) {
       titleTextStyle: textTheme.titleLarge,
     ),
     dialogTheme: DialogThemeData(
+      backgroundColor: c.surface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(g.dialogRadius),
       ),
@@ -1280,6 +1284,7 @@ ThemeData _buildTheme(_ThemeColors c) {
             ? ChipThemeData(
               backgroundColor: c.chipBgColor ?? c.inputFill,
               selectedColor: primaryContainer,
+              checkmarkColor: onContainer(c.primary, primaryContainer),
               labelStyle: textTheme.labelLarge?.copyWith(color: onSurface),
               secondaryLabelStyle: textTheme.labelLarge?.copyWith(
                 color:
@@ -1323,6 +1328,7 @@ ThemeData _buildTheme(_ThemeColors c) {
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: c.surface,
+      surfaceTintColor: Colors.transparent,
       elevation: c.cardElevation > 0 ? c.cardElevation + 2 : 0,
       textStyle: textTheme.bodyMedium?.copyWith(color: onSurface),
       shape: RoundedRectangleBorder(
@@ -1345,6 +1351,22 @@ ThemeData _buildTheme(_ThemeColors c) {
         ),
       ),
     ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: c.primary,
+      foregroundColor: onPrimary,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(g.buttonRadius + 4),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: surfaceContainerHighest,
+      contentTextStyle: textTheme.bodyMedium?.copyWith(color: onSurface),
+      actionTextColor: c.primary,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(g.cardRadius),
+      ),
+    ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
         color: surfaceContainerHighest,
@@ -1362,6 +1384,93 @@ ThemeData _buildTheme(_ThemeColors c) {
       checkColor: WidgetStateProperty.all(onPrimary),
       side: BorderSide(color: effectiveBorderColor, width: 1.5),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return onSurface.withValues(alpha: 0.38);
+        }
+        if (states.contains(WidgetState.selected)) return onPrimary;
+        // High-contrast thumb in unselected state across dark & light themes.
+        return isDark
+            ? Color.lerp(onSurface, c.surface, 0.22)!
+            : Color.lerp(onSurface, c.surface, 0.12)!;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return onSurface.withValues(alpha: 0.12);
+        }
+        if (states.contains(WidgetState.selected)) return c.primary;
+        return surfaceContainerHighest;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return Colors.transparent;
+        if (states.contains(WidgetState.disabled)) {
+          return onSurface.withValues(alpha: 0.18);
+        }
+        return onSurface.withValues(alpha: isDark ? 0.36 : 0.28);
+      }),
+      trackOutlineWidth: const WidgetStatePropertyAll(1.5),
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return onSurface.withValues(alpha: 0.38);
+        }
+        if (states.contains(WidgetState.selected)) return c.primary;
+        return onSurface.withValues(alpha: 0.6);
+      }),
+    ),
+    sliderTheme: SliderThemeData(
+      activeTrackColor: c.primary,
+      inactiveTrackColor: onSurface.withValues(alpha: 0.2),
+      thumbColor: c.primary,
+      overlayColor: c.primary.withValues(alpha: 0.14),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: c.surface,
+      surfaceTintColor: Colors.transparent,
+      headerBackgroundColor: surfaceContainerLow,
+      headerForegroundColor: onSurface,
+      todayForegroundColor: WidgetStatePropertyAll(c.primary),
+      todayBorder: BorderSide(color: c.primary),
+      dayBackgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? c.primary : null,
+      ),
+      dayForegroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? onPrimary : null,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(g.dialogRadius),
+      ),
+    ),
+    timePickerTheme: TimePickerThemeData(
+      backgroundColor: c.surface,
+      dialBackgroundColor: surfaceContainerLow,
+      dialHandColor: c.primary,
+      hourMinuteColor: surfaceContainerHigh,
+      hourMinuteTextColor: onSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(g.dialogRadius),
+      ),
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      radius: const Radius.circular(999),
+      thickness: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.dragged)
+            ? 8
+            : 6,
+      ),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => c.onSurface.withValues(
+          alpha: states.contains(WidgetState.dragged)
+              ? 0.42
+              : states.contains(WidgetState.hovered)
+                  ? 0.28
+                  : 0.16,
+        ),
+      ),
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {

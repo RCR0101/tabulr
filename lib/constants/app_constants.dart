@@ -40,6 +40,7 @@ abstract final class FirestoreCollections {
   static const String acadDrivesFiles = 'acad_drives_files';
   static const String acadDrivesSubmissions = 'acad_drives_submissions';
   static const String acadDrivesReports = 'acad_drives_reports';
+  static const String acadDrivesOverrides = 'acad_drives_overrides';
   static const String acadDrivesSources = 'acad_drives_sources';
   static const String chamberSuggestions = 'chamber_suggestions';
   static const String calendarFeeds = 'calendar_feeds';
@@ -158,6 +159,13 @@ abstract final class GradeConstants {
     'SA',
     'US',
   };
+  /// Non-letter results that clear a course. They carry no grade points, so the
+  /// CGPA ignores them, but the requirement is met (BITS F225 is graded GD/PR).
+  static const Set<String> clearingReports = {'GD', 'PR', 'SA'};
+
+  /// Non-letter results that mean it has to be taken again.
+  static const Set<String> failingReports = {'NC', 'US'};
+
   static const Set<String> electiveTags = {'HEL', 'DEL', 'EL'};
 
   static double pointsFor(String grade) => gradePoints[grade] ?? 0.0;
@@ -339,6 +347,9 @@ abstract final class AppLimits {
   /// The cap for a timetable counted in credit hours — the 2026-batch
   /// equivalent of [semesterCreditCap], and not convertible to it.
   static const double semesterCreditHourCap = 70.0;
+
+  /// Courses with no class hours (projects, mostly) one timetable may hold.
+  static const int maxUnscheduledCourses = 3;
 
   static const int maxUndoStackSize = 50;
   static const int combinationCap = 10000;

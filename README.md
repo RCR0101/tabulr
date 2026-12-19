@@ -4,7 +4,7 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.7%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-0175C2?logo=dart&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-backend-FFCA28?logo=firebase&logoColor=black)
-![Version](https://img.shields.io/badge/version-2.5.29-informational)
+![Version](https://img.shields.io/badge/version-2.5.130-informational)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
@@ -43,6 +43,7 @@ electives and minors, and share it all — across **Pilani, Goa, and Hyderabad**
 ### Account & platform
 - Google sign-in, profile, and per-campus catalogs
 - 9 themes (GitHub Dark, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED) with light/dark/system modes
+- **AI assistants**: students can connect Claude, ChatGPT and others to Tabulr and ask for timetables, past papers and degree progress in plain words
 - In-app bug reporting with a contributor reputation system
 - An **admin suite** for maintainers: course, exam-seating, professor, prerequisite, minor, and academic-calendar management, plus a bug tracker and duplicate-course cleanup
 
@@ -79,8 +80,9 @@ lib/
 functions-python/ Python Cloud Functions (exam/timetable parsing & sync) — main.py
 functions/        JS Cloud Functions (admin.js, index.js)
 scripts/          Data upload/convert tooling (courses, exams, timetables, prereqs)
+workers/          Cloudflare Workers: the AI assistant (MCP) server, Acad Drives files, CGPA encryption
 e2e/              Playwright cross-browser tests (loading, cache recovery, multi-tab)
-test/             63 Dart tests — property, fuzz, concurrency, and widget tests
+test/             152 Dart test files — property, fuzz, concurrency, and widget tests
 ```
 
 - **State management**: `ChangeNotifier` factory-singletons + `setState`. No Provider/Riverpod/BLoC.

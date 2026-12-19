@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -54,7 +56,7 @@ void main() {
         find.byKey(const ValueKey('command-palette-surface')),
         findsOneWidget,
       );
-      expect(find.text('Ctrl K'), findsOneWidget);
+      expect(find.text('Ctrl+K'), findsOneWidget);
       expect(find.text('Unique Test Action'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'unique test');
@@ -153,4 +155,87 @@ void main() {
       );
     },
   );
+
+  group('scrolling', () {
+    Future<void> pumpMany(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: CommandPalette(
+            onNavigate: (_) {},
+            currentScreen: null,
+            contextEntries: [
+              for (var i = 0; i < 40; i++)
+                CommandPaletteEntry(
+                  label: 'Entry $i',
+                  subtitle: 'Number $i',
+                  icon: Icons.circle,
+                  category: CommandCategory.context,
+                  onSelect: () {},
+                ),
+            ],
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    ScrollPosition position(WidgetTester tester) => tester
+        .state<ScrollableState>(find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ))
+        .position;
+
+    testWidgets('the list is the same length scrolled down and back up', (tester) async {
+      await pumpMany(tester);
+      final extent = position(tester).maxScrollExtent;
+      final first = tester.getRect(find.text('Entry 1'));
+      for (final dy in [-900.0, -900.0, 700.0, 400.0, 900.0]) {
+        await tester.drag(find.byType(ListView), Offset(0, dy));
+        await tester.pumpAndSettle();
+        expect(position(tester).maxScrollExtent, extent);
+      }
+      expect(tester.getRect(find.text('Entry 1')), first);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('arrow keys keep the selected row in view', (tester) async {
+      await pumpMany(tester);
+      for (final key in [
+        for (var i = 0; i < 25; i++) LogicalKeyboardKey.arrowDown,
+        for (var i = 0; i < 20; i++) LogicalKeyboardKey.arrowUp,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+      final list = tester.getRect(find.byType(ListView));
+      final row = tester.getRect(find.text('Entry 5'));
+      expect(list.contains(row.topLeft) && list.contains(row.bottomRight), isTrue);
+    });
+
+    testWidgets('rows passing under a still cursor are not selected', (tester) async {
+      await pumpMany(tester);
+      bool selected(String label) => tester
+          .getSemantics(find.text(label))
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull() ?? false;
+      final semantics = tester.ensureSemantics();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('Entry 2')));
+      await tester.pumpAndSettle();
+      expect(selected('Entry 2'), isTrue);
+      position(tester).jumpTo(62);
+      await tester.pumpAndSettle();
+      expect(selected('Entry 2'), isTrue);
+      expect(selected('Entry 3'), isFalse);
+      semantics.dispose();
+    });
+  });
 }

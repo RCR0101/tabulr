@@ -11,12 +11,15 @@ const docs = [
   { id: 'b', data: { name: 'n.pdf', path: 'n.pdf', storagePath: 'tabulr_drives/CS_F111/D2/n.pdf', size: 5, mimeType: 'application/pdf', driveName: 'D2', course_codes: ['CS F111', 'IS F111'] } },
 ];
 
-function fakeMaster(existingShards, duplicates = {}) {
+function fakeMaster(existingShards, duplicates = {}, overrides = {}) {
   const m = new AcadDriveMaster();
   const sent = [];
   m.matcher = new CourseMatcher({ courses: [], duplicates });
   m.credits = { D1: { properties: { drive_link: 'https://drive/D1' } } };
-  m.db = { collection: () => ({ get: async () => ({ size: docs.length, docs: docs.map(d => ({ id: d.id, data: () => d.data })) }) }) };
+  m.db = { collection: (name) => ({ get: async () => {
+    const rows = name === 'acad_drives_overrides' ? Object.entries(overrides).map(([id, data]) => ({ id, data })) : docs;
+    return { size: rows.length, docs: rows.map(d => ({ id: d.id, data: () => d.data })) };
+  } }) };
   m.s3 = { send: async (cmd) => {
     sent.push(cmd);
     if (cmd.constructor.name === 'ListObjectsV2Command') {
@@ -52,6 +55,21 @@ test('writes changed shards, skips unchanged, deletes stale, index last', async 
   assert.deepStrictEqual(keys, ['tabulr_meta/acad-drives/files/IS_F111.json', 'tabulr_meta/acad-drives-index.json']);
   const del = sent.find(c => c.constructor.name === 'DeleteObjectsCommand').input.Delete.Objects;
   assert.deepStrictEqual(del, [{ Key: 'tabulr_meta/acad-drives/files/OLD.json' }]);
+});
+
+test("an admin's correction wins over the crawler, and can move a file to another course", async () => {
+  const log = console.log;
+  const { m, sent } = fakeMaster({}, {}, { a: { resource_type: 'solutions', exam: 'midsem', acad_year: 2023, semester: 1, course_codes: ['MATH F111'], tags: ['Makeup'] } });
+  await m.buildIndex(false);
+  console.log = log;
+  const shard = (code) => JSON.parse(sent.find(c => c.input.Key === AcadDriveMaster.shardKey(code) && c.input.Body).input.Body);
+  assert.deepStrictEqual(shard('CS F111').files.map(f => f.id), ['b']);
+  const [f] = shard('MATH F111').files;
+  assert.deepStrictEqual([f.id, f.resource_type, f.exam, f.acad_year, f.semester, f.tags], ['a', 'solutions', 'midsem', 2023, 1, ['Makeup']]);
+  assert.strictEqual(f.storagePath, docs[0].data.storagePath); // the stored object doesn't move
+  // Null clears what the crawler guessed; fields it doesn't name stay.
+  const cleared = AcadDriveMaster.applyOverride({ name: 'x', exam: 'quiz', year: 2019, resource_type: 'pyq' }, { exam: null, acad_year: null });
+  assert.deepStrictEqual(cleared, { name: 'x', exam: null, year: null, acad_year: null, resource_type: 'pyq' });
 });
 
 test('dry run writes nothing', async () => {

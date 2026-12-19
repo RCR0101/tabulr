@@ -245,11 +245,13 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
           ),
         ),
         Expanded(
-          child: FadeTransition(
-            opacity: _switchFade,
-            child: SlideTransition(
-              position: _switchSlide,
-              child: RepaintBoundary(child: widget.child),
+          child: SelectionArea(
+            child: FadeTransition(
+              opacity: _switchFade,
+              child: SlideTransition(
+                position: _switchSlide,
+                child: RepaintBoundary(child: widget.child),
+              ),
             ),
           ),
         ),

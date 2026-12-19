@@ -44,7 +44,26 @@ export default {
     } else {
       userId = await verifyFileToken(url.searchParams.get('t') || '', env.FILE_SECRET, key);
     }
-    if (!userId) return json({ error: 'Sign in to open Acad Drives' }, 401, cors);
+    if (!userId) {
+      // Friendly HTML message when a student clicks an expired file link in a browser tab.
+      if (!isMeta && (request.headers.get('Accept') || '').includes('text/html')) {
+        return new Response(
+          '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Link expired — Tabulr</title>'
+          + '<style>body{font:16px system-ui;max-width:30rem;margin:4rem auto;padding:0 1rem;line-height:1.5}</style>'
+          + '<h1>This file link expired</h1><p>Links last 24 hours and are tied to your account. Open <a href="https://tabulr.net/acad-drives">Acad Drives in Tabulr</a> or ask your AI assistant for a fresh link.</p>',
+          { status: 401, headers: { ...cors, 'Content-Type': 'text/html; charset=utf-8' } },
+        );
+      }
+      return json({ error: 'Sign in to open Acad Drives' }, 401, cors);
+    }
+
+    // Lightweight token-only endpoint so bookmarks don't have to refetch the whole course index.
+    if (key === 'tabulr_meta/token') {
+      const headers = new Headers(cors);
+      headers.set('Cache-Control', 'no-store');
+      headers.set('X-File-Token', await signFileToken(userId, env.FILE_SECRET));
+      return json({ ok: true }, 200, headers);
+    }
 
     const limiter = isMeta ? env.META_LIMIT : env.FILE_LIMIT;
     const { success } = await limiter.limit({ key: userId });
@@ -154,10 +173,21 @@ async function logOverLimit(env, userId, kind, key, request) {
 
 // --- Signed file tokens: <userId>.<expiry seconds>.<hmac> ---
 
+const hmacKeyCache = new Map();
+async function getHmacKey(secret) {
+  let key = hmacKeyCache.get(secret);
+  if (!key) {
+    key = await crypto.subtle.importKey(
+      'raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+    );
+    if (hmacKeyCache.size > 4) hmacKeyCache.clear();
+    hmacKeyCache.set(secret, key);
+  }
+  return key;
+}
+
 async function hmac(secret, data) {
-  const key = await crypto.subtle.importKey(
-    'raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
-  );
+  const key = await getHmacKey(secret);
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
   return btoa(String.fromCharCode(...new Uint8Array(sig)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -250,6 +280,7 @@ async function verifyFirebaseToken(token, projectId) {
 // ext_<firebase uid> for a Google account. Anonymous accounts get nothing.
 export function userIdFor(payload) {
   if (payload.firebase?.sign_in_provider !== 'google.com') return null;
+  if (payload.email_verified !== true) return null;
   const [username, domain = ''] = (payload.email || '').split('@');
   const campus = {
     'hyderabad.bits-pilani.ac.in': 'H', 'pilani.bits-pilani.ac.in': 'P',

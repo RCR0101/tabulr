@@ -297,7 +297,8 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               description: description,
               courseCode: courseCode,
               sectionId: sectionId,
-              campus: _selectedTimetable!.campus.code,
+              campus: _announcementService.userCampus() ??
+                  _selectedTimetable!.campus.code,
               eventDate: eventDate,
               startTime: startTime,
               endTime: endTime,
@@ -603,6 +604,8 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
         ),
       ),
       child: DropdownButtonFormField<String>(
+        borderRadius: AppDesign.cardBorderRadius(context),
+        isExpanded: true,
         initialValue: _selectedTimetable?.id,
         decoration: AppDesign.inputDecoration(
           context,
@@ -1753,6 +1756,8 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DropdownButtonFormField<String>(
+              borderRadius: AppDesign.cardBorderRadius(context),
+              isExpanded: true,
               initialValue: _selectedCourse,
               decoration: AppDesign.inputDecoration(context, label: 'Course *'),
               items:
@@ -1769,6 +1774,8 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
                 widget.courseSections[_selectedCourse]!.isNotEmpty) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
+                borderRadius: AppDesign.cardBorderRadius(context),
+                isExpanded: true,
                 initialValue:
                     _selectedSection.isEmpty ? null : _selectedSection,
                 decoration: AppDesign.inputDecoration(
@@ -1886,6 +1893,8 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<SourceType>(
+              borderRadius: AppDesign.cardBorderRadius(context),
+              isExpanded: true,
               initialValue: _selectedSourceType,
               decoration: AppDesign.inputDecoration(
                 context,
@@ -1923,6 +1932,8 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
             ],
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
+              borderRadius: AppDesign.cardBorderRadius(context),
+              isExpanded: true,
               initialValue: _confidence,
               decoration: AppDesign.inputDecoration(
                 context,
@@ -2066,6 +2077,8 @@ class _FlagDialogState extends State<_FlagDialog> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
+              borderRadius: AppDesign.cardBorderRadius(context),
+              isExpanded: true,
               initialValue: _confidence,
               decoration: AppDesign.inputDecoration(
                 context,

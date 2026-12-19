@@ -68,7 +68,7 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
       });
       app.append(tabs);
     }
-    const meta = [tt.credits != null ? tt.credits + ' credits' : tt.units != null ? tt.units + ' units' : null, tt.best_for && !many ? tt.best_for : null].filter(Boolean);
+    const meta = [tt.credit_hours != null ? tt.credit_hours + ' credit hours' : tt.units != null ? tt.units + ' units' : null, tt.best_for && !many ? tt.best_for : null].filter(Boolean);
     if (meta.length) app.append(el('div', 'dim small meta', meta.join(' · ')));
     const color = new Map();
     const items = [];
@@ -139,8 +139,9 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
   // What to type in at course registration, colored like the week above it.
   function register(rows, color, crunch) {
     const box = el('section', 'reg'), top = el('header'), table = el('table'), head = el('tr'), body = el('tbody');
-    const units = rows.reduce((n, r) => n + (r.units || 0), 0);
-    top.append(el('h2', '', 'Course registration list'), el('span', 'dim small', rows.length + (rows.length === 1 ? ' course' : ' courses') + ' · ' + units + ' units'));
+    const inHours = rows.some((r) => 'credit_hours' in r);
+    const load = rows.reduce((n, r) => n + (r.credit_hours || r.units || 0), 0);
+    top.append(el('h2', '', 'Course registration list'), el('span', 'dim small', rows.length + (rows.length === 1 ? ' course' : ' courses') + ' · ' + load + (inHours ? ' credit hours' : ' units')));
     for (const h of ['Course', 'Sections', 'Midsem', 'Compre']) { const th = el('th', '', h); th.scope = 'col'; head.append(th); }
     for (const r of rows) {
       const tr = el('tr'), course = el('td'), picks = el('td');

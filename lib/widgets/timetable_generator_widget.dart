@@ -491,7 +491,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         const SizedBox(width: 10),
         SegmentedButton<CreditBasis>(
           segments: const [
-            ButtonSegment(value: CreditBasis.units, label: Text('Credits')),
+            ButtonSegment(value: CreditBasis.units, label: Text('Units')),
             ButtonSegment(
                 value: CreditBasis.hours, label: Text('Credit hours')),
           ],
@@ -527,7 +527,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     });
     final mandatoryCredits = sumOn(_ctrl.mandatoryCourses);
     final optionalCredits = sumOn(_ctrl.optionalCourses);
-    final unit = _ctrl.creditBasis == CreditBasis.hours ? 'credit hours' : 'credits';
+    final unit = _ctrl.creditBasis == CreditBasis.hours ? 'credit hours' : 'units';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -587,7 +587,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           ],
         ),
         const SizedBox(height: 4),
-        Text('Generator will fit as many as possible within credit limit', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6))),
+        Text('Generator will fit as many as possible within the semester limit', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6))),
         const SizedBox(height: 8),
         _buildCourseSearchField(
           targetList: _ctrl.optionalCourses,
@@ -602,11 +602,11 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   }
 
   /// What one course is worth on the basis this run counts in, e.g. "10 credit
-  /// hours" or "3 credits". Whole numbers stay whole.
+  /// hours" or "3 units". Whole numbers stay whole.
   String _amountLabel(Course course) {
     final amount = course.variantOn(_ctrl.creditBasis)?.amount ?? 0;
     final n = amount % 1 == 0 ? amount.toInt().toString() : amount.toStringAsFixed(1);
-    return _ctrl.creditBasis == CreditBasis.hours ? '$n credit hours' : '$n credits';
+    return _ctrl.creditBasis == CreditBasis.hours ? '$n credit hours' : '$n units';
   }
 
   /// Empties one course list. Disabled rather than hidden when the list is

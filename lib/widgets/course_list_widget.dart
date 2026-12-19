@@ -256,7 +256,7 @@ class CourseListWidget extends StatelessWidget {
 
   List<_SectionState> _buildSectionStates(Course course) {
     return [
-      for (final section in course.sections)
+      for (final section in course.addableSections)
         () {
           final isSelected = _isSectionSelected(
             course.courseCode,
@@ -828,7 +828,9 @@ class _CourseCardState extends State<_CourseCard> {
                         // Schedule and room on the section's own line, instead
                         // of a "Room:" and a "Schedule:" line beneath it.
                         [
-                          _compactSchedule(section.schedule),
+                          section.isUnscheduled
+                              ? 'No fixed timings, so it can\'t clash'
+                              : _compactSchedule(section.schedule),
                           if (section.room.isNotEmpty) section.room,
                         ].join('  ·  '),
                         style: TextStyle(

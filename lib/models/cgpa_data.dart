@@ -300,6 +300,25 @@ class CGPAData {
     return latest;
   }
 
+  /// The attempt that decides whether each course is *cleared*, which is a
+  /// wider question than [latestAttempts]: an ATC course graded GD, PR or SA
+  /// has no grade points but is done. A letter grade always stands (4.21), and
+  /// a later NC or US never undoes a pass.
+  Map<String, CourseAttempt> completionAttempts() {
+    final out = <String, CourseAttempt>{};
+    for (final entry in _chronologicalSemesters) {
+      for (final course in entry.value.courses) {
+        final grade = course.grade;
+        final cleared = GradeConstants.clearingReports.contains(grade);
+        if (!cleared && !GradeConstants.failingReports.contains(grade)) continue;
+        final earlier = out[course.courseCode]?.entry.grade;
+        if (!cleared && GradeConstants.clearingReports.contains(earlier)) continue;
+        out[course.courseCode] = (semester: entry.key, entry: course);
+      }
+    }
+    return out..addAll(latestAttempts());
+  }
+
   /// A course may be repeated at most this many times (taken 1 + this).
   /// House rule from current BITS practice; the 2023 regulations (3.25 II)
   /// state no cap.

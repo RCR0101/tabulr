@@ -120,7 +120,6 @@ class AdminSection extends StatelessWidget {
               AppDesign.spacingSm + 4,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   width: 3,

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.5.130+234
+version: 2.5.131+235
 
 environment:
   sdk: ^3.7.0
@@ -55,7 +55,6 @@ dependencies:
   archive: ^3.6.1
   flutter_animate: ^4.5.2
   flutter_slidable: ^3.1.1
-  tutorial_coach_mark: ^1.2.11
 
 dev_dependencies:
   flutter_test:
@@ -107,6 +106,9 @@ flutter:
     - images/full_logo_bg.png
     - images/logo_bg.png
     - images/logo_nobg.png
+    # Claude and OpenAI marks, from Simple Icons (CC0). White, tinted in code.
+    - images/mark_claude.png
+    - images/mark_openai.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

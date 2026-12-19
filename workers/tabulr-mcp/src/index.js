@@ -53,6 +53,7 @@ ${canDraw
     : '- Under every timetable you show, paste its "registration_table" exactly as returned, as a Markdown table with nothing else in it: it is what the student types in at course registration, with the exam dates.\n'}- "left_out" names courses that couldn't be placed and why, and "compulsory_but_not_running" ones not offered now. Tell the student: they still have to take them.
 - If an option has "not_met", say plainly which of the student's wishes it breaks and which class breaks it. The options are the closest fits Tabulr found.
 - When you show a timetable that has open_in_tabulr, give the student that link exactly as returned. It opens the timetable in Tabulr, where they press Import to save it. You can't save it for them.
+- Students who joined in 2026 or later count in credit hours, earlier ones in units. Use whichever a result gives, and never convert.
 - Times are hour slots: "MWF 9AM" meets 9:00-9:50 on Monday, Wednesday and Friday.
 - Quote section ids, times and dates exactly as returned. If a tool returns an error, follow its suggestion rather than retrying the same call.
 - If a result has "usage_low", pass it on in a few words, and combine what's left into fewer calls.
@@ -89,7 +90,7 @@ const TOOLS = [
   {
     name: 'check_timetable',
     title: 'Check a timetable',
-    description: 'Check a set of chosen sections, or a Tabulr link the student pasted, for class clashes, exam clashes and missing section types, with hours per day, total units and a sorted course registration list with exam dates and backup sections. Also says what changed in those sections since the timetable was first put out ("did my timetable change?"). Example: {"sections":["DBMS L1","DBMS P2","MATH F211 L1","MATH F211 T3"]}.',
+    description: 'Check a set of chosen sections, or a Tabulr link the student pasted, for class clashes, exam clashes and missing section types, with hours per day, total units or credit hours and a sorted course registration list with exam dates and backup sections. Also says what changed in those sections since the timetable was first put out ("did my timetable change?"). Example: {"sections":["DBMS L1","DBMS P2","MATH F211 L1","MATH F211 T3"]}.',
     inputSchema: { type: 'object', properties: { sections: { type: 'array', maxItems: 30, items: PICK, description: 'Picks as "<course name or code> <section id>", or one tabulr.net/s/ link on its own.' }, friend: { type: 'array', maxItems: 30, items: PICK, description: 'A friend\'s timetable, in the same form, to see when both are free.' }, friends: { type: 'array', maxItems: 4, items: PICK, description: 'Up to 4 friends\' tabulr.net/s/ links to find when everyone is free.' }, branch: BRANCH, campus: str('Omit for the student\'s own.') }, required: ['sections'] },
     view: true,
     run: async (a, c) => {
@@ -225,8 +226,8 @@ const TOOLS = [
   {
     name: 'usage_left',
     title: 'Usage left',
-    description: 'How many lookups, timetable builds and Acad Drives files the student has left today, and when they reset. Use for "how much usage do I have left?". Costs nothing. Example: {}.',
-    inputSchema: { type: 'object', properties: {} },
+    description: 'How many lookups, timetable builds and Acad Drives files the student has left today, when they reset, and which branch/BITS ID Tabulr remembers. Pass reset=true to forget remembered branch/BITS ID. Costs nothing. Example: {}.',
+    inputSchema: { type: 'object', properties: { reset: { type: 'boolean', description: 'True to clear remembered branch and BITS ID.' } } },
     about: 'nothing',
     usage: true, // answered by Engine.usage, before anything is counted
   },
@@ -246,8 +247,9 @@ const TOOLS = [
     about: 'nothing',
     run: async (a, c) => {
       const { courses } = eachCourse(c.snap, a.courses, c.answers, { offered: false }, (code) => ({ code }));
-      // Each link is signed, so several courses share the one-course limit.
-      const limit = Math.floor(20 / courses.length);
+      // Each link is signed, so several courses share the budget cleanly
+      // (a single course still gets up to 20; five courses get 6 each).
+      const limit = courses.length === 1 ? 20 : Math.min(10, Math.floor(30 / courses.length));
       const solutions = (files) => JSON.parse(globalThis.tabulrSolutions(JSON.stringify(files)));
       let dupMap = null;
       const getShard = async (code) => {
@@ -322,7 +324,7 @@ const rpcError = (id, code, message, { status = 200, data } = {}) =>
 const MODERN = '2026-07-28';
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const META = 'io.modelcontextprotocol/';
-const SERVER_INFO = { name: 'tabulr', title: 'Tabulr', version: '1.7.0' };
+const SERVER_INFO = { name: 'tabulr', title: 'Tabulr', version: '1.8.0' };
 const VIEW = { uri: VIEW_URI, name: 'Timetable', description: 'A week drawn as a timetable.', mimeType: VIEW_MIME };
 const PROMPTS = [
   {
@@ -469,7 +471,11 @@ export async function handleMcp(request, env, ctx) {
   }
 }
 
-const text = (obj, isError = false) => ({ content: [{ type: 'text', text: JSON.stringify(obj) }], isError });
+const text = (obj, isError = false, { structured = false } = {}) => ({
+  content: [{ type: 'text', text: JSON.stringify(obj) }],
+  ...(structured && !isError && obj && typeof obj === 'object' ? { structuredContent: obj } : {}),
+  isError,
+});
 
 async function callTool({ name, arguments: args, requestState, inputResponses }, env, ctx, canAsk) {
   const tool = TOOLS.find((t) => t.name === name);
@@ -488,15 +494,28 @@ async function callTool({ name, arguments: args, requestState, inputResponses },
 // --- The admin dashboard's switch: `mcp_off` on reference/app_config ---
 
 let access = { at: 0, off: false };
-/** Read at most once a minute per instance; if it can't be read, as it last was. */
+const ACCESS_CACHE_KEY = 'https://tabulr-mcp.internal/app_config_mcp_off';
+/** Read at most once a minute per colo (caches.default) and isolate; on failure keep last known value. */
 async function switchedOff() {
-  if (Date.now() - access.at > 60_000) {
-    try {
-      access = { at: Date.now(), off: (await getDoc('reference/app_config'))?.mcp_off === true };
-    } catch (e) {
-      console.error('app_config', e);
-      access = { ...access, at: Date.now() };
+  if (Date.now() - access.at <= 60_000) return access.off;
+  try {
+    const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+    if (edgeCache) {
+      const hit = await edgeCache.match(ACCESS_CACHE_KEY);
+      if (hit) {
+        const { off } = await hit.json();
+        access = { at: Date.now(), off: off === true };
+        return access.off;
+      }
     }
+    const off = (await getDoc('reference/app_config'))?.mcp_off === true;
+    access = { at: Date.now(), off };
+    if (edgeCache) {
+      await edgeCache.put(ACCESS_CACHE_KEY, Response.json({ off }, { headers: { 'Cache-Control': 'max-age=60' } }));
+    }
+  } catch (e) {
+    console.error('app_config', e);
+    access = { ...access, at: Date.now() };
   }
   return access.off;
 }
@@ -542,7 +561,12 @@ export class Engine extends DurableObject {
     if (raw && typeof raw === 'object' && !Array.isArray(raw) && tool.inputSchema.properties.courses && typeof raw.course === 'string' && raw.courses == null) {
       raw = { ...raw, courses: [raw.course] };
     }
-    if (tool.usage) return text(await this.usage(userId, email));
+    if (tool.usage) {
+      if (raw?.reset === true) {
+        await Promise.all([ctx.storage.delete('branch'), ctx.storage.delete('bits_id')]);
+      }
+      return text(await this.usage(userId, email, { cleared: raw?.reset === true }));
+    }
     let args;
     try {
       args = validate(tool.inputSchema, raw);
@@ -564,7 +588,7 @@ export class Engine extends DurableObject {
       logOverLimit(env, ctx, userId, 'day');
       return text({ error: `Daily limit reached (${max} ${NAMES[kind]}). It resets at ${RESETS}; usage_left shows what else is left.` }, true);
     }
-    if (!(await env.QUOTA.get(env.QUOTA.idFromName('global')).take(day, EVERYONE.calls))) {
+    if (!(await this.#takeGlobal(day))) {
       logOverLimit(env, ctx, 'global', 'day');
       return text({ error: 'Tabulr is busy today. Try again after ' + RESETS + '.' }, true);
     }
@@ -644,7 +668,7 @@ export class Engine extends DurableObject {
         ...(max - used[kind] <= LOW[kind] ? { usage_low: `${max - used[kind]} ${NAMES[kind]} left today; resets at ${RESETS}` } : {}),
         ...(answers[SETTLED] ? { chosen_for_branch: answers[SETTLED] } : {}),
         ...out,
-      });
+      }, false, { structured: tool.view === true });
     } catch (e) {
       if (e instanceof LoadingError) {
         const now = await ctx.storage.get('used');
@@ -697,11 +721,27 @@ export class Engine extends DurableObject {
     return found;
   }
 
+  /** Reserves small chunks of the global daily quota per Engine DO to cut
+   *  global Quota DO RPCs and SQLite writes by ~90%. */
+  async #takeGlobal(day) {
+    if (!this.quotaGrant || this.quotaGrant.day !== day || this.quotaGrant.left <= 0) {
+      const granted = await this.env.QUOTA.get(this.env.QUOTA.idFromName('global')).takeBatch(day, EVERYONE.calls, 10);
+      if (granted <= 0) return false;
+      this.quotaGrant = { day, left: granted };
+    }
+    this.quotaGrant.left--;
+    return true;
+  }
+
   /** What is left today: the student's own, and for an admin everyone's. */
-  async usage(userId, email) {
+  async usage(userId, email, { cleared = false } = {}) {
     const { env, ctx } = this;
     const day = today();
-    const saved = await ctx.storage.get('used');
+    const [saved, rememberedBranch, rememberedId] = await Promise.all([
+      ctx.storage.get('used'),
+      ctx.storage.get('branch'),
+      ctx.storage.get('bits_id'),
+    ]);
     const used = saved?.day === day ? saved : { gen: 0, call: 0 };
     // Acad Drives knows a personal Google account by another id.
     const drives = email && userFromEmail(email)
@@ -710,6 +750,8 @@ export class Engine extends DurableObject {
       resets_at: `${RESETS} every day`,
       ...Object.fromEntries(Object.keys(STUDENT).map((k) => [NAMES[k].replace(' ', '_'), { left: STUDENT[k] - used[k], of: STUDENT[k], at_most: `${PER_MINUTE[k]} a minute` }])),
       ...(drives ? { acad_drives_files: drives.files } : {}),
+      ...(rememberedBranch || rememberedId ? { remembered: { ...(rememberedBranch ? { branch: rememberedBranch } : {}), ...(rememberedId ? { bits_id: rememberedId } : {}) } } : {}),
+      ...(cleared ? { cleared_remembered_preferences: true } : {}),
     };
     const all = await env.QUOTA.get(env.QUOTA.idFromName('global')).peek(day);
     if (EVERYONE.calls - all.calls < EVERYONE.calls / 10) out.note = 'Tabulr is nearly out of AI requests for everyone today.';
@@ -765,6 +807,15 @@ export class Quota extends DurableObject {
     await this.ctx.storage.put('used', { ...used, [what]: used[what] + 1 });
     return true;
   }
+
+  async takeBatch(day, max, size = 10, what = 'calls') {
+    const used = await this.peek(day);
+    const remaining = max - used[what];
+    if (remaining <= 0) return 0;
+    const grant = Math.min(size, remaining);
+    await this.ctx.storage.put('used', { ...used, [what]: used[what] + grant });
+    return grant;
+  }
 }
 
 const lastLogged = new Map(); // `user kind` -> ms, per instance
@@ -780,9 +831,20 @@ function logOverLimit(env, ctx, userId, kind) {
 
 // --- File links: the acad-drives Worker's token format, signed with the same secret ---
 
+const fileKeyCache = new Map();
+async function getFileKey(secret) {
+  let key = fileKeyCache.get(secret);
+  if (!key) {
+    key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    if (fileKeyCache.size > 4) fileKeyCache.clear();
+    fileKeyCache.set(secret, key);
+  }
+  return key;
+}
+
 async function signFileToken(userId, secret, path) {
   const exp = Math.floor(Date.now() / 1000) + 24 * 3600;
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const key = await getFileKey(secret);
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${userId}.${exp}\n${path}`)));
   return `${userId}.${exp}.${btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }
@@ -790,8 +852,14 @@ async function signFileToken(userId, secret, path) {
 // --- Sign-in: consent, then Google, BITS accounts only ---
 
 const escape = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const AUTH_SECURITY_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'",
+  'Referrer-Policy': 'no-referrer',
+};
 const page = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Tabulr</title><style>body{font:16px system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem}button{font:inherit;padding:.5rem 1rem;margin-right:.5rem}</style>${body}`;
+<title>Tabulr</title><style>body{font:16px system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5}button{font:inherit;padding:.5rem 1rem;margin-right:.5rem;border-radius:8px;cursor:pointer}</style>${body}`;
 
 async function s256(v) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
@@ -820,7 +888,7 @@ const defaultHandler = {
         // Count only valid OAuth authorization requests against the shared daily cap.
         if (!(await env.QUOTA.get(env.QUOTA.idFromName('global')).take(today(), EVERYONE.authorize, 'authorize'))) {
           return new Response(page(`<h1>Full for today</h1><p>Many people connected to Tabulr today. Try again after ${RESETS}. If you are already connected, everything still works.</p>`),
-            { status: 429, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+            { status: 429, headers: AUTH_SECURITY_HEADERS });
         }
         const d = await oauth.describeConsent(request);
         const consent = await oauth.beginConsent(request);
@@ -828,10 +896,10 @@ const defaultHandler = {
         return new Response(page(`<h1>Connect ${escape(d.clientName)} to Tabulr?</h1>
 <p>${who} Access goes to <b>${escape(d.redirectHost)}</b>.</p>
 ${d.redirectIsLoopback ? '<p><b>This sends access to an app on your computer.</b> Continue only if you just started connecting from it.</p>' : ''}
-<p>It will be able to look up timetables, courses, dates and past papers for you. It sees your saved timetables only if you turn that on in Tabulr, and never your grades. You'll sign in with your BITS Google account next.</p>
+<p>It will be able to look up timetables, courses, dates and past papers for you. It sees your saved timetables only if you turn that on in Tabulr, and never your grades. You'll sign in with your BITS Google account next. You can turn off saved-timetable access anytime in Tabulr → Connect AI, or revoke the connection in your assistant's settings.</p>
 <form method="post"><input type="hidden" name="handle" value="${escape(consent.handle)}">
 <button name="decision" value="approve">Allow</button><button name="decision" value="deny">Deny</button></form>`),
-        { headers: { ...Object.fromEntries(consent.headers), 'Content-Type': 'text/html; charset=utf-8' } });
+        { headers: { ...Object.fromEntries(consent.headers), ...AUTH_SECURITY_HEADERS } });
       }
       if (url.pathname === '/authorize' && req.method === 'POST') {
         const form = await req.formData();
@@ -880,7 +948,7 @@ ${d.redirectIsLoopback ? '<p><b>This sends access to an app on your computer.</b
         if (!user && claims.email_verified && await isAdmin(env, email)) user = { userId: email, campus: 'hyderabad', email };
         if (!user) {
           return new Response(page('<h1>BITS accounts only</h1><p>Sign in with your <b>@hyderabad</b>, <b>@pilani</b> or <b>@goa.bits-pilani.ac.in</b> Google account. Close this tab and connect again.</p>'),
-            { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+            { status: 403, headers: AUTH_SECURITY_HEADERS });
         }
         const { redirectTo } = await oauth.completeAuthorization({
           request: original, userId: user.userId, metadata: {}, scope: original.scope, props: user,
@@ -888,14 +956,24 @@ ${d.redirectIsLoopback ? '<p><b>This sends access to an app on your computer.</b
         headers.set('Location', redirectTo);
         return new Response(null, { status: 302, headers });
       }
+      if (url.pathname === '/health' && req.method === 'GET') {
+        const obj = await env.SNAPSHOTS.get('mcp/health.json');
+        const health = obj ? await obj.json() : { ok: true, refreshedAt: null };
+        return Response.json(health, {
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Cache-Control': 'public, max-age=60',
+          },
+        });
+      }
       if (url.pathname === '/') {
         return new Response(page('<h1>Tabulr MCP</h1><p>Add <code>' + escape(`${url.origin}/mcp`) + '</code> to your AI assistant as a custom connector, then sign in with your BITS account.</p>'),
-          { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+          { headers: AUTH_SECURITY_HEADERS });
       }
       return new Response('Not found', { status: 404 });
     } catch (e) {
       return new Response(page(`<h1>Sign-in failed</h1><p>${escape(e.message || e)}</p><p>Close this tab and connect again.</p>`),
-        { status: 400, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        { status: 400, headers: AUTH_SECURITY_HEADERS });
     }
   },
 };
@@ -937,7 +1015,7 @@ export default {
       if (pathname === '/register' && req.method === 'POST' && Number(req.headers.get('Content-Length') || 0) <= MAX_BODY
         && !(await env.QUOTA.get(env.QUOTA.idFromName('global')).take(today(), EVERYONE.register, 'register'))) {
         return new Response(page(`<h1>Full for today</h1><p>Many people connected to Tabulr today. Try again after ${RESETS}. If you are already connected, everything still works.</p>`),
-          { status: 429, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+          { status: 429, headers: AUTH_SECURITY_HEADERS });
       }
     }
     return provider.fetch(req, env, ctx);

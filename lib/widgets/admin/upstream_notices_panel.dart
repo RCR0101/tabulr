@@ -95,89 +95,173 @@ class _UpstreamNoticesPanelState extends State<UpstreamNoticesPanel> {
         final docs = [...?snap.data?.docs]
           ..sort((a, b) => '${b.data()['postedAt']}'.compareTo('${a.data()['postedAt']}'));
         if (docs.isEmpty) return const SizedBox.shrink();
-        final text = Theme.of(context).textTheme;
-        return AdminSection(
-          title: 'Upstream changes',
-          subtitle: '${docs.length} new since you last looked. Apply them, then mark done.',
-          trailing: Icon(Icons.campaign_rounded, size: 19, color: AppDesign.warning(context)),
-          child: Column(
-            children: [
-              for (final d in docs)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${d.data()['title']}',
-                          style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                      if (d.data()['preview'] != null)
-                        Text('${d.data()['preview']}',
-                            style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
-                      Wrap(
-                        spacing: 12,
-                        children: [
-                          for (final a in (d.data()['attachments'] as List? ?? const []))
-                            InkWell(
-                              onTap: () => launchUrl(Uri.parse('${a['url']}'),
-                                  mode: LaunchMode.externalApplication),
-                              child: Text('${a['name']}',
-                                  style: text.bodySmall?.copyWith(
-                                      color: Theme.of(context).colorScheme.primary)),
-                            ),
-                        ],
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Wrap(
-                          spacing: 8,
-                          children: [
-                            TextButton(
-                              onPressed: _busy.contains(d.id)
-                                  ? null
-                                  : () => _close(d.reference, 'dismissed'),
-                              child: const Text('Dismiss'),
-                            ),
-                            if (d.data()['kind'] == 'timetable_changes')
-                              FilledButton(
-                                onPressed: () => AppDialog.adaptive(
-                                  context: context,
-                                  title: '${d.data()['title']}',
-                                  content: TimetableChangesReview(noticeId: d.id),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(context),
-                                      child: const Text('Close'),
-                                    ),
-                                  ],
-                                ),
-                                child: const Text('Review'),
-                              ),
-                            if (d.data()['kind'] == 'timetable_changes')
-                              FilledButton.tonal(
-                                onPressed: () => _close(d.reference, 'done'),
-                                child: const Text('Done'),
-                              )
-                            else if ((d.data()['kind'] == 'seating' && d.data()['applicable'] == true) ||
-                                d.data()['kind'] == 'roster')
-                              FilledButton(
-                                onPressed: _busy.contains(d.id) ? null : () => _apply(d),
-                                child: Text(_busy.contains(d.id) ? 'Applying…' : 'Apply'),
-                              )
-                            else
-                              FilledButton.tonal(
-                                onPressed: () => _close(d.reference, 'done'),
-                                child: const Text('Done'),
-                              ),
-                          ],
+        return Padding(
+          // Its own gap below: nothing is drawn, gap included, when it is empty.
+          padding: const EdgeInsets.only(bottom: AppDesign.spacingMd),
+          child: AdminSection(
+            title: 'Upstream changes',
+            subtitle: '${docs.length} new since you last looked. Apply them, then mark done.',
+            trailing: Icon(Icons.campaign_rounded, size: 19, color: AppDesign.warning(context)),
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, d) in docs.indexed) ...[
+                  if (i > 0) Divider(height: 1, color: AppDesign.dividerColor(context)),
+                  UpstreamNoticeRow(
+                    data: d.data(),
+                    busy: _busy.contains(d.id),
+                    onClose: (status) => _close(d.reference, status),
+                    onApply: () => _apply(d),
+                    onReview: () => AppDialog.adaptive(
+                      context: context,
+                      title: '${d.data()['title']}',
+                      maxWidth: 720,
+                      content: TimetableChangesReview(noticeId: d.id),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Close'),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-            ],
+                ],
+              ],
+            ),
           ),
         );
       },
+    );
+  }
+}
+
+/// One notice: what it is on the left, what to do about it on the right, and
+/// the buttons underneath where there is no room beside.
+class UpstreamNoticeRow extends StatelessWidget {
+  const UpstreamNoticeRow({
+    super.key,
+    required this.data,
+    required this.onClose,
+    required this.onApply,
+    required this.onReview,
+    this.busy = false,
+  });
+
+  final Map<String, dynamic> data;
+  final bool busy;
+  final void Function(String status) onClose;
+  final VoidCallback onApply;
+  final VoidCallback onReview;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final kind = data['kind'];
+    final review = kind == 'timetable_changes';
+    final apply = (kind == 'seating' && data['applicable'] == true) || kind == 'roster';
+    final attachments = data['attachments'] as List? ?? const [];
+
+    final about = Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: scheme.primary.withValues(alpha: 0.1),
+            borderRadius: AppDesign.innerBorderRadius(context),
+          ),
+          child: Icon(
+            switch (kind) {
+              'timetable_changes' => Icons.edit_calendar_rounded,
+              'seating' => Icons.event_seat_rounded,
+              'roster' => Icons.school_rounded,
+              _ => Icons.description_outlined,
+            },
+            size: 18,
+            color: scheme.primary,
+          ),
+        ),
+        const SizedBox(width: AppDesign.spacingSm + 4),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${data['title']}',
+                  style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+              if (data['preview'] != null) ...[
+                const SizedBox(height: AppDesign.spacingXxs),
+                Text('${data['preview']}',
+                    style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
+              ],
+              if (attachments.isNotEmpty) ...[
+                const SizedBox(height: AppDesign.spacingXs),
+                Wrap(
+                  spacing: AppDesign.spacingSm + 4,
+                  runSpacing: AppDesign.spacingXs,
+                  children: [
+                    for (final a in attachments)
+                      InkWell(
+                        onTap: () => launchUrl(Uri.parse('${a['url']}'),
+                            mode: LaunchMode.externalApplication),
+                        child: Text('${a['name']}',
+                            style: text.bodySmall?.copyWith(color: scheme.primary)),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+    final actions = Wrap(
+      spacing: AppDesign.spacingSm,
+      runSpacing: AppDesign.spacingSm,
+      alignment: WrapAlignment.end,
+      children: [
+        TextButton(
+          onPressed: busy ? null : () => onClose('dismissed'),
+          child: const Text('Dismiss'),
+        ),
+        if (!apply)
+          OutlinedButton(
+            onPressed: busy ? null : () => onClose('done'),
+            child: const Text('Done'),
+          ),
+        if (review) FilledButton(onPressed: onReview, child: const Text('Review')),
+        if (apply)
+          FilledButton(
+            onPressed: busy ? null : onApply,
+            child: Text(busy ? 'Applying…' : 'Apply'),
+          ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDesign.spacingMd,
+        vertical: AppDesign.spacingSm + 4,
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) => box.maxWidth >= 620
+            ? Row(
+                children: [
+                  Expanded(child: about),
+                  const SizedBox(width: AppDesign.spacingMd),
+                  actions,
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  about,
+                  const SizedBox(height: AppDesign.spacingSm),
+                  actions,
+                ],
+              ),
+      ),
     );
   }
 }

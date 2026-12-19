@@ -5,10 +5,13 @@ import '../../models/acad_resource_type.dart';
 import '../../services/data/acad_drives_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
+import '../../widgets/admin/admin_workspace.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
+
+typedef _Doc = QueryDocumentSnapshot<Map<String, dynamic>>;
 
 /// The queue of drive links students submitted from Acad Drives. Approving
 /// one adds it to the crawler's registry; the next
@@ -23,7 +26,12 @@ class DriveSubmissionsScreen extends StatefulWidget {
 class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
   final _service = AcadDrivesService();
   late final _stream = _service.pendingSubmissions();
+  late final _reportsStream = _service.openReports();
   final Set<String> _busy = {};
+  int _tab = 0;
+
+  /// Approving or rejecting everything: no single card can be acted on.
+  bool _working = false;
 
   @override
   Widget build(BuildContext context) {
@@ -34,47 +42,267 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
           context,
           icon: Icons.add_link_rounded,
           title: 'Drive Submissions',
-          subtitle: 'Approved drives sync on the next crawler run',
+          subtitle: 'Review new drives and broken-file reports',
         ),
         centerTitle: false,
       ),
-      body: StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDesign.spacingMd,
+              AppDesign.spacingMd,
+              AppDesign.spacingMd,
+              0,
+            ),
+            child: SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 0, label: Text('Submissions')),
+                ButtonSegment(value: 1, label: Text('File Reports')),
+              ],
+              selected: {_tab},
+              onSelectionChanged: (s) => setState(() => _tab = s.first),
+            ),
+          ),
+          Expanded(
+            child: _tab == 0 ? _buildSubmissions() : _buildReports(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSubmissions() => _queue(
+        key: 'submissions',
         stream: _stream,
+        failed: 'Could not load submissions',
+        emptyIcon: Icons.inbox_outlined,
+        emptyTitle: 'Nothing to review',
+        emptySubtitle: 'New drive links from students show up here.',
+        noun: 'submission',
+        rejectLabel: 'Reject all',
+        onRejectAll: (docs) => _forAll(
+          docs,
+          title: 'Reject all ${docs.length}?',
+          message: 'None of these drives will be added to Acad Drives.',
+          confirmLabel: 'Reject all',
+          isDangerous: true,
+          done: 'Rejected',
+          act: (doc) async {
+            await _service.rejectSubmission(doc.reference);
+            return true;
+          },
+        ),
+        approveLabel: 'Approve all',
+        onApproveAll: (docs) => _forAll(
+          docs,
+          title: 'Approve all ${docs.length}?',
+          message: 'Each drive keeps the title its student gave it, and syncs on '
+              'the next crawler run. One whose name is already taken stays here '
+              'for you to rename.',
+          confirmLabel: 'Approve all',
+          done: 'Approved',
+          act: (doc) async {
+            final name = (doc.data()['title'] ?? '').toString().trim();
+            return name.isNotEmpty &&
+                await _service.approveSubmission(doc, name: name);
+          },
+        ),
+        card: _card,
+      );
+
+  Widget _buildReports() => _queue(
+        key: 'reports',
+        stream: _reportsStream,
+        failed: 'Could not load reports',
+        emptyIcon: Icons.check_circle_outline,
+        emptyTitle: 'No open file reports',
+        emptySubtitle: 'Student reports of broken or misfiled files appear here.',
+        noun: 'report',
+        rejectLabel: 'Dismiss all',
+        onRejectAll: (docs) => _resolveAll(docs, 'dismissed'),
+        approveLabel: 'Mark all fixed',
+        onApproveAll: (docs) => _resolveAll(docs, 'fixed'),
+        card: _reportCard,
+      );
+
+  Future<void> _resolveAll(List<_Doc> docs, String status) => _forAll(
+        docs,
+        title: 'Mark all ${docs.length} as $status?',
+        message: 'They leave this list.',
+        confirmLabel: 'Mark all',
+        done: 'Closed',
+        act: (doc) async {
+          await _service.resolveReport(doc.reference, status: status);
+          return true;
+        },
+      );
+
+  /// Runs [act] on every document one at a time, so two drives with the same
+  /// name can't both pass the name check. It returns false to leave one behind.
+  Future<void> _forAll(
+    List<_Doc> docs, {
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required String done,
+    required Future<bool> Function(_Doc doc) act,
+    bool isDangerous = false,
+  }) async {
+    final ok = await AppDialog.confirm(
+      context: context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      isDangerous: isDangerous,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _working = true);
+    var n = 0;
+    var failed = 0;
+    for (final doc in docs) {
+      try {
+        if (await act(doc)) n++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (mounted) setState(() => _working = false);
+    final left = docs.length - n;
+    if (left == 0) {
+      ToastService.showSuccess('$done $n');
+    } else {
+      ToastService.showWarning(
+        '$done $n of ${docs.length}. '
+        '${failed > 0 ? '$failed failed; try those again.' : '$left need a different name.'}',
+      );
+    }
+  }
+
+  Widget _queue({
+    required String key,
+    required Stream<List<_Doc>> stream,
+    required String failed,
+    required IconData emptyIcon,
+    required String emptyTitle,
+    required String emptySubtitle,
+    required String noun,
+    required String rejectLabel,
+    required void Function(List<_Doc>) onRejectAll,
+    required String approveLabel,
+    required void Function(List<_Doc>) onApproveAll,
+    required Widget Function(BuildContext, _Doc) card,
+  }) =>
+      StreamBuilder<List<_Doc>>(
+        key: ValueKey(key),
+        stream: stream,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const GenericListSkeleton();
           }
           if (snapshot.hasError) {
-            return const Center(
+            return Center(
               child: EmptyStateWidget(
                 icon: Icons.error_outline,
-                title: 'Could not load submissions',
+                title: failed,
                 subtitle: 'Check your admin access and try again.',
               ),
             );
           }
-          final docs = snapshot.data ?? const [];
+          final docs = snapshot.data ?? const <_Doc>[];
           if (docs.isEmpty) {
-            return const Center(
+            return Center(
               child: EmptyStateWidget(
-                icon: Icons.inbox_outlined,
-                title: 'Nothing to review',
-                subtitle: 'New drive links from students show up here.',
+                icon: emptyIcon,
+                title: emptyTitle,
+                subtitle: emptySubtitle,
               ),
             );
           }
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 900),
-              child: ListView(
-                padding: const EdgeInsets.all(AppDesign.spacingMd),
-                children: [for (final d in docs) _card(context, d)],
+          return SingleChildScrollView(
+            child: AdminWorkspace(
+              child: ReviewQueue(
+                title: '${docs.length} $noun${docs.length == 1 ? '' : 's'} to review',
+                rejectLabel: rejectLabel,
+                onRejectAll: _working ? null : () => onRejectAll(docs),
+                approveLabel: approveLabel,
+                onApproveAll: _working ? null : () => onApproveAll(docs),
+                cards: [for (final doc in docs) card(context, doc)],
               ),
             ),
           );
         },
-      ),
-    );
+      );
+
+  Widget _reportCard(
+    BuildContext context,
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final d = doc.data();
+    final reportedAt = (d['reportedAt'] as Timestamp?)?.toDate();
+    final busy = _working || _busy.contains(doc.id);
+    final muted = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final note = (d['note'] ?? '').toString().trim();
+
+    return TabulrSurface(
+        padding: const EdgeInsets.all(AppDesign.spacingMd),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              (d['fileName'] ?? d['fileId'] ?? 'Unknown file').toString(),
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              [
+                (d['reason'] ?? 'other').toString().replaceAll('_', ' '),
+                if (d['courseCode'] != null) d['courseCode'].toString(),
+                if (d['reportedBy'] != null) d['reportedBy'].toString(),
+                if (reportedAt != null)
+                  MaterialLocalizations.of(context).formatShortDate(reportedAt),
+              ].join('  ·  '),
+              style: muted,
+            ),
+            if (note.isNotEmpty) ...[
+              const SizedBox(height: AppDesign.spacingSm),
+              Text(note, style: text.bodyMedium),
+            ],
+            const SizedBox(height: AppDesign.spacingSm),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: busy ? null : () => _resolveReport(doc, 'dismissed'),
+                  child: const Text('Dismiss'),
+                ),
+                const SizedBox(width: AppDesign.spacingSm),
+                FilledButton(
+                  onPressed: busy ? null : () => _resolveReport(doc, 'fixed'),
+                  child: const Text('Mark Fixed'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+  }
+
+  Future<void> _resolveReport(
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+    String status,
+  ) async {
+    setState(() => _busy.add(doc.id));
+    try {
+      await _service.resolveReport(doc.reference, status: status);
+      ToastService.showSuccess('Report marked $status');
+    } catch (e) {
+      ToastService.showError('Could not update report: $e');
+    } finally {
+      if (mounted) setState(() => _busy.remove(doc.id));
+    }
   }
 
   Widget _card(BuildContext context, QueryDocumentSnapshot<Map<String, dynamic>> doc) {
@@ -84,12 +312,10 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
     final link = (d['driveLink'] ?? '').toString();
     final type = d['resourceType'] == null ? null : AcadResourceType.fromKey(d['resourceType'] as String);
     final submittedAt = (d['submittedAt'] as Timestamp?)?.toDate();
-    final busy = _busy.contains(doc.id);
+    final busy = _working || _busy.contains(doc.id);
     final muted = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
-      child: TabulrSurface(
+    return TabulrSurface(
         padding: const EdgeInsets.all(AppDesign.spacingMd),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,8 +363,7 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 
   Future<void> _approve(QueryDocumentSnapshot<Map<String, dynamic>> doc) async {
@@ -174,5 +399,95 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
     } finally {
       if (mounted) setState(() => _busy.remove(doc.id));
     }
+  }
+}
+
+/// A review queue: the count and the act-on-everything buttons, then the cards
+/// in as many columns as fit.
+class ReviewQueue extends StatelessWidget {
+  const ReviewQueue({
+    super.key,
+    required this.title,
+    required this.rejectLabel,
+    required this.onRejectAll,
+    required this.approveLabel,
+    required this.onApproveAll,
+    required this.cards,
+  });
+
+  final String title;
+  final String rejectLabel;
+  final VoidCallback? onRejectAll;
+  final String approveLabel;
+  final VoidCallback? onApproveAll;
+  final List<Widget> cards;
+
+  static const double _minCardWidth = 340;
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = AppDesign.spacingMd;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: gap,
+          runSpacing: AppDesign.spacingSm,
+          children: [
+            Text(
+              title,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            Wrap(
+              spacing: AppDesign.spacingSm,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: onRejectAll,
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: Text(rejectLabel),
+                ),
+                FilledButton.icon(
+                  onPressed: onApproveAll,
+                  icon: const Icon(Icons.done_all_rounded, size: 18),
+                  label: Text(approveLabel),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: gap),
+        LayoutBuilder(
+          builder: (context, box) {
+            final columns =
+                ((box.maxWidth + gap) ~/ (_minCardWidth + gap)).clamp(1, 3);
+            return Column(
+              spacing: gap,
+              children: [
+                for (var i = 0; i < cards.length; i += columns)
+                  IntrinsicHeight(
+                    child: Row(
+                      spacing: gap,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var c = i; c < i + columns; c++)
+                          Expanded(
+                            child: c < cards.length
+                                ? cards[c]
+                                : const SizedBox.shrink(),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
   }
 }

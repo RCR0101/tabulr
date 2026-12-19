@@ -39,5 +39,11 @@ if [ ! -x "$PY" ]; then
   exit 0
 fi
 
-echo "[predeploy] running golden parser tests..."
+echo "[predeploy] running python parser and changes tests..."
 "$PY" "$ROOT/functions-python/test_timetable_parsers.py"
+if [ -f "$ROOT/functions-python/test_changes.py" ]; then
+  "$PY" "$ROOT/functions-python/test_changes.py"
+fi
+if [ -f "$ROOT/functions-python/test_academic_calendar.py" ]; then
+  "$PY" "$ROOT/functions-python/test_academic_calendar.py"
+fi

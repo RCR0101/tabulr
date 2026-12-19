@@ -56,7 +56,7 @@ enum _CatalogSort {
   code('Course code'),
   recent('Recently offered'),
   frequency('Most offered'),
-  credits('Credits');
+  credits('Units');
 
   const _CatalogSort(this.label);
   final String label;

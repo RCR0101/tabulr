@@ -85,7 +85,7 @@ class _CreditBasisNoticeState extends State<CreditBasisNotice> {
                 const SizedBox(height: 3),
                 Text(
                   '2026 batch onwards registers in credit hours. 2025 batch and '
-                  'earlier registers in credits. ${widget.toggleHint} — a '
+                  'earlier registers in units. ${widget.toggleHint} — a '
                   'timetable counts one way or the other.',
                   style: TextStyle(
                       fontSize: 12,

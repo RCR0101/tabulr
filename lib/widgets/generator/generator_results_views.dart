@@ -78,7 +78,7 @@ class GenerateButton extends StatelessWidget {
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.auto_awesome, color: foreground, size: 20),
+                    Icon(Icons.calendar_view_week_rounded, color: foreground, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'Generate Timetables',

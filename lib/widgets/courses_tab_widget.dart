@@ -5,13 +5,13 @@ import '../models/credit_mix.dart';
 import '../models/timetable.dart';
 import 'course_list_widget.dart';
 import 'exam_dates_widget.dart';
-import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 
 class CoursesTabWidget extends StatefulWidget {
   final List<Course> courses;
   final List<SelectedSection> selectedSections;
   final Function(String, String, bool) onSectionToggle;
+  /// Projects on a timetable saved before they were added as courses.
   final int projectCount;
   final ValueChanged<int> onProjectCountChanged;
 
@@ -98,7 +98,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'This timetable mixes credits and credit hours',
+                  'This timetable mixes units and credit hours',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -110,7 +110,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
           ),
           const SizedBox(height: 3),
           Text(
-            'Credit hours are how the 2026 batch onwards registers; credits are '
+            'Credit hours are how the 2026 batch onwards registers; units are '
             'how everyone else does. You can only register for one of them, so '
             'drop the set that is not yours.',
             style: TextStyle(
@@ -124,7 +124,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
             spacing: 8,
             runSpacing: 6,
             children: [
-              _removeButton('$unitCount in credits', CreditBasis.units, scheme),
+              _removeButton('$unitCount in units', CreditBasis.units, scheme),
               _removeButton(
                 '$hourCount in credit hours',
                 CreditBasis.hours,
@@ -166,15 +166,14 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
     final scheme = Theme.of(context).colorScheme;
     final inHours = widget.creditBasis == CreditBasis.hours;
 
-    // Projects are worth 3 units each and have no hours figure, so they only
-    // load a unit total; the counter below is hidden on an hours timetable.
+    // Older timetables count projects instead of listing them: 3 units each,
+    // with no hours figure.
     final projectCredits = widget.projectCount * 3;
     // Measured on this timetable's own basis against that basis's ceiling.
     // Reading units off an hours timetable gives 0, which never trips the cap.
     final total = inHours ? creditHours : courseCredits + projectCredits;
     final cap = capFor(widget.creditBasis);
     final isOver = total > cap;
-    final canAddProject = total + 3 <= cap && widget.projectCount < 8;
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AnimatedContainer(
@@ -251,87 +250,19 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
               ],
             ),
           ),
-          // Project counter inline — credits only. A project is worth 3 units;
-          // there is no hours figure for one, so counting it into an hours
-          // total would be inventing a number.
-          if (!inHours) ...[
-            const SizedBox(width: 8),
-            Text(
-              'Projects',
-              style: TextStyle(
-                fontSize: 11,
-                color: scheme.onSurface.withValues(
-                  alpha: AppDesign.opacityMedium,
-                ),
+          // Only on timetables saved while projects were a bare count.
+          if (!inHours && widget.projectCount > 0)
+            InputChip(
+              visualDensity: VisualDensity.compact,
+              label: Text(
+                '${widget.projectCount} older '
+                'project${widget.projectCount == 1 ? '' : 's'} · $projectCredits',
+                style: const TextStyle(fontSize: 11),
               ),
+              tooltip: 'Remove these and add the project from the catalog instead',
+              deleteButtonTooltipMessage: 'Remove',
+              onDeleted: () => widget.onProjectCountChanged(0),
             ),
-            const SizedBox(width: 4),
-            InkWell(
-              onTap:
-                  widget.projectCount > 0
-                      ? () {
-                        widget.onProjectCountChanged(widget.projectCount - 1);
-                      }
-                      : null,
-              child: Icon(
-                Icons.remove_circle_outline,
-                size: 16,
-                color:
-                    widget.projectCount > 0
-                        ? scheme.primary
-                        : scheme.onSurface.withValues(
-                          alpha: AppDesign.opacityLow,
-                        ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                '${widget.projectCount}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.primary,
-                ),
-              ),
-            ),
-            InkWell(
-              onTap:
-                  canAddProject
-                      ? () {
-                        widget.onProjectCountChanged(widget.projectCount + 1);
-                      }
-                      : () {
-                        if (total + 3 > cap) {
-                          ToastService.showError(
-                            'Cannot add project — would exceed the ${cap.toInt()} ${widget.creditBasis.label} limit',
-                          );
-                        }
-                      },
-              child: Icon(
-                Icons.add_circle_outline,
-                size: 16,
-                color:
-                    canAddProject
-                        ? scheme.primary
-                        : scheme.onSurface.withValues(
-                          alpha: AppDesign.opacityLow,
-                        ),
-              ),
-            ),
-            if (widget.projectCount > 0) ...[
-              const SizedBox(width: 4),
-              Text(
-                '(+$projectCredits)',
-                style: TextStyle(
-                  fontSize: 10,
-                  color: scheme.onSurface.withValues(
-                    alpha: AppDesign.opacityLow,
-                  ),
-                ),
-              ),
-            ],
-          ],
         ],
       ),
     );

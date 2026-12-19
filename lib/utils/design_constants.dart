@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../services/ui/responsive_service.dart';
@@ -8,6 +6,11 @@ import '../widgets/workspace_navigation_scope.dart';
 
 class AppDesign {
   AppDesign._();
+
+  /// Applies `tabular-nums` so times, credits, CGPAs, and seat numbers align
+  /// vertically across rows and columns.
+  static TextStyle tabular(TextStyle style) =>
+      style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
   // Border radii
   static const double radiusXxs = 2.0;
@@ -144,11 +147,15 @@ class AppDesign {
     return InputDecoration(
       labelText: label,
       hintText: hint,
+      // Flutter hides the hint while the label rests inside the field, so a
+      // field with both showed no placeholder until it was focused.
+      floatingLabelBehavior:
+          label != null && hint != null ? FloatingLabelBehavior.always : null,
       hintStyle:
           dense
               ? TextStyle(
                 fontSize: 12,
-                color: scheme.onSurface.withValues(alpha: opacityLow),
+                color: scheme.onSurface.withValues(alpha: 0.55),
               )
               : null,
       prefixIcon: prefixIcon,
@@ -471,49 +478,6 @@ extension AppMotion on Widget {
     final steps = index.clamp(0, maxStaggerItems);
     final delay = (stagger ?? const Duration(milliseconds: 50)) * steps;
     return motionEntry(delay: delay, duration: AppDesign.motionStandard);
-  }
-}
-
-class FrostedContainer extends StatelessWidget {
-  final Widget child;
-  final BorderRadius? borderRadius;
-  final EdgeInsets? padding;
-  final double? blur;
-
-  const FrostedContainer({
-    super.key,
-    required this.child,
-    this.borderRadius,
-    this.padding,
-    this.blur,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final radius = borderRadius ?? AppDesign.borderRadiusLg;
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: blur ?? AppDesign.glassBlur,
-          sigmaY: blur ?? AppDesign.glassBlur,
-        ),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: scheme.surface.withValues(alpha: AppDesign.glassTintOpacity),
-            borderRadius: radius,
-            border: Border.all(
-              color: scheme.outline.withValues(
-                alpha: AppDesign.glassBorderOpacity,
-              ),
-            ),
-          ),
-          child: child,
-        ),
-      ),
-    );
   }
 }
 

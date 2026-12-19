@@ -205,7 +205,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.auto_awesome_rounded, size: 18),
+                  : const Icon(Icons.playlist_add_check_rounded, size: 18),
               label: Text(
                 _choices == null ? widget.actionLabel : 'Use choices',
               ),
@@ -242,6 +242,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       final branch = _field(
         label: 'Branch',
         child: DropdownButtonFormField<String>(
+          borderRadius: AppDesign.cardBorderRadius(context),
           initialValue: _selectedBranch,
           decoration: AppDesign.inputDecoration(
             context,
@@ -274,6 +275,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       final semester = _field(
         label: 'Semester',
         child: DropdownButtonFormField<String>(
+          borderRadius: AppDesign.cardBorderRadius(context),
           initialValue: _selectedSemester,
           decoration: AppDesign.inputDecoration(
             context,
@@ -326,6 +328,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
           _field(
             label: 'Second branch (optional)',
             child: DropdownButtonFormField<String?>(
+              borderRadius: AppDesign.cardBorderRadius(context),
               initialValue: _selectedSecondaryBranch,
               decoration: AppDesign.inputDecoration(
                 context,

@@ -189,7 +189,7 @@ class GuideVisualFrame extends StatelessWidget {
           const SizedBox(height: AppDesign.spacingXs + 2),
           Row(
             children: [
-              Icon(Icons.auto_awesome,
+              Icon(Icons.touch_app_outlined,
                   size: 12, color: scheme.primary.withValues(alpha: 0.7)),
               const SizedBox(width: 6),
               Expanded(

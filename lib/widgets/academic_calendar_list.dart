@@ -45,7 +45,7 @@ Future<void> showAcademicCalendarSheet(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 560,
-          maxHeight: MediaQuery.of(context).size.height * 0.8,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
         ),
         child: AcademicCalendarList(campusId: id),
       ),

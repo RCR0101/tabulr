@@ -26,7 +26,7 @@ class AcademicRecordService {
       if (data.semesters.isEmpty) return AcademicRecord.empty;
 
       final attempts = <String, CourseAttempt>{};
-      data.latestAttempts().forEach((code, attempt) {
+      data.completionAttempts().forEach((code, attempt) {
         attempts[AcademicRecord.normalizeCode(code)] = attempt;
       });
       return AcademicRecord(attempts: attempts, cgpa: data.cgpa);

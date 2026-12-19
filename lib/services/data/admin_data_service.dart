@@ -77,8 +77,23 @@ class AdminDataService {
   }) async {
     final rows = await _rows('courses', campusId, forceRefresh, () async {
       final timetableSnap = await _timetableRef(campusId).get();
-      final masterSnap = await _masterRef(campusId).get();
-      final masterMap = {for (final d in masterSnap.docs) d.id: d.data()};
+      // Read the single pre-bundled catalogue doc (1 read instead of ~2.8k),
+      // falling back to a full collection scan only when the bundle is missing.
+      final Map<String, Map<String, dynamic>> masterMap = {};
+      final bundleSnap = await _bundleRef(campusId).get();
+      final rawBundle = bundleSnap.data()?['entriesJson'] as String?;
+      if (rawBundle != null && rawBundle.isNotEmpty) {
+        for (final entry in (jsonDecode(rawBundle) as List).cast<Map>()) {
+          final map = Map<String, dynamic>.from(entry);
+          final code = (map['course_code'] as String?) ?? '';
+          if (code.isNotEmpty) masterMap[courseCodeToDocId(code)] = map;
+        }
+      } else {
+        final masterSnap = await _masterRef(campusId).get();
+        for (final d in masterSnap.docs) {
+          masterMap[d.id] = d.data();
+        }
+      }
 
       final all = <Map<String, dynamic>>[];
       for (final doc in timetableSnap.docs) {
@@ -116,7 +131,8 @@ class AdminDataService {
     batch.set(_masterRef(campusId).doc(docId), masterData);
     await batch.commit();
     _invalidate('courses', campusId);
-    await _syncCatalogBundle(campusId, upsert: masterData);
+    _invalidate('master', campusId);
+    await _syncCatalogBundle(campusId, upsert: masterData, timetableChanged: true);
   }
 
   Future<void> deleteCourse(String campusId, String docId) async {
@@ -126,7 +142,8 @@ class AdminDataService {
     await batch.commit();
     _invalidate('courses', campusId);
     _invalidate('master', campusId);
-    await _syncCatalogBundle(campusId, removeCode: docIdToCourseCode(docId));
+    await _syncCatalogBundle(campusId,
+        removeCode: docIdToCourseCode(docId), timetableChanged: true);
   }
 
   DocumentReference<Map<String, dynamic>> _bundleRef(String campusId) => _db
@@ -153,55 +170,62 @@ class AdminDataService {
     String campusId, {
     Map<String, dynamic>? upsert,
     String? removeCode,
+    bool timetableChanged = false,
   }) async {
     final ref = _bundleRef(campusId);
-    final snap = await ref.get();
-    // No bundle yet — the bulk uploader will create it; nothing to keep in sync.
-    if (!snap.exists) return;
-    final raw = snap.data()?['entriesJson'] as String?;
-    if (raw == null || raw.isEmpty) return;
-
-    final entries = (jsonDecode(raw) as List)
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
-
-    if (removeCode != null) {
-      entries.removeWhere((e) => e['course_code'] == removeCode);
-    }
-
-    if (upsert != null) {
-      final code = upsert['course_code'] as String? ?? '';
-      if (code.isEmpty) return;
-      final index = entries.indexWhere((e) => e['course_code'] == code);
-      final entry = <String, dynamic>{
-        'course_code': code,
-        'title': upsert['title'] ?? '',
-        'credits': (upsert['credits'] as num?) ?? 0,
-        // Carried over, not rebuilt: the editor above sets units and never
-        // touches hours, so composing the entry from the upsert alone would
-        // silently drop the hours out of the bundle on every catalogue edit.
-        'credit_hours': (upsert['credit_hours'] as num?) ??
-            (index >= 0 ? entries[index]['credit_hours'] ?? 0 : 0),
-        'type': upsert['type'] ?? 'Normal',
-      };
-      if (index >= 0) {
-        entries[index] = entry;
-      } else {
-        entries.add(entry);
-      }
-      entries.sort((a, b) =>
-          (a['course_code'] as String).compareTo(b['course_code'] as String));
-    }
-
     final stamp = DateTime.now();
-    await ref.set({
-      'version': stamp.toIso8601String(),
-      'count': entries.length,
-      'entriesJson': jsonEncode(entries),
-    });
+    final updated = await _db.runTransaction<bool>((tx) async {
+      final snap = await tx.get(ref);
+      // No bundle yet — the bulk uploader will create it; nothing to keep in sync.
+      if (!snap.exists) return false;
+      final raw = snap.data()?['entriesJson'] as String?;
+      if (raw == null || raw.isEmpty) return false;
 
-    // Clients only re-read the catalogue when campus metadata says it's newer,
-    // so bump it or this edit stays invisible behind their local cache.
+      final entries = (jsonDecode(raw) as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+
+      if (removeCode != null) {
+        entries.removeWhere((e) => e['course_code'] == removeCode);
+      }
+
+      if (upsert != null) {
+        final code = upsert['course_code'] as String? ?? '';
+        if (code.isEmpty) return false;
+        final index = entries.indexWhere((e) => e['course_code'] == code);
+        final entry = <String, dynamic>{
+          'course_code': code,
+          'title': upsert['title'] ?? '',
+          'credits': (upsert['credits'] as num?) ?? 0,
+          // Carried over, not rebuilt: the editor above sets units and never
+          // touches hours, so composing the entry from the upsert alone would
+          // silently drop the hours out of the bundle on every catalogue edit.
+          'credit_hours': (upsert['credit_hours'] as num?) ??
+              (index >= 0 ? entries[index]['credit_hours'] ?? 0 : 0),
+          'type': upsert['type'] ?? 'Normal',
+        };
+        if (index >= 0) {
+          entries[index] = entry;
+        } else {
+          entries.add(entry);
+        }
+        entries.sort((a, b) =>
+            (a['course_code'] as String).compareTo(b['course_code'] as String));
+      }
+
+      tx.set(ref, {
+        'version': stamp.toIso8601String(),
+        'count': entries.length,
+        'entriesJson': jsonEncode(entries),
+      });
+      return true;
+    });
+    if (!updated && !timetableChanged) return;
+
+    // Clients re-read the catalogue when metadata/current moves. Only bump
+    // `timetableVersion` when sections/exams changed, so title-only catalogue
+    // edits don't trigger a full professor-schedule rebuild in onTimetableChanged.
+    final versionStr = stamp.millisecondsSinceEpoch.toString();
     await _db
         .collection(FirestoreCollections.campuses)
         .doc(campusId)
@@ -209,7 +233,9 @@ class AdminDataService {
         .doc(FirestoreCollections.current)
         .set({
       'lastUpdated': stamp.toIso8601String(),
-      'version': stamp.millisecondsSinceEpoch.toString(),
+      'version': versionStr,
+      'lastChangeKind': timetableChanged ? 'timetable' : 'catalog',
+      if (timetableChanged) 'timetableVersion': versionStr,
     }, SetOptions(merge: true));
   }
 
@@ -426,11 +452,24 @@ class AdminDataService {
   Future<void> saveExamSeating(String campusId, String docId, Map<String, dynamic> data) async {
     await _examRef(campusId).doc(docId).set(data);
     _invalidate('exam', campusId);
+    await _bumpExamSeatingMarker(campusId);
   }
 
   Future<void> deleteExamSeating(String campusId, String docId) async {
     await _examRef(campusId).doc(docId).delete();
     _invalidate('exam', campusId);
+    await _bumpExamSeatingMarker(campusId);
+  }
+
+  /// Clients and MCP cache exam seating until this marker moves.
+  Future<void> _bumpExamSeatingMarker(String campusId) async {
+    try {
+      await _db.doc('admin_metadata/exam_seating_$campusId').set(
+          {'lastUpdated': DateTime.now().toUtc().toIso8601String()},
+          SetOptions(merge: true));
+    } catch (_) {
+      // Non-fatal: the seating write itself landed.
+    }
   }
 
   // ── Professors ──

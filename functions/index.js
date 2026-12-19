@@ -100,19 +100,38 @@ function requireAnnouncementId(value) {
   return value;
 }
 
-function requireHydAuth(request) {
+function campusFromEmail(email) {
+  const d = String(email || "").split("@")[1]?.toLowerCase() || "";
+  if (d === "hyderabad.bits-pilani.ac.in") return "hyderabad";
+  if (d === "pilani.bits-pilani.ac.in") return "pilani";
+  if (d === "goa.bits-pilani.ac.in") return "goa";
+  return null;
+}
+
+function requireCampusAuth(request) {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Must be signed in");
   }
-  const email = request.auth.token.email || "";
-  if (!email.endsWith("@hyderabad.bits-pilani.ac.in")) {
-    throw new HttpsError("permission-denied", "Hyderabad accounts only");
+  const token = request.auth.token || {};
+  if (token.email_verified !== true || token.firebase?.sign_in_provider !== "google.com") {
+    throw new HttpsError("permission-denied", "Verified Google sign-in required");
+  }
+  const email = token.email || "";
+  const campus = campusFromEmail(email);
+  if (!campus) {
+    throw new HttpsError("permission-denied", "Hyderabad, Pilani or Goa BITS accounts only");
   }
   const docId = deriveUserDocId(email);
   if (!docId) {
     throw new HttpsError("permission-denied", "Unrecognized email");
   }
-  return docId;
+  return { docId, campus };
+}
+
+function assertSameCampus(annData, callerCampus) {
+  if ((annData.campus || "hyderabad") !== callerCampus) {
+    throw new HttpsError("permission-denied", "Announcement belongs to another campus");
+  }
 }
 
 // Event types that may be awarded at most once per announcement (per user).
@@ -227,7 +246,7 @@ function computeVerificationState(cw, dw) {
 
 const CLIENT_ALLOWED_EVENTS = new Set(["source_attached"]);
 
-exports.addReputationEvent = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.addReputationEvent = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Must be signed in");
   }
@@ -279,7 +298,7 @@ exports.addReputationEvent = onCall({ region: REGION, enforceAppCheck: false }, 
   return { success: true };
 });
 
-exports.touchReputationActivity = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.touchReputationActivity = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Must be signed in");
   }
@@ -307,6 +326,7 @@ exports.touchReputationActivity = onCall({ region: REGION, enforceAppCheck: fals
 
 async function deleteAnnouncementForCaller({
   callerDocId,
+  callerCampus,
   announcementId,
   database = db,
   addReputation = addRepEvent,
@@ -321,6 +341,7 @@ async function deleteAnnouncementForCaller({
   }
 
   const data = annSnap.data();
+  if (callerCampus) assertSameCampus(data, callerCampus);
   if (data.authorUid !== callerDocId) {
     throw new HttpsError(
       "permission-denied",
@@ -346,18 +367,18 @@ async function deleteAnnouncementForCaller({
 }
 
 exports.deleteAnnouncement = onCall(
-  { region: REGION, enforceAppCheck: false },
+  { region: REGION, maxInstances: 10, enforceAppCheck: false },
   async (request) => {
-    const callerDocId = requireHydAuth(request);
+    const { docId: callerDocId, campus: callerCampus } = requireCampusAuth(request);
     const announcementId = requireAnnouncementId(request.data.announcementId);
-    return deleteAnnouncementForCaller({ callerDocId, announcementId });
+    return deleteAnnouncementForCaller({ callerDocId, callerCampus, announcementId });
   }
 );
 
 // ─── Announcement: Vote ───
 
-exports.toggleVote = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
-  const callerDocId = requireHydAuth(request);
+exports.toggleVote = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
+  const { docId: callerDocId, campus: callerCampus } = requireCampusAuth(request);
 
   const announcementId = requireAnnouncementId(request.data.announcementId);
   const { voteValue } = request.data;
@@ -374,6 +395,7 @@ exports.toggleVote = onCall({ region: REGION, enforceAppCheck: false }, async (r
       tx.get(annRef),
     ]);
     if (!annSnap.exists) return;
+    assertSameCampus(annSnap.data(), callerCampus);
 
     const existingVote = voteSnap.exists
       ? (voteSnap.data().vote ?? null)
@@ -412,8 +434,8 @@ exports.toggleVote = onCall({ region: REGION, enforceAppCheck: false }, async (r
 
 // ─── Announcement: Flag ───
 
-exports.submitFlag = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
-  const callerDocId = requireHydAuth(request);
+exports.submitFlag = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
+  const { docId: callerDocId, campus: callerCampus } = requireCampusAuth(request);
 
   // reason/counterSourceUrl become topFlagReason/topFlagCounterSource on the
   // announcement itself, which every reader of that course's feed downloads.
@@ -443,6 +465,7 @@ exports.submitFlag = onCall({ region: REGION, enforceAppCheck: false }, async (r
     if (!annSnap.exists) return;
 
     const annData = annSnap.data();
+    assertSameCampus(annData, callerCampus);
     const weight = rep.flagWeight;
 
     tx.set(flagRef, {
@@ -507,8 +530,8 @@ exports.submitFlag = onCall({ region: REGION, enforceAppCheck: false }, async (r
 
 // ─── Announcement: Verify ───
 
-exports.submitVerification = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
-  const callerDocId = requireHydAuth(request);
+exports.submitVerification = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
+  const { docId: callerDocId, campus: callerCampus } = requireCampusAuth(request);
 
   const announcementId = requireAnnouncementId(request.data.announcementId);
   const { type } = request.data;
@@ -537,6 +560,7 @@ exports.submitVerification = onCall({ region: REGION, enforceAppCheck: false }, 
     ]);
     if (!annSnap.exists) return null;
     const annData = annSnap.data();
+    assertSameCampus(annData, callerCampus);
 
     const weight = rep.flagWeight;
     let dConfirm = 0;
@@ -652,8 +676,8 @@ exports.submitVerification = onCall({ region: REGION, enforceAppCheck: false }, 
 
 // ─── Announcement: Accept Correction ───
 
-exports.acceptCorrection = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
-  const callerDocId = requireHydAuth(request);
+exports.acceptCorrection = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
+  const { docId: callerDocId, campus: callerCampus } = requireCampusAuth(request);
 
   // Both land on the public announcement document (see the update below).
   const announcementId = requireAnnouncementId(request.data.announcementId);
@@ -674,6 +698,7 @@ exports.acceptCorrection = onCall({ region: REGION, enforceAppCheck: false }, as
       throw new HttpsError("not-found", "Announcement not found");
     }
     const data = snap.data();
+    assertSameCampus(data, callerCampus);
     if (data.authorUid !== callerDocId) {
       throw new HttpsError("permission-denied", "Only the author can accept corrections");
     }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../models/cdc_slot.dart';
 import '../../models/course.dart';
 import '../../models/timetable.dart';
@@ -9,6 +10,11 @@ class AutoLoadCDCService {
   AutoLoadCDCService._internal();
 
   final BranchStructureService _branchService = BranchStructureService();
+
+  /// Chart codes a campus's timetable prints differently: Goa's booklet has
+  /// Engineering Design and Prototyping as ME U103.
+  @visibleForTesting
+  static const printedAs = {'BITS U103': 'ME U103'};
 
   /// Picks a non-conflicting lecture section for each CDC of the student's
   /// degree at [semester].
@@ -44,7 +50,10 @@ class AutoLoadCDCService {
     final offered = {for (final c in availableCourses) c.courseCode};
     return [
       for (final code in CdcSlot.resolveSlots(slots, chosen))
-        if (offered.contains(code)) code,
+        if (offered.contains(code))
+          code
+        else if (offered.contains(printedAs[code]))
+          printedAs[code]!,
     ];
   }
 

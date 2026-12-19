@@ -9,7 +9,8 @@ import 'cgpa_data.dart';
 /// record: never filled in, signed out, or decryption failed. [isEmpty] is the
 /// signal to hide progress UI outright rather than render a row of zeros.
 class AcademicRecord {
-  /// Latest letter-graded attempt per course, keyed by [normalizeCode].
+  /// The attempt that decides each course's standing, letter-graded or not,
+  /// keyed by [normalizeCode]. See [CGPAData.completionAttempts].
   final Map<String, CourseAttempt> attempts;
   final double cgpa;
 
@@ -30,14 +31,15 @@ class AcademicRecord {
   String? gradeFor(String code) => attemptFor(code)?.entry.grade;
 
   /// Cleared it. `E` is a letter grade but a failing one (clause 5.02), so it
-  /// counts as attempted, not completed.
-  bool hasPassed(String code) {
-    final grade = gradeFor(code);
-    return grade != null && grade != GradeConstants.failingGrade;
-  }
+  /// counts as attempted, not completed; NC and US likewise.
+  bool hasPassed(String code) => gradeFor(code) != null && !hasFailed(code);
 
   /// Attempted and failed — worth showing differently from "not taken yet".
-  bool hasFailed(String code) => gradeFor(code) == GradeConstants.failingGrade;
+  bool hasFailed(String code) {
+    final grade = gradeFor(code);
+    return grade == GradeConstants.failingGrade ||
+        GradeConstants.failingReports.contains(grade);
+  }
 
   /// CGPA across just [codes] — the figure clause 5.02(iv) sets a 4.50 floor on
   /// for a minor, which is not the same as the overall CGPA.
@@ -49,7 +51,8 @@ class AcademicRecord {
     double credits = 0;
     for (final code in codes) {
       final entry = attemptFor(code)?.entry;
-      if (entry == null) continue;
+      // A GD or SA clears the course but carries no grade points.
+      if (entry == null || !entry.countsTowardCgpa) continue;
       points += entry.totalGradePoints;
       credits += entry.credits;
     }

@@ -20,7 +20,7 @@ class CgpaTrajectoryScreen extends StatefulWidget {
 
 class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
   String get _unit =>
-      widget.cgpaData.isInCreditHours == true ? 'credit hours' : 'credits';
+      widget.cgpaData.isInCreditHours == true ? 'credit hours' : 'units';
 
   final _targetCtrl = TextEditingController();
   final _creditsCtrl = TextEditingController();
@@ -204,7 +204,7 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: AppDesign.inputDecoration(context, hint: widget.cgpaData.isInCreditHours == true ? 'Hours' : 'Credits'),
+                decoration: AppDesign.inputDecoration(context, hint: widget.cgpaData.isInCreditHours == true ? 'Hours' : 'Units'),
                 onChanged: (_) => setState(() {}),
               ),
             ),

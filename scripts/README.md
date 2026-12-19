@@ -21,9 +21,9 @@ cd scripts && npm ci
 
 | Script | When |
 |---|---|
-| `upload-courses-master.js` | A new course list. Writes `courses_master` and its catalogue bundle on all three campuses. |
-| `upload-branch-structure.js` | CDC structure changes (new batch or curriculum). |
-| `upload-duplicate-courses.js` | Cross-listed course groups change. |
+| `upload-courses-master.js` | A new course list. Updates `courses_master` and its catalogue bundle on all three campuses, keeping credit hours and courses the list lacks. Dry run unless `--commit`. |
+| `upload-branch-structure.js` | Rebuilding every branch chart from scratch. **Deletes them all first**, batch charts included; for anything less, use the admin screens. Dry run unless `--commit`. |
+| `upload-duplicate-courses.js` | Cross-listed course groups change. Replaces the whole map. Dry run unless `--commit`. |
 | `upload-prerequisites.js` | AUGSD publishes a new requisite CSV. Details below. |
 | `extract-bulletin-prereqs.py` → `apply-bulletin-prereqs.mjs` | A new Bulletin. Fills prerequisite gaps from its course descriptions. Details below. |
 | `fetch-prerequisites.mjs` | Read-only dump of the live prerequisite collection. |
@@ -69,7 +69,7 @@ REST API with the web API key from `lib/firebase_options.dart` — everything it
 touches is `allow read: if true` in `firestore.rules`, which is how the app
 itself reads it before anyone signs in.
 
-Each page carries what stays true — the course, its units, its prerequisites —
+Each page carries what stays true — the course, its units or credit hours —
 plus one line per campus for this semester's section count and exam dates.
 Instructors, rooms and section timings are deliberately not published: they
 change every semester, and an indexed page would keep answering with stale data.

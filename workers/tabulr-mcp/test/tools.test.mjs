@@ -176,6 +176,24 @@ test('a timetable comes with a sorted list to register from, exams included', ()
   assert.deepEqual([row.sections, row.midsem, row.units], [['L2RM', 'R1'], 'none listed', null]);
 });
 
+test('a 2026 timetable is counted in credit hours', () => {
+  const lab = (type) => [{ sectionId: `${type}1`, type, schedule: [{ days: ['M'], hours: [type === 'L' ? 1 : 2] }] }];
+  const s = { campus: 'goa', titles: {}, courses: {
+    'MATH U101': { total_credits: 0, total_credit_hours: 10, sections: lab('L') },
+    'ME U103': { total_credits: 3, total_credit_hours: 12, sections: lab('P') },
+    'CS F211': { total_credits: 4, sections: [{ sectionId: 'L1', type: 'L', schedule: [{ days: ['T'], hours: [1] }] }] },
+  } };
+  const r = checkTimetable(s, { sections: [['MATH U101', 'L1'], ['ME U103', 'P1']] });
+  assert.deepEqual([r.credit_hours, r.units], [22, undefined]);
+  assert.match(r.registration_table, /2 courses, 22 credit hours/);
+  assert.match(r.registration_table, /\| Credit hours \| Midsem/);
+  assert.equal(checkTimetable(s, { sections: [['CS F211', 'L1']] }).units, 4);
+  // Goa's code for what the chart calls BITS U103.
+  const ref = { branches: { A7: { cdcs: { '1-1': ['MATH U101', 'BITS U103'] } } }, prereqs: {} };
+  const core = coreCourses(s, ref, { branch: 'A7', year_semester: '1-1' }).compulsory;
+  assert.deepEqual(core.map((c) => [c.code, c.credit_hours, c.offered_this_semester]), [['MATH U101', 10, true], ['ME U103', 12, true]]);
+});
+
 test('exams that crowd together are pointed out', () => {
   const day = (d) => ({ date: `2026-12-${d}T00:00:00.000Z`, timeSlot: 'FN' });
   const at = (...days) => {

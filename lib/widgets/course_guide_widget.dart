@@ -230,6 +230,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DropdownButtonFormField<String>(
+            borderRadius: AppDesign.cardBorderRadius(context),
             initialValue: _selectedPrimaryBranch,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
@@ -266,6 +267,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
           ),
           const SizedBox(height: AppDesign.spacingSm + 4),
           DropdownButtonFormField<int>(
+            borderRadius: AppDesign.cardBorderRadius(context),
             initialValue: _batch,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
@@ -292,6 +294,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
           if (_dualDegree) ...[
             const SizedBox(height: AppDesign.spacingSm + 4),
             DropdownButtonFormField<String>(
+              borderRadius: AppDesign.cardBorderRadius(context),
               initialValue: _selectedSecondaryBranch,
               isExpanded: true,
               decoration: AppDesign.inputDecoration(

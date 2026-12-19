@@ -36,7 +36,11 @@ async function requireAdmin(request) {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Must be signed in");
   }
-  if (!(await isAdminEmail(request.auth.token.email))) {
+  const token = request.auth.token || {};
+  if (token.email_verified !== true || token.firebase?.sign_in_provider !== "google.com") {
+    throw new HttpsError("permission-denied", "Not an admin");
+  }
+  if (!(await isAdminEmail(token.email))) {
     throw new HttpsError("permission-denied", "Not an admin");
   }
   return request.auth.uid;
@@ -49,7 +53,9 @@ exports.checkAdminStatus = onCall({ region: REGION, enforceAppCheck: false }, as
     return { isAdmin: false, claimRefreshed: false };
   }
   const { uid, token } = request.auth;
-  const isAdmin = await isAdminEmail(token.email);
+  const verifiedGoogle =
+    token.email_verified === true && token.firebase?.sign_in_provider === "google.com";
+  const isAdmin = verifiedGoogle && (await isAdminEmail(token.email));
   const hadClaim = token.admin === true;
   // Mirror membership into a custom claim so Storage rules can see it. The
   // client force-refreshes its ID token when this changes.
@@ -586,8 +592,12 @@ exports.onTimetableChanged = onDocumentWritten(
   async (event) => {
     const campus = event.params.campus;
     const before = event.data?.before?.data()?.version;
-    const after = event.data?.after?.data()?.version;
+    const afterData = event.data?.after?.data() || {};
+    const after = afterData.version;
     if (!["hyderabad", "pilani", "goa"].includes(campus) || !after || before === after) return;
+    // Title-only edits in courses_master bump `version` so clients refresh the
+    // catalogue bundle, without changing any section or exam schedule.
+    if (afterData.lastChangeKind === "catalog") return;
     try {
       const r = await rebuildSchedules(campus);
       console.log(`[professors] ${campus}: ${r.professorsUpdated} updated, ${r.withSchedule} with a schedule`);
@@ -609,8 +619,41 @@ function nextTerm(academicYear, semester) {
   return `${start + 1}-${end + 1}_sem1`;
 }
 
+/**
+ * Moves one student's timetables into their archive for [archiveKey], in one
+ * transaction: they leave the live list only once the archive holds them.
+ * Timetables already built in the next term stay. An archive from an earlier
+ * run is added to, never replaced, since its originals are gone.
+ */
+async function archiveUser(userRef, { academicYear, semester }) {
+  const archiveKey = `${academicYear}_sem${semester}`;
+  const archiveRef = userRef.collection("archivedTimetables").doc(archiveKey);
+  return userRef.firestore.runTransaction(async (tx) => {
+    const live = await tx.get(userRef.collection("timetables"));
+    const moving = live.docs.filter((d) => {
+      const t = d.data().timetableData;
+      return t && (!t.term || t.term <= archiveKey);
+    });
+    if (moving.length === 0) return 0;
+    const kept = (await tx.get(archiveRef)).data()?.timetables || [];
+    const byId = new Map(kept.map((t) => [t.id, t]));
+    for (const d of moving) {
+      const t = d.data().timetableData;
+      byId.set(t.id || d.id, t);
+    }
+    tx.set(archiveRef, {
+      academicYear,
+      semester,
+      archivedAt: FieldValue.serverTimestamp(),
+      timetables: [...byId.values()],
+    });
+    for (const d of moving) tx.delete(d.ref);
+    return moving.length;
+  });
+}
+
 exports.archiveTimetables = onCall(
-  { region: REGION, timeoutSeconds: 540, memory: "512MiB", enforceAppCheck: false },
+  { region: REGION, timeoutSeconds: 540, memory: "512MiB", maxInstances: 1, enforceAppCheck: false },
   async (request) => {
     await requireAdmin(request);
 
@@ -637,41 +680,13 @@ exports.archiveTimetables = onCall(
     for (let i = 0; i < userRefs.length; i += BATCH_SIZE) {
       const batch = userRefs.slice(i, i + BATCH_SIZE);
 
-      const results = await Promise.all(
-        batch.map(async (userRef) => {
-          const ttSnap = await userRef.collection("timetables").get();
-          if (ttSnap.empty) return { uid: userRef.id, skipped: true };
-
-          const timetables = ttSnap.docs
-            .map((doc) => doc.data().timetableData)
-            .filter(Boolean);
-
-          if (timetables.length === 0) return { uid: userRef.id, skipped: true };
-
-          return { uid: userRef.id, skipped: false, timetables };
-        })
+      const moved = await Promise.all(
+        batch.map((userRef) => archiveUser(userRef, { academicYear, semester }))
       );
-
-      for (const result of results) {
-        if (result.skipped) {
-          usersSkipped++;
-          continue;
-        }
-
-        await db
-          .collection("users")
-          .doc(result.uid)
-          .collection("archivedTimetables")
-          .doc(archiveKey)
-          .set({
-            academicYear,
-            semester,
-            archivedAt: FieldValue.serverTimestamp(),
-            timetables: result.timetables,
-          });
-
-        usersProcessed++;
-        totalTimetablesArchived += result.timetables.length;
+      for (const n of moved) {
+        if (n === 0) usersSkipped++;
+        else usersProcessed++;
+        totalTimetablesArchived += n;
       }
 
       if ((i + BATCH_SIZE) % 100 === 0) {
@@ -679,9 +694,9 @@ exports.archiveTimetables = onCall(
       }
     }
 
-    // Open the new term only after the archive copies are safely written — if
-    // this ran first and archiving then failed, every client would immediately
-    // hide timetables whose archived copy did not exist yet.
+    // Open the new term only after every timetable has moved — if this ran first
+    // and archiving then failed, every client would immediately hide timetables
+    // whose archived copy did not exist yet.
     // Forward only. Archiving an older term (a re-run, or a typo in the year)
     // used to move the pointer back and hide every current timetable. Term ids
     // sort chronologically as strings.
@@ -711,4 +726,4 @@ exports.archiveTimetables = onCall(
 );
 
 exports.isAdminEmail = isAdminEmail;
-exports._test = { professorFields, matchExisting, sameProfessor, rebuildSchedules };
+exports._test = { archiveUser, professorFields, matchExisting, sameProfessor, rebuildSchedules };

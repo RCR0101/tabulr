@@ -88,6 +88,24 @@ In this order:
   are empty there until departments publish them. `scripts/upload-branch-structure.js` **replaces every branch chart**: use it
   only to rebuild them all from scratch, and read its dry run first.
 
+## The AI assistant server
+
+`workers/tabulr-mcp` lets students use Tabulr from Claude, ChatGPT and other assistants (MCP).
+Students connect it themselves with **Connect AI** on My timetables.
+
+- **Data:** it never reads Firestore while answering. Every hour (at :17) it copies what changed
+  into R2 (`mcp/*.json`), so a data fix can take an hour or two to reach assistants.
+  Signed-in-only data comes through the `mcpData` function in `functions/mcp.js`.
+- **Switch it off:** Admin dashboard → Claude and ChatGPT Access. Takes effect within a minute.
+- **Limits** per student and for everyone are in `src/limits.js`. The account is on Cloudflare's
+  free plan, which all the Workers share.
+- **Generator:** it runs the app's own timetable generator, compiled from `tool/mcp_generator.dart`.
+  `npm run deploy` rebuilds it; deploy after changing the generator in the app.
+- **Deploy order:** `firebase deploy --only functions:node`, then `workers/acad-drives`, then
+  `cd workers/tabulr-mcp && npm run deploy`. `npm test` there runs its checks.
+- **Secrets** are listed at the top of `wrangler.toml`. `MCP_CHECK_SECRET` must match the one in
+  Firebase, and `FILE_SECRET` the one in `acad-drives`: change both sides together.
+
 ## Ground rules
 
 - **Every script dry-runs unless given `--apply` or `--commit`.** Read the whole dry run before applying.

@@ -158,6 +158,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
           ),
           const SizedBox(height: AppDesign.spacingLg),
           DropdownButtonFormField<String>(
+            borderRadius: AppDesign.cardBorderRadius(context),
             initialValue: _category,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(context, label: 'Category'),
@@ -173,6 +174,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
           ),
           const SizedBox(height: AppDesign.spacingMd),
           DropdownButtonFormField<String>(
+            borderRadius: AppDesign.cardBorderRadius(context),
             initialValue: _subCategory,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(

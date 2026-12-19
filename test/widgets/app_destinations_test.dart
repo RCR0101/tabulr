@@ -52,7 +52,7 @@ void main() {
       );
     });
 
-    test('admin and Hyderabad screens are gated to exactly one screen each', () {
+    test('admin and campus announcement screens are gated to exactly one screen each', () {
       expect(
         AppDestinations.all
             .where((d) => d.access == DestinationAccess.admin)
@@ -61,7 +61,7 @@ void main() {
       );
       expect(
         AppDestinations.all
-            .where((d) => d.access == DestinationAccess.hyderabad)
+            .where((d) => d.access == DestinationAccess.announcements)
             .map((d) => d.screen),
         [DrawerScreen.announcements],
       );

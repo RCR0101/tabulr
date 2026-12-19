@@ -39,7 +39,7 @@ bool isSignedIn() {
 /// nobody would notice until a guest saw an entry that led nowhere.
 /// [bits] is for screens built on collections the rules keep to BITS accounts;
 /// a personal Google account is signed in but never sees them.
-enum DestinationAccess { everyone, signedIn, bits, hyderabad, admin }
+enum DestinationAccess { everyone, signedIn, bits, announcements, admin }
 
 /// One navigable screen, described once.
 @immutable
@@ -82,8 +82,8 @@ class AppDestination {
       return switch (access) {
         DestinationAccess.everyone || DestinationAccess.signedIn => true,
         DestinationAccess.bits => AuthService().isBitsAccount,
-        DestinationAccess.hyderabad =>
-          CourseAnnouncementService().isHyderabadUser(),
+        DestinationAccess.announcements =>
+          CourseAnnouncementService().canUseAnnouncements(),
         DestinationAccess.admin => AdminService().isAdmin,
       };
     } catch (_) {
@@ -161,7 +161,7 @@ abstract final class AppDestinations {
       icon: Icons.campaign,
       label: 'Announcements',
       description: 'Course announcements from your classmates',
-      access: DestinationAccess.hyderabad,
+      access: DestinationAccess.announcements,
     ),
     DrawerScreen.minors => const AppDestination(
       screen: DrawerScreen.minors,

@@ -1395,6 +1395,20 @@ class AcadDriveMaster {
 
   // The fields the app shows. url and the Drive link are derived from
   // storagePath and driveFileId on the client, contributor from the drive.
+  // An admin's corrections from the app (`acad_drives_overrides/<file id>`),
+  // laid over what the crawler worked out. Kept apart from the file docs so
+  // `reclassify` and `rescore` can't undo them. Null clears a field.
+  static applyOverride(d, override) {
+    if (!override) return d;
+    const out = { ...d };
+    for (const k of ['resource_type', 'exam', 'acad_year', 'semester', 'course_codes', 'tags']) {
+      if (k in override) out[k] = override[k];
+    }
+    // `year` is only a fallback for when the term isn't known.
+    if ('acad_year' in override) out.year = null;
+    return out;
+  }
+
   static shardFile(id, d) {
     const f = { id, name: d.name, path: d.path, storagePath: d.storagePath, size: d.size, mimeType: d.mimeType, driveName: d.driveName || 'Unknown' };
     const ts = d.uploadedAt?.toDate?.();
@@ -1451,12 +1465,16 @@ class AcadDriveMaster {
     await this.initializeR2();
 
     const driveLinkMap = this._loadDriveLinkMap();
-    const snapshot = await this.db.collection('acad_drives_files').get();
-    console.log(`Reading ${snapshot.size} files...`);
+    const [snapshot, fixes] = await Promise.all([
+      this.db.collection('acad_drives_files').get(),
+      this.db.collection('acad_drives_overrides').get(),
+    ]);
+    const overrides = new Map(fixes.docs.map(d => [d.id, d.data()]));
+    console.log(`Reading ${snapshot.size} files, ${overrides.size} with admin corrections...`);
 
     const shards = new Map();
     for (const doc of snapshot.docs) {
-      const d = doc.data();
+      const d = AcadDriveMaster.applyOverride(doc.data(), overrides.get(doc.id));
       // Another record holds the same content for these courses (set by the duplicate marking pass).
       if (d.duplicateOf) continue;
       const codes = d.course_codes?.length ? this.matcher.expand(d.course_codes) : ['Uncategorized'];

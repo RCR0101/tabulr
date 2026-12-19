@@ -46,7 +46,7 @@ function getPrefix(code) {
 }
 
 async function uploadDuplicateCourses() {
-  const rawPath = path.join(__dirname, '..', '..', 'duplicate_courses.json');
+  const rawPath = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? path.join(__dirname, '..', '..', 'duplicate_courses.json');
   const raw = JSON.parse(fs.readFileSync(rawPath, 'utf8'));
 
   // Filter: group codes by canonical prefix within each course name,
@@ -95,6 +95,19 @@ async function uploadDuplicateCourses() {
 
   // Upload as a single document (well within Firestore 1MB doc limit)
   const ref = db.collection('reference').doc('duplicate_courses');
+
+  // This replaces the whole map, so pairs fixed by hand since would go too.
+  const live = (await ref.get()).data()?.codeMap ?? {};
+  const pairs = (map) => new Set(Object.entries(map).flatMap(([c, list]) => list.map((d) => `${c} = ${d}`)));
+  const [was, now] = [pairs(live), pairs(codeMap)];
+  const lost = [...was].filter((p) => !now.has(p)), gained = [...now].filter((p) => !was.has(p));
+  console.log(`Against live: ${gained.length} pairs added, ${lost.length} LOST`);
+  for (const p of lost.slice(0, 30)) console.log(`  - ${p}`);
+  if (!process.argv.includes('--commit')) {
+    console.log('\nDry run. Re-run with --commit to replace the live map.');
+    return;
+  }
+
   await ref.set({
     codeMap,
     lastUpdated: new Date().toISOString(),

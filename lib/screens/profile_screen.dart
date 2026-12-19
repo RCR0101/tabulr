@@ -125,7 +125,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       child: Row(
         children: [
-          Icon(Icons.auto_awesome, size: 18, color: scheme.primary),
+          Icon(Icons.badge_outlined, size: 18, color: scheme.primary),
           const SizedBox(width: AppDesign.spacingSm),
           Expanded(
             child: Text(
@@ -160,6 +160,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: AppDesign.spacingMd),
           DropdownButtonFormField<String>(
+            borderRadius: AppDesign.cardBorderRadius(context),
             initialValue: _primaryBranch,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
@@ -171,6 +172,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: AppDesign.spacingMd),
           DropdownButtonFormField<String?>(
+            borderRadius: AppDesign.cardBorderRadius(context),
             initialValue: _secondaryBranch,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
@@ -185,6 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: AppDesign.spacingMd),
           DropdownButtonFormField<String>(
+            borderRadius: AppDesign.cardBorderRadius(context),
             initialValue: _semester,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(

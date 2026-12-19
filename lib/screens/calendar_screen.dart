@@ -1113,6 +1113,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       );
     }
     return DropdownButtonFormField<String>(
+      borderRadius: AppDesign.cardBorderRadius(context),
       initialValue: _selectedTimetable?.id,
       isExpanded: true,
       decoration: AppDesign.inputDecoration(
@@ -2630,6 +2631,8 @@ class _AddEventDialogState extends State<_AddEventDialog> {
 
               // Day picker
               DropdownButtonFormField<DayOfWeek>(
+                borderRadius: AppDesign.cardBorderRadius(context),
+                isExpanded: true,
                 initialValue: _selectedDay,
                 decoration: AppDesign.inputDecoration(
                   context,

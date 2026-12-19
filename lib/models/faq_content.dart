@@ -60,7 +60,7 @@ class FaqCategory {
 const List<FaqCategory> faqCategories = [
   FaqCategory(
     title: '2026 Batch Onwards',
-    icon: Icons.auto_awesome_outlined,
+    icon: Icons.school_outlined,
     entries: [
       FaqEntry(
         question: 'What is different if I joined in 2026 or later?',
@@ -505,7 +505,7 @@ const List<FaqCategory> faqCategories = [
         answer:
             'If you joined in 2025 or earlier, at least 12 elective courses, chosen across the elective categories.',
         bullets: [
-          'Humanities electives (HEL), Discipline electives (DEL) and Open electives.',
+          'Humanities electives (HUEL), Discipline electives (DEL) and Open electives (OPEL).',
           'Chosen well, they let you go deeper in your discipline or broaden into another area.',
           '2026 batch onwards, for a B.E.: 4 to 6 discipline electives, 4 to 8 open electives and at least 6 restricted electives.',
         ],
@@ -631,7 +631,7 @@ const List<FaqCategory> faqCategories = [
         keywords: ['plan', 'planning', 'prerequisite', 'summer', 'clash', 'odd', 'even', 'workload'],
       ),
       FaqEntry(
-        question: 'Why take a minor instead of just taking the same courses as OpEls?',
+        question: 'Why take a minor instead of just taking the same courses as open electives?',
         answer:
             'The coursework can look identical — the difference is that a minor is structured and certified, so it demonstrates a deliberate specialisation rather than a scatter of electives.',
         bullets: [

@@ -244,9 +244,9 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       segments: [
         ButtonSegment(
           value: CreditBasis.units,
-          label: compact ? null : const Text('Credits'),
+          label: compact ? null : const Text('Units'),
           icon: const Icon(Icons.workspace_premium_outlined, size: 15),
-          tooltip: 'Credits — 2025 batch and earlier',
+          tooltip: 'Units — 2025 batch and earlier',
         ),
         ButtonSegment(
           value: CreditBasis.hours,

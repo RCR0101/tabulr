@@ -38,7 +38,7 @@ void main() {
       _course('MATH F211', lecture: 3, days: [DayOfWeek.T]),
     ]);
 
-    expect(find.text('Credits (/25)'), findsOneWidget);
+    expect(find.text('Units (/25)'), findsOneWidget);
     expect(find.text('7'), findsOneWidget);
     // Under the cap, so no warning.
     expect(find.text('over cap'), findsNothing);

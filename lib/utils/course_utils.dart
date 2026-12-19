@@ -148,12 +148,12 @@ class CourseUtils {
     }).toList();
   }
 
-  /// Drops courses that offer no sections at all.
+  /// Drops courses that offer no sections at all, keeping projects.
   ///
-  /// Such a course cannot be added to a timetable, so it is noise in a list
-  /// whose whole purpose is picking a section. They exist because the booklet
-  /// prints each course in both semester tables and the copy for the term it
-  /// is not offered in carries no rows.
+  /// Most such courses are noise in a list whose purpose is picking a section:
+  /// the booklet prints each course in both semester tables, and the copy for
+  /// the term it is not offered in carries no rows. A project has none even in
+  /// the term it runs, so it stays and can be added without one.
   static List<Course> filterOutSectionless(List<Course> courses) =>
-      courses.where((c) => c.sections.isNotEmpty).toList();
+      courses.where((c) => c.sections.isNotEmpty || c.isProject).toList();
 }

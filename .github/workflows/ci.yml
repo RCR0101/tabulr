@@ -31,6 +31,50 @@ jobs:
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
 
+  backend-and-workers-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test Cloud Functions (Node)
+        run: node --test functions/test/*.test.js
+
+      - name: Test Acad Drives & CGPA Workers
+        run: |
+          node --test workers/acad-drives/test/*.test.mjs
+          node workers/cgpa-encryption/test/crypto.test.mjs
+
+      - name: Test Acad Drives scripts
+        working-directory: scripts/acad-drives
+        run: |
+          npm ci --silent
+          node --test match.test.js enrich.test.js verify-duplicates.test.js
+
+      - name: Check Python syntax & self-checks
+        run: |
+          python3 -m py_compile functions-python/main.py functions-python/changes.py functions-python/faculty.py functions-python/upstream.py
+          python3 functions-python/faculty.py --self-check
+          python3 functions-python/upstream.py
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - run: flutter pub get
+      - run: cp lib/firebase_options.dart.sample lib/firebase_options.dart
+
+      - name: Test Tabulr MCP Worker
+        working-directory: workers/tabulr-mcp
+        run: |
+          npm ci --silent
+          npm test
+
   build-web:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

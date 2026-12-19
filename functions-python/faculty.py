@@ -71,7 +71,21 @@ def parse_profile(page):
     }
 
 
-def scrape(campus):
+def scrape(campus, existing=None):
+    """Scrape the public BITS faculty directory for [campus].
+
+    When [existing] (the current Firestore professor docs) is passed, faculty
+    whose email or exact name is already on file reuse their existing contact
+    fields instead of re-fetching every profile page sequentially each week.
+    """
+    existing_by_email = {
+        str(e.get("email") or "").strip().lower(): e
+        for e in (existing or []) if e.get("email")
+    }
+    existing_by_name = {
+        str(e.get("name") or "").strip().upper(): e
+        for e in (existing or []) if e.get("name")
+    }
     profs, seen, page_no = [], set(), 1
     while True:
         page = _fetch(AJAX, {"action": "fetch_faculties", "campus": CAMPUS_IDS[campus],
@@ -81,10 +95,22 @@ def scrape(campus):
             break
         for card in cards:
             seen.add(card["profileUrl"])
+            known = existing_by_name.get(card["name"].strip().upper())
+            if known is not None and known.get("email"):
+                card["email"] = str(known["email"]).lower()
+                if known.get("contact"):
+                    card["phone"] = str(known["contact"])
+                profs.append(card)
+                continue
             try:
                 card.update(parse_profile(_fetch(card["profileUrl"])))
             except Exception as e:  # noqa: BLE001 — keep the card, report the gap
                 print(f"  profile failed: {card['profileUrl']}: {e}", file=sys.stderr)
+            # Reuse existing lookup if we just fetched an email already known.
+            if card.get("email") and card["email"] in existing_by_email and not card.get("phone"):
+                known_email = existing_by_email[card["email"]]
+                if known_email.get("contact"):
+                    card["phone"] = str(known_email["contact"])
             profs.append(card)
             time.sleep(0.3)  # be polite to the institute's server
         print(f"page {page_no}: {len(profs)} so far", file=sys.stderr)

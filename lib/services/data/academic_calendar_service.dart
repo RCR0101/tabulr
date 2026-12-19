@@ -29,6 +29,9 @@ class AcademicCalendarService {
           .collection(FirestoreCollections.academicCalendar)
           .doc(FirestoreCollections.current);
 
+  DocumentReference<Map<String, dynamic>> _metadataRef(String campusId) =>
+      FirebaseFirestore.instance.doc('admin_metadata/calendar_$campusId');
+
   /// Events already loaded for [campusId], or an empty list if not yet loaded.
   List<AcademicCalendarEvent> eventsFor([String? campusId]) =>
       _byCampus[campusId ?? CampusService.campusId] ?? const [];
@@ -36,8 +39,9 @@ class AcademicCalendarService {
   bool isLoaded([String? campusId]) =>
       _byCampus.containsKey(campusId ?? CampusService.campusId);
 
-  /// Load the calendar for [campusId] (defaults to the current campus), falling
-  /// back to the local cache when offline. Idempotent unless [force].
+  /// Load the calendar for [campusId] (defaults to the current campus),
+  /// checking the persistent cache against `admin_metadata/calendar_<campus>`
+  /// first so cold reloads don't refetch unchanged calendars.
   Future<List<AcademicCalendarEvent>> load({
     String? campusId,
     bool force = false,
@@ -45,13 +49,29 @@ class AcademicCalendarService {
     final id = campusId ?? CampusService.campusId;
     if (!force && _byCampus.containsKey(id)) return _byCampus[id]!;
     try {
+      if (!force) {
+        final cached = await _localCache.readIfFresh(
+          _cacheKey(id),
+          metadataRef: _metadataRef(id),
+        );
+        if (cached != null) {
+          final events = _parse(cached);
+          _byCampus[id] = events;
+          return events;
+        }
+      }
+      final readAt = DateTime.now();
       final snap = await _docRef(id).get();
       final data = snap.data();
       final raw = data?['events'];
       if (raw is List) {
         final events = _parse(raw);
         _byCampus[id] = events;
-        await _localCache.write(_cacheKey(id), raw.cast<Map<String, dynamic>>());
+        await _localCache.write(
+          _cacheKey(id),
+          raw.cast<Map<String, dynamic>>(),
+          readAt: readAt,
+        );
         return events;
       }
       // Doc missing or empty: an unconfigured campus. Cache the empty state so
@@ -87,10 +107,19 @@ class AcademicCalendarService {
   Future<void> save(String campusId, List<AcademicCalendarEvent> events) async {
     final sorted = [...events]..sort((a, b) => a.date.compareTo(b.date));
     final json = [for (final e in sorted) e.toJson()];
+    final stamp = DateTime.now().toUtc().toIso8601String();
     await _docRef(campusId).set({
       'events': json,
-      'updatedAt': DateTime.now().toIso8601String(),
+      'updatedAt': stamp,
     }, SetOptions(merge: true));
+    try {
+      await _metadataRef(campusId).set(
+        {'lastUpdated': stamp},
+        SetOptions(merge: true),
+      );
+    } catch (_) {
+      // Non-fatal: the calendar doc itself was saved.
+    }
     _byCampus[campusId] = sorted;
     await _localCache.write(_cacheKey(campusId), json);
   }

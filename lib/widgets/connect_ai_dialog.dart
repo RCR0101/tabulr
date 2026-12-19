@@ -82,13 +82,11 @@ abstract final class ConnectAi {
     },
   });
 
+  static const claudeCodeCommand =
+      'claude mcp add --transport http --scope user tabulr $_address';
+
   /// Assistant, the command that adds Tabulr, and how to sign in after it.
   static const commands = [
-    (
-      'Claude Code',
-      'claude mcp add --transport http --scope user tabulr $_address',
-      'Then type /mcp in Claude Code and choose tabulr to sign in.',
-    ),
     (
       'Codex',
       'codex mcp add tabulr --url $_address',
@@ -107,6 +105,16 @@ abstract final class ConnectAi {
     'Use Tabulr to find last year\'s DBMS midsem with solutions',
     'Use Tabulr to see which of my electives usually run next semester',
   ];
+
+  static const _claudeColor = Color(0xFFD97757);
+
+  static Widget _claudeMark(BuildContext context, {double size = 20}) =>
+      Image.asset('images/mark_claude.png', width: size, height: size, color: _claudeColor);
+
+  /// OpenAI's mark is black on light and white on dark.
+  static Widget _openAiMark(BuildContext context, {double size = 20}) =>
+      Image.asset('images/mark_openai.png',
+          width: size, height: size, color: Theme.of(context).colorScheme.onSurface);
 
   static Future<void> _open(Uri url) async {
     final web = url.isScheme('https');
@@ -147,49 +155,257 @@ abstract final class ConnectAi {
         title: 'Connect your AI assistant',
         actions: _done(context),
         icon: Icons.smart_toy_outlined,
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Ask it to build a timetable, check for clashes or find past '
-              'papers. You sign in with your BITS Google account. It can look '
-              'things up but can\'t change anything in Tabulr.',
-            ),
-            const SizedBox(height: AppDesign.spacingSm),
-            _choice('Claude', 'Opens Claude with Tabulr filled in', Icons.open_in_new, () => open(claudeUrl)),
-            _choice('ChatGPT', 'Four steps on the web', Icons.chevron_right, () => _showChatGpt(context, open)),
-            _choice('Other assistants', 'Claude Code, Codex, Gemini, Cursor, VS Code and more', Icons.chevron_right,
-                () => _showOthers(context, open)),
-            const Divider(),
-            Text('Try asking', style: Theme.of(context).textTheme.titleSmall),
-            for (final question in examples)
-              Material(
-                type: MaterialType.transparency,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: Text(question),
-                  trailing: const Icon(Icons.copy, size: 18),
-                  onTap: () => _copy(question, 'Question'),
-                ),
-              ),
-            const Divider(),
-            _SavedAccessSwitch(access ?? _savedAccess),
-          ],
-        ),
+        maxWidth: 720,
+        content: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 560;
+              final scheme = Theme.of(context).colorScheme;
+              final claude = _choice(
+                context,
+                'Claude',
+                wide ? '1-click setup' : 'One-click custom connector',
+                _claudeMark(context),
+                Icons.open_in_new_rounded,
+                () => open(claudeUrl),
+                accent: _claudeColor,
+                vertical: wide,
+              );
+              final claudeCode = _choice(
+                context,
+                'Claude Code',
+                wide ? 'One command' : 'One command in your terminal',
+                _claudeMark(context),
+                Icons.chevron_right_rounded,
+                () => _showClaudeCode(context),
+                accent: _claudeColor,
+                vertical: wide,
+              );
+              final chatGpt = _choice(
+                context,
+                'ChatGPT',
+                wide ? '4-step setup' : 'Four steps on the web',
+                _openAiMark(context),
+                Icons.chevron_right_rounded,
+                () => _showChatGpt(context, open),
+                accent: scheme.onSurface,
+                vertical: wide,
+              );
+              final others = _choice(
+                context,
+                'Other assistants',
+                wide ? 'Gemini, Cursor & more' : 'Codex, Gemini CLI, Cursor, VS Code & more',
+                Icon(Icons.terminal_rounded, size: 18, color: scheme.primary),
+                Icons.chevron_right_rounded,
+                () => _showOthers(context, open),
+                vertical: wide,
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _scopeStrip(context),
+                  const SizedBox(height: 12),
+                  if (wide)
+                    Row(
+                      children: [
+                        Expanded(child: claude),
+                        const SizedBox(width: 8),
+                        Expanded(child: claudeCode),
+                        const SizedBox(width: 8),
+                        Expanded(child: chatGpt),
+                        const SizedBox(width: 8),
+                        Expanded(child: others),
+                      ],
+                    )
+                  else ...[
+                    claude,
+                    const SizedBox(height: 6),
+                    claudeCode,
+                    const SizedBox(height: 6),
+                    chatGpt,
+                    const SizedBox(height: 6),
+                    others,
+                  ],
+                  const SizedBox(height: 12),
+                  Text(
+                    'Try asking',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final question in examples)
+                        ActionChip(
+                          avatar: Icon(
+                            Icons.copy_rounded,
+                            size: 13,
+                            color: scheme.primary,
+                          ),
+                          label: Text(
+                            question,
+                            style: Theme.of(context).textTheme.labelSmall,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _copy(question, 'Question'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _SavedAccessSwitch(access ?? _savedAccess),
+                  Text(
+                    'Daily limit: 200 lookups / 30 builds · resets 05:30 IST. '
+                    'Disconnect anytime in your assistant settings.',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              );
+            },
+          ),
       );
 
-  static Widget _choice(String title, String subtitle, IconData trailing, VoidCallback onTap) => Material(
-        type: MaterialType.transparency,
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(title),
-          subtitle: Text(subtitle),
-          trailing: Icon(trailing, size: 20),
-          onTap: onTap,
+  static Widget _scopeStrip(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget pill(IconData icon, String label, Color color) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 12, color: color),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ],
+          ),
+        );
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        pill(Icons.check_rounded, 'Read-only', scheme.primary),
+        pill(Icons.check_rounded, 'Timetables', AppDesign.success(context)),
+        pill(Icons.check_rounded, 'Past papers', AppDesign.success(context)),
+        pill(Icons.block_rounded, 'No grades', scheme.error),
+      ],
+    );
+  }
+
+  static Widget _choice(
+    BuildContext context,
+    String title,
+    String subtitle,
+    Widget mark,
+    IconData trailing,
+    VoidCallback onTap, {
+    Color? accent,
+    bool vertical = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final tint = accent ?? scheme.primary;
+    final iconBox = Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.12),
+        borderRadius: AppDesign.innerBorderRadius(context),
+      ),
+      child: mark,
+    );
+    return Material(
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppDesign.cardBorderRadius(context),
+        side: BorderSide(color: scheme.outline.withValues(alpha: 0.18)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: vertical ? 12 : 9,
+          ),
+          child: vertical
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        iconBox,
+                        const Spacer(),
+                        Icon(trailing, size: 16, color: scheme.onSurfaceVariant),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    iconBox,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(trailing, size: 18, color: scheme.onSurfaceVariant),
+                  ],
+                ),
         ),
-      );
+      ),
+    );
+  }
 
   static List<Widget> _done(BuildContext context) => [
         AppButton(
@@ -198,6 +414,34 @@ abstract final class ConnectAi {
           onTap: () => Navigator.of(context).pop(),
         ),
       ];
+
+  static Future<void> _showClaudeCode(BuildContext context) =>
+      AppDialog.adaptive<void>(
+        context: context,
+        title: 'Connect Claude Code',
+        actions: _done(context),
+        maxWidth: 560,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                _claudeMark(context, size: 28),
+                const SizedBox(width: AppDesign.spacingSm + 4),
+                const Expanded(child: Text('Run this in your terminal:')),
+              ],
+            ),
+            const SizedBox(height: AppDesign.spacingSm + 4),
+            const _CopyBox(text: claudeCodeCommand, what: 'Command', monospace: true),
+            const SizedBox(height: AppDesign.spacingMd),
+            const Text(
+              'Then type /mcp in Claude Code, choose tabulr and sign in with '
+              'your BITS Google account. It is there in every project after that.',
+            ),
+          ],
+        ),
+      );
 
   static Future<void> _showChatGpt(BuildContext context, Future<void> Function(Uri) open) {
     const steps = [
@@ -210,6 +454,8 @@ abstract final class ConnectAi {
       context: context,
       title: 'Connect to ChatGPT',
       actions: _done(context),
+      icon: Icons.chat_bubble_outline_rounded,
+      maxWidth: 520,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -241,53 +487,180 @@ abstract final class ConnectAi {
 
   static Future<void> _showOthers(BuildContext context, Future<void> Function(Uri) open) {
     final text = Theme.of(context).textTheme;
-    Widget heading(String s) => Padding(
-          padding: const EdgeInsets.only(top: AppDesign.spacingLg, bottom: AppDesign.spacingXs),
-          child: Text(s, style: text.titleSmall),
-        );
-    return AppDialog.adaptive<void>(
-      context: context,
-      title: 'Connect another assistant',
-      actions: _done(context),
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            'Any assistant that can add a remote MCP server works. Give it this '
-            'address and sign in with your BITS Google account. If it asks, '
-            'choose HTTP and OAuth, and leave the client ID and secret empty.',
-          ),
-          const SizedBox(height: AppDesign.spacingSm),
-          const _CopyBox(text: _address, what: 'Address'),
-          heading('Add it to an editor'),
-          Wrap(
-            spacing: AppDesign.spacingSm,
-            runSpacing: AppDesign.spacingSm,
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget sectionLabel(String label, IconData icon) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
             children: [
-              AppButton(
-                label: 'VS Code',
-                icon: Icons.open_in_new,
-                variant: AppButtonVariant.secondary,
-                onTap: () => open(vsCodeUrl),
-              ),
-              AppButton(
-                label: 'Cursor',
-                icon: Icons.open_in_new,
-                variant: AppButtonVariant.secondary,
-                onTap: () => open(cursorUrl),
+              Icon(icon, size: 14, color: scheme.primary),
+              const SizedBox(width: 6),
+              Text(
+                label.toUpperCase(),
+                style: text.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                ),
               ),
             ],
           ),
-          for (final (name, command, signIn) in commands) ...[
-            heading(name),
-            _CopyBox(text: command, what: 'Command'),
-            const SizedBox(height: AppDesign.spacingXs),
-            Text(signIn, style: text.bodySmall),
+        );
+
+    Widget panel(Widget child) => Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: AppDesign.cardBorderRadius(context),
+            border: Border.all(color: scheme.outline.withValues(alpha: 0.2)),
+          ),
+          child: child,
+        );
+
+    final editorsAndConfig = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        panel(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              sectionLabel('One-click editors', Icons.code_rounded),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      label: 'VS Code',
+                      icon: Icons.open_in_new,
+                      variant: AppButtonVariant.secondary,
+                      onTap: () => open(vsCodeUrl),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AppButton(
+                      label: 'Cursor',
+                      icon: Icons.open_in_new,
+                      variant: AppButtonVariant.secondary,
+                      onTap: () => open(cursorUrl),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        panel(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              sectionLabel('Config file (mcp.json)', Icons.data_object_rounded),
+              _CopyBox(text: configJson, what: 'Config', monospace: true),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final cliCommands = panel(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          sectionLabel('CLI commands', Icons.terminal_rounded),
+          for (final (i, (name, command, signIn)) in commands.indexed) ...[
+            if (i > 0) const SizedBox(height: 10),
+            Row(
+              children: [
+                Text(
+                  name,
+                  style: text.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    signIn,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: text.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            _CopyBox(text: command, what: 'Command', monospace: true, compact: true),
           ],
-          heading('Config file (mcp.json)'),
-          _CopyBox(text: configJson, what: 'Config'),
         ],
+      ),
+    );
+
+    return AppDialog.adaptive<void>(
+      context: context,
+      title: 'Connect another assistant',
+      icon: Icons.terminal_rounded,
+      maxWidth: 780,
+      actions: _done(context),
+      content: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 560;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (wide)
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 4,
+                      child: Text(
+                        'Remote MCP · HTTP & OAuth.\n'
+                        'Leave client ID and secret empty, then sign in with your BITS Google account.',
+                        style: text.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                      flex: 5,
+                      child: _CopyBox(text: _address, what: 'Address', monospace: true),
+                    ),
+                  ],
+                )
+              else ...[
+                Text(
+                  'Remote MCP · HTTP & OAuth. Leave client ID and secret empty, '
+                  'then sign in with your BITS Google account.',
+                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 8),
+                const _CopyBox(text: _address, what: 'Address', monospace: true),
+              ],
+              const SizedBox(height: 14),
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 5, child: editorsAndConfig),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 6, child: cliCommands),
+                  ],
+                )
+              else ...[
+                editorsAndConfig,
+                const SizedBox(height: 12),
+                cliCommands,
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -342,36 +715,52 @@ class _SavedAccessSwitchState extends State<_SavedAccessSwitch> {
 
 /// Text to paste elsewhere: shown whole, selectable, with a copy button.
 class _CopyBox extends StatelessWidget {
-  const _CopyBox({required this.text, required this.what});
+  const _CopyBox({
+    required this.text,
+    required this.what,
+    this.monospace = false,
+    this.compact = false,
+  });
 
   final String text;
   final String what;
+  final bool monospace;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.only(left: AppDesign.spacingSm + 4),
+      padding: const EdgeInsets.only(left: 10),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: AppDesign.cardBorderRadius(context),
+        borderRadius: AppDesign.innerBorderRadius(context),
+        border: Border.all(
+          color: theme.colorScheme.outline.withValues(alpha: 0.2),
+        ),
       ),
       child: Row(
+        crossAxisAlignment:
+            text.contains('\n') ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppDesign.spacingSm),
+              padding: EdgeInsets.symmetric(vertical: compact ? 6 : 8),
               child: SelectableText(
                 text,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface,
+                  fontFamily: monospace ? 'monospace' : null,
+                  fontSize: monospace ? (compact ? 11 : 11.5) : null,
+                  height: monospace ? 1.35 : null,
                 ),
               ),
             ),
           ),
           IconButton(
             tooltip: 'Copy ${what.toLowerCase()}',
-            icon: const Icon(Icons.copy, size: 18),
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.copy_rounded, size: 16),
             onPressed: () => ConnectAi._copy(text, what),
           ),
         ],

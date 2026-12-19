@@ -275,6 +275,24 @@ def test_goa_parses_a_known_course():
     assert len(c["sections"]) > 1, "expected multiple sections"
 
 
+def test_goa_section_on_two_rows_is_one_section():
+    def row(stat, sec, who, when, room, code="", title=""):
+        r = [""] * 12
+        r[1], r[2], r[4], r[5], r[6], r[7], r[8] = code, title, stat, sec, who, when, room
+        return r
+
+    data = [
+        row("P", "1", "A B/ C D", "M 2", "CC 219", "ME U103", "ENGINEERING DESIGN"),
+        row("P", "1", "", "F 2", "WS"),
+        row("P", "2", "E F", "T 3", "CC 219"),
+    ]
+    sections = main.parse_goa_course_group(data, 0, 1)["course"]["sections"]
+    assert [s["sectionId"] for s in sections] == ["P1", "P2"]
+    assert sections[0]["room"] == "CC 219 / WS"
+    assert sections[0]["instructor"] == "A B, C D"
+    assert len(sections[0]["schedule"]) == 2, sections[0]["schedule"]
+
+
 def test_goa_finds_the_course_code_column():
     """The 2026-27 booklet dropped COM CODE, sliding the code from column 1 to 0.
 

@@ -33,6 +33,8 @@ class _LabAvoidanceDialogState extends State<LabAvoidanceDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<DayOfWeek>(
+              borderRadius: AppDesign.cardBorderRadius(context),
+              isExpanded: true,
               decoration: AppDesign.inputDecoration(context, label: 'Day'),
               initialValue: _selectedDay,
               items: DayOfWeek.values.map((day) => DropdownMenuItem(

@@ -1,3 +1,4 @@
+import '../../constants/app_constants.dart';
 import '../../models/course.dart';
 import '../../models/timetable.dart';
 import '../../utils/datetime_utils.dart';
@@ -199,6 +200,27 @@ class ClashDetector {
         '(${duplicates.first.sectionId}). Remove it before adding ${newSection.sectionId}.',
         conflictingCourses: [newSection.courseCode],
       );
+    }
+
+    // A course with no class hours can't clash, so nothing else would stop a
+    // timetable filling up with them.
+    bool unscheduled(SelectedSection s) =>
+        _findCourse(courses, s.courseCode)?.isUnscheduled ??
+        s.section.isUnscheduled;
+    if (unscheduled(newSection)) {
+      final others = {
+        for (final s in currentSections)
+          if (s.courseCode != newSection.courseCode && unscheduled(s))
+            s.courseCode,
+      };
+      if (others.length >= AppLimits.maxUnscheduledCourses) {
+        return AddSectionCheck.blocked(
+          AddBlockReason.tooManyUnscheduled,
+          'You can add up to ${AppLimits.maxUnscheduledCourses} courses with no '
+          'class hours. Remove one of ${others.join(', ')} first.',
+          conflictingCourses: others.toList(),
+        );
+      }
     }
 
     // Only conflicts the new section itself causes — a pre-existing clash
@@ -597,6 +619,9 @@ class ClashDetector {
 
 /// Why [ClashDetector.evaluateAdd] refused an add.
 enum AddBlockReason {
+  /// Already holds the most courses with no class hours a timetable may have.
+  tooManyUnscheduled,
+
   /// The course already has a section of this type selected.
   duplicateSectionType,
 

@@ -180,8 +180,8 @@ class PageInfoHelper {
       ),
       FeatureInfo(
         Icons.schedule_outlined,
-        'Credits vs credit hours',
-        '2026 batch onwards registers in credit hours; 2025 batch and earlier in credits. A timetable counts one way or the other, never both',
+        'Units vs credit hours',
+        '2026 batch onwards registers in credit hours; 2025 batch and earlier in units. A timetable counts one way or the other, never both',
       ),
     ],
   );
@@ -339,8 +339,8 @@ class PageInfoHelper {
       ),
       FeatureInfo(
         Icons.schedule_outlined,
-        'Credits vs credit hours',
-        '2026 batch onwards is graded in credit hours; 2025 batch and earlier in credits. A record uses one or the other, so courses of the other kind are not accepted',
+        'Units vs credit hours',
+        '2026 batch onwards is graded in credit hours; 2025 batch and earlier in units. A record uses one or the other, so courses of the other kind are not accepted',
       ),
     ],
   );

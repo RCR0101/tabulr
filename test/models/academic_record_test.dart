@@ -21,6 +21,54 @@ AcademicRecord recordOf(Map<String, ({String grade, double credits})> courses) {
 }
 
 void main() {
+  group('courses cleared without a letter grade', () {
+    CGPAData data(List<(String, String, String)> rows) => CGPAData(semesters: {
+          for (final sem in {for (final r in rows) r.$1})
+            sem: SemesterData(semesterName: sem, courses: [
+              for (final (s, code, grade) in rows)
+                if (s == sem)
+                  CourseEntry(
+                    courseCode: code,
+                    courseTitle: code,
+                    credits: 3,
+                    courseType: CourseType.atc,
+                    grade: grade,
+                  ),
+            ]),
+        });
+    AcademicRecord record(CGPAData d) => AcademicRecord(
+          attempts: {
+            for (final e in d.completionAttempts().entries)
+              AcademicRecord.normalizeCode(e.key): e.value,
+          },
+          cgpa: d.cgpa,
+        );
+
+    test('GD clears BITS F225 and stays out of the CGPA', () {
+      final r = record(data([('1-1', 'BITS F225', 'GD')]));
+      expect(r.hasPassed('BITS F225'), isTrue);
+      expect(r.cgpaAcross(['BITS F225']), isNull);
+    });
+
+    test('NC and US are to be retaken; a report is neither', () {
+      final r = record(data([
+        ('1-1', 'A F111', 'NC'),
+        ('1-1', 'B F111', 'US'),
+        ('1-1', 'C F111', 'GA'),
+      ]));
+      expect(r.hasFailed('A F111') && r.hasFailed('B F111'), isTrue);
+      expect(r.hasPassed('A F111') || r.hasPassed('B F111'), isFalse);
+      expect(r.gradeFor('C F111'), isNull);
+    });
+
+    test('a pass after an NC clears it, and a later NC does not undo it', () {
+      final retaken = record(data([('1-1', 'A F111', 'NC'), ('1-2', 'A F111', 'GD')]));
+      expect(retaken.hasPassed('A F111'), isTrue);
+      final again = record(data([('1-1', 'A F111', 'GD'), ('1-2', 'A F111', 'NC')]));
+      expect(again.hasPassed('A F111'), isTrue);
+    });
+  });
+
   group('normalizeCode', () {
     test('strips the spacing that differs between sources', () {
       // The Bulletin writes "CS F320"; a pasted performance sheet may not.

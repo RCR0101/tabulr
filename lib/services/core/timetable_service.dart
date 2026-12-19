@@ -325,6 +325,12 @@ class TimetableService {
     for (var i = 0; i < timetable.selectedSections.length; i++) {
       final sel = timetable.selectedSections[i];
       final course = byCode[sel.courseCode];
+      // Added without a section and the course still has none: nothing moved.
+      if (sel.sectionId == Section.unlistedId &&
+          course != null &&
+          course.sections.isEmpty) {
+        continue;
+      }
       final fresh = course?.sections
           .cast<Section?>()
           .firstWhere((s) => s!.sectionId == sel.sectionId, orElse: () => null);
@@ -460,7 +466,7 @@ class TimetableService {
         orElse: () => throw Exception('Course not found: $courseCode'),
       );
 
-      final section = course.sections.firstWhere(
+      final section = course.addableSections.firstWhere(
         (s) => s.sectionId == sectionId,
         orElse: () => throw Exception('Section not found: $sectionId'),
       );
@@ -547,7 +553,7 @@ class TimetableService {
         orElse: () => throw Exception('Course not found: $courseCode'),
       );
 
-      final section = course.sections.firstWhere(
+      final section = course.addableSections.firstWhere(
         (s) => s.sectionId == sectionId,
         orElse: () => throw Exception('Section not found: $sectionId'),
       );

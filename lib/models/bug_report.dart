@@ -37,7 +37,7 @@ const Map<String, List<String>> bugReportTaxonomy = {
     'Missing course',
     'Wrong professor',
     'Wrong section timing',
-    'Wrong credits',
+    'Wrong units or credit hours',
     'Duplicate course',
     'Something else',
   ],
