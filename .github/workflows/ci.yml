@@ -42,7 +42,9 @@ jobs:
           node-version: 22
 
       - name: Test Cloud Functions (Node)
-        run: node --test functions/test/*.test.js
+        run: |
+          npm ci --prefix functions --silent
+          node --test functions/test/*.test.js
 
       - name: Test Acad Drives & CGPA Workers
         run: |
