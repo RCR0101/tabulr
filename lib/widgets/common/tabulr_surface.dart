@@ -15,7 +15,7 @@ class TabulrSurface extends StatelessWidget {
     this.level = TabulrSurfaceLevel.panel,
     this.padding,
     this.borderRadius,
-    this.clipBehavior = Clip.none,
+    this.clipBehavior = Clip.antiAlias,
   });
 
   final Widget child;

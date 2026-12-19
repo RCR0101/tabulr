@@ -187,42 +187,50 @@ class _WorkspaceTab extends StatelessWidget {
       button: true,
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          hoverColor: scheme.primary.withValues(alpha: 0.05),
-          focusColor: scheme.primary.withValues(alpha: 0.08),
-          splashColor: scheme.primary.withValues(alpha: 0.08),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: WorkspaceTabs.preferredHeight,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  AnimatedDefaultTextStyle(
-                    duration: duration,
-                    curve: Curves.easeOutCubic,
-                    style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                      color:
-                          selected ? scheme.primary : scheme.onSurfaceVariant,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                    child: Text(label, maxLines: 1),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 3,
-                    child: AnimatedContainer(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            hoverColor: scheme.primary.withValues(alpha: 0.07),
+            focusColor: scheme.primary.withValues(alpha: 0.10),
+            splashColor: scheme.primary.withValues(alpha: 0.10),
+            highlightColor: scheme.primary.withValues(alpha: 0.08),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: WorkspaceTabs.preferredHeight - 8,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AnimatedDefaultTextStyle(
                       duration: duration,
                       curve: Curves.easeOutCubic,
-                      height: 2,
-                      color: selected ? scheme.primary : Colors.transparent,
+                      style: Theme.of(context).textTheme.labelLarge!.copyWith(
+                        color:
+                            selected ? scheme.primary : scheme.onSurfaceVariant,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                      child: Text(label, maxLines: 1),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      left: 2,
+                      right: 2,
+                      bottom: 0,
+                      child: AnimatedContainer(
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: selected ? scheme.primary : Colors.transparent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

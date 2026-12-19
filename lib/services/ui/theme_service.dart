@@ -1105,6 +1105,11 @@ ThemeData _buildTheme(_ThemeColors c) {
     primaryColor: c.background,
     scaffoldBackgroundColor: c.background,
     cardColor: surfaceContainerLow,
+    splashFactory: InkSparkle.splashFactory,
+    hoverColor: c.primary.withValues(alpha: isDark ? 0.075 : 0.055),
+    highlightColor: c.primary.withValues(alpha: isDark ? 0.11 : 0.085),
+    splashColor: c.primary.withValues(alpha: isDark ? 0.12 : 0.09),
+    focusColor: c.primary.withValues(alpha: isDark ? 0.12 : 0.09),
     colorScheme: (isDark ? const ColorScheme.dark() : const ColorScheme.light())
         .copyWith(
           primary: c.primary,
@@ -1165,15 +1170,45 @@ ThemeData _buildTheme(_ThemeColors c) {
       color: surfaceContainerLow,
       elevation: g.cardElevation,
       surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(g.cardRadius),
         side:
             g.cardBorderWidth > 0
                 ? BorderSide(
-                  color: c.outline.withValues(alpha: 0.55),
+                  color: c.outline.withValues(alpha: isDark ? 0.38 : 0.42),
                   width: g.cardBorderWidth,
                 )
                 : BorderSide.none,
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(g.buttonRadius),
+          ),
+        ),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return c.primary.withValues(alpha: isDark ? 0.16 : 0.12);
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)) {
+            return c.primary.withValues(alpha: isDark ? 0.10 : 0.08);
+          }
+          return null;
+        }),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: surfaceContainerHigh,
+        foregroundColor: onSurface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(g.buttonRadius),
+        ),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -1321,9 +1356,25 @@ ThemeData _buildTheme(_ThemeColors c) {
     listTileTheme: ListTileThemeData(
       iconColor: c.labelColor,
       selectedColor: c.primary,
-      selectedTileColor: c.primary.withValues(alpha: 0.08),
+      selectedTileColor: c.primary.withValues(alpha: 0.09),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(g.cardRadius),
+        borderRadius: BorderRadius.circular(g.buttonRadius),
+      ),
+    ),
+    menuButtonTheme: MenuButtonThemeData(
+      style: ButtonStyle(
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(g.buttonRadius - 2),
+          ),
+        ),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)) {
+            return c.primary.withValues(alpha: isDark ? 0.10 : 0.08);
+          }
+          return null;
+        }),
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(

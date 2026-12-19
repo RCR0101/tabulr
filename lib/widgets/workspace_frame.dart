@@ -52,7 +52,8 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
   bool _tabsVisible = true;
   late final AnimationController _switchController;
   late final Animation<double> _switchFade;
-  late final Animation<Offset> _switchSlide;
+  late final CurvedAnimation _switchCurve;
+  Offset _switchBegin = Offset.zero;
 
   @override
   void initState() {
@@ -62,31 +63,52 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
       duration: AppDesign.motionFast,
       value: 1.0,
     );
-    final curved = CurvedAnimation(
+    _switchCurve = CurvedAnimation(
       parent: _switchController,
       curve: AppDesign.curveStandard,
     );
-    _switchFade = Tween<double>(begin: 0.84, end: 1.0).animate(curved);
-    _switchSlide = Tween<Offset>(
-      begin: const Offset(0, 0.008),
-      end: Offset.zero,
-    ).animate(curved);
+    _switchFade = Tween<double>(begin: 0.84, end: 1.0).animate(_switchCurve);
   }
 
   @override
   void didUpdateWidget(WorkspaceFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedId != widget.selectedId ||
-        oldWidget.workspace.workspace != widget.workspace.workspace) {
+    final wsChanged =
+        oldWidget.workspace.workspace != widget.workspace.workspace;
+    final tabChanged = oldWidget.selectedId != widget.selectedId;
+    if (wsChanged || tabChanged) {
       _showTabs();
+      if (wsChanged) {
+        final oldIdx = oldWidget.workspaces.indexWhere(
+          (w) => w.workspace == oldWidget.workspace.workspace,
+        );
+        final newIdx = widget.workspaces.indexWhere(
+          (w) => w.workspace == widget.workspace.workspace,
+        );
+        final dy = newIdx >= oldIdx ? 0.014 : -0.014;
+        _switchBegin = Offset(0, dy);
+      } else {
+        final oldIdx = oldWidget.entries.indexWhere(
+          (e) => e.id == oldWidget.selectedId,
+        );
+        final newIdx = widget.entries.indexWhere(
+          (e) => e.id == widget.selectedId,
+        );
+        final dx = newIdx >= oldIdx ? 0.022 : -0.022;
+        _switchBegin = Offset(dx, 0);
+      }
       if (!MediaQuery.disableAnimationsOf(context)) {
         _switchController.forward(from: 0.0);
       }
     }
   }
 
+  Animation<Offset> get _switchSlide =>
+      Tween<Offset>(begin: _switchBegin, end: Offset.zero).animate(_switchCurve);
+
   @override
   void dispose() {
+    _switchCurve.dispose();
     _switchController.dispose();
     super.dispose();
   }
@@ -401,9 +423,15 @@ class _WorkspaceDockItem extends StatelessWidget {
       selected: selected,
       button: true,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        child: ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          hoverColor: scheme.primary.withValues(alpha: 0.07),
+          highlightColor: scheme.primary.withValues(alpha: 0.09),
+          splashColor: scheme.primary.withValues(alpha: 0.10),
+          child: ExcludeSemantics(
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -449,6 +477,7 @@ class _WorkspaceDockItem extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );

@@ -606,7 +606,10 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
             ),
             ),
             AnimatedCrossFade(
-              duration: AppDesign.animDurationNormal,
+              duration:
+                  MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : AppDesign.animDurationNormal,
               crossFadeState: _showAdvancedFilters
                   ? CrossFadeState.showSecond
                   : CrossFadeState.showFirst,

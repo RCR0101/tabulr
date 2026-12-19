@@ -281,21 +281,29 @@ class AppSidebar extends StatelessWidget {
                     ),
                     Material(
                       color: Color.alphaBlend(
-                        scheme.primary.withValues(alpha: .07 * emphasis),
+                        scheme.primary.withValues(alpha: .10 * emphasis),
                         Colors.transparent,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: AppDesign.cardBorderRadius(context),
                         side:
-                            outlined
+                            selected
                                 ? BorderSide(
-                                  color: scheme.outline.withValues(alpha: 0.2),
+                                  color: scheme.primary.withValues(alpha: 0.18),
+                                )
+                                : outlined
+                                ? BorderSide(
+                                  color: scheme.outline.withValues(alpha: 0.22),
                                 )
                                 : BorderSide.none,
                       ),
+                      clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: onTap,
                         borderRadius: AppDesign.cardBorderRadius(context),
+                        hoverColor: scheme.primary.withValues(alpha: 0.065),
+                        highlightColor: scheme.primary.withValues(alpha: 0.09),
+                        splashColor: scheme.primary.withValues(alpha: 0.09),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 48),
                           child: Padding(
