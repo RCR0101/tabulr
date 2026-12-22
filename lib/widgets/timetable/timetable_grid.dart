@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 
@@ -11,6 +12,7 @@ import '../../utils/datetime_utils.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
 import 'course_palette.dart';
+import '../section_preview.dart';
 import 'timetable_blocks.dart';
 
 /// Which cell fields a block should render. Enumerated rather than
@@ -141,8 +143,36 @@ class _TimetableGridState extends State<TimetableGrid>
     }
   }
 
+  /// The section pointed at in the course list beside this grid, if any.
+  ValueNotifier<SectionPreview?>? _previewScope;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope =
+        widget.isForExport ? null : SectionPreviewScope.maybeOf(context);
+    if (scope == _previewScope) return;
+    _previewScope?.removeListener(_onPreview);
+    _previewScope = scope?..addListener(_onPreview);
+  }
+
+  void _onPreview() => setState(() {});
+
+  /// Null once the section is on the timetable: its real card says it better.
+  SectionPreview? get _preview {
+    final preview = _previewScope?.value;
+    if (preview == null) return null;
+    final placed = widget.slots.any(
+      (s) =>
+          s.courseCode == preview.course.courseCode &&
+          s.sectionId == preview.section.sectionId,
+    );
+    return placed ? null : preview;
+  }
+
   @override
   void dispose() {
+    _previewScope?.removeListener(_onPreview);
     _dayTicker?.cancel();
     _pulse.dispose();
     _bodyHorizontal.removeListener(_syncHeaderScroll);
@@ -290,8 +320,22 @@ class _TimetableGridState extends State<TimetableGrid>
 
   _GridGeometry _measure(BoxConstraints constraints, TimetableBlockMap blocks) {
     final vertical = widget.layout == TimetableLayout.vertical;
-    final hours = blocks.visibleHours(showAll: widget.showAllHours);
-    final days = blocks.visibleDays(showAll: widget.showAllHours);
+    var hours = blocks.visibleHours(showAll: widget.showAllHours);
+    var days = blocks.visibleDays(showAll: widget.showAllHours);
+    if (_preview case final preview?) {
+      // Make room for every section of the course at once, so the week does
+      // not resize again on the way down its list.
+      final entries = preview.course.sections.expand((s) => s.schedule);
+      final lastHour = entries
+          .expand((e) => e.hours)
+          .where((h) => h <= TimetableBlockMap.lastHour)
+          .fold(hours.last, max);
+      final lastDay = entries
+          .expand((e) => e.days)
+          .fold(days.last.index, (last, d) => max(last, d.index));
+      hours = [for (var h = hours.first; h <= lastHour; h++) h];
+      days = DayOfWeek.values.sublist(0, lastDay + 1);
+    }
 
     // Accessibility text scaling has to widen the gutter and heighten the rows,
     // or large type clips — the old grid hardcoded `headingRowHeight: 60` while
@@ -640,6 +684,9 @@ class _TimetableGridState extends State<TimetableGrid>
     _GridGeometry geo,
     DayOfWeek day,
   ) {
+    if (_preview case final preview?) {
+      return _layWithPreview(context, blocks, geo, day, preview);
+    }
     if (!_canGhost) return _layBlocks(context, blocks.laidOutFor(day), geo);
     return ValueListenableBuilder<String?>(
       valueListenable: _ghostKey,
@@ -840,6 +887,70 @@ class _TimetableGridState extends State<TimetableGrid>
     return _layBlocks(
       context,
       TimetableBlockMap.layOut([...placed, ...tiles.keys]),
+      geo,
+      instead: tiles,
+    );
+  }
+
+  /// The day with [preview] drawn where it would meet, red where it would
+  /// collide. The section it would replace does not count as a collision.
+  Widget _layWithPreview(
+    BuildContext context,
+    TimetableBlockMap blocks,
+    _GridGeometry geo,
+    DayOfWeek day,
+    SectionPreview preview,
+  ) {
+    final SectionPreview(:course, :section) = preview;
+    final placed = blocks.blocksFor(day);
+    final replaced = {
+      for (final s in course.sections)
+        if (s.type == section.type) '${course.courseCode}-${s.sectionId}',
+    };
+    final firstDay =
+        (section.schedule.expand((e) => e.days).toList()
+              ..sort((a, b) => a.index.compareTo(b.index)))
+            .firstOrNull;
+    final tiles = <CourseBlock, Widget>{};
+    for (final entry in section.schedule) {
+      if (!entry.days.contains(day) || entry.hours.isEmpty) continue;
+      for (final (start, end) in _runs(entry.hours)) {
+        final card = _GhostCard(
+          key: ValueKey('preview-${section.sectionId}-$day-$start'),
+          section: section,
+          courseCode: course.courseCode,
+          accent: widget.palette.colorFor(course.courseCode),
+          clashes: placed.any(
+            (b) =>
+                !replaced.contains(b.sectionKey) &&
+                b.startHour <= end &&
+                b.endHour >= start,
+          ),
+        );
+        tiles[CourseBlock(
+          day: day,
+          startHour: start,
+          endHour: end,
+          slot: TimetableSlot(
+            day: day,
+            hours: entry.hours,
+            courseCode: course.courseCode,
+            courseTitle: course.courseTitle,
+            sectionId: section.sectionId,
+            instructor: section.instructor,
+            room: section.room,
+          ),
+        )] =
+            day == firstDay && tiles.isEmpty
+                ? _ScrollIntoView(key: ValueKey(preview), child: card)
+                : card;
+      }
+    }
+    return _layBlocks(
+      context,
+      tiles.isEmpty
+          ? blocks.laidOutFor(day)
+          : TimetableBlockMap.layOut([...placed, ...tiles.keys]),
       geo,
       instead: tiles,
     );
@@ -1594,13 +1705,19 @@ class _GhostCard extends StatelessWidget {
     required this.section,
     required this.accent,
     required this.clashes,
-    required this.onTap,
+    this.courseCode,
+    this.onTap,
   });
 
   final Section section;
   final Color accent;
   final bool clashes;
-  final VoidCallback onTap;
+
+  /// Named on a preview, whose course may not be on the grid yet.
+  final String? courseCode;
+
+  /// Null on a preview, which is added from the list it came from.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1610,10 +1727,11 @@ class _GhostCard extends StatelessWidget {
         (ThemeGeometry.of(context).cardRadius * 0.75).clamp(4.0, 12.0);
     return Semantics(
       label:
-          'Switch to ${section.sectionId}${clashes ? ', clashes' : ''}',
-      button: true,
+          '${onTap == null ? 'Preview of $courseCode' : 'Switch to'} ${section.sectionId}${clashes ? ', clashes' : ''}',
+      button: onTap != null,
       child: MouseRegion(
-        cursor: SystemMouseCursors.click,
+        cursor:
+            onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
         child: GestureDetector(
           onTap: onTap,
           child: Padding(
@@ -1634,6 +1752,16 @@ class _GhostCard extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (courseCode case final code?)
+                          Text(
+                            code,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                              color: tint,
+                            ),
+                          ),
                         Text(
                           section.sectionId,
                           style: TextStyle(
@@ -1664,6 +1792,43 @@ class _GhostCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Brings a preview into view when it first appears outside the visible part of
+/// the week. Does nothing when it is already on screen.
+class _ScrollIntoView extends StatefulWidget {
+  const _ScrollIntoView({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ScrollIntoView> createState() => _ScrollIntoViewState();
+}
+
+class _ScrollIntoViewState extends State<_ScrollIntoView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      for (final policy in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        if (!mounted) return;
+        await Scrollable.ensureVisible(
+          context,
+          duration:
+              MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : AppDesign.motionFast,
+          alignmentPolicy: policy,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _DashedBorderPainter extends CustomPainter {

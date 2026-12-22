@@ -92,6 +92,15 @@ test('what is left of a degree comes from the chart, prerequisites included', ()
   assert.throws(() => degreeProgress(now, ref, { branch: 'A7', completed_through: 'second year' }), /like "2-2"/);
 });
 
+test('next semester counts what they are taking now', () => {
+  const ask = (taking) => degreeProgress(now, ref, { branch: 'A7', completed_through: '1-1', taking }).next_semester;
+  const open = ask(['CS F211']).compulsory_open;
+  assert.ok(open.some((c) => c.startsWith('CS F212')));
+  assert.ok(!open.some((c) => c.startsWith('CS F211')));
+  assert.ok(!ask(['HSS F221']).compulsory_open.some((c) => c.startsWith('CS F212')));
+  assert.equal(degreeProgress(now, ref, { branch: 'A7', completed_through: '1-1' }).next_semester, undefined);
+});
+
 test('each batch gets its own curriculum', () => {
   const A7 = { ...ref.branches.A7, by_batch: { 2024: { '1-1': ['MATH F112'] }, 2026: { '2-1': [], '2-2': [] } } };
   const r = (batch, through = '1-1') => degreeProgress(now, { ...ref, branches: { A7 } }, { branch: 'A7', completed_through: through }, { batch });
@@ -118,4 +127,10 @@ test('electives with room around their compre come first', () => {
   });
   const r = listElectives(s, { branches: { A7: { cdcs: {}, huels: ['HSS F1', 'HSS F2'] } }, prereqs: {} }, { branch: 'A7', kind: 'HUEL', sections: ['CS F1 L1'] });
   assert.deepEqual(r.fits.map((f) => [f.code, f.nearest_compre]), [['HSS F2', undefined], ['HSS F1', '1 day from CS F1']]);
+});
+
+test('a timetable saved in IST just before a UTC-stamped upload is told about it', () => {
+  const log = recordChanges(null, first, second, upload(1)); // 10:00Z, 3:30PM in India
+  assert.equal(changesTo(second, log, picks, '2026-09-01T14:00:00.000').length, 2);
+  assert.equal(changesTo(second, log, picks, '2026-09-01T16:00:00.000').length, 0);
 });

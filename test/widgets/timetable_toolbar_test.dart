@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/widgets/timetable_widget.dart';
+
+import '../helpers/preview_harness.dart';
 
 void main() {
   final slots = [
@@ -21,7 +24,9 @@ void main() {
     required double panelWidth,
     bool showBasisToggle = false,
     CreditBasis creditBasis = CreditBasis.units,
+    ThemeData? theme,
   }) => MaterialApp(
+    theme: theme,
     home: Scaffold(
       body: Align(
         alignment: Alignment.topLeft,
@@ -56,13 +61,24 @@ void main() {
     WidgetTester tester, {
     required Size window,
     required double panelWidth,
+    bool showBasisToggle = false,
+    double textScale = 1,
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = window;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(() => tester.pumpWidget(const SizedBox()));
-    await tester.pumpWidget(editorHarness(panelWidth: panelWidth));
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      editorHarness(
+        panelWidth: panelWidth,
+        showBasisToggle: showBasisToggle,
+        theme: theme,
+      ),
+    );
   }
 
   group('compact control strip', () {
@@ -86,6 +102,27 @@ void main() {
         );
 
         expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final scale in <double>[1, 1.25, 1.5]) {
+      testWidgets('has no overflow with the units toggle at ${scale}x text', (
+        tester,
+      ) async {
+        // The app's own font: the test font is far wider than any real one.
+        await tester.runAsync(loadPreviewFont);
+        final theme = ThemeService().getLightThemeData(AppTheme.githubDark);
+        for (var width = 760.0; width <= 1900; width += 20) {
+          await pumpAt(
+            tester,
+            window: const Size(2000, 900),
+            panelWidth: width,
+            showBasisToggle: true,
+            textScale: scale,
+            theme: theme,
+          );
+          expect(tester.takeException(), isNull, reason: '$width px');
+        }
       });
     }
 

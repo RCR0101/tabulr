@@ -141,6 +141,7 @@ export async function refresh(env) {
     extras.push([`mcp/extra-${campus}.json`, { want: 'campus', campus }, `${calStamp}|${meta?.version}|${seats?.lastUpdated}`]);
     extras.push([`mcp/professors-${campus}.json`, { want: 'professors', campus }, `${profs?.lastUpdated ?? day}`]);
   }
+  const failed = [];
   for (const [key, body, v] of extras) {
     if ((await bucket.head(key))?.customMetadata?.version === v) continue;
     try {
@@ -148,12 +149,14 @@ export async function refresh(env) {
       written.push(key);
     } catch (e) {
       console.error(key, e); // yesterday's copy stays
+      failed.push(key);
     }
   }
   // Lightweight public health summary (versions & refresh time only, zero PII).
   try {
     await bucket.put('mcp/health.json', JSON.stringify({
-      ok: true,
+      ok: failed.length === 0,
+      failed,
       refreshedAt: new Date().toISOString(),
       written,
       campuses: Object.fromEntries(CAMPUSES.map((c) => [c, {

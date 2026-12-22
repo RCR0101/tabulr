@@ -7,6 +7,7 @@ import '../models/course.dart';
 import '../models/elective_pool.dart';
 import '../models/timetable_selection_link.dart';
 import '../services/core/clash_detector.dart';
+import '../services/core/degree_audit_loader.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/course_data_service.dart';
@@ -14,6 +15,7 @@ import '../services/data/discipline_electives_service.dart';
 import '../services/data/humanities_electives_service.dart';
 import '../services/data/open_electives_service.dart';
 import '../services/data/profile_service.dart';
+import '../services/data/student_batch.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../utils/branch_constants.dart';
@@ -141,6 +143,19 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   List<Course> _coreCourses = const [];
   int _selectionVersion = 0;
 
+  /// The student's own progress, or null until it loads or when they have no
+  /// record or branch to measure.
+  LoadedDegreeAudit? _progress;
+
+  Future<void> _loadProgress() async {
+    try {
+      final loaded = await loadDegreeAudit(batch: clampedStudentBatch());
+      if (mounted) setState(() => _progress = loaded);
+    } catch (_) {
+      // Browsing works without it.
+    }
+  }
+
   void _onSelectionRevision() => _selectionVersion++;
 
   ElectivePool get _pool => ElectivePool.values[_tabs.index];
@@ -156,6 +171,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       initialIndex: widget.initialPool.index,
     )..addListener(_onTabChanged);
     _loadInitialData();
+    _loadProgress();
     _campusSub = CampusService.campusChangeStream.listen(
       (_) => _loadInitialData(),
     );
@@ -803,6 +819,27 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     );
   }
 
+  /// How much of this pool the degree still needs. Silent while the page is
+  /// showing a branch other than the student's own.
+  Widget _progressNote(BuildContext context) {
+    final p = _progress;
+    final req = p?.electiveReq;
+    if (p == null ||
+        req == null ||
+        !p.record.isNotEmpty ||
+        p.primaryBranch != _primary?.code ||
+        p.secondaryBranch != _secondary?.code) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(
+        electivesLeft(_pool, p.audit, req),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+    );
+  }
+
   // ── Results ───────────────────────────────────────────────────────────────
 
   Widget _buildBody(BuildContext context) {
@@ -838,6 +875,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
               // explained itself above the selectors; that note is the only
               // place the DEL/HUEL-counts-as-OPEL rule is written down.
               _poolNote(context),
+              _progressNote(context),
               _clashToggle(context),
               AppSearchField(
                 controller: _search,

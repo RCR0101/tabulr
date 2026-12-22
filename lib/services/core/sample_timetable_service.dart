@@ -124,7 +124,8 @@ abstract final class SampleTimetableService {
         name.trim().isEmpty ? 'Generated timetable' : name.trim(),
         creditBasis: basis);
     for (final section in sections) {
-      await service.addSection(section.courseCode, section.sectionId, tt);
+      service.addSectionWithoutSaving(
+          section.courseCode, section.sectionId, tt);
     }
     await service.saveTimetable(tt);
     return tt;

@@ -2,17 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/screens/add_swap_screen.dart';
+import 'package:timetable_maker/services/core/undo_redo_service.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
 
 import '../helpers/preview_harness.dart';
 import '../helpers/test_data.dart';
 
-/// Renders Add/Swap at phone width so the layout can be looked at. Writing the
-/// PNG is the point; nothing is asserted.
-///
-/// The fixture carries the cases that actually crowd the screen: a course with
-/// all three components selected, a title long enough to wrap twice at 410
-/// logical pixels, and both exam rows present — the tab flatters itself on one
-/// tidy card.
+/// Renders Add/Swap so the layout can be looked at, and checks the one filter
+/// that decides what is listed.
 void main() {
   setUpAll(loadPreviewFont);
 
@@ -64,54 +61,76 @@ void main() {
     ),
   ];
 
-  final selected = [
-    for (final c in courses)
-      for (final s in c.sections)
-        makeSelectedSection(
-            courseCode: c.courseCode, sectionId: s.sectionId, section: s),
-  ];
+  final timetable = makeTimetable(
+    courses: [
+      ...courses,
+      makeCourse(
+        courseCode: 'MATH F211',
+        courseTitle: 'Mathematics III',
+        sections: [
+          makeSection(sectionId: 'L1', days: [DayOfWeek.M], hours: [2]),
+          makeSection(sectionId: 'L2', days: [DayOfWeek.S], hours: [3]),
+        ],
+      ),
+      makeCourse(
+        courseCode: 'BIO F111',
+        courseTitle: 'General Biology',
+        sections: [
+          makeSection(sectionId: 'L1', days: [DayOfWeek.M], hours: [2]),
+        ],
+      ),
+    ],
+    selectedSections: [
+      for (final c in courses)
+        for (final s in c.sections)
+          makeSelectedSection(
+              courseCode: c.courseCode, sectionId: s.sectionId, section: s),
+    ],
+  );
+
+  Widget screen({ThemeData? theme}) => RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: theme,
+          home: AddSwapScreen(
+            timetable: timetable,
+            courses: timetable.availableCourses,
+            onSectionToggle: (_, __, ___) {},
+            undoRedo: UndoRedoService(),
+            onUndo: () {},
+            revision: ValueNotifier(0),
+            allowSectionClash: () => false,
+          ),
+        ),
+      );
+
+  testWidgets('"Fits my week" leaves only courses with a clash-free choice',
+      (tester) async {
+    usePreviewSurface(tester, const Size(2600, 4000));
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    expect(find.text('BIO F111'), findsOneWidget);
+    await tester.tap(find.text('Fits my week · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('MATH F211'), findsOneWidget);
+    expect(find.text('BIO F111'), findsNothing);
+  });
 
   for (final (name, brightness) in previewBrightnesses) {
-    testWidgets('add swap phone — $name', (tester) async {
-      // 820 physical at 2.0 is 410 logical — a phone, under the 600px
-      // breakpoint, so this is the tabbed mobile layout.
-      usePreviewSurface(tester, const Size(820, 1500));
-
-      await tester.pumpWidget(RepaintBoundary(
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: previewTheme(brightness),
-          home: AddSwapScreen(
-            currentSelectedSections: selected,
-            availableCourses: courses,
-            currentCampus: 'hyderabad',
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      await capturePreview(tester, 'add_swap_phone_$name');
-    });
-
-    testWidgets('add swap phone browse — $name', (tester) async {
-      usePreviewSurface(tester, const Size(820, 1500));
-
-      await tester.pumpWidget(RepaintBoundary(
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: previewTheme(brightness),
-          home: AddSwapScreen(
-            currentSelectedSections: selected,
-            availableCourses: courses,
-            currentCampus: 'hyderabad',
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Add/Swap'));
-      await tester.pumpAndSettle();
-
-      await capturePreview(tester, 'add_swap_browse_$name');
-    });
+    for (final (kind, size) in [
+      ('desktop', const Size(2600, 1700)),
+      ('phone', const Size(820, 1700)),
+    ]) {
+      testWidgets('add swap $kind — $name', (tester) async {
+        usePreviewSurface(tester, size);
+        await tester.pumpWidget(screen(theme: brightness == Brightness.dark
+            ? ThemeService().getDarkThemeData(AppTheme.githubDark)
+            : ThemeService().getLightThemeData(AppTheme.githubDark)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('MATH F211'));
+        await tester.pumpAndSettle();
+        await capturePreview(tester, 'add_swap_${kind}_$name');
+      });
+    }
   }
 }

@@ -483,6 +483,40 @@ void main() {
         expect(c.hasUnsavedChanges, isFalse);
       });
 
+      test('a record that failed to load is not presented as empty', () async {
+        final mock = MockCGPAService();
+        when(() => mock.loadAllCGPAData(profileId: any(named: 'profileId')))
+            .thenThrow(Exception('offline'));
+        when(() => mock.listProfiles()).thenAnswer((_) async => const []);
+        final c = CGPACalculatorController(
+          cgpaService: mock,
+          coursesService: _NoCourses(),
+        );
+        addTearDown(c.dispose);
+
+        await c.loadData();
+        expect(c.loadFailed, isTrue);
+        expect(c.isLoading, isFalse);
+      });
+
+      test('a semester that could not be read is never saved over', () async {
+        final mock = MockCGPAService();
+        when(() => mock.loadAllCGPAData(profileId: any(named: 'profileId')))
+            .thenAnswer((_) async => CGPAData(unreadable: {'1-1'}));
+        when(() => mock.listProfiles()).thenAnswer((_) async => const []);
+        final c = CGPACalculatorController(
+          cgpaService: mock,
+          coursesService: _NoCourses(),
+        );
+        addTearDown(c.dispose);
+
+        await c.loadData();
+        c.addCourseToSemester('1-1', sampleCourse());
+        expect(await c.saveSemester('1-1'), SemesterSaveResult.unreadable);
+        verifyNever(() => mock.saveSemesterData(any(), any(),
+            profileId: any(named: 'profileId')));
+      });
+
       test('returns failed when the service write fails', () async {
         final mock = MockCGPAService();
         when(() => mock.saveSemesterData(any(), any()))

@@ -217,13 +217,6 @@ class CourseComparisonService {
     // Return top results
     return comparisons.take(limit).toList();
   }
-
-  /// Check if a course has only lecture sections
-  static bool hasOnlyLectureSections(Course course) {
-    final hasLectures = course.sections.any((s) => s.type == SectionType.L);
-    final hasNonLectures = course.sections.any((s) => s.type != SectionType.L);
-    return hasLectures && !hasNonLectures;
-  }
 }
 
 /// Data class to hold course comparison results

@@ -1,711 +1,320 @@
 import 'package:flutter/material.dart';
-import '../constants/app_constants.dart';
-import '../widgets/common/empty_state_widget.dart';
+
 import '../models/course.dart';
 import '../models/timetable.dart';
-import '../services/core/course_comparison_service.dart';
-import '../services/data/humanities_electives_service.dart';
-import '../services/data/discipline_electives_service.dart';
 import '../services/core/clash_detector.dart';
+import '../services/core/course_comparison_service.dart';
 import '../services/core/timetable_repair_service.dart';
-import '../services/data/campus_service.dart';
+import '../services/core/timetable_service.dart';
+import '../services/data/discipline_electives_service.dart';
+import '../services/data/humanities_electives_service.dart';
 import '../services/data/profile_service.dart';
-import '../services/ui/responsive_service.dart';
-import '../services/ui/toast_service.dart';
 import '../services/ui/secure_logger.dart';
-import '../widgets/common/app_dialog.dart';
-import '../widgets/common/app_button.dart';
-import '../widgets/common/tabulr_surface.dart';
+import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
-import '../models/app_theme.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/common/app_button.dart';
+import '../widgets/common/app_search_field.dart';
+import '../widgets/common/empty_state_widget.dart';
+import '../widgets/common/tabulr_surface.dart';
+import '../widgets/timetable_widget.dart';
 
-enum CourseCategory { huel, del, other }
+enum _Mode { section, course }
 
+enum _Pool { all, humanities, discipline }
+
+/// For when registration goes wrong: a section filled up, or a course has to go.
+///
+/// Pick the course and the ways out are listed at once, least disruptive first.
+/// The week shows the chosen one before anything is applied.
 class QuickReplaceScreen extends StatefulWidget {
-  final List<Course> availableCourses;
-  final List<SelectedSection> selectedSections;
-  final Function(Course selectedCourse, Course replacementCourse) onReplace;
-  final Function(List<SelectedSection> newSections)? onSectionShuffle;
-  final CreditBasis creditBasis;
-
   const QuickReplaceScreen({
     super.key,
     required this.availableCourses,
     required this.selectedSections,
-    required this.onReplace,
-    this.onSectionShuffle,
+    required this.onApply,
     this.creditBasis = CreditBasis.units,
   });
+
+  final List<Course> availableCourses;
+  final List<SelectedSection> selectedSections;
+
+  /// Puts the new week on the timetable. False when the editor refused it.
+  final bool Function(List<SelectedSection> newSections) onApply;
+  final CreditBasis creditBasis;
 
   @override
   State<QuickReplaceScreen> createState() => _QuickReplaceScreenState();
 }
 
 class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
-  int _selectedTab = 0;
-  Course? _selectedCourse;
-  List<CourseComparison> _similarCourses = [];
-  bool _isLoading = false;
-  String _searchText = '';
-  final TextEditingController _searchController = TextEditingController();
+  /// The week as it was on opening. The live list changes under us on apply.
+  late final List<SelectedSection> _before = List.of(widget.selectedSections);
+  late final Map<String, Course> _byCode = {
+    for (final c in widget.availableCourses) c.courseCode: c,
+  };
 
-  // Category filtering
-  bool _isLoadingCategories = false;
-  Set<String> _huelCourses = {};
-  Set<String> _delCourses = {};
-  final Set<CourseCategory> _selectedCategories = {
-    CourseCategory.huel,
-    CourseCategory.other,
-  }; // DEL not selected by default
+  Course? _course;
+  _Mode _mode = _Mode.section;
 
-  // DEL-specific filtering parameters
-  List<BranchInfo> _availableBranches = [];
-  String? _primaryBranch;
-  String? _secondaryBranch;
-  String? _primarySemester;
-  String? _secondarySemester;
+  /// Sections the student says are full.
+  final Set<String> _full = {};
 
-  // UI state
-  bool _isSearchParamsExpanded = true;
+  /// The course to take instead, in [_Mode.course].
+  Course? _candidate;
 
-  final HumanitiesElectivesService _huelService = HumanitiesElectivesService();
-  final DisciplineElectivesService _delService = DisciplineElectivesService();
+  /// Null while they are being worked out.
+  List<TimetableRepairPlan>? _plans = const [];
+  TimetableRepairPlan? _plan;
+  int _planSeq = 0;
 
-  static final List<String> _semesterOptions =
-      SemesterConstants.yearsOneToThree;
+  bool _keepFreeDays = true;
+  bool _keepInstructors = true;
+  final Set<String> _locked = {};
 
-  // Section shuffle state
-  Course? _shuffleCourse;
-  Set<String> _closedSectionIds = {};
-  List<TimetableRepairPlan> _shuffleResults = [];
-  bool _isShuffling = false;
-  bool _hasSearchedRepairs = false;
-  bool _preserveFreeDays = true;
-  bool _preserveInstructors = true;
-  final Set<String> _lockedRepairCourses = {};
-  bool _isPlanningReplacement = false;
-  String? _planningReplacementCode;
+  final _search = TextEditingController();
+  _Pool _pool = _Pool.all;
+
+  /// Every course that could stand in for [_course], closest timings first.
+  List<Course> _similar = const [];
+  Set<String>? _fitting;
+  int _fitSeq = 0;
+
+  /// Codes in each elective pool, or null until loaded.
+  Set<String>? _humanities;
+  Set<String>? _discipline;
+  bool _poolsFailed = false;
 
   @override
   void initState() {
     super.initState();
-    _loadCourseCategories();
+    _loadPools();
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _search.dispose();
     super.dispose();
   }
 
-  /// Pre-selects the student's saved branch and semester for the DEL filters,
-  /// so choosing the DEL category doesn't mean re-entering what the profile
-  /// already knows. Everything stays editable.
-  void _prefillFromProfile() {
-    final profile = ProfileService().cached;
-    final codes = _availableBranches.map((b) => b.code).toSet();
-
-    if (profile.primaryBranch != null &&
-        codes.contains(profile.primaryBranch)) {
-      _primaryBranch = profile.primaryBranch;
-    }
-    // The secondary dropdown excludes the primary, so never pre-fill it to the
-    // same branch.
-    if (profile.secondaryBranch != null &&
-        profile.secondaryBranch != _primaryBranch &&
-        codes.contains(profile.secondaryBranch)) {
-      _secondaryBranch = profile.secondaryBranch;
-    }
-    if (profile.currentSemester != null &&
-        _semesterOptions.contains(profile.currentSemester)) {
-      _primarySemester = profile.currentSemester;
-    }
-  }
-
-  Future<void> _loadCourseCategories() async {
-    setState(() {
-      _isLoadingCategories = true;
-    });
-
+  Future<void> _loadPools() async {
     try {
-      // Branches are needed for the DEL dropdowns; DEL courses themselves load
-      // lazily only once a branch/semester is chosen.
-      _availableBranches = await _delService.getAvailableBranches();
-      _prefillFromProfile();
-
-      final huelCourses = await _huelService.getAllHumanitiesElectives(
+      final service = DisciplineElectivesService();
+      final huels = await HumanitiesElectivesService().getAllHumanitiesElectives(
         widget.availableCourses,
       );
-      _huelCourses = huelCourses.map((course) => course.courseCode).toSet();
+      final profile = ProfileService().cached;
+      final mine = [
+        for (final b in [profile.primaryBranch, profile.secondaryBranch])
+          if (b != null && b.isNotEmpty) b,
+      ];
+      final dels = <String>{};
+      for (final branch in mine) {
+        for (final e in await service.getDisciplineElectives(branch)) {
+          dels.add(e.courseCode);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _humanities = {for (final c in huels) c.courseCode};
+        _discipline = dels;
+      });
     } catch (e) {
-      SecureLogger.warning('QuickReplace', 'Failed to load course categories', {
+      SecureLogger.warning('QuickReplace', 'Failed to load elective pools', {
         'error': e.toString(),
       });
-    } finally {
-      setState(() {
-        _isLoadingCategories = false;
-      });
+      if (mounted) setState(() => _poolsFailed = true);
     }
   }
 
-  // Load DEL courses based on selected branch and semester
-  /// Branch and semester pickers each reload the DEL list; a slower load for
-  /// an earlier pick landing last showed that branch's electives as DELs.
-  int _delSeq = 0;
+  List<SelectedSection> _sectionsOf(Course course) => [
+    for (final s in _before)
+      if (s.courseCode == course.courseCode) s,
+  ];
 
-  Future<void> _loadDelCourses() async {
-    final seq = ++_delSeq;
-    Set<String> dels;
-    if (_primaryBranch != null && _primarySemester != null) {
-      try {
-        // Load filtered DEL courses with clash detection
-        final delElectives = await _delService
-            .getFilteredDisciplineElectivesWithClashDetection(
-              _primaryBranch!,
-              _secondaryBranch,
-              _primarySemester!,
-              _secondarySemester,
-              widget.availableCourses,
-            );
-        dels = delElectives.map((del) => del.courseCode).toSet();
-      } catch (e) {
-        // Fallback to all DEL courses
-        dels = await _allDelCourses();
-      }
-    } else {
-      // Load all DEL courses if no specific branch/semester selected
-      dels = await _allDelCourses();
-    }
-    if (seq == _delSeq) _delCourses = dels;
-  }
-
-  Future<Set<String>> _allDelCourses() async {
-    final allDelCourses = <String>{};
-
-    for (final branch in _availableBranches) {
-      final delCourses = await _delService.getDisciplineElectives(branch.code);
-      allDelCourses.addAll(delCourses.map((course) => course.courseCode));
-    }
-    return allDelCourses;
-  }
-
-  List<Course> get _selectedCourses {
-    final selectedCourseCodes =
-        widget.selectedSections.map((section) => section.courseCode).toSet();
-
-    return widget.availableCourses
-        .where((course) => selectedCourseCodes.contains(course.courseCode))
-        .toList();
-  }
-
-  CourseCategory _getCourseCategory(String courseCode) {
-    if (_huelCourses.contains(courseCode)) {
-      return CourseCategory.huel;
-    } else if (_delCourses.contains(courseCode)) {
-      return CourseCategory.del;
-    } else {
-      return CourseCategory.other;
-    }
-  }
-
-  String _getCategoryDisplayName(CourseCategory category) {
-    switch (category) {
-      case CourseCategory.huel:
-        return 'HUELs';
-      case CourseCategory.del:
-        return 'DELs';
-      case CourseCategory.other:
-        return 'Other';
-    }
-  }
-
-  bool _canSearch() {
-    // Must have selected a course
-    if (_selectedCourse == null) return false;
-
-    // Must have selected at least one category
-    if (_selectedCategories.isEmpty) return false;
-
-    // If DEL is selected, must have branch and semester
-    if (_selectedCategories.contains(CourseCategory.del)) {
-      if (_primaryBranch == null || _primarySemester == null) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  String _getValidationMessage() {
-    if (_selectedCourse == null) {
-      return 'Please select a course to replace';
-    }
-
-    if (_selectedCategories.isEmpty) {
-      return 'Please select at least one course category';
-    }
-
-    if (_selectedCategories.contains(CourseCategory.del)) {
-      if (_primaryBranch == null || _primarySemester == null) {
-        return 'Please select branch and semester for DEL courses';
-      }
-    }
-
-    return '';
-  }
-
-  void _findSimilarCourses() async {
-    if (_selectedCourse == null) return;
-
+  void _pickCourse(Course? course) {
     setState(() {
-      _isLoading = true;
+      _course = course;
+      _full.clear();
+      _candidate = null;
+      _locked.clear();
+      _search.clear();
+      _similar = const [];
+      _fitting = null;
+      _fitSeq++;
+      if (course != null) {
+        final mine = _sectionsOf(course);
+        // One section means there is nothing to ask.
+        if (mine.length == 1) _full.add(mine.single.sectionId);
+      }
     });
-
-    // Find similar courses in a microtask to avoid blocking UI
-    await Future.microtask(() {
-      // First filter available courses by selected categories
-      final filteredCoursePool = _getFilteredCoursePool();
-
-      final comparisons = CourseComparisonService.findSimilarCourses(
-        _selectedCourse!,
-        filteredCoursePool,
-        limit: 50, // Increased limit since we're pre-filtering
-      );
-
-      setState(() {
-        _similarCourses = comparisons;
-        _isLoading = false;
-      });
-    });
+    _replan();
+    if (course != null && _mode == _Mode.course) _findReplacements();
   }
 
-  // Get filtered course pool based on selected categories
-  List<Course> _getFilteredCoursePool() {
-    if (_selectedCategories.isEmpty) {
-      return []; // No courses if no categories selected
-    }
-
-    return widget.availableCourses.where((course) {
-      final category = _getCourseCategory(course.courseCode);
-      return _selectedCategories.contains(category);
-    }).toList();
-  }
-
-  List<CourseComparison> get _filteredCourses {
-    // Only apply search text filtering since category filtering happens at course pool level
-    if (_searchText.isEmpty) return _similarCourses;
-
-    final lowercaseSearch = _searchText.toLowerCase();
-    return _similarCourses
-        .where(
-          (comparison) =>
-              comparison.course.courseCode.toLowerCase().contains(
-                lowercaseSearch,
-              ) ||
-              comparison.course.courseTitle.toLowerCase().contains(
-                lowercaseSearch,
-              ),
-        )
-        .toList();
-  }
-
-  Future<void> _performReplace(Course replacementCourse) async {
-    if (widget.onSectionShuffle == null) {
-      _performLegacyReplace(replacementCourse);
-      return;
-    }
-
+  void _setMode(_Mode mode) {
     setState(() {
-      _isPlanningReplacement = true;
-      _planningReplacementCode = replacementCourse.courseCode;
+      _mode = mode;
+      _candidate = null;
     });
-    final plans = await Future(
-      () => TimetableRepairService.planCourseReplacement(
-        currentSections: widget.selectedSections,
-        availableCourses: widget.availableCourses,
-        sourceCourseCode: _selectedCourse!.courseCode,
-        replacementCourse: replacementCourse,
-        creditBasis: widget.creditBasis,
-        preferences: _repairPreferences,
-      ),
-    );
-    if (!mounted) return;
-    setState(() {
-      _isPlanningReplacement = false;
-      _planningReplacementCode = null;
-    });
-
-    if (plans.isEmpty) {
-      ToastService.showWarning(
-        'No clash-free repair found without moving protected courses.',
-      );
-      return;
-    }
-    _showRepairPlanPicker(
-      title: 'Replace ${_selectedCourse!.courseCode}',
-      subtitle:
-          'Plans are ranked by collateral changes, free days, instructors, and timing drift.',
-      plans: plans,
-    );
+    _replan();
+    if (mode == _Mode.course && _similar.isEmpty) _findReplacements();
   }
 
-  TimetableRepairPreferences get _repairPreferences =>
-      TimetableRepairPreferences(
-        preserveFreeDays: _preserveFreeDays,
-        preserveInstructors: _preserveInstructors,
-        lockedCourseCodes: _lockedRepairCourses,
-      );
-
-  void _showRepairPlanPicker({
-    required String title,
-    required String subtitle,
-    required List<TimetableRepairPlan> plans,
-  }) {
-    AppDialog.adaptive(
-      context: context,
-      title: title,
-      icon: Icons.auto_fix_high_outlined,
-      content: SizedBox(
-        width: 560,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 12),
-            for (var index = 0; index < plans.take(5).length; index++)
-              Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(child: Text('${index + 1}')),
-                  title: Text(
-                    plans[index].isDirect
-                        ? 'Minimum-disruption fit'
-                        : plans[index].impactLabel,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    '${plans[index].changes.length} total '
-                    '${plans[index].changes.length == 1 ? 'change' : 'changes'}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    _showRepairPreview(plans[index]);
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        AppButton(
-          label: 'Continue Browsing',
-          onTap: () => Navigator.of(context).pop(),
-        ),
+  Future<void> _findReplacements() async {
+    final course = _course;
+    if (course == null) return;
+    final seq = ++_fitSeq;
+    final onGrid = {for (final s in _before) s.courseCode};
+    final pool = [
+      for (final c in widget.availableCourses)
+        if (c.sections.isNotEmpty &&
+            c.offersBasis(widget.creditBasis) &&
+            !onGrid.contains(c.courseCode))
+          c,
+    ];
+    setState(() {
+      _similar = [
+        for (final c in CourseComparisonService.findSimilarCourses(
+          course,
+          pool,
+          limit: pool.length,
+        ))
+          c.course,
+      ];
+    });
+    final fitting = await ClashDetector.coursesThatFit(
+      pool,
+      [
+        for (final s in _before)
+          if (s.courseCode != course.courseCode) s,
       ],
-    );
-  }
-
-  void _showRepairPreview(TimetableRepairPlan plan) {
-    AppDialog.adaptive(
-      context: context,
-      title: 'Preview repair',
-      icon: Icons.fact_check_outlined,
-      content: SizedBox(
-        width: 540,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color:
-                    plan.isDirect
-                        ? AppDesign.success(context).withValues(alpha: 0.1)
-                        : Theme.of(
-                          context,
-                        ).colorScheme.primaryContainer.withValues(alpha: 0.45),
-                borderRadius: AppDesign.buttonBorderRadius(context),
-              ),
-              child: Text(
-                plan.impactLabel,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(height: 12),
-            for (final change in plan.changes)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      change.requested
-                          ? Icons.build_outlined
-                          : Icons.call_split_outlined,
-                      size: 17,
-                      color:
-                          change.requested
-                              ? Theme.of(context).colorScheme.primary
-                              : AppDesign.warning(context),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(change.summary),
-                          if (change.instructorChanged)
-                            Text(
-                              '${change.fromInstructor} -> ${change.toInstructor}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (plan.lostFreeDays.isNotEmpty)
-              Text(
-                'Free days lost: ${plan.lostFreeDays.map((day) => day.name).join(', ')}',
-                style: TextStyle(color: AppDesign.warning(context)),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        AppButton(label: 'Cancel', onTap: () => Navigator.of(context).pop()),
-        AppButton(
-          label: 'Apply Repair',
-          onTap: () {
-            Navigator.of(context).pop();
-            widget.onSectionShuffle?.call(plan.newSections);
-            Navigator.of(context).pop();
-          },
-        ),
-      ],
-    );
-  }
-
-  void _performLegacyReplace(Course replacementCourse) {
-    // Check if both courses have only lecture sections
-    if (!_canReplaceCourses(_selectedCourse!, replacementCourse)) {
-      ToastService.showWarning(
-        'Can only replace between courses that have only lecture sections',
-      );
-      return;
-    }
-
-    final clashCheckResult = _checkForClashes(replacementCourse);
-    if (clashCheckResult.hasClashes) {
-      _showClashDialog(replacementCourse, clashCheckResult.clashWarnings);
-      return;
-    }
-
-    widget.onReplace(_selectedCourse!, replacementCourse);
-
-    ToastService.showSuccess(
-      'Replaced ${_selectedCourse!.courseCode} with ${replacementCourse.courseCode}',
-    );
-
-    Navigator.of(context).pop();
-  }
-
-  bool _canReplaceCourses(Course selectedCourse, Course replacementCourse) {
-    return CourseComparisonService.hasOnlyLectureSections(selectedCourse) &&
-        CourseComparisonService.hasOnlyLectureSections(replacementCourse);
-  }
-
-  ClashCheckResult _checkForClashes(Course replacementCourse) {
-    final tempSelectedSections =
-        widget.selectedSections
-            .where(
-              (section) => section.courseCode != _selectedCourse!.courseCode,
-            )
-            .toList();
-
-    final replacementSections = replacementCourse.sections;
-    final lectureSection =
-        replacementSections.where((s) => s.type == SectionType.L).isNotEmpty
-            ? replacementSections.firstWhere((s) => s.type == SectionType.L)
-            : null;
-
-    final tutorialSection =
-        replacementSections.where((s) => s.type == SectionType.T).isNotEmpty
-            ? replacementSections.firstWhere((s) => s.type == SectionType.T)
-            : null;
-
-    final practicalSection =
-        replacementSections.where((s) => s.type == SectionType.P).isNotEmpty
-            ? replacementSections.firstWhere((s) => s.type == SectionType.P)
-            : null;
-
-    if (lectureSection != null) {
-      tempSelectedSections.add(
-        SelectedSection(
-          courseCode: replacementCourse.courseCode,
-          sectionId: lectureSection.sectionId,
-          section: lectureSection,
-        ),
-      );
-    }
-
-    if (tutorialSection != null) {
-      tempSelectedSections.add(
-        SelectedSection(
-          courseCode: replacementCourse.courseCode,
-          sectionId: tutorialSection.sectionId,
-          section: tutorialSection,
-        ),
-      );
-    }
-
-    if (practicalSection != null) {
-      tempSelectedSections.add(
-        SelectedSection(
-          courseCode: replacementCourse.courseCode,
-          sectionId: practicalSection.sectionId,
-          section: practicalSection,
-        ),
-      );
-    }
-
-    final clashes = ClashDetector.detectClashes(
-      tempSelectedSections,
       widget.availableCourses,
+      cancelled: () => !mounted || seq != _fitSeq,
     );
-    final errorClashes =
-        clashes
-            .where((clash) => clash.severity == ClashSeverity.error)
-            .toList();
-
-    return ClashCheckResult(
-      hasClashes: errorClashes.isNotEmpty,
-      clashWarnings: errorClashes,
-    );
+    if (fitting != null) setState(() => _fitting = fitting);
   }
 
-  void _showClashDialog(Course replacementCourse, List<ClashWarning> clashes) {
-    AppDialog.adaptive(
-      context: context,
-      title: 'Clash Detected',
-      icon: Icons.warning,
-      iconColor: Theme.of(context).colorScheme.error,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Replacing ${_selectedCourse!.courseCode} with ${replacementCourse.courseCode} would cause the following clashes:',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 16),
-          ...clashes.map(
-            (clash) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.error,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      clash.message,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        AppButton(
-          label: 'Continue Browsing',
-          onTap: () => Navigator.of(context).pop(),
-        ),
-      ],
+  /// Works out the ways to make the change now described, best first.
+  Future<void> _replan() async {
+    final seq = ++_planSeq;
+    final course = _course;
+    final candidate = _candidate;
+    final ready =
+        course != null &&
+        (_mode == _Mode.section ? _full.isNotEmpty : candidate != null);
+    setState(() {
+      _plan = null;
+      _plans = ready ? null : const [];
+    });
+    if (!ready) return;
+    // Let the tap paint first: the search runs on this thread.
+    await Future<void>.delayed(const Duration(milliseconds: 16));
+    if (!mounted || seq != _planSeq) return;
+    final preferences = TimetableRepairPreferences(
+      preserveFreeDays: _keepFreeDays,
+      preserveInstructors: _keepInstructors,
+      lockedCourseCodes: _locked,
     );
+    final plans =
+        _mode == _Mode.section
+            ? TimetableRepairService.planSectionRepair(
+              currentSections: _before,
+              availableCourses: widget.availableCourses,
+              courseCode: course.courseCode,
+              unavailableSectionIds: _full,
+              preferences: preferences,
+            )
+            : TimetableRepairService.planCourseReplacement(
+              currentSections: _before,
+              availableCourses: widget.availableCourses,
+              sourceCourseCode: course.courseCode,
+              replacementCourse: candidate!,
+              creditBasis: widget.creditBasis,
+              preferences: preferences,
+            );
+    setState(() {
+      _plans = plans;
+      _plan = plans.firstOrNull;
+    });
+  }
+
+  void _apply() {
+    if (widget.onApply(_plan!.newSections)) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        titleWidget: AppDesign.iconTitle(
-          context,
-          icon: Icons.find_replace_rounded,
-          title: 'Quick Replace',
-          subtitle: 'Swap courses or shuffle sections',
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+        title: 'Quick Replace',
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.quickReplace),
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                ResponsiveService.isMobile(context) ? 10 : 16,
-                6,
-                ResponsiveService.isMobile(context) ? 10 : 16,
-                6,
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<int>(
-                  segments: [
-                    ButtonSegment(
-                      value: 0,
-                      label: Text(
-                        ResponsiveService.isMobile(context)
-                            ? 'Replace'
-                            : 'Replace Course',
-                      ),
-                      icon: const Icon(Icons.swap_horiz, size: 18),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            if (box.maxWidth >= 900) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: (box.maxWidth * 0.36).clamp(380.0, 520.0),
+                    child: Column(
+                      children: [
+                        Expanded(child: _buildChoices()),
+                        if (_plan != null) _buildApplyBar(),
+                      ],
                     ),
-                    ButtonSegment(
-                      value: 1,
-                      label: Text(
-                        ResponsiveService.isMobile(context)
-                            ? 'Shuffle'
-                            : 'Section Shuffle',
-                      ),
-                      icon: const Icon(Icons.shuffle, size: 18),
-                    ),
-                  ],
-                  selected: {_selectedTab},
-                  onSelectionChanged:
-                      (set) => setState(() => _selectedTab = set.first),
-                  style: SegmentedButton.styleFrom(
-                    selectedBackgroundColor: scheme.primaryContainer,
-                    selectedForegroundColor: scheme.onPrimaryContainer,
                   ),
-                ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: _buildWeek()),
+                ],
+              );
+            }
+            return DefaultTabController(
+              length: 2,
+              child: Column(
+                children: [
+                  TabBar(
+                    tabs: [
+                      const Tab(text: 'Options'),
+                      Tab(text: _plan == null ? 'My week' : 'New week'),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(children: [_buildChoices(), _buildWeek()]),
+                  ),
+                  if (_plan != null) _buildApplyBar(),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildApplyBar() {
+    final n = _plan!.changes.length;
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '$n section ${n == 1 ? 'change' : 'changes'}',
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
-            Expanded(
-              child:
-                  _selectedTab == 0
-                      ? _buildReplaceCourseTab()
-                      : _buildSectionShuffleTab(),
+            AppButton(
+              label: 'Use this week',
+              icon: Icons.check_rounded,
+              onTap: _apply,
             ),
           ],
         ),
@@ -713,644 +322,394 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
     );
   }
 
-  Widget _buildReplaceCourseTab() {
+  Widget _buildWeek() {
+    final sections = _plan?.newSections ?? _before;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 16),
-        _buildCourseSelection(),
-        if (_selectedCourse != null) ...[
-          Container(
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(
-                color: Theme.of(
-                  context,
-                ).colorScheme.outline.withValues(alpha: 0.2),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          child: Text(
+            _plan == null ? 'Your week now' : 'Your week after the change',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        Expanded(
+          child: TimetableWidget(
+            timetableSlots: TimetableService().generateTimetableSlots(
+              sections,
+              widget.availableCourses,
+            ),
+            selectedSections: sections,
+            availableCourses: widget.availableCourses,
+            readOnly: true,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // -- Left side --
+
+  Widget _buildChoices() {
+    final course = _course;
+    if (course == null) return _buildCoursePicker();
+
+    final courses = _mode == _Mode.course ? _visibleReplacements : const <Course>[];
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          sliver: SliverToBoxAdapter(child: _buildQuestion(course)),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          sliver:
+              _mode == _Mode.section
+                  ? SliverToBoxAdapter(child: _buildPlans())
+                  : courses.isEmpty
+                  ? SliverToBoxAdapter(
+                    child: EmptyStateWidget(
+                      icon: Icons.search_off,
+                      title: 'No courses found',
+                      subtitle:
+                          _pool == _Pool.all
+                              ? 'Try a different code or name.'
+                              : 'Try All courses, or a different search.',
+                    ),
+                  )
+                  : SliverList.builder(
+                    itemCount: courses.length,
+                    itemBuilder: (context, i) => _buildReplacement(courses[i]),
+                  ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCoursePicker() {
+    final theme = Theme.of(context);
+    final codes = {for (final s in _before) s.courseCode};
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+          child: Text(
+            'Which course needs changing?',
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        for (final code in codes)
+          if (_byCode[code] case final course?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TabulrSurface(
+                child: ListTile(
+                  title: Text(course.courseTitle),
+                  subtitle: Text(
+                    '$code · ${_sectionsOf(course).map((s) => s.sectionId).join(', ')}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _pickCourse(course),
+                ),
               ),
             ),
-            child: _buildCompactCourseDetails(_selectedCourse!),
+      ],
+    );
+  }
+
+  Widget _buildQuestion(Course course) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TabulrSurface(
+          child: ListTile(
+            title: Text(course.courseTitle),
+            subtitle: Text(course.courseCode),
+            trailing: TextButton(
+              onPressed: () => _pickCourse(null),
+              child: const Text('Change'),
+            ),
           ),
-        ],
-        _buildSearchParameters(),
-        if (_selectedCourse != null) ...[
-          if (_similarCourses.isNotEmpty || _isLoading)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.analytics_outlined,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Similar Courses (${_filteredCourses.length})',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+        ),
+        const SizedBox(height: 12),
+        SegmentedButton<_Mode>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: _Mode.section, label: Text('Section is full')),
+            ButtonSegment(value: _Mode.course, label: Text('Swap the course')),
+          ],
+          selected: {_mode},
+          onSelectionChanged: (s) => _setMode(s.first),
+        ),
+        const SizedBox(height: 12),
+        if (_mode == _Mode.section) ...[
+          if (_sectionsOf(course).length > 1) ...[
+            Text('Which one is full?', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final s in _sectionsOf(course))
+                  FilterChip(
+                    label: Text('${_kind(s.section.type)} ${s.sectionId}'),
+                    selected: _full.contains(s.sectionId),
+                    onSelected: (on) => _markFull(s.sectionId, on),
                   ),
-                  if (_similarCourses.isNotEmpty && !_isLoading) ...[
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _searchController,
-                      style: AppDesign.fieldText(context, size: 14),
-                      decoration: AppDesign.inputDecoration(
-                        context,
-                        hint: 'Search in results...',
-                        dense: true,
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        suffixIcon:
-                            _searchText.isNotEmpty
-                                ? IconButton(
-                                  icon: const Icon(Icons.clear, size: 20),
-                                  onPressed: () {
-                                    setState(() {
-                                      _searchText = '';
-                                      _searchController.clear();
-                                    });
-                                  },
-                                )
-                                : null,
-                      ),
-                      onChanged: (value) {
-                        setState(() {
-                          _searchText = value;
-                        });
-                      },
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          _buildAlsoFull(course),
+        ] else ...[
+          AppSearchField(
+            controller: _search,
+            hint: 'Course code or name',
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (pool, label) in const [
+                (_Pool.all, 'All courses'),
+                (_Pool.humanities, 'Humanities electives'),
+                (_Pool.discipline, 'My branch electives'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _pool == pool,
+                  onSelected: (_) => setState(() => _pool = pool),
+                ),
+            ],
+          ),
+          if (_poolNote case final note?) ...[
+            const SizedBox(height: 8),
+            Text(
+              note,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppDesign.muted(context),
+              ),
+            ),
+          ],
+          const SizedBox(height: 4),
+        ],
+        _buildKeep(course),
+      ],
+    );
+  }
+
+  String? get _poolNote {
+    if (_pool == _Pool.all) return null;
+    if (_poolsFailed) {
+      return 'Elective lists could not be loaded. Showing no courses.';
+    }
+    if (_humanities == null) return 'Loading elective lists…';
+    if (_pool == _Pool.discipline && _discipline!.isEmpty) {
+      return 'Add your branch in your profile to see its electives.';
+    }
+    return null;
+  }
+
+  void _markFull(String sectionId, bool full) {
+    setState(() => full ? _full.add(sectionId) : _full.remove(sectionId));
+    _replan();
+  }
+
+  /// Alternatives ruled out from the results, with the way back.
+  Widget _buildAlsoFull(Course course) {
+    final mine = {for (final s in _sectionsOf(course)) s.sectionId};
+    final others = _full.difference(mine);
+    if (others.isEmpty) return const SizedBox.shrink();
+    return Row(
+      children: [
+        Expanded(child: Text('Also full: ${others.join(', ')}')),
+        TextButton(
+          onPressed: () {
+            setState(() => _full.removeAll(others));
+            _replan();
+          },
+          child: const Text('Reset'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKeep(Course course) {
+    final others = {
+      for (final s in _before)
+        if (s.courseCode != course.courseCode) s.courseCode,
+    };
+    void change(VoidCallback update) {
+      setState(update);
+      _replan();
+    }
+
+    return ExpansionTile(
+      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      shape: const Border(),
+      backgroundColor: Colors.transparent,
+      collapsedBackgroundColor: Colors.transparent,
+      title: const Text('What should stay the same?'),
+      subtitle:
+          _locked.isEmpty ? null : Text('Not moving ${_locked.join(', ')}'),
+      children: [
+        SwitchListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          title: const Text('Try to keep my free days'),
+          value: _keepFreeDays,
+          onChanged: (v) => change(() => _keepFreeDays = v),
+        ),
+        SwitchListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          title: const Text('Try to keep my instructors'),
+          value: _keepInstructors,
+          onChanged: (v) => change(() => _keepInstructors = v),
+        ),
+        if (others.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Never move'),
+                  for (final code in others)
+                    FilterChip(
+                      label: Text(code),
+                      selected: _locked.contains(code),
+                      onSelected:
+                          (on) => change(
+                            () => on ? _locked.add(code) : _locked.remove(code),
+                          ),
                     ),
-                  ],
                 ],
               ),
             ),
-          Expanded(
-            child:
-                _similarCourses.isEmpty && !_isLoading
-                    ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.search,
-                            size: 64,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primary.withValues(alpha: 0.3),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Ready to find courses',
-                            style: Theme.of(
-                              context,
-                            ).textTheme.headlineSmall?.copyWith(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.6),
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Click "Find Similar Courses" when ready',
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.5),
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    )
-                    : _isLoading
-                    ? const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          CircularProgressIndicator(),
-                          SizedBox(height: 12),
-                          Text('Finding similar courses...'),
-                        ],
-                      ),
-                    )
-                    : _buildCompactSimilarCoursesList(),
           ),
-        ] else ...[
-          Expanded(child: _buildEmptyState()),
-        ],
       ],
     );
   }
 
-  Widget _buildCourseSelection() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.swap_horiz,
-                color: Theme.of(context).colorScheme.primary,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Course to Replace',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+  // -- Ways to do it --
 
-          // Custom styled dropdown with better theming
-          Theme(
-            data: Theme.of(
-              context,
-            ).copyWith(canvasColor: Theme.of(context).colorScheme.surface),
-            child: DropdownButtonFormField<Course>(
-              initialValue: _selectedCourse,
-              decoration: AppDesign.inputDecoration(
-                context,
-                hint: 'Choose a course from your timetable...',
-                prefixIcon: const Icon(Icons.book_outlined, size: 20),
-              ),
-                isExpanded: true,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 14,
-                ),
-                dropdownColor: Theme.of(context).colorScheme.surface,
-                selectedItemBuilder: (context) {
-                  return _selectedCourses.map((course) {
-                    return Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                Theme.of(context).colorScheme.primaryContainer,
-                            borderRadius: AppDesign.chipBorderRadius(context),
-                          ),
-                          child: Text(
-                            course.courseCode,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              color:
-                                  Theme.of(
-                                    context,
-                                  ).colorScheme.onPrimaryContainer,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            course.courseTitle,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    );
-                  }).toList();
-                },
-                items:
-                    _selectedCourses.map((course) {
-                      return DropdownMenuItem(
-                        value: course,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color:
-                                      Theme.of(
-                                        context,
-                                      ).colorScheme.primaryContainer,
-                                  borderRadius: AppDesign.chipBorderRadius(
-                                    context,
-                                  ),
-                                ),
-                                child: Text(
-                                  course.courseCode,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color:
-                                        Theme.of(
-                                          context,
-                                        ).colorScheme.onPrimaryContainer,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  course.courseTitle,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                onChanged: (course) {
-                  setState(() {
-                    _selectedCourse = course;
-                    _similarCourses.clear();
-                    _searchText = '';
-                    _searchController.clear();
-                  });
-                },
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.swap_horiz,
-            size: 80,
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Select a course from your timetable',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Find time-similar alternatives to replace it with',
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.5),
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCompactCourseDetails(Course course) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              course.courseCode,
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                course.courseTitle,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.7),
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _buildCompactScheduleInfo(course),
-      ],
-    );
-  }
-
-  Widget _buildCompactScheduleInfo(Course course) {
-    final List<Widget> items = [];
-
-    // Lectures
-    final lectures =
-        course.sections.where((s) => s.type == SectionType.L).toList();
-    if (lectures.isNotEmpty) {
-      items.add(_buildCompactSection('L', lectures.first));
-    }
-
-    // Tutorials
-    final tutorials =
-        course.sections.where((s) => s.type == SectionType.T).toList();
-    if (tutorials.isNotEmpty) {
-      items.add(_buildCompactSection('T', tutorials.first));
-    }
-
-    // Practicals
-    final practicals =
-        course.sections.where((s) => s.type == SectionType.P).toList();
-    if (practicals.isNotEmpty) {
-      items.add(_buildCompactSection('P', practicals.first));
-    }
-
-    // Exams
-    if (course.midSemExam != null || course.endSemExam != null) {
-      final examTexts = <String>[];
-      if (course.midSemExam != null) {
-        examTexts.add(
-          'MidSem: ${course.midSemExam!.date.day}/${course.midSemExam!.date.month} ${TimeSlotInfo.getTimeSlotName(course.midSemExam!.timeSlot, campus: CampusService.campusId)}',
-        );
-      }
-      if (course.endSemExam != null) {
-        examTexts.add(
-          'EndSem: ${course.endSemExam!.date.day}/${course.endSemExam!.date.month} ${TimeSlotInfo.getTimeSlotName(course.endSemExam!.timeSlot, campus: CampusService.campusId)}',
-        );
-      }
-      items.add(
-        Row(
-          children: [
-            Icon(
-              Icons.quiz,
-              size: 14,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                examTexts.join(', '),
-                style: const TextStyle(fontSize: 12),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
+  Widget _buildPlans() {
+    final plans = _plans;
+    if (plans == null) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: CircularProgressIndicator()),
       );
     }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children:
-          items
-              .map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: item,
-                ),
-              )
-              .toList(),
-    );
-  }
-
-  Widget _buildCompactSection(String type, Section section) {
-    IconData icon;
-    switch (type) {
-      case 'L':
-        icon = Icons.school;
-        break;
-      case 'T':
-        icon = Icons.groups;
-        break;
-      case 'P':
-        icon = Icons.science;
-        break;
-      default:
-        icon = Icons.book;
-    }
-
-    return Row(
-      children: [
-        Icon(icon, size: 14, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            '${section.sectionId}: ${TimeSlotInfo.getFormattedSchedule(section.schedule)}',
-            style: const TextStyle(fontSize: 12),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCompactSimilarCoursesList() {
-    if (_filteredCourses.isEmpty) {
-      return const EmptyStateWidget(
-        icon: Icons.search_off,
-        title: 'No similar courses found',
-        subtitle: 'Try adjusting your search or filters',
+    if (plans.isEmpty) {
+      if (_mode == _Mode.section && _full.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      return EmptyStateWidget(
+        icon: Icons.event_busy_outlined,
+        title: 'No way to fit this in',
+        subtitle: _whyNothingFits,
       );
     }
-
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-      itemCount: _filteredCourses.length,
-      itemBuilder: (context, index) {
-        final comparison = _filteredCourses[index];
-        return _buildCompactCourseCard(comparison);
-      },
-    );
+    return Column(children: [for (final p in plans) _buildPlan(p)]);
   }
 
-  Widget _buildCompactCourseCard(CourseComparison comparison) {
-    final course = comparison.course;
-    final score = comparison.similarityScore;
-    final canReplace =
-        course.sections.isNotEmpty &&
-        (widget.onSectionShuffle != null ||
-            _canReplaceCourses(_selectedCourse!, course));
-    final isPlanning =
-        _isPlanningReplacement && _planningReplacementCode == course.courseCode;
+  String get _whyNothingFits {
+    final course = _course!;
+    if (_mode == _Mode.section) {
+      for (final s in _sectionsOf(course)) {
+        if (_full.contains(s.sectionId) &&
+            !course.sections.any(
+              (o) =>
+                  o.type == s.section.type && !_full.contains(o.sectionId),
+            )) {
+          return 'No other ${_kind(s.section.type).toLowerCase()} section is left. Try swapping the course.';
+        }
+      }
+    }
+    if (ClashDetector.detectClashes(
+      [
+        for (final s in _before)
+          if (s.courseCode != course.courseCode) s,
+      ],
+      widget.availableCourses,
+    ).any((c) => c.severity == ClashSeverity.error)) {
+      return 'Your other courses already clash with each other. Fix that first.';
+    }
+    if (_locked.isNotEmpty) return 'Try letting one of your other courses move.';
+    return 'Every option clashes, even after moving two other sections.';
+  }
 
+  Widget _buildPlan(TimetableRepairPlan plan) {
+    final theme = Theme.of(context);
+    final selected = identical(plan, _plan);
+    // The dropped course is already named above the list.
+    final asked = plan.changes.where((c) => c.requested && c.toSectionId != null);
+    final moved = plan.collateralChanges;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: TabulrSurface(
-        level:
-            canReplace ? TabulrSurfaceLevel.panel : TabulrSurfaceLevel.canvas,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: canReplace ? () => _performReplace(course) : null,
-          borderRadius: AppDesign.inputBorderRadius(context),
-          child: Opacity(
-            opacity: canReplace ? 1.0 : 0.5,
+      child: Semantics(
+        selected: selected,
+        child: TabulrSurface(
+          level:
+              selected ? TabulrSurfaceLevel.raised : TabulrSurfaceLevel.panel,
+          child: InkWell(
+            onTap: () => setState(() => _plan = plan),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Icon(
+                    selected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    size: 20,
+                    color:
+                        selected
+                            ? theme.colorScheme.primary
+                            : AppDesign.muted(context),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Text(
-                                    course.courseCode,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                      color:
-                                          canReplace
-                                              ? null
-                                              : Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface
-                                                  .withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  if (!_isLoadingCategories)
-                                    _buildCategoryBadge(
-                                      _getCourseCategory(course.courseCode),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            if (!canReplace)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppDesign.warning(
-                                    context,
-                                  ).withValues(alpha: 0.1),
-                                  borderRadius: AppDesign.buttonBorderRadius(
-                                    context,
-                                  ),
-                                  border: Border.all(
-                                    color: AppDesign.warning(context),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Text(
-                                  'Mixed Sections',
-                                  style: TextStyle(
-                                    fontSize: ResponsiveService.clampedFontSize(
-                                      context,
-                                      9,
-                                    ),
-                                    fontWeight: FontWeight.w600,
-                                    color: AppDesign.warning(context),
-                                  ),
-                                ),
-                              ),
-                            if (canReplace)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _getSimilarityColor(
-                                    score,
-                                  ).withValues(alpha: 0.1),
-                                  borderRadius: AppDesign.cardBorderRadius(
-                                    context,
-                                  ),
-                                  border: Border.all(
-                                    color: _getSimilarityColor(score),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Text(
-                                  '${(score * 100).round()}%',
-                                  style: TextStyle(
-                                    fontSize: ResponsiveService.clampedFontSize(
-                                      context,
-                                      10,
-                                    ),
-                                    fontWeight: FontWeight.w600,
-                                    color: _getSimilarityColor(score),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          course.courseTitle,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color:
-                                canReplace
-                                    ? Theme.of(context).colorScheme.onSurface
-                                        .withValues(alpha: 0.7)
-                                    : Theme.of(context).colorScheme.onSurface
-                                        .withValues(alpha: 0.4),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        for (final c in asked) _buildNewSection(plan, c),
                         const SizedBox(height: 4),
-                        _buildCompactScheduleInfo(course),
+                        if (moved.isEmpty)
+                          _note(
+                            Icons.check_circle_outline,
+                            'Nothing else moves',
+                            AppDesign.success(context),
+                          )
+                        else
+                          for (final c in moved)
+                            _note(
+                              Icons.swap_horiz_rounded,
+                              'Also moves ${c.courseCode} ${c.fromSectionId} to '
+                              '${c.toSectionId}${_when(plan, c)}',
+                              AppDesign.warning(context),
+                            ),
+                        for (final day in plan.lostFreeDays)
+                          _note(
+                            Icons.event_busy_outlined,
+                            '${getDayName(day)} is no longer free',
+                            AppDesign.warning(context),
+                          ),
                       ],
                     ),
                   ),
-                  if (isPlanning)
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else
-                    Icon(
-                      canReplace ? Icons.arrow_forward : Icons.block,
-                      size: 16,
-                      color:
-                          canReplace
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).colorScheme.error,
-                    ),
                 ],
               ),
             ),
@@ -1360,939 +719,169 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
     );
   }
 
-  Color _getSimilarityColor(double score) {
-    if (score >= 0.8) return AppDesign.success(context);
-    if (score >= 0.6) return AppDesign.warning(context);
-    if (score >= 0.4) return Theme.of(context).colorScheme.error;
-    return AppDesign.danger(context);
-  }
+  Section _sectionIn(TimetableRepairPlan plan, TimetableRepairChange change) =>
+      plan.newSections
+          .firstWhere(
+            (s) =>
+                s.courseCode == change.courseCode &&
+                s.sectionId == change.toSectionId,
+          )
+          .section;
 
-  Widget _buildCategoryBadge(CourseCategory category) {
-    Color badgeColor;
-    String categoryText;
-
-    switch (category) {
-      case CourseCategory.huel:
-        badgeColor = Theme.of(context).colorScheme.tertiary;
-        categoryText = 'HUEL';
-        break;
-      case CourseCategory.del:
-        badgeColor = AppDesign.info(context);
-        categoryText = 'DEL';
-        break;
-      case CourseCategory.other:
-        badgeColor = AppDesign.muted(context);
-        categoryText = 'OTHER';
-        break;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      decoration: BoxDecoration(
-        color: badgeColor.withValues(alpha: 0.1),
-        borderRadius: AppDesign.chipBorderRadius(context),
-        border: Border.all(color: badgeColor, width: 0.5),
-      ),
-      child: Text(
-        categoryText,
-        style: TextStyle(
-          fontSize: ResponsiveService.clampedFontSize(context, 8),
-          fontWeight: FontWeight.w600,
-          color: badgeColor,
-        ),
-      ),
+  String _when(TimetableRepairPlan plan, TimetableRepairChange change) {
+    final times = TimeSlotInfo.compactSchedule(
+      _sectionIn(plan, change).schedule,
+      longDays: true,
     );
+    return times.isEmpty ? '' : ' ($times)';
   }
 
-  Widget _buildSearchParameters() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-        ),
-      ),
-      child: Column(
+  Widget _buildNewSection(
+    TimetableRepairPlan plan,
+    TimetableRepairChange change,
+  ) {
+    final theme = Theme.of(context);
+    final section = _sectionIn(plan, change);
+    final times = TimeSlotInfo.compactSchedule(
+      section.schedule,
+      longDays: true,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Collapsible Header
-          InkWell(
-            onTap: () {
-              setState(() {
-                _isSearchParamsExpanded = !_isSearchParamsExpanded;
-              });
-            },
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(ThemeGeometry.of(context).cardRadius),
-                  bottom:
-                      _isSearchParamsExpanded
-                          ? Radius.zero
-                          : const Radius.circular(12),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.tune,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Search Parameters',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (_selectedCategories.isNotEmpty)
-                    Text(
-                      '${_selectedCategories.length} selected',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    _isSearchParamsExpanded
-                        ? Icons.expand_less
-                        : Icons.expand_more,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Expandable Content
-          if (_isSearchParamsExpanded) ...[
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Course Category Selection
-                  Text(
-                    'Course Categories',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildCategorySelection(),
-
-                  const SizedBox(height: 16),
-
-                  // DEL-specific parameters (shown only if DEL is selected)
-                  if (_selectedCategories.contains(CourseCategory.del))
-                    _buildDelParametersSection(),
-
-                  const SizedBox(height: 16),
-
-                  // Find Courses Button
-                  SizedBox(
-                    width: double.infinity,
-                    child: Column(
-                      children: [
-                        FilledButton.icon(
-                          onPressed:
-                              _canSearch() ? () => _findSimilarCourses() : null,
-                          icon:
-                              _isLoading
-                                  ? SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color:
-                                          Theme.of(
-                                            context,
-                                          ).colorScheme.onPrimary,
-                                    ),
-                                  )
-                                  : const Icon(Icons.search, size: 20),
-                          label: Text(
-                            _isLoading
-                                ? 'Finding Courses...'
-                                : 'Find Similar Courses',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppDesign.inputBorderRadius(
-                                context,
-                              ),
-                            ),
-                            minimumSize: const Size(double.infinity, 44),
-                          ),
-                        ),
-
-                        // Validation messages
-                        if (!_canSearch())
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              _getValidationMessage(),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // Build category selection chips
-  Widget _buildCategorySelection() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children:
-          CourseCategory.values.map((category) {
-            final isSelected = _selectedCategories.contains(category);
-            final categoryName = _getCategoryDisplayName(category);
-
-            return FilterChip(
-              selected: isSelected,
-              label: Text(
-                categoryName,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color:
-                      isSelected
-                          ? Theme.of(context).colorScheme.onPrimary
-                          : Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-              onSelected: (selected) async {
-                setState(() {
-                  if (selected) {
-                    _selectedCategories.add(category);
-                  } else {
-                    _selectedCategories.remove(category);
-                    // Clear DEL courses when DEL category is deselected
-                    if (category == CourseCategory.del) {
-                      _delSeq++; // a load still in flight must not refill it
-                      _delCourses.clear();
-                    }
-                  }
-                });
-
-                // Load DEL courses only when DEL category is selected AND we have branch/semester
-                if (category == CourseCategory.del && selected) {
-                  await _loadDelCourses();
-                  setState(() {});
-                }
-              },
-              selectedColor: Theme.of(context).colorScheme.primary,
-              backgroundColor:
-                  Theme.of(context).colorScheme.surfaceContainerHighest,
-              side: BorderSide(
-                color:
-                    isSelected
-                        ? Theme.of(context).colorScheme.primary
-                        : Theme.of(
-                          context,
-                        ).colorScheme.outline.withValues(alpha: 0.3),
-                width: 1,
-              ),
-              showCheckmark: false,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            );
-          }).toList(),
-    );
-  }
-
-  // Build DEL parameters section
-  Widget _buildDelParametersSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppDesign.info(context).withValues(alpha: 0.1),
-            borderRadius: AppDesign.inputBorderRadius(context),
-            border: Border.all(
-              color: AppDesign.info(context).withValues(alpha: 0.3),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.school_outlined,
-                    size: 16,
-                    color: AppDesign.info(context),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'DEL Parameters',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppDesign.info(context),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Primary Branch and Semester
-              Text(
-                'Primary Branch & Semester',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        canvasColor: Theme.of(context).colorScheme.surface,
-                      ),
-                      child: DropdownButtonFormField<String>(
-                        borderRadius: AppDesign.cardBorderRadius(context),
-                        isExpanded: true,
-                        initialValue: _primaryBranch,
-                        decoration: AppDesign.inputDecoration(
-                          context,
-                          label: 'Branch',
-                          dense: true,
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        dropdownColor: Theme.of(context).colorScheme.surface,
-                        items:
-                            _availableBranches.map((branch) {
-                              return DropdownMenuItem(
-                                value: branch.name,
-                                child: Text(
-                                  branch.name,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                        onChanged: (value) async {
-                          setState(() {
-                            _primaryBranch = value;
-                          });
-                          await _loadDelCourses();
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        canvasColor: Theme.of(context).colorScheme.surface,
-                      ),
-                      child: DropdownButtonFormField<String>(
-                        borderRadius: AppDesign.cardBorderRadius(context),
-                        isExpanded: true,
-                        initialValue: _primarySemester,
-                        decoration: AppDesign.inputDecoration(
-                          context,
-                          label: 'Semester',
-                          dense: true,
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        dropdownColor: Theme.of(context).colorScheme.surface,
-                        items:
-                            _semesterOptions.map((semester) {
-                              return DropdownMenuItem(
-                                value: semester,
-                                child: Text(
-                                  semester,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                        onChanged: (value) async {
-                          setState(() {
-                            _primarySemester = value;
-                          });
-                          await _loadDelCourses();
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 12),
-
-              // Secondary Branch and Semester
-              Text(
-                'Secondary Branch & Semester',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        canvasColor: Theme.of(context).colorScheme.surface,
-                      ),
-                      child: DropdownButtonFormField<String>(
-                        borderRadius: AppDesign.cardBorderRadius(context),
-                        isExpanded: true,
-                        initialValue: _secondaryBranch,
-                        decoration: AppDesign.inputDecoration(
-                          context,
-                          dense: true,
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        dropdownColor: Theme.of(context).colorScheme.surface,
-                        items: [
-                          DropdownMenuItem(
-                            value: null,
-                            child: Text(
-                              'Branch',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          ..._availableBranches.map((branch) {
-                            return DropdownMenuItem(
-                              value: branch.name,
-                              child: Text(
-                                branch.name,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color:
-                                      Theme.of(context).colorScheme.onSurface,
-                                ),
-                              ),
-                            );
-                          }),
-                        ],
-                        onChanged: (value) async {
-                          setState(() {
-                            _secondaryBranch = value;
-                            if (value == null) _secondarySemester = null;
-                          });
-                          await _loadDelCourses();
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        canvasColor: Theme.of(context).colorScheme.surface,
-                      ),
-                      child: DropdownButtonFormField<String>(
-                        borderRadius: AppDesign.cardBorderRadius(context),
-                        isExpanded: true,
-                        initialValue: _secondarySemester,
-                        decoration: AppDesign.inputDecoration(
-                          context,
-                          dense: true,
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        dropdownColor: Theme.of(context).colorScheme.surface,
-                        items: [
-                          DropdownMenuItem(
-                            value: null,
-                            child: Text(
-                              'Semester',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          ..._semesterOptions.map((semester) {
-                            return DropdownMenuItem(
-                              value: semester,
-                              child: Text(
-                                semester,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color:
-                                      Theme.of(context).colorScheme.onSurface,
-                                ),
-                              ),
-                            );
-                          }),
-                        ],
-                        onChanged:
-                            _secondaryBranch != null
-                                ? (value) async {
-                                  setState(() {
-                                    _secondarySemester = value;
-                                  });
-                                  await _loadDelCourses();
-                                  setState(() {});
-                                }
-                                : null,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-
-  // ─── Section Shuffle Tab ───
-
-  Widget _buildSectionShuffleTab() {
-    final scheme = Theme.of(context).colorScheme;
-    final coursesInTimetable = _getCoursesInTimetable();
-
-    return Column(
-      children: [
-        const SizedBox(height: 16),
-        // Course picker
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: DropdownButtonFormField<String>(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            isExpanded: true,
-            initialValue: _shuffleCourse?.courseCode,
-            decoration: AppDesign.inputDecoration(
-              context,
-              label: 'Course to shuffle',
-              hint: 'Pick a course from your timetable',
-            ),
-            items:
-                coursesInTimetable
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c.courseCode,
-                        child: Text(
-                          '${c.courseCode} — ${c.courseTitle}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-            onChanged: (code) {
-              if (code == null) return;
-              final course = coursesInTimetable.firstWhere(
-                (c) => c.courseCode == code,
-              );
-              setState(() {
-                _shuffleCourse = course;
-                _closedSectionIds = {};
-                _shuffleResults = [];
-                _lockedRepairCourses.clear();
-                _hasSearchedRepairs = false;
-              });
-            },
-          ),
-        ),
-
-        if (_shuffleCourse != null) ...[
-          const SizedBox(height: 12),
-          // Section chips — mark closed
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: _buildClosedSectionPicker(scheme),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: _buildRepairPriorities(scheme),
-          ),
-
-          const SizedBox(height: 12),
-          // Find alternatives button
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed:
-                    _closedSectionIds.isEmpty || _isShuffling
-                        ? null
-                        : _runShuffle,
-                icon:
-                    _isShuffling
-                        ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: scheme.onPrimary,
-                          ),
-                        )
-                        : const Icon(Icons.shuffle, size: 18),
-                label: Text(
-                  _isShuffling ? 'Searching...' : 'Find Alternatives',
-                ),
-              ),
-            ),
-          ),
-        ],
-
-        const SizedBox(height: 12),
-        // Results
-        Expanded(
-          child:
-              _shuffleResults.isEmpty
-                  ? EmptyStateWidget(
-                    icon:
-                        _shuffleCourse == null
-                            ? Icons.touch_app_outlined
-                            : Icons.find_replace,
-                    title:
-                        _shuffleCourse == null
-                            ? 'Select a course to get started'
-                            : _closedSectionIds.isEmpty
-                            ? 'Mark closed sections, then tap Find Alternatives'
-                            : _hasSearchedRepairs
-                            ? 'No clash-free repair found with these protections'
-                            : 'No results yet',
-                  )
-                  : ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: _shuffleResults.length,
-                    itemBuilder:
-                        (context, index) => _buildShuffleResultCard(
-                          _shuffleResults[index],
-                          scheme,
-                        ),
-                  ),
-        ),
-      ],
-    );
-  }
-
-  List<Course> _getCoursesInTimetable() {
-    final codes = widget.selectedSections.map((s) => s.courseCode).toSet();
-    return widget.availableCourses
-        .where((c) => codes.contains(c.courseCode))
-        .toList();
-  }
-
-  Widget _buildClosedSectionPicker(ColorScheme scheme) {
-    final course = _shuffleCourse!;
-    final currentSections =
-        widget.selectedSections
-            .where((s) => s.courseCode == course.courseCode)
-            .toList();
-
-    // Group all sections by type
-    final sectionsByType = <SectionType, List<Section>>{};
-    for (final s in course.sections) {
-      sectionsByType.putIfAbsent(s.type, () => []).add(s);
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Mark closed sections:',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.7),
-          ),
-        ),
-        const SizedBox(height: 8),
-        for (final type in sectionsByType.keys) ...[
-          Text(
-            type == SectionType.L
-                ? 'Lecture'
-                : type == SectionType.T
-                ? 'Tutorial'
-                : 'Practical',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.5),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children:
-                sectionsByType[type]!.map((section) {
-                  final isCurrent = currentSections.any(
-                    (s) => s.sectionId == section.sectionId,
-                  );
-                  final isClosed = _closedSectionIds.contains(
-                    section.sectionId,
-                  );
-                  return FilterChip(
-                    label: Text(
-                      '${section.sectionId}${isCurrent ? ' (current)' : ''}',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    selected: isClosed,
-                    selectedColor: scheme.error.withValues(alpha: 0.2),
-                    checkmarkColor: scheme.error,
-                    onSelected: (selected) {
-                      setState(() {
-                        if (selected) {
-                          _closedSectionIds.add(section.sectionId);
-                        } else {
-                          _closedSectionIds.remove(section.sectionId);
-                        }
-                        _shuffleResults = [];
-                        _hasSearchedRepairs = false;
-                      });
-                    },
-                  );
-                }).toList(),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildRepairPriorities(ColorScheme scheme) {
-    final movableCourses =
-        _getCoursesInTimetable()
-            .where((course) => course.courseCode != _shuffleCourse?.courseCode)
-            .toList();
-
-    void invalidateResults(VoidCallback update) {
-      setState(() {
-        update();
-        _shuffleResults = [];
-        _hasSearchedRepairs = false;
-      });
-    }
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        leading: const Icon(Icons.shield_outlined, size: 19),
-        title: const Text(
-          'Repair priorities',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          _lockedRepairCourses.isEmpty
-              ? 'Minimise disruption automatically'
-              : '${_lockedRepairCourses.length} protected '
-                  '${_lockedRepairCourses.length == 1 ? 'course' : 'courses'}',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        children: [
-          SwitchListTile(
-            dense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-            title: const Text('Prefer preserving free days'),
-            value: _preserveFreeDays,
-            onChanged:
-                (value) => invalidateResults(() => _preserveFreeDays = value),
-          ),
-          SwitchListTile(
-            dense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-            title: const Text('Prefer the same instructors'),
-            value: _preserveInstructors,
-            onChanged:
-                (value) =>
-                    invalidateResults(() => _preserveInstructors = value),
-          ),
-          if (movableCourses.isNotEmpty) ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                child: Text(
-                  'Do not move these courses',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final course in movableCourses)
-                    FilterChip(
-                      label: Text(course.courseCode),
-                      selected: _lockedRepairCourses.contains(
-                        course.courseCode,
-                      ),
-                      onSelected:
-                          (selected) => invalidateResults(() {
-                            if (selected) {
-                              _lockedRepairCourses.add(course.courseCode);
-                            } else {
-                              _lockedRepairCourses.remove(course.courseCode);
-                            }
-                          }),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  void _runShuffle() {
-    setState(() {
-      _isShuffling = true;
-      _shuffleResults = [];
-    });
-
-    // Run async to not block UI
-    Future(() {
-      final results = _computeShuffleResults();
-      if (mounted) {
-        setState(() {
-          _shuffleResults = results;
-          _isShuffling = false;
-          _hasSearchedRepairs = true;
-        });
-      }
-    });
-  }
-
-  List<TimetableRepairPlan> _computeShuffleResults() =>
-      TimetableRepairService.planSectionRepair(
-        currentSections: widget.selectedSections,
-        availableCourses: widget.availableCourses,
-        courseCode: _shuffleCourse!.courseCode,
-        unavailableSectionIds: _closedSectionIds,
-        preferences: _repairPreferences,
-      );
-
-  Widget _buildShuffleResultCard(
-    TimetableRepairPlan result,
-    ColorScheme scheme,
-  ) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  result.isDirect
-                      ? Icons.check_circle_outline
-                      : Icons.auto_fix_high_outlined,
-                  size: 18,
-                  color:
-                      result.isDirect
-                          ? AppDesign.success(context)
-                          : scheme.primary,
+                Text(
+                  '${_kind(section.type)} ${section.sectionId}',
+                  style: theme.textTheme.titleSmall,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    result.isDirect
-                        ? 'Direct fit — no other courses move'
-                        : result.impactLabel,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
+                Text(times.isEmpty ? 'No fixed time' : times),
+                if (section.instructor.trim().isNotEmpty)
+                  Text(
+                    section.instructor,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppDesign.muted(context),
                     ),
                   ),
-                ),
               ],
             ),
-            const SizedBox(height: 6),
-            for (final change in result.changes.take(4))
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  '• ${change.summary}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurface.withValues(alpha: 0.8),
-                  ),
-                ),
-              ),
-            if (result.changes.length > 4)
-              Text(
-                '+ ${result.changes.length - 4} more',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.tonalIcon(
-                onPressed: () => _showRepairPreview(result),
-                icon: const Icon(Icons.visibility_outlined, size: 16),
-                label: const Text('Preview changes'),
-              ),
+          ),
+          if (_mode == _Mode.section)
+            TextButton(
+              onPressed: () => _markFull(section.sectionId, true),
+              child: const Text('Full too'),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
-}
 
-// Helper class for clash checking results
-class ClashCheckResult {
-  final bool hasClashes;
-  final List<ClashWarning> clashWarnings;
+  Widget _note(IconData icon, String text, Color color) => Padding(
+    padding: const EdgeInsets.only(top: 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(text, style: TextStyle(fontSize: 13, color: color)),
+        ),
+      ],
+    ),
+  );
 
-  ClashCheckResult({required this.hasClashes, required this.clashWarnings});
+  static String _kind(SectionType type) => switch (type) {
+    SectionType.L => 'Lecture',
+    SectionType.T => 'Tutorial',
+    SectionType.P => 'Practical',
+  };
+
+  // -- Swapping the course --
+
+  /// Courses that fit as they are come first; each half stays closest first.
+  List<Course> get _visibleReplacements {
+    final q = _search.text.trim().toLowerCase();
+    final pool = switch (_pool) {
+      _Pool.all => null,
+      _Pool.humanities => _humanities ?? const <String>{},
+      _Pool.discipline => _discipline ?? const <String>{},
+    };
+    final shown = [
+      for (final c in _similar)
+        if ((pool == null || pool.contains(c.courseCode)) &&
+            (q.isEmpty ||
+                c.courseCode.toLowerCase().contains(q) ||
+                c.courseTitle.toLowerCase().contains(q)))
+          c,
+    ];
+    final fitting = _fitting;
+    if (fitting == null) return shown;
+    return [
+      ...shown.where((c) => fitting.contains(c.courseCode)),
+      ...shown.where((c) => !fitting.contains(c.courseCode)),
+    ];
+  }
+
+  Widget _buildReplacement(Course course) {
+    final theme = Theme.of(context);
+    final open = _candidate?.courseCode == course.courseCode;
+    final amount = course.variantOn(widget.creditBasis)?.amount;
+    final fits = _fitting?.contains(course.courseCode);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TabulrSurface(
+            level: open ? TabulrSurfaceLevel.raised : TabulrSurfaceLevel.panel,
+            child: ListTile(
+              title: Text(course.courseTitle),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [
+                      course.courseCode,
+                      if (amount != null)
+                        '${amount == amount.roundToDouble() ? amount.toInt() : amount} '
+                            '${widget.creditBasis.label}',
+                    ].join(' · '),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  if (fits != null)
+                    fits
+                        ? _note(
+                          Icons.check_circle_outline,
+                          'Fits your week',
+                          AppDesign.success(context),
+                        )
+                        : _note(
+                          Icons.swap_horiz_rounded,
+                          'Clashes unless something else moves',
+                          AppDesign.warning(context),
+                        ),
+                ],
+              ),
+              trailing: Icon(
+                open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+              ),
+              onTap: () {
+                setState(() => _candidate = open ? null : course);
+                _replan();
+              },
+            ),
+          ),
+          if (open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 0, 0),
+              child: _buildPlans(),
+            ),
+        ],
+      ),
+    );
+  }
 }

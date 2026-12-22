@@ -9,6 +9,7 @@ import 'package:timetable_maker/widgets/app_destinations.dart';
 import 'package:timetable_maker/widgets/app_tools.dart';
 import 'package:timetable_maker/widgets/app_workspaces.dart';
 import 'package:timetable_maker/widgets/workspace_frame.dart';
+import 'package:timetable_maker/widgets/workspace_navigation_scope.dart';
 
 import '../helpers/preview_harness.dart';
 
@@ -85,6 +86,13 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
+          if (page == 'samples' && device == 'desktop') {
+            // Lent to the frame's header, not left in a row under the tabs.
+            expect(
+              tester.getCenter(find.byTooltip('Page info')).dy,
+              lessThan(tester.getTopLeft(find.byType(WorkspaceTabs)).dy),
+            );
+          }
           await capturePreview(
             tester,
             name,

@@ -147,33 +147,4 @@ void main() {
       expect(results.first.similarityScore, inInclusiveRange(0.0, 1.0));
     });
   });
-
-  group('hasOnlyLectureSections', () {
-    test('true when all sections are lectures', () {
-      final course = makeCourse(
-        courseCode: 'CS F111',
-        sections: [
-          makeSection(sectionId: 'L1', type: SectionType.L),
-          makeSection(sectionId: 'L2', type: SectionType.L),
-        ],
-      );
-      expect(CourseComparisonService.hasOnlyLectureSections(course), isTrue);
-    });
-
-    test('false when practicals exist', () {
-      final course = makeCourse(
-        courseCode: 'CS F111',
-        sections: [
-          makeSection(sectionId: 'L1', type: SectionType.L),
-          makeSection(sectionId: 'P1', type: SectionType.P),
-        ],
-      );
-      expect(CourseComparisonService.hasOnlyLectureSections(course), isFalse);
-    });
-
-    test('false when no sections at all', () {
-      final course = makeCourse(courseCode: 'EMPTY', sections: []);
-      expect(CourseComparisonService.hasOnlyLectureSections(course), isFalse);
-    });
-  });
 }

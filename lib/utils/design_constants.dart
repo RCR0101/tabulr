@@ -276,14 +276,22 @@ class AppDesign {
       if (workspace?.mobile == true && workspace!.account != null)
         workspace.account!,
     ];
+    final headerSlot =
+        shownTitle == null && leading == null && allActions.isNotEmpty
+            ? workspace?.headerActions
+            : null;
     return AppBar(
+      flexibleSpace:
+          headerSlot == null
+              ? null
+              : HeaderActionsLender(slot: headerSlot, actions: allActions),
       title: shownTitle,
-      // Nothing left to show: no empty strip under the frame's header. Only
-      // actions left: a slimmer strip, as they no longer sit beside a title.
+      // Nothing left to show, or actions that moved up into the frame's
+      // header: no empty strip under it.
       toolbarHeight:
           shownTitle != null || leading != null
               ? null
-              : allActions.isEmpty
+              : allActions.isEmpty || headerSlot != null
               ? 0
               : 44,
       centerTitle: centerTitle,
@@ -291,7 +299,7 @@ class AppDesign {
       scrolledUnderElevation: elevationNone,
       surfaceTintColor: Colors.transparent,
       leading: leading,
-      actions: allActions,
+      actions: headerSlot == null ? allActions : null,
       bottom: workspace?.combineAppBarBottom(bottom) ?? bottom,
     );
   }

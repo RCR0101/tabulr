@@ -23,9 +23,14 @@ class TimetableSettings {
   /// for is made per timetable, so a new one asks again.
   final bool creditBasisNoticeDismissed;
 
+  /// The layout chosen on a phone, kept apart so a phone's day view does not
+  /// follow the student to their laptop. Null until they pick one.
+  final TimetableLayout? phoneLayout;
+
   const TimetableSettings({
     required this.size,
     required this.layout,
+    this.phoneLayout,
     this.creditBasisNoticeDismissed = false,
   });
 
@@ -33,6 +38,7 @@ class TimetableSettings {
     return {
       'size': size.toString(),
       'layout': layout.toString(),
+      if (phoneLayout != null) 'phoneLayout': phoneLayout.toString(),
       // Written only once dismissed, so the default costs nothing in every
       // settings document that predates it.
       if (creditBasisNoticeDismissed) 'creditBasisNoticeDismissed': true,
@@ -49,6 +55,10 @@ class TimetableSettings {
         (e) => e.toString() == json['layout'],
         orElse: () => TimetableLayout.vertical,
       ),
+      phoneLayout:
+          TimetableLayout.values
+              .where((e) => e.toString() == json['phoneLayout'])
+              .firstOrNull,
       creditBasisNoticeDismissed:
           json['creditBasisNoticeDismissed'] as bool? ?? false,
     );
@@ -64,11 +74,13 @@ class TimetableSettings {
   TimetableSettings copyWith({
     TimetableSize? size,
     TimetableLayout? layout,
+    TimetableLayout? phoneLayout,
     bool? creditBasisNoticeDismissed,
   }) {
     return TimetableSettings(
       size: size ?? this.size,
       layout: layout ?? this.layout,
+      phoneLayout: phoneLayout ?? this.phoneLayout,
       creditBasisNoticeDismissed:
           creditBasisNoticeDismissed ?? this.creditBasisNoticeDismissed,
     );

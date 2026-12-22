@@ -12,6 +12,7 @@ import '../utils/datetime_utils.dart';
 import '../utils/page_transitions.dart';
 import 'timetable/course_palette.dart';
 import 'timetable/timetable_agenda.dart';
+import 'timetable/timetable_day_view.dart';
 import 'timetable/timetable_blocks.dart';
 import 'timetable/timetable_grid.dart';
 
@@ -64,9 +65,9 @@ class TimetableWidget extends StatefulWidget {
   final ExportOptions? exportOptions;
   final List<Course>? availableCourses;
   final List<SelectedSection>? selectedSections;
-  final Function(Course selectedCourse, Course replacementCourse)?
-  onQuickReplace;
-  final Function(List<SelectedSection> newSections)? onSectionShuffle;
+
+  /// Applies a Quick Replace week; false when refused. Null hides the button.
+  final bool Function(List<SelectedSection> newSections)? onSectionShuffle;
 
   /// Switch a course to another section of the same kind, from the grid's
   /// long-press "other sections" ghosts. Null hides the affordance.
@@ -114,7 +115,6 @@ class TimetableWidget extends StatefulWidget {
     this.exportOptions,
     this.availableCourses,
     this.selectedSections,
-    this.onQuickReplace,
     this.onSectionShuffle,
     this.onSwitchSection,
     this.onUndo,
@@ -163,7 +163,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
 
   bool get _canShowQuickReplace {
     return !widget.isForExport &&
-        widget.onQuickReplace != null &&
+        widget.onSectionShuffle != null &&
         widget.availableCourses != null &&
         widget.selectedSections != null &&
         widget.selectedSections!.isNotEmpty;
@@ -172,7 +172,9 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   /// Agenda has no rows or columns to size, so the density and hour controls
   /// are hidden rather than left inert.
   bool get _isAgenda =>
-      widget.layout == TimetableLayout.agenda && !widget.isForExport;
+      (widget.layout == TimetableLayout.agenda ||
+          widget.layout == TimetableLayout.day) &&
+      !widget.isForExport;
 
   /// Export renders every field unless the export dialog says otherwise.
   Set<TimetableField> get _visibleFields {
@@ -205,8 +207,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         page: QuickReplaceScreen(
           availableCourses: widget.availableCourses!,
           selectedSections: widget.selectedSections!,
-          onReplace: widget.onQuickReplace!,
-          onSectionShuffle: widget.onSectionShuffle,
+          onApply: widget.onSectionShuffle!,
           creditBasis: widget.creditBasis ?? CreditBasis.units,
         ),
       ),
@@ -521,8 +522,16 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     // the agenda takes its place there.
     final layouts =
         _isMobile
-            ? const [TimetableLayout.vertical, TimetableLayout.agenda]
-            : TimetableLayout.values;
+            ? [
+              if (ResponsiveService.isMobile(context)) TimetableLayout.day,
+              TimetableLayout.vertical,
+              TimetableLayout.agenda,
+            ]
+            : const [
+              TimetableLayout.horizontal,
+              TimetableLayout.vertical,
+              TimetableLayout.agenda,
+            ];
 
     return PopupMenuButton<TimetableLayout>(
       enabled: widget.onLayoutChanged != null,
@@ -652,6 +661,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     TimetableLayout.vertical => Icons.calendar_view_week,
     TimetableLayout.horizontal => Icons.view_stream,
     TimetableLayout.agenda => Icons.view_list,
+    TimetableLayout.day => Icons.today_outlined,
   };
 
   Widget _buildSaveControl() {
@@ -888,12 +898,12 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(1);
           final fullBreakpoint =
-              widget.onCreditBasisChanged == null ? 960.0 : 1080.0;
+              widget.onCreditBasisChanged == null ? 960.0 : 1240.0;
           final mediumBreakpoint =
               widget.onCreditBasisChanged == null ? 780.0 : 880.0;
           final full =
               !_isMobile &&
-              constraints.maxWidth >= fullBreakpoint * scale.clamp(1, 1.25);
+              constraints.maxWidth >= fullBreakpoint * scale.clamp(1, 1.5);
           final medium =
               !_isMobile &&
               constraints.maxWidth >= mediumBreakpoint * scale.clamp(1, 1.25);
@@ -1035,6 +1045,15 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   }
 
   Widget _buildCanvas(CoursePalette palette) {
+    if (widget.layout == TimetableLayout.day) {
+      return TimetableDayView(
+        slots: widget.timetableSlots,
+        palette: palette,
+        incompleteSelectionWarnings: widget.incompleteSelectionWarnings,
+        onSlotTap: _showBlockDetail,
+        onRemoveSection: widget.onRemoveSection,
+      );
+    }
     if (_isAgenda) {
       return TimetableAgenda(
         slots: widget.timetableSlots,
@@ -1109,9 +1128,9 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                   slots: widget.timetableSlots,
                   // The agenda is a screen view; a captured PNG is always a grid.
                   layout:
-                      widget.layout == TimetableLayout.agenda
-                          ? TimetableLayout.vertical
-                          : widget.layout,
+                      widget.layout == TimetableLayout.horizontal
+                          ? TimetableLayout.horizontal
+                          : TimetableLayout.vertical,
                   size: effectiveSize,
                   palette: palette,
                   isForExport: true,

@@ -10,7 +10,8 @@ import '../services/data/courses_master_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/debouncer.dart';
 import '../utils/design_constants.dart';
-import '../widgets/common/course_record_badge.dart';
+import '../utils/course_code.dart';
+import '../widgets/prerequisite_chain.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/command_palette.dart';
@@ -36,7 +37,13 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
   bool _isSearching = false;
   bool _hasSearched = false;
   bool _isLoadingInitial = true;
-  CoursePrerequisites? _selectedCourse;
+
+  /// The course on screen, with the ones opened on the way to it underneath.
+  final List<CoursePrerequisites> _trail = [];
+  CoursePrerequisites? get _selectedCourse => _trail.lastOrNull;
+
+  /// The whole catalogue, for following a chain past the course on screen.
+  Map<String, CoursePrerequisites> _byCode = const {};
 
   /// Loaded alongside the catalogue rather than gating it — with no CGPA record
   /// the screen simply behaves as it always did.
@@ -45,6 +52,7 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
   @override
   void initState() {
     super.initState();
+    _loadChains();
     final pending = CommandPaletteActions.takePendingCourseQuery();
     if (pending != null && pending.trim().isNotEmpty) {
       _searchController.text = pending.trim();
@@ -60,6 +68,28 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
     final record = await AcademicRecordService().load();
     if (mounted) setState(() => _record = record);
   }
+
+  Future<void> _loadChains() async {
+    try {
+      final all = await _repository.getAllCourses(limit: 1 << 30);
+      if (!mounted) return;
+      setState(() {
+        _byCode = {for (final c in all) normalizeCourseCode(c.courseCode): c};
+      });
+    } catch (_) {
+      // The list load reports the same failure; without this a course still
+      // shows its own requirements.
+    }
+  }
+
+  void _openCode(String code) => _selectCourse(
+    _byCode[normalizeCourseCode(code)] ??
+        CoursePrerequisites(
+          courseCode: code,
+          groups: const [],
+          hasPrerequisites: false,
+        ),
+  );
 
   @override
   void dispose() {
@@ -108,13 +138,13 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
           _searchResults = _initialCourses;
           _isSearching = false;
           _hasSearched = false;
-          _selectedCourse = null;
+          _trail.clear();
         });
       } else {
         _loadInitialCourses();
         setState(() {
           _hasSearched = false;
-          _selectedCourse = null;
+          _trail.clear();
         });
       }
       return;
@@ -154,13 +184,13 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
         _searchResults = _initialCourses;
         _isSearching = false;
         _hasSearched = false;
-        _selectedCourse = null;
+        _trail.clear();
       });
     } else {
       _loadInitialCourses();
       setState(() {
         _hasSearched = false;
-        _selectedCourse = null;
+        _trail.clear();
       });
     }
     _searchFocusNode.unfocus();
@@ -168,7 +198,7 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
 
   void _selectCourse(CoursePrerequisites course) {
     setState(() {
-      _selectedCourse = course;
+      _trail.add(course);
     });
     _searchFocusNode.unfocus();
   }
@@ -399,72 +429,63 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Back button
           TextButton.icon(
-            onPressed: () {
-              setState(() {
-                _selectedCourse = null;
-              });
-            },
+            onPressed: () => setState(() => _trail.removeLast()),
             icon: const Icon(Icons.arrow_back),
-            label: const Text('Back to search results'),
-          ),
-          const SizedBox(height: 16),
-
-          // Course header
-          Card(
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppDesign.cardBorderRadius(context),
+            label: Text(
+              _trail.length > 1
+                  ? 'Back to ${_trail[_trail.length - 2].courseCode}'
+                  : 'Back to all courses',
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: AppDesign.innerBorderRadius(context),
-                    ),
-                    child: Text(
-                      course.courseCode,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    CoursesMasterService().getTitle(course.courseCode),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
+          ),
+          const SizedBox(height: 8),
+          Text(course.courseCode, style: theme.textTheme.headlineSmall),
+          Text(
+            CoursesMasterService().getTitle(course.courseCode),
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 24),
-
-          // Prerequisites section
-          Text(
-            'Prerequisites',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          Text('What it needs', style: theme.textTheme.titleMedium),
           const SizedBox(height: 12),
-
           ..._buildSources(theme, colorScheme, course),
+          ..._buildUnlocks(theme, course),
         ],
       ),
     );
+  }
+
+  /// Courses that name this one among their requirements.
+  List<Widget> _buildUnlocks(ThemeData theme, CoursePrerequisites course) {
+    final code = normalizeCourseCode(course.courseCode);
+    final unlocks = [
+      for (final c in _byCode.values)
+        if (c.groups.any(
+          (g) =>
+              g.options.any((o) => normalizeCourseCode(o.courseCode) == code),
+        ))
+          c,
+    ]..sort((a, b) => a.courseCode.compareTo(b.courseCode));
+    if (unlocks.isEmpty) return const [];
+    return [
+      const SizedBox(height: 28),
+      Text('What it opens up', style: theme.textTheme.titleMedium),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final c in unlocks)
+            ActionChip(
+              label: Text(
+                '${c.courseCode} · ${CoursesMasterService().getTitle(c.courseCode)}',
+              ),
+              onPressed: () => _selectCourse(c),
+            ),
+        ],
+      ),
+    ];
   }
 
   /// The requirements, or both versions of them when the published list and the
@@ -601,52 +622,28 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
   ) {
     return [
       _buildEligibilityBanner(theme, colorScheme, course),
-      if (course.hasPrerequisites)
-        ..._buildRequirementsList(theme, colorScheme, course)
-      else
-        _buildNoPrerequisitesCard(theme, colorScheme),
-    ];
-  }
-
-  Widget _buildNoPrerequisitesCard(ThemeData theme, ColorScheme colorScheme) {
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: AppDesign.cardBorderRadius(context),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(
-          children: [
-            Icon(
-              Icons.check_circle,
-              color: AppDesign.success(context),
-              size: 32,
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'No Prerequisites',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'This course has no prerequisite requirements',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+      if (course.hasPrerequisites) ...[
+        Text(
+          course.courseCode,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: colorScheme.primary,
+          ),
         ),
-      ),
-    );
+        const SizedBox(height: 2),
+        PrerequisiteChain(
+          // A new course starts with its branches closed.
+          key: ValueKey(course.courseCode),
+          course: course,
+          lookup: (code) => _byCode[normalizeCourseCode(code)],
+          record: _record,
+          onOpen: _openCode,
+        ),
+      ] else
+        Text(
+          'No prerequisites listed.',
+          style: theme.textTheme.bodyLarge,
+        ),
+    ];
   }
 
   /// One-line verdict against the student's own record. Absent entirely when
@@ -725,320 +722,6 @@ class _PrerequisitesScreenState extends State<PrerequisitesScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  /// Renders the requirement groups with their logic made explicit: a header
-  /// stating all requirements must be met (AND), and an "AND" connector between
-  /// consecutive cards. Each card in turn shows "Any one of" when it holds
-  /// multiple options (OR). A single requirement needs no such scaffolding.
-  List<Widget> _buildRequirementsList(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    CoursePrerequisites course,
-  ) {
-    final groups = course.groups;
-    if (groups.length <= 1) {
-      return [
-        for (final g in groups) _buildPrerequisiteCard(theme, colorScheme, g),
-      ];
-    }
-
-    return [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          children: [
-            Icon(
-              Icons.checklist_rtl,
-              size: 18,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'All ${groups.length} requirements below must be met:',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      for (var i = 0; i < groups.length; i++) ...[
-        if (i > 0) _buildAndConnector(theme, colorScheme),
-        _buildPrerequisiteCard(theme, colorScheme, groups[i]),
-      ],
-    ];
-  }
-
-  /// Small centred "AND" chip separating two required requirement cards.
-  Widget _buildAndConnector(ThemeData theme, ColorScheme colorScheme) {
-    final line = Expanded(
-      child: Divider(
-        color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-        thickness: 1,
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          line,
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: AppDesign.innerBorderRadius(context),
-              ),
-              child: Text(
-                'AND',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-          line,
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPrerequisiteCard(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    PrerequisiteGroup group,
-  ) {
-    // A group is one requirement; its options are cross-listed equivalents /
-    // alternatives, any one of which satisfies it.
-    final isChoice = group.options.length > 1;
-    final mixedTypes = group.options.map((o) => o.type).toSet().length > 1;
-    final prereqCode = group.options.first.courseCode;
-    final prereqTitle = CoursesMasterService().getTitle(prereqCode);
-
-    final typeLower = group.type.toLowerCase();
-    final isPrerequisite = typeLower == 'pre';
-    final isCorequisite = typeLower == 'co/pre';
-    final isUnclear = typeLower == 'nan';
-
-    // Select color and icon based on type
-    Color containerColor;
-    Color textColor;
-    IconData iconData;
-    String typeLabel;
-    String description;
-
-    if (isPrerequisite) {
-      containerColor = colorScheme.primaryContainer;
-      textColor = colorScheme.onPrimaryContainer;
-      iconData = Icons.arrow_back;
-      typeLabel = 'PREREQUISITE';
-      description = 'Must be completed before taking this course';
-    } else if (isCorequisite) {
-      containerColor = colorScheme.tertiaryContainer;
-      textColor = colorScheme.onTertiaryContainer;
-      iconData = Icons.people;
-      typeLabel = 'CO/PREREQUISITE';
-      description = 'Can be taken alongside or before this course';
-    } else if (isUnclear) {
-      containerColor = colorScheme.errorContainer;
-      textColor = colorScheme.onErrorContainer;
-      iconData = Icons.help_outline;
-      typeLabel = 'DETAILS UNCLEAR';
-      description = 'Check ERP for more details';
-    } else {
-      // Default fallback
-      containerColor = colorScheme.surfaceContainerHighest;
-      textColor = colorScheme.onSurface;
-      iconData = Icons.info_outline;
-      typeLabel = group.type.toUpperCase();
-      description = 'See course requirements';
-    }
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppDesign.cardBorderRadius(context),
-        side: BorderSide(
-          color: containerColor.withValues(alpha: 0.5),
-          width: 1,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: containerColor,
-                borderRadius: AppDesign.innerBorderRadius(context),
-              ),
-              child: Icon(iconData, color: textColor, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: containerColor,
-                          borderRadius: AppDesign.innerBorderRadius(context),
-                        ),
-                        child: Text(
-                          typeLabel,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: textColor,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      if (!isChoice)
-                        CourseRecordBadge(
-                          record: _record,
-                          courseCode: prereqCode,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (isChoice) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.secondaryContainer,
-                        borderRadius: AppDesign.innerBorderRadius(context),
-                      ),
-                      child: Text(
-                        'ANY ONE OF THESE',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (var oi = 0; oi < group.options.length; oi++) ...[
-                      if (oi > 0)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            'or',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontStyle: FontStyle.italic,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    group.options[oi].courseCode,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: colorScheme.primary,
-                                    ),
-                                  ),
-                                  if (CoursesMasterService()
-                                          .getTitle(
-                                            group.options[oi].courseCode,
-                                          )
-                                          .isNotEmpty &&
-                                      CoursesMasterService().getTitle(
-                                            group.options[oi].courseCode,
-                                          ) !=
-                                          group.options[oi].courseCode)
-                                    Text(
-                                      CoursesMasterService().getTitle(
-                                        group.options[oi].courseCode,
-                                      ),
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                  if (mixedTypes)
-                                    Text(
-                                      switch (group.options[oi].type) {
-                                        'pre' => 'Must be completed before',
-                                        'co/pre' => 'Can be taken alongside',
-                                        _ => 'Check ERP for more details',
-                                      },
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: colorScheme.onSurfaceVariant,
-                                          ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            CourseRecordBadge(
-                              record: _record,
-                              courseCode: group.options[oi].courseCode,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ] else ...[
-                    Text(
-                      prereqCode,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                    if (prereqTitle.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(prereqTitle, style: theme.textTheme.bodyMedium),
-                    ],
-                  ],
-                  const SizedBox(height: 8),
-                  Text(
-                    mixedTypes ? 'See the note under each course' : description,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color:
-                          isUnclear
-                              ? colorScheme.error
-                              : colorScheme.onSurfaceVariant,
-                      fontStyle:
-                          isUnclear ? FontStyle.normal : FontStyle.italic,
-                      fontWeight:
-                          isUnclear ? FontWeight.w500 : FontWeight.normal,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

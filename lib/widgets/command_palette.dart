@@ -500,8 +500,11 @@ class _CommandPaletteState extends State<CommandPalette> {
       );
     }
 
-    // Instant campus switching right from the palette.
-    for (final campus in Campus.values) {
+    // Instant campus switching right from the palette. Not over an open
+    // timetable: that switch clears it, and only the editor's own campus menu
+    // asks first.
+    for (final campus
+        in widget.contextEntries.isEmpty ? Campus.values : const <Campus>[]) {
       final current = CampusService.currentCampus == campus;
       nonRecentEntries.add(
         CommandPaletteEntry(

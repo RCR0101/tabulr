@@ -16,6 +16,7 @@ import '../utils/course_code.dart';
 import '../utils/design_constants.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
+import '../widgets/app_shell.dart';
 import '../services/ui/tutorial_service.dart';
 import '../utils/page_info_helper.dart';
 
@@ -1248,6 +1249,18 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                 ),
               ],
             ),
+            if (AppDestinations.of(DrawerScreen.acadDrives).isVisible)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: TextButton.icon(
+                  onPressed:
+                      () => AppShell.openAcadDrives(
+                        examCourseCodes(course.courseCode).first,
+                      ),
+                  icon: const Icon(Icons.folder_open_outlined, size: 18),
+                  label: const Text('Past papers & notes'),
+                ),
+              ),
             AnimatedSize(
               duration: duration,
               curve: Curves.easeOutCubic,
@@ -1345,9 +1358,7 @@ class _TimetableCourseSelectionDialogState
   @override
   void initState() {
     super.initState();
-    if (widget.timetables.isNotEmpty) {
-      _selectedTimetable = widget.timetables.first;
-    }
+    _selectedTimetable = defaultTimetable(widget.timetables);
   }
 
   List<String> get _availableCourses {

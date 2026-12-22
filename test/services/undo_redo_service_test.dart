@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/models/campus.dart';
+import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/services/core/undo_redo_service.dart';
 import 'package:timetable_maker/services/data/campus_service.dart';
@@ -101,6 +102,26 @@ void main() {
       expect(service.canRedo, isTrue);
       expect(service.redoDescription, 'Step 1');
     });
+  });
+
+  test('undo and redo keep which row a two-way course was taken under', () {
+    final sel = makeSelectedSection().withComCode(5123);
+    final tt = makeTimetable(
+      courses: twoCourseNoClash(),
+      selectedSections: [sel],
+    )..creditBasis = CreditBasis.hours;
+    service.pushState(tt, 'Switch to units');
+
+    tt.creditBasis = CreditBasis.units;
+    tt.selectedSections[0] = sel.withComCode(1001);
+    final undone = service.undo(tt)!;
+    expect(undone.sections.single.comCode, 5123);
+    expect(undone.creditBasis, CreditBasis.hours);
+
+    tt.creditBasis = CreditBasis.hours;
+    final redone = service.redo(tt)!;
+    expect(redone.sections.single.comCode, 1001);
+    expect(redone.creditBasis, CreditBasis.units);
   });
 
   group('redo', () {

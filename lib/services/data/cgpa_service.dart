@@ -309,7 +309,11 @@ class CGPAService {
   void invalidateCache() => _cachedData.clear();
 
   Future<void> prefetch() async {
-    await loadAllCGPAData();
+    try {
+      await loadAllCGPAData();
+    } catch (_) {
+      // Logged there; the screen that needs the record loads it again.
+    }
   }
 
   /// [data] with a 2026-batch record's units turned into credit hours. Done on
@@ -330,6 +334,10 @@ class CGPAService {
 
   /// Loads the main record, or [profileId]'s. Only the main record is cached:
   /// it is what AcademicRecordService reads on every screen.
+  ///
+  /// Throws when the record can't be read, so a failure is never mistaken for
+  /// an empty record and saved over. Semesters that fail on their own are
+  /// listed in [CGPAData.unreadable].
   Future<CGPAData> loadAllCGPAData({String? profileId}) async {
     final uid = _authService.userDocId;
     if (uid == null) {
@@ -348,6 +356,10 @@ class CGPAService {
       }
 
       final snapshot = await _semestersOf(uid, profileId).get();
+      // Offline, a query answers from an empty cache instead of failing.
+      if (snapshot.docs.isEmpty && snapshot.metadata.isFromCache) {
+        throw Exception('Could not reach the server');
+      }
 
       if (snapshot.docs.isEmpty) {
         SecureLogger.info('CGPA', 'No semester data found for user');
@@ -402,12 +414,15 @@ class CGPAService {
         'totalDocuments': snapshot.docs.length,
       });
       
-      final data = await _inCreditHours(CGPAData(semesters: semesters));
-      if (useCache) _cachedData.write(uid, data);
+      final data = await _inCreditHours(CGPAData(
+        semesters: semesters,
+        unreadable: failedSemesters.toSet(),
+      ));
+      if (useCache && failedSemesters.isEmpty) _cachedData.write(uid, data);
       return data;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to load all CGPA data', e);
-      return CGPAData();
+      rethrow;
     }
   }
 

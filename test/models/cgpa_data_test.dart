@@ -595,6 +595,17 @@ void main() {
       });
     });
 
+    test('a repeat counts once however its code was spaced', () {
+      final data = CGPAData(semesters: {
+        '1-1': SemesterData(semesterName: '1-1', courses: [_entry('CS F111', 4, 'C')]),
+        '2-1': SemesterData(semesterName: '2-1', courses: [_entry('CSF111', 4, 'A')]),
+      });
+      expect(data.cgpa, 10.0);
+      expect(data.latestAttempts().keys, ['CSF111']);
+      expect(data.attemptHistory()['CSF111'], ['1-1', '2-1']);
+      expect(data.standingBefore(replacedCodes: {'CS F111'}).credits, 0);
+    });
+
     test('latestAttempts keeps one attempt per code and reports its semester', () {
       final data = CGPAData(semesters: {
         '1-1': SemesterData(

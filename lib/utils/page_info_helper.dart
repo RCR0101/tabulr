@@ -156,7 +156,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.view_week_outlined,
         'Canvas controls',
-        'switch grid or agenda layout, fit the week, adjust density and choose visible scheduling rules',
+        'switch between week and list layouts (or one day at a time on a phone), fit the week, adjust density and choose visible scheduling rules',
       ),
       FeatureInfo(
         Icons.touch_app_outlined,
@@ -247,10 +247,10 @@ class PageInfoHelper {
       ),
       FeatureInfo(
         Icons.event_busy,
-        'Scrap Slots',
-        'temporarily hide individual slots, courses, days, or the entire week',
+        'Cancelled classes',
+        'mark a class, a course, a day or the whole week as off; it is remembered',
       ),
-      FeatureInfo(Icons.restore, 'Restore', 'bring back scrapped slots'),
+      FeatureInfo(Icons.restore, 'Restore', 'bring back cancelled classes'),
       FeatureInfo(
         Icons.chevron_right,
         'Week Navigation',
@@ -543,27 +543,27 @@ class PageInfoHelper {
   static final quickReplace = PageInfo(
     title: 'Quick Replace',
     purpose:
-        'Replace a course or repair its sections when registration changes. Preview any collateral changes before applying a repair.',
+        'For when a section fills up or you want a different course. Pick the course, choose an option, and see the new week before you use it.',
     features: [
       FeatureInfo(
-        Icons.swap_horiz,
-        'Alternatives',
-        'every other section of the same course, in one list',
+        Icons.event_busy_outlined,
+        'Section is full',
+        'lists the other sections that work; tap Full too to rule one out',
       ),
       FeatureInfo(
-        Icons.check_circle_outline,
-        'Fits first',
-        'sections that slot into your week are listed before the ones that clash',
+        Icons.swap_horiz,
+        'Swap the course',
+        'courses that fit your week come first, then ones that need something else to move',
       ),
       FeatureInfo(
         Icons.shield_outlined,
-        'Repair priorities',
-        'protect courses and choose whether to preserve timing, instructors or free days',
+        'What should stay the same?',
+        'keep free days or instructors where possible, and name courses that must never move',
       ),
       FeatureInfo(
         Icons.preview_outlined,
-        'Preview a plan',
-        'repairs may change up to two other courses; review the full plan first',
+        'New week',
+        'an option may move up to two other sections; each one is listed',
       ),
       FeatureInfo(
         Icons.undo,

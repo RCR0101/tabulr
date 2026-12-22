@@ -50,6 +50,7 @@ class WorkspaceFrame extends StatefulWidget {
 class _WorkspaceFrameState extends State<WorkspaceFrame>
     with SingleTickerProviderStateMixin {
   bool _tabsVisible = true;
+  final HeaderActions _headerActions = HeaderActions();
   late final AnimationController _switchController;
   late final Animation<double> _switchFade;
   late final CurvedAnimation _switchCurve;
@@ -108,6 +109,7 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
 
   @override
   void dispose() {
+    _headerActions.dispose();
     _switchCurve.dispose();
     _switchController.dispose();
     super.dispose();
@@ -250,6 +252,14 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
                         ),
                       ),
                     ),
+                    ListenableBuilder(
+                      listenable: _headerActions,
+                      builder:
+                          (context, _) => Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: _headerActions.all,
+                          ),
+                    ),
                     if (widget.account != null) widget.account!,
                   ],
                 ),
@@ -339,6 +349,7 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
             onEntrySelected: widget.onEntrySelected,
             onSearch: widget.onSearch,
             account: widget.account,
+            headerActions: mobile ? null : _headerActions,
             tabVisibility: tabVisibility,
             child: child!,
           ),

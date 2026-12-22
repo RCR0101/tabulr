@@ -52,9 +52,12 @@ export function recordChanges(log, before, after, { on, version }) {
 
 const current = (snap, log) => (log?.term && log.term === termOf(snap)?.id ? log.updates ?? [] : []);
 
+/** Uploads are stamped in UTC; the app and admin edits write IST without a zone. */
+const moment = (s) => (s ? Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(s) || !s.includes('T') ? s : `${s}+05:30`) || 0 : 0);
+
 /** What changed for [picks] ({code, id}) since the ISO time [since], in words. */
 export function changesTo(snap, log, picks, since = '') {
-  const updates = current(snap, log).filter((u) => u.on > since);
+  const updates = current(snap, log).filter((u) => moment(String(u.on)) > moment(String(since)));
   const out = [];
   const tell = (name, what, pairs) => {
     // Moved and moved back is no change.

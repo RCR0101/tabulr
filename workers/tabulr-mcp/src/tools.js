@@ -199,6 +199,12 @@ export function termOf(snap) {
   return { id: `${year}-${m >= 10 || m <= 2 ? 1 : m <= 6 ? 2 : 3}`, years: `${year}-${String((year + 1) % 100).padStart(2, '0')}`, last: dates.at(-1) };
 }
 
+/** The app's "2026-2027_sem1" as termOf's "2026-1"; anything else is returned as it is. */
+export const shortTerm = (t) => {
+  const m = String(t || '').match(/^(\d{4})-\d{4}_(?:sem)?([123])$/i);
+  return m ? `${m[1]}-${m[2]}` : (t || null);
+};
+
 /** The semester in words, saying so once it is over. [now] is overridden in tests. */
 export function semesterOf(snap, now = Date.now()) {
   const t = termOf(snap);
@@ -354,7 +360,7 @@ export function linkIn(list) {
 /** Refuses a link's [term] when [snap] is for another: its ids are other classes now. */
 export function checkTerm(snap, term) {
   const now = termOf(snap)?.id;
-  if (term && term !== 'x' && now && term !== now) throw new ToolError('That link is from another semester, so its sections are not the same classes now. Build the timetable again.');
+  if (term && term !== 'x' && now && shortTerm(term) !== now) throw new ToolError('That link is from another semester, so its sections are not the same classes now. Build the timetable again.');
 }
 
 /** Every [day, hour] a section meets. */
@@ -1038,11 +1044,16 @@ export function findPastPapers(shard, solutionsOf, { course, exam, year, type = 
   const term = (f) => (f.acad_year
     ? `${f.acad_year}-${String((f.acad_year + 1) % 100).padStart(2, '0')}${f.semester ? ` sem ${f.semester}` : ''}`
     : f.year ? String(f.year) : null);
+  // First semesters sit in the year they start; the rest in the next one. A
+  // file with no semester could be either.
+  const satIn = (f, y) => (!f.acad_year ? Number(f.year) === y
+    : !f.semester ? f.acad_year === y || f.acad_year === y - 1
+    : f.acad_year + (Number(f.semester) === 1 ? 0 : 1) === y);
   const want = exam ? String(exam).toLowerCase() : null;
   const files = all
     .filter((f) => (wantType === 'all' ? f.resource_type !== 'solutions' : f.resource_type === wantType))
     .filter((f) => !want || f.exam === want)
-    .filter((f) => !year || f.acad_year === Number(year) || f.acad_year === Number(year) - 1 || (!f.acad_year && Number(f.year) === Number(year)))
+    .filter((f) => !year || satIn(f, Number(year)))
     .sort((a, b) => termKey(b) - termKey(a));
   // Names come from students' drives, so they reach the model short and flat.
   const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 120);

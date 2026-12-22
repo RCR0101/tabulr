@@ -83,9 +83,9 @@ In this order:
 - **Minors.** Admin → Minor Programmes. Check the "Needs review" filter.
 - **New batch CDCs.** Admin → Branch Groups for first year, Admin → Course Guide for the rest.
   Those edit the chart's `cdcs`: first year for 2026 onwards, later years for 2025 and earlier.
-  Where a batch differs, the branch's `by_batch` (`2024` = that and earlier, `2025`, `2026` = that
-  and later) replaces those semesters, and has no admin screen yet. The 2026 batch's years 2 to 4
-  are empty there until departments publish them. `scripts/upload-branch-structure.js` **replaces every branch chart**: use it
+  Where a batch differs, pick **Joined …** at the top of Course Guide: its semesters replace the
+  shared ones (`by_batch`: `2024` = that and earlier, `2025`, `2026` = that and later). The 2026
+  batch's years 2 to 4 are empty there until departments publish them. `scripts/upload-branch-structure.js` **replaces every branch chart**: use it
   only to rebuild them all from scratch, and read its dry run first.
 
 ## The AI assistant server
@@ -105,6 +105,23 @@ Students connect it themselves with **Connect AI** on My timetables.
   `cd workers/tabulr-mcp && npm run deploy`. `npm test` there runs its checks.
 - **Secrets** are listed at the top of `wrangler.toml`. `MCP_CHECK_SECRET` must match the one in
   Firebase, and `FILE_SECRET` the one in `acad-drives`: change both sides together.
+
+## Costs and upkeep
+
+- **Loading the timetable** reads one document, `campuses/<campus>/catalog/timetable`, instead of
+  every course. An admin's app writes it after any timetable change, the first time an admin opens
+  the app on that campus. Until then students read every course, which works but costs more reads:
+  after an upload, open the app once on each campus.
+- **Repeat visits** depend on the cache headers in `firebase.json`. Files marked `public` are
+  re-checked and answered with a short "not changed"; `no-cache` made Firebase send them whole.
+- **Backups.** Nothing in this repo backs up Firestore. Check
+  `gcloud firestore backups schedules list --database="(default)"` and add a schedule if it is empty.
+- **Budget alert.** Set one in Google Cloud Billing; it warns, it does not stop anything.
+- **Acad Drives sync** runs from GitHub Actions on a schedule. GitHub turns schedules off after 60
+  days without a commit in a public repo: re-enable it under Actions. A green run can still hold
+  errors, so read its last lines.
+- **Logs** in the R2 bucket `tabulr-test-logs` are kept forever unless the bucket has an expiry
+  rule: `npx wrangler r2 bucket lifecycle list tabulr-test-logs`.
 
 ## Ground rules
 

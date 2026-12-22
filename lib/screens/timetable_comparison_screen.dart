@@ -71,18 +71,18 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
 
     try {
       final timetables = await _timetableService.getAllTimetables();
+      if (!mounted) return;
       setState(() {
         _allTimetables = timetables;
         _isLoading = false;
       });
 
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
-      if (mounted) {
-        ToastService.showError('Error loading timetables: $e');
-      }
+      ToastService.showError('Error loading timetables: $e');
     }
   }
 

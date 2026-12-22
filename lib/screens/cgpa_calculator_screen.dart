@@ -330,6 +330,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
   Future<void> _loadData() async {
     await _controller.loadData();
+    if (!mounted) return;
     if (_controller.semesters.isNotEmpty) {
       _rebuildTabController();
     }
@@ -354,6 +355,11 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         ToastService.showInfo('Nothing to save');
       case SemesterSaveResult.failed:
         ToastService.showError('Failed to save semester');
+      case SemesterSaveResult.unreadable:
+        ToastService.showError(
+          "Not saved: what you had in this semester couldn't be loaded, and "
+          'saving would replace it. Reload the page and try again.',
+        );
     }
   }
 
@@ -1148,6 +1154,20 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       return Scaffold(
         appBar: AppDesign.appBar(context, title: 'CGPA Calculator'),
         body: const CourseListSkeleton(),
+      );
+    }
+
+    if (_controller.loadFailed) {
+      return Scaffold(
+        appBar: AppDesign.appBar(context, title: 'CGPA Calculator'),
+        body: EmptyStateWidget(
+          icon: Icons.cloud_off_outlined,
+          title: "Couldn't load your grades",
+          subtitle: 'They are safe. Check your connection and try again.',
+          actionLabel: 'Try again',
+          actionIcon: Icons.refresh,
+          onAction: _controller.loadData,
+        ),
       );
     }
 

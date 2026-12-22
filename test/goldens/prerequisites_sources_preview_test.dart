@@ -71,6 +71,14 @@ void main() {
     ],
   };
 
+  final nested = {
+    'course_code': 'CE F343',
+    'has_prerequisites': true,
+    'groups': [
+      group([('CE F243', 'pre')]),
+    ],
+  };
+
   for (final (size, physical) in [
     ('phone', const Size(820, 2300)),
     ('desktop', const Size(2400, 1500)),
@@ -84,6 +92,7 @@ void main() {
         await tester.runAsync(() async {
           await courses.doc('CE_F420').set(differing);
           await courses.doc('CE_F313').set(agreeing);
+          await courses.doc('CE_F343').set(nested);
           PrerequisitesRepository()
             ..resetInMemoryCache()
             ..firestoreForTest = db;
@@ -107,8 +116,20 @@ void main() {
         expect(find.text('ERP'), findsOneWidget);
         expect(find.text('CE F343'), findsOneWidget);
         expect(find.text('CE F320'), findsOneWidget);
+        // CE F343 has a requirement of its own, and opens into it.
+        await tester.tap(find.text('Needs 1'));
+        await tester.pumpAndSettle();
+        expect(find.text('CE F243'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await capturePreview(tester, 'prerequisites_sources_${size}_$name');
+
+        await tester.tap(find.text('CE F243'));
+        await tester.pumpAndSettle();
+        expect(find.text('What it opens up'), findsOneWidget);
+        expect(find.textContaining('CE F313'), findsOneWidget);
+        await tester.tap(find.text('Back to CE F420'));
+        await tester.pumpAndSettle();
+        expect(find.text('Published list'), findsOneWidget);
       });
     }
   }

@@ -21,6 +21,7 @@ enum TimetableLayout {
   horizontal, // Days on Y-axis, hours on X-axis
   vertical, // Hours on Y-axis, days on X-axis (default)
   agenda, // Chronological list grouped by day — the mobile-friendly view
+  day, // One day at a time, opening on today — phones only
 }
 
 extension TimetableSizeLabel on TimetableSize {
@@ -48,5 +49,6 @@ extension TimetableLayoutLabel on TimetableLayout {
     TimetableLayout.vertical => 'Week',
     TimetableLayout.horizontal => 'Day rows',
     TimetableLayout.agenda => 'Agenda',
+    TimetableLayout.day => 'Day',
   };
 }

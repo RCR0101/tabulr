@@ -17,11 +17,16 @@ import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/course_picker_sheet.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/admin/admin_workspace.dart';
+import '../../services/data/student_batch.dart';
 import '../../widgets/common/tabulr_surface.dart';
 import 'branch_group_management_screen.dart';
 
 class CourseGuideManagementScreen extends StatefulWidget {
   const CourseGuideManagementScreen({super.key});
+
+  /// Test seam: an in-memory Firestore, which also stands in for being admin.
+  @visibleForTesting
+  static FirebaseFirestore? firestoreForTest;
 
   @override
   State<CourseGuideManagementScreen> createState() =>
@@ -32,11 +37,24 @@ class _CourseGuideManagementScreenState
     extends State<CourseGuideManagementScreen> {
   static const _leaveSource = 'courseGuide';
 
-  final _db = FirebaseFirestore.instance;
+  final _db =
+      CourseGuideManagementScreen.firestoreForTest ?? FirebaseFirestore.instance;
   final _masterService = CoursesMasterService();
 
   String? _selectedBranch;
-  Map<String, List<String>> _cdcs = {};
+
+  /// The chart every batch takes unless it has its own semester below.
+  Map<String, List<String>> _shared = {};
+
+  /// `by_batch`: semesters that replace the shared ones for one batch.
+  Map<String, Map<String, List<String>>> _byBatch = {};
+
+  /// Which chart is being edited; null is the shared one.
+  String? _batch;
+
+  Map<String, List<String>> get _cdcs =>
+      _batch == null ? _shared : _byBatch[_batch!] ??= {};
+
   List<String> _dels = [];
   List<String> _huels = [];
   bool _loading = false;
@@ -136,10 +154,15 @@ class _CourseGuideManagementScreenState
       final doc = await _branchesRef.doc(branchCode).get();
       if (seq != _loadSeq) return;
       final data = doc.data() ?? {};
-      final rawCdcs = data['cdcs'] as Map<String, dynamic>? ?? {};
-      _cdcs = rawCdcs.map(
-        (k, v) => MapEntry(k, List<String>.from(v as List? ?? [])),
-      );
+      Map<String, List<String>> semesters(dynamic raw) => {
+        for (final e in (raw as Map? ?? const {}).entries)
+          e.key as String: List<String>.from(e.value as List? ?? []),
+      };
+      _shared = semesters(data['cdcs']);
+      _byBatch = {
+        for (final e in (data['by_batch'] as Map? ?? const {}).entries)
+          e.key as String: semesters(e.value),
+      };
       _dels = List<String>.from(data['dels'] as List? ?? []);
       _huels = List<String>.from(data['huels'] as List? ?? []);
     } catch (e) {
@@ -147,7 +170,8 @@ class _CourseGuideManagementScreenState
       // Deselect rather than show blank maps: editing those and saving would
       // wipe the branch's CDCs, DELs and HUELs.
       _selectedBranch = null;
-      _cdcs = {};
+      _shared = {};
+      _byBatch = {};
       _dels = [];
       _huels = [];
       ToastService.showError('Failed to load branch data');
@@ -163,10 +187,16 @@ class _CourseGuideManagementScreenState
       final batch = _db.batch();
       batch.set(_branchesRef.doc(_selectedBranch!), {
         'branch_code': _selectedBranch,
-        'cdcs': _cdcs,
+        'cdcs': _shared,
         'dels': _dels,
         'huels': _huels,
-      }, SetOptions(merge: true));
+        'by_batch': {
+          for (final e in _byBatch.entries)
+            if (e.value.isNotEmpty) e.key: e.value,
+        },
+        // Whole fields, not a deep merge: a semester handed back to the shared
+        // chart has to leave by_batch.
+      }, SetOptions(mergeFields: ['branch_code', 'cdcs', 'dels', 'huels', 'by_batch']));
       // Bump the freshness marker, or every client — including this one — keeps
       // serving branch data from its local cache for up to 72 hours and the
       // edit simply does not appear (LocalCacheService.readIfFresh). Branch
@@ -393,7 +423,8 @@ class _CourseGuideManagementScreenState
 
   @override
   Widget build(BuildContext context) {
-    if (!AdminService().isAdmin) {
+    if (CourseGuideManagementScreen.firestoreForTest == null &&
+        !AdminService().isAdmin) {
       return Scaffold(
         appBar: AppDesign.appBar(context, title: 'Course Guide'),
         body: const Center(child: Text('Admin access required')),
@@ -511,6 +542,35 @@ class _CourseGuideManagementScreenState
                           },
                         ),
                       ),
+                      if (_selectedBranch != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppDesign.spacingMd,
+                            0,
+                            AppDesign.spacingMd,
+                            AppDesign.spacingMd,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final (key, label) in [
+                                  (null, 'Shared chart'),
+                                  for (final e in curriculumBatchLabels.entries)
+                                    ('${e.key}', 'Joined ${e.value}'),
+                                ])
+                                  ChoiceChip(
+                                    label: Text(label),
+                                    selected: _batch == key,
+                                    onSelected:
+                                        (_) => setState(() => _batch = key),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                       if (_loading)
                         const Expanded(child: GenericListSkeleton())
                       else if (_selectedBranch == null)
@@ -561,8 +621,11 @@ class _CourseGuideManagementScreenState
       semester == '1-1' || semester == '1-2';
 
   Widget _semesterSection(String semester, ColorScheme scheme) {
-    final courses = _cdcs[semester] ?? [];
-    final locked = _isFirstYear(semester);
+    // A batch follows the shared chart until it is given its own semester.
+    final inherited = _batch != null && !_cdcs.containsKey(semester);
+    final courses = (inherited ? _shared : _cdcs)[semester] ?? [];
+    final groupOwned = _batch == null && _isFirstYear(semester);
+    final locked = groupOwned || inherited;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
@@ -612,7 +675,15 @@ class _CourseGuideManagementScreenState
                     ),
                   ),
                   const Spacer(),
-                  if (locked)
+                  if (inherited)
+                    TextButton(
+                      onPressed: () {
+                        setState(() => _cdcs[semester] = [...courses]);
+                        _setDirty(true);
+                      },
+                      child: const Text('Change for this batch'),
+                    )
+                  else if (groupOwned)
                     InkWell(
                       borderRadius: AppDesign.buttonBorderRadius(context),
                       onTap: _openBranchGroups,
@@ -644,6 +715,14 @@ class _CourseGuideManagementScreenState
                       ),
                     )
                   else ...[
+                    if (_batch != null)
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _cdcs.remove(semester));
+                          _setDirty(true);
+                        },
+                        child: const Text('Use shared'),
+                      ),
                     InkWell(
                       borderRadius: AppDesign.buttonBorderRadius(context),
                       onTap: () => _addCourse(semester),
@@ -699,7 +778,18 @@ class _CourseGuideManagementScreenState
                 ],
               ),
             ),
-            if (locked)
+            if (inherited)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                child: Text(
+                  'Same as the shared chart.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppDesign.muted(context),
+                  ),
+                ),
+              ),
+            if (groupOwned)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
                 child: Text(

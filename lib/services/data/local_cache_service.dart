@@ -72,16 +72,17 @@ class LocalCacheService {
     if (file.existsSync()) await file.delete();
   }
 
-  static dynamic _sanitize(dynamic value) {
+  /// [value] with the Firestore types JSON has no form for turned into text.
+  static dynamic sanitize(dynamic value) {
     if (value == null || value is num || value is bool || value is String) {
       return value;
     }
     if (value is Timestamp) return value.toDate().toIso8601String();
     if (value is DateTime) return value.toIso8601String();
     if (value is Map) {
-      return {for (final e in value.entries) e.key.toString(): _sanitize(e.value)};
+      return {for (final e in value.entries) e.key.toString(): sanitize(e.value)};
     }
-    if (value is List) return value.map(_sanitize).toList();
+    if (value is List) return value.map(sanitize).toList();
     return value;
   }
 
@@ -126,6 +127,9 @@ class LocalCacheService {
   /// failure, missing doc, bad field) the cache is treated as **stale** so
   /// the caller falls through to a full fetch — correctness over speed.
   ///
+  /// Raise [maxAgeHours] only where every write to the collection also moves
+  /// [metadataRef]; the TTL is what catches a writer that forgot.
+  ///
   /// [onMetadata] hands back the metadata document this already fetched, so a
   /// caller wanting another of its fields need not re-read it.
   ///
@@ -137,6 +141,7 @@ class LocalCacheService {
     String cacheKey, {
     required DocumentReference<Map<String, dynamic>> metadataRef,
     String metadataField = 'lastUpdated',
+    int maxAgeHours = _maxAgeHours,
     void Function(Map<String, dynamic>? metadata)? onMetadata,
     void Function(String reason)? onMiss,
   }) async {
@@ -146,7 +151,7 @@ class LocalCacheService {
         onMiss?.call('empty');
         return null;
       }
-      final decoded = _decode(raw, _maxAgeHours);
+      final decoded = _decode(raw, maxAgeHours);
       if (decoded == null) {
         onMiss?.call('expired');
         return null;
@@ -206,7 +211,7 @@ class LocalCacheService {
         cacheKey,
         jsonEncode({
           'cachedAt': (readAt ?? DateTime.now()).toIso8601String(),
-          'data': _sanitize(data),
+          'data': sanitize(data),
         }),
       );
     } catch (e) {

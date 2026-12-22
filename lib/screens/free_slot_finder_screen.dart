@@ -102,11 +102,13 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   Future<void> _loadTimetables() async {
     try {
       final timetables = await _timetableService.getAllTimetables();
+      if (!mounted) return;
       setState(() {
         _myTimetables = timetables;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
       ToastService.showError('Error loading timetables');
     }

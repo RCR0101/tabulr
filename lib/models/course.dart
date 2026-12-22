@@ -427,6 +427,29 @@ class TimeSlotInfo {
     return getScheduleEntryNames(schedule).join(', ');
   }
 
+  /// "M W F · 10 AM" rather than "M 10:00-10:50 AM, W 10:00-10:50 AM, F …".
+  ///
+  /// The days share an hour far more often than not, so repeating the clock
+  /// time per day was the single widest string on a course card — wide enough that
+  /// it truncated mid-word.
+  ///
+  /// [longDays] writes "Tue" for where there is room and "T" could be missed.
+  static String compactSchedule(
+    List<ScheduleEntry> schedule, {
+    bool longDays = false,
+  }) {
+    if (schedule.isEmpty) return '';
+    return schedule
+        .map((entry) {
+          final days = entry.days
+              .map((d) => longDays ? DayConstants.shortLabels[d.index] : d.name)
+              .join(' ');
+          final hours = getHourRangeName(entry.hours);
+          return hours.isEmpty ? days : '$days · $hours';
+        })
+        .join('  ·  ');
+  }
+
   static bool isMidSemSlot(TimeSlot slot) {
     return [TimeSlot.MS1, TimeSlot.MS2, TimeSlot.MS3, TimeSlot.MS4]
         .contains(slot);

@@ -388,3 +388,21 @@ test('find_professor, multi-friend links and cross-listed past papers', async ()
   assert.ok(multi.with_friends.all_free.M);
   assert.equal(multi.with_friends.friends.length, 2);
 });
+
+test('ten calls use ten of the shared limit, even if the object restarts between them', async () => {
+  const c = connect();
+  const again = () => { c.engine.refilling = undefined; delete c.engine.quotaGrant; };
+  for (let i = 0; i < 10; i++) { again(); await c.modern('tools/call', { name: 'search_courses', arguments: { query: 'dbms' } }); }
+  const day = new Date().toISOString().slice(0, 10);
+  assert.equal((await c.quota.peek(day)).calls, 10);
+  assert.equal(c.used().call, 10);
+});
+
+test('asking about a friend\'s branch does not replace the student\'s own', async () => {
+  const c = connect();
+  const core = (branch) => c.modern('tools/call', { name: 'core_courses', arguments: { branch, year_semester: '2-1' } });
+  await core('A7');
+  const mine = c.branch();
+  await core('A3');
+  assert.deepEqual(c.branch(), mine);
+});

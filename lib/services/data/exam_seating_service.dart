@@ -286,6 +286,22 @@ class ExamSeatingService {
     }
   }
 
+  /// Saves only the ID, leaving the courses picked on the Exam Seating page.
+  Future<bool> saveStudentId(String studentId) async {
+    final uid = _authService.userDocId;
+    if (uid == null) return false;
+    try {
+      await _userPrefsRef(uid).set({
+        'student_id': studentId,
+        'last_updated': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return true;
+    } catch (e) {
+      SecureLogger.error('EXAM_SEATING', 'Error saving student ID', e);
+      return false;
+    }
+  }
+
   Future<ExamSeatingUserData?> loadUserData() async {
     try {
       final user = _authService.currentUser;

@@ -12,6 +12,7 @@ import '../services/data/course_announcement_service.dart';
 import '../services/data/professor_service.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/calendar_prefs_service.dart';
+import '../services/data/campus_service.dart';
 import '../services/data/config_service.dart';
 import '../services/data/course_data_service.dart';
 import '../services/ui/toast_service.dart';
@@ -22,6 +23,7 @@ import '../widgets/academic_calendar_list.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/calendar_period.dart';
 import '../utils/design_constants.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_tappable.dart';
 import '../widgets/common/app_button.dart';
@@ -29,6 +31,7 @@ import '../utils/page_info_helper.dart';
 import '../services/ui/tutorial_service.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
+import '../widgets/app_shell.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -50,6 +53,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Timetable? _selectedTimetable;
   bool _isLoading = true;
 
+  /// Shown in place of the calendar, so nothing can be added to, and then
+  /// saved over, events that were never read.
+  bool _loadFailed = false;
+
   String? _studentId;
   List<ExamSeating> _examSeatingData = [];
   Map<String, ExamRoom?> _examRooms = {};
@@ -63,7 +70,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
   List<AcademicCalendarEvent> _academicEvents = [];
 
   // Scrapped (dismissed) slots: keys are "day-hour" for timetable, event IDs for custom
-  Set<String> _scrappedForWeek = {};
+  /// Cancelled slots of every recent week, as `<Monday>:<slot>`.
+  Set<String> _cancelled = {};
   // Time indicator timer removed — each _TimeIndicatorLine owns its own.
 
   DateTime _weekStart = _mondayOf(DateTime.now());
@@ -105,6 +113,29 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
+  /// [TimetableService.listStamp] as of the last load.
+  String? _loadedStamp;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs when the tab is shown again: the shell turns tickers off behind it.
+    if (TickerMode.valuesOf(context).enabled &&
+        _loadedStamp != null &&
+        _loadedStamp != TimetableService.listStamp) {
+      _loadData();
+    }
+  }
+
+  /// Exam dates and rooms come from this term's data for the campus the app is
+  /// set to, so they say nothing about a timetable from anywhere else.
+  bool get _examsMatchTimetable {
+    final t = _selectedTimetable;
+    return t != null &&
+        t.campus == CampusService.currentCampus &&
+        !ConfigService().isPastTerm(t.term);
+  }
+
   @override
   void dispose() {
     _announcementSub?.cancel();
@@ -115,7 +146,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
   String? get _calendarPrefsUid => _authService.userDocId;
 
   Future<void> _loadData() async {
-    if (mounted) setState(() => _isLoading = true);
+    _loadedStamp = TimetableService.listStamp;
+    if (mounted) {
+      setState(() {
+        // A refresh behind a calendar already on screen keeps it there.
+        _isLoading = _timetables.isEmpty;
+        _loadFailed = false;
+      });
+    }
 
     try {
       final (timetables, userData, allExams, courses, prefsDoc) =
@@ -132,6 +170,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       final courseMap = {for (final c in courses) c.courseCode: c};
       String? savedTimetableId;
       var customEvents = <CalendarEvent>[];
+      // Guests have nowhere to save these, so a refresh keeps what is up.
+      var cancelled = _cancelled;
       if (prefsDoc != null && prefsDoc.exists) {
         final data = prefsDoc.data();
         if (data != null) {
@@ -141,6 +181,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               eventsRaw
                   .map((e) => CalendarEvent.fromJson(e as Map<String, dynamic>))
                   .toList();
+          cancelled = {...?(data['cancelled'] as List?)?.whereType<String>()};
         }
       }
 
@@ -149,7 +190,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         selected =
             timetables.where((t) => t.id == savedTimetableId).firstOrNull;
       }
-      selected ??= timetables.isNotEmpty ? timetables.first : null;
+      selected ??= defaultTimetable(timetables);
 
       if (!mounted) return;
 
@@ -161,6 +202,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         _examSeatingData = allExams;
         _courseMap = courseMap;
         _customEvents = customEvents;
+        _cancelled = cancelled;
         _examRooms = _resolvedExamRooms(selected, studentId, allExams);
         _academicEvents = [];
         _isLoading = false;
@@ -169,8 +211,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
       _loadAcademicCalendar(selected);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
-      ToastService.showError('Failed to load calendar data');
+      setState(() {
+        _isLoading = false;
+        // A failed refresh keeps the calendar that is up; the stamp makes the
+        // next visit try again.
+        _loadFailed = _timetables.isEmpty;
+        _loadedStamp = '';
+      });
     }
   }
 
@@ -223,6 +270,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     await _calendarPrefsService.savePrefs(uid, {
       'selectedTimetableId': _selectedTimetable?.id,
       'customEvents': _customEvents.map((e) => e.toJson()).toList(),
+      'cancelled': keepRecentCancellations(_cancelled, DateTime.now()),
     });
   }
 
@@ -314,7 +362,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     setState(() {
       _selectedTimetable = timetable;
-      _scrappedForWeek = {};
+      _cancelled = {};
       _announcements = [];
       _academicEvents = [];
       _examRooms = _resolvedExamRooms(timetable, _studentId, _examSeatingData);
@@ -327,14 +375,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void _previousWeek() {
     setState(() {
       _weekStart = _weekStart.subtract(const Duration(days: 7));
-      _scrappedForWeek = {};
-    });
+      });
   }
 
   void _nextWeek() {
     setState(() {
       _weekStart = _weekStart.add(const Duration(days: 7));
-      _scrappedForWeek = {};
     });
   }
 
@@ -343,7 +389,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() {
       _weekStart = _mondayOf(today);
       _mobileDayIndex = calendarDayIndex(today);
-      _scrappedForWeek = {};
     });
   }
 
@@ -367,15 +412,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
         );
       });
 
-      final codes =
-          _selectedTimetable?.selectedSections
-              .map((s) => s.courseCode)
-              .toList() ??
-          [];
-      await _examSeatingService.saveUserData(
-        selectedCourseCodes: codes,
-        studentId: studentId,
-      );
+      if (!await _examSeatingService.saveStudentId(studentId)) {
+        ToastService.showError('Could not save your student ID');
+      }
     }
   }
 
@@ -425,8 +464,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   void _scrapSlot(String slotKey) {
     setState(() {
-      _scrappedForWeek.add('$_weekKey:$slotKey');
+      _cancelled.add('$_weekKey:$slotKey');
     });
+    _savePrefs();
   }
 
   void _scrapCourseForWeek(_CalendarItem item) {
@@ -437,25 +477,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
           for (final entry in sel.section.schedule) {
             for (final day in entry.days) {
               for (final hour in entry.hours) {
-                _scrappedForWeek.add('$_weekKey:class-${day.name}-$hour');
+                _cancelled.add('$_weekKey:class-${day.name}-$hour');
               }
             }
           }
         }
       } else if (item.type == _ItemType.customEvent && item.event != null) {
         for (final h in item.event!.occupiedHours) {
-          _scrappedForWeek.add('$_weekKey:event-${item.event!.id}-$h');
+          _cancelled.add('$_weekKey:event-${item.event!.id}-$h');
         }
       } else {
-        _scrappedForWeek.add('$_weekKey:${item.slotKey}');
+        _cancelled.add('$_weekKey:${item.slotKey}');
       }
     });
+    _savePrefs();
   }
 
   void _unscrapSlot(String slotKey) {
     setState(() {
-      _scrappedForWeek.remove('$_weekKey:$slotKey');
+      _cancelled.remove('$_weekKey:$slotKey');
     });
+    _savePrefs();
   }
 
   void _scrapAllForDay(DayOfWeek day) {
@@ -466,7 +508,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           for (final entry in sel.section.schedule) {
             if (entry.days.contains(day)) {
               for (final hour in entry.hours) {
-                _scrappedForWeek.add('$_weekKey:class-${day.name}-$hour');
+                _cancelled.add('$_weekKey:class-${day.name}-$hour');
               }
             }
           }
@@ -476,11 +518,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
       for (final event in _customEvents) {
         if (event.day == day) {
           for (final h in event.occupiedHours) {
-            _scrappedForWeek.add('$_weekKey:event-${event.id}-$h');
+            _cancelled.add('$_weekKey:event-${event.id}-$h');
           }
         }
       }
     });
+    _savePrefs();
   }
 
   void _scrapAllForWeek() {
@@ -490,7 +533,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           for (final entry in sel.section.schedule) {
             for (final day in entry.days) {
               for (final hour in entry.hours) {
-                _scrappedForWeek.add('$_weekKey:class-${day.name}-$hour');
+                _cancelled.add('$_weekKey:class-${day.name}-$hour');
               }
             }
           }
@@ -498,10 +541,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
       }
       for (final event in _customEvents) {
         for (final h in event.occupiedHours) {
-          _scrappedForWeek.add('$_weekKey:event-${event.id}-$h');
+          _cancelled.add('$_weekKey:event-${event.id}-$h');
         }
       }
     });
+    _savePrefs();
   }
 
   static String _dedupeInstructor(String raw) {
@@ -518,7 +562,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   bool _isScrapped(String slotKey) =>
-      _scrappedForWeek.contains('$_weekKey:$slotKey');
+      _cancelled.contains('$_weekKey:$slotKey');
 
   CalendarPeriod _periodForDate(DateTime date) => calendarPeriodForDate(
     date,
@@ -647,7 +691,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   List<_CalendarItem> _examItemsForDate(DateTime date, CalendarPeriod period) {
     final items = <_CalendarItem>[];
-    if (_selectedTimetable == null) return items;
+    if (!_examsMatchTimetable) return items;
 
     final isMidsem = period == CalendarPeriod.midsem;
     final examLabel = isMidsem ? 'MidSem' : 'Compre';
@@ -706,6 +750,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           title: '$examLabel: ${sel.courseCode}',
           subtitle: timeLabel,
           examRoom: roomInfo?.roomNo,
+          courseCode: sel.courseCode,
           hour: gridHour,
           spanHours: intSpan,
           fractionalHour: fractionalStart,
@@ -797,7 +842,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     // Exam seating
     for (final entry in _examSeatingData) {
-      if (_selectedTimetable == null) break;
+      if (!_examsMatchTimetable) break;
       final codes =
           _selectedTimetable!.selectedSections.map((s) => s.courseCode).toSet();
       if (!codes.contains(entry.courseCode)) continue;
@@ -813,6 +858,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             hour: 0,
             color: Theme.of(context).colorScheme.error,
             examDate: entry.examDate,
+            courseCode: entry.courseCode,
             slotKey: 'exam-${entry.courseCode}',
           ),
         );
@@ -889,6 +935,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
       body:
           _isLoading
               ? const CalendarSkeleton()
+              : _loadFailed
+              ? EmptyStateWidget(
+                icon: Icons.cloud_off_outlined,
+                title: "Couldn't load your calendar",
+                subtitle: 'Check your connection and try again.',
+                actionLabel: 'Try again',
+                actionIcon: Icons.refresh,
+                onAction: _loadData,
+              )
               : LayoutBuilder(
                 builder: (context, constraints) {
                   final compact = constraints.maxWidth < 900;
@@ -917,6 +972,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
         children: [
           compact ? _buildMobileHeader(theme) : _buildDesktopHeader(theme),
           if (compact) _buildMobileDaySelector(theme),
+          if (_selectedTimetable != null && !_examsMatchTimetable)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Text(
+                ConfigService().isPastTerm(_selectedTimetable!.term)
+                    ? 'Exams are hidden: this timetable is from an earlier semester.'
+                    : 'Exams are hidden: this timetable is for '
+                        '${_selectedTimetable!.campus.displayName}, and Tabulr is set to '
+                        '${CampusService.currentCampus.displayName}.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           Expanded(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
@@ -1196,8 +1265,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
         if (value == 'scrap_week') _scrapAllForWeek();
         if (value == 'restore_week') {
           setState(() {
-            _scrappedForWeek.removeWhere((key) => key.startsWith(_weekKey));
+            _cancelled.removeWhere((key) => key.startsWith(_weekKey));
           });
+          _savePrefs();
         }
       },
       itemBuilder:
@@ -1253,7 +1323,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               child: ListTile(
                 dense: true,
                 leading: Icon(Icons.event_busy_outlined),
-                title: Text('Scrap entire week'),
+                title: Text('Cancel the whole week'),
                 contentPadding: EdgeInsets.zero,
               ),
             ),
@@ -2030,7 +2100,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.event_busy),
-                  title: Text('Scrap all for ${_dayLabel(day)}'),
+                  title: Text('Cancel everything on ${_dayLabel(day)}'),
                   onTap: () {
                     Navigator.pop(ctx);
                     _scrapAllForDay(day);
@@ -2042,12 +2112,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   onTap: () {
                     Navigator.pop(ctx);
                     setState(() {
-                      _scrappedForWeek.removeWhere(
+                      _cancelled.removeWhere(
                         (k) =>
                             k.startsWith('$_weekKey:') &&
                             k.contains('-${day.name}-'),
                       );
                     });
+                    _savePrefs();
                   },
                 ),
               ],
@@ -2067,7 +2138,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 if (!item.scrapped)
                   ListTile(
                     leading: const Icon(Icons.event_busy),
-                    title: const Text('Scrap for this week'),
+                    title: const Text('Cancelled this week'),
                     onTap: () {
                       Navigator.pop(ctx);
                       _scrapSlot(item.slotKey);
@@ -2134,7 +2205,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     if (item.scrapped)
                       Chip(
                         label: const Text(
-                          'Scrapped',
+                          'Cancelled',
                           style: TextStyle(fontSize: 11),
                         ),
                         backgroundColor: theme.colorScheme.error.withValues(
@@ -2180,6 +2251,21 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 const SizedBox(height: AppDesign.spacingMd),
                 Divider(color: theme.colorScheme.outlineVariant),
                 const SizedBox(height: AppDesign.spacingSm),
+                if (item.type == _ItemType.exam &&
+                    item.courseCode != null &&
+                    AppDestinations.of(DrawerScreen.acadDrives).isVisible) ...[
+                  _actionTile(
+                    ctx,
+                    icon: Icons.folder_open_outlined,
+                    label: 'Past papers & notes',
+                    color: theme.colorScheme.primary,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      AppShell.openAcadDrives(item.courseCode!);
+                    },
+                  ),
+                  const SizedBox(height: AppDesign.spacingXs),
+                ],
                 if (item.scrapped)
                   _actionTile(
                     ctx,
@@ -2195,7 +2281,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   _actionTile(
                     ctx,
                     icon: Icons.event_busy_outlined,
-                    label: 'Scrap for today',
+                    label: 'Cancelled this time',
                     color: theme.colorScheme.onSurface,
                     onTap: () {
                       Navigator.pop(ctx);
@@ -2206,7 +2292,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   _actionTile(
                     ctx,
                     icon: Icons.event_busy,
-                    label: 'Scrap for entire week',
+                    label: 'Cancelled all week',
                     color: theme.colorScheme.onSurface,
                     onTap: () {
                       Navigator.pop(ctx);
@@ -2944,6 +3030,9 @@ class _CalendarItem {
   final String? instructor;
   final String? examDate;
   final String? examRoom;
+
+  /// Set on exams, whose title is "MidSem: CS F211".
+  final String? courseCode;
   final CourseAnnouncement? announcement;
   final String slotKey;
   final bool scrapped;
@@ -2961,6 +3050,7 @@ class _CalendarItem {
     this.instructor,
     this.examDate,
     this.examRoom,
+    this.courseCode,
     this.announcement,
     required this.slotKey,
     this.scrapped = false,

@@ -51,7 +51,7 @@ class TimetableAgenda extends StatelessWidget {
       );
     }
 
-    final today = _todayOfWeek(DateTime.now());
+    final today = todayOfWeek(DateTime.now());
 
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
@@ -72,17 +72,18 @@ class TimetableAgenda extends StatelessWidget {
       },
     );
   }
-
-  static DayOfWeek? _todayOfWeek(DateTime now) => switch (now.weekday) {
-    DateTime.monday => DayOfWeek.M,
-    DateTime.tuesday => DayOfWeek.T,
-    DateTime.wednesday => DayOfWeek.W,
-    DateTime.thursday => DayOfWeek.Th,
-    DateTime.friday => DayOfWeek.F,
-    DateTime.saturday => DayOfWeek.S,
-    _ => null,
-  };
 }
+
+/// Null on Sunday, which the timetable has no column for.
+DayOfWeek? todayOfWeek(DateTime now) => switch (now.weekday) {
+  DateTime.monday => DayOfWeek.M,
+  DateTime.tuesday => DayOfWeek.T,
+  DateTime.wednesday => DayOfWeek.W,
+  DateTime.thursday => DayOfWeek.Th,
+  DateTime.friday => DayOfWeek.F,
+  DateTime.saturday => DayOfWeek.S,
+  _ => null,
+};
 
 class _DaySection extends StatelessWidget {
   const _DaySection({
@@ -113,33 +114,28 @@ class _DaySection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
           child: Row(
             children: [
-              Text(
-                getDayName(day),
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: isToday ? scheme.primary : scheme.onSurface,
-                ),
-              ),
-              if (isToday) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'Today',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.primary,
+              Expanded(
+                child: Row(
+                  children: [
+                  Flexible(
+                    child: Text(
+                      getDayName(day),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: isToday ? scheme.primary : scheme.onSurface,
+                      ),
                     ),
                   ),
+                  if (isToday) ...[
+                    const SizedBox(width: 8),
+                    const _Tag('Today'),
+                  ],
+                  ],
                 ),
-              ],
-              const Spacer(),
+              ),
+              const SizedBox(width: 8),
               Text(
                 blocks.length == 1 ? '1 class' : '${blocks.length} classes',
                 style: TextStyle(
@@ -151,7 +147,7 @@ class _DaySection extends StatelessWidget {
           ),
         ),
         for (final block in blocks)
-          _AgendaRow(
+          AgendaRow(
             block: block,
             accent: palette.colorFor(block.slot.courseCode),
             hasWarning: incompleteSelectionWarnings
@@ -167,8 +163,11 @@ class _DaySection extends StatelessWidget {
   }
 }
 
-class _AgendaRow extends StatelessWidget {
-  const _AgendaRow({
+/// One class in a list: its course, time, room and instructor.
+class AgendaRow extends StatelessWidget {
+  const AgendaRow({
+    super.key,
+    this.tag,
     required this.block,
     required this.accent,
     required this.hasWarning,
@@ -178,6 +177,9 @@ class _AgendaRow extends StatelessWidget {
 
   final CourseBlock block;
   final Color accent;
+
+  /// "Now" or "Next", on today's classes.
+  final String? tag;
   final bool hasWarning;
   final VoidCallback? onTap;
   final VoidCallback? onRemove;
@@ -190,7 +192,7 @@ class _AgendaRow extends StatelessWidget {
 
     return Semantics(
       label:
-          '${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
+          '${tag == null ? '' : '$tag: '}${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
       button: true,
       child: InkWell(
         onTap: onTap,
@@ -242,6 +244,10 @@ class _AgendaRow extends StatelessWidget {
                             color: scheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
+                        if (tag case final tag?) ...[
+                          const SizedBox(width: 8),
+                          _Tag(tag),
+                        ],
                         if (hasWarning) ...[
                           const SizedBox(width: 6),
                           Icon(
@@ -292,6 +298,32 @@ class _AgendaRow extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: scheme.primary,
         ),
       ),
     );

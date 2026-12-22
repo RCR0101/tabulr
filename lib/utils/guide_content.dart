@@ -230,19 +230,20 @@ final List<GuideSection> guideSections = [
         keywords: ['grid', 'week', 'edit', 'undo', 'redo', 'save'],
       ),
       const GuideTopic(
-        title: 'Grid, agenda and how it looks',
+        title: 'Week, day and how it looks',
         anchor: 'views',
         icon: Icons.view_week_outlined,
         lead:
-            'The same week, three ways. The vertical grid puts hours down the '
-            'side and days across — the layout the printed timetable uses. The '
-            'horizontal one flips it. Agenda drops the grid entirely and lists '
-            'your day in order, which is what you want on a phone. You can also '
+            'The same classes, laid out your way. Week puts hours down the '
+            'side and days across, like the printed timetable. Day rows flips '
+            'it. Agenda lists every class in order. On a phone, Day opens on '
+            'today and you swipe to the next; your choice there does not change '
+            'the layout on your computer. You can also '
             'set how tall the rows are and which details each block shows, so a '
             'dense week stays readable.',
         visuals: [GuideVisual.agenda],
         steps: [
-          'Layout — vertical, horizontal or agenda.',
+          'Layout: Week, Day rows or Agenda, and Day on a phone.',
           'Size — compact through extra large, or "fit" to get the whole week on one screen.',
           'Fields — hide the room or the instructor when blocks get crowded.',
         ],
@@ -251,6 +252,8 @@ final List<GuideSection> guideSections = [
           'vertical',
           'horizontal',
           'agenda',
+          'day',
+          'today',
           'size',
           'compact',
           'fit',
@@ -271,6 +274,7 @@ final List<GuideSection> guideSections = [
         steps: [
           'Tap Add / Swap in the editor.',
           'Search for the course code — CS F211 — or part of its title.',
+          'Point at a section to see it on your week before adding it. On a phone, tap the section.',
           'Pick one section of each type the course requires (L, T, P).',
           'Anything left half-picked is flagged on the grid until you finish it.',
         ],
@@ -294,12 +298,14 @@ final List<GuideSection> guideSections = [
         anchor: 'swapping-sections',
         icon: Icons.swap_horiz,
         lead:
-            "Quick Replace can change a course or find new sections when registration closes your preferred option. A direct swap keeps the other courses unchanged. Repair can instead propose a clash-free plan that moves up to two other courses; protected courses are not moved. Review the complete preview before applying it.",
+            "Quick Replace helps when a section fills up at registration, or when you want a different course. It lists the options that work, starting with the ones that change least. An option may move sections of up to two other courses; it lists each one and shows the new week before you use it.",
         steps: [
-          "Open Replace for the affected course and review alternatives.",
-          "For a repair, choose what to preserve: timing, instructors or free days, and protect courses you do not want moved.",
-          "Compare the ranked plans and inspect every changed course before applying. Repairs are bounded, so no result is not proof that no possible timetable exists.",
-          "Apply the plan to the editor, then save. Undo is available for the change.",
+          "Open Quick Replace from the timetable toolbar and pick the course.",
+          "Section is full: say which of your sections is full. If an option is full as well, tap Full too.",
+          "Swap the course: search, or pick from electives. Courses that fit your week come first.",
+          "Open What should stay the same? to keep free days or instructors, or to stop a course from moving.",
+          "Tap an option to see the new week, then Use this week, then save. Undo works as usual.",
+          "An option moves at most two other sections, so finding none does not prove that no timetable works.",
         ],
         pageInfo: PageInfoHelper.quickReplace,
         keywords: [
@@ -791,7 +797,7 @@ final List<GuideSection> guideSections = [
         icon: Icons.calendar_month,
         lead:
             'Your week as a real calendar, with your classes, your exams and '
-            'anything else you add. Cancelled class? Scrap that slot for the '
+            'anything else you add. Class cancelled? Mark that slot off for the '
             'week and it disappears without touching your timetable. The whole '
             'semester\'s holidays and deadlines are one tap away. On a phone, timetable switching and secondary controls are under Calendar options.',
         pageInfo: PageInfoHelper.calendar,

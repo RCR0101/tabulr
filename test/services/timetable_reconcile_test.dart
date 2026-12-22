@@ -42,6 +42,19 @@ void main() {
       expect(tt.selectedSections.single.section.room, 'G201');
     });
 
+    test('a corrected section stays registered under the same row', () {
+      final tt = makeTimetable(
+        courses: [makeCourse(sections: [makeSection(room: 'G201')])],
+        selectedSections: [
+          makeSelectedSection(section: makeSection(room: 'F101'))
+              .withComCode(5123),
+        ],
+      );
+
+      expect(TimetableService.reconcileSelections(tt).updatedCount, 1);
+      expect(tt.selectedSections.single.comCode, 5123);
+    });
+
     test('detects instructor and timing changes together', () {
       final saved = makeSection(
         sectionId: 'L1',

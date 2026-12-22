@@ -274,7 +274,13 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
   }
 
   Future<void> _overwrite(List<tt.SelectedSection> sections) async {
-    final timetables = await TimetableService().getAllTimetables();
+    final List<tt.Timetable> timetables;
+    try {
+      timetables = await TimetableService().getAllTimetables();
+    } catch (_) {
+      ToastService.showError("Couldn't load your timetables. Try again.");
+      return;
+    }
     if (!mounted) return;
     if (timetables.isEmpty) {
       ToastService.showInfo('You have no timetables to overwrite yet');

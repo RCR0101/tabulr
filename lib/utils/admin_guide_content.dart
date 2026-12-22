@@ -182,6 +182,7 @@ final List<GuideSection> adminGuideSections = [
             "Each branch's compulsory courses (CDCs) by semester, including choose-one CDC slots. Degree audit, auto-load CDCs and the course guide all read it.",
         steps: [
           'Pick a branch, then add or remove courses per semester; a choose-one slot lists its alternatives.',
+          'Batches with their own curriculum: pick Joined … at the top. A semester follows the shared chart until you press Change for this batch.',
           'Dual-degree branches are made from an MSc and a BE branch.',
         ],
         keywords: ['cdc', 'curriculum', 'branch', 'compulsory', 'degree audit'],

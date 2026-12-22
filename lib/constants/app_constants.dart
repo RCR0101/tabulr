@@ -209,9 +209,6 @@ abstract final class SemesterConstants {
   static List<String> get firstSemesters =>
       _range(1, 4).where((s) => s.endsWith('-1')).toList();
 
-  /// Years 1–3 — Quick Replace's simplified range.
-  static List<String> get yearsOneToThree => _range(1, 3);
-
   /// Years 2–4 — electives are taken from the second year on (DEL/HUEL/OPEL).
   static List<String> get electives => _range(2, 4);
 }

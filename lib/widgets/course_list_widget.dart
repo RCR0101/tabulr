@@ -5,6 +5,7 @@ import '../models/academic_record.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
 import 'common/course_record_badge.dart';
+import 'section_preview.dart';
 import '../utils/course_utils.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/data/campus_service.dart';
@@ -359,9 +360,35 @@ class CourseListWidget extends StatelessWidget {
               (sectionId, isSelected) =>
                   onSectionToggle(course.courseCode, sectionId, isSelected),
           creditBasis: creditBasis,
+          onPreview:
+              (state) => _openPreview(context, course, state),
         );
       },
     );
+  }
+
+  /// The week with one section on it, for when no week is showing beside this.
+  Future<void> _openPreview(
+    BuildContext context,
+    Course course,
+    _SectionState state,
+  ) async {
+    final take = await showSectionPreview(
+      context,
+      preview: SectionPreview(course, state.section),
+      selectedSections: selectedSections,
+      courses: catalog ?? courses,
+      status:
+          state.conflict ??
+          (state.switchesOut == null
+              ? 'No class clashes'
+              : 'No class clashes. Replaces ${state.switchesOut}'),
+      clashes: state.conflict != null,
+      action:
+          '${state.switchesOut == null ? 'Add' : 'Switch to'} ${state.section.sectionId}',
+      canTake: !state.blocked,
+    );
+    if (take) onSectionToggle(course.courseCode, state.section.sectionId, false);
   }
 }
 
@@ -415,6 +442,7 @@ class _CourseCard extends StatefulWidget {
     required this.selectable,
     required this.buildSectionStates,
     required this.onToggle,
+    required this.onPreview,
     this.creditBasis,
   });
 
@@ -427,6 +455,7 @@ class _CourseCard extends StatefulWidget {
   final bool selectable;
   final List<_SectionState> Function() buildSectionStates;
   final void Function(String sectionId, bool isSelected) onToggle;
+  final void Function(_SectionState state) onPreview;
   final CreditBasis? creditBasis;
 
   @override
@@ -532,7 +561,30 @@ class _CourseCardState extends State<_CourseCard> {
                   child: _metadata(context),
                 ),
                 children: [
-                  for (final state in sectionStates) _sectionRow(context, state),
+                  // Pointing needs no telling; a tap does.
+                  if (selectable &&
+                      SectionPreviewScope.maybeOf(context) == null &&
+                      sectionStates.any(_canPreview))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      child: Text(
+                        'Tap a section to see it on your week',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppDesign.muted(context),
+                        ),
+                      ),
+                    ),
+                  for (final state in sectionStates)
+                    SectionPreviewTarget(
+                      key: ValueKey('section-${state.section.sectionId}'),
+                      preview:
+                          _canPreview(state)
+                              ? SectionPreview(course, state.section)
+                              : null,
+                      onOpen: selectable ? () => widget.onPreview(state) : null,
+                      child: _sectionRow(context, state),
+                    ),
                 ],
               ),
               if (_hasClashes) _clashFooter(context),
@@ -542,6 +594,9 @@ class _CourseCardState extends State<_CourseCard> {
       ),
     );
   }
+
+  static bool _canPreview(_SectionState state) =>
+      !state.isSelected && !state.section.isUnscheduled;
 
   Widget _header(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -830,7 +885,7 @@ class _CourseCardState extends State<_CourseCard> {
                         [
                           section.isUnscheduled
                               ? 'No fixed timings, so it can\'t clash'
-                              : _compactSchedule(section.schedule),
+                              : TimeSlotInfo.compactSchedule(section.schedule),
                           if (section.room.isNotEmpty) section.room,
                         ].join('  ·  '),
                         style: TextStyle(
@@ -976,22 +1031,6 @@ class _CourseCardState extends State<_CourseCard> {
         ],
       ),
     );
-  }
-
-  /// "M W F · 10 AM" rather than "M 10:00-10:50 AM, W 10:00-10:50 AM, F …".
-  ///
-  /// The days share an hour far more often than not, so repeating the clock
-  /// time per day was the single widest string on the card — wide enough that
-  /// it truncated mid-word.
-  static String _compactSchedule(List<ScheduleEntry> schedule) {
-    if (schedule.isEmpty) return '';
-    return schedule
-        .map((entry) {
-          final days = entry.days.map((d) => d.name).join(' ');
-          final hours = TimeSlotInfo.getHourRangeName(entry.hours);
-          return hours.isEmpty ? days : '$days · $hours';
-        })
-        .join('  ·  ');
   }
 
   /// "10 Mar" reads unambiguously; "10/3" is a date-format coin toss.

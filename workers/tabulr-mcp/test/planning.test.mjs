@@ -127,3 +127,20 @@ test('findProfessor matches names and checks IST live class status without leaki
   assert.equal(r.results[0].contact, undefined);
   assert.equal(findProfessor(list, snap, { query: 'Manik' }, Date.parse('2026-08-03T06:45:00Z')).results[0].in_class_now, false);
 });
+
+test('the calendar finds midsems and quizzes however they are written', () => {
+  const own = { ...extra, calendar: [{ date: '2026-10-10', label: 'Mid sem Exam', category: 'exam' }, { date: '2026-09-10', label: 'Quiz week', category: 'exam' }] };
+  for (const about of ['midsem', 'midsems', 'mid sem', 'Mid-sem']) assert.equal(academicCalendar(own, { about }, at('2026-08-01')).events[0]?.what, 'Mid sem Exam', about);
+  assert.equal(academicCalendar(own, { about: 'quizzes' }, at('2026-08-01')).events[0]?.what, 'Quiz week');
+});
+
+test('a student\'s own ID outranks one asked about before, and nobody teaches after the compres', () => {
+  const own = { on: true, studentId: '2023A7PS0123H', timetables: [] };
+  const room = (answers, student) => examSeating(snap, extra, { courses: ['DBMS'] }, answers, student, at('2026-12-01')).exams[0].room;
+  assert.equal(room({ saved_id: '2023A7PS0200H' }, own), 'F102');
+  assert.equal(room({ saved_id: '2023A7PS0200H' }, {}), 'F103');
+  const profs = [{ name: 'Manik Gupta', schedule: [{ courseCode: 'CS F212', days: ['T'], hours: [3] }] }];
+  const tue = (d) => findProfessor(profs, snap, { query: 'Manik' }, Date.parse(`${d}T04:45:00Z`)).results[0].in_class_now;
+  assert.match(tue('2026-11-10'), /CS F212/);
+  assert.match(tue('2027-01-05'), /semester is over/);
+});

@@ -69,6 +69,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   int _pastTermCount = 0;
   List<Timetable> _sortedTimetables = [];
   bool _isLoading = true;
+  bool _loadFailed = false;
   List<ArchivedSemester> _archivedSemesters = [];
   bool _archivesExpanded = false;
   StreamSubscription<dynamic>? _authSub;
@@ -199,6 +200,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _timetables = live;
         _pastTermCount = archivedCount;
         _isLoading = false;
+        _loadFailed = false;
       });
       CommandPaletteActions.setSavedTimetables([
         for (final tt in live)
@@ -222,8 +224,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       if (!mounted || seq != _loadSeq) return;
       setState(() {
         _isLoading = false;
+        _loadFailed = true;
       });
-      _showErrorDialog('Error loading timetables: $e');
     }
   }
 
@@ -485,13 +487,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       FadeSlidePageRoute(
         page: TimetableEditorScreen(timetableId: timetable.id),
       ),
-    ).then((result) {
-      // Only refresh if there were changes (optional optimization)
-      // For now, we'll keep the refresh but consider reducing frequency
-      if (result != null) {
-        _loadTimetables();
-      }
-    });
+    ).then((_) => _loadTimetables());
   }
 
   void _showErrorDialog(String message) {
@@ -1044,7 +1040,20 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_sortedTimetables.isEmpty)
+              if (_loadFailed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 44),
+                  child: EmptyStateWidget(
+                    icon: Icons.cloud_off_outlined,
+                    title: "Couldn't load your timetables",
+                    subtitle:
+                        'They are safe. Check your connection and try again.',
+                    actionLabel: 'Try again',
+                    actionIcon: Icons.refresh,
+                    onAction: _loadTimetables,
+                  ),
+                )
+              else if (_sortedTimetables.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 44),
                   child: EmptyStateWidget(

@@ -36,6 +36,12 @@ class CampusService {
     return firestore.collection(FirestoreCollections.campuses).doc(campus ?? campusId).collection(FirestoreCollections.timetable);
   }
 
+  /// The whole timetable collection as one document. See
+  /// CourseDataService._readBundle.
+  static DocumentReference<Map<String, dynamic>> timetableBundleRef(FirebaseFirestore firestore, String campus) {
+    return firestore.collection(FirestoreCollections.campuses).doc(campus).collection(FirestoreCollections.catalog).doc(FirestoreCollections.timetable);
+  }
+
   static CollectionReference<Map<String, dynamic>> examSeatingRef(FirebaseFirestore firestore, [String? campus]) {
     return firestore.collection(FirestoreCollections.campuses).doc(campus ?? campusId).collection(FirestoreCollections.examSeating);
   }

@@ -407,94 +407,6 @@ class ClashDetector {
     return false;
   }
 
-  /// Check for conflicts between a section and other newly-selected sections.
-  static List<ConflictInfo> checkNewSelectionConflicts(
-    Section currentSection,
-    Course currentCourse,
-    String currentCourseCode,
-    String currentSectionId,
-    List<SelectedSection> allNewlySelected,
-    List<Course> availableCourses,
-  ) {
-    final conflicts = <ConflictInfo>[];
-
-    // Check class schedule conflicts with other newly selected sections
-    for (final scheduleEntry in currentSection.schedule) {
-      for (final day in scheduleEntry.days) {
-        for (final hour in scheduleEntry.hours) {
-          for (final otherSelected in allNewlySelected) {
-            if (otherSelected.courseCode == currentCourseCode && otherSelected.sectionId == currentSectionId) {
-              continue;
-            }
-
-            for (final otherScheduleEntry in otherSelected.section.schedule) {
-              if (otherScheduleEntry.days.contains(day) && otherScheduleEntry.hours.contains(hour)) {
-                conflicts.add(ConflictInfo(
-                  conflictingCourse: otherSelected.courseCode,
-                  conflictingSectionId: otherSelected.sectionId,
-                  day: day,
-                  time: TimeSlotInfo.getHourSlotName(hour),
-                ));
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // Check exam conflicts with other newly selected courses
-    final examConflicts = checkExamConflictsBetweenNewSelections(
-      currentCourse, currentCourseCode, allNewlySelected, availableCourses,
-    );
-    conflicts.addAll(examConflicts);
-
-    return conflicts;
-  }
-
-  /// Check exam conflicts between a course and other newly-selected courses.
-  static List<ConflictInfo> checkExamConflictsBetweenNewSelections(
-    Course currentCourse,
-    String currentCourseCode,
-    List<SelectedSection> allNewlySelected,
-    List<Course> availableCourses,
-  ) {
-    final conflicts = <ConflictInfo>[];
-
-    final Set<String> otherCourseCodes = allNewlySelected
-        .map((s) => s.courseCode)
-        .where((code) => code != currentCourseCode)
-        .toSet();
-
-    for (final otherCourseCode in otherCourseCodes) {
-      final otherCourse = _findCourse(availableCourses, otherCourseCode);
-      if (otherCourse == null) continue;
-
-      if (currentCourse.midSemExam != null && otherCourse.midSemExam != null) {
-        if (examDatesConflict(currentCourse.midSemExam!, otherCourse.midSemExam!)) {
-          conflicts.add(ConflictInfo(
-            conflictingCourse: otherCourseCode,
-            conflictingSectionId: 'Mid-Sem Exam',
-            day: DayOfWeek.M,
-            time: 'Mid-Sem Exam: ${TimeSlotInfo.getTimeSlotName(currentCourse.midSemExam!.timeSlot, campus: CampusService.campusId)}',
-          ));
-        }
-      }
-
-      if (currentCourse.endSemExam != null && otherCourse.endSemExam != null) {
-        if (examDatesConflict(currentCourse.endSemExam!, otherCourse.endSemExam!)) {
-          conflicts.add(ConflictInfo(
-            conflictingCourse: otherCourseCode,
-            conflictingSectionId: 'Comprehensive Exam',
-            day: DayOfWeek.M,
-            time: 'Comprehensive Exam: ${TimeSlotInfo.getTimeSlotName(currentCourse.endSemExam!.timeSlot, campus: CampusService.campusId)}',
-          ));
-        }
-      }
-    }
-
-    return conflicts;
-  }
-
   /// Find a conflict-free section combination for a course, or null if none exists.
   static Map<SectionType, String>? findSafeCombination(
     Course course,
@@ -519,6 +431,32 @@ class ClashDetector {
     }
 
     return null;
+  }
+
+  /// Codes of the [courses] that have a clash-free choice of sections beside
+  /// [sections]. Hands back a frame every few milliseconds, since a course with
+  /// many sections has many combinations. Null once [cancelled] says so.
+  static Future<Set<String>?> coursesThatFit(
+    List<Course> courses,
+    List<SelectedSection> sections,
+    List<Course> availableCourses, {
+    required bool Function() cancelled,
+  }) async {
+    final index = {for (final c in availableCourses) c.courseCode: c};
+    final found = <String>{};
+    final clock = Stopwatch()..start();
+    for (final course in courses) {
+      if (clock.elapsedMilliseconds > 8) {
+        await Future<void>.delayed(Duration.zero);
+        if (cancelled()) return null;
+        clock.reset();
+      }
+      if (findSafeCombination(course, sections, availableCourses, index) !=
+          null) {
+        found.add(course.courseCode);
+      }
+    }
+    return cancelled() ? null : found;
   }
 
   /// Generate all cartesian-product combinations of section type -> section ID.
@@ -666,25 +604,6 @@ class AddSectionCheck {
 
 // ── Data classes used by add/swap conflict detection ────────────────
 
-/// Pre-add validation result for one section shown in the add/swap UI.
-class ValidationResult {
-  final String courseCode;
-  final String sectionId;
-  final SectionType sectionType;
-  final String courseTitle;
-  final bool canBeAdded;
-  final List<ConflictInfo> conflicts;
-
-  ValidationResult({
-    required this.courseCode,
-    required this.sectionId,
-    required this.sectionType,
-    required this.courseTitle,
-    required this.canBeAdded,
-    required this.conflicts,
-  });
-}
-
 /// Details of a single day+hour or exam conflict between two sections.
 class ConflictInfo {
   final String conflictingCourse;
@@ -697,27 +616,5 @@ class ConflictInfo {
     required this.conflictingSectionId,
     required this.day,
     required this.time,
-  });
-}
-
-/// A course + its first conflict-free section combination, returned by
-/// [ClashDetector.findSafeCombination] for the "add course" flow.
-class SafeCourseResult {
-  final String courseCode;
-  final String courseTitle;
-  final Map<SectionType, String> safeCombination;
-  final List<String> instructors;
-  final List<String> rooms;
-  final String scheduleDescription;
-  final Course course;
-
-  SafeCourseResult({
-    required this.courseCode,
-    required this.courseTitle,
-    required this.safeCombination,
-    required this.instructors,
-    required this.rooms,
-    required this.scheduleDescription,
-    required this.course,
   });
 }

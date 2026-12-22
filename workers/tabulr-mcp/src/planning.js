@@ -5,7 +5,7 @@
 import ics from '../../../functions/ics.js';
 import { changesTo } from './changes.js';
 import { Ask, ToolError, campusName, eachCourse, label, normCode, resolveCourses, title } from './names.js';
-import { ONE_DEGREE, batchName, branchOf, checkTimetable, coreChart, pendingNote, termOf } from './tools.js';
+import { ONE_DEGREE, batchName, branchOf, checkTimetable, coreChart, pendingNote, shortTerm, termOf } from './tools.js';
 
 const ist = (now) => new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const HOURS = { 1: '8AM', 2: '9AM', 3: '10AM', 4: '11AM', 5: '12PM', 6: '1PM', 7: '2PM', 8: '3PM', 9: '4PM', 10: '5PM', 11: '6PM', 12: '7PM' };
@@ -108,7 +108,7 @@ export function minorRequirements(minors, snap, extra, { minor }) {
  * and which of it they can take now. How many electives a degree needs isn't
  * in Tabulr's data, so electives are only listed, never counted down.
  */
-export function degreeProgress(snap, ref, { branch, completed = [], completed_through: through, minor }, answers = {}, minors = []) {
+export function degreeProgress(snap, ref, { branch, completed = [], taking = [], completed_through: through, minor }, answers = {}, minors = []) {
   if (!completed.length && !through) throw new ToolError('Pass completed with the courses they have finished, or completed_through with the last semester they finished, like "2-2".');
   if (through && !/^[1-5]-[12]$/.test(through)) throw new ToolError('completed_through must be a year and semester like "2-2".');
   const b = branchOf(branch, answers, 'Which branch are you in? It decides your compulsory courses.');
@@ -123,8 +123,8 @@ export function degreeProgress(snap, ref, { branch, completed = [], completed_th
   for (const slot of assumed) slot.flatMap(twins).forEach((c) => done.add(c));
 
   // The records repeat some requirements.
-  const unmet = (groups) => [...new Set((groups ?? []).filter((g) => (g.options ?? []).some((o) => o.type === 'pre')
-    && !g.options.some((o) => done.has(o.course_code) || o.type === 'co/pre')).map((g) => g.options.map((o) => label(snap, o.course_code)).join(' or ')))];
+  const unmet = (groups, have = done) => [...new Set((groups ?? []).filter((g) => (g.options ?? []).some((o) => o.type === 'pre')
+    && !g.options.some((o) => have.has(o.course_code) || o.type === 'co/pre')).map((g) => g.options.map((o) => label(snap, o.course_code)).join(' or ')))];
   const name = (slot) => slot.map((c) => label(snap, c)).join(' or ');
   const slots = chart.flatMap(([sem, list]) => list.map((slot) => ({ sem, slot })));
   const left = slots.filter(({ slot }) => !slot.some((c) => done.has(c)));
@@ -137,10 +137,19 @@ export function degreeProgress(snap, ref, { branch, completed = [], completed_th
     for (const { c, erp } of open) if (snap.courses[c]) now.push(`${label(snap, c)}${erp.length ? `, though the ERP also asks for ${erp.join(' and ')}` : ''}`);
   }
 
+  // Next semester, supposing they pass what they are taking now.
+  const doing = taking.length ? eachCourse(snap, taking, answers, { offered: false }, (code) => ({ code })).courses : [];
+  const soon = new Set([...done, ...doing.filter((f) => f.code).flatMap((f) => twins(f.code))]);
+  const term = termOf(snap)?.id.at(-1);
+  const half = term ? (term === '1' ? '2' : '1') : null;
+  const next = left.filter(({ sem, slot }) => (!half || sem.endsWith(`-${half}`)) && !slot.some((c) => soon.has(c)))
+    .filter(({ slot }) => slot.some((c) => !unmet(ref.prereqs[c]?.groups, soon).length))
+    .map(({ sem, slot }) => `${name(slot)} (chart semester ${sem})`);
+
   const core = new Set(slots.flatMap(({ slot }) => slot.flatMap(twins)));
   const pool = (kind) => new Set(b.split('+').flatMap((part) => ref.branches[part]?.[kind] ?? []).map(normCode));
   const taken = (kind) => { const p = pool(kind); return said.filter((c) => !core.has(c) && twins(c).some((x) => p.has(x))).map((c) => label(snap, c)); };
-  const lost = found.filter((f) => f.error).map((f) => `${f.asked_for}: ${f.error}`);
+  const lost = [...found, ...doing].filter((f) => f.error).map((f) => `${f.asked_for}: ${f.error}`);
   let towards = {};
   if (minor) {
     const m = findMinor(minors, snap, minor);
@@ -153,6 +162,7 @@ export function degreeProgress(snap, ref, { branch, completed = [], completed_th
     ...(through ? { assumed: `Every compulsory course up to ${through} is counted as done. Ask if they have a backlog.` } : {}),
     compulsory: { done: slots.length - left.length, of: slots.length, remaining },
     can_take_now: now,
+    ...(taking.length ? { next_semester: { if_they_pass: doing.filter((f) => f.code).map((f) => label(snap, f.code)), compulsory_open: next, note: 'From the programme chart. Next semester\'s timetable is not out, so check course_history before relying on one.' } } : {}),
     ...(waiting.length ? { waiting_on_prerequisites: waiting } : {}),
     electives_done: { discipline: taken('dels'), humanities: taken('huels') },
     ...towards,
@@ -168,15 +178,13 @@ export function academicCalendar(extra, { about, from, to }, now = Date.now()) {
     .sort((a, b) => a.date.localeCompare(b.date));
   if (!all.length) throw new ToolError('Tabulr has no academic calendar for this campus yet.');
   const covers = `${all[0].date} to ${all.reduce((m, e) => (e.endDate > m ? e.endDate : m), all.at(-1).date)}`;
-  const words = (about ?? '').toLowerCase().split(/\s+/).filter(Boolean).map((w) =>
-    w.replace(/^(midsem)$/i, 'mid-?sem').replace(/(?:s|es|zes)$/i, (end) => (w.length > 4 && end === 'zes' ? 'z' : w.length > 4 && end === 'es' ? '' : '')));
+  // The booklets write "Mid sem", "Mid-semester" and "Midsem".
+  const plain = (s) => s.toLowerCase().replace(/mid[\s-]*sem/g, 'midsem');
+  const words = plain(about ?? '').split(/\s+/).filter(Boolean).map((w) => w.replace(w.length > 4 ? /(?:zes|es|s)$/ : /s$/, ''));
   // A question about one thing ("last date to withdraw") may be about the past.
   const start = from ?? (words.length ? all[0].date : ist(now));
   const hits = all.filter((e) => (e.endDate ?? e.date) >= start && (!to || e.date <= to)
-    && words.every((w) => {
-      const hay = `${e.label} ${e.category}`.toLowerCase();
-      return w.includes('?') ? new RegExp(w).test(hay) : hay.includes(w);
-    }));
+    && words.every((w) => plain(`${e.label} ${e.category}`).includes(w)));
   return {
     today: ist(now), calendar_covers: covers,
     events: hits.slice(0, 40).map((e) => ({ date: e.date, ...(e.endDate && e.endDate !== e.date ? { until: e.endDate } : {}), what: e.label, kind: e.category })),
@@ -186,12 +194,6 @@ export function academicCalendar(extra, { about, from, to }, now = Date.now()) {
 }
 
 const newestFirst = (list) => [...list].sort((a, b) => String(b.updated ?? '').localeCompare(String(a.updated ?? '')));
-
-/** "2026-2027_sem1" -> "2026-1" so it compares against termOf(snap).id. */
-const shortTerm = (t) => {
-  const m = String(t || '').match(/^(\d{4})-\d{4}_(?:sem)?([123])$/i);
-  return m ? `${m[1]}-${m[2]}` : (t || null);
-};
 
 export function examSeating(snap, extra, { courses, bits_id }, answers, student, now = Date.now()) {
   if (!Object.keys(extra.seating).length) throw new ToolError(`Tabulr has no exam seating for ${campusName(snap.campus)}. Tell the student to check their campus's notice.`);
@@ -204,7 +206,7 @@ export function examSeating(snap, extra, { courses, bits_id }, answers, student,
     if (!mine) throw new ToolError('Say which courses: pass courses with the names the student gives.');
     codes = [...new Set(mine.picks.map(([c]) => c))];
   }
-  const id = String(bits_id ?? answers.bits_id ?? student.studentId ?? '').toUpperCase().replace(/\s/g, '');
+  const id = String(bits_id ?? answers.bits_id ?? student.studentId ?? answers.saved_id ?? '').toUpperCase().replace(/\s/g, '');
   if (!id) {
     throw new Ask('Exam rooms are split by BITS ID.', {
       bits_id: { type: 'string', title: 'Your BITS ID, like 2023A7PS0123H', minLength: 12, maxLength: 14 },
@@ -288,7 +290,9 @@ export function findProfessor(professors, snap, { query }, now = Date.now()) {
     return want.every((w) => has.some((x) => x.startsWith(w)));
   });
   if (!hits.length) throw new ToolError(`No professor matches "${query}" at ${campusName(snap.campus)}. Try just their last name or check spelling.`);
-  const { day, hour } = istClassSlot(now);
+  // Nobody is teaching once the semester's last compre is past.
+  const over = ist(now) > (termOf(snap)?.last ?? '9999');
+  const { day, hour } = over ? {} : istClassSlot(now);
   const byDay = (sched) => Object.fromEntries(DAYS.map((d) => {
     const rows = (sched || []).filter((e) => (e.days || []).some((x) => String(x).replace('DayOfWeek.', '') === d))
       .sort((a, b) => Math.min(...(a.hours || [99])) - Math.min(...(b.hours || [99])))
@@ -305,7 +309,7 @@ export function findProfessor(professors, snap, { query }, now = Date.now()) {
         name: p.name,
         chamber: p.chamber || 'Unavailable',
         ...(p.email ? { email: p.email } : {}),
-        in_class_now: current ? `${current.courseCode}${current.sectionId ? ` ${current.sectionId}` : ''}${current.room ? ` in ${current.room}` : ''}` : false,
+        in_class_now: over ? 'The semester is over, so there are no classes.' : current ? `${current.courseCode}${current.sectionId ? ` ${current.sectionId}` : ''}${current.room ? ` in ${current.room}` : ''}` : false,
         schedule: byDay(sched),
       };
     }),

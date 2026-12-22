@@ -17,6 +17,7 @@ import '../services/core/timetable_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/shimmer_loading.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/app_destinations.dart';
@@ -64,6 +65,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   List<CourseAnnouncement> _allAnnouncements = [];
   List<CourseAnnouncement> _announcements = [];
   bool _isLoading = true;
+  bool _loadFailed = false;
   bool _showExpired = false;
   StreamSubscription? _announcementsSub;
   StreamSubscription? _repSub;
@@ -104,6 +106,20 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     );
   }
 
+  /// [TimetableService.listStamp] as of the last load.
+  String? _loadedStamp;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs when the tab is shown again: the shell turns tickers off behind it.
+    if (TickerMode.valuesOf(context).enabled &&
+        _loadedStamp != null &&
+        _loadedStamp != TimetableService.listStamp) {
+      _loadTimetables();
+    }
+  }
+
   @override
   void dispose() {
     CommandPaletteActions.unregister(DrawerScreen.announcements);
@@ -122,15 +138,34 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   }
 
   Future<void> _loadTimetables() async {
-    setState(() => _isLoading = true);
-    final timetables =
-        await (CourseAnnouncementsScreen.timetablesForTest?.call() ??
-            _timetableService.getAllTimetables());
+    _loadedStamp = TimetableService.listStamp;
+    setState(() {
+      _isLoading = _timetables.isEmpty;
+      _loadFailed = false;
+    });
+    final List<Timetable> timetables;
+    try {
+      timetables =
+          await (CourseAnnouncementsScreen.timetablesForTest?.call() ??
+              _timetableService.getAllTimetables());
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadFailed = _timetables.isEmpty;
+        _loadedStamp = '';
+      });
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _timetables = timetables;
       if (timetables.isNotEmpty) {
-        _selectedTimetable = timetables.first;
+        _selectedTimetable =
+            timetables
+                .where((t) => t.id == _selectedTimetable?.id)
+                .firstOrNull ??
+            defaultTimetable(timetables);
         _subscribeToAnnouncements();
       } else {
         _isLoading = false;
@@ -349,7 +384,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
             );
             ToastService.showSuccess('Flag submitted');
           } catch (e) {
-            setState(() => _userStates[announcement.id] = prev);
+            if (mounted) setState(() => _userStates[announcement.id] = prev);
             ToastService.showError('Failed to submit flag');
           }
         },
@@ -419,7 +454,8 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   }
 
   String _formatEventDate(DateTime dt) =>
-      '${monthAbbrev(dt.month)} ${dt.day}, ${dt.year}';
+      '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][dt.weekday - 1]} '
+      '${dt.day} ${monthAbbrev(dt.month)}';
 
   String _formatTimeRange(TimeOfDay start, TimeOfDay? end) {
     final s = _formatTime(start);
@@ -661,106 +697,41 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     if (_isLoading) {
       return const AnnouncementsSkeleton();
     }
+    if (_loadFailed) {
+      return EmptyStateWidget(
+        icon: Icons.cloud_off_outlined,
+        title: "Couldn't load your timetables",
+        subtitle: 'Check your connection and try again.',
+        actionLabel: 'Try again',
+        onAction: _loadTimetables,
+      );
+    }
     if (_timetables.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.schedule,
-              size: 64,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Create a timetable first to see announcements',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-          ],
-        ),
+      return const EmptyStateWidget(
+        icon: Icons.schedule,
+        title: 'No timetable yet',
+        subtitle: 'Create a timetable to see updates for its courses.',
       );
     }
     if (_getCourseCodes().isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.class_outlined,
-              size: 64,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Add courses to your timetable to see announcements',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-          ],
-        ),
+      return const EmptyStateWidget(
+        icon: Icons.class_outlined,
+        title: 'This timetable is empty',
+        subtitle: 'Add courses to it to see their updates.',
       );
     }
-    if (_announcements.isEmpty && !_showExpired) {
+    if (_announcements.isEmpty) {
       return Column(
         children: [
           _buildShowOlderToggle(theme),
           Expanded(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.campaign_outlined,
-                    size: 64,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No upcoming announcements for your courses',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap + to post one, or toggle "Show past" above',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    if (_announcements.isEmpty && _showExpired) {
-      return Column(
-        children: [
-          _buildShowOlderToggle(theme),
-          Expanded(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.campaign_outlined,
-                    size: 64,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No announcements for your courses yet',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
-              ),
+            child: EmptyStateWidget(
+              icon: Icons.campaign_outlined,
+              title:
+                  _showExpired
+                      ? 'No updates for your courses yet'
+                      : 'Nothing coming up for your courses',
+              subtitle: 'Heard about a quiz or a room change? Post it with +.',
             ),
           ),
         ],
@@ -798,271 +769,140 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
         announcement.authorUid ==
         (CourseAnnouncementsScreen.authorUidForTest ?? _authService.bitsDocId);
     final authorTier = _authorTiers[announcement.authorUid];
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final corrected = announcement.isCorrectionAccepted;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TabulrSurface(
-        level: TabulrSurfaceLevel.panel,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildCardHeader(announcement, theme, isAuthor),
-            const SizedBox(height: 10),
-            Text(
-              announcement.title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                decoration:
-                    announcement.isCorrectionAccepted
-                        ? TextDecoration.lineThrough
-                        : null,
-                color:
-                    announcement.isCorrectionAccepted
-                        ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
-                        : null,
-              ),
-            ),
-            if (announcement.isCorrectionAccepted &&
-                announcement.correctionText != null) ...[
-              const SizedBox(height: 8),
-              _buildCorrectionBanner(announcement, theme),
-            ],
-            if (announcement.isDisputed) ...[
-              const SizedBox(height: 8),
-              _buildDisputeBanner(announcement, theme, isAuthor),
-            ],
-            if (announcement.description.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                announcement.description,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                ),
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TabulrSurface(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.event,
-                      size: 15,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _formatEventDate(announcement.eventDate),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                        fontWeight: FontWeight.w500,
+                    Expanded(
+                      child: Text(
+                        [
+                          announcement.courseCode,
+                          if (announcement.isSectionSpecific)
+                            announcement.sectionId,
+                        ].join(' · '),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
                     ),
+                    _buildCardMenu(announcement, isAuthor),
                   ],
                 ),
-                if (announcement.hasTime)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.access_time,
-                        size: 14,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                      ),
-                      const SizedBox(width: 3),
                       Text(
-                        _formatTimeRange(
-                          announcement.startTime!,
-                          announcement.endTime,
+                        announcement.title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          decoration:
+                              corrected ? TextDecoration.lineThrough : null,
+                          color:
+                              corrected
+                                  ? theme.colorScheme.onSurfaceVariant
+                                  : null,
                         ),
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                          fontWeight: FontWeight.w500,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          _formatEventDate(announcement.eventDate),
+                          if (announcement.hasTime)
+                            _formatTimeRange(
+                              announcement.startTime!,
+                              announcement.endTime,
+                            ),
+                        ].join(', '),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
+                      ),
+                      if (corrected && announcement.correctionText != null) ...[
+                        const SizedBox(height: 8),
+                        _buildCorrectionBanner(announcement, theme),
+                      ],
+                      if (announcement.isDisputed) ...[
+                        const SizedBox(height: 8),
+                        _buildDisputeBanner(announcement, theme, isAuthor),
+                      ],
+                      if (announcement.description.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          announcement.description,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      _buildVerification(announcement, theme),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          announcement.authorName,
+                          if (authorTier != null)
+                            UserReputation.tierName(authorTier),
+                          _relativeTime(announcement.createdAt),
+                          if (announcement.source.isSourced)
+                            announcement.source.label,
+                        ].join(' · '),
+                        style: muted,
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 6),
+                _buildActionRow(announcement, isAuthor),
               ],
             ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.person_outline,
-                      size: 14,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        announcement.authorName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (authorTier != null) _buildTierBadge(authorTier),
-                Text(
-                  _relativeTime(announcement.createdAt),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            _buildVerificationRow(announcement, theme),
-            const SizedBox(height: 10),
-            _buildActionRow(announcement, theme, isAuthor),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildCardHeader(
-    CourseAnnouncement announcement,
-    ThemeData theme,
-    bool isAuthor,
-  ) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer,
-                  borderRadius: AppDesign.innerBorderRadius(context),
-                ),
+  Widget _buildCardMenu(CourseAnnouncement announcement, bool isAuthor) {
+    final flagged = _userStates[announcement.id]?.flag != null;
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'More for this update',
+      icon: const Icon(Icons.more_vert, size: 20),
+      onSelected: (action) => action(),
+      itemBuilder:
+          (context) => [
+            PopupMenuItem(
+              value: () => _openGoogleCalendar(announcement),
+              child: const Text('Add to Google Calendar'),
+            ),
+            if (!isAuthor && !announcement.isCorrectionAccepted)
+              PopupMenuItem(
+                value: () => _showFlagDialog(announcement),
+                enabled: !flagged,
                 child: Text(
-                  announcement.courseCode,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onPrimaryContainer,
-                  ),
+                  flagged ? 'You reported this' : 'Report a mistake',
                 ),
               ),
-              if (announcement.isSectionSpecific)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.tertiaryContainer,
-                    borderRadius: AppDesign.innerBorderRadius(context),
-                  ),
-                  child: Text(
-                    announcement.sectionId,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: theme.colorScheme.onTertiaryContainer,
-                    ),
-                  ),
+            if (isAuthor)
+              PopupMenuItem(
+                value: () => _confirmDelete(announcement),
+                child: Text(
+                  'Delete',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-              if (announcement.source.isSourced)
-                _buildSourceBadge(announcement.source),
-            ],
-          ),
-        ),
-        if (isAuthor)
-          IconButton(
-            icon: const Icon(Icons.delete_outline, size: 18),
-            onPressed: () => _confirmDelete(announcement),
-            visualDensity: VisualDensity.compact,
-            color: theme.colorScheme.error,
-            tooltip: 'Delete',
-          ),
-      ],
-    );
-  }
-
-  Widget _buildSourceBadge(AnnouncementSource source) {
-    Color color;
-    switch (source.trustLevel) {
-      case 'high':
-        color = AppDesign.success(context);
-        break;
-      case 'medium':
-        color = AppDesign.warning(context);
-        break;
-      case 'low':
-        color = AppDesign.warning(context);
-        break;
-      default:
-        color = AppDesign.muted(context);
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: AppDesign.innerBorderRadius(context),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.link, size: 12, color: color),
-          const SizedBox(width: 3),
-          Text(
-            source.label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTierBadge(TrustTier tier) {
-    final color = _tierColor(context, tier);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: AppDesign.innerBorderRadius(context),
-      ),
-      child: Text(
-        UserReputation.tierName(tier),
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
+              ),
+          ],
     );
   }
 
@@ -1196,291 +1036,156 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     );
   }
 
-  Widget _buildVerificationRow(
-    CourseAnnouncement announcement,
-    ThemeData theme,
-  ) {
-    final state = announcement.verificationState;
-    final cc = announcement.confirmCount;
-    final dc = announcement.denyCount;
-
-    Color badgeColor;
-    IconData badgeIcon;
-    String badgeText;
-
-    switch (state) {
-      case 'community_verified':
-        badgeColor = AppDesign.success(context);
-        badgeIcon = Icons.verified;
-        badgeText = 'Community Verified';
-        break;
-      case 'partially_verified':
-        badgeColor = AppDesign.info(context);
-        badgeIcon = Icons.check_circle_outline;
-        badgeText = 'Partially Verified';
-        break;
-      case 'contested':
-        badgeColor = AppDesign.warning(context);
-        badgeIcon = Icons.warning_amber_rounded;
-        badgeText = 'Contested';
-        break;
-      case 'likely_incorrect':
-        badgeColor = AppDesign.danger(context);
-        badgeIcon = Icons.error_outline;
-        badgeText = 'Likely Incorrect';
-        break;
-      default:
-        badgeColor = AppDesign.muted(context);
-        badgeIcon = Icons.help_outline;
-        badgeText = 'Unverified';
-    }
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
+  /// How far to trust the post, in one line and in words.
+  Widget _buildVerification(CourseAnnouncement a, ThemeData theme) {
+    String people(int n) => n == 1 ? '1 classmate' : '$n classmates';
+    final split = '${a.confirmCount} say right, ${a.denyCount} say wrong';
+    final (icon, color, text) = switch (a.verificationState) {
+      'community_verified' => (
+        Icons.verified,
+        AppDesign.success(context),
+        'Confirmed by ${people(a.confirmCount)}',
+      ),
+      'partially_verified' => (
+        Icons.check_circle_outline,
+        AppDesign.info(context),
+        a.denyCount > 0
+            ? 'Probably right: $split'
+            : 'Backed by ${people(a.confirmCount)} so far',
+      ),
+      'contested' => (
+        Icons.warning_amber_rounded,
+        AppDesign.warning(context),
+        'Classmates disagree: $split',
+      ),
+      'likely_incorrect' => (
+        Icons.error_outline,
+        AppDesign.danger(context),
+        'Probably wrong: $split',
+      ),
+      _ => (
+        Icons.help_outline,
+        theme.colorScheme.onSurfaceVariant,
+        a.isStale
+            ? 'Nobody has confirmed this, and it is coming up soon'
+            : a.confirmCount + a.denyCount > 0
+            ? 'Not settled yet: $split'
+            : 'Not confirmed yet',
+      ),
+    };
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: badgeColor.withValues(alpha: 0.1),
-            borderRadius: AppDesign.innerBorderRadius(context),
-            border: Border.all(color: badgeColor.withValues(alpha: 0.3)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(badgeIcon, size: 13, color: badgeColor),
-              const SizedBox(width: 4),
-              Text(
-                badgeText,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: badgeColor,
-                ),
-              ),
-              if (cc > 0 || dc > 0) ...[
-                const SizedBox(width: 6),
-                Text(
-                  '($cc✓ $dc✗)',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: badgeColor.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ],
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
-        if (announcement.isStale)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppDesign.warning(context).withValues(alpha: 0.1),
-              borderRadius: AppDesign.innerBorderRadius(context),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.schedule,
-                  size: 12,
-                  color: AppDesign.warning(context),
-                ),
-                const SizedBox(width: 3),
-                Text(
-                  'Needs verification',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: AppDesign.warning(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }
 
   // ── Action row ────────────────────────────────────────────────────────
 
-  Widget _buildActionRow(
-    CourseAnnouncement announcement,
-    ThemeData theme,
-    bool isAuthor,
-  ) {
-    final showModActions = !isAuthor && !announcement.isCorrectionAccepted;
+  /// Shows [next] at once and puts the old state back if [save] is refused.
+  Future<void> _react(
+    String id,
+    AnnouncementUserState next,
+    Future<void> Function() save,
+  ) async {
+    final previous = _userStates[id];
+    setState(() => _userStates[id] = next);
+    try {
+      await save();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        previous == null
+            ? _userStates.remove(id)
+            : _userStates[id] = previous;
+      });
+      ToastService.showError("Couldn't save that. Try again.");
+    }
+  }
 
-    final userState =
-        _userStates[announcement.id] ?? const AnnouncementUserState();
-    final userVote = userState.vote;
-    final hasFlag = userState.flag != null;
-    final userVerif = userState.verification;
-    final isConfirmed = userVerif?.type == VerificationType.confirm;
-    final isDenied = userVerif?.type == VerificationType.deny;
+  Widget _buildActionRow(CourseAnnouncement announcement, bool isAuthor) {
+    final id = announcement.id;
+    final state = _userStates[id] ?? const AnnouncementUserState();
+    final verdict = state.verification?.type;
 
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _VoteButton(
-                    icon: Icons.arrow_upward_rounded,
-                    count: announcement.upvotes,
-                    isActive: userVote == 1,
-                    activeColor: AppDesign.success(context),
-                    onTap: () async {
-                      final prev = userState;
-                      setState(() {
-                        _userStates[announcement.id] = userState.copyWith(
-                          vote: () => userVote == 1 ? null : 1,
-                        );
-                      });
-                      try {
-                        await _announcementService.toggleVote(announcement.id, 1);
-                      } catch (_) {
-                        if (mounted) {
-                          setState(() => _userStates[announcement.id] = prev);
-                        }
-                      }
-                    },
-                  ),
-                  const SizedBox(width: 4),
-                  _VoteButton(
-                    icon: Icons.arrow_downward_rounded,
-                    count: announcement.downvotes,
-                    isActive: userVote == -1,
-                    activeColor: AppDesign.danger(context),
-                    onTap: () async {
-                      final prev = userState;
-                      setState(() {
-                        _userStates[announcement.id] = userState.copyWith(
-                          vote: () => userVote == -1 ? null : -1,
-                        );
-                      });
-                      try {
-                        await _announcementService.toggleVote(announcement.id, -1);
-                      } catch (_) {
-                        if (mounted) {
-                          setState(() => _userStates[announcement.id] = prev);
-                        }
-                      }
-                    },
-                  ),
-                ],
-              ),
-              if (showModActions)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _ActionIconButton(
-                      icon: Icons.flag_outlined,
-                      activeIcon: Icons.flag,
-                      isActive: hasFlag,
-                      activeColor: AppDesign.warning(context),
-                      tooltip: hasFlag ? 'Already flagged' : 'Flag as incorrect',
-                      onTap: hasFlag ? null : () => _showFlagDialog(announcement),
-                    ),
-                    const SizedBox(width: 2),
-                    _ActionIconButton(
-                      icon: Icons.check_circle_outline,
-                      activeIcon: Icons.check_circle,
-                      isActive: isConfirmed,
-                      activeColor: AppDesign.success(context),
-                      tooltip: isConfirmed ? 'Confirmed' : 'Confirm this',
-                      onTap:
-                          isConfirmed
-                              ? null
-                              : () async {
-                                final prev = userState;
-                                setState(() {
-                                  _userStates[announcement.id] = userState.copyWith(
-                                    verification:
-                                        () => AnnouncementVerification(
-                                          uid: '',
-                                          type: VerificationType.confirm,
-                                          weight: 1,
-                                          timestamp: DateTime.now(),
-                                        ),
-                                  );
-                                });
-                                try {
-                                  await _announcementService.submitVerification(
-                                    announcementId: announcement.id,
-                                    type: VerificationType.confirm,
-                                  );
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(
-                                      () => _userStates[announcement.id] = prev,
-                                    );
-                                  }
-                                }
-                              },
-                    ),
-                    const SizedBox(width: 2),
-                    _ActionIconButton(
-                      icon: Icons.cancel_outlined,
-                      activeIcon: Icons.cancel,
-                      isActive: isDenied,
-                      activeColor: AppDesign.danger(context),
-                      tooltip: isDenied ? 'Denied' : 'Deny this',
-                      onTap:
-                          isDenied
-                              ? null
-                              : () async {
-                                final prev = userState;
-                                setState(() {
-                                  _userStates[announcement.id] = userState.copyWith(
-                                    verification:
-                                        () => AnnouncementVerification(
-                                          uid: '',
-                                          type: VerificationType.deny,
-                                          weight: 1,
-                                          timestamp: DateTime.now(),
-                                        ),
-                                  );
-                                });
-                                try {
-                                  await _announcementService.submitVerification(
-                                    announcementId: announcement.id,
-                                    type: VerificationType.deny,
-                                  );
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(
-                                      () => _userStates[announcement.id] = prev,
-                                    );
-                                  }
-                                }
-                              },
-                    ),
-                  ],
+    Widget verdictButton(
+      VerificationType type,
+      IconData icon,
+      String label,
+      int count,
+      Color color,
+    ) => _ReactionButton(
+      icon: icon,
+      label: label,
+      count: count,
+      isActive: verdict == type,
+      activeColor: color,
+      onTap:
+          verdict == type
+              ? null
+              : () => _react(
+                id,
+                state.copyWith(
+                  verification:
+                      () => AnnouncementVerification(
+                        uid: '',
+                        type: type,
+                        weight: 1,
+                        timestamp: DateTime.now(),
+                      ),
                 ),
-            ],
+                () => _announcementService.submitVerification(
+                  announcementId: id,
+                  type: type,
+                ),
+              ),
+    );
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (!isAuthor && !announcement.isCorrectionAccepted) ...[
+          verdictButton(
+            VerificationType.confirm,
+            Icons.check_rounded,
+            'Right',
+            announcement.confirmCount,
+            AppDesign.success(context),
           ),
-          TextButton.icon(
-            onPressed: () => _openGoogleCalendar(announcement),
-            icon: const Icon(Icons.calendar_month, size: 16),
-            label: const Text('Add to Calendar'),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              textStyle: const TextStyle(fontSize: 12),
-            ),
+          verdictButton(
+            VerificationType.deny,
+            Icons.close_rounded,
+            'Wrong',
+            announcement.denyCount,
+            AppDesign.danger(context),
           ),
         ],
-      ),
+        _ReactionButton(
+          icon: Icons.thumb_up_outlined,
+          label: 'Helpful',
+          count: announcement.upvotes,
+          isActive: state.vote == 1,
+          activeColor: AppDesign.info(context),
+          onTap:
+              () => _react(
+                id,
+                state.copyWith(vote: () => state.vote == 1 ? null : 1),
+                () => _announcementService.toggleVote(id, 1),
+              ),
+        ),
+      ],
     );
   }
 }
@@ -1489,15 +1194,17 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
 // Private widgets
 // ══════════════════════════════════════════════════════════════════════════
 
-class _VoteButton extends StatelessWidget {
+class _ReactionButton extends StatelessWidget {
   final IconData icon;
+  final String label;
   final int count;
   final bool isActive;
   final Color activeColor;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
-  const _VoteButton({
+  const _ReactionButton({
     required this.icon,
+    required this.label,
     required this.count,
     required this.isActive,
     required this.activeColor,
@@ -1506,90 +1213,22 @@ class _VoteButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: AppDesign.buttonBorderRadius(context),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color:
-              isActive
-                  ? activeColor.withValues(alpha: 0.12)
-                  : theme.colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.5,
-                  ),
-          borderRadius: AppDesign.buttonBorderRadius(context),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color:
-                  isActive
-                      ? activeColor
-                      : theme.colorScheme.onSurface.withValues(alpha: 0.5),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              '$count',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color:
-                    isActive
-                        ? activeColor
-                        : theme.colorScheme.onSurface.withValues(
-                          alpha: AppDesign.opacityMedium,
-                        ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionIconButton extends StatelessWidget {
-  final IconData icon;
-  final IconData activeIcon;
-  final bool isActive;
-  final Color activeColor;
-  final String tooltip;
-  final VoidCallback? onTap;
-
-  const _ActionIconButton({
-    required this.icon,
-    required this.activeIcon,
-    required this.isActive,
-    required this.activeColor,
-    required this.tooltip,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        borderRadius: AppDesign.innerBorderRadius(context),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Icon(
-            isActive ? activeIcon : icon,
-            size: 18,
-            color:
-                isActive
-                    ? activeColor
-                    : onTap != null
-                    ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
-                    : theme.colorScheme.onSurface.withValues(alpha: 0.25),
-          ),
+    final scheme = Theme.of(context).colorScheme;
+    final color = isActive ? activeColor : scheme.onSurfaceVariant;
+    return Semantics(
+      selected: isActive,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 16),
+        label: Text(count > 0 ? '$label $count' : label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: color,
+          disabledForegroundColor: color,
+          backgroundColor:
+              isActive ? activeColor.withValues(alpha: 0.12) : null,
+          side: BorderSide(color: isActive ? activeColor : scheme.outlineVariant),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          minimumSize: const Size(0, 36),
         ),
       ),
     );

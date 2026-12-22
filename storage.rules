@@ -1,0 +1,19 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Admin PDF uploads. Same source of truth as firestore.rules: the
+    // admin_emails allowlist (doc id = lowercased email), read cross-service.
+    match /admin_uploads/{allPaths=**} {
+      allow read: if false;
+      allow write: if request.auth != null &&
+                      request.auth.token.email != null &&
+                      request.auth.token.email_verified == true &&
+                      request.auth.token.firebase.sign_in_provider == 'google.com' &&
+                      firestore.exists(/databases/(default)/documents/admin_emails/$(request.auth.token.email.lower()));
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

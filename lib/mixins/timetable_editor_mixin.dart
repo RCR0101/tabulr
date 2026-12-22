@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_constants.dart';
@@ -34,6 +34,7 @@ import '../services/data/user_settings_service.dart';
 import '../utils/design_constants.dart';
 import '../utils/platform_shortcuts.dart';
 import '../widgets/error_dialog.dart';
+import '../widgets/section_preview.dart';
 import '../widgets/timetable_widget.dart';
 import '../widgets/export_options_dialog.dart';
 import '../widgets/share_timetable_dialog.dart';
@@ -129,11 +130,23 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   List<ClashWarning> _currentClashes() {
     final tt = currentTimetable;
     if (tt == null) return const [];
-    return ClashDetector.detectClashes(
-      tt.selectedSections,
-      tt.availableCourses,
-    );
+    // Read several times per build. The selection is edited in place, so it is
+    // compared section by section with what was last checked.
+    if (!identical(tt.availableCourses, _clashCourses) ||
+        !listEquals(tt.selectedSections, _clashSections)) {
+      _clashCourses = tt.availableCourses;
+      _clashSections = List.of(tt.selectedSections);
+      _clashes = ClashDetector.detectClashes(
+        tt.selectedSections,
+        tt.availableCourses,
+      );
+    }
+    return _clashes;
   }
+
+  List<Course>? _clashCourses;
+  List<SelectedSection> _clashSections = const [];
+  List<ClashWarning> _clashes = const [];
 
   bool get _hasExamClash => _currentClashes().any(
     (w) => w.type == ClashType.midSemExam || w.type == ClashType.endSemExam,
@@ -210,15 +223,29 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     if (tt != null) undoRedoService.pushState(tt, description);
   }
 
-  void _applySnapshot(TimetableSnapshot snapshot) {
-    final tt = currentTimetable;
-    if (tt == null) return;
-    tt.selectedSections.clear();
-    tt.selectedSections.addAll(snapshot.sections);
+  /// Puts [sections] on the grid in place of everything there, with the clash
+  /// banner to match.
+  void _replaceSections(Timetable tt, List<SelectedSection> sections) {
+    tt.selectedSections
+      ..clear()
+      ..addAll(sections);
+    tt.clashWarnings
+      ..clear()
+      ..addAll(
+        ClashDetector.detectClashes(tt.selectedSections, tt.availableCourses),
+      );
     setState(() {
       hasUnsavedChanges = true;
     });
     markUnsaved(true);
+    _selectionRevision.value++;
+  }
+
+  void _applySnapshot(TimetableSnapshot snapshot) {
+    final tt = currentTimetable;
+    if (tt == null) return;
+    tt.creditBasis = snapshot.creditBasis ?? tt.creditBasis;
+    _replaceSections(tt, snapshot.sections);
   }
 
   void undo() {
@@ -337,7 +364,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         if ((currentTimetable?.selectedSections.isNotEmpty ?? false)) ...[
           CommandPaletteEntry(
             label: 'Quick Replace',
-            subtitle: 'Swap a course for a similar one',
+            subtitle: 'A section is full, or a course has to go',
             icon: Icons.find_replace,
             category: CommandCategory.context,
             onSelect: openQuickReplace,
@@ -815,7 +842,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         if (basisCode != null) {
           for (var i = 0; i < tt.selectedSections.length; i++) {
             final s = tt.selectedSections[i];
-            if (s.courseCode == courseCode && s.comCode == null) {
+            if (s.courseCode == courseCode &&
+                (s.comCode == null || s.sectionId == sectionId)) {
               tt.selectedSections[i] = s.withComCode(basisCode);
             }
           }
@@ -887,12 +915,28 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
-  void sectionShuffle(List<SelectedSection> newSections) {
+  /// Puts a Quick Replace week on the timetable. False when it was refused.
+  bool sectionShuffle(List<SelectedSection> newSections) {
     final tt = currentTimetable;
-    if (tt == null) return;
+    if (tt == null) return false;
+
+    // Same rule as Add: a heavier course must not slip past the limit here. A
+    // swap that lowers an over-limit load is still let through.
+    double load(List<SelectedSection> s) =>
+        CreditMix.of(s, tt.availableCourses).amountFor(creditBasis);
+    final added = load(newSections) - load(tt.selectedSections);
+    final cap = capFor(creditBasis);
+    if (added > 0 &&
+        !allowCreditBypass &&
+        _currentTotalCredits() + added > cap) {
+      ToastService.showError(
+        'This swap would exceed the ${cap.toInt()} ${creditBasis.label} limit',
+      );
+      return false;
+    }
 
     try {
-      _pushUndo('Apply timetable repair');
+      _pushUndo('Quick Replace');
       // Repair plans already contain catalogue-backed, clash-checked selections.
       // Assign them directly so their com codes survive the apply operation.
       tt.selectedSections
@@ -909,98 +953,11 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       });
       markUnsaved(true);
       _selectionRevision.value++;
-      ToastService.showSuccess('Timetable repair applied');
+      ToastService.showSuccess('Timetable updated');
+      return true;
     } catch (e) {
-      showErrorDialog('Error applying timetable repair: $e');
-    }
-  }
-
-  void quickReplaceCourse(Course selectedCourse, Course replacementCourse) {
-    final tt = currentTimetable;
-    if (tt == null) return;
-
-    // Same rule as Add: a swap must not be the way a course of the other basis
-    // gets onto the grid.
-    if (!replacementCourse.offersBasis(creditBasis)) {
-      ToastService.showError(
-        '${replacementCourse.courseCode} is not offered in ${creditBasis.label} — '
-        'this timetable counts in ${creditBasis.label}.',
-      );
-      return;
-    }
-
-    try {
-      _pushUndo('Replace ${selectedCourse.courseCode}');
-      // Remove all sections of the selected course
-      final sectionsToRemove =
-          tt.selectedSections
-              .where(
-                (section) => section.courseCode == selectedCourse.courseCode,
-              )
-              .toList();
-
-      for (var section in sectionsToRemove) {
-        timetableService.removeSectionWithoutSaving(
-          section.courseCode,
-          section.sectionId,
-          tt,
-        );
-      }
-
-      // Add the replacement course (first available section of each type)
-      final replacementSections = replacementCourse.sections;
-      final lectureSection =
-          replacementSections.where((s) => s.type == SectionType.L).isNotEmpty
-              ? replacementSections.firstWhere((s) => s.type == SectionType.L)
-              : null;
-
-      final tutorialSection =
-          replacementSections.where((s) => s.type == SectionType.T).isNotEmpty
-              ? replacementSections.firstWhere((s) => s.type == SectionType.T)
-              : null;
-
-      final practicalSection =
-          replacementSections.where((s) => s.type == SectionType.P).isNotEmpty
-              ? replacementSections.firstWhere((s) => s.type == SectionType.P)
-              : null;
-
-      // Add lecture section (required for most courses)
-      if (lectureSection != null) {
-        timetableService.addSectionWithoutSaving(
-          replacementCourse.courseCode,
-          lectureSection.sectionId,
-          tt,
-        );
-      }
-
-      // Add tutorial section if exists
-      if (tutorialSection != null) {
-        timetableService.addSectionWithoutSaving(
-          replacementCourse.courseCode,
-          tutorialSection.sectionId,
-          tt,
-        );
-      }
-
-      // Add practical section if exists
-      if (practicalSection != null) {
-        timetableService.addSectionWithoutSaving(
-          replacementCourse.courseCode,
-          practicalSection.sectionId,
-          tt,
-        );
-      }
-
-      setState(() {
-        hasUnsavedChanges = true;
-      });
-      markUnsaved(true);
-
-      ToastService.showSuccess(
-        'Replaced ${selectedCourse.courseCode} with ${replacementCourse.courseCode}',
-      );
-    } catch (e) {
-      showErrorDialog('Error replacing course: $e');
+      showErrorDialog('Error applying the change: $e');
+      return false;
     }
   }
 
@@ -1445,8 +1402,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         page: QuickReplaceScreen(
           availableCourses: tt.availableCourses,
           selectedSections: tt.selectedSections,
-          onReplace: quickReplaceCourse,
-          onSectionShuffle: sectionShuffle,
+          onApply: sectionShuffle,
           creditBasis: creditBasis,
         ),
       ),
@@ -1489,7 +1445,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
       // Add new selections from generator
       for (final section in result.sections) {
-        await timetableService.addSection(
+        timetableService.addSectionWithoutSaving(
           section.courseCode,
           section.sectionId,
           tt,
@@ -1519,16 +1475,24 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       context,
       FadeSlidePageRoute(
         page: AddSwapScreen(
-          currentSelectedSections: tt.selectedSections,
-          availableCourses: tt.availableCourses,
-          currentCampus: CampusService.campusId,
-          onTimetableUpdated: (updatedSections) {
-            setState(() {
-              tt.selectedSections.clear();
-              tt.selectedSections.addAll(updatedSections);
-              hasUnsavedChanges = true;
-            });
-            markUnsaved(true);
+          timetable: tt,
+          // Not coursesInBasis: a filter left on in the editor would hide
+          // courses here with nothing on screen saying so.
+          courses: [
+            for (final c in tt.availableCourses)
+              if (c.offersBasis(creditBasis)) c,
+          ],
+          record: _academicRecord,
+          allowSectionClash: () => allowSectionClash,
+          revision: _selectionRevision,
+          undoRedo: undoRedoService,
+          onUndo: undo,
+          onSectionToggle: (courseCode, sectionId, isSelected) {
+            if (isSelected) {
+              removeSection(courseCode, sectionId);
+            } else {
+              addSection(courseCode, sectionId);
+            }
           },
         ),
       ),
@@ -1861,19 +1825,23 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                     null,
                   );
                 },
-                layout: userSettingsService.getTimetableLayout(tt.id),
+                layout: userSettingsService.getTimetableLayout(
+                  tt.id,
+                  phone: ResponsiveService.isMobile(context),
+                ),
                 onLayoutChanged: (newLayout) {
+                  final phone = ResponsiveService.isMobile(context);
                   userSettingsService.updateTimetableSettings(
                     tt.id,
                     null,
-                    newLayout,
+                    phone ? null : newLayout,
+                    phoneLayout: phone ? newLayout : null,
                   );
                 },
                 availableCourses: tt.availableCourses,
                 selectedSections: tt.selectedSections,
                 creditBasis: tt.creditBasis,
                 onCreditBasisChanged: setCreditBasis,
-                onQuickReplace: quickReplaceCourse,
                 onSectionShuffle: sectionShuffle,
                 onSwitchSection: addSection,
                 onUndo: isMobile ? undo : null,
@@ -2401,7 +2369,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   Widget buildBodyLayout(bool isWideScreen) {
     final scheme = Theme.of(context).colorScheme;
     if (isWideScreen) {
-      return ColoredBox(
+      return SectionPreviewScope(child: ColoredBox(
         color: scheme.surface,
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -2466,7 +2434,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
             );
           },
         ),
-      );
+      ));
     }
 
     return Column(

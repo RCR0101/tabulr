@@ -14,6 +14,7 @@ class WorkspaceNavigationScope extends InheritedWidget {
     required this.onEntrySelected,
     required this.onSearch,
     this.account,
+    this.headerActions,
     required this.tabVisibility,
     required super.child,
   });
@@ -29,6 +30,10 @@ class WorkspaceNavigationScope extends InheritedWidget {
 
   /// The shell's account control, appended to phone app bars.
   final Widget? account;
+
+  /// Where a desktop page puts app bar actions that have no title to sit
+  /// beside, so they join the frame's header instead of taking a row.
+  final HeaderActions? headerActions;
   final double tabVisibility;
 
   static WorkspaceNavigationScope? maybeOf(BuildContext context) =>
@@ -78,6 +83,66 @@ class WorkspaceNavigationScope extends InheritedWidget {
       onSearch != oldWidget.onSearch ||
       account != oldWidget.account ||
       tabVisibility != oldWidget.tabVisibility;
+}
+
+/// The actions pages have lent to the frame's header, by page.
+class HeaderActions extends ChangeNotifier {
+  final Map<Object, List<Widget>> _byPage = {};
+  bool _disposed = false;
+
+  List<Widget> get all => [for (final a in _byPage.values) ...a];
+
+  void _set(Object page, List<Widget>? actions) {
+    if (_disposed) return;
+    if (actions == null) {
+      if (_byPage.remove(page) == null) return;
+    } else {
+      _byPage[page] = actions;
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// Lends [actions] to [slot] while its page is the one on screen. Draws
+/// nothing itself.
+class HeaderActionsLender extends StatefulWidget {
+  const HeaderActionsLender({
+    super.key,
+    required this.slot,
+    required this.actions,
+  });
+
+  final HeaderActions slot;
+  final List<Widget> actions;
+
+  @override
+  State<HeaderActionsLender> createState() => _HeaderActionsLenderState();
+}
+
+class _HeaderActionsLenderState extends State<HeaderActionsLender> {
+  @override
+  Widget build(BuildContext context) {
+    // The shell keeps visited pages alive with their tickers off.
+    final shown = TickerMode.valuesOf(context).enabled;
+    // The header is an ancestor that has already been built this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.slot._set(this, shown ? widget.actions : null);
+    });
+    return const SizedBox.shrink();
+  }
+
+  @override
+  void dispose() {
+    final slot = widget.slot;
+    WidgetsBinding.instance.addPostFrameCallback((_) => slot._set(this, null));
+    super.dispose();
+  }
 }
 
 class WorkspaceTabs extends StatefulWidget {

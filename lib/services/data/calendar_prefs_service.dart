@@ -11,7 +11,8 @@ class CalendarPrefsService {
     return _prefsRef(uid).get();
   }
 
+  /// Merged, so a screen that knows only some of the fields keeps the rest.
   Future<void> savePrefs(String uid, Map<String, dynamic> data) {
-    return _prefsRef(uid).set(data);
+    return _prefsRef(uid).set(data, SetOptions(merge: true));
   }
 }

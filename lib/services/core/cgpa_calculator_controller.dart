@@ -11,7 +11,7 @@ import 'course_catalog_service.dart';
 
 /// Outcome of [CGPACalculatorController.saveSemester]: distinguishes a real
 /// save from "there was nothing to persist" so the UI can give honest feedback.
-enum SemesterSaveResult { saved, nothingToSave, failed }
+enum SemesterSaveResult { saved, nothingToSave, failed, unreadable }
 
 /// Outcome of [CGPACalculatorController.addCourseToSemester]. A bool could not
 /// say WHY an add was refused, and "already added" and "wrong credit basis"
@@ -81,18 +81,31 @@ class CGPACalculatorController extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isSaving => _isSaving;
 
+  /// The record could not be read, so there is nothing safe to edit.
+  bool get loadFailed => _loadFailed;
+  bool _loadFailed = false;
+
   /// Whether any semester has unsaved edits.
   bool get hasUnsavedChanges => _dirtySemesters.isNotEmpty;
 
   Future<void> loadData() async {
     _isLoading = true;
+    _loadFailed = false;
     notifyListeners();
 
-    final results = await Future.wait([
-      _courses.fetchAllCourses(),
-      _cgpa.loadAllCGPAData(profileId: _profileId),
-      _cgpa.listProfiles(),
-    ]);
+    final List<Object> results;
+    try {
+      results = await Future.wait<Object>([
+        _courses.fetchAllCourses(),
+        _cgpa.loadAllCGPAData(profileId: _profileId),
+        _cgpa.listProfiles(),
+      ]);
+    } catch (_) {
+      _loadFailed = true;
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
 
     final cgpaData = results[1] as CGPAData;
     _allCourses = results[0] as List<AllCourse>;
@@ -105,7 +118,7 @@ class CGPACalculatorController extends ChangeNotifier {
     }
 
     if (cgpaData.semesters.isNotEmpty) {
-      final savedKeys = cgpaData.semesters.keys.toSet();
+      final savedKeys = {...cgpaData.semesters.keys, ...cgpaData.unreadable};
       final ordered = SemesterConstants.all.where(savedKeys.contains).toList();
       final extra = savedKeys.difference(ordered.toSet());
       _semesters = [...ordered, ...extra];
@@ -123,6 +136,9 @@ class CGPACalculatorController extends ChangeNotifier {
 
     final semesterData = _cgpaData.semesters[semesterName];
     if (semesterData == null) return SemesterSaveResult.nothingToSave;
+    if (_cgpaData.unreadable.contains(semesterName)) {
+      return SemesterSaveResult.unreadable;
+    }
 
     final before = Map.of(_edits);
     _isSaving = true;

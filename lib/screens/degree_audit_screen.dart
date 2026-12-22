@@ -3,12 +3,10 @@ import '../models/academic_record.dart';
 import '../models/elective_requirements.dart';
 import '../repositories/prerequisites_repository.dart';
 import '../services/core/bottleneck_analyzer.dart';
+import '../services/core/degree_audit_loader.dart';
 import '../services/core/degree_auditor.dart';
-import '../services/data/academic_record_service.dart';
-import '../services/data/branch_structure_service.dart';
 import '../services/data/course_history_service.dart';
 import '../services/data/courses_master_service.dart';
-import '../services/data/profile_service.dart';
 import '../services/data/student_batch.dart';
 import '../utils/course_code.dart';
 import '../utils/design_constants.dart';
@@ -125,68 +123,31 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   }
 
   Future<void> _load() async {
-    final profile = await ProfileService().load();
-    final primary = profile.primaryBranch;
-    if (primary == null || primary.isEmpty) {
+    final loaded = await loadDegreeAudit(batch: _effectiveBatch);
+    if (loaded == null) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _branch = null;
       });
       return;
     }
-
-    final record = await AcademicRecordService().load();
-    final service = BranchStructureService();
-    final batch = _effectiveBatch;
-    final cdcs = await service.coreSlotsBySemester(
-      primary,
-      secondaryBranch: profile.secondaryBranch,
-      batch: batch,
-    );
-    final rawDels = <String>[...await service.getDELs(primary)];
-    final rawHuels = <String>[...await service.getHUELs(primary)];
-    if (profile.secondaryBranch != null &&
-        profile.secondaryBranch!.isNotEmpty) {
-      rawDels.addAll(await service.getDELs(profile.secondaryBranch!));
-      rawHuels.addAll(await service.getHUELs(profile.secondaryBranch!));
-    }
-    Set<String> dedupeNormalized(Iterable<String> codes) {
-      final seen = <String>{};
-      return {
-        for (final code in codes)
-          if (seen.add(normalizeCourseCode(code))) code,
-      };
-    }
-    final dels = dedupeNormalized(rawDels);
-    final huels = dedupeNormalized(rawHuels);
-    final electiveReq = electiveRequirementFor(
-      primaryBranch: primary,
-      secondaryBranch: profile.secondaryBranch,
-      batch: batch,
-    );
-
-    final audit = DegreeAuditor.audit(
-      cdcsBySemester: cdcs,
-      record: record,
-      dels: dels,
-      huels: huels,
-      electiveReq: electiveReq,
-    );
+    final audit = loaded.audit;
     final report = await _analyzeBottlenecks(audit);
     final titles = await _loadTitles();
 
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _branch = primary;
-      _record = record;
+      _branch = loaded.primaryBranch;
+      _record = loaded.record;
       _titles = titles;
       _laterYearsPending =
-          (batch ?? 0) >= 2026 &&
-          cdcs.entries.every((e) => e.key.startsWith('1-') || e.value.isEmpty);
+          (loaded.batch ?? 0) >= 2026 &&
+          loaded.cores.entries.every((e) => e.key.startsWith('1-') || e.value.isEmpty);
       _audit = audit;
       _report = report;
-      _electiveReq = electiveReq;
+      _electiveReq = loaded.electiveReq;
     });
   }
 

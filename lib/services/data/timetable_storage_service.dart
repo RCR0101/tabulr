@@ -9,7 +9,8 @@ class TimetableStorageService {
   factory TimetableStorageService() => _instance;
   TimetableStorageService._internal();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  // Resolved per use: a field would need Firebase up just to construct this.
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
   final AuthService _authService = AuthService();
 
   String? get _userDocId => _authService.userDocId;
@@ -105,6 +106,10 @@ class TimetableStorageService {
           .doc(_userDocId!)
           .collection(FirestoreCollections.timetables)
           .get();
+      // Offline, a query answers from an empty cache instead of failing.
+      if (querySnapshot.docs.isEmpty && querySnapshot.metadata.isFromCache) {
+        throw Exception('Could not reach the server');
+      }
 
       final timetables = <Timetable>[];
       for (final doc in querySnapshot.docs) {
@@ -124,8 +129,10 @@ class TimetableStorageService {
       SecureLogger.dataOperation('load', 'timetables', true, {'count': timetables.length});
       return timetables;
     } catch (e) {
+      // Not an empty list: the caller creates a first timetable for an account
+      // that has none, so a failed read must not look like one.
       SecureLogger.error('FIRESTORE', 'Failed to load timetables', e);
-      return [];
+      rethrow;
     } finally {
       perfSw.stop();
       SecureLogger.performance('firestore_get_all_timetables', perfSw.elapsed);

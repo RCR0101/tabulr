@@ -40,6 +40,24 @@ List<Timetable> mergeTimetableCopies(
   return result;
 }
 
+/// The timetable to open on when the student has not picked one: this term's,
+/// on the campus the app is set to, edited most recently. The list is in
+/// creation order, so its first entry was often two semesters old.
+Timetable? defaultTimetable(List<Timetable> timetables) {
+  int rank(Timetable t) =>
+      (ConfigService().isPastTerm(t.term) ? 0 : 2) +
+      (t.campus == CampusService.currentCampus ? 1 : 0);
+  Timetable? best;
+  for (final t in timetables) {
+    if (best == null ||
+        rank(t) > rank(best) ||
+        (rank(t) == rank(best) && t.updatedAt.isAfter(best.updatedAt))) {
+      best = t;
+    }
+  }
+  return best;
+}
+
 Timetable? newestTimetableCopy(Timetable? cloud, Timetable? local) {
   if (cloud == null) return local;
   if (local == null) return cloud;
@@ -110,7 +128,12 @@ class TimetableService {
   /// Bumped by every invalidation. A list read only caches its result if no
   /// write invalidated the list while it was reading: a read overlapping a
   /// save used to cache the pre-save list until the next save or reload.
-  int _listGeneration = 0;
+  static int _listGeneration = 0;
+
+  /// Changes whenever a saved timetable or the campus does. Tabs stay alive
+  /// while hidden, so they compare this on return to know if they are stale.
+  static String get listStamp =>
+      '$_listGeneration|${CampusService.campusId}';
 
   void invalidateCache() {
     _listGeneration++;
@@ -363,6 +386,7 @@ class TimetableService {
         courseCode: sel.courseCode,
         sectionId: sel.sectionId,
         section: fresh,
+        comCode: sel.comCode,
       );
     }
 
@@ -475,6 +499,11 @@ class TimetableService {
         courseCode: courseCode,
         sectionId: sectionId,
         section: section,
+        // A course printed both ways has to say which row it was taken under,
+        // or it is read back as the first one, normally units.
+        comCode: course.hasVariantChoice
+            ? course.variantOn(timetable.creditBasis)?.comCode
+            : null,
       );
 
       final check = ClashDetector.evaluateAdd(
@@ -562,6 +591,11 @@ class TimetableService {
         courseCode: courseCode,
         sectionId: sectionId,
         section: section,
+        // A course printed both ways has to say which row it was taken under,
+        // or it is read back as the first one, normally units.
+        comCode: course.hasVariantChoice
+            ? course.variantOn(timetable.creditBasis)?.comCode
+            : null,
       );
 
       final check = ClashDetector.evaluateAdd(
@@ -699,8 +733,17 @@ class TimetableService {
       coursesFuture.ignore();
 
       if (_authService.isAuthenticated) {
-        final cloud = await _firestoreService.getAllTimetables();
         final pending = await _getAllTimetablesFromLocalStorage();
+        final List<Timetable> cloud;
+        try {
+          cloud = await _firestoreService.getAllTimetables();
+        } catch (_) {
+          // Copies still waiting to upload are better than nothing, but they
+          // are not the whole list, so they are not cached as it.
+          if (pending.isEmpty) rethrow;
+          await _hydrateCourses(pending, coursesFuture);
+          return pending;
+        }
         timetables = mergeTimetableCopies(cloud, pending);
         _retryPendingUploads(
           pending.where((p) => timetables.any((t) => identical(t, p))),
@@ -735,9 +778,7 @@ class TimetableService {
       return timetables;
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error getting all timetables: $e');
-      // Return a default timetable if there's an error
-      final defaultTimetable = await createNewTimetable("My Timetable");
-      return [defaultTimetable];
+      rethrow;
     } finally {
       perfSw.stop();
       SecureLogger.performance('get_all_timetables', perfSw.elapsed);
@@ -821,13 +862,6 @@ class TimetableService {
         await saveTimetableToStorage(timetable);
         await _addTimetableToList(id);
       }
-
-      // Verify it was saved properly
-      final savedTimetable = await getTimetableById(id);
-      if (savedTimetable == null) {
-        SecureLogger.error('TIMETABLE_SVC', 'Verification failed: new timetable not found after save');
-      }
-
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error saving new timetable: $e');
       rethrow;
@@ -955,25 +989,34 @@ class TimetableService {
     );
   }
 
-      Future<Timetable?> getTimetableById(String id) async {
+  /// The newest saved copy of [id], cloud or local, without its catalogue.
+  Future<Timetable?> _fetchTimetable(String id) async {
+    Timetable? cloud;
+    if (_authService.isAuthenticated) {
+      cloud = await _firestoreService.getTimetableById(id);
+    }
+
+    Timetable? local;
+    final prefs = await SharedPreferences.getInstance();
+    final data = prefs.getString(_localTimetableKey(id));
+    if (data != null) {
+      local = Timetable.fromJson(jsonDecode(data));
+    }
+
+    final timetable = newestTimetableCopy(cloud, local);
+    if (timetable == null) return null;
+    if (_authService.isAuthenticated && identical(timetable, local)) {
+      _retryPendingUploads([timetable]);
+    }
+    return timetable;
+  }
+
+  /// Opens [id] for editing: the app follows it to its campus and its courses
+  /// are loaded. Anything that only needs the saved copy uses [_fetchTimetable].
+  Future<Timetable?> getTimetableById(String id) async {
     try {
-      Timetable? cloud;
-      if (_authService.isAuthenticated) {
-        cloud = await _firestoreService.getTimetableById(id);
-      }
-
-      Timetable? local;
-      final prefs = await SharedPreferences.getInstance();
-      final data = prefs.getString(_localTimetableKey(id));
-      if (data != null) {
-        local = Timetable.fromJson(jsonDecode(data));
-      }
-
-      final timetable = newestTimetableCopy(cloud, local);
+      final timetable = await _fetchTimetable(id);
       if (timetable == null) return null;
-      if (_authService.isAuthenticated && identical(timetable, local)) {
-        _retryPendingUploads([timetable]);
-      }
 
       if (CampusService.currentCampus != timetable.campus) {
         await CampusService.setCampus(timetable.campus);
@@ -1028,12 +1071,6 @@ class TimetableService {
         await _addTimetableToList(newId);
       }
 
-      // Verify it was saved properly
-      final savedTimetable = await getTimetableById(newId);
-      if (savedTimetable == null) {
-        SecureLogger.error('TIMETABLE_SVC', 'Verification failed: duplicated timetable not found after save');
-      }
-
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error saving duplicated timetable: $e');
       rethrow;
@@ -1043,15 +1080,11 @@ class TimetableService {
   }
 
   Future<void> updateTimetableName(String id, String newName) async {
-    final timetable = await getTimetableById(id);
-    if (timetable != null) {
-      final updatedTimetable = timetable.copyWith(
-        name: newName,
-        updatedAt: DateTime.now(),
-      );
-      
-      await saveTimetable(updatedTimetable);
-    }
+    final timetable = await _fetchTimetable(id);
+    if (timetable == null) throw Exception('Timetable not found');
+    await saveTimetable(
+      timetable.copyWith(name: newName, updatedAt: DateTime.now()),
+    );
   }
 
   // Migration method to convert old timetable format to new format

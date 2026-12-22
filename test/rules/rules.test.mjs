@@ -384,6 +384,50 @@ await test("nobody else can read or revoke someone's calendar link", async () =>
   await assertSucceeds(deleteDoc(doc(user(HYD), `calendar_feeds/${FEED}`)));
 });
 
+group('nothing extra rides along, and rosters stay private');
+
+const post = (more = {}) => ({
+  title: 'Quiz 1', description: '', courseCode: 'CS F211', sectionId: 'L1', campus: 'hyderabad',
+  eventDate: new Date(), startTime: null, endTime: null, authorUid: 'f20220123H', authorName: 'A',
+  upvotes: 0, downvotes: 0, createdAt: serverTimestamp(), source: { type: 'other', url: null, referenceId: null },
+  confidence: 'sure', disputeState: 'undisputed', totalFlagWeight: 0, topFlagReason: null,
+  topFlagCounterSource: null, correctionText: null, correctionSource: null, verificationState: 'unverified',
+  confirmWeight: 0, denyWeight: 0, confirmCount: 0, denyCount: 0, ...more,
+});
+
+await test('an announcement is accepted as the app writes it, and with nothing more', async () => {
+  const put = (id, more) => setDoc(doc(user(HYD), `announcements/${id}`), post(more));
+  await assertSucceeds(put('ok'));
+  await assertFails(put('big', { blob: 'x'.repeat(1000) }));
+  await assertFails(put('forged', { correctionText: 'Moved to F102' }));
+  await assertFails(put('src', { source: { type: 'other', url: null, referenceId: null, blob: 'x' } }));
+});
+
+await test('shares and bug reports refuse unknown fields', async () => {
+  await assertSucceeds(setDoc(doc(user(HYD), 'shared_timetables/full'), {
+    name: 'x', ownerName: 'A', ownerId: 'f20220123H', campus: 'hyderabad', sections: [], creditBasis: 'units',
+    term: '2026-2027_sem1', createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(user(HYD), 'shared_timetables/extra'), { ownerId: 'f20220123H', name: 'x', blob: 'x' }));
+  const report = { authorUid: 'f20220123H', authorEmail: HYD, category: 'a', subCategory: 'b', description: 'c',
+    status: 'pending', createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(user(HYD), 'bug_reports/ok'), report));
+  await assertFails(setDoc(doc(user(HYD), 'bug_reports/extra'), { ...report, blob: 'x' }));
+});
+
+await seed(async (db) => {
+  await setDoc(doc(db, 'admin_metadata/professors_data_hyderabad'), { profs: [] });
+  await setDoc(doc(db, 'admin_metadata/professors_pending_hyderabad'), { profs: [] });
+  await setDoc(doc(db, 'campuses/hyderabad/catalog/timetable'), { version: 'v1' });
+});
+
+await test('guests read the markers and the timetable bundle, not the rosters', async () => {
+  const guest = env.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(doc(guest, 'admin_metadata/professors_hyderabad')));
+  await assertSucceeds(getDoc(doc(guest, 'campuses/hyderabad/catalog/timetable')));
+  await assertFails(getDoc(doc(guest, 'admin_metadata/professors_data_hyderabad')));
+  await assertFails(getDoc(doc(user(HYD), 'admin_metadata/professors_pending_hyderabad')));
+});
+
 // ───────────────────────────────────────────────────────────────────────────
 group('isBitsEmail: unverified / non-Google identities are rejected');
 

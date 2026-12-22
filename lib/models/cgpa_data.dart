@@ -172,8 +172,15 @@ class CGPAData {
   final Map<String, SemesterData> semesters;
   final DateTime lastUpdated;
 
-  CGPAData({Map<String, SemesterData>? semesters, DateTime? lastUpdated})
-    : semesters = semesters ?? {},
+  /// Semesters that are saved but could not be read this time. Never written
+  /// back: whatever is on screen for them is not what the student saved.
+  final Set<String> unreadable;
+
+  CGPAData({
+    Map<String, SemesterData>? semesters,
+    DateTime? lastUpdated,
+    this.unreadable = const {},
+  }) : semesters = semesters ?? {},
       lastUpdated = lastUpdated ?? DateTime.now();
 
   /// What this whole record is counted in, or null while it is empty.
@@ -295,16 +302,18 @@ class CGPAData {
       if (excludingSemester != null && entry.key == excludingSemester) continue;
       for (final course in entry.value.courses) {
         if (!course.countsTowardCgpa) continue;
-        latest[course.courseCode] = (semester: entry.key, entry: course);
+        latest[normalizeCourseCode(course.courseCode)] =
+            (semester: entry.key, entry: course);
       }
     }
-    return latest;
+    // One entry per course however its code was spaced ("CS F111", "CSF111"),
+    // listed under the latest attempt's own spelling.
+    return {for (final a in latest.values) a.entry.courseCode: a};
   }
 
   /// The attempt that decides whether each course is *cleared*, which is a
   /// wider question than [latestAttempts]: an ATC course graded GD, PR or SA
-  /// has no grade points but is done. A letter grade always stands (4.21), and
-  /// a later NC or US never undoes a pass.
+  /// has no grade points but is done. A later NC, US or E never undoes a pass.
   Map<String, CourseAttempt> completionAttempts() {
     final out = <String, CourseAttempt>{};
     for (final entry in _chronologicalSemesters) {
@@ -340,13 +349,20 @@ class CGPAData {
   /// history. An ungraded entry counts, since it is a repeat in progress.
   Map<String, List<String>> attemptHistory() {
     final history = <String, List<String>>{};
+    final spelling = <String, String>{};
     for (final entry in _chronologicalSemesters) {
       for (final course in entry.value.courses) {
         if (course.grade == 'W' || course.grade == 'RC') continue;
-        (history[course.courseCode] ??= []).add(entry.key);
+        final key = normalizeCourseCode(course.courseCode);
+        (history[key] ??= []).add(entry.key);
+        if (course.countsTowardCgpa || !spelling.containsKey(key)) {
+          spelling[key] = course.courseCode;
+        }
       }
     }
-    return history;
+    return {
+      for (final e in history.entries) spelling[e.key]!: e.value,
+    };
   }
 
   // Returns one CourseEntry per course code, keeping only the latest semester's attempt.
@@ -363,9 +379,10 @@ class CGPAData {
     String? semester,
     Set<String> replacedCodes = const {},
   }) {
+    final replaced = replacedCodes.map(normalizeCourseCode).toSet();
     double credits = 0, gradePoints = 0;
     for (final a in latestAttempts(excludingSemester: semester).values) {
-      if (replacedCodes.contains(a.entry.courseCode)) continue;
+      if (replaced.contains(normalizeCourseCode(a.entry.courseCode))) continue;
       credits += a.entry.credits;
       gradePoints += a.entry.totalGradePoints;
     }
@@ -457,6 +474,7 @@ class CGPAData {
     return CGPAData(
       semesters: semesters ?? this.semesters,
       lastUpdated: lastUpdated ?? this.lastUpdated,
+      unreadable: unreadable,
     );
   }
 }

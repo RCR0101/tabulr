@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../constants/app_constants.dart';
 import '../../models/course.dart';
+import 'admin_service.dart';
 import 'campus_service.dart';
 import 'courses_master_service.dart';
 import 'local_cache_service.dart';
@@ -156,6 +158,9 @@ class CourseDataService {
         final cachedMaps = await _localCache.readIfFresh(
           cacheKey,
           metadataRef: CampusService.metadataDocRef(_firestore, campusId),
+          // Every writer of the timetable moves this stamp, so a copy it says
+          // is current stays good however old it is.
+          maxAgeHours: 24 * 60,
           onMetadata: (m) => freshMetadata = m,
           onMiss: (r) => missReason = r,
         );
@@ -177,13 +182,29 @@ class CourseDataService {
         // meant 4 round trips plus an empty probe for a ~400-course catalogue.
         // The page size now exceeds it, making this one trip; the read count is
         // unchanged either way. The loop stays so growth degrades gracefully.
-        // Started before the scan, awaited after: the version stamp doesn't
-        // depend on the course docs, so a serial trip after it was wasted.
-        final metadataFuture = _getCurrentMetadata(currentCampus);
+        final metadataFuture = freshMetadata != null
+            ? Future.value(freshMetadata)
+            : _getCurrentMetadata(currentCampus);
         // The cache is stamped with when this read began, not when it ended:
         // an upload landing mid-scan is newer than the stamp, so the next
         // readIfFresh refetches instead of trusting a pre-upload copy.
         final readAt = DateTime.now();
+
+        final version = (await metadataFuture)?['version'] as String?;
+        final bundled = await _readBundle(campusId, version);
+        if (bundled != null) {
+          final courses = await _coursesFromCachedChunked(bundled);
+          if (stillCurrent()) {
+            _cachedCourses = courses;
+            _lastFetchTime = DateTime.now();
+            _cachedCampus = currentCampus;
+            _cachedVersion = version;
+          }
+          await _localCache.write(cacheKey, bundled, readAt: readAt);
+          completer.complete(courses);
+          release();
+          return courses;
+        }
 
         final allCourses = <Course>[];
         final rawDocs = <Map<String, dynamic>>[];
@@ -224,18 +245,16 @@ class CourseDataService {
           }
         }
 
-        // Version stamp, requested in parallel with the scan above.
-        final currentVersion = (await metadataFuture)?['version'] as String?;
-        
         if (stillCurrent()) {
           _cachedCourses = allCourses;
           _lastFetchTime = DateTime.now();
           _cachedCampus = currentCampus;
-          _cachedVersion = currentVersion;
+          _cachedVersion = version;
         }
 
         // Persist so the next page load costs 1 read instead of a full scan.
         await _localCache.write(cacheKey, rawDocs, readAt: readAt);
+        unawaited(_publishBundle(currentCampus, version, rawDocs));
 
         completer.complete(allCourses);
         release();
@@ -261,6 +280,70 @@ class CourseDataService {
       SecureLogger.performance('fetch_courses', perfSw.elapsed, {
         'cache_hit': cacheHit,
         if (missReason != null) 'miss_reason': missReason,
+      });
+    }
+  }
+
+  @visibleForTesting
+  bool? isAdminForTest;
+
+  /// The campus's courses from one document, or null when it is missing or was
+  /// built from another [version] of the timetable, in which case the caller
+  /// reads the ~400-550 course documents as before.
+  Future<List<Map<String, dynamic>>?> _readBundle(
+    String campusId,
+    String? version,
+  ) async {
+    if (version == null) return null;
+    try {
+      final data =
+          (await CampusService.timetableBundleRef(_firestore, campusId).get())
+              .data();
+      if (data == null || data['version'] != version) return null;
+      final courses = [
+        for (final c in jsonDecode(data['coursesJson'] as String) as List)
+          Map<String, dynamic>.from(c as Map),
+      ];
+      return courses.isEmpty ? null : courses;
+    } catch (e) {
+      SecureLogger.warning('COURSES', 'Timetable bundle unusable', {
+        'error': e.toString(),
+      });
+      return null;
+    }
+  }
+
+  /// Saves the scan an admin just paid for, so nobody else has to repeat it.
+  ///
+  /// Every timetable change starts from an admin's screen and makes their own
+  /// cache stale, so their next load republishes. Nothing breaks if it doesn't:
+  /// readers ignore a bundle whose version is not the live one.
+  Future<void> _publishBundle(
+    Campus campus,
+    String? version,
+    List<Map<String, dynamic>> docs,
+  ) async {
+    if (version == null || docs.isEmpty) return;
+    try {
+      if (!(isAdminForTest ?? AdminService().isAdmin)) return;
+      // An upload that landed during the scan leaves [docs] a mix of the two.
+      if ((await _getCurrentMetadata(campus))?['version'] != version) return;
+      final json = jsonEncode(LocalCacheService.sanitize(docs));
+      // Firestore's limit is 1 MiB a document; today's largest is ~374 KB.
+      if (utf8.encode(json).length > 1000000) {
+        SecureLogger.warning('COURSES', 'Timetable too big to bundle', {
+          'campus': campus.code,
+        });
+        return;
+      }
+      await CampusService.timetableBundleRef(_firestore, campus.code).set({
+        'version': version,
+        'count': docs.length,
+        'coursesJson': json,
+      });
+    } catch (e) {
+      SecureLogger.warning('COURSES', 'Could not publish timetable bundle', {
+        'error': e.toString(),
       });
     }
   }

@@ -90,6 +90,10 @@ service cloud.firestore {
     match /campuses/{campusId}/catalog/courses_master {
       allow read: if true;
     }
+    // The timetable collection above as one document, for guests as well.
+    match /campuses/{campusId}/catalog/timetable {
+      allow read: if true;
+    }
 
     // Reference data. Categories are listed explicitly rather than matched with
     // a wildcard, because rules OR together: a `read: if true` catch-all would
@@ -145,6 +149,21 @@ service cloud.firestore {
       allow create: if isBitsEmail() && writesAllowed()
         && userCampus() != ''
         && request.resource.data.authorUid == userDocId()
+        // Everyone on the course downloads the whole document, so nothing
+        // beyond what the app writes (CourseAnnouncement.toFirestore).
+        && request.resource.data.keys().hasOnly([
+          'title', 'description', 'courseCode', 'sectionId', 'campus',
+          'eventDate', 'startTime', 'endTime', 'authorUid', 'authorName',
+          'upvotes', 'downvotes', 'createdAt', 'source', 'confidence',
+          'disputeState', 'totalFlagWeight', 'topFlagReason',
+          'topFlagCounterSource', 'correctionText', 'correctionSource',
+          'verificationState', 'confirmWeight', 'denyWeight', 'confirmCount',
+          'denyCount'])
+        && request.resource.data.get('topFlagReason', null) == null
+        && request.resource.data.get('topFlagCounterSource', null) == null
+        && request.resource.data.get('correctionText', null) == null
+        && request.resource.data.get('correctionSource', null) == null
+        && request.resource.data.source.keys().hasOnly(['type', 'url', 'referenceId'])
         && request.resource.data.upvotes == 0
         && request.resource.data.downvotes == 0
         && request.resource.data.disputeState == 'undisputed'
@@ -345,6 +364,8 @@ service cloud.firestore {
       allow get: if isBitsEmail();
       allow list: if false;
       allow create: if isBitsEmail() && writesAllowed()
+        && request.resource.data.keys().hasOnly(['name', 'ownerName', 'ownerId',
+          'campus', 'sections', 'creditBasis', 'term', 'createdAt'])
         && request.resource.data.ownerId == userDocId();
       allow update: if isBitsEmail() && writesAllowed()
         && resource.data.ownerId == userDocId()
@@ -369,6 +390,8 @@ service cloud.firestore {
       allow read: if isAdmin() ||
         (isBitsEmail() && resource.data.authorUid == userDocId());
       allow create: if isBitsEmail() && writesAllowed()
+        && request.resource.data.keys().hasOnly(['authorUid', 'authorEmail',
+          'category', 'subCategory', 'description', 'status', 'createdAt', 'updatedAt'])
         && request.resource.data.authorUid == userDocId()
         && request.resource.data.authorEmail == request.auth.token.email
         && request.resource.data.status == 'pending'
@@ -428,7 +451,9 @@ service cloud.firestore {
 
     // Admin metadata — upload stats, written only by the Admin SDK.
     match /admin_metadata/{docId} {
-      allow read: if true;
+      // Markers are public (the MCP Worker reads them unsigned). The rosters
+      // kept beside them hold every professor's contact details.
+      allow read: if !docId.matches('professors_(data|pending)_.*');
       // Students cache these collections until their marker moves, so admin
       // edits bump `lastUpdated`. Only that field, only those marker docs.
       allow update: if isAdmin() && writesAllowed()

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { Ask, SETTLED, ToolError, askAsText, normCode, parseBranch, resolveCourses } from '../src/names.js';
 import {
-  validate, coreCourses, forgottenCore, linkIn, checkTerm, searchCourses, getSections, checkTimetable, listElectives, getPrerequisites,
+  termOf, validate, coreCourses, forgottenCore, linkIn, checkTerm, searchCourses, getSections, checkTimetable, listElectives, getPrerequisites,
   findPastPapers, shardId, semesterOf, openLink, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
 } from '../src/tools.js';
 
@@ -530,4 +530,11 @@ test('two timetables are compared for the hours both are free', () => {
   const group = checkTimetable(s, { sections: ['AA F111 L1'] }, {}, [{ snap: s, sections: ['BB F111 L1'] }, { snap: s, sections: ['AA F111 L1'] }]).with_friends;
   assert.equal(group.all_free.M, '5PM');
   assert.deepEqual(group.friends[1].classes_together, ['AA F111 L1']);
+});
+
+test('a link from the app\'s Share button counts as this semester\'s', () => {
+  const now = termOf(snap).id;
+  const [y, n] = now.split('-').map(Number);
+  assert.doesNotThrow(() => checkTerm(snap, `${y}-${y + 1}_sem${n}`));
+  assert.throws(() => checkTerm(snap, `${y - 1}-${y}_sem${n}`), /another semester/);
 });

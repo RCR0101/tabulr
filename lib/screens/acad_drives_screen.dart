@@ -201,16 +201,20 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         instructors.addAll(AcadDrivesScreen.instructorsForTest ?? const {});
       } else {
         for (final tt in await TimetableService().getAllTimetables()) {
+          final mine = <String>{};
           for (final sel in tt.selectedSections) {
             final code = sel.courseCode.trim().toUpperCase();
-            codes.add(code);
+            mine.add(code);
             if (sel.section.instructor.trim().isNotEmpty) {
               instructors.putIfAbsent(code, () => {}).add(sel.section.instructor.trim());
             }
-            for (final c in tt.availableCourses) {
-              if (c.courseCode.trim().toUpperCase() != code) continue;
-              exams[code] = (midsem: c.midSemExam?.date, compre: c.endSemExam?.date);
-            }
+          }
+          codes.addAll(mine);
+          // One pass over the catalogue per timetable, not one per section.
+          for (final c in tt.availableCourses) {
+            final code = c.courseCode.trim().toUpperCase();
+            if (!mine.contains(code)) continue;
+            exams[code] = (midsem: c.midSemExam?.date, compre: c.endSemExam?.date);
           }
         }
       }

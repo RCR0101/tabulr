@@ -271,8 +271,7 @@ void main() {
     // The original split filtered DELs against the CDCs and left HUELs and
     // OPELs unchecked — not because those pools cannot clash with core
     // courses (they obviously can; they are taken in the same week) but
-    // because getFilteredDisciplineElectivesWithClashDetection happened to
-    // live in the discipline service. getCoreCourseCodes is on
+    // because the filter happened to live in the discipline service. getCoreCourseCodes is on
     // BranchStructureService and is branch+semester in, CDC codes out, with
     // nothing pool-specific about it.
 

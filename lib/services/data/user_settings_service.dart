@@ -78,7 +78,7 @@ class UserSettingsService extends ChangeNotifier {
     } catch (e) {
       SecureLogger.error('USER_SETTINGS', 'Error initializing user settings', e);
       // Fall back to default settings
-      _userSettings = UserSettings.defaultSettings(_authService.userDocId ?? 'guest');
+      _userSettings = UserSettings.defaultSettings('guest');
     }
 
     _isLoading = false;
@@ -105,7 +105,10 @@ class UserSettingsService extends ChangeNotifier {
       }
     } catch (e) {
       SecureLogger.error('USER_SETTINGS', 'Error loading settings from Firestore', e);
-      _userSettings = UserSettings.defaultSettings(_authService.userDocId ?? 'guest');
+      // Stamped 'guest', not the account: these are stand-ins for settings that
+      // could not be read, and [_saveToFirestore] must refuse to write them
+      // over the real ones. [isReady] stays false, so the next change reloads.
+      _userSettings = UserSettings.defaultSettings('guest');
     }
   }
 
@@ -173,7 +176,7 @@ class UserSettingsService extends ChangeNotifier {
   // Update theme mode
   Future<void> updateThemeMode(AppThemeMode themeMode) async {
     // Ensure settings are initialized
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     
@@ -194,7 +197,7 @@ class UserSettingsService extends ChangeNotifier {
   // Update theme variant
   Future<void> updateThemeVariant(theme_service.AppTheme themeVariant) async {
     // Ensure settings are initialized
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     
@@ -215,7 +218,7 @@ class UserSettingsService extends ChangeNotifier {
   // Update timetable list sort order
   Future<void> updateSortOrder(TimetableListSortOrder sortOrder) async {
     // Ensure settings are initialized
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     
@@ -236,7 +239,7 @@ class UserSettingsService extends ChangeNotifier {
   // Update custom timetable order
   Future<void> updateCustomTimetableOrder(List<String> order) async {
     // Ensure settings are initialized
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     
@@ -258,7 +261,7 @@ class UserSettingsService extends ChangeNotifier {
   // Update dont show bottom disclaimer setting
   Future<void> updateDontShowBottomDisclaimer(bool dontShow) async {
     // Ensure settings are initialized
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     
@@ -284,7 +287,7 @@ class UserSettingsService extends ChangeNotifier {
   // Update dont show top announcement setting
   Future<void> updateDontShowTopUpdated() async {
     // Ensure settings are initialized
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     
@@ -304,7 +307,7 @@ class UserSettingsService extends ChangeNotifier {
 
   // Reset top announcement setting (useful for testing)
   Future<void> resetTopAnnouncementSetting() async {
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     
@@ -346,7 +349,7 @@ class UserSettingsService extends ChangeNotifier {
   }
 
   Future<void> toggleAcadDriveBookmark(String fileId) async {
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     if (_userSettings == null) return;
@@ -374,7 +377,7 @@ class UserSettingsService extends ChangeNotifier {
   Set<String> get acadDriveBookmarks => _userSettings?.acadDriveBookmarks ?? const {};
 
   Future<void> toggleStarredCourse(String courseCode) async {
-    if (_userSettings == null) {
+    if (!isReady) {
       await initializeSettings(force: true);
     }
     if (_userSettings == null) return;
@@ -405,14 +408,16 @@ class UserSettingsService extends ChangeNotifier {
   Future<void> updateTimetableSettings(
     String timetableId,
     TimetableSize? size,
-    TimetableLayout? layout,
-  ) async {
+    TimetableLayout? layout, {
+    TimetableLayout? phoneLayout,
+  }) async {
     if (_userSettings == null) return;
 
     final currentSettings = _userSettings!.getTimetableSettings(timetableId);
     final newSettings = currentSettings.copyWith(
       size: size,
       layout: layout,
+      phoneLayout: phoneLayout,
     );
 
     _userSettings = _userSettings!.updateTimetableSettings(timetableId, newSettings);
@@ -485,8 +490,15 @@ class UserSettingsService extends ChangeNotifier {
   }
 
   // Get timetable layout for specific timetable
-  TimetableLayout getTimetableLayout(String timetableId) {
-    return getTimetableSettings(timetableId).layout;
+  /// On a [phone] that is the day view, unless they picked another there or
+  /// already read this timetable as a list.
+  TimetableLayout getTimetableLayout(String timetableId, {bool phone = false}) {
+    final settings = getTimetableSettings(timetableId);
+    if (!phone) return settings.layout;
+    return settings.phoneLayout ??
+        (settings.layout == TimetableLayout.agenda
+            ? TimetableLayout.agenda
+            : TimetableLayout.day);
   }
 
   // Migrate from old preferences service if needed
