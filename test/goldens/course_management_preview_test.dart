@@ -49,8 +49,7 @@ void main() {
       await tester.tap(find.text('Joined 2026 onwards').last);
       await tester.pumpAndSettle();
       expect(find.text('Using the shared timetable'), findsOneWidget);
-      await expectLater(find.byType(MaterialApp),
-          matchesGoldenFile('course_management_shared_$name.png'));
+      await capturePreview(tester, 'course_management_shared_$name');
 
       await tester.tap(find.text('Make a separate timetable'));
       await tester.pumpAndSettle();
@@ -58,8 +57,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('CS F211'), findsOneWidget);
       expect(find.text('Use the shared one'), findsOneWidget);
-      await expectLater(find.byType(MaterialApp),
-          matchesGoldenFile('course_management_own_$name.png'));
+      await capturePreview(tester, 'course_management_own_$name');
     });
   }
 }

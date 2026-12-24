@@ -64,12 +64,10 @@ void main() {
         await tester.pumpAndSettle();
         await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 2000));
         await tester.pumpAndSettle();
-        await expectLater(find.byType(Scaffold).first,
-            matchesGoldenFile('generator_${name}_${b.name}.png'));
+        await capturePreview(tester, 'generator_${name}_${b.name}');
         await tester.ensureVisible(find.text('Exam slots'));
         await tester.pumpAndSettle();
-        await expectLater(find.byType(Scaffold).first,
-            matchesGoldenFile('generator_wants_${name}_${b.name}.png'));
+        await capturePreview(tester, 'generator_wants_${name}_${b.name}');
       });
     }
   }
