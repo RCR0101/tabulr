@@ -300,6 +300,7 @@ final List<GuideSection> guideSections = [
           "Open Add / Replace, choose Replace one and pick the course.",
           "Section is full: say which of your sections is full. If an option is full as well, tap Full too.",
           "Swap the course: search, or pick from electives. Courses that fit your week come first.",
+          "Tap the bookmark on a course to save it as a backup. Backups stay at the top, in the order you saved them.",
           "Open What should stay the same? to keep free days or instructors, or to stop a course from moving.",
           "Tap an option to see the new week, then Use this week, then save. Undo works as usual.",
           "An option moves at most two other sections, so finding none does not prove that no timetable works.",
@@ -716,6 +717,13 @@ final List<GuideSection> guideSections = [
             'instead of three documents. If you have filled in your CGPA '
             'record, courses you have already taken are marked, so you are not '
             'shortlisting something you passed last year. On a phone, tap the pool name in the title; the branch form folds into a Change summary after selection.',
+        steps: [
+          'Find electives that fit: choose how many DELs, HUELs and OPELs you want. You get whole weeks with your core courses and no clashes.',
+          'Tap Free days, Start later or any other wish to put the weeks closest to it first.',
+          'Tap the star on an elective to shortlist it. Compare shortlist shows your saved ones side by side.',
+          'Turn off the clash filter to see the hidden electives and what each one clashes with.',
+          'Before registration, open Add / Replace, choose Replace one, pick the elective and save a few backups.',
+        ],
         pageInfo: PageInfoHelper.electives,
         keywords: [
           'elective',

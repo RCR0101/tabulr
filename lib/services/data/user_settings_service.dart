@@ -372,6 +372,41 @@ class UserSettingsService extends ChangeNotifier {
 
   Set<String> get starredCourses => _userSettings?.starredCourses ?? const {};
 
+  Set<String> get electiveShortlist =>
+      _userSettings?.electiveShortlist ?? const {};
+
+  Future<void> toggleShortlisted(String courseCode) => _change((s) {
+    final list = {...s.electiveShortlist};
+    if (!list.remove(courseCode)) list.add(courseCode);
+    return s.copyWith(electiveShortlist: list);
+  });
+
+  Map<String, List<String>> get electiveBackups =>
+      _userSettings?.electiveBackups ?? const {};
+
+  /// What to take if [courseCode] fills up, first choice first. Empty clears.
+  Future<void> setElectiveBackups(String courseCode, List<String> backups) =>
+      _change((s) => s.copyWith(
+        electiveBackups: {
+          for (final MapEntry(:key, :value) in s.electiveBackups.entries)
+            if (key != courseCode) key: value,
+          if (backups.isNotEmpty) courseCode: backups,
+        },
+      ));
+
+  Future<void> _change(UserSettings Function(UserSettings) change) async {
+    if (!isReady) await initializeSettings(force: true);
+    final settings = _userSettings;
+    if (settings == null) return;
+    _userSettings = change(settings);
+    notifyListeners();
+    if (_authService.isAuthenticated) {
+      await _saveToFirestore();
+    } else {
+      await _saveToLocalStorage();
+    }
+  }
+
   Future<void> updateTimetableSettings(
     String timetableId,
     TimetableSize? size,

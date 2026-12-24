@@ -33,6 +33,9 @@ class AddSwapScreen extends StatefulWidget {
     required this.allowSectionClash,
     required this.onReplace,
     this.replacing = false,
+    this.shortlist = const {},
+    this.backups = const {},
+    this.onBackupsChanged,
     this.record = AcademicRecord.empty,
   });
 
@@ -53,6 +56,12 @@ class AddSwapScreen extends StatefulWidget {
 
   /// Puts a whole new week on the timetable. False when the editor refused it.
   final bool Function(List<SelectedSection> newSections) onReplace;
+
+  /// See [QuickReplaceView].
+  final Set<String> shortlist;
+  final Map<String, List<String>> backups;
+  final void Function(String courseCode, List<String> backups)?
+  onBackupsChanged;
 
   /// Opens on Replace.
   final bool replacing;
@@ -164,6 +173,9 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                       availableCourses: _tt.availableCourses,
                       selectedSections: _tt.selectedSections,
                       onApply: widget.onReplace,
+                      shortlist: widget.shortlist,
+                      backups: widget.backups,
+                      onBackupsChanged: widget.onBackupsChanged,
                       creditBasis: _tt.creditBasis,
                     )
                     : _buildAdd(),

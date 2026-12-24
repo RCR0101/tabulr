@@ -7,8 +7,10 @@ import '../constants/app_constants.dart';
 import '../models/course.dart';
 import '../models/elective_pool.dart';
 import '../models/timetable_selection_link.dart';
-import '../services/core/clash_detector.dart';
+import '../models/timetable.dart';
 import '../services/core/degree_audit_loader.dart';
+import '../services/core/elective_fit.dart';
+import '../services/core/sample_timetable_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/course_data_service.dart';
@@ -18,8 +20,10 @@ import '../services/data/humanities_electives_service.dart';
 import '../services/data/open_electives_service.dart';
 import '../services/data/profile_service.dart';
 import '../services/data/student_batch.dart';
+import '../services/data/user_settings_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/secure_logger.dart';
+import '../services/ui/toast_service.dart';
 import '../utils/branch_constants.dart';
 import '../utils/course_utils.dart';
 import '../utils/design_constants.dart';
@@ -28,14 +32,18 @@ import '../utils/error_messages.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/app_tools.dart';
 import '../widgets/command_palette.dart';
+import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/deferred_screen.dart';
 import '../widgets/common/inline_error_card.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/elective_course_list.dart';
+import '../widgets/error_dialog.dart';
 import '../utils/page_info_helper.dart';
 import 'course_catalog_screen.dart' deferred as course_catalog_screen;
+import 'elective_finder_screen.dart';
+import 'elective_shortlist_screen.dart';
 
 /// Per-pool results. Each tab loads on first view and then only when the shared
 /// branch/semester selection changes, so switching tabs is instant.
@@ -50,22 +58,11 @@ class _PoolState {
   /// Discipline only; shown as a footnote rather than hidden silently.
   int unavailable = 0;
 
-  List<Course>? clashFiltered;
-  List<Course>? cachedForCourses;
-  List<Course>? cachedForCoreCourses;
-  int? cachedRevision;
-  int? cachedSelectedCount;
-
   void reset() {
     courses = const [];
     loaded = false;
     error = '';
     unavailable = 0;
-    clashFiltered = null;
-    cachedForCourses = null;
-    cachedForCoreCourses = null;
-    cachedRevision = null;
-    cachedSelectedCount = null;
   }
 }
 
@@ -98,6 +95,9 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   late final _courseData = CourseDataService();
   late final _branchStructure = BranchStructureService();
 
+  /// Null in tests, where Firebase isn't up.
+  UserSettingsService? _settings;
+
   late final TabController _tabs;
   final _search = TextEditingController();
   CourseDescriptions _about = CourseDescriptions.empty;
@@ -126,9 +126,18 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   /// Hide electives that clash with the student's core courses.
   bool _hideCoreClashes = true;
 
-  /// The CDCs for the chosen branch(es) and semester, resolved to courses.
-  List<Course> _coreCourses = const [];
-  int _selectionVersion = 0;
+  /// The CDCs for the chosen branch(es) and semester. Each entry is one
+  /// requirement: the running courses that meet it.
+  List<List<Course>> _coreCourses = const [];
+
+  /// Dropped whenever the timetable or the core courses change.
+  ElectiveFit? _fitCache;
+
+  /// Why each course can't be taken, worked out as rows need it.
+  final Map<String, String?> _blocked = {};
+
+  /// Only shortlisted courses in the list.
+  bool _onlyShortlist = false;
 
   /// The student's own progress, or null until it loads or when they have no
   /// record or branch to measure.
@@ -137,13 +146,46 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   Future<void> _loadProgress() async {
     try {
       final loaded = await loadDegreeAudit(batch: clampedStudentBatch());
-      if (mounted) setState(() => _progress = loaded);
+      if (mounted) {
+        setState(() {
+          _progress = loaded;
+          _fitCache = null; // passed courses no longer need room
+        });
+      }
     } catch (_) {
       // Browsing works without it.
     }
   }
 
-  void _onSelectionRevision() => _selectionVersion++;
+  void _onSelectionRevision() {
+    if (mounted) setState(() => _fitCache = null);
+  }
+
+  void _onSettings() {
+    if (mounted) setState(() {});
+  }
+
+  Set<String> get _shortlist => _settings?.electiveShortlist ?? const {};
+
+  bool _passed(String code) => _progress?.record.hasPassed(code) ?? false;
+
+  ElectiveFit get _fit {
+    if (_fitCache case final fit?) return fit;
+    _blocked.clear();
+    return _fitCache = ElectiveFit(
+      core: [
+        for (final options in _coreCourses)
+          if (!options.any((c) => _passed(c.courseCode))) options,
+      ],
+      selected: widget.selectionLink?.selectedSections ?? const [],
+      catalog: _catalog,
+    );
+  }
+
+  String? _blockedBy(Course course) {
+    final fit = _fit;
+    return _blocked.putIfAbsent(course.courseCode, () => fit.blockedBy(course));
+  }
 
   ElectivePool get _pool => ElectivePool.values[_tabs.index];
   _PoolState get _current => _pools[_pool]!;
@@ -152,6 +194,11 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   void initState() {
     super.initState();
     widget.selectionLink?.revision.addListener(_onSelectionRevision);
+    try {
+      _settings = UserSettingsService()..addListener(_onSettings);
+    } catch (_) {
+      // Browsing works without a shortlist.
+    }
     _tabs = TabController(
       length: ElectivePool.values.length,
       vsync: this,
@@ -176,8 +223,8 @@ class _ElectivesScreenState extends State<ElectivesScreen>
           onSelect: () => _tabs.animateTo(pool.index),
         ),
       CommandPaletteEntry(
-        label: _hideCoreClashes ? 'Show core-clashing DELs' : 'Hide core-clashing DELs',
-        subtitle: 'Toggle clash filter against your core courses',
+        label: _hideCoreClashes ? 'Show electives that clash' : 'Hide electives that clash',
+        subtitle: 'With your core courses and timetable',
         icon: _hideCoreClashes ? Icons.visibility_outlined : Icons.visibility_off_outlined,
         category: CommandCategory.context,
         keywords: const ['clash', 'core', 'filter'],
@@ -204,13 +251,14 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     )) {
       oldWidget.selectionLink?.revision.removeListener(_onSelectionRevision);
       widget.selectionLink?.revision.addListener(_onSelectionRevision);
-      _selectionVersion++;
+      _fitCache = null;
     }
   }
 
   @override
   void dispose() {
     CommandPaletteActions.unregisterTool(AppTool.electives);
+    _settings?.removeListener(_onSettings);
     widget.selectionLink?.revision.removeListener(_onSelectionRevision);
     _tabs.removeListener(_onTabChanged);
     _tabs.dispose();
@@ -296,26 +344,37 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   /// Resolves the CDC set for the current selection. Cheap after the first
   /// call — BranchStructureService caches — and shared by every pool.
   Future<void> _loadCoreCourses() async {
+    _fitCache = null;
     if (_primary == null || _semester == null) {
       _coreCourses = const [];
       return;
     }
     try {
-      final codes = await _branchStructure
-          .getCoreCourseCodes(
+      final slots = await _branchStructure
+          .getCoreCourseSlots(
             _semester!,
             _primary!.code,
             _semester,
             _secondary?.code,
+            batch: clampedStudentBatch(),
           )
           .timeout(AppDurations.shortNetworkTimeout);
-      _coreCourses =
-          _catalog.where((c) => codes.contains(c.courseCode)).toList();
+      final byCode = {for (final c in _catalog) c.courseCode: c};
+      _coreCourses = [
+        for (final slot in slots)
+          if ([
+                for (final code in slot.options)
+                  if (byCode[code] case final c?) c,
+              ]
+              case final running when running.isNotEmpty)
+            running,
+      ];
     } catch (_) {
       // Advisory: without the CDC list the clash filter simply has less to
       // check, which must not break browsing.
       _coreCourses = const [];
     }
+    _fitCache = null;
   }
 
   Future<void> _loadPoolIfNeeded() async {
@@ -350,6 +409,112 @@ class _ElectivesScreenState extends State<ElectivesScreen>
             'Unable to load ${pool.short} courses right now. Please try again.';
       });
     }
+  }
+
+  /// [pool]'s courses the student hasn't passed, fetched if its tab hasn't
+  /// been opened.
+  Future<List<Course>> _coursesOf(ElectivePool pool) async {
+    final state = _pools[pool]!;
+    if (!state.loaded || state.error.isNotEmpty) {
+      final (courses, unavailable) = await _fetch(pool);
+      state
+        ..courses = courses
+        ..unavailable = unavailable
+        ..error = ''
+        ..loaded = true;
+    }
+    return [
+      for (final c in state.courses)
+        if (!_passed(c.courseCode)) c,
+    ];
+  }
+
+  CreditBasis get _basis =>
+      widget.selectionLink?.creditBasis ??
+      SampleTimetableService.basisFor([
+        for (final options in _coreCourses) options.first.courseCode,
+      ], _catalog);
+
+  Future<void> _openFinder({bool fromShortlist = false}) async {
+    final replace = widget.selectionLink?.onReplace;
+    final basis = _basis;
+    await Navigator.of(context).push(
+      FadeSlidePageRoute<void>(
+        page: ElectiveFinderScreen(
+          fit: _fit,
+          catalog: _catalog,
+          loadPool: _coursesOf,
+          basis: basis,
+          shortlist: _shortlist,
+          fromShortlist: fromShortlist,
+          useLabel: replace == null ? 'Save as new' : 'Use this week',
+          onUse:
+              replace == null
+                  ? (sections, name) => _saveAsNew(sections, name, basis)
+                  : (sections, _) async => replace(sections),
+        ),
+      ),
+    );
+  }
+
+  /// Stays on the finder, so they can save more than one.
+  Future<bool> _saveAsNew(
+    List<SelectedSection> sections,
+    String name,
+    CreditBasis basis,
+  ) async {
+    try {
+      final tt = await SampleTimetableService.saveAsNew(
+        sections,
+        name,
+        basis: basis,
+      );
+      ToastService.showSuccess('Saved as new timetable "${tt.name}"');
+    } catch (e) {
+      SecureLogger.error('ELECTIVES', 'Could not save the found week', e);
+      if (mounted) {
+        ErrorDialog.show(
+          context,
+          'The timetable could not be saved. Please try again.',
+        );
+      }
+    }
+    return false;
+  }
+
+  Future<void> _openShortlist() async {
+    final pools = await _branchStructure
+        .electivePoolsFor([_primary?.code, _secondary?.code])
+        .catchError((_) => ElectivePools.empty);
+    if (!mounted) return;
+    final codes = _shortlist;
+    final running = [
+      for (final c in CourseUtils.filterOutSectionless(_catalog))
+        if (codes.contains(c.courseCode)) c,
+    ];
+    final here = {for (final c in running) c.courseCode};
+    Navigator.of(context).push(
+      FadeSlidePageRoute<void>(
+        page: ElectiveShortlistScreen(
+          courses: running,
+          notRunning: [
+            for (final code in codes)
+              if (!here.contains(code)) code,
+          ],
+          poolOf:
+              (c) =>
+                  pools.isEmpty
+                      ? null
+                      : ElectivePool.values
+                          .where((p) => pools.contains(p, c.courseCode))
+                          .firstOrNull,
+          blockedBy: _blockedBy,
+          onRemove: (code) => _settings?.toggleShortlisted(code),
+          onFind: () => _openFinder(fromShortlist: true),
+          basis: _basis,
+        ),
+      ),
+    );
   }
 
   void _openFullCatalog() {
@@ -431,113 +596,15 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     }
   }
 
-  /// Drops courses that can't be taken alongside the core courses or the open
-  /// timetable. A section already on the timetable is fixed, so any collision
-  /// counts. A core course's section isn't chosen yet, so it only counts when
-  /// every section of that component collides. A course stays while each of its
-  /// components has a section that fits.
-  List<Course> _dropClashes(List<Course> courses) {
-    final selected = widget.selectionLink?.selectedSections ?? const [];
-
-    // A core course's sections by component. The student takes one of each, so
-    // only a clash with all of them rules an elective out.
-    final coreComponents = <List<Section>>[];
-    for (final core in _coreCourses) {
-      final byType = <SectionType, List<Section>>{};
-      for (final section in core.sections) {
-        (byType[section.type] ??= []).add(section);
-      }
-      coreComponents.addAll(byType.values);
-    }
-
-    final examBlockers = <Course>[
-      ..._coreCourses,
-      for (final code in selected.map((s) => s.courseCode).toSet())
-        ..._catalog.where((c) => c.courseCode == code),
-    ];
-
-    if (coreComponents.isEmpty && selected.isEmpty) return courses;
-
-    /// Whether this section cannot be taken, whatever else the student picks.
-    bool blocked(Section section, String courseCode) {
-      // Already on the timetable: that section is fixed, so any collision with
-      // it is real.
-      for (final sel in selected) {
-        if (sel.courseCode == courseCode) continue;
-        if (ClashDetector.sectionsConflict(section, sel.section)) return true;
-      }
-      // Unavoidable only if every section of the component collides.
-      for (final component in coreComponents) {
-        if (component.every(
-          (core) => ClashDetector.sectionsConflict(section, core),
-        )) {
-          return true;
-        }
-      }
-      return false;
-    }
-
-    return courses.where((course) {
-      // Already on the timetable: never hide it, or Remove becomes unreachable.
-      if (selected.any((s) => s.courseCode == course.courseCode)) return true;
-
-      // Exams are fixed for a course regardless of section, so a collision
-      // here is always unavoidable.
-      for (final other in examBlockers) {
-        if (other.courseCode == course.courseCode) continue;
-        if (course.midSemExam != null &&
-            other.midSemExam != null &&
-            ClashDetector.examDatesConflict(
-              course.midSemExam!,
-              other.midSemExam!,
-            )) {
-          return false;
-        }
-        if (course.endSemExam != null &&
-            other.endSemExam != null &&
-            ClashDetector.examDatesConflict(
-              course.endSemExam!,
-              other.endSemExam!,
-            )) {
-          return false;
-        }
-      }
-
-      // The elective survives if each of its own components still has a
-      // takeable section.
-      final byType = <SectionType, List<Section>>{};
-      for (final section in course.sections) {
-        (byType[section.type] ??= []).add(section);
-      }
-      for (final sections in byType.values) {
-        if (!sections.any((s) => !blocked(s, course.courseCode))) return false;
-      }
-      return true;
-    }).toList();
-  }
-
-  List<Course> _clashFreeFor(_PoolState state) {
-    final link = widget.selectionLink;
-    final selCount = link?.selectedSections.length;
-    if (state.clashFiltered != null &&
-        identical(state.cachedForCourses, state.courses) &&
-        identical(state.cachedForCoreCourses, _coreCourses) &&
-        state.cachedRevision == _selectionVersion &&
-        state.cachedSelectedCount == selCount) {
-      return state.clashFiltered!;
-    }
-    final computed = _dropClashes(state.courses);
-    state.clashFiltered = computed;
-    state.cachedForCourses = state.courses;
-    state.cachedForCoreCourses = _coreCourses;
-    state.cachedRevision = _selectionVersion;
-    state.cachedSelectedCount = selCount;
-    return computed;
-  }
-
   List<Course> get _filtered {
     final state = _current;
-    final base = _hideCoreClashes ? _clashFreeFor(state) : state.courses;
+    final shortlist = _shortlist;
+    final base = [
+      for (final c in state.courses)
+        if ((!_hideCoreClashes || _blockedBy(c) == null) &&
+            (!_onlyShortlist || shortlist.contains(c.courseCode)))
+          c,
+    ];
     _covers.clear();
     if (state.query.isEmpty) return base;
     final q = state.query.toLowerCase();
@@ -863,6 +930,27 @@ class _ElectivesScreenState extends State<ElectivesScreen>
               // What this pool is, including the DEL/HUEL-counts-as-OPEL rule.
               _poolNote(context),
               _progressNote(context),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  AppButton(
+                    label: 'Find electives that fit',
+                    icon: Icons.auto_awesome_mosaic_outlined,
+                    compact: true,
+                    onTap: _openFinder,
+                  ),
+                  if (_shortlist.isNotEmpty)
+                    AppButton(
+                      label: 'Compare shortlist (${_shortlist.length})',
+                      icon: Icons.star_outline_rounded,
+                      variant: AppButtonVariant.secondary,
+                      compact: true,
+                      onTap: _openShortlist,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
               _clashToggle(context),
               AppSearchField(
                 controller: _search,
@@ -870,6 +958,12 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                 onChanged: (v) => setState(() => state.query = v.trim()),
               ),
               const SizedBox(height: 8),
+              if (_shortlist.isNotEmpty || _onlyShortlist)
+                FilterChip(
+                  label: const Text('Only my shortlist'),
+                  selected: _onlyShortlist,
+                  onSelected: (on) => setState(() => _onlyShortlist = on),
+                ),
               Row(
                 children: [
                   Text(
@@ -919,15 +1013,39 @@ class _ElectivesScreenState extends State<ElectivesScreen>
         Expanded(
           child:
               results.isEmpty
-                  ? _placeholder(
-                    Icons.search_off,
-                    'Nothing matches "${state.query}"',
-                    'Try a course code, or clear the search.',
-                  )
+                  ? state.query.isEmpty
+                      ? _placeholder(
+                        _onlyShortlist
+                            ? Icons.star_outline_rounded
+                            : Icons.event_busy_outlined,
+                        _onlyShortlist
+                            ? 'No shortlisted ${_pool.short} to show'
+                            : 'No ${_pool.short} fits your week',
+                        _onlyShortlist
+                            ? 'They may be in another tab, or hidden because '
+                                'they clash.'
+                            : 'Turn off the clash filter above to see each '
+                                'one and what it clashes with.',
+                      )
+                      : _placeholder(
+                        Icons.search_off,
+                        'Nothing matches "${state.query}"',
+                        'Try a course code, or clear the search.',
+                      )
                   : ElectiveCourseList(
                     courses: results,
                     catalog: _catalog,
                     covers: _covers,
+                    blocked:
+                        _hideCoreClashes
+                            ? const {}
+                            : {
+                              for (final c in results)
+                                if (_blockedBy(c) case final reason?)
+                                  c.courseCode: reason,
+                            },
+                    shortlist: _shortlist,
+                    onShortlist: _settings?.toggleShortlisted,
                     selectionLink: widget.selectionLink,
                   ),
         ),
@@ -971,6 +1089,13 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   /// What is being compared: the core courses, the open timetable, both or
   /// neither.
   String get _hidingLabel {
+    final hidden =
+        _current.courses.where((c) => _blockedBy(c) != null).length;
+    if (hidden > 0) return '$_hidingWhat ($hidden hidden)';
+    return _hidingWhat;
+  }
+
+  String get _hidingWhat {
     final hasTimetable =
         (widget.selectionLink?.selectedSections ?? const []).isNotEmpty;
     final hasCores = _coreCourses.isNotEmpty;
@@ -999,7 +1124,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
             child: Text(
               _hideCoreClashes
                   ? _hidingLabel
-                  : 'Showing every course, clashes included',
+                  : 'Showing every course, with what it clashes with',
               style: TextStyle(
                 fontSize: 11.5,
                 color: scheme.onSurface.withValues(alpha: 0.7),

@@ -88,6 +88,18 @@ class WeekShape {
     (sum, h) => sum + (h.isEmpty ? 0 : max(0, h.reduce(max) - 4)),
   );
 
+  /// How far the week leans towards [wish], higher being further. Only means
+  /// something beside another week's. Instructors aren't part of its shape.
+  int lean(WeekWish wish) => switch (wish) {
+    WeekWish.startLater => -_early,
+    WeekWish.finishEarlier => -_late,
+    WeekWish.fewerGaps => -gapHours,
+    WeekWish.moreBreaks => breaks,
+    WeekWish.freeDays => freeDays.length,
+    WeekWish.freeLunch => -noLunchDays.length,
+    WeekWish.sameInstructor => 0,
+  };
+
   /// "8 AM to 2 PM", or "free".
   String spanOf(DayOfWeek day) {
     final h = hours[day]!;
@@ -254,13 +266,8 @@ abstract final class WeekOptions {
         if (!sameInstructor) 'Instructor: ${who(to)} (was ${who(from)})',
       ],
       effect: {
-        WeekWish.startLater: before._early - after._early,
-        WeekWish.finishEarlier: before._late - after._late,
-        WeekWish.fewerGaps: before.gapHours - after.gapHours,
-        WeekWish.moreBreaks: after.breaks - before.breaks,
-        WeekWish.freeDays: after.freeDays.length - before.freeDays.length,
-        WeekWish.freeLunch:
-            before.noLunchDays.length - after.noLunchDays.length,
+        for (final wish in WeekWish.values)
+          wish: after.lean(wish) - before.lean(wish),
         WeekWish.sameInstructor:
             !named
                 ? 0

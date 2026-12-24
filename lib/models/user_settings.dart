@@ -97,6 +97,13 @@ class UserSettings {
   final Set<String> completedTutorials;
   final Set<String> acadDriveBookmarks;
   final Set<String> starredCourses;
+
+  /// Electives saved while browsing.
+  final Set<String> electiveShortlist;
+
+  /// By course: what to take instead if it fills up, first choice first.
+  final Map<String, List<String>> electiveBackups;
+
   /// The timetable every page opens on. Empty means Tabulr picks.
   final String defaultTimetableId;
   final DateTime lastUpdated;
@@ -113,6 +120,8 @@ class UserSettings {
     this.completedTutorials = const {},
     this.acadDriveBookmarks = const {},
     this.starredCourses = const {},
+    this.electiveShortlist = const {},
+    this.electiveBackups = const {},
     this.defaultTimetableId = '',
     required this.lastUpdated,
   });
@@ -132,6 +141,8 @@ class UserSettings {
       'completedTutorials': completedTutorials.toList(),
       'acadDriveBookmarks': acadDriveBookmarks.toList(),
       'starredCourses': starredCourses.toList(),
+      'electiveShortlist': electiveShortlist.toList(),
+      'electiveBackups': electiveBackups,
       if (defaultTimetableId.isNotEmpty)
         'defaultTimetableId': defaultTimetableId,
       'lastUpdated': lastUpdated.toIso8601String(),
@@ -164,6 +175,12 @@ class UserSettings {
       completedTutorials: Set<String>.from(json['completedTutorials'] ?? []),
       acadDriveBookmarks: Set<String>.from(json['acadDriveBookmarks'] ?? []),
       starredCourses: Set<String>.from(json['starredCourses'] ?? []),
+      electiveShortlist: Set<String>.from(json['electiveShortlist'] ?? []),
+      electiveBackups: {
+        for (final MapEntry(:key, :value)
+            in (json['electiveBackups'] as Map? ?? {}).entries)
+          key as String: List<String>.from(value as List),
+      },
       defaultTimetableId: json['defaultTimetableId'] as String? ?? '',
       lastUpdated: parseDateTime(json['lastUpdated']),
     );
@@ -198,6 +215,8 @@ class UserSettings {
     Set<String>? completedTutorials,
     Set<String>? acadDriveBookmarks,
     Set<String>? starredCourses,
+    Set<String>? electiveShortlist,
+    Map<String, List<String>>? electiveBackups,
     String? defaultTimetableId,
     DateTime? lastUpdated,
   }) {
@@ -213,6 +232,8 @@ class UserSettings {
       completedTutorials: completedTutorials ?? this.completedTutorials,
       acadDriveBookmarks: acadDriveBookmarks ?? this.acadDriveBookmarks,
       starredCourses: starredCourses ?? this.starredCourses,
+      electiveShortlist: electiveShortlist ?? this.electiveShortlist,
+      electiveBackups: electiveBackups ?? this.electiveBackups,
       defaultTimetableId: defaultTimetableId ?? this.defaultTimetableId,
       lastUpdated: lastUpdated ?? DateTime.now(),
     );

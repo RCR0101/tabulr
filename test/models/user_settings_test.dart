@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/user_settings.dart';
 import 'package:timetable_maker/widgets/timetable_widget.dart';
@@ -149,6 +151,22 @@ void main() {
       expect(settings.themeMode, AppThemeMode.system);
       expect(settings.sortOrder, TimetableListSortOrder.dateModifiedDesc);
       expect(settings.timetableSettings, isEmpty);
+    });
+
+    test('the shortlist and backups survive a save', () {
+      final saved = UserSettings.defaultSettings('u').copyWith(
+        electiveShortlist: {'HSS F222'},
+        electiveBackups: {'HSS F222': ['GS F232', 'HSS F235']},
+      );
+      final back = UserSettings.fromJson(
+        jsonDecode(jsonEncode(saved.toJson())) as Map<String, dynamic>,
+      );
+      expect(back.electiveShortlist, {'HSS F222'});
+      expect(back.electiveBackups, {'HSS F222': ['GS F232', 'HSS F235']});
+      final old = saved.toJson()
+        ..remove('electiveShortlist')
+        ..remove('electiveBackups');
+      expect(UserSettings.fromJson(old).electiveBackups, isEmpty);
     });
   });
 }

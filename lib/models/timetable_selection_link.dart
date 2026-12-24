@@ -16,6 +16,9 @@ class TimetableSelectionLink {
   final void Function(String courseCode, String sectionId, bool isSelected)
       onSectionToggle;
 
+  /// Puts a whole new week on the timetable. False when the editor refused it.
+  final bool Function(List<SelectedSection> sections)? onReplace;
+
   final Listenable revision;
 
   /// Shown in the browser so it's clear which timetable is being edited.
@@ -29,6 +32,7 @@ class TimetableSelectionLink {
     required this.selectedSections,
     required this.availableCourses,
     required this.onSectionToggle,
+    this.onReplace,
     required this.revision,
     required this.timetableName,
     this.creditBasis = CreditBasis.units,

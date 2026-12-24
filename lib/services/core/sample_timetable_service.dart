@@ -71,7 +71,7 @@ abstract final class SampleTimetableService {
       );
     }
 
-    final basis = _basisFor(codes, availableCourses);
+    final basis = basisFor(codes, availableCourses);
     final constraints = TimetableConstraints(
       mandatoryCourses: codes,
       creditBasis: basis,
@@ -100,7 +100,7 @@ abstract final class SampleTimetableService {
   }
 
   /// What the package is counted in. A 2026 first-year package has 0 units.
-  static CreditBasis _basisFor(List<String> codes, List<Course> catalog) {
+  static CreditBasis basisFor(List<String> codes, List<Course> catalog) {
     final wanted = codes.toSet();
     final courses = [
       for (final c in catalog)

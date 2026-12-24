@@ -648,6 +648,21 @@ class PageInfoHelper {
         'Add',
         'put a section straight onto the timetable you came from',
       ),
+      FeatureInfo(
+        Icons.auto_awesome_mosaic_outlined,
+        'Find electives that fit',
+        'say how many of each kind you want and pick from whole weeks with no clashes',
+      ),
+      FeatureInfo(
+        Icons.star_outline_rounded,
+        'Shortlist',
+        'tap the star to save an elective, then compare your saved ones side by side',
+      ),
+      FeatureInfo(
+        Icons.filter_alt_outlined,
+        'Clashes',
+        'electives that cannot fit are hidden; turn the filter off to see why',
+      ),
     ],
   );
 

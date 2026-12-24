@@ -17,8 +17,11 @@ class ElectiveCourseList extends StatefulWidget {
 
   final TimetableSelectionLink? selectionLink;
 
-  /// See [CourseListWidget.covers].
+  /// For these four, see [CourseListWidget].
   final Map<String, String> covers;
+  final Map<String, String> blocked;
+  final Set<String> shortlist;
+  final void Function(String courseCode)? onShortlist;
 
   const ElectiveCourseList({
     super.key,
@@ -26,6 +29,9 @@ class ElectiveCourseList extends StatefulWidget {
     required this.catalog,
     this.selectionLink,
     this.covers = const {},
+    this.blocked = const {},
+    this.shortlist = const {},
+    this.onShortlist,
   });
 
   @override
@@ -58,6 +64,9 @@ class _ElectiveCourseListState extends State<ElectiveCourseList> {
         catalog: widget.catalog,
         record: _record,
         covers: widget.covers,
+        blocked: widget.blocked,
+        shortlist: widget.shortlist,
+        onShortlist: widget.onShortlist,
         selectedSections: const [],
         onSectionToggle: (_, __, ___) {},
         selectable: false,
@@ -71,6 +80,9 @@ class _ElectiveCourseListState extends State<ElectiveCourseList> {
         catalog: widget.catalog,
         record: _record,
         covers: widget.covers,
+        blocked: widget.blocked,
+        shortlist: widget.shortlist,
+        onShortlist: widget.onShortlist,
         selectedSections: link.selectedSections,
         onSectionToggle: link.onSectionToggle,
       ),

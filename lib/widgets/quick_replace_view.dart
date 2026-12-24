@@ -22,7 +22,7 @@ import 'timetable_widget.dart';
 
 enum _Mode { section, course }
 
-enum _Pool { all, humanities, discipline }
+enum _Pool { all, shortlist, humanities, discipline }
 
 /// For when a section fills up or a course has to go: lists the ways out, least
 /// disruptive first.
@@ -33,6 +33,9 @@ class QuickReplaceView extends StatefulWidget {
     required this.selectedSections,
     required this.onApply,
     this.creditBasis = CreditBasis.units,
+    this.shortlist = const {},
+    this.backups = const {},
+    this.onBackupsChanged,
   });
 
   final List<Course> availableCourses;
@@ -41,6 +44,14 @@ class QuickReplaceView extends StatefulWidget {
   /// Puts the new week on the timetable. False when the editor refused it.
   final bool Function(List<SelectedSection> newSections) onApply;
   final CreditBasis creditBasis;
+  final Set<String> shortlist;
+
+  /// By course: what to take instead if it fills up, first choice first.
+  final Map<String, List<String>> backups;
+
+  /// Null where backups can't be saved.
+  final void Function(String courseCode, List<String> backups)?
+  onBackupsChanged;
 
   @override
   State<QuickReplaceView> createState() => _QuickReplaceViewState();
@@ -52,6 +63,8 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
   late final Map<String, Course> _byCode = {
     for (final c in widget.availableCourses) c.courseCode: c,
   };
+
+  late final Map<String, List<String>> _backups = {...widget.backups};
 
   Course? _course;
   _Mode _mode = _Mode.section;
@@ -149,6 +162,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
       _fitting = null;
       _fitSeq++;
       if (course != null) {
+        if (_backupsOf(course).isNotEmpty) _mode = _Mode.course;
         final mine = _sectionsOf(course);
         // One section means there is nothing to ask.
         if (mine.length == 1) _full.add(mine.single.sectionId);
@@ -246,7 +260,29 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
   }
 
   void _apply() {
-    if (widget.onApply(_plan!.newSections)) Navigator.of(context).pop();
+    final course = _course!;
+    final taken = _mode == _Mode.course ? _candidate : null;
+    if (!widget.onApply(_plan!.newSections)) return;
+    // The rest still stand in, now for the backup itself.
+    final rest = [
+      for (final code in _backupsOf(course))
+        if (code != taken?.courseCode) code,
+    ];
+    if (taken != null && rest.isNotEmpty) {
+      widget.onBackupsChanged?.call(taken.courseCode, rest);
+    }
+    Navigator.of(context).pop();
+  }
+
+  List<String> _backupsOf(Course course) =>
+      _backups[course.courseCode] ?? const [];
+
+  void _toggleBackup(Course backup) {
+    final course = _course!;
+    final list = [..._backupsOf(course)];
+    if (!list.remove(backup.courseCode)) list.add(backup.courseCode);
+    setState(() => _backups[course.courseCode] = list);
+    widget.onBackupsChanged!(course.courseCode, list);
   }
 
   @override
@@ -404,6 +440,17 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
             style: theme.textTheme.titleMedium,
           ),
         ),
+        if (widget.onBackupsChanged != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Text(
+              'Before registration, open an elective here to save backups for '
+              'it. If it fills up, they will be waiting at the top.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppDesign.muted(context),
+              ),
+            ),
+          ),
         for (final code in codes)
           if (_byCode[code] case final course?)
             Padding(
@@ -412,7 +459,12 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                 child: ListTile(
                   title: Text(course.courseTitle),
                   subtitle: Text(
-                    '$code · ${_sectionsOf(course).map((s) => s.sectionId).join(', ')}',
+                    [
+                      code,
+                      _sectionsOf(course).map((s) => s.sectionId).join(', '),
+                      if (_backupsOf(course).length case final n when n > 0)
+                        '$n ${n == 1 ? 'backup' : 'backups'}',
+                    ].join(' · '),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _pickCourse(course),
@@ -481,9 +533,11 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
             children: [
               for (final (pool, label) in const [
                 (_Pool.all, 'All courses'),
+                (_Pool.shortlist, 'My shortlist'),
                 (_Pool.humanities, 'Humanities electives'),
                 (_Pool.discipline, 'My branch electives'),
               ])
+                if (pool != _Pool.shortlist || widget.shortlist.isNotEmpty)
                 ChoiceChip(
                   label: Text(label),
                   selected: _pool == pool,
@@ -508,7 +562,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
   }
 
   String? get _poolNote {
-    if (_pool == _Pool.all) return null;
+    if (_pool == _Pool.all || _pool == _Pool.shortlist) return null;
     if (_poolsFailed) {
       return 'Elective lists could not be loaded. Showing no courses.';
     }
@@ -803,11 +857,13 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
 
   // -- Swapping the course --
 
-  /// Courses that fit as they are come first; each half stays closest first.
+  /// Backups lead, in the order they were saved. Then courses that fit as they
+  /// are; each half stays closest first.
   List<Course> get _visibleReplacements {
     final q = _search.text.trim().toLowerCase();
     final pool = switch (_pool) {
       _Pool.all => null,
+      _Pool.shortlist => widget.shortlist,
       _Pool.humanities => _humanities ?? const <String>{},
       _Pool.discipline => _discipline ?? const <String>{},
     };
@@ -819,9 +875,15 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                 titleMatches(c.courseTitle, q)))
           c,
     ];
+    final saved = _backupsOf(_course!);
+    final backups = [
+      for (final code in saved) ...shown.where((c) => c.courseCode == code),
+    ];
+    shown.removeWhere((c) => saved.contains(c.courseCode));
     final fitting = _fitting;
-    if (fitting == null) return shown;
+    if (fitting == null) return [...backups, ...shown];
     return [
+      ...backups,
       ...shown.where((c) => fitting.contains(c.courseCode)),
       ...shown.where((c) => !fitting.contains(c.courseCode)),
     ];
@@ -832,6 +894,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
     final open = _candidate?.courseCode == course.courseCode;
     final amount = course.variantOn(widget.creditBasis)?.amount;
     final fits = _fitting?.contains(course.courseCode);
+    final backup = _backupsOf(_course!).indexOf(course.courseCode) + 1;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(
@@ -853,6 +916,12 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                     ].join(' · '),
                     style: theme.textTheme.bodySmall,
                   ),
+                  if (backup > 0)
+                    _note(
+                      Icons.bookmark_rounded,
+                      'Backup $backup',
+                      theme.colorScheme.primary,
+                    ),
                   if (fits != null)
                     fits
                         ? _note(
@@ -867,8 +936,26 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                         ),
                 ],
               ),
-              trailing: Icon(
-                open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.onBackupsChanged != null)
+                    IconButton(
+                      onPressed: () => _toggleBackup(course),
+                      tooltip:
+                          backup > 0 ? 'Remove backup' : 'Save as a backup',
+                      icon: Icon(
+                        backup > 0
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_add_outlined,
+                      ),
+                    ),
+                  Icon(
+                    open
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                  ),
+                ],
               ),
               onTap: () {
                 setState(() => _candidate = open ? null : course);

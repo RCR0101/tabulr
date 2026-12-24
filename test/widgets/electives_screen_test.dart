@@ -190,6 +190,25 @@ void main() {
   });
 
   group('rows still show the clash when a course survives the filter', () {
+    testWidgets('a blocked elective says why, and its star toggles',
+        (tester) async {
+      String? starred;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ElectiveCourseList(
+            courses: [makeCourse(courseCode: 'HSS F222')],
+            catalog: const [],
+            blocked: const {'HSS F222': 'Compre clashes with CS F372'},
+            onShortlist: (code) => starred = code,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Compre clashes with CS F372'), findsOneWidget);
+      await tester.tap(find.byTooltip('Shortlist'));
+      expect(starred, 'HSS F222');
+    });
+
     /// A course keeps a free section, so it is takeable — but one of its
     /// sections lands on the selection and must read as blocked.
     testWidgets('a clashing section greys while its sibling stays addable',

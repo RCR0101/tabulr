@@ -195,6 +195,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           addSection(courseCode, sectionId);
         }
       },
+      onReplace: sectionShuffle,
       revision: _selectionRevision,
       timetableName: tt.name,
       creditBasis: tt.creditBasis,
@@ -1389,6 +1390,9 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           record: _academicRecord,
           allowSectionClash: () => allowSectionClash,
           onReplace: sectionShuffle,
+          shortlist: UserSettingsService().electiveShortlist,
+          backups: UserSettingsService().electiveBackups,
+          onBackupsChanged: UserSettingsService().setElectiveBackups,
           replacing: replacing,
           revision: _selectionRevision,
           undoRedo: undoRedoService,

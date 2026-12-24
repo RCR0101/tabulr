@@ -35,6 +35,14 @@ class CourseListWidget extends StatelessWidget {
   /// By course code: the topic a search found, for courses not named for it.
   final Map<String, String> covers;
 
+  /// By course code: why it can't be taken, where these rows can't see that
+  /// for themselves.
+  final Map<String, String> blocked;
+
+  /// Shortlisted course codes. The star only shows with [onShortlist].
+  final Set<String> shortlist;
+  final void Function(String courseCode)? onShortlist;
+
   /// The editor's "allow section clashes" bypass: a clash no longer disables
   /// Add, but its reason still shows.
   final bool allowSectionClash;
@@ -53,6 +61,9 @@ class CourseListWidget extends StatelessWidget {
     this.record = AcademicRecord.empty,
     this.selectable = true,
     this.covers = const {},
+    this.blocked = const {},
+    this.shortlist = const {},
+    this.onShortlist,
     this.allowSectionClash = false,
     this.creditBasis,
   });
@@ -326,7 +337,10 @@ class CourseListWidget extends StatelessWidget {
       itemBuilder: (context, index) {
         final course = displayCourses[index];
         final isSelectedCourse = _selectedCodes.contains(course.courseCode);
-        final clashes = _getCourseClashes(course);
+        var clashes = _getCourseClashes(course);
+        if (clashes.isEmpty) {
+          if (blocked[course.courseCode] case final reason?) clashes = [reason];
+        }
 
         return _CourseCard(
           key: ValueKey('course-card-${course.courseCode}'),
@@ -339,6 +353,11 @@ class CourseListWidget extends StatelessWidget {
           selectedSummary: _getSelectedSectionsText(course.courseCode),
           selectable: selectable,
           covers: covers[course.courseCode],
+          shortlisted: shortlist.contains(course.courseCode),
+          onShortlist:
+              onShortlist == null
+                  ? null
+                  : () => onShortlist!(course.courseCode),
           buildSectionStates: () => _buildSectionStates(course),
           onToggle:
               (sectionId, isSelected) =>
@@ -415,6 +434,8 @@ class _CourseCard extends StatefulWidget {
     required this.selectedSummary,
     required this.selectable,
     this.covers,
+    this.shortlisted = false,
+    this.onShortlist,
     required this.buildSectionStates,
     required this.onToggle,
     required this.onPreview,
@@ -433,6 +454,8 @@ class _CourseCard extends StatefulWidget {
   final String selectedSummary;
   final bool selectable;
   final String? covers;
+  final bool shortlisted;
+  final VoidCallback? onShortlist;
   final List<_SectionState> Function() buildSectionStates;
   final void Function(String sectionId, bool isSelected) onToggle;
   final void Function(_SectionState state) onPreview;
@@ -645,6 +668,21 @@ class _CourseCardState extends State<_CourseCard> {
         ),
         const SizedBox(width: 8),
         CourseRecordBadge(record: record, courseCode: course.courseCode),
+        if (widget.onShortlist case final toggle?)
+          IconButton(
+            onPressed: toggle,
+            icon: Icon(
+              widget.shortlisted
+                  ? Icons.star_rounded
+                  : Icons.star_outline_rounded,
+              size: 20,
+            ),
+            tooltip:
+                widget.shortlisted ? 'Remove from shortlist' : 'Shortlist',
+            visualDensity: VisualDensity.compact,
+            color:
+                widget.shortlisted ? scheme.primary : scheme.onSurfaceVariant,
+          ),
         IconButton(
           onPressed: () => CourseScreen.open(
             context,

@@ -56,6 +56,7 @@ void main() {
     WidgetTester tester, {
     ThemeData? theme,
     bool accept = true,
+    Map<String, List<String>> backups = const {},
   }) {
     List<SelectedSection>? applied;
     return () async {
@@ -66,6 +67,8 @@ void main() {
           home: Material(child: QuickReplaceView(
             availableCourses: courses,
             selectedSections: selected,
+            backups: backups,
+            onBackupsChanged: (_, __) {},
             onApply: (s) {
               applied = s;
               return accept;
@@ -141,6 +144,40 @@ void main() {
     expect(find.textContaining('CS F266 ·'), findsNothing);
   });
 
+  testWidgets('saved backups lead the list and carry over once one is used',
+      (tester) async {
+    usePreviewSurface(tester, const Size(2600, 3000));
+    final saved = <String, List<String>>{};
+    await tester.pumpWidget(MaterialApp(
+      home: Material(child: QuickReplaceView(
+        availableCourses: courses,
+        selectedSections: selected,
+        backups: const {'CS F211': ['BIO F111']},
+        onBackupsChanged: (code, list) => saved[code] = list,
+        onApply: (_) => true,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 backup'), findsOneWidget);
+    // A course with backups opens straight on them.
+    await tester.tap(find.text('Data Structures and Algorithms').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Backup 1'), findsOneWidget);
+    await tester.tap(find.byTooltip('Save as a backup'));
+    await tester.pumpAndSettle();
+    expect(saved['CS F211'], ['BIO F111', 'ECON F211']);
+    // It clashes and Economics doesn't, but it was the first choice.
+    expect(
+      tester.getTopLeft(find.text('General Biology').first).dy,
+      lessThan(tester.getTopLeft(find.text('Principles of Economics').first).dy),
+    );
+    await tester.tap(find.text('General Biology').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use this week'));
+    await tester.pumpAndSettle();
+    expect(saved['BIO F111'], ['ECON F211']);
+  });
+
   testWidgets('swapping lists courses that fit before ones that clash',
       (tester) async {
     usePreviewSurface(tester, const Size(2600, 3000));
@@ -164,10 +201,13 @@ void main() {
       testWidgets('quick replace $kind — $name', (tester) async {
         usePreviewSurface(tester, size);
         await open(tester,
+            backups: const {'CS F211': ['BIO F111']},
             theme: brightness == Brightness.dark
                 ? ThemeService().getDarkThemeData(AppTheme.githubDark)
                 : ThemeService().getLightThemeData(AppTheme.githubDark))();
         await tester.tap(find.text('Data Structures and Algorithms').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Section is full'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Tutorial T1'));
         await tester.pumpAndSettle();
