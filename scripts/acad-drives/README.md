@@ -102,6 +102,30 @@ Each part is one file in `enrich/` and can be changed or tested alone:
 - A file holding papers from several terms is a collection and gets no term.
 - `enrich-eval/` holds hand labels for CS F211 and a scorer. Rerun it after changing the prompt.
 
+## Placing files by what they say
+
+`courses.js` learns every course's words from the files in `enrich-library.jsonl` whose folder prints a
+course code, then reads the files with no course, and the ones filed only by a folder's name.
+
+```
+node -r dotenv/config library.js --scans         # read scans and photos first (macOS text recognition, no model)
+node -r dotenv/config courses.js --vectors       # optional: read passages for meaning too (needs Ollama and qwen3-embedding:0.6b)
+node -r dotenv/config courses.js --check         # score it on drives it has not seen; add --fold 1 to 4 for others
+node -r dotenv/config courses.js                 # write enrich-review-places-<date>.csv
+```
+
+- It writes nothing online. Each sure suggestion comes with a `pin` command to run after a look.
+- A code printed on at least half of a folder's files wins. It counts as sure when the words point to the same
+  course, or when 3 or more files print it and the folder's own name doesn't give the course it is filed under.
+- Otherwise the whole folder votes, because one file alone is right only about half the time. "Sure" then needs 5
+  or more files that mostly agree. Check these by eye: a new course can look like the one it replaced.
+- The same course under its old or new number (EEE F111, EEE U111) is not reported.
+- A file in a folder of mixed courses gets a pin of its own, so its neighbours stay where they are.
+- Marks and student lists never teach it.
+- `enrich/passage.js` picks the 220 words of a file that say most about its subject, skipping covers and lines many
+  courses share. The meaning model reads only that passage. `--words-only` leaves it out, to compare scores.
+- `enrich/learn.js` is the learner. It takes text and gives probabilities, with no files or network.
+
 ## Searching inside files, and private files
 
 `library.js` reads the text of every file up to 10 MB once, into `enrich-library.jsonl` (gitignored: it holds

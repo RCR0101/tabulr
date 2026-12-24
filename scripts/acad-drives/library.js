@@ -3,6 +3,7 @@
 // and lists files that carry students' details. Only --apply changes anything online.
 //
 //   node -r dotenv/config library.js [--max-mb 10]   read files not read yet, smallest first; stop and rerun freely
+//   node -r dotenv/config library.js --scans [--limit N]   read scans and photos the first pass found no text in
 //   node library.js --words                          build each course's word list for search inside files, into enrich-words/
 //   node -r dotenv/config library.js --publish [--apply]   put the word lists and file text in R2; only says what it would do without --apply
 //   node library.js --hide [--apply]                 take marks and student lists out of Acad Drives; the stored files stay
@@ -12,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
-const { r2Get, fullText } = require('./enrich/files');
+const { r2Get, fullText, scanText } = require('./enrich/files');
 const { privacy } = require('./privacy');
 const { reviewer } = require('./enrich/store');
 
@@ -65,6 +66,45 @@ async function read(maxMb) {
   }));
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`Done: ${n - failed} read, ${failed} failed.`);
+}
+
+/** Reads scans and photos with macOS's text recogniser, adding a second line for each to the library. */
+async function readScans(limit = Infinity) {
+  const { AcadDriveMaster } = require('./acad-drive-master');
+  const master = new AcadDriveMaster();
+  await master.initialize();
+  const empty = new Map(), done = new Set();
+  await eachEntry((e) => {
+    if (e.scan) done.add(e.id);
+    else if (e.text.length < 200 && /\.(pdf|jpe?g|png)$/i.test(e.name) && e.size > 8000 && e.size <= 25e6) empty.set(e.id, { ...e, text: undefined });
+  });
+  const live = new Map((await master.db.collection('acad_drives_files').select('storagePath', 'duplicateOf').get()).docs
+    .filter((d) => !d.data().duplicateOf).map((d) => [d.id, d.data().storagePath]));
+  // Files with no course first: they gain the most.
+  const unsorted = (e) => !e.codes?.length || e.codes.every((c) => /^un(classified|categorized)$/i.test(c));
+  const docs = [...empty.values()].filter((e) => !done.has(e.id) && live.get(e.id))
+    .sort((a, b) => unsorted(b) - unsorted(a) || (a.id < b.id ? -1 : 1)).slice(0, limit);
+  console.log(`${done.size} scans read before, ${docs.length} to read (${(docs.reduce((s, e) => s + e.size, 0) / 1e9).toFixed(1)} GB)`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acad-scans-'));
+  fs.appendFileSync(LIB, '\n');
+  let next = 0, n = 0, found = 0, failed = 0;
+  const t0 = Date.now();
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < docs.length) {
+      const e = docs[next++];
+      const local = path.join(tmp, e.id.replace(/\W/g, '_') + path.extname(e.name).toLowerCase());
+      try {
+        fs.writeFileSync(local, await r2Get(live.get(e.id)));
+        const text = await scanText(local, tmp);
+        if (text.length >= 200) found++;
+        fs.appendFileSync(LIB, JSON.stringify({ ...e, text, scan: true }) + '\n');
+      } catch (err) { failed++; if (failed < 20) console.log(`  skip ${e.id}: ${err.message.slice(0, 120)}`); }
+      finally { fs.rmSync(local, { force: true }); }
+      if (++n % 250 === 0) console.log(`[${n}/${docs.length}] ${found} with text, ${failed} failed, ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+    }
+  }));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(`Done: ${n} scans, ${found} with text, ${failed} failed, ${((Date.now() - t0) / 1000).toFixed(0)} s.`);
 }
 
 /** The words a search can find in one file. Must match AcadCourseWords in the app. */
@@ -186,7 +226,7 @@ async function hide(apply, undo) {
 
 if (require.main === module) {
   const args = process.argv.slice(2);
-  (args.includes('--hide') || args.includes('--unhide') ? hide(args.includes('--apply'), args.includes('--unhide')) : args.includes('--privacy') ? list() : args.includes('--publish') ? publish(args.includes('--apply')) : args.includes('--words') ? buildWords() : read(args.includes('--max-mb') ? +args[args.indexOf('--max-mb') + 1] : 10))
+  (args.includes('--hide') || args.includes('--unhide') ? hide(args.includes('--apply'), args.includes('--unhide')) : args.includes('--privacy') ? list() : args.includes('--publish') ? publish(args.includes('--apply')) : args.includes('--words') ? buildWords() : args.includes('--scans') ? readScans(args.includes('--limit') ? +args[args.indexOf('--limit') + 1] : undefined) : read(args.includes('--max-mb') ? +args[args.indexOf('--max-mb') + 1] : 10))
     .then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
 }
 module.exports = { eachEntry, LIB, wordsOf, wordList };

@@ -106,4 +106,27 @@ async function pageImage(file, tmp, page = 1, dpi = DPI) {
   } catch { return null; } finally { fs.rmSync(`${stem}.png`, { force: true }); }
 }
 
-module.exports = { fullText, r2Get, pageTexts, pageImage, pptText };
+let recogniser;
+/** The text in a scan or photo, first [pages] pages, read by macOS. */
+async function scanText(file, tmp, pages = 3) {
+  recogniser ??= (async () => {
+    const out = path.join(tmp, 'ocr');
+    await run('swiftc', ['-O', path.join(__dirname, 'ocr.swift'), '-o', out]);
+    return out;
+  })();
+  const tool = await recogniser;
+  const stem = `${file}-scan`;
+  let images = [file];
+  try {
+    if (path.extname(file).toLowerCase() === '.pdf') {
+      // Sized as an A4 page at 150 dpi, whatever size the scan claims to be.
+      await run('pdftoppm', ['-l', String(pages), '-scale-to', '1755', '-gray', '-jpeg', file, stem], { timeout: 60000 });
+      images = fs.readdirSync(tmp).map((n) => path.join(tmp, n)).filter((p) => p.startsWith(stem)).sort();
+    }
+    if (!images.length) return '';
+    const lines = (await run(tool, images, { timeout: 120000 })).trim().split('\n');
+    return lines.map((l) => JSON.parse(l).text).join('\n\n').trim();
+  } finally { for (const p of images) if (p !== file) fs.rmSync(p, { force: true }); }
+}
+
+module.exports = { scanText, fullText, r2Get, pageTexts, pageImage, pptText };
