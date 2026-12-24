@@ -334,6 +334,54 @@ def test_goa_instructor_newlines_are_line_wraps():
 # ── Structural invariants across every campus ───────────────────────────────
 
 
+def test_hyderabad_reads_the_wider_sem_2_layout():
+    """T, SS and CH sit between P and U, and long text runs into the next cell."""
+    def row(*cells):
+        return list(cells) + [""] * (16 - len(cells))
+
+    rows = [
+        row("6132", "CE G612", "STEEL", "3", "2", "", "7", "12", "", "L1", "A Dar", "F201", "M", "7",
+            "08/03 - 09:30-11AM", "03/05 AN"),
+        row("", "", "", "", "", "", "", "", "", "", "A Dar", "F201", "T Th", "5"),
+        row("1900", "EEE F246", "LAB", "0", "2", "", "", "", "2", "P1", "V Raj H", "106&I01", "1 M W", "6 7"),
+        row("1663", "ME F266", "STUDY PROJECT", "0", "0", "", "", "", "3 P", "ROJ", "1AMRITA"),
+        row("", "SW E112", "WELLBEING WORKSH", "OP0", "0", "", "", "1", "", "P1", "K Rama"),
+    ]
+    steel, lab, project, sw = main.parse_timetable_rows(rows, "hyderabad", exam_year=2027)
+
+    assert (steel["totalCredits"], steel["creditHours"]) == (0, 12)
+    assert steel["sections"][0]["schedule"] == [
+        {"days": ["DayOfWeek.M"], "hours": [7]},
+        {"days": ["DayOfWeek.T", "DayOfWeek.Th"], "hours": [5]}]
+    assert steel["midSemExam"] == {"date": "2027-03-08T00:00:00.000Z", "timeSlot": "TimeSlot.MS1"}
+    assert steel["endSemExam"]["timeSlot"] == "TimeSlot.AN"
+    p1 = lab["sections"][0]
+    assert (p1["instructor"], p1["room"]) == ("V Raj", "H106&I011")
+    assert p1["schedule"] == [{"days": ["DayOfWeek.M", "DayOfWeek.W"], "hours": [6, 7]}]
+    assert (project["totalCredits"], project["sections"]) == (3, [])
+    assert sw["courseTitle"] == "WELLBEING WORKSHOP"
+    assert sw["comCodes"] == [], "took the previous course's code"
+
+    main.add_catalogue_units([steel, lab, sw], {"CE_G612": 4, "EEE_F246": 9})
+    assert steel["variants"] == [
+        {"comCode": 0, "credits": 4, "creditHours": 0},
+        {"comCode": 6132, "credits": 0, "creditHours": 12}]
+    assert lab["totalCredits"] == 2 and "variants" not in lab
+    assert "variants" not in sw
+
+
+def test_hyderabad_sem_2_booklet_loses_nothing():
+    path = os.path.join(ROOT, "timetable-hyd-sem2.pdf")
+    if not os.path.exists(path):
+        return
+    rows = main.extract_pdf_tables(path, main.DEFAULT_TIMETABLE_HEADERS["hyderabad"])
+    courses = main.parse_timetable_rows(rows, "hyderabad", exam_year=2027)
+    sections = [s for c in courses for s in c["sections"]]
+    assert (len(courses), len(sections)) == (405, 1021)
+    assert sum(len(s["schedule"]) for s in sections) == sum(1 for r in rows if r[12])
+    assert main.sanity_problems(courses) == []
+
+
 def test_schedules_are_well_formed():
     """Days and hours must be the enum strings the Dart client parses.
 

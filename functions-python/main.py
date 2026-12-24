@@ -416,9 +416,10 @@ def parse_course_group(data, start_row, inherited_comp=None, exam_year=None):
             "lectureCredits": lec_credits,
             "practicalCredits": prac_credits,
             "totalCredits": total_credits,
-            # Hyderabad prints units only — no CREDIT HOUR column exists here.
-            "creditHours": 0,
-            "comCodes": [int(comp_code)] if comp_code.isdigit() else [],
+            # Column 13 is CH, put there by hyd_rows. Older booklets have none.
+            "creditHours": get_numeric(main_row, 13),
+            # The row's own code: an inherited one belongs to another course.
+            "comCodes": [int(c) for c in [get_cell_str(main_row, 0)] if c.isdigit()],
             "sections": sections,
             "midSemExam": mid,
             "endSemExam": end,
@@ -427,10 +428,50 @@ def parse_course_group(data, start_row, inherited_comp=None, exam_year=None):
     }
 
 
+HYD_SECTION_RE = re.compile(r"^[LPT]\d+$")
+
+
+def hyd_rows(data):
+    """Rows in the layout parse_section reads: section at 6, CH at 13.
+
+    The Sem 2 2026-27 booklet put T, SS and CH between P and U, which moved
+    the section and everything after it three columns right. Its tighter columns
+    also let long text run into the next cell, so that is put back here.
+    """
+    width = max(map(len, data))
+    sec = max(range(3, width), default=6, key=lambda c: sum(
+        1 for row in data if HYD_SECTION_RE.match(get_cell_str(row, c))))
+    if sec != 9:
+        return data
+    return [_hyd_row(row) for row in data]
+
+
+def _hyd_row(row):
+    r = [get_cell_str(row, i) for i in range(16)]
+    # "SPORTS & CREATIVE" | "ART0S"
+    spill = re.sub(r"\d", "", r[3])
+    if spill:
+        r[2], r[3] = r[2] + spill, re.sub(r"\D", "", r[3])
+    # "3 P" | "ROJ" | "1NAME": the label PROJ1, which other departments leave
+    # blank.
+    if r[9] and not HYD_SECTION_RE.match(r[9]):
+        r[8], r[9] = r[8].split(" ")[0], ""
+        r[10] = sanitize(re.sub(r"\d", "", r[10]))
+    # "Name H" | "106&I01" | "1 M W": the room H106&I011.
+    days = re.match(r"(\d+) (.+)", r[12])
+    if days:
+        r[11], r[12] = r[11] + days.group(1), days.group(2)
+        name = re.match(r"(.+) ([A-Z])$", r[10], re.S)
+        if name and r[11][0].isdigit():
+            r[10], r[11] = name.group(1), name.group(2) + r[11]
+    return r[:5] + [r[8]] + r[9:] + [r[7]]
+
+
 def parse_timetable_rows_hyd(data, exam_year=None):
     courses = []
     if not data:
         return courses
+    data = hyd_rows(data)
     current_row = 0
     last_comp = None
 
@@ -1863,6 +1904,34 @@ def build_timetable_preview(courses, campus_code):
 MASTER_BUNDLE_MAX_BYTES = 900 * 1024  # Firestore caps a document at 1 MiB.
 
 
+def add_catalogue_units(courses, catalogue):
+    """Lets a Hyderabad course printed only in credit hours be taken in units.
+
+    The booklet states the 2026 batch's hours; earlier batches take the same
+    classes in units, which the catalogue already has. Courses new in 2026 have
+    no units there and stay hours only. [catalogue] is {doc id: units}.
+    """
+    for course in courses:
+        units = catalogue.get(course_code_to_doc_id(course["courseCode"])) or 0
+        if not units or not _is_hours_row(course) or course.get("variants"):
+            continue
+        course["totalCredits"] = units
+        course["variants"] = [
+            {"comCode": 0, "credits": units, "creditHours": 0},
+            {"comCode": (course.get("comCodes") or [0])[0],
+             "credits": 0, "creditHours": course["creditHours"]},
+        ]
+    return courses
+
+
+def catalogue_units(campus_id):
+    snap = get_db().document(f"campuses/{campus_id}/catalog/courses_master").get()
+    return {
+        course_code_to_doc_id(e.get("course_code") or ""): e.get("credits", 0)
+        for e in json.loads((snap.to_dict() or {}).get("entriesJson") or "[]")
+    }
+
+
 def sync_courses_master(courses, campus_id, bump_metadata=True):
     """Adds any newly-offered course to courses_master and refreshes the bundle.
 
@@ -2306,6 +2375,8 @@ def upload_timetable(req: https_fn.CallableRequest):
         exact_headers = PILANI_EXTRA_HEADERS if campus_code == "pilani" else None
         rows = extract_pdf_tables(tmp_path, exclude_headers, page_range, exact_headers)
         courses = parse_timetable_rows(rows, campus_code, exam_year=exam_year)
+        if campus_code == "hyderabad":
+            add_catalogue_units(courses, catalogue_units("hyderabad"))
         # The academic calendar rides along on the same PDF: only parse it when
         # the admin supplies its page range, otherwise leave the stored one be.
         calendar_events = None
