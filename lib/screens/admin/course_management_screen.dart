@@ -6,6 +6,7 @@ import '../../services/data/admin_data_service.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/data/campus_service.dart';
 import '../../services/data/professor_service.dart';
+import '../../services/data/student_batch.dart';
 import '../../services/ui/toast_service.dart';
 import '../../constants/app_constants.dart';
 import '../../utils/design_constants.dart';
@@ -14,9 +15,12 @@ import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/app_search_field.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/app_dropdown.dart';
+import '../../widgets/common/empty_state_widget.dart';
 
 class CourseManagementScreen extends StatefulWidget {
-  const CourseManagementScreen({super.key});
+  const CourseManagementScreen({super.key, @visibleForTesting this.isAdminForTest});
+
+  final bool? isAdminForTest;
 
   @override
   State<CourseManagementScreen> createState() => _CourseManagementScreenState();
@@ -49,6 +53,12 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
   List<String> _professorNames = [];
   String _campusId = CampusService.campusId;
 
+  /// Whose timetable is being edited: one curriculum's, or null for the shared
+  /// one.
+  int? _batch;
+  bool _hasOwn = false;
+  bool _switchingOwn = false;
+
   @override
   void initState() {
     super.initState();
@@ -80,8 +90,16 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
     setState(() => _loading = true);
     try {
       final q = _searchController.text.trim();
-      final rows = await _crud.fetchCourses(
+      final batch = _batch;
+      final hasOwn =
+          batch != null && await _crud.hasOwnTimetable(_campusId, batch);
+      if (seq != _loadSeq) return;
+      _hasOwn = hasOwn;
+      final rows = batch != null && !hasOwn
+          ? <Map<String, dynamic>>[]
+          : await _crud.fetchCourses(
         _campusId,
+        batch: batch,
         query: q.isEmpty ? null : q,
         forceRefresh: force,
       );
@@ -104,6 +122,36 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
       SecureLogger.warning('COURSE_ADMIN', 'Failed to load professor names', {
         'error': e.toString(),
       });
+    }
+  }
+
+  Future<void> _setOwn(bool own) async {
+    final batch = _batch!;
+    final who = curriculumBatchLabels[batch];
+    final ok = await AppDialog.confirm(
+      context: context,
+      title: own ? 'Make a separate timetable?' : 'Go back to the shared one?',
+      message: own
+          ? 'It starts as a copy of the shared ${_campusLabels[_campusId]} timetable. '
+              'Students who joined in $who see it from their next visit. '
+              'It lasts until this semester is archived.'
+          : 'This deletes the separate timetable for $who, with every change made '
+              'in it. Those students see the shared one from their next visit.',
+      confirmLabel: own ? 'Make a copy' : 'Delete and go back',
+      isDangerous: !own,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _switchingOwn = true);
+    try {
+      await (own
+          ? _crud.startOwnTimetable(_campusId, batch)
+          : _crud.removeOwnTimetable(_campusId, batch));
+      await _loadCourses(force: true);
+    } catch (e) {
+      SecureLogger.error('COURSE_ADMIN', 'Curriculum timetable change failed', e);
+      ToastService.showError('Couldn\'t change it. Check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _switchingOwn = false);
     }
   }
 
@@ -1043,6 +1091,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                                       await _crud.deleteCourse(
                                         _campusId,
                                         existing['docId'],
+                                        batch: _batch,
                                       );
                                       ToastService.showSuccess(
                                         'Course deleted',
@@ -1093,6 +1142,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                                   final ic = icCtrl.text.trim();
                                   await _crud.saveCourse(
                                     _campusId,
+                                    batch: _batch,
                                     docId: docId,
                                     timetableData: {
                                       'sections': sections,
@@ -1151,7 +1201,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!AdminService().isAdmin) {
+    if (!(widget.isAdminForTest ?? AdminService().isAdmin)) {
       return Scaffold(
         appBar: AppDesign.appBar(context, title: 'Course Management'),
         body: const Center(child: Text('Admin access required')),
@@ -1163,7 +1213,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
 
     return Scaffold(
       appBar: AppDesign.appBar(context, title: 'Course Management'),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: _batch != null && !_hasOwn ? null : FloatingActionButton(
         elevation: 2,
         focusElevation: 2,
         hoverElevation: 3,
@@ -1193,8 +1243,56 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppDesign.spacingMd, 0, AppDesign.spacingMd, AppDesign.spacingSm),
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text('Students'),
+                AppDropdown<int?>(
+                  value: _batch,
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Everyone (shared)')),
+                    for (final e in curriculumBatchLabels.entries)
+                      DropdownMenuItem(value: e.key, child: Text('Joined ${e.value}')),
+                  ],
+                  onChanged: _switchingOwn
+                      ? null
+                      : (v) {
+                          setState(() => _batch = v);
+                          _loadCourses();
+                        },
+                ),
+                if (_batch != null && _hasOwn)
+                  AppButton(
+                    label: 'Use the shared one',
+                    variant: AppButtonVariant.ghost,
+                    isLoading: _switchingOwn,
+                    onTap: _switchingOwn ? null : () => _setOwn(false),
+                  ),
+              ],
+            ),
+            ),
+          ),
           if (_loading)
             const Expanded(child: GenericListSkeleton())
+          else if (_batch != null && !_hasOwn)
+            Expanded(
+              child: EmptyStateWidget(
+                icon: Icons.groups_outlined,
+                title: 'Using the shared timetable',
+                subtitle: 'Students who joined in ${curriculumBatchLabels[_batch]} '
+                    'see the same timetable as everyone else.',
+                actionLabel: 'Make a separate timetable',
+                actionIcon: Icons.copy_rounded,
+                onAction: _switchingOwn ? null : () => _setOwn(true),
+              ),
+            )
           else if (_courses.isEmpty)
             Expanded(
               child: Center(

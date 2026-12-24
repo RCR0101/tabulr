@@ -1,9 +1,11 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/services/data/admin_data_service.dart';
 import 'package:timetable_maker/services/data/campus_service.dart';
 import 'package:timetable_maker/services/data/course_data_service.dart';
 import 'package:timetable_maker/services/data/local_cache_service.dart';
+import 'package:timetable_maker/services/data/student_batch.dart';
 
 import '../helpers/fake_path_provider.dart';
 
@@ -45,6 +47,8 @@ void main() {
   tearDown(() {
     service.firestoreForTest = null;
     service.isAdminForTest = null;
+    studentBatchForTest = null;
+    AdminDataService().firestoreForTest = null;
   });
 
   test('a student reads every course and publishes nothing', () async {
@@ -82,5 +86,84 @@ void main() {
     expect(await service.fetchCourses(), hasLength(2));
     await pumpEventQueue();
     expect((await bundle())?['version'], 'v2');
+  });
+
+  group('a timetable for one curriculum', () {
+    final admin = AdminDataService();
+    setUp(() {
+      service.isAdminForTest = false;
+      admin.firestoreForTest = db;
+      admin.invalidateAll();
+    });
+
+    Future<Set<String>> seenBy(int? batch) async {
+      studentBatchForTest = batch;
+      return {for (final c in await service.fetchCourses()) c.courseCode};
+    }
+
+    Future<void> addOwn(String docId, String code) => admin.saveCourse(
+          campus,
+          batch: 2026,
+          docId: docId,
+          timetableData: {'sections': <Object>[], 'total_credits': 3},
+          masterData: {'course_code': code, 'title': code, 'credits': 3},
+        );
+
+    test('everyone shares one until an admin makes another', () async {
+      expect(await seenBy(2026), {'CS F211'});
+      await admin.startOwnTimetable(campus, 2026);
+      await addOwn('CS_U211', 'CS U211');
+      await admin.deleteCourse(campus, 'CS_F211', batch: 2026);
+
+      // The same visit picks up a sign-in; the next one picks up the edit.
+      await forget();
+      expect(await seenBy(null), {'CS F211'});
+      expect(await seenBy(2023), {'CS F211'});
+      expect(await seenBy(2026), {'CS U211'});
+      expect(await seenBy(2028), {'CS U211'});
+      expect(await seenBy(2025), {'CS F211'});
+    });
+
+    test('an edit reaches a returning student, and removing it brings back the '
+        'shared one', () async {
+      await admin.startOwnTimetable(campus, 2026);
+      expect(await seenBy(2026), {'CS F211'});
+      await addOwn('CS_U211', 'CS U211');
+      service.clearCache();
+      expect(await seenBy(2026), {'CS F211', 'CS U211'});
+
+      await admin.removeOwnTimetable(campus, 2026);
+      service.clearCache();
+      expect(await seenBy(2026), {'CS F211'});
+      expect(await admin.hasOwnTimetable(campus, 2026), isFalse);
+    });
+
+    test('leaves the shared timetable and its version alone', () async {
+      final before =
+          (await CampusService.metadataDocRef(db, campus).get()).data()!;
+      await admin.startOwnTimetable(campus, 2026);
+      await expectLater(
+          admin.deleteCourse(campus, 'CS_F211', batch: 2026), throwsStateError);
+      final after =
+          (await CampusService.metadataDocRef(db, campus).get()).data()!;
+      expect(after['version'], before['version']);
+      expect(after['lastUpdated'], before['lastUpdated']);
+      expect((await CampusService.timetableRef(db, campus).get()).docs,
+          hasLength(1));
+    });
+
+    test("last semester's copy no longer counts", () {
+      const metadata = {
+        'curricula': {
+          '2026': {'term': '2026-2027_sem1', 'updatedAt': 'x'},
+        },
+      };
+      String? stamp(int? batch, String term) =>
+          CampusService.curriculumStamp(metadata, batch, term);
+      expect(stamp(2026, '2026-2027_sem1'), 'x');
+      expect(stamp(2026, '2026-2027_sem2'), isNull);
+      expect(stamp(2025, '2026-2027_sem1'), isNull);
+      expect(stamp(null, '2026-2027_sem1'), isNull);
+    });
   });
 }

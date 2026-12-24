@@ -3,6 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../constants/app_constants.dart';
 import '../../utils/course_code.dart';
+import 'campus_service.dart';
+import 'config_service.dart';
+import 'local_cache_service.dart';
 
 class AdminDataService {
   static final AdminDataService _instance = AdminDataService._internal();
@@ -62,13 +65,23 @@ class AdminDataService {
 
   // ── Courses ──
 
+  /// [batch] reads that curriculum's own timetable instead of the shared one.
   Future<List<Map<String, dynamic>>> fetchCourses(
     String campusId, {
+    int? batch,
     String? query,
     bool forceRefresh = false,
   }) async {
-    final rows = await _rows('courses', campusId, forceRefresh, () async {
-      final timetableSnap = await _timetableRef(campusId).get();
+    final rows = await _rows(_kind(batch), campusId, forceRefresh, () async {
+      final offered = batch == null
+          ? {
+              for (final d in (await _timetableRef(campusId).get()).docs)
+                d.id: d.data(),
+            }
+          : _ownCourses(
+              (await CampusService.curriculumTimetableRef(_db, campusId, batch)
+                      .get())
+                  .data());
       // Read the single pre-bundled catalogue doc (1 read instead of ~2.8k),
       // falling back to a full collection scan only when the bundle is missing.
       final Map<String, Map<String, dynamic>> masterMap = {};
@@ -88,12 +101,12 @@ class AdminDataService {
       }
 
       final all = <Map<String, dynamic>>[];
-      for (final doc in timetableSnap.docs) {
-        final master = masterMap[doc.id];
+      for (final MapEntry(key: id, value: data) in offered.entries) {
+        final master = masterMap[id];
         all.add({
-          'docId': doc.id,
-          ...doc.data(),
-          'course_code': master?['course_code'] ?? docIdToCourseCode(doc.id),
+          'docId': id,
+          ...data,
+          'course_code': master?['course_code'] ?? docIdToCourseCode(id),
           'title': master?['title'] ?? '',
           'credits': master?['credits'] ?? 0,
           'type': master?['type'] ?? 'Normal',
@@ -113,25 +126,130 @@ class AdminDataService {
     }));
   }
 
+  static String _kind(int? batch) => batch == null ? 'courses' : 'courses_$batch';
+
+  // ── Timetables for one curriculum ──
+  //
+  // One document per curriculum, listed under `curricula` in the campus
+  // metadata. `version` and `lastUpdated` stay put, so nobody on the shared
+  // timetable downloads it again.
+
+  static Map<String, Map<String, dynamic>> _ownCourses(Map<String, dynamic>? doc) => {
+        if (doc?['coursesJson'] case final String json)
+          for (final c in (jsonDecode(json) as List).cast<Map>())
+            courseCodeToDocId(c['__code'] as String):
+                Map<String, dynamic>.from(c)..remove('__code'),
+      };
+
+  DocumentReference<Map<String, dynamic>> _metadataRef(String campusId) =>
+      CampusService.metadataDocRef(_db, campusId);
+
+  /// Whether students of [batch] have their own timetable right now.
+  Future<bool> hasOwnTimetable(String campusId, int batch) async =>
+      CampusService.curriculumStamp((await _metadataRef(campusId).get()).data(),
+          batch, ConfigService().currentTerm) !=
+      null;
+
+  Map<String, dynamic> _ownDoc(Map<String, Map<String, dynamic>> courses) {
+    if (courses.isEmpty) {
+      throw StateError('A timetable needs at least one course.');
+    }
+    final json = jsonEncode(LocalCacheService.sanitize([
+      for (final e in courses.entries)
+        {...e.value, '__code': docIdToCourseCode(e.key)},
+    ]));
+    // Firestore allows 1 MiB a document.
+    if (utf8.encode(json).length > 1000000) {
+      throw StateError('This timetable is too big to save.');
+    }
+    return {'count': courses.length, 'coursesJson': json};
+  }
+
+  Map<String, dynamic> _ownListing(int batch) => {
+        'curricula': {
+          '$batch': {
+            'term': ConfigService().currentTerm,
+            'updatedAt': DateTime.now().toIso8601String(),
+          },
+        },
+      };
+
+  /// Gives [batch] its own timetable, starting as a copy of the shared one.
+  Future<void> startOwnTimetable(String campusId, int batch) async {
+    final shared = await _timetableRef(campusId).get();
+    final write = _db.batch()
+      ..set(CampusService.curriculumTimetableRef(_db, campusId, batch),
+          _ownDoc({for (final d in shared.docs) d.id: d.data()}))
+      ..set(_metadataRef(campusId), _ownListing(batch), SetOptions(merge: true));
+    await write.commit();
+    _invalidate(_kind(batch), campusId);
+  }
+
+  /// Puts [batch] back on the shared timetable.
+  Future<void> removeOwnTimetable(String campusId, int batch) async {
+    final write = _db.batch()
+      ..set(_metadataRef(campusId), {
+        'curricula': {'$batch': FieldValue.delete()},
+      }, SetOptions(merge: true))
+      ..delete(CampusService.curriculumTimetableRef(_db, campusId, batch));
+    await write.commit();
+    _invalidate(_kind(batch), campusId);
+  }
+
+  Future<void> _editOwn(
+    String campusId,
+    int batch,
+    void Function(Map<String, Map<String, dynamic>> courses) edit,
+  ) async {
+    final ref = CampusService.curriculumTimetableRef(_db, campusId, batch);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) throw StateError('That timetable was removed.');
+      final courses = _ownCourses(snap.data());
+      edit(courses);
+      tx.set(ref, _ownDoc(courses));
+      tx.set(_metadataRef(campusId), _ownListing(batch), SetOptions(merge: true));
+    });
+    _invalidate(_kind(batch), campusId);
+  }
+
   Future<void> saveCourse(String campusId, {
+    int? batch,
     required String docId,
     required Map<String, dynamic> timetableData,
     required Map<String, dynamic> masterData,
   }) async {
-    final batch = _db.batch();
-    batch.set(_timetableRef(campusId).doc(docId), timetableData);
-    batch.set(_masterRef(campusId).doc(docId), masterData);
-    await batch.commit();
+    if (batch != null) {
+      // The catalogue is everyone's: a new course is added and a title fixed,
+      // but its units stay as the shared timetable has them.
+      final ref = _masterRef(campusId).doc(docId);
+      final old = (await ref.get()).data();
+      if (old?['title'] != masterData['title']) {
+        final entry = {...masterData, ...?old, 'title': masterData['title']};
+        await ref.set(entry);
+        _invalidate('master', campusId);
+        _invalidate(_kind(null), campusId);
+        await _syncCatalogBundle(campusId, upsert: entry);
+      }
+      return _editOwn(campusId, batch, (c) => c[docId] = timetableData);
+    }
+    final write = _db.batch();
+    write.set(_timetableRef(campusId).doc(docId), timetableData);
+    write.set(_masterRef(campusId).doc(docId), masterData);
+    await write.commit();
     _invalidate('courses', campusId);
     _invalidate('master', campusId);
     await _syncCatalogBundle(campusId, upsert: masterData, timetableChanged: true);
   }
 
-  Future<void> deleteCourse(String campusId, String docId) async {
-    final batch = _db.batch();
-    batch.delete(_timetableRef(campusId).doc(docId));
-    batch.delete(_masterRef(campusId).doc(docId));
-    await batch.commit();
+  Future<void> deleteCourse(String campusId, String docId, {int? batch}) async {
+    if (batch != null) {
+      return _editOwn(campusId, batch, (c) => c.remove(docId));
+    }
+    final write = _db.batch();
+    write.delete(_timetableRef(campusId).doc(docId));
+    write.delete(_masterRef(campusId).doc(docId));
+    await write.commit();
     _invalidate('courses', campusId);
     _invalidate('master', campusId);
     await _syncCatalogBundle(campusId,

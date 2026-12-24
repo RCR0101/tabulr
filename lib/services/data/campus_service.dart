@@ -37,6 +37,23 @@ class CampusService {
     return firestore.collection(FirestoreCollections.campuses).doc(campus).collection(FirestoreCollections.catalog).doc(FirestoreCollections.timetable);
   }
 
+  /// One curriculum's own timetable, in the bundle's format. It exists only
+  /// while the campus metadata lists [batch] under `curricula`; everyone else
+  /// reads the shared timetable.
+  static DocumentReference<Map<String, dynamic>> curriculumTimetableRef(FirebaseFirestore firestore, String campus, int batch) {
+    return firestore.collection(FirestoreCollections.campuses).doc(campus).collection(FirestoreCollections.catalog).doc('${FirestoreCollections.timetable}_$batch');
+  }
+
+  /// The `updatedAt` of [batch]'s own timetable, or null when it uses the
+  /// shared one. One made for an earlier semester no longer counts.
+  static String? curriculumStamp(Map<String, dynamic>? metadata, int? batch, String currentTerm) {
+    final entry = batch == null ? null : (metadata?['curricula'] as Map?)?['$batch'];
+    if (entry is! Map) return null;
+    final term = entry['term'] as String? ?? '';
+    if (term.isNotEmpty && currentTerm.isNotEmpty && term != currentTerm) return null;
+    return entry['updatedAt'] as String?;
+  }
+
   static CollectionReference<Map<String, dynamic>> examSeatingRef(FirebaseFirestore firestore, [String? campus]) {
     return firestore.collection(FirestoreCollections.campuses).doc(campus ?? campusId).collection(FirestoreCollections.examSeating);
   }

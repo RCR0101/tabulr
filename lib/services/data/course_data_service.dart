@@ -6,6 +6,8 @@ import '../../constants/app_constants.dart';
 import '../../models/course.dart';
 import 'admin_service.dart';
 import 'campus_service.dart';
+import 'config_service.dart';
+import 'student_batch.dart';
 import 'courses_master_service.dart';
 import 'local_cache_service.dart';
 import '../ui/secure_logger.dart';
@@ -32,12 +34,16 @@ class CourseDataService {
   List<Course>? _cachedCourses;
   DateTime? _lastFetchTime;
   Campus? _cachedCampus;
+
+  /// Signing in can change this, and with it the timetable to show.
+  int? _cachedBatch;
   String? _cachedVersion;
   Completer<List<Course>>? _loadCompleter;
 
   /// The campus [_loadCompleter] is loading. A caller for another campus must
   /// not join it: it would be handed the wrong campus's courses.
   Campus? _loadCampus;
+  int? _loadBatch;
 
   /// Key used to stash the doc id inside the cached payload so [Course.fromJson]
   /// can be given the same courseCode it would get from the live doc.
@@ -109,15 +115,18 @@ class CourseDataService {
     String? missReason;
     try {
       final currentCampus = CampusService.currentCampus;
+      final batch = clampedStudentBatch();
 
-      final cacheValid = await _isCacheValid(currentCampus);
+      final cacheValid = await _isCacheValid(currentCampus, batch);
 
       if (cacheValid && _cachedCourses != null) {
         cacheHit = true;
         return _cachedCourses!;
       }
       
-      if (_loadCompleter != null && _loadCampus == currentCampus) {
+      if (_loadCompleter != null &&
+          _loadCampus == currentCampus &&
+          _loadBatch == batch) {
         return _loadCompleter!.future;
       }
 
@@ -125,13 +134,38 @@ class CourseDataService {
       // not touch the new campus's in-memory cache.
       final completer = _loadCompleter = Completer<List<Course>>();
       _loadCampus = currentCampus;
+      _loadBatch = batch;
       final campusId = currentCampus.code;
       // Persistent cache key. The in-memory cache only survives one session;
       // this one survives page reloads, which is what actually drives reads.
       final cacheKey = 'courses_$campusId';
-      bool stillCurrent() => CampusService.currentCampus == currentCampus;
+      bool stillCurrent() =>
+          CampusService.currentCampus == currentCampus &&
+          clampedStudentBatch() == batch;
       void release() {
         if (identical(_loadCompleter, completer)) _loadCompleter = null;
+      }
+      List<Course> finish(List<Course> courses, String? version) {
+        if (stillCurrent()) {
+          _cachedCourses = courses;
+          _lastFetchTime = DateTime.now();
+          _cachedCampus = currentCampus;
+          _cachedBatch = batch;
+          _cachedVersion = version;
+        }
+        completer.complete(courses);
+        release();
+        return courses;
+      }
+
+      Future<List<Course>?> ownTimetable(Map<String, dynamic>? metadata) async {
+        final rows = await _curriculumRows(campusId, batch, metadata);
+        return rows == null
+            ? null
+            : finish(
+                await _coursesFromCachedChunked(rows),
+                _versionFor(metadata, batch),
+              );
       }
 
       try {
@@ -148,17 +182,13 @@ class CourseDataService {
           onMiss: (r) => missReason = r,
         );
         if (cachedMaps != null && cachedMaps.isNotEmpty) {
-          final cachedCourses = await _coursesFromCachedChunked(cachedMaps);
-          if (stillCurrent()) {
-            _cachedCourses = cachedCourses;
-            _lastFetchTime = DateTime.now();
-            _cachedCampus = currentCampus;
-            _cachedVersion = freshMetadata?['version'] as String?;
-          }
+          final own = await ownTimetable(freshMetadata);
+          if (own != null) return own;
           cacheHit = true;
-          completer.complete(cachedCourses);
-          release();
-          return cachedCourses;
+          return finish(
+            await _coursesFromCachedChunked(cachedMaps),
+            freshMetadata?['version'] as String?,
+          );
         }
 
         // The page size exceeds today's catalogue, so this is one trip. The
@@ -170,20 +200,15 @@ class CourseDataService {
         // newer.
         final readAt = DateTime.now();
 
-        final version = (await metadataFuture)?['version'] as String?;
+        final metadata = await metadataFuture;
+        final own = await ownTimetable(metadata);
+        if (own != null) return own;
+        final version = metadata?['version'] as String?;
         final bundled = await _readBundle(campusId, version);
         if (bundled != null) {
           final courses = await _coursesFromCachedChunked(bundled);
-          if (stillCurrent()) {
-            _cachedCourses = courses;
-            _lastFetchTime = DateTime.now();
-            _cachedCampus = currentCampus;
-            _cachedVersion = version;
-          }
           await _localCache.write(cacheKey, bundled, readAt: readAt);
-          completer.complete(courses);
-          release();
-          return courses;
+          return finish(courses, version);
         }
 
         final allCourses = <Course>[];
@@ -225,20 +250,11 @@ class CourseDataService {
           }
         }
 
-        if (stillCurrent()) {
-          _cachedCourses = allCourses;
-          _lastFetchTime = DateTime.now();
-          _cachedCampus = currentCampus;
-          _cachedVersion = version;
-        }
-
         // Persist so the next page load costs 1 read instead of a full scan.
         await _localCache.write(cacheKey, rawDocs, readAt: readAt);
         unawaited(_publishBundle(currentCampus, version, rawDocs));
 
-        completer.complete(allCourses);
-        release();
-        return allCourses;
+        return finish(allCourses, version);
       } catch (e) {
         if (!completer.isCompleted) completer.completeError(e);
         release();
@@ -262,6 +278,46 @@ class CourseDataService {
         if (missReason != null) 'miss_reason': missReason,
       });
     }
+  }
+
+  static String? _curriculumStampOf(Map<String, dynamic>? metadata, int? batch) =>
+      CampusService.curriculumStamp(
+          metadata, batch, ConfigService().currentTerm);
+
+  /// Changes whenever the timetable [batch] should see does.
+  static String? _versionFor(Map<String, dynamic>? metadata, int? batch) {
+    final own = _curriculumStampOf(metadata, batch);
+    return own == null ? (metadata?['version'] as String?) : 'own $own';
+  }
+
+  /// [batch]'s own timetable, or null when it uses the shared one. A failed
+  /// read throws: quietly showing the shared one could mark saved sections as
+  /// gone.
+  Future<List<Map<String, dynamic>>?> _curriculumRows(
+    String campusId,
+    int? batch,
+    Map<String, dynamic>? metadata,
+  ) async {
+    final stamp = _curriculumStampOf(metadata, batch);
+    if (stamp == null) return null;
+    final key = 'courses_${campusId}_own';
+    final tag = '$batch $stamp';
+    final saved = await _localCache.read(key, maxAgeHours: 24 * 60);
+    if (saved != null && saved.isNotEmpty && saved.first['tag'] == tag) {
+      return saved.sublist(1);
+    }
+    final data =
+        (await CampusService.curriculumTimetableRef(_firestore, campusId, batch!)
+                .get())
+            .data();
+    if (data == null) return null;
+    final rows = [
+      for (final c in jsonDecode(data['coursesJson'] as String) as List)
+        Map<String, dynamic>.from(c as Map),
+    ];
+    if (rows.isEmpty) return null;
+    await _localCache.write(key, [{'tag': tag}, ...rows]);
+    return rows;
   }
 
   @visibleForTesting
@@ -343,10 +399,10 @@ class CourseDataService {
   }
 
 
-  Future<bool> _isCacheValid(Campus currentCampus) async {
+  Future<bool> _isCacheValid(Campus currentCampus, int? batch) async {
     try {
       if (_cachedCourses == null || _lastFetchTime == null) return false;
-      if (_cachedCampus != currentCampus) return false;
+      if (_cachedCampus != currentCampus || _cachedBatch != batch) return false;
 
       final age = DateTime.now().difference(_lastFetchTime!);
       if (age > AppDurations.cacheTimeout) return false;
@@ -355,7 +411,7 @@ class CourseDataService {
       if (age < AppDurations.versionCheckInterval) return true;
 
       final metadata = await _getCurrentMetadata(currentCampus);
-      final currentVersion = metadata?['version'] as String?;
+      final currentVersion = _versionFor(metadata, batch);
 
       if (currentVersion == null) return true;
 
@@ -383,6 +439,7 @@ class CourseDataService {
     _cachedCourses = null;
     _lastFetchTime = null;
     _cachedCampus = null;
+    _cachedBatch = null;
     _cachedVersion = null;
   }
 
