@@ -1,19 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/services/data/professor_service.dart';
 
-/// Field mapping for a professor's schedule rows.
-///
-/// Two writers disagree on spelling and both have to parse:
-///   * rebuildProfessorSchedules (functions/admin.js) writes snake_case
-///     (`course_code`, `section_id`) straight into Firestore;
-///   * ProfessorScheduleEntry.toJson writes camelCase, and backs the local
-///     cache.
-///
-/// Reading only camelCase left courseCode and sectionId empty for everything
-/// that came from Firestore. Nothing threw — the chips in a professor's
-/// schedule dialog just rendered a blank label, and `addable` (which matches
-/// the entry's course code against the open timetable's catalogue) could never
-/// match, so tap-to-add silently did nothing.
+/// functions/admin.js writes snake_case and the local cache camelCase. Both
+/// have to parse, or the professor's section chips do nothing.
 void main() {
   group('ProfessorScheduleEntry.fromJson', () {
     test('reads the snake_case shape Firestore holds', () {

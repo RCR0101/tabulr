@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/course_type.dart';
 import 'package:timetable_maker/screens/cgpa_trajectory_screen.dart';
@@ -7,11 +8,11 @@ import 'package:timetable_maker/widgets/charts/cgpa_trajectory_chart.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// Renders the CGPA trajectory for a long record (nine graded terms, two summer
-/// terms, one bad semester) with a target set, so label crowding shows at
-/// phone width.
+/// Renders the CGPA trajectory for a long record, to check label crowding on a
+/// phone.
 void main() {
   setUpAll(loadPreviewFont);
+  setUp(() => SharedPreferences.setMockInitialValues({'cgpa_target_main': 8.0}));
 
   SemesterData sem(String name, List<String> grades, {double credits = 4}) =>
       SemesterData(
@@ -51,8 +52,6 @@ void main() {
           home: CgpaTrajectoryScreen(cgpaData: data),
         ),
       );
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, '8');
       await tester.pumpAndSettle();
 
       // Readout starts on the latest semester…

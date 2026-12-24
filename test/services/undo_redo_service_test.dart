@@ -183,13 +183,7 @@ void main() {
     });
   });
 
-  // ── Soak ─────────────────────────────────────────────────────────────
-  //
-  // The groups above cover specific behaviours. This drives thousands of
-  // random push/undo/redo sequences against an independent two-stack
-  // reference model and asserts the observable state (canUndo/canRedo,
-  // descriptions, every restored snapshot) matches at each step — while
-  // proving the undo stack stays bounded and redo is dropped on a new edit.
+  // -- Soak -- Random push/undo/redo sequences against a two-stack model.
 
   final results = <Map<String, dynamic>>[];
   void record(String name, bool passed, int ms, [String? error]) {

@@ -1,11 +1,5 @@
-/// An admin-defined group that segments first-year CDCs.
-///
-/// A group owns the CDC lists for the first two semesters (1-1 and 1-2) and
-/// the set of branches assigned to it. Every member branch inherits the
-/// group's first-year CDCs — that's how groups "segment" the Course Guide.
-///
-/// A branch belongs to at most one group. Branches that aren't in any group
-/// are treated as "ungrouped" by the admin UI.
+/// A set of branches that share the same first-year CDCs (1-1 and 1-2). A
+/// branch belongs to at most one group.
 class BranchGroup {
   String id;
   String name;

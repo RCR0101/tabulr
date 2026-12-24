@@ -19,9 +19,8 @@ enum BugStatus {
       values.firstWhere((s) => s.id == id, orElse: () => pending);
 }
 
-/// Category → sub-category options shown on the report form. Kept intentionally
-/// specific so reports are actionable. Edit here to adjust the taxonomy; the
-/// stored strings are the labels themselves, so keep existing labels stable.
+/// Category and sub-category options on the report form. Reports store the
+/// labels, so keep existing ones stable.
 const Map<String, List<String>> bugReportTaxonomy = {
   'Timetable Builder': [
     'Generator results',
@@ -43,8 +42,7 @@ const Map<String, List<String>> bugReportTaxonomy = {
   ],
   'CGPA Calculator': [
     'Wrong calculation',
-    'Grade Planner',
-    'CG Booster',
+    'Reach a target',
     'Performance sheet import',
     'Auto-load CDCs',
     'Something else',
@@ -111,11 +109,8 @@ const Map<String, List<String>> bugReportTaxonomy = {
   ],
 };
 
-/// One message in a report's conversation thread.
-///
-/// Lives in `bug_reports/{reportId}/messages`. Who may post is enforced by
-/// firestore.rules: admins, and the report's own author. [isAdmin] is validated
-/// against the writer's real role there, so it can be trusted for display.
+/// One message in a report's thread, `bug_reports/{reportId}/messages`.
+/// firestore.rules checks [isAdmin] against the writer's real role.
 class BugMessage {
   final String id;
   final String authorUid;

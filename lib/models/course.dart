@@ -1,3 +1,4 @@
+import '../utils/name_utils.dart';
 import '../constants/app_constants.dart';
 export '../constants/app_constants.dart' show TimeSlot, ExamSlotConstants;
 
@@ -13,13 +14,8 @@ enum CreditBasis {
   final String label;
 }
 
-/// One way a course is on offer: a com cod, and the credits that go with it.
-///
-/// From 2026-27 Pilani prints some courses twice — once normally, once under a
-/// com cod >= 5000 for the 2026 batch, stated in contact hours rather than
-/// units. Same sections, same rooms, same times; what differs is which row a
-/// student registers under. Both are offered simultaneously, so this is a
-/// choice to show rather than a duplicate to hide.
+/// One way a course is on offer: a com cod and its credits. From 2026-27 some
+/// courses are printed twice, in units and in contact hours for the 2026 batch.
 class CourseVariant {
   const CourseVariant({
     required this.comCode,
@@ -55,12 +51,8 @@ class CourseVariant {
       };
 }
 
-/// A BITS course offering for a particular semester and campus.
-///
-/// Contains the full catalog entry: credits, all available sections
-/// (lectures, practicals, tutorials), and exam schedules.
-/// Deserialized from Firestore via [Course.fromJson]; the JSON uses
-/// both snake_case (uploader output) and camelCase (app-serialized) keys.
+/// A course as offered in one semester on one campus. The JSON uses snake_case
+/// from the uploader and camelCase from the app.
 class Course {
   final String courseCode;
   final String courseTitle;
@@ -68,11 +60,8 @@ class Course {
   final double practicalCredits;
   final double totalCredits;
 
-  /// Contact hours, for the batches whose booklet row is printed in them.
-  ///
-  /// A separate number from [totalCredits], not a multiple of it: Pilani's
-  /// CHEM U101 is 3 units and 7 credit hours. 0 where the booklet prints none,
-  /// which is every Hyderabad and Goa course today.
+  /// Contact hours, or 0 where the booklet prints none. Not a multiple of
+  /// [totalCredits]: CHEM U101 is 3 units and 7 hours.
   final double totalCreditHours;
 
   /// Every com cod this course was printed under. Two for a Pilani course that
@@ -84,10 +73,6 @@ class Course {
   final List<CourseVariant> _storedVariants;
 
   /// The ways this course can be taken, always at least one.
-  ///
-  /// Synthesised from the course's own credits when the booklet offers it a
-  /// single way, which is every course outside Pilani's 2026-batch pairs — so
-  /// a caller can render or choose without asking which case it is in.
   List<CourseVariant> get variants => _storedVariants.isNotEmpty
       ? _storedVariants
       : [
@@ -109,10 +94,6 @@ class Course {
       );
 
   /// Whether this course can be taken on [basis] at all.
-  ///
-  /// Most courses offer exactly one, which is what makes this a filter: a
-  /// credit-hours timetable cannot hold a course the booklet only prints units
-  /// for, so showing it in the list would only lead to a refusal later.
   bool offersBasis(CreditBasis basis) => variants.any((v) => v.basis == basis);
 
   /// The variant to use on [basis], or null when the course is not offered
@@ -175,22 +156,19 @@ class Course {
     final code = courseCode ?? json['courseCode'] ?? '';
     final lecture = (json['lecture_credits'] ?? json['lectureCredits'] ?? 0).toDouble();
     final practical = (json['practical_credits'] ?? json['practicalCredits'] ?? 0).toDouble();
-    // Prefer the stored unit count (U). Many BITS courses — projects, theses,
-    // labs, seminars — carry units that are NOT lecture + practical (the PDF
-    // gives them as "- - 3"), so falling back to L+P here reported 0 for all of
-    // them. Only fall back when no total was persisted (older data).
+    // Prefer the stored unit count: projects, theses and labs carry units that
+    // aren't L + P. Older data has no total.
     final storedTotal = json['total_credits'] ?? json['totalCredits'] ?? json['credits'];
     return Course(
       courseCode: code,
-      courseTitle: resolvedTitle ?? json['courseTitle'] ?? code,
+      courseTitle: readableTitle(resolvedTitle ?? json['courseTitle'] ?? code),
       lectureCredits: lecture,
       practicalCredits: practical,
       totalCredits: storedTotal != null
           ? (storedTotal as num).toDouble()
           : lecture + practical,
-      // Never falls back to units or to L + P: an absent value means the
-      // booklet printed no hours for this course, not that they equal
-      // something else. Rendering must say "not published", not guess.
+      // 0 means the booklet printed no hours. Show "not published", don't guess
+      // from units.
       totalCreditHours:
           ((json['total_credit_hours'] ?? json['totalCreditHours']) as num?)
                   ?.toDouble() ??
@@ -218,10 +196,7 @@ class Course {
   }
 }
 
-/// One section (lecture, practical, or tutorial) of a [Course].
-///
-/// A section can have multiple [ScheduleEntry]s when it meets at different
-/// day/hour combinations (e.g. MWF hour 3 + T hour 7).
+/// One lecture, practical or tutorial section of a [Course].
 class Section {
   /// E.g. "L1", "P2", "T1".
   final String sectionId;
@@ -317,9 +292,8 @@ class ScheduleEntry {
 
   factory ScheduleEntry.fromJson(Map<String, dynamic> json) {
     return ScheduleEntry(
-      // Defensive: drop an unrecognised day rather than crashing the load or
-      // defaulting to a wrong day (a class on the wrong weekday is worse than a
-      // missing one).
+      // Drop an unrecognised day: a class on the wrong weekday is worse than a
+      // missing one.
       days: (json['days'] as List)
           .map((d) => DayOfWeek.values
               .cast<DayOfWeek?>()
@@ -378,11 +352,8 @@ enum SectionType { L, P, T }
 // ignore: constant_identifier_names
 enum DayOfWeek { M, T, W, Th, F, S }
 
-/// Exam time windows. MS* slots are for midsems; FN/AN are for compres.
-/// Maps hour indices and [TimeSlot]s to human-readable clock strings,
-/// with campus-specific overrides for exam windows.
-/// Data lives in [ExamSlotConstants] and [ScheduleConstants]; this class
-/// provides convenience accessors.
+/// Turns hours and exam [TimeSlot]s into clock times, with per-campus exam
+/// windows.
 class TimeSlotInfo {
   static const Map<TimeSlot, String> timeSlotNames =
       ExamSlotConstants.defaultTimeSlotNames;
@@ -427,13 +398,8 @@ class TimeSlotInfo {
     return getScheduleEntryNames(schedule).join(', ');
   }
 
-  /// "M W F · 10 AM" rather than "M 10:00-10:50 AM, W 10:00-10:50 AM, F …".
-  ///
-  /// The days share an hour far more often than not, so repeating the clock
-  /// time per day was the single widest string on a course card — wide enough that
-  /// it truncated mid-word.
-  ///
-  /// [longDays] writes "Tue" for where there is room and "T" could be missed.
+  /// "M W F · 10 AM": days sharing an hour are grouped. [longDays] writes "Tue"
+  /// instead of "T".
   static String compactSchedule(
     List<ScheduleEntry> schedule, {
     bool longDays = false,
@@ -472,3 +438,7 @@ class TimeSlotInfo {
         ExamSlotConstants.campusExamStartTimes['hyderabad']!;
   }
 }
+
+/// A room, or that there is none yet.
+String roomLabel(String room) =>
+    room.trim().isEmpty ? 'Room not announced' : room.trim();

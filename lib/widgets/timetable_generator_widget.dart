@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
+import '../services/ui/secure_logger.dart';
 import '../models/course.dart';
 import '../utils/course_utils.dart';
 import '../models/timetable_constraints.dart';
@@ -22,6 +23,7 @@ import '../models/timetable.dart' as tt_model;
 import '../screens/timetable_comparison_screen.dart';
 import '../utils/page_transitions.dart';
 import '../utils/design_constants.dart';
+import 'common/app_tab_bar.dart';
 import 'common/app_dialog.dart';
 import 'common/app_button.dart';
 import 'generated_timetable_card.dart';
@@ -49,15 +51,12 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   final TimetableGeneratorController _ctrl = TimetableGeneratorController();
   final ValueNotifier<bool> _isAutoLoadingCDCs = ValueNotifier(false);
 
-  /// Indices into `_ctrl.rankedTimetables` currently picked for comparison.
-  /// A ValueNotifier rather than State: toggling a compare checkbox is a
-  /// results-panel concern and must not repaint the configuration form.
+  /// Which results are picked for comparison. A ValueNotifier, so ticking one
+  /// doesn't rebuild the form.
   final ValueNotifier<Set<int>> _compareSelection = ValueNotifier(const {});
   TabController? _tabController;
 
-  // Loaded once for the prereq warning: the student's cleared courses and the
-  // prereq requirements keyed by course code. Both are best-effort — if either
-  // is unavailable the warning simply stays quiet.
+  // For the prerequisite warning, which stays quiet if either is missing.
   AcademicRecord _record = AcademicRecord.empty;
   final Map<String, CoursePrerequisites> _prereqByCode = {};
 
@@ -96,13 +95,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     super.dispose();
   }
 
-  /// Subscribes a panel to one slice of the controller.
-  ///
-  /// Replaces the single `setState(() {})` this widget used to run on every
-  /// notification, which rebuilt the whole 2.6k-line tree — both config panels,
-  /// the importance grid, the generate button AND the results list — whenever
-  /// one checkbox moved. Slices keep a constraint edit out of the course
-  /// search's typeahead and out of the results list entirely.
+  /// Rebuilds a panel only when its slice of the controller changes.
   Widget _watch(Listenable slice, Widget Function() build) =>
       ListenableBuilder(listenable: slice, builder: (_, __) => build());
 
@@ -113,18 +106,9 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     if (isMobile) {
       return Column(
           children: [
-            Material(
-              color: Theme.of(context).colorScheme.surface,
-              child: TabBar(
-                controller: _tabController,
-                tabs: const [
-                  Tab(icon: Icon(Icons.settings), text: 'Configure'),
-                  Tab(icon: Icon(Icons.view_list), text: 'Results'),
-                ],
-                labelColor: Theme.of(context).colorScheme.primary,
-                unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                indicatorColor: Theme.of(context).colorScheme.primary,
-              ),
+            AppTabBar(
+              controller: _tabController,
+              tabs: const [Tab(text: 'Configure'), Tab(text: 'Results')],
             ),
             Expanded(
               child: TabBarView(
@@ -183,7 +167,6 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Left panel - Configuration
         Expanded(
           flex: 1,
           child: Column(
@@ -222,7 +205,6 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           ),
         ),
         const SizedBox(width: 16),
-        // Right panel - Results
         Expanded(
           flex: 2,
           child: _watch(_ctrl.results, _buildResultsPanel),
@@ -238,49 +220,52 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         borderRadius: AppDesign.cardBorderRadius(context),
         border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(ThemeGeometry.of(context).cardRadius),
-                topRight: Radius.circular(ThemeGeometry.of(context).cardRadius),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(ThemeGeometry.of(context).cardRadius),
+                  topRight: Radius.circular(ThemeGeometry.of(context).cardRadius),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.settings,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Course Selection',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ],
               ),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.settings,
-                  color: Theme.of(context).colorScheme.primary,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Course Selection',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildCourseSelection(),
+                  _buildPrereqWarning(),
+                ],
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildCourseSelection(),
-                _buildPrereqWarning(),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -292,9 +277,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         borderRadius: AppDesign.cardBorderRadius(context),
         border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
-      // The panel's card colour would otherwise hide the ink/background of the
-      // CheckboxListTiles inside it. A transparent Material puts those effects
-      // back on top of the card, clipped to the same corners.
+      // A transparent Material, or the card's colour hides the checkboxes' ink.
       child: Material(
         type: MaterialType.transparency,
         borderRadius: AppDesign.cardBorderRadius(context),
@@ -350,103 +333,99 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         borderRadius: AppDesign.cardBorderRadius(context),
         border: Border.all(color: Theme.of(context).colorScheme.outline),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(ThemeGeometry.of(context).cardRadius),
-                topRight: Radius.circular(ThemeGeometry.of(context).cardRadius),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(ThemeGeometry.of(context).cardRadius),
+                  topRight: Radius.circular(ThemeGeometry.of(context).cardRadius),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.view_list,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Generated Timetables',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (_ctrl.rankedTimetables.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                        borderRadius: AppDesign.cardBorderRadius(context),
+                      ),
+                      child: Text(
+                        '${_ctrl.rankedTimetables.length} found',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.view_list,
-                  color: Theme.of(context).colorScheme.primary,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Generated Timetables',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-                const Spacer(),
-                if (_ctrl.rankedTimetables.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                      borderRadius: AppDesign.cardBorderRadius(context),
-                    ),
-                    child: Text(
-                      '${_ctrl.rankedTimetables.length} found',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.primary,
-                        fontWeight: FontWeight.w500,
+            // The switcher only animates because the two branches have different
+            // keys.
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeIn,
+                child: _ctrl.rankedTimetables.isEmpty
+                    ? KeyedSubtree(
+                        key: const ValueKey('results-empty'),
+                        child: EmptyResults(
+                          isGenerating: _ctrl.isGenerating,
+                          result: _ctrl.rankingResult,
+                          relaxations: _ctrl.hardConstraintRelaxations,
+                          onRelax: _applyRelaxation,
+                        ),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey('results-list'),
+                        child: _buildGeneratedTimetables(),
                       ),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
-          // Results appear after a visibly slow generate, and previously
-          // replaced the empty state in one hard cut. The keys are what make
-          // the switcher fire: without them the two branches are both a
-          // Widget subtree at the same position and it cross-fades nothing.
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 260),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeIn,
-              child: _ctrl.rankedTimetables.isEmpty
-                  ? KeyedSubtree(
-                      key: const ValueKey('results-empty'),
-                      child: EmptyResults(
-                        isGenerating: _ctrl.isGenerating,
-                        result: _ctrl.rankingResult,
-                        relaxations: _ctrl.hardConstraintRelaxations,
-                        onRelax: _applyRelaxation,
-                      ),
-                    )
-                  : KeyedSubtree(
-                      key: const ValueKey('results-list'),
-                      child: _buildGeneratedTimetables(),
-                    ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  /// Pulls the CDCs for the student's degree+year (via the shared dialog) and
-  /// drops the course codes straight into the mandatory list — the generator
-  /// picks the actual sections. Codes already sitting in the optional list are
-  /// promoted to mandatory rather than duplicated.
+  /// Adds the student's CDCs to the mandatory list, moving any that were
+  /// optional.
   Future<void> _autoAddCDCs() async {
-    final result = await AppDialog.adaptive<AutoLoadCDCResult>(
-      context: context,
-      title: 'Load Compulsory Courses',
-      content: const AutoLoadCDCDialog(),
-    );
+    final result = await AppDialog.open<AutoLoadCDCResult>(
+        context: context,
+        builder: (_) => const AutoLoadCDCDialog(),
+      );
     if (result == null || !mounted) return;
 
     _isAutoLoadingCDCs.value = true;
     try {
-      // Codes, not sections: the generator chooses sections itself, and asking
-      // for sections dropped every CDC whose lecture clashed with one already
-      // picked — plus the lab-only ones, which have no lecture at all.
-      final codes = await AutoLoadCDCService().loadCDCCodesForDegree(
+      // Codes, not sections: the generator picks those.
+      final all = await AutoLoadCDCService().loadCDCCodesForDegree(
         primaryBranch: result.primaryBranch,
         secondaryBranch: result.secondaryBranch,
         semester: result.semester,
@@ -456,29 +435,39 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       );
       if (!mounted) return;
 
+      final untimed = {
+        for (final c in widget.availableCourses)
+          if (c.isUnscheduled) c.courseCode,
+      };
+      final codes = all.where((c) => !untimed.contains(c)).toList();
+      final leftOut = all.where(untimed.contains).join(', ');
       final added = _ctrl.addMandatoryCourses(codes);
 
       if (added > 0) {
-        ToastService.showSuccess('Added $added CDC${added > 1 ? 's' : ''} to mandatory courses');
+        ToastService.showSuccess(
+            'Added $added CDC${added > 1 ? 's' : ''} to mandatory courses'
+            '${leftOut.isEmpty ? '' : '. Left out $leftOut: no class times yet'}');
       } else if (codes.isNotEmpty) {
         ToastService.showInfo('All CDCs for that branch and year are already added');
+      } else if (leftOut.isNotEmpty) {
+        ToastService.showInfo('No class times yet for $leftOut');
       } else {
         ToastService.showInfo('No CDC courses found for the selected branch and year');
       }
     } catch (e) {
-      if (mounted) ToastService.showError('Could not auto-add CDCs: $e');
+      SecureLogger.error('UI', 'Could not auto-add CDCs', e);
+      if (mounted) {
+        ToastService.showError(
+          'Couldn\'t add your compulsory courses. Check your connection and try again.',
+        );
+      }
     } finally {
       if (mounted) _isAutoLoadingCDCs.value = false;
     }
   }
 
-  /// Which kind of timetable to generate. Explicit, because the generator can
-  /// only produce one basis at a time and inferring it from whatever is
-  /// selected leaves a student with no courses picked no way to say.
-  ///
-  /// Switching clears the selection: those courses cannot be part of a run on
-  /// the other basis, and silently dropping them at generate time would look
-  /// like the generator ignoring the request.
+  /// Which basis to generate in. Switching clears the selection, as those
+  /// courses can't be in the other run.
   Widget _buildBasisToggle() {
     final hasHoursCourses = widget.availableCourses.any(
         (c) => c.offersBasis(CreditBasis.hours));
@@ -674,9 +663,8 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     );
   }
 
-  /// Advisory banner: for each selected course whose `pre` requirements the
-  /// student's record shows as not-yet-cleared, list what's still missing.
-  /// Never blocks generation — some students clear things off-record.
+  /// Lists the prerequisites each selected course still needs. Never blocks
+  /// generation.
   Widget _buildPrereqWarning() {
     if (_prereqByCode.isEmpty) return const SizedBox.shrink();
 
@@ -729,7 +717,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
                   children: [
                     TextSpan(text: '${e.key} ', style: const TextStyle(fontWeight: FontWeight.w600)),
                     TextSpan(
-                      text: e.value.isEmpty ? '— prerequisites not met' : '— needs ${e.value.join(", ")}',
+                      text: e.value.isEmpty ? 'prerequisites not met' : 'needs ${e.value.join(", ")}',
                     ),
                   ],
                 ),
@@ -754,7 +742,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           style: AppDesign.fieldText(context, size: 14),
           decoration: AppDesign.inputDecoration(
             context,
-            hint: 'Search courses by code or name...',
+            hint: 'Search courses by code or name…',
             prefixIcon: const Icon(Icons.search),
           ),
         );
@@ -762,10 +750,11 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       suggestionsCallback: (pattern) {
         if (pattern.trim().isEmpty) return <Course>[];
 
-        // "Has a credit value at all, on this run's basis" — the old test was
-        // totalCredits != 0, which is true of no credit-hours course, so none
-        // of them could be searched for here.
+        // Has a credit value on this run's basis. totalCredits is 0 for
+        // credit-hours courses.
+        // One with no class times can't be placed, so a run would find nothing.
         final schedulable = widget.availableCourses.where((course) =>
+            !course.isUnscheduled &&
             course.offersBasis(_ctrl.creditBasis) &&
             (course.variantOn(_ctrl.creditBasis)?.amount ?? 0) != 0);
         // Ranked by CourseUtils, so the cap trims the least relevant tail
@@ -788,9 +777,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          // On the run's own basis. Printing totalCredits regardless showed
-          // every credit-hours course as "0 credits" — including the CDCs that
-          // carry no unit count at all, like the first-year labs.
+          // On the run's own basis.
           trailing: Text(_amountLabel(course)),
         );
       },
@@ -989,7 +976,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
                 Icon(Icons.warning_amber_rounded, size: 13, color: scheme.error.withValues(alpha: 0.7)),
                 const SizedBox(width: 4),
                 Text(
-                  'Timing conflict — drag to set priority',
+                  'Timing conflict. Drag to set priority',
                   style: TextStyle(
                     fontSize: 11,
                     color: scheme.error.withValues(alpha: 0.7),
@@ -1111,13 +1098,16 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         }
       }
     } catch (e) {
-      ToastService.showError('Error generating timetables: $e');
+      SecureLogger.error('UI', 'Error generating timetables', e);
+      ToastService.showError(
+        'Couldn\'t make timetables from those choices. Change one and try again.',
+      );
     }
   }
 
   Future<void> _applyRelaxation(ConstraintRelaxation relaxation) async {
     _ctrl.applyRelaxation(relaxation);
-    ToastService.showInfo('${relaxation.label}. Regenerating...');
+    ToastService.showInfo('${relaxation.label}. Regenerating…');
     await _generateTimetables();
   }
 
@@ -1129,22 +1119,18 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       );
       return;
     }
-    ToastService.showInfo('Protecting ${axis.shortLabel}. Regenerating...');
+    ToastService.showInfo('Protecting ${axis.shortLabel}. Regenerating…');
     await _generateTimetables();
   }
 
   Widget _buildGeneratedTimetables() {
-    // No Expanded here: the caller already wraps this in one. Nesting a second
-    // put a Flex-only ParentDataWidget inside the AnimatedSwitcher's Stack,
-    // which asserts as soon as any result is shown.
+    // No Expanded here: the caller has one, and a second one asserts.
     return Card(
         margin: const EdgeInsets.all(8),
         child: Column(
           children: [
-            // Only the compare header and the card list care about the compare
-            // selection, so the ValueListenableBuilders sit around those two
-            // rather than around the panel. Ticking a checkbox on one card no
-            // longer rebuilds the refine chips or the diagnosis banner.
+            // Only these two depend on the compare selection, so only they
+            // rebuild.
             ValueListenableBuilder<Set<int>>(
               valueListenable: _compareSelection,
               builder: (context, selection, _) {
@@ -1186,10 +1172,8 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
                 );
               },
             ),
-            // The chips show whether each refinement is currently in effect,
-            // which is constraint/importance state — so they have to watch
-            // those too, or editing the same setting by hand in the Configure
-            // panel leaves a chip stuck reading "on".
+            // The chips show what is in effect, so they watch the constraints
+            // too.
             _watch(
               Listenable.merge([_ctrl.constraints, _ctrl.importance]),
               _buildRefineChips,
@@ -1219,11 +1203,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     );
   }
 
-  /// One-tap "make the results more like this" nudges. Each tweaks a constraint
-  /// or weight (reflected live in the Configure tab) and regenerates.
-  /// Feasibility diagnosis: intents that no clash-free option could fully meet.
-  /// This is the system doing the "is my wish list even possible" discovery the
-  /// user can't, and handing back why.
+  /// Preferences that no clash-free option could fully meet.
   Widget _buildDiagnosis() {
     final notes = _ctrl.rankingResult?.unmetIntents ?? const <String>[];
     if (notes.isEmpty) return const SizedBox.shrink();
@@ -1283,13 +1263,8 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     );
   }
 
-  /// The one-tap nudges under the results, and how to take each one back.
-  ///
-  /// `read`/`write` are a pair over one controller field, so applying stores
-  /// the previous value and reverting restores exactly it. `isOn` is derived
-  /// from live controller state rather than a local flag: editing the same
-  /// setting by hand in the Configure panel releases the chip instead of
-  /// leaving it stuck on claiming credit for a value it no longer set.
+  /// The one-tap nudges under the results. Each restores the previous value
+  /// when undone, and `isOn` follows the live setting.
   List<_Refinement> get _refinements => [
         _Refinement<int>(
           label: 'Less packed',
@@ -1341,7 +1316,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         showCheckmark: false,
         avatar: Icon(on ? Icons.check : r.icon,
             size: 15, color: on ? scheme.onSecondaryContainer : null),
-        label: Text(on ? '${r.label} — on' : r.label,
+        label: Text(on ? '${r.label}, on' : r.label,
             style: const TextStyle(fontSize: 12)),
         onSelected:
             _ctrl.isGenerating ? null : (_) => _toggleRefinement(r, on),
@@ -1412,70 +1387,33 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   void _showNoTimetablesDialog([(String, String)? blocking]) {
     AppDialog.adaptive(
       context: context,
-      title: 'No Valid Timetables Found',
-      icon: Icons.warning_amber,
+      title: 'No timetable fits',
+      subtitle: 'Every combination has a clash or breaks one of your rules',
+      icon: Icons.event_busy_outlined,
+      iconColor: AppDesign.warning(context),
       content: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'No conflict-free timetable combinations could be generated with your selected courses and constraints.',
-            style: TextStyle(fontSize: 16),
-          ),
-          // Named when the cause is two courses timetabled on top of each
-          // other: no amount of loosening the preferences below can fix that,
-          // and the generic advice sends the student round in circles.
-          if (blocking != null) ...[
-            const SizedBox(height: 12),
+          // Two courses at the same hours: loosening preferences can't fix
+          // that.
+          if (blocking != null)
             Text(
               '${blocking.$1} and ${blocking.$2} clash in every combination of '
               'their sections, so no timetable can hold both.',
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.error),
-            ),
-          ],
-          const SizedBox(height: 16),
-          const Text(
-            'Try the following:',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          const Text('• Remove some time constraints'),
-          const Text('• Select fewer courses'),
-          const Text('• Choose courses with more section options'),
-          const Text('• Adjust your preferences'),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3),
-              borderRadius: AppDesign.buttonBorderRadius(context),
-              border: Border.all(
-                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: Theme.of(context).colorScheme.error,
               ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  size: 16,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'All generated timetables are now conflict-free for better scheduling.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+            )
+          else ...[
+            const Text('You could:'),
+            const SizedBox(height: 8),
+            for (final tip in const [
+              'Free up some of the times you asked to avoid',
+              'Pick fewer courses',
+              'Swap in a course with more sections',
+            ])
+              Text('•  $tip'),
+          ],
         ],
       ),
       actions: [
@@ -1487,11 +1425,8 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     );
   }
 }
-/// One reversible refine nudge over a single controller field.
-///
-/// Generic in the field's type so `read`/`write`/`next` stay type-safe at the
-/// definition site; the `*Dynamic` accessors let the widget hold a
-/// heterogeneous list of them.
+/// One reversible nudge over a single controller field. The `*Dynamic`
+/// accessors allow a mixed list.
 class _Refinement<T> {
   const _Refinement({
     required this.label,

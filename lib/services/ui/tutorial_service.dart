@@ -33,7 +33,6 @@ class TutorialKeys {
   static final semesterTabs = GlobalKey(debugLabel: 'tutorial_semester_tabs');
   static final cgpaActions = GlobalKey(debugLabel: 'tutorial_cgpa_actions');
 
-  // Acad Drives
   static final acadDrivesYourCourses = GlobalKey(
     debugLabel: 'tutorial_your_courses',
   );
@@ -42,7 +41,6 @@ class TutorialKeys {
   );
   static final acadDrivesSearch = GlobalKey(debugLabel: 'tutorial_acad_search');
 
-  // Admin
   static final adminManagement = GlobalKey(debugLabel: 'tutorial_admin_mgmt');
   static final adminTimetableUpload = GlobalKey(
     debugLabel: 'tutorial_admin_tt_upload',
@@ -88,16 +86,13 @@ class TutorialService {
   /// finishing, whereas skipping a full tour only defers it (see [_skipTutorial]).
   bool _currentIsSpotlight = false;
 
-  /// Sections dismissed via Skip in this app session. Combined with the
-  /// persisted `{section}_skipped` marker, this stops a skipped tour from
-  /// re-popping immediately while still allowing an explicit replay.
+  /// Sections skipped in this app session.
   final Set<String> _dismissedThisSession = {};
 
   static String _skippedFlag(String section) => '${section}_skipped';
 
-  /// Set once the user skips *any* tour — suppresses all further auto-tours and
-  /// spotlights so a new user isn't nagged screen after screen. Explicit replay
-  /// (force: true, e.g. "Show me around") bypasses it.
+  /// Set once the user skips any tour, which stops the others from starting by
+  /// themselves.
   static const String _globalSkipFlag = 'onboarding_skipped';
 
   bool get _onboardingSkipped =>
@@ -105,9 +100,7 @@ class TutorialService {
 
   bool _shouldShow(String section) {
     final settings = UserSettingsService();
-    // Settings not loaded for this account yet. Every flag below would read
-    // false — "never seen it" — which is how a finished tour came back on the
-    // next launch. [_autoStart] retries, so the tour still runs if it should.
+    // Until settings load, every flag reads "never seen". [_autoStart] retries.
     if (!settings.isReady) return false;
     // Guests too, once they've chosen guest mode: they are mostly first-years,
     // who need the tour most. Their flags live in this browser's settings.
@@ -138,7 +131,7 @@ class TutorialService {
       key: TutorialKeys.sidebarNav,
       title: 'Everything lives here',
       description:
-          'Choose a workspace: Timetables, Degree, Calendar, Explore or Exams. Related pages live in its tabs; Help & support stays in the footer.',
+          'Choose a workspace: Timetables, Degree, Week & Exams or Explore. Related pages live in its tabs; Help & support stays in the footer.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.right,
     );
@@ -146,7 +139,7 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.newTimetableBtn,
-      title: 'Create a Timetable',
+      title: 'Create a timetable',
       description:
           'Tap here to create a new timetable. You can have multiple timetables to compare different course combinations.',
       shape: TutorialHighlightShape.rRect,
@@ -156,7 +149,7 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.importCodeBtn,
-      title: 'Import from Friends',
+      title: 'Import from friends',
       description:
           'Got a share code from a friend? Import their timetable instantly.',
       shape: TutorialHighlightShape.rRect,
@@ -197,7 +190,7 @@ class TutorialService {
       key: TutorialKeys.commandPalette,
       title: 'Search anything (⌘K / Ctrl+K)',
       description:
-          'Press this — or ⌘K / Ctrl+K — to jump to any feature, action, theme or saved timetable from one search box. The fastest way around Tabulr.',
+          'Press this (or ⌘K / Ctrl+K) to jump to any feature, action, theme or saved timetable from one search box. The fastest way around Tabulr.',
       shape: TutorialHighlightShape.circle,
       align: TutorialCardAlign.bottom,
     );
@@ -205,9 +198,9 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.campusSelector,
-      title: 'Select Campus',
+      title: 'Select campus',
       description:
-          'Choose your campus — Pilani, Goa, or Hyderabad. This loads the correct course catalog and time slots.',
+          'Choose your campus: Pilani, Goa, or Hyderabad. This loads the correct course catalog and time slots.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -227,7 +220,7 @@ class TutorialService {
       key: TutorialKeys.generatorFab,
       title: 'Build your timetable',
       description:
-          'Generate a clash-free timetable automatically, or use Add / Swap when you want to choose sections yourself.',
+          'Generate a clash-free timetable automatically, or use Add / Replace when you want to choose sections yourself.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.auto,
     );
@@ -256,7 +249,7 @@ class TutorialService {
       key: key,
       title: 'Page Guide',
       description:
-          'Tap this anytime to see what you can do on this page — features, shortcuts, and tips.',
+          'Tap this anytime to see what you can do on this page: features, shortcuts, and tips.',
       shape: TutorialHighlightShape.circle,
       align: TutorialCardAlign.bottom,
     );
@@ -284,9 +277,9 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.semesterTabs,
-      title: 'Semester Tabs',
+      title: 'Your semesters',
       description:
-          'Switch between semesters to add courses and grades. Long-press a tab to remove it, or tap + to add a new one.',
+          'Switch between semesters to add courses and grades. You can add or remove a semester here too.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -296,7 +289,7 @@ class TutorialService {
       key: TutorialKeys.cgpaActions,
       title: 'Quick Actions',
       description:
-          'Import grades from your performance sheet PDF, load CDCs automatically, or plan future grades with Grade Planner and CG Booster.',
+          'Import grades from your performance sheet PDF, load CDCs automatically, or see what it takes to reach a target CGPA.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -333,7 +326,7 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.acadDrivesSearch,
-      title: 'Search Resources',
+      title: 'Search resources',
       description:
           'Search across all courses to find notes, slides, past papers, and assignments.',
       shape: TutorialHighlightShape.rRect,
@@ -427,9 +420,7 @@ class TutorialService {
     );
   }
 
-  /// Auto-starts the timetable editor tour (the editor isn't a shell screen, so
-  /// it has its own entry point). Falls back to the Tools spotlight for users
-  /// who previously skipped the full editor tour.
+  /// Starts the editor tour, or the Tools spotlight for users who skipped it.
   void autoStartEditor(
     BuildContext context, {
     required bool Function() isMounted,
@@ -443,12 +434,9 @@ class TutorialService {
     );
   }
 
-  /// Cold start races two things we can't predict — auth restoring and the
-  /// first layout pass — so a fixed delay either fires too early (auth not ready
-  /// → tour silently skipped) or misses entirely. This retries on a short
-  /// cadence until the tour shows, the section is permanently done, the widget
-  /// unmounts, or the window elapses. When the tour is already done (e.g. the
-  /// user skipped it in a past session), [spotlight] gets a chance instead.
+  /// Auth and layout finish in no fixed order, so this retries until the tour
+  /// shows, is already done, the widget goes away, or time runs out. When it is
+  /// already done, [spotlight] gets a chance.
   void _autoStart(
     BuildContext context, {
     required String section,
@@ -478,14 +466,11 @@ class TutorialService {
     WidgetsBinding.instance.addPostFrameCallback((_) => attempt(25));
   }
 
-  /// True once the tour has been finished, skipped, or dismissed this session —
-  /// i.e. there's permanently nothing to auto-show. Distinct from a transient
-  /// "auth not ready yet", which [_autoStart] must keep retrying through.
+  /// True once there is nothing left to show, as opposed to auth not being
+  /// ready yet.
   bool _permanentlyDone(String section) {
     final settings = UserSettingsService();
-    // Same reason as [_shouldShow]: unloaded settings answer "no" to
-    // everything, and here that would hand the screen to the skipper spotlight
-    // — for a user who never skipped anything.
+    // Unloaded settings would show the spotlight to someone who never skipped.
     if (!settings.isReady) return false;
     if (_onboardingSkipped) return true;
     if (_dismissedThisSession.contains(section)) return true;
@@ -547,9 +532,8 @@ class TutorialService {
     }
   }
 
-  /// One-time spotlight on the editor Tools menu, shown to users who skipped
-  /// the full editor tour so its nested tools (Course Guide, Prerequisites,
-  /// electives, import/export) aren't lost.
+  /// One-time spotlight on the Tools menu, for users who skipped the editor
+  /// tour.
   void showToolsSpotlight(BuildContext context) {
     _maybeShowSpotlight(
       context,
@@ -558,12 +542,12 @@ class TutorialService {
       key: TutorialKeys.toolsMenu,
       title: 'More tools in here',
       description:
-          'Course Guide, Prerequisites, Discipline & Humanities electives, and import/export all live in this menu.',
+          'Sample timetables, electives, minors, Faculty, and import/export all live in this menu.',
       shape: TutorialHighlightShape.circle,
     );
   }
 
-  /// One-time spotlight on the CGPA quick actions (Grade Planner, CG Booster,
+  /// One-time spotlight on the CGPA quick actions (targets,
   /// imports) for users who skipped the CGPA tour.
   void showCgpaToolsSpotlight(BuildContext context) {
     _maybeShowSpotlight(
@@ -573,7 +557,7 @@ class TutorialService {
       key: TutorialKeys.cgpaActions,
       title: 'Plan ahead from here',
       description:
-          'Grade Planner, CG Booster, performance-sheet import and auto-load CDCs are all tucked into these quick actions.',
+          'Reach a target, performance sheet import and compulsory courses are all in these quick actions.',
       shape: TutorialHighlightShape.rRect,
     );
   }
@@ -674,10 +658,8 @@ class TutorialService {
     }
   }
 
-  /// Skipping a full tour opts the user out of onboarding globally — the
-  /// `_globalSkipFlag` stops every other tour/spotlight from auto-firing so they
-  /// aren't nagged screen after screen. Individual tours stay replayable via
-  /// force (e.g. "Show me around"). Skipping a spotlight just marks it seen.
+  /// Skipping a full tour stops every other one from starting by itself.
+  /// Skipping a spotlight only marks it seen.
   void _skipTutorial() {
     _isShowing = false;
     final section = _currentSection;
@@ -705,17 +687,8 @@ class TutorialService {
     _isShowing = false;
   }
 
-  /// Tears everything down on sign-out.
-  ///
-  /// The coach mark lives in the root overlay, so it survives the swap to the
-  /// login screen and keeps running over it. And every "seen it" answer this
-  /// service holds belongs to the account that just left — carrying
-  /// [_dismissedThisSession] into the next sign-in is what makes a tour skip
-  /// (or repeat) for the wrong person.
-  ///
-  /// Removes the overlay directly rather than via [dismiss]: `skip()` would
-  /// fire `onSkip` and write a completion flag for whoever is signed in by the
-  /// time it lands.
+  /// Clears everything on sign-out. Removes the overlay directly, because
+  /// [dismiss] would mark the tour complete for the next account.
   void reset() {
     _removeOverlay();
     _isShowing = false;
@@ -724,10 +697,8 @@ class TutorialService {
     _dismissedThisSession.clear();
   }
 
-  /// Where [key]'s widget sits and how big the screen under it is, or null when
-  /// it isn't laid out and visible. Guards the tour against targets that exist
-  /// in the tree but aren't visible — offstage tab pages (translated off to the
-  /// side), closed drawers/menus, or anything scrolled fully out of view.
+  /// Where [key]'s widget sits and the size of the screen under it, or null
+  /// when it isn't visible.
   ({Rect rect, Size screen})? _targetGeometry(GlobalKey key) {
     final context = key.currentContext;
     if (context == null) return null;
@@ -756,10 +727,8 @@ class TutorialService {
     TutorialCardAlign align = TutorialCardAlign.auto,
     double maxContentWidth = 380,
   }) {
-    // Skip anything that isn't actually visible on the current screen — a null
-    // context, or a widget that's built but off-screen (a closed drawer, an
-    // inactive tab, a collapsed menu). Spotlighting those produces a dark
-    // screen with the highlight in empty space and no way forward on mobile.
+    // Skip targets that aren't on screen, such as a closed drawer or another
+    // tab.
     final geometry = _targetGeometry(key);
     if (geometry == null) return;
 

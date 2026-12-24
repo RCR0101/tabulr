@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
-/// A standardized section header: an optional leading [icon], a [title], an
-/// optional [subtitle], and optional [trailing] widget. Use for the small
-/// titled groupings that recur across settings/admin screens.
+/// A section header with an optional icon, subtitle and trailing widget.
 class SectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;

@@ -9,6 +9,7 @@ import '../../widgets/bug_thread.dart';
 import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
+import '../../widgets/common/app_dropdown.dart';
 
 class BugTrackerScreen extends StatefulWidget {
   const BugTrackerScreen({super.key});
@@ -293,21 +294,8 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
   }
 
   Widget _statusDropdown(BuildContext context, BugReport r) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingSm),
-      decoration: BoxDecoration(
-        borderRadius: AppDesign.inputBorderRadius(context),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.3)),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<BugStatus>(
-          // A square highlight inside a rounded box reads as a stray
-          // grey block; the box border is the focus affordance.
-          focusColor: Colors.transparent,
+    return AppDropdown<BugStatus>(
           value: r.status,
-          isDense: true,
-          borderRadius: AppDesign.inputBorderRadius(context),
           items:
               BugStatus.values
                   .map(
@@ -321,9 +309,7 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
                   )
                   .toList(),
           onChanged: (next) => _changeStatus(r, next),
-        ),
-      ),
-    );
+        );
   }
 
   Future<void> _changeStatus(BugReport r, BugStatus? next) async {

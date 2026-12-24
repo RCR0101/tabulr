@@ -133,13 +133,16 @@
   </script>
 
   <!-- PWA theme color -->
-  <meta name="theme-color" content="#58A6FF">
+  <!-- The phone's bar once installed; the app keeps it the colour of the page. -->
+  <meta name="theme-color" content="#0D1117">
   <meta name="color-scheme" content="dark light">
 
   <!-- iOS PWA support -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- Not black-translucent: it draws the app under the clock and notch, and
+       Flutter web reports no safe area, so the top bar can't be tapped. -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Tabulr">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
@@ -243,6 +246,7 @@
         var fg = localStorage.getItem('tabulr_boot_fg');
         var accent = localStorage.getItem('tabulr_boot_accent');
         if (bg) root.setProperty('--boot-bg', bg);
+        if (bg) document.querySelector('meta[name=theme-color]').content = bg;
         if (fg) root.setProperty('--boot-fg', fg);
         if (accent) root.setProperty('--boot-accent', accent);
       } catch (e) {}

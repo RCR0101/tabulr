@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../screens/course_screen.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../models/faq_content.dart';
@@ -53,7 +54,7 @@ enum CommandCategory {
   context('This Page', Icons.push_pin_outlined),
   plan('Saved Plans', Icons.view_week_outlined),
   course('Courses', Icons.menu_book_outlined),
-  professor('Professors', Icons.person_search_outlined),
+  professor('Faculty', Icons.person_search_outlined),
   minor('Minors', Icons.workspace_premium_outlined),
   navigation('Navigate', Icons.navigation),
   action('Actions', Icons.bolt),
@@ -104,15 +105,6 @@ class CommandPaletteActions {
   static bool _recentsLoaded = false;
 
   static List<SavedTimetablePaletteItem> _savedTimetables = const [];
-
-  /// Pending search string handed from `⌘K` when opening [AppTool.courseCatalog].
-  static String? pendingCourseQuery;
-
-  static String? takePendingCourseQuery() {
-    final q = pendingCourseQuery;
-    pendingCourseQuery = null;
-    return q;
-  }
 
   static void setSavedTimetables(List<SavedTimetablePaletteItem> items) {
     _savedTimetables = List.unmodifiable(items);
@@ -187,7 +179,6 @@ class CommandPaletteActions {
     _recentLabels.clear();
     _recentsLoaded = false;
     _savedTimetables = const [];
-    pendingCourseQuery = null;
   }
 
   static List<String> get recentLabels => List.unmodifiable(_recentLabels);
@@ -373,11 +364,9 @@ class _CommandPaletteState extends State<CommandPalette> {
       );
     }
 
-    // Every shell destination, straight from the registry. Hand-listing these
-    // is what let Minors and Academic FAQ ship to the sidebar and never appear
-    // here; now a new DrawerScreen shows up in both or compiles in neither.
-    // A tool that is also a shell destination wins when there's a timetable to
-    // add to — pushing it keeps the editor underneath, navigating would not.
+    // Every shell destination, from the registry. A tool that is also a
+    // destination wins when a timetable is open, since pushing it keeps the
+    // editor underneath.
     final linkedScreens =
         widget.selectionLink == null
             ? const <DrawerScreen>{}
@@ -431,7 +420,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     if (widget.onToggleTheme != null) {
       nonRecentEntries.add(
         CommandPaletteEntry(
-          label: 'Change Theme',
+          label: 'Change theme',
           subtitle: 'Open the theme picker',
           icon: Icons.brightness_6,
           category: CommandCategory.action,
@@ -460,7 +449,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     }
     nonRecentEntries.addAll([
       CommandPaletteEntry(
-        label: 'Dark Mode',
+        label: 'Dark mode',
         subtitle: 'Always use the dark palette',
         icon: Icons.dark_mode,
         category: CommandCategory.action,
@@ -469,7 +458,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                 themePreferences.setThemeMode(user_settings.AppThemeMode.dark),
       ),
       CommandPaletteEntry(
-        label: 'Light Mode',
+        label: 'Light mode',
         subtitle: 'Always use the light palette',
         icon: Icons.light_mode,
         category: CommandCategory.action,
@@ -478,7 +467,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                 themePreferences.setThemeMode(user_settings.AppThemeMode.light),
       ),
       CommandPaletteEntry(
-        label: 'System Theme Mode',
+        label: 'System theme mode',
         subtitle: 'Match your device setting',
         icon: Icons.brightness_auto,
         category: CommandCategory.action,
@@ -492,7 +481,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     if (widget.onSignOut != null && (auth?.isAuthenticated ?? false)) {
       nonRecentEntries.add(
         CommandPaletteEntry(
-          label: 'Sign Out',
+          label: 'Sign out',
           icon: Icons.logout,
           category: CommandCategory.action,
           onSelect: widget.onSignOut!,
@@ -828,55 +817,25 @@ class _CommandPaletteState extends State<CommandPalette> {
     final out = <CommandPaletteEntry>[
       for (final (c, _) in top)
         CommandPaletteEntry(
-          label: '${c.courseCode} — ${c.title}',
-          subtitle: 'View in Full Catalog (${c.effectiveCredits.toStringAsFixed(0)} cr)',
+          label: '${c.courseCode} · ${c.title}',
+          subtitle: 'Sections, prerequisites, past semesters and papers',
           icon: Icons.menu_book_outlined,
           category: CommandCategory.course,
           keywords: [
             c.courseCode,
             c.courseCode.replaceAll(' ', ''),
             c.title,
+            'prereq prerequisites history',
             if (expandedQ != null) q,
           ],
-          onSelect: () {
-            CommandPaletteActions.pendingCourseQuery = c.courseCode;
-            AppTools.of(AppTool.courseCatalog).pushOn(nav, widget.selectionLink);
-          },
+          onSelect:
+              () => nav.push(
+                FadeSlidePageRoute<void>(page: CourseScreen(code: c.courseCode)),
+              ),
         ),
     ];
-    // For a specific course query, add direct Prerequisites & History jumps.
     if (q.isNotEmpty && top.isNotEmpty) {
       final first = top.first.$1;
-      if (AppTools.of(AppTool.prerequisites).isReachable) {
-        out.add(
-          CommandPaletteEntry(
-            label: 'Prerequisites: ${first.courseCode}',
-            subtitle: 'Open prereq chain for ${first.title}',
-            icon: Icons.account_tree_outlined,
-            category: CommandCategory.course,
-            keywords: [first.courseCode, 'prereq', 'prerequisites', if (expandedQ != null) q],
-            onSelect: () {
-              CommandPaletteActions.pendingCourseQuery = first.courseCode;
-              AppTools.of(AppTool.prerequisites).pushOn(nav, widget.selectionLink);
-            },
-          ),
-        );
-      }
-      if (AppTools.of(AppTool.courseHistory).isReachable) {
-        out.add(
-          CommandPaletteEntry(
-            label: 'Course History: ${first.courseCode}',
-            subtitle: 'Past offerings and instructors for ${first.title}',
-            icon: Icons.history_toggle_off_rounded,
-            category: CommandCategory.course,
-            keywords: [first.courseCode, 'history', 'past', 'profs', if (expandedQ != null) q],
-            onSelect: () {
-              CommandPaletteActions.pendingCourseQuery = first.courseCode;
-              AppTools.of(AppTool.courseHistory).pushOn(nav, widget.selectionLink);
-            },
-          ),
-        );
-      }
       out.add(
         CommandPaletteEntry(
           label: 'Past papers: ${first.courseCode}',
@@ -930,7 +889,6 @@ class _CommandPaletteState extends State<CommandPalette> {
     // Exact or prefix match in guide/plan keywords
     if (keywords.any((k) => k == query)) return 72;
 
-    // Contains in label
     if (label.contains(query)) return 65;
 
     if (keywords.any((k) => k.startsWith(query))) return 62;
@@ -979,9 +937,8 @@ class _CommandPaletteState extends State<CommandPalette> {
     _ensureVisible(animate: animate);
   }
 
-  /// Whether row [index] opens a category. Read off the list itself: deciding it
-  /// by build order gave rows a different height depending on which way the list
-  /// was scrolled, and every row after them jumped.
+  /// Whether row [index] opens a category. Read off the list, so heights don't
+  /// depend on scroll direction.
   bool _startsCategory(int index) =>
       _controller.text.trim().isEmpty &&
       _scope == PaletteScope.all &&
@@ -1566,7 +1523,7 @@ class _CommandPaletteState extends State<CommandPalette> {
           Expanded(
             child: Text(
               entry.subtitle != null && entry.subtitle!.isNotEmpty
-                  ? '${entry.label} — ${entry.subtitle}'
+                  ? '${entry.label}, ${entry.subtitle}'
                   : entry.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1583,7 +1540,7 @@ class _CommandPaletteState extends State<CommandPalette> {
             child: Text(
               entry.category.label,
               style: text.labelSmall?.copyWith(
-                fontSize: 10,
+                fontSize: 12,
                 color: scheme.onSurfaceVariant,
                 fontWeight: FontWeight.w600,
               ),

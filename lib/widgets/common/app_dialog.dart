@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+
 import '../../models/app_theme.dart';
 import '../../services/ui/responsive_service.dart';
+import '../../utils/area_accent.dart';
 import '../../utils/design_constants.dart';
 import 'app_button.dart';
+import 'app_tappable.dart';
 
+/// Every pop-up in the app: a sheet from the bottom on phones, a dialog on
+/// wider screens.
 class AppDialog {
   AppDialog._();
 
@@ -11,136 +16,80 @@ class AppDialog {
     required BuildContext context,
     required String title,
     required Widget content,
+    String? subtitle,
     List<Widget>? actions,
     IconData? icon,
     Color? iconColor,
     double? maxWidth,
+  }) => open<T>(
+    context: context,
+    maxWidth: maxWidth,
+    builder:
+        (_) => AppDialogFrame(
+          title: title,
+          subtitle: subtitle,
+          icon: icon,
+          iconColor: iconColor,
+          content: content,
+          actions: actions,
+        ),
+  );
+
+  /// For a pop-up that keeps state of its own. [builder] returns an
+  /// [AppDialogFrame], or a widget that builds one.
+  static Future<T?> open<T>({
+    required BuildContext context,
+    required WidgetBuilder builder,
+    double? maxWidth,
+    bool dismissible = true,
   }) {
+    // Pop-ups sit above the page, so its colour has to be carried over.
+    final area =
+        context.getInheritedWidgetOfExactType<AreaAccent>()?.workspace;
+    Widget child(BuildContext ctx) =>
+        AreaAccent(workspace: area, child: Builder(builder: builder));
+
     if (ResponsiveService.isMobile(context)) {
-      final dialogRadius = ThemeGeometry.of(context).dialogRadius;
       return showModalBottomSheet<T>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: Colors.transparent,
+        useSafeArea: true,
+        isDismissible: dismissible,
+        enableDrag: dismissible,
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(dialogRadius),
+            top: Radius.circular(ThemeGeometry.of(context).dialogRadius),
           ),
         ),
-        builder: (ctx) {
-          final scheme = Theme.of(ctx).colorScheme;
-          return ClipRRect(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(dialogRadius),
-            ),
-            child: Container(
-              color: scheme.surface,
+        builder:
+            (ctx) => Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+              ),
               child: SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: 20,
-                    right: 20,
-                    top: 16,
-                    bottom: MediaQuery.viewInsetsOf(ctx).bottom + 16,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 32,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: scheme.onSurface.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Theme.of(ctx).colorScheme.outlineVariant,
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          if (icon != null) ...[
-                            Container(
-                              padding: const EdgeInsets.all(
-                                AppDesign.spacingSm,
-                              ),
-                              decoration: BoxDecoration(
-                                color: (iconColor ?? scheme.primary).withValues(
-                                  alpha: 0.1,
-                                ),
-                                borderRadius: AppDesign.innerBorderRadius(ctx),
-                              ),
-                              child: Icon(
-                                icon,
-                                size: 20,
-                                color: iconColor ?? scheme.primary,
-                              ),
-                            ),
-                            const SizedBox(width: AppDesign.spacingSm + 4),
-                          ],
-                          Expanded(
-                            child: Text(
-                              title,
-                              style: Theme.of(ctx).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppDesign.spacingMd),
-                      // Long content scrolls; the title and actions stay put.
-                      Flexible(child: SingleChildScrollView(child: content)),
-                      if (actions != null) ...[
-                        const SizedBox(height: AppDesign.spacingLg),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children:
-                              actions
-                                  .expand(
-                                    (a) => [
-                                      a,
-                                      const SizedBox(
-                                        width: AppDesign.spacingSm,
-                                      ),
-                                    ],
-                                  )
-                                  .toList()
-                                ..removeLast(),
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                    Flexible(child: child(ctx)),
+                  ],
                 ),
               ),
             ),
-          );
-        },
       );
     }
-    return show<T>(
-      context: context,
-      title: title,
-      content: content,
-      actions: actions,
-      icon: icon,
-      iconColor: iconColor,
-      maxWidth: maxWidth,
-    );
-  }
 
-  static Future<T?> show<T>({
-    required BuildContext context,
-    required String title,
-    required Widget content,
-    List<Widget>? actions,
-    IconData? icon,
-    Color? iconColor,
-    double? maxWidth,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final isMobile = ResponsiveService.isMobile(context);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final navigator = Navigator.of(context, rootNavigator: true);
     final capturedThemes = InheritedTheme.capture(
       from: context,
@@ -148,11 +97,13 @@ class AppDialog {
     );
     return showGeneralDialog<T>(
       context: context,
-      barrierDismissible: true,
+      barrierDismissible: dismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: Colors.black54,
       transitionDuration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+          MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
       transitionBuilder: (ctx, animation, _, child) {
         if (MediaQuery.disableAnimationsOf(ctx)) return child;
         final curved = CurvedAnimation(
@@ -171,70 +122,20 @@ class AppDialog {
       pageBuilder:
           (ctx, _, _) => capturedThemes.wrap(
             Dialog(
-              shape: AppDesign.dialogShape(ctx),
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  ThemeGeometry.of(ctx).dialogRadius,
+                ),
+                side: BorderSide(
+                  color: Theme.of(ctx).colorScheme.outlineVariant,
+                ),
+              ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth:
-                      isMobile
-                          ? MediaQuery.sizeOf(context).width * 0.92
-                          : (maxWidth ?? AppDesign.maxDialogWidth),
+                  maxWidth: maxWidth ?? AppDesign.maxDialogWidth,
                 ),
-                child: Padding(
-                  padding: AppDesign.dialogPadding,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          if (icon != null) ...[
-                            Container(
-                              padding: const EdgeInsets.all(AppDesign.spacingSm),
-                              decoration: BoxDecoration(
-                                color: (iconColor ?? scheme.primary).withValues(
-                                  alpha: 0.1,
-                                ),
-                                borderRadius: AppDesign.innerBorderRadius(ctx),
-                              ),
-                              child: Icon(
-                                icon,
-                                size: 20,
-                                color: iconColor ?? scheme.primary,
-                              ),
-                            ),
-                            const SizedBox(width: AppDesign.spacingSm + 4),
-                          ],
-                          Expanded(
-                            child: Text(
-                              title,
-                              style: Theme.of(ctx).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppDesign.spacingMd),
-                      // Long content scrolls; the title and actions stay put.
-                      Flexible(child: SingleChildScrollView(child: content)),
-                      if (actions != null) ...[
-                        const SizedBox(height: AppDesign.spacingLg),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children:
-                              actions
-                                  .expand(
-                                    (a) => [
-                                      a,
-                                      const SizedBox(width: AppDesign.spacingSm),
-                                    ],
-                                  )
-                                  .toList()
-                                ..removeLast(),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+                child: child(ctx),
               ),
             ),
           ),
@@ -273,6 +174,47 @@ class AppDialog {
     return result ?? false;
   }
 
+  /// Asks before unsaved work is lost. True when it is fine to go on: the
+  /// student gave the changes up, or [save] kept them. [verb] is what they are
+  /// about to do, as in "Save and leave".
+  static Future<bool> confirmLeave({
+    required BuildContext context,
+    required String message,
+    required Future<bool> Function() save,
+    String verb = 'leave',
+  }) async {
+    final keep = await adaptive<bool>(
+      context: context,
+      title: 'Unsaved changes',
+      icon: Icons.warning_amber_rounded,
+      iconColor: AppDesign.warning(context),
+      content: Text(message),
+      actions: [
+        AppButton(
+          label: 'Stay',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        AppButton(
+          label: '${verb[0].toUpperCase()}${verb.substring(1)} without saving',
+          variant: AppButtonVariant.danger,
+          onTap: () => Navigator.of(context).pop(false),
+        ),
+        AppButton(
+          label: 'Save and $verb',
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+    if (keep == null) return false;
+    if (!keep) return true;
+    final saved = await save();
+    // A slow save can finish after they have left some other way.
+    return saved &&
+        context.mounted &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+  }
+
   static Future<String?> input({
     required BuildContext context,
     required String title,
@@ -307,5 +249,222 @@ class AppDialog {
     );
     controller.dispose();
     return result;
+  }
+}
+
+/// The inside of a pop-up. The title and buttons stay put while [content]
+/// scrolls. With no [actions] there is a cross, so there is always a way out.
+class AppDialogFrame extends StatelessWidget {
+  const AppDialogFrame({
+    super.key,
+    required this.title,
+    required this.content,
+    this.subtitle,
+    this.actions,
+    this.icon,
+    this.iconColor,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget content;
+
+  /// Least important first, as they read left to right.
+  final List<Widget>? actions;
+  final IconData? icon;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = iconColor ?? AreaAccent.of(context);
+    final mobile = ResponsiveService.isMobile(context);
+    final side = mobile ? 20.0 : 24.0;
+    final actions = this.actions ?? const <Widget>[];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            side,
+            mobile ? 16 : 24,
+            actions.isEmpty ? side - 8 : side,
+            16,
+          ),
+          child: Row(
+            crossAxisAlignment:
+                subtitle == null
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
+            children: [
+              if (icon != null) ...[
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: AppDesign.buttonBorderRadius(context),
+                  ),
+                  child: Icon(icon, size: 22, color: color),
+                ),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleLarge),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (actions.isEmpty)
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+            ],
+          ),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(side, 0, side, 20),
+            child: DefaultTextStyle.merge(
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+              child: content,
+            ),
+          ),
+        ),
+        if (actions.isNotEmpty)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              border: Border(top: BorderSide(color: scheme.outlineVariant)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: side, vertical: 14),
+              child: mobile ? _wide(actions) : _row(actions),
+            ),
+          ),
+      ],
+    );
+  }
+
+  static Widget _row(List<Widget> actions) => OverflowBar(
+    alignment: MainAxisAlignment.end,
+    overflowAlignment: OverflowBarAlignment.end,
+    overflowDirection: VerticalDirection.up,
+    spacing: AppDesign.spacingSm,
+    overflowSpacing: AppDesign.spacingSm,
+    children: actions,
+  );
+
+  /// Full-width buttons for thumbs: two short ones side by side, otherwise
+  /// stacked with the main one on top.
+  static Widget _wide(List<Widget> actions) {
+    final long = actions.any((a) => a is AppButton && a.label.length > 16);
+    if (actions.length > 2 || (long && actions.length > 1)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDesign.spacingSm,
+        children: actions.reversed.toList(),
+      );
+    }
+    return Row(
+      spacing: AppDesign.spacingSm,
+      children: [for (final a in actions) Expanded(child: a)],
+    );
+  }
+}
+
+/// One thing to pick in a pop-up.
+class AppDialogOption extends StatelessWidget {
+  const AppDialogOption({
+    super.key,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.icon,
+    this.color,
+    this.selected = false,
+  });
+
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+
+  /// For an option to be careful with; it colours the words too.
+  final Color? color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = AreaAccent.of(context);
+    final radius = AppDesign.buttonBorderRadius(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AppTappable(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color:
+                selected
+                    ? accent.withValues(alpha: 0.12)
+                    : scheme.surfaceContainerLow,
+            borderRadius: radius,
+            border: Border.all(
+              color: selected ? accent : scheme.outlineVariant,
+            ),
+          ),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 20, color: color ?? accent),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (selected) Icon(Icons.check_rounded, size: 20, color: accent),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

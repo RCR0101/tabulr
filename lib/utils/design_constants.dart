@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/theme_service.dart';
+import 'area_accent.dart';
+import '../widgets/app_workspaces.dart';
 import '../widgets/workspace_navigation_scope.dart';
 
 class AppDesign {
@@ -62,7 +64,6 @@ class AppDesign {
         ),
       );
 
-  // Icon sizes
   static const double iconSizeSm = 18.0;
   static const double iconSizeMd = 20.0;
   static const double iconSizeLg = 24.0;
@@ -97,7 +98,6 @@ class AppDesign {
   static const double opacityLow = 0.38;
   static const double opacityDivider = 0.12;
 
-  // Elevation
   static const double elevationNone = 0.0;
   static const double elevationLow = 1.0;
   static const double elevationMd = 2.0;
@@ -117,12 +117,8 @@ class AppDesign {
       Theme.of(context).colorScheme.outline.withValues(alpha: opacityDivider);
 
   // ── Standardized input decoration ──────────────────────────────────
-  /// Standard field decoration. Pass [dense] for a compact (smaller radius,
-  /// tighter padding) variant used in toolbars/inline forms.
-  /// Text inside a compact form field: [size] on wider screens, 16px on
-  /// phones. Flutter web copies this size onto the real <input>, and iOS Safari
-  /// zooms the whole page in when an input under 16px takes focus, which left
-  /// admin forms zoomed and scrolled sideways after every tap.
+  /// Text inside a compact field: [size], but 16px on phones, where iOS Safari
+  /// zooms the page for anything smaller.
   static TextStyle fieldText(
     BuildContext context, {
     double size = 13,
@@ -155,7 +151,7 @@ class AppDesign {
           dense
               ? TextStyle(
                 fontSize: 12,
-                color: scheme.onSurface.withValues(alpha: 0.55),
+                color: scheme.onSurfaceVariant,
               )
               : null,
       prefixIcon: prefixIcon,
@@ -257,11 +253,8 @@ class AppDesign {
               tooltip: 'Search anything',
             )
             : null;
-    // Inside the shell the frame already names the page (workspace header and
-    // tab strip on desktop, tab strip on phones), so a page title on top read
-    // "Timetables / My timetables / My timetables". Phones keep a title, the
-    // workspace's, unless there is no tab strip to carry the page's own name.
-    // Custom title widgets (semester and pool pickers) are controls: kept.
+    // The shell already names the page. Phones keep the title unless the tab
+    // strip shows it. Custom title widgets are controls, so they stay.
     var shownTitle = titleWidget ?? (title != null ? Text(title) : null);
     if (workspace != null && (titleWidget == null || titleWidget is _IconTitle)) {
       if (!workspace.mobile) {
@@ -326,8 +319,12 @@ class AppDesign {
     required IconData icon,
     required String title,
     String? subtitle,
+    AppWorkspace? area,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final accent = area == null
+        ? AreaAccent.of(context)
+        : AreaAccent.colorFor(context, area);
     final text = Theme.of(context).textTheme;
     return _IconTitle(Row(
       mainAxisSize: MainAxisSize.min,
@@ -336,16 +333,14 @@ class AppDesign {
           width: 3,
           height: 30,
           decoration: BoxDecoration(
-            color: scheme.primary,
+            color: accent,
             borderRadius: borderRadiusXxs,
           ),
         ),
         const SizedBox(width: spacingSm + 2),
-        Icon(icon, color: scheme.primary, size: iconSizeMd),
+        Icon(icon, color: accent, size: iconSizeMd),
         const SizedBox(width: spacingSm + 2),
-        // Flexible: an app bar with several actions leaves the title well under
-        // 200px on a phone, and an unconstrained Column there overflows the
-        // toolbar rather than shortening the text.
+        // Flexible, so a long title shortens instead of overflowing.
         Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -471,13 +466,8 @@ extension AppMotion on Widget {
         );
   }
 
-  /// Staggered list item — use with index for cascading entries.
-  ///
-  /// The cascade delay is capped at [maxStaggerItems] so that later items in a
-  /// long list don't wait seconds (or minutes) before appearing. Only use this
-  /// on short, non-lazy lists: in a lazy `ListView.builder`/`SliverList` items
-  /// re-run this entrance animation every time they scroll back into view,
-  /// which flashes during scrolling — prefer plain items there.
+  /// Staggered list item, with the delay capped at [maxStaggerItems]. Not for
+  /// lazy lists, where it replays on every scroll.
   Widget motionListItem(
     int index, {
     Duration? stagger,

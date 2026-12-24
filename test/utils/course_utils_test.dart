@@ -48,9 +48,9 @@ void main() {
       expect(ic, 'SAYAN DAS');
     });
 
-    test('returns Unknown for course with no sections', () {
+    test('names nobody for course with no sections', () {
       final emptyCourse = makeCourse(courseCode: 'EMPTY', sections: []);
-      expect(CourseUtils.getInstructorInCharge(emptyCourse), 'Unknown');
+      expect(CourseUtils.getInstructorInCharge(emptyCourse), isEmpty);
     });
   });
 
@@ -212,11 +212,7 @@ void main() {
     });
   });
 
-  /// Courses with no sections are hidden by default. They cannot be added to a
-  /// timetable, so they are noise in a list whose purpose is picking a section.
-  /// They exist because the booklet prints each course in both semester tables
-  /// and the copy for the term it is not offered in carries no rows — the same
-  /// source as the duplicate rows dedupe_by_doc_id collapses on upload.
+  /// Courses with no sections can't be added, so they are hidden by default.
   group('filterOutSectionless', () {
     final running = makeCourse(courseCode: 'CS F211');
     final notRunning = Course(

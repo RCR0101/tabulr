@@ -1,3 +1,4 @@
+import '../utils/name_utils.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../services/core/degree_audit_loader.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/course_data_service.dart';
+import '../services/data/course_descriptions.dart';
 import '../services/data/discipline_electives_service.dart';
 import '../services/data/humanities_electives_service.dart';
 import '../services/data/open_electives_service.dart';
@@ -19,7 +21,9 @@ import '../services/data/student_batch.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../utils/branch_constants.dart';
+import '../utils/course_utils.dart';
 import '../utils/design_constants.dart';
+import '../widgets/common/app_tab_bar.dart';
 import '../utils/error_messages.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/app_tools.dart';
@@ -65,17 +69,10 @@ class _PoolState {
   }
 }
 
-/// One browser for all three elective pools.
-///
-/// Replaces three near-identical screens that each asked for the same branch
-/// and semester before showing anything, and each rendered the branch
-/// differently (Humanities showed the bare code, the other two the bare name).
-/// Branch and semester are picked once here and shared across the tabs; only
-/// the pool changes.
+/// One browser for all three elective pools, sharing the branch and semester.
 class ElectivesScreen extends StatefulWidget {
-  /// Set when opened from the editor, which makes the results writable —
-  /// Add/Remove goes straight onto that timetable. Null elsewhere (the
-  /// timetable list, the command palette), leaving the screen read-only.
+  /// Set when opened from the editor, so Add and Remove write to its timetable.
+  /// Null elsewhere: read-only.
   final TimetableSelectionLink? selectionLink;
 
   /// Which tab to open on. Kept so entry points can still be pool-specific.
@@ -93,11 +90,8 @@ class ElectivesScreen extends StatefulWidget {
 
 class _ElectivesScreenState extends State<ElectivesScreen>
     with SingleTickerProviderStateMixin {
-  // `late final`, not eager: these services build Firestore references in their
-  // own field initializers, so constructing them here would demand Firebase be
-  // up the moment this State is created — during build, where the throw cannot
-  // be caught. Deferring to first use puts it inside _loadInitialData's guard,
-  // which turns it into an error card instead of a crashed frame.
+  // `late final` because these services touch Firebase on construction; first
+  // use is inside _loadInitialData's guard.
   late final _disciplineService = DisciplineElectivesService();
   late final _humanitiesService = HumanitiesElectivesService();
   late final _openService = OpenElectivesService();
@@ -106,6 +100,10 @@ class _ElectivesScreenState extends State<ElectivesScreen>
 
   late final TabController _tabs;
   final _search = TextEditingController();
+  CourseDescriptions _about = CourseDescriptions.empty;
+
+  /// Courses the search found by what they cover, and where it says so.
+  final Map<String, String> _covers = {};
 
   List<BranchInfo> _branches = const [];
   List<Course> _catalog = const [];
@@ -125,21 +123,10 @@ class _ElectivesScreenState extends State<ElectivesScreen>
 
   final _pools = {for (final p in ElectivePool.values) p: _PoolState()};
 
-  /// Hide discipline electives that clash with the student's core courses.
-  ///
-  /// On by default because that is what the old screen always did — silently,
-  /// with no way to see what had been removed. Only Discipline can answer this:
-  /// the clash is against the CDCs for a branch and semester, and no equivalent
-  /// exists for the humanities or open pools.
+  /// Hide electives that clash with the student's core courses.
   bool _hideCoreClashes = true;
 
   /// The CDCs for the chosen branch(es) and semester, resolved to courses.
-  ///
-  /// Shared by all three tabs: a HUEL or an OPEL sits alongside exactly the
-  /// same core courses a DEL does, so it can clash with them in exactly the
-  /// same way. This used to be computed inside the discipline service and
-  /// applied to that pool only — an artefact of where the method was written,
-  /// not a property of the pools.
   List<Course> _coreCourses = const [];
   int _selectionVersion = 0;
 
@@ -171,6 +158,9 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       initialIndex: widget.initialPool.index,
     )..addListener(_onTabChanged);
     _loadInitialData();
+    CourseDescriptions.load().then((d) {
+      if (mounted) setState(() => _about = d);
+    });
     _loadProgress();
     _campusSub = CampusService.campusChangeStream.listen(
       (_) => _loadInitialData(),
@@ -196,7 +186,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
         },
       ),
       CommandPaletteEntry(
-        label: 'Reload Electives',
+        label: 'Reload electives',
         subtitle: 'Refresh pools and offered sections',
         icon: Icons.refresh_rounded,
         category: CommandCategory.context,
@@ -380,17 +370,30 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   /// Returns the pool's courses plus, for Discipline, how many electives exist
   /// for the branch but are not offered this semester.
   Future<(List<Course>, int)> _fetch(ElectivePool pool) async {
+    // One already on the timetable stays, or it couldn't be removed from here.
+    final onGrid = {
+      for (final s in widget.selectionLink?.selectedSections ?? const [])
+        s.courseCode,
+    };
+    final running = {
+      for (final c in CourseUtils.filterOutSectionless(_catalog)) c.courseCode,
+    };
+    final offered =
+        _catalog
+            .where(
+              (c) =>
+                  running.contains(c.courseCode) ||
+                  onGrid.contains(c.courseCode),
+            )
+            .toList();
     switch (pool) {
       case ElectivePool.discipline:
-        // Deliberately the unfiltered call. The clash-filtering variant compares
-        // only like section types, so an elective lecture on a core practical
-        // slipped through it — and it applied to this pool alone. _dropClashes
-        // below does the job for all three, type-agnostically.
+        // Unfiltered on purpose: _dropClashes below handles all three pools.
         final electives = await _disciplineService
             .getFilteredDisciplineElectives(
               _primary!.code,
               _secondary?.code,
-              _catalog,
+              offered,
             )
             .timeout(AppDurations.networkTimeout);
         final courses =
@@ -398,7 +401,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                 .map(
                   (e) => _disciplineService.getCourseDetails(
                     e.courseCode,
-                    _catalog,
+                    offered,
                   ),
                 )
                 .whereType<Course>()
@@ -412,14 +415,14 @@ class _ElectivesScreenState extends State<ElectivesScreen>
               _primary!.code,
               _semester,
               _secondary?.code,
-              _catalog,
+              offered,
             )
             .timeout(AppDurations.networkTimeout);
         return (courses, 0);
 
       case ElectivePool.open:
         final courses = await _openService
-            .getOpenElectives(_catalog, [
+            .getOpenElectives(offered, [
               _primary!.code,
               if (_secondary != null) _secondary!.code,
             ])
@@ -428,32 +431,16 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     }
   }
 
-  /// Drops courses that cannot be taken alongside the student's core courses,
-  /// or alongside what is already on the open timetable.
-  ///
-  /// One check for all three pools. A HUEL or an OPEL clashes with a CDC in
-  /// exactly the way a DEL does; the old split — core-clash filtering built
-  /// into the discipline service and nowhere else — reflected where the code
-  /// happened to live, not the domain.
-  ///
-  /// Type-agnostic, unlike the service filter it replaces: a lecture landing on
-  /// someone else's practical is a clash too.
-  ///
-  /// Two kinds of obstacle, treated differently because they differ in kind:
-  /// a section already ON the timetable is fixed, so any collision with it is
-  /// real; a CDC's section is NOT yet chosen, so a collision only counts when
-  /// every section of that component collides.
-  ///
-  /// Course-level: a course survives if each component it offers still has a
-  /// takeable section. Individual clashing sections stay visible and greyed, so
-  /// the student sees the trade-off rather than the course silently vanishing.
+  /// Drops courses that can't be taken alongside the core courses or the open
+  /// timetable. A section already on the timetable is fixed, so any collision
+  /// counts. A core course's section isn't chosen yet, so it only counts when
+  /// every section of that component collides. A course stays while each of its
+  /// components has a section that fits.
   List<Course> _dropClashes(List<Course> courses) {
     final selected = widget.selectionLink?.selectedSections ?? const [];
 
-    // A CDC's sections grouped by component, per course. The student must take
-    // ONE section of each component, but has not chosen which — so a single
-    // collision proves nothing. Only "every section of this component
-    // collides" makes the elective genuinely untakeable.
+    // A core course's sections by component. The student takes one of each, so
+    // only a clash with all of them rules an elective out.
     final coreComponents = <List<Section>>[];
     for (final core in _coreCourses) {
       final byType = <SectionType, List<Section>>{};
@@ -479,9 +466,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
         if (sel.courseCode == courseCode) continue;
         if (ClashDetector.sectionsConflict(section, sel.section)) return true;
       }
-      // A CDC component: unavoidable only if EVERY section of it collides.
-      // Colliding with one lecture of a course that offers three is not a
-      // clash — the student simply takes one of the other two.
+      // Unavoidable only if every section of the component collides.
       for (final component in coreComponents) {
         if (component.every(
           (core) => ClashDetector.sectionsConflict(section, core),
@@ -553,15 +538,21 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   List<Course> get _filtered {
     final state = _current;
     final base = _hideCoreClashes ? _clashFreeFor(state) : state.courses;
+    _covers.clear();
     if (state.query.isEmpty) return base;
     final q = state.query.toLowerCase();
-    return base
-        .where(
-          (c) =>
-              c.courseCode.toLowerCase().contains(q) ||
-              c.courseTitle.toLowerCase().contains(q),
-        )
-        .toList();
+    final named = <Course>[];
+    final covering = <Course>[];
+    for (final c in base) {
+      if (c.courseCode.toLowerCase().contains(q) ||
+          titleMatches(c.courseTitle, q)) {
+        named.add(c);
+      } else if (_about.mention(c.courseCode, q) case final found?) {
+        _covers[c.courseCode] = found;
+        covering.add(c);
+      }
+    }
+    return [...named, ...covering];
   }
 
   // ── Selection header ──────────────────────────────────────────────────────
@@ -628,7 +619,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
           isExpanded: true,
           height: _fieldHeight,
           value: _secondary,
-          hint: const Text('Optional — dual degree'),
+          hint: const Text('Optional, for a dual degree'),
           items: [
             for (final b in _branches.where((b) => b != _primary))
               DropdownMenuItem(
@@ -687,9 +678,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Stacked full-width on a phone, side by side once there is room.
-          // A Wrap with fixed widths was neither: the fields could not shrink,
-          // so they overflowed on narrow screens and still looked cramped.
+          // Stacked on a phone, side by side once there is room.
           if (isNarrow)
             for (var i = 0; i < fields.length; i++) ...[
               if (i > 0) const SizedBox(height: 12),
@@ -811,7 +800,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
             hint,
             style: TextStyle(
               fontSize: 11,
-              color: scheme.onSurface.withValues(alpha: 0.5),
+              color: scheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -871,15 +860,13 @@ class _ElectivesScreenState extends State<ElectivesScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // What this pool actually is. The old Open Electives screen
-              // explained itself above the selectors; that note is the only
-              // place the DEL/HUEL-counts-as-OPEL rule is written down.
+              // What this pool is, including the DEL/HUEL-counts-as-OPEL rule.
               _poolNote(context),
               _progressNote(context),
               _clashToggle(context),
               AppSearchField(
                 controller: _search,
-                hint: 'Search ${_pool.short} by code or name…',
+                hint: 'Search ${_pool.short} by name or topic…',
                 onChanged: (v) => setState(() => state.query = v.trim()),
               ),
               const SizedBox(height: 8),
@@ -902,7 +889,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                         '· ${state.unavailable} not offered this sem',
                         style: TextStyle(
                           fontSize: 12,
-                          color: scheme.onSurface.withValues(alpha: 0.45),
+                          color: scheme.onSurfaceVariant,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -913,7 +900,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                     onPressed: _openFullCatalog,
                     icon: const Icon(Icons.library_books_outlined, size: 14),
                     label: Text(
-                      state.unavailable > 0 ? 'See all in Catalog' : 'Full Catalog',
+                      state.unavailable > 0 ? 'See all in Catalog' : 'Course Catalog',
                       style: const TextStyle(fontSize: 12),
                     ),
                     style: TextButton.styleFrom(
@@ -940,6 +927,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                   : ElectiveCourseList(
                     courses: results,
                     catalog: _catalog,
+                    covers: _covers,
                     selectionLink: widget.selectionLink,
                   ),
         ),
@@ -980,9 +968,8 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     );
   }
 
-  /// Spells out what is actually being compared, which depends on what is
-  /// known: the CDCs for the chosen branch and semester, the open timetable,
-  /// both, or — before a branch is picked — neither.
+  /// What is being compared: the core courses, the open timetable, both or
+  /// neither.
   String get _hidingLabel {
     final hasTimetable =
         (widget.selectionLink?.selectedSections ?? const []).isNotEmpty;
@@ -1064,7 +1051,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.45,
-                color: scheme.onSurface.withValues(alpha: 0.55),
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -1076,6 +1063,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   Widget _buildMobilePoolTitle() {
     final current = _pool;
     return PopupMenuButton<int>(
+      borderRadius: AppDesign.buttonBorderRadius(context),
       tooltip: 'Switch elective pool',
       onSelected: (index) => _tabs.animateTo(index),
       itemBuilder:
@@ -1124,11 +1112,11 @@ class _ElectivesScreenState extends State<ElectivesScreen>
         bottom:
             isMobile
                 ? null
-                : TabBar(
+                : AppTabBar(
                   controller: _tabs,
                   tabs: [
                     for (final p in ElectivePool.values)
-                      Tab(icon: Icon(p.icon, size: 18), text: p.label),
+                      Tab(text: p.label),
                   ],
                 ),
       ),

@@ -9,13 +9,8 @@ import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
 import 'package:timetable_maker/widgets/timetable_widget.dart';
 
-/// Guards the PNG-export layout. exportToPNG mounts the full [TimetableWidget]
-/// export surface inside an off-screen, fully unbounded overlay
-/// (`Positioned(left/top only) → Material → UnconstrainedBox`). The surface —
-/// including the exam-schedule Table — must size to its own content; a `stretch`
-/// column or Flex table columns throw "BoxConstraints forces an infinite width"
-/// there, which is what broke export on prod. The pre-existing grid test only
-/// pumped TimetableGrid directly and so never exercised this surface.
+/// Mounts the whole export surface with no size limits, as exportToPNG does. A
+/// stretch column or Flex table columns throw there.
 void main() {
   Course courseWithExams(String code) => Course(
         courseCode: code,
@@ -117,9 +112,7 @@ void main() {
     final gridWidth = tester.getSize(find.byType(TimetableGrid)).width;
     final tableWidth = tester.getSize(find.byType(Table)).width;
 
-    // The table sits inside horizontal padding, so it can never be wider than
-    // the grid — but it should fill essentially all of it rather than
-    // shrink-wrapping to its text.
+    // The table fills the grid's width, minus padding.
     expect(tableWidth, lessThanOrEqualTo(gridWidth));
     expect(tableWidth, greaterThan(gridWidth * 0.85));
   });

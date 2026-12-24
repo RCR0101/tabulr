@@ -11,11 +11,8 @@ import '../common/app_dialog.dart';
 import 'admin_workspace.dart';
 import 'timetable_changes_review.dart';
 
-/// What the scheduled checks found upstream and no admin has dealt with yet:
-/// LMS timetable-change and seating posts, a new Bulletin, new faculty on the
-/// BITS website. Seating and roster notices arrive parsed and can be applied
-/// here in one step; timetable changes open a per-row review
-/// ([TimetableChangesReview]). Hidden entirely when the queue is empty.
+/// What the scheduled checks found that no admin has dealt with yet. Hidden
+/// when empty.
 class UpstreamNoticesPanel extends StatefulWidget {
   const UpstreamNoticesPanel({super.key});
 
@@ -203,6 +200,7 @@ class UpstreamNoticeRow extends StatelessWidget {
                   children: [
                     for (final a in attachments)
                       InkWell(
+              borderRadius: AppDesign.borderRadiusSm,
                         onTap: () => launchUrl(Uri.parse('${a['url']}'),
                             mode: LaunchMode.externalApplication),
                         child: Text('${a['name']}',

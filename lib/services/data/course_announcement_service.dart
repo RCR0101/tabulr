@@ -44,10 +44,7 @@ class CourseAnnouncementService {
 
   // --- Announcements CRUD ---
 
-  /// How far back the feed looks. Announcements are semester-scoped events
-  /// (quizzes, deadlines), so anything older is noise — and without a bound the
-  /// listener downloads every historical announcement for the user's courses on
-  /// every subscribe, forever.
+  /// How far back the feed looks.
   static const Duration announcementRetention = Duration(days: 120);
 
   /// Safety cap so one very busy course can't produce an unbounded snapshot.
@@ -164,13 +161,8 @@ class CourseAnnouncementService {
     });
   }
 
-  /// Fetches the caller's own vote/flag/verification for [announcementIds].
-  ///
-  /// Uses three collection-group queries scoped to this user rather than three
-  /// point reads *per announcement* — the old shape cost 3xN reads and scaled
-  /// with the number of announcements on screen. These queries return only the
-  /// documents this user actually created (usually a handful), so cost tracks
-  /// the user's own activity instead of the size of the feed.
+  /// The caller's own votes, flags and verifications for [announcementIds].
+  /// Queries by user, so reads don't grow with the feed.
   Future<Map<String, AnnouncementUserState>> fetchUserStates(
       List<String> announcementIds) async {
     final uid = _authService.bitsDocId;

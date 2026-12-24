@@ -129,9 +129,7 @@ class DegreeAudit {
   }
 }
 
-/// Diffs a transcript against a degree's core requirements — the P1 graduation
-/// audit engine. Pure and offline: the screen fetches the branch data and record,
-/// this decides the standing.
+/// Compares a transcript with a degree's core requirements.
 class DegreeAuditor {
   const DegreeAuditor._();
 

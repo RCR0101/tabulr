@@ -105,7 +105,7 @@ class _AppButtonState extends State<AppButton> {
             backgroundColor: bg,
             foregroundColor: fg,
             elevation: 0,
-            side: BorderSide(color: border),
+            side: BorderSide(color: enabled ? border : Colors.transparent),
             minimumSize: Size(
               0,
               widget.compact ? 38.0 : AppDesign.buttonHeight,

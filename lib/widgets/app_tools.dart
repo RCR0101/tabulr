@@ -6,10 +6,7 @@ import '../screens/electives_screen.dart' deferred as electives_screen;
 import '../screens/course_catalog_screen.dart'
     deferred as course_catalog_screen;
 import '../screens/course_guide_screen.dart' deferred as course_guide_screen;
-import '../screens/course_history_screen.dart'
-    deferred as course_history_screen;
 import '../screens/credits_screen.dart' deferred as credits_screen;
-import '../screens/prerequisites_screen.dart' deferred as prerequisites_screen;
 import '../screens/degree_audit_screen.dart' deferred as degree_audit_screen;
 import '../screens/sample_timetables_screen.dart'
     deferred as sample_timetables_screen;
@@ -29,11 +26,9 @@ enum AppTool {
   trimTimetable,
   courseGuide,
   courseCatalog,
-  prerequisites,
   degreeAudit,
   electives,
   minors,
-  courseHistory,
   profChambers,
   compareTimetables,
   credits,
@@ -71,14 +66,8 @@ class AppToolInfo {
   /// list it twice.
   final DrawerScreen? screen;
 
-  /// URL path segment, when this screen is worth addressing: `/electives`.
-  ///
-  /// Null for the two tools that are also shell destinations — those already
-  /// have a slug on [AppDestination], and one screen with two URLs is a way to
-  /// split its own search ranking — and for anything that cannot be rebuilt
-  /// from a path alone.
-  ///
-  /// A segment is a public URL: permanent once shipped.
+  /// URL path segment, e.g. `/electives`. Null when the screen is also a shell
+  /// destination, or can't be rebuilt from a path. Permanent once shipped.
   final String? segment;
 
   /// Whether the screen is meaningless, or empty, to a signed-out visitor.
@@ -89,12 +78,8 @@ class AppToolInfo {
 
   bool get isReachable => !signedInOnly || isSignedIn();
 
-  /// Opens this screen.
-  ///
-  /// Named — so it gets a URL and its own browser history entry — unless there
-  /// is a [link] to carry. A selection link is bound to the timetable being
-  /// edited and cannot be reconstructed from a path, so those pushes stay
-  /// anonymous and the address bar keeps naming the editor's own screen.
+  /// Opens this screen: by name, so it gets a URL, unless there is a [link],
+  /// which a path can't carry.
   Future<void> pushOn(
     NavigatorState navigator, [
     TimetableSelectionLink? link,
@@ -147,8 +132,8 @@ abstract final class AppTools {
     AppTool.courseGuide => AppToolInfo(
       tool: tool,
       icon: Icons.menu_book,
-      label: 'Course Guide',
-      description: 'Browse CDCs and electives by branch',
+      label: 'Curriculum',
+      description: 'Course guide: CDCs and electives by branch',
       inEditorMenu: false,
       segment: 'course-guide',
       build:
@@ -162,27 +147,14 @@ abstract final class AppTools {
       icon: Icons.library_books_outlined,
       label: 'Course Catalog',
       description:
-          'Browse the full course list beyond this semester\'s timetable, '
-          'with last-offered history',
+          'Every course: what it covers, prerequisites, past semesters and '
+          'course history',
       inEditorMenu: false,
       segment: 'catalog',
       build:
           (_) => DeferredScreen(
             load: course_catalog_screen.loadLibrary,
             builder: () => course_catalog_screen.CourseCatalogScreen(),
-          ),
-    ),
-    AppTool.prerequisites => AppToolInfo(
-      tool: tool,
-      icon: Icons.account_tree,
-      label: 'Prerequisites',
-      description: 'View course prerequisite chains',
-      inEditorMenu: false,
-      segment: 'prerequisites',
-      build:
-          (_) => DeferredScreen(
-            load: prerequisites_screen.loadLibrary,
-            builder: () => prerequisites_screen.PrerequisitesScreen(),
           ),
     ),
     AppTool.degreeAudit => AppToolInfo(
@@ -229,26 +201,11 @@ abstract final class AppTools {
             builder: () => minors_screen.MinorsScreen(selectionLink: link),
           ),
     ),
-    AppTool.courseHistory => AppToolInfo(
-      tool: tool,
-      icon: Icons.history_toggle_off,
-      label: 'Course History',
-      description:
-          'Which courses ran in past semesters, who taught them, and when '
-          'one was last offered',
-      inEditorMenu: false,
-      segment: 'course-history',
-      build:
-          (_) => DeferredScreen(
-            load: course_history_screen.loadLibrary,
-            builder: () => course_history_screen.CourseHistoryScreen(),
-          ),
-    ),
     AppTool.profChambers => AppToolInfo(
       tool: tool,
       icon: Icons.person_search,
-      label: 'Prof Chambers',
-      description: 'Professor chambers, schedules and contacts',
+      label: 'Faculty',
+      description: 'Faculty chambers, contacts and courses taught',
       inEditorMenu: true,
       screen: DrawerScreen.profChambers,
       build:
@@ -281,9 +238,9 @@ abstract final class AppTools {
     AppTool.guide => AppToolInfo(
       tool: tool,
       icon: Icons.auto_stories_outlined,
-      label: 'How Tabulr Works',
+      label: 'Using Tabulr',
       description:
-          'Every feature explained, with the real components on screen',
+          'How Tabulr works: every feature explained, with the real components on screen',
       segment: 'guide',
       signedInOnly: false,
       build: (_) => const GuideScreen(),
@@ -311,10 +268,19 @@ abstract final class AppTools {
       if (info.inEditorMenu) info,
   ];
 
+  /// Pages that became part of another. Shared links must keep working.
+  static const _moved = {
+    '/prerequisites': '/catalog',
+    '/course-history': '/catalog',
+  };
+
+  static String currentPath(String path) => _moved[path] ?? path;
+
   /// The tool a URL path names, or null. Unreachable tools resolve to null so a
   /// stale link opens the app rather than an empty screen.
   static AppToolInfo? byPath(String? path) {
     if (path == null) return null;
+    path = currentPath(path);
     for (final info in all) {
       if (info.path == path) return info.isReachable ? info : null;
     }

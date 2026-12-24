@@ -15,18 +15,13 @@ class CourseDataService {
   static final CourseDataService _instance = CourseDataService._internal();
   factory CourseDataService() => _instance;
   CourseDataService._internal() {
-    // Listen for campus changes and clear cache
     CampusService.campusChangeStream.listen((_) {
       clearCache();
     });
   }
 
-  /// Test seam: substitute an in-memory Firestore so the real load paths can be
-  /// exercised without a network. Never set from app code.
-  ///
-  /// Resolved on use rather than held as a field: an eager initializer demands
-  /// Firebase be up the moment anything touches this class, including paths
-  /// that only read the in-memory cache.
+  /// Test seam: an in-memory Firestore. Resolved on use, so touching this class
+  /// doesn't need Firebase up.
   @visibleForTesting
   FirebaseFirestore? firestoreForTest;
 
@@ -34,7 +29,6 @@ class CourseDataService {
       firestoreForTest ?? FirebaseFirestore.instance;
   final LocalCacheService _localCache = LocalCacheService();
 
-  // Campus-aware cache for courses
   List<Course>? _cachedCourses;
   DateTime? _lastFetchTime;
   Campus? _cachedCampus;
@@ -58,11 +52,8 @@ class CourseDataService {
     );
   }
 
-  /// Builds Course objects in batches, handing a frame back between them so a
-  /// ~2,800-entry catalog parse doesn't block the UI thread in one 100-400ms
-  /// burst on first load. No isolate: [_courseFromCached] reads the
-  /// [CoursesMasterService] singleton, which an isolate cannot see, and web has
-  /// no isolates regardless — cooperative yielding is what works on both.
+  /// Builds Course objects in batches, yielding a frame between them so the
+  /// parse doesn't freeze the UI.
   Future<List<Course>> _coursesFromCachedChunked(
     List<Map<String, dynamic>> maps,
   ) async {
@@ -77,7 +68,6 @@ class CourseDataService {
     return courses;
   }
 
-  /// Fetch courses with pagination support
   Future<List<Course>> fetchCoursesWithPagination({
     DocumentSnapshot? startAfter,
     int limit = 100,
@@ -120,7 +110,6 @@ class CourseDataService {
     try {
       final currentCampus = CampusService.currentCampus;
 
-      // Check if cache is valid by comparing version with database
       final cacheValid = await _isCacheValid(currentCampus);
 
       if (cacheValid && _cachedCourses != null) {
@@ -132,10 +121,8 @@ class CourseDataService {
         return _loadCompleter!.future;
       }
 
-      // Everything below is pinned to [currentCampus]. A campus switch
-      // mid-load starts a second load; this one still finishes and persists
-      // under its own campus's key, but only touches the in-memory cache if
-      // its campus is still the current one.
+      // Pinned to [currentCampus]: a load that outlives a campus switch must
+      // not touch the new campus's in-memory cache.
       final completer = _loadCompleter = Completer<List<Course>>();
       _loadCampus = currentCampus;
       final campusId = currentCampus.code;
@@ -148,12 +135,8 @@ class CourseDataService {
       }
 
       try {
-        // Persistent cache first: costs 1 metadata read instead of a full
-        // collection scan. Survives page reloads, which is where the read
-        // volume was coming from.
-        // readIfFresh already fetches the metadata doc to judge staleness, so
-        // take the version from that snapshot. This used to call
-        // _getCurrentMetadata() right after — two serial reads for one field.
+        // Persistent cache first: one read instead of a full scan. readIfFresh
+        // hands back the metadata doc, so it isn't read twice.
         Map<String, dynamic>? freshMetadata;
         final cachedMaps = await _localCache.readIfFresh(
           cacheKey,
@@ -178,16 +161,13 @@ class CourseDataService {
           return cachedCourses;
         }
 
-        // Cold load. Cursor pagination is serial, so the old 100-doc page size
-        // meant 4 round trips plus an empty probe for a ~400-course catalogue.
-        // The page size now exceeds it, making this one trip; the read count is
-        // unchanged either way. The loop stays so growth degrades gracefully.
+        // The page size exceeds today's catalogue, so this is one trip. The
+        // loop stays for growth.
         final metadataFuture = freshMetadata != null
             ? Future.value(freshMetadata)
             : _getCurrentMetadata(currentCampus);
-        // The cache is stamped with when this read began, not when it ended:
-        // an upload landing mid-scan is newer than the stamp, so the next
-        // readIfFresh refetches instead of trusting a pre-upload copy.
+        // When the read began, so an upload landing during it still counts as
+        // newer.
         final readAt = DateTime.now();
 
         final version = (await metadataFuture)?['version'] as String?;
@@ -287,9 +267,8 @@ class CourseDataService {
   @visibleForTesting
   bool? isAdminForTest;
 
-  /// The campus's courses from one document, or null when it is missing or was
-  /// built from another [version] of the timetable, in which case the caller
-  /// reads the ~400-550 course documents as before.
+  /// The campus's courses from one document, or null when it is missing or from
+  /// another [version].
   Future<List<Map<String, dynamic>>?> _readBundle(
     String campusId,
     String? version,
@@ -313,11 +292,8 @@ class CourseDataService {
     }
   }
 
-  /// Saves the scan an admin just paid for, so nobody else has to repeat it.
-  ///
-  /// Every timetable change starts from an admin's screen and makes their own
-  /// cache stale, so their next load republishes. Nothing breaks if it doesn't:
-  /// readers ignore a bundle whose version is not the live one.
+  /// Saves the scan an admin just paid for, so nobody else repeats it. Readers
+  /// ignore a bundle whose version isn't the live one.
   Future<void> _publishBundle(
     Campus campus,
     String? version,
@@ -348,7 +324,6 @@ class CourseDataService {
     }
   }
 
-  /// Get metadata about the timetable data for current campus
   Future<Map<String, dynamic>?> getMetadata() async {
     try {
       final currentCampus = CampusService.currentCampus;
@@ -358,7 +333,6 @@ class CourseDataService {
     }
   }
 
-  /// Check if courses data is available
   Future<bool> isDataAvailable() async {
     try {
       final metadata = await getMetadata();
@@ -369,7 +343,6 @@ class CourseDataService {
   }
 
 
-  /// Check if the current cache is valid by comparing versions
   Future<bool> _isCacheValid(Campus currentCampus) async {
     try {
       if (_cachedCourses == null || _lastFetchTime == null) return false;
@@ -393,7 +366,6 @@ class CourseDataService {
     }
   }
   
-  /// Get metadata for the current campus
   Future<Map<String, dynamic>?> _getCurrentMetadata(Campus campus) async {
     try {
       final DocumentSnapshot doc =
@@ -407,7 +379,6 @@ class CourseDataService {
     }
   }
 
-  /// Clear the cache (useful for testing or forcing refresh)
   void clearCache() {
     _cachedCourses = null;
     _lastFetchTime = null;
@@ -415,7 +386,6 @@ class CourseDataService {
     _cachedVersion = null;
   }
 
-  /// Get cached courses if available
   List<Course>? getCachedCourses() {
     return _cachedCourses;
   }

@@ -11,12 +11,11 @@ import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
 import '../../widgets/admin/admin_workspace.dart';
+import '../../widgets/common/app_dropdown.dart';
 
-/// Admin review + CRUD for a campus's academic calendar
-/// (`campuses/{id}/academicCalendar/current`). The `upload_timetable` Cloud
-/// Function drafts the entries from the booklet; this is where an admin fixes
-/// the parser's rough edges (wrapped labels, mis-categorised rows) before the
-/// calendar overlay and ICS reminders consume them.
+/// Admin review of a campus's academic calendar
+/// (`campuses/{id}/academicCalendar/current`), which `upload_timetable` drafts
+/// from the booklet.
 class AcademicCalendarManagementScreen extends StatefulWidget {
   const AcademicCalendarManagementScreen({super.key});
 
@@ -57,31 +56,28 @@ class _AcademicCalendarManagementScreenState
     PageLeaveWarningService().setUnsaved(_leaveSource, value);
   }
 
-  /// Counts edits. Editing stays open while a save is in flight, and an edit
-  /// made then isn't in what was written, so the save only clears the dirty
-  /// flag when this hasn't moved.
+  /// Counts edits, so a save only clears the dirty flag when nothing changed
+  /// while it ran.
   int _edits = 0;
 
-  Future<bool> _confirmDiscard({String confirmLabel = 'Leave'}) =>
-      AppDialog.confirm(
+  Future<bool> _confirmDiscard({String verb = 'leave'}) =>
+      AppDialog.confirmLeave(
         context: context,
-        title: 'Unsaved Changes',
-        message:
-            'You have unsaved calendar changes that will be lost. Continue?',
-        confirmLabel: confirmLabel,
-        cancelLabel: 'Stay',
-        isDangerous: true,
+        message: 'This calendar has changes you haven\'t saved.',
+        verb: verb,
+        save: () async {
+          await _save();
+          return !_dirty;
+        },
       );
 
-  /// Only the newest load may land. Checking the campus alone isn't enough:
-  /// after A → B → A the first A load lands, the admin edits, and the second
-  /// one then overwrote the edit.
+  /// Only the newest load may land. Checking the campus isn't enough after A →
+  /// B → A.
   int _loadSeq = 0;
 
-  /// The campus whose events `_events` holds, or null while loading or after
-  /// a failed load. Save `set`s the whole `events` field, so Add and Save stay
-  /// off until this matches the chip: otherwise an entry added before the
-  /// load landed was saved as the campus's entire calendar.
+  /// The campus whose events `_events` holds, or null until loaded. Save
+  /// replaces the whole field, so Add and Save stay off until this matches the
+  /// chip.
   String? _loadedCampus;
 
   bool get _ready => !_loading && _loadedCampus == _campusId;
@@ -109,7 +105,7 @@ class _AcademicCalendarManagementScreenState
   Future<void> _switchCampus(String id) async {
     // Re-tapping the current chip retries a failed load.
     if (id == _campusId && _loadedCampus == id) return;
-    if (_dirty && !await _confirmDiscard(confirmLabel: 'Switch')) return;
+    if (_dirty && !await _confirmDiscard(verb: 'switch')) return;
     setState(() {
       _campusId = id;
       _events = [];
@@ -122,7 +118,7 @@ class _AcademicCalendarManagementScreenState
   void _sortEvents() => _events.sort((a, b) => a.date.compareTo(b.date));
 
   Future<void> _addOrEdit([int? index]) async {
-    final result = await showDialog<AcademicCalendarEvent>(
+    final result = await AppDialog.open<AcademicCalendarEvent>(
       context: context,
       builder:
           (_) => _EventEditorDialog(
@@ -422,11 +418,10 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: AppDesign.dialogShape(context),
-      title: Text(widget.initial == null ? 'Add entry' : 'Edit entry'),
-      content: SingleChildScrollView(
-        child: Column(
+    return AppDialogFrame(
+      title: widget.initial == null ? 'Add entry' : 'Edit entry',
+      icon: Icons.event_outlined,
+      content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -441,10 +436,9 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
               maxLines: 3,
             ),
             const SizedBox(height: AppDesign.spacingMd),
-            DropdownButtonFormField<AcademicEventCategory>(
-              borderRadius: AppDesign.cardBorderRadius(context),
+            AppDropdown<AcademicEventCategory>(
               isExpanded: true,
-              initialValue: _category,
+              value: _category,
               decoration: AppDesign.inputDecoration(context, hint: 'Category'),
               items: [
                 for (final c in AcademicEventCategory.values)
@@ -475,17 +469,14 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
             ),
           ],
         ),
-      ),
       actions: [
         AppButton(
           label: 'Cancel',
           variant: AppButtonVariant.ghost,
-          compact: true,
           onTap: () => Navigator.pop(context),
         ),
         AppButton(
           label: 'Done',
-          compact: true,
           onTap: () {
             final label = _labelCtrl.text.trim();
             if (label.isEmpty) {

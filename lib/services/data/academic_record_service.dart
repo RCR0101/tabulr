@@ -10,16 +10,8 @@ class AcademicRecordService {
   factory AcademicRecordService() => _instance;
   AcademicRecordService._();
 
-  /// Never throws: every consumer treats "no record" as a normal state, so a
-  /// failure here degrades to hiding the progress UI rather than breaking the
-  /// screen that asked. [CGPAService] is resolved inside the try because it
-  /// touches Firestore on construction, which throws outright if Firebase
-  /// isn't up yet.
-  ///
-  /// Deliberately not cached here. [CGPAService.loadAllCGPAData] already caches
-  /// and is invalidated when the student edits their grades; a second cache
-  /// would just be a second thing to go stale. Rebuilding the map is a walk
-  /// over a few dozen courses.
+  /// Never throws: a failure just means no record. Not cached here, because
+  /// [CGPAService.loadAllCGPAData] already is.
   Future<AcademicRecord> load() async {
     try {
       final data = await CGPAService().loadAllCGPAData();

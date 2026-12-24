@@ -8,13 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Persistent cache for Firestore collections that change rarely.
-///
-/// Storage is abstracted so this works on **web too** — web previously bailed
-/// out of every method, which meant returning users re-read whole collections
-/// from the server on every page load. Native uses files; web uses
-/// SharedPreferences (localStorage), which comfortably holds the few hundred KB
-/// these catalogues occupy.
+/// Persistent cache for collections that change rarely. Files on native,
+/// SharedPreferences on web.
 class LocalCacheService {
   static final LocalCacheService _instance = LocalCacheService._();
   factory LocalCacheService() => _instance;
@@ -102,11 +97,8 @@ class LocalCacheService {
     return (data: data, cachedAt: cachedAt);
   }
 
-  /// Reads cached data using TTL only (no metadata check).
-  /// Use for data without a Firestore metadata doc (e.g. R2-sourced data).
-  ///
-  /// [maxAgeHours] overrides the default 72h TTL for rarely-changing data
-  /// (e.g. the credits screen), where a longer-lived cache is desirable.
+  /// Reads cached data by age alone, for sources with no metadata doc.
+  /// [maxAgeHours] overrides the default 72h.
   Future<List<Map<String, dynamic>>?> read(
     String cacheKey, {
     int? maxAgeHours,
@@ -120,23 +112,13 @@ class LocalCacheService {
     }
   }
 
-  /// Reads cached data if it exists, is within TTL, and is not stale
-  /// relative to [metadataRef]. Returns null if cache should be bypassed.
+  /// Reads cached data if it is within [maxAgeHours] and not older than
+  /// [metadataRef], which costs one read. Null means fetch; any error counts as
+  /// stale.
   ///
-  /// The staleness check costs 1 Firestore read. On any error (network
-  /// failure, missing doc, bad field) the cache is treated as **stale** so
-  /// the caller falls through to a full fetch — correctness over speed.
-  ///
-  /// Raise [maxAgeHours] only where every write to the collection also moves
-  /// [metadataRef]; the TTL is what catches a writer that forgot.
-  ///
-  /// [onMetadata] hands back the metadata document this already fetched, so a
-  /// caller wanting another of its fields need not re-read it.
-  ///
-  /// [onMiss] gets why the cache was bypassed: `empty` (nothing stored),
-  /// `expired` (past the TTL), `stale` (metadata is newer), `timeout` (the
-  /// metadata read timed out) or `error` (anything else). Perf logs carry it so
-  /// cache misses can be attributed.
+  /// Raise [maxAgeHours] only where every write also moves [metadataRef].
+  /// [onMetadata] hands back that document. [onMiss] gets the reason: `empty`,
+  /// `expired`, `stale`, `timeout` or `error`.
   Future<List<Map<String, dynamic>>?> readIfFresh(
     String cacheKey, {
     required DocumentReference<Map<String, dynamic>> metadataRef,
@@ -198,9 +180,8 @@ class LocalCacheService {
     }
   }
 
-  /// [readAt] is when the network read of [data] began. Pass it: [readIfFresh]
-  /// trusts the copy unless the metadata stamp is after `cachedAt`, so a write
-  /// stamped at its own time hides an upload that landed during the read.
+  /// [readAt] is when the network read of [data] began, so an upload during it
+  /// still counts as newer.
   Future<void> write(
     String cacheKey,
     List<Map<String, dynamic>> data, {

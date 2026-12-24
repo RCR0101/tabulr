@@ -121,8 +121,8 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
     ),
     light: _ThemeColors(
       brightness: Brightness.light,
-      background: Color(0xFFFFFFFF),
-      surface: Color(0xFFF6F8FA),
+      background: Color(0xFFF6F8FA),
+      surface: Color(0xFFFFFFFF),
       primary: Color(0xFF0969DA),
       secondary: Color(0xFF1F883D),
       tertiary: Color(0xFF9A6700),
@@ -250,33 +250,33 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       brightness: Brightness.dark,
       background: Color(0xFF242933),
       surface: Color(0xFF353C4A),
-      primary: Color(0xFF81A1C1),
-      secondary: Color(0xFF88C0D0),
-      tertiary: Color(0xFFEBCB8B),
+      primary: Color(0xFF8FB8EA),
+      secondary: Color(0xFFA9D08A),
+      tertiary: Color(0xFFF0CF85),
       onTertiary: Color(0xFF2E3440),
       error: Color(0xFFBF616A),
-      onPrimary: Color(0xFFECEFF4),
+      onPrimary: Color(0xFF2E3440),
       onSecondary: Color(0xFF2E3440),
       onSurface: Color(0xFFECEFF4),
       onError: Color(0xFFECEFF4),
       outline: Color(0xFF434C5E),
       inputFill: Color(0xFF434C5E),
       borderColor: Color(0xFF4C566A),
-      labelColor: Color(0xFF81A1C1),
+      labelColor: Color(0xFFA9BBD3),
       hintColor: Color(0xFF616E88),
       headingRowColor: Color(0xFF434C5E),
       dataRowColor: Color(0xFF3B4252),
       timetableAccents: [
-        Color(0xFF5E81AC),
-        Color(0xFFA3BE8C),
-        Color(0xFFEBCB8B),
-        Color(0xFFB48EAD),
-        Color(0xFF88C0D0),
-        Color(0xFFD4879C),
-        Color(0xFFBF616A),
-        Color(0xFF8FBCBB),
-        Color(0xFFD08770),
-        Color(0xFFC6AA78),
+        Color(0xFF8FB8EA),
+        Color(0xFFA9D08A),
+        Color(0xFFF0CF85),
+        Color(0xFFC9A0DC),
+        Color(0xFF7FD0DC),
+        Color(0xFFE58FA8),
+        Color(0xFFD9707A),
+        Color(0xFF86CFC4),
+        Color(0xFFE39A7C),
+        Color(0xFFB5A8EA),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -292,9 +292,9 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       brightness: Brightness.light,
       background: Color(0xFFE5E9F0),
       surface: Color(0xFFF8F9FC),
-      primary: Color(0xFF5E81AC),
-      secondary: Color(0xFF81A1C1),
-      tertiary: Color(0xFFC4A44C),
+      primary: Color(0xFF3F6FB5),
+      secondary: Color(0xFF4F8A3E),
+      tertiary: Color(0xFFB07D1E),
       onTertiary: Color(0xFF2E3440),
       error: Color(0xFFBF616A),
       onPrimary: Color(0xFFFFFFFF),
@@ -308,16 +308,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFFFFFFF),
       dataRowColor: Color(0xFFECEFF4),
       timetableAccents: [
-        Color(0xFF4C6A92),
-        Color(0xFF6B8E5E),
-        Color(0xFFC4A44C),
-        Color(0xFF8E6B8A),
-        Color(0xFF5A8F9A),
-        Color(0xFFA8657C),
-        Color(0xFFA04850),
-        Color(0xFF5F9A98),
-        Color(0xFFAA6B50),
-        Color(0xFF9E8458),
+        Color(0xFF3F6FB5),
+        Color(0xFF4F8A3E),
+        Color(0xFFB07D1E),
+        Color(0xFF8A55A3),
+        Color(0xFF2F8799),
+        Color(0xFFBF5478),
+        Color(0xFFB8434F),
+        Color(0xFF2E8C7E),
+        Color(0xFFBD6238),
+        Color(0xFF6A5FB8),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -535,7 +535,7 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFFFAB387),
         Color(0xFF74C7EC),
         Color(0xFFEBA0AC),
-        Color(0xFFF2CDCD),
+        Color(0xFFF5C2E7),
       ],
       geometry: ThemeGeometry(
         cardRadius: 16,
@@ -576,7 +576,7 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
         Color(0xFFFE640B),
         Color(0xFF04A5E5),
         Color(0xFFE64553),
-        Color(0xFF7287FD),
+        Color(0xFFEA76CB),
       ],
       geometry: ThemeGeometry(
         cardRadius: 16,
@@ -678,11 +678,11 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       brightness: Brightness.dark,
       background: Color(0xFF070F18),
       surface: Color(0xFF142538),
-      primary: Color(0xFF8CD0E0),
-      secondary: Color(0xFF81A1C1),
-      tertiary: Color(0xFFEBCB8B),
+      primary: Color(0xFF5FE0F2),
+      secondary: Color(0xFF8AB4FF),
+      tertiary: Color(0xFFFF9CCB),
       onTertiary: Color(0xFF0B1621),
-      error: Color(0xFFBF616A),
+      error: Color(0xFFFF8A94),
       onPrimary: Color(0xFF0B1621),
       onSecondary: Color(0xFF0B1621),
       onSurface: Color(0xFFD8DEE9),
@@ -691,27 +691,27 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       cardElevation: 1,
       buttonElevation: 0,
       inputFill: Color(0xFF0F1C2A),
-      labelColor: Color(0xFF88C0D0),
+      labelColor: Color(0xFF8FC7DA),
       hintColor: Color(0xFF4C6A85),
       focusedBorderWidth: 1,
       headingRowColor: Color(0xFF172638),
       dataRowColor: Color(0xFF0F1C2A),
-      appBarForeground: Color(0xFF88C0D0),
+      appBarForeground: Color(0xFFA6E9F5),
       surfaceContainerHighest: Color(0xFF2E4057),
       surfaceContainer: Color(0xFF1A2D42),
       surfaceContainerHigh: Color(0xFF24374D),
       surfaceContainerLow: Color(0xFF0D1925),
       timetableAccents: [
-        Color(0xFF88C0D0),
-        Color(0xFFA3BE8C),
-        Color(0xFFEBCB8B),
-        Color(0xFFB48EAD),
-        Color(0xFF81A1C1),
-        Color(0xFF8FBCBB),
-        Color(0xFFBF616A),
-        Color(0xFFC6AA78),
-        Color(0xFFD08770),
-        Color(0xFFD4879C),
+        Color(0xFF5FE0F2),
+        Color(0xFF7BE3B0),
+        Color(0xFFFFD97A),
+        Color(0xFFFF9CCB),
+        Color(0xFF8AB4FF),
+        Color(0xFFB9A3FF),
+        Color(0xFFFF8A94),
+        Color(0xFF3CC8C0),
+        Color(0xFFFFB08A),
+        Color(0xFFA6D8FF),
       ],
       geometry: ThemeGeometry(
         cardRadius: 14,
@@ -726,32 +726,32 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       brightness: Brightness.light,
       background: Color(0xFFE8F0F6),
       surface: Color(0xFFF8FBFF),
-      primary: Color(0xFF3E7D90),
-      secondary: Color(0xFF5E81AC),
-      tertiary: Color(0xFFC4A44C),
-      onTertiary: Color(0xFF2E3440),
-      error: Color(0xFFBF616A),
+      primary: Color(0xFF0B7F9C),
+      secondary: Color(0xFF3B6FD4),
+      tertiary: Color(0xFFC2477F),
+      onTertiary: Color(0xFFFFFFFF),
+      error: Color(0xFFC93F4C),
       onPrimary: Color(0xFFFFFFFF),
       onSecondary: Color(0xFFFFFFFF),
       onSurface: Color(0xFF2E3440),
       onError: Color(0xFFFFFFFF),
       outline: Color(0xFFD0DBE6),
       inputFill: Color(0xFFF5F9FC),
-      labelColor: Color(0xFF4A90A4),
+      labelColor: Color(0xFF3A7186),
       hintColor: Color(0xFF6B8499),
       headingRowColor: Color(0xFFE8F0F6),
       dataRowColor: Color(0xFFF8FBFF),
       timetableAccents: [
-        Color(0xFF4A90A4),
-        Color(0xFF5A8F6A),
-        Color(0xFFC4A44C),
-        Color(0xFF8E6B8A),
-        Color(0xFF5E81AC),
-        Color(0xFF5F9A98),
-        Color(0xFFA04850),
-        Color(0xFF9E8458),
-        Color(0xFFAA6B50),
-        Color(0xFFA8657C),
+        Color(0xFF0B7F9C),
+        Color(0xFF1E8A5E),
+        Color(0xFFA87400),
+        Color(0xFFC2477F),
+        Color(0xFF3B6FD4),
+        Color(0xFF7A52CC),
+        Color(0xFFC93F4C),
+        Color(0xFF0F8A80),
+        Color(0xFFC25E2A),
+        Color(0xFF4C8DC9),
       ],
       geometry: ThemeGeometry(
         cardRadius: 14,
@@ -768,7 +768,7 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       brightness: Brightness.dark,
       background: Color(0xFF000000),
       surface: Color(0xFF141414),
-      primary: Color(0xFF6CB4EE),
+      primary: Color(0xFF8B93FF),
       secondary: Color(0xFF4ADE80),
       tertiary: Color(0xFFFBBF24),
       onTertiary: Color(0xFF000000),
@@ -790,11 +790,11 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       surfaceContainerHigh: Color(0xFF1A1A1A),
       surfaceContainerLow: Color(0xFF070707),
       timetableAccents: [
-        Color(0xFF6CB4EE),
+        Color(0xFF8B93FF),
         Color(0xFF4ADE80),
         Color(0xFFFBBF24),
         Color(0xFFF472B6),
-        Color(0xFFA78BFA),
+        Color(0xFFC084FC),
         Color(0xFF22D3EE),
         Color(0xFFFB923C),
         Color(0xFF38BDF8),
@@ -813,9 +813,9 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
     ),
     light: _ThemeColors(
       brightness: Brightness.light,
-      background: Color(0xFFFFFFFF),
-      surface: Color(0xFFFAFAFA),
-      primary: Color(0xFF2563EB),
+      background: Color(0xFFF6F6F8),
+      surface: Color(0xFFFFFFFF),
+      primary: Color(0xFF5046E5),
       secondary: Color(0xFF16A34A),
       tertiary: Color(0xFFD97706),
       onTertiary: Color(0xFFFFFFFF),
@@ -835,13 +835,13 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       surfaceContainerHighest: Color(0xFFE0E0E0),
       surfaceContainer: Color(0xFFF0F0F0),
       surfaceContainerHigh: Color(0xFFE8E8E8),
-      surfaceContainerLow: Color(0xFFF8F8F8),
+      surfaceContainerLow: Color(0xFFFFFFFF),
       timetableAccents: [
-        Color(0xFF2563EB),
+        Color(0xFF5046E5),
         Color(0xFF16A34A),
         Color(0xFFD97706),
         Color(0xFFDB2777),
-        Color(0xFF7C3AED),
+        Color(0xFF9333EA),
         Color(0xFF0891B2),
         Color(0xFFEA580C),
         Color(0xFF0284C7),
@@ -859,12 +859,142 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       ),
     ),
   ),
+  AppTheme.sunset: (
+    dark: _ThemeColors(
+      brightness: Brightness.dark,
+      background: Color(0xFF1D1220),
+      surface: Color(0xFF2C1B2E),
+      primary: Color(0xFFFF9A62),
+      secondary: Color(0xFFFFC95E),
+      tertiary: Color(0xFFF57FC4),
+      onTertiary: Color(0xFF1D1220),
+      error: Color(0xFFFF5C75),
+      onPrimary: Color(0xFF1D1220),
+      onSecondary: Color(0xFF1D1220),
+      onSurface: Color(0xFFFBEAE6),
+      onError: Color(0xFF1D1220),
+      outline: Color(0xFF573A55),
+      inputFill: Color(0xFF241626),
+      labelColor: Color(0xFFD9A9B5),
+      hintColor: Color(0xFF8F6C80),
+      headingRowColor: Color(0xFF3A2440),
+      dataRowColor: Color(0xFF241626),
+      timetableAccents: [
+        Color(0xFFFF9A62),
+        Color(0xFF8FD694),
+        Color(0xFFFFC95E),
+        Color(0xFFF57FC4),
+        Color(0xFFB794FF),
+        Color(0xFF5ED3D0),
+        Color(0xFFFF6E7F),
+        Color(0xFF7FB2FF),
+        Color(0xFFFFB199),
+        Color(0xFFC6DB6B),
+      ],
+    ),
+    light: _ThemeColors(
+      brightness: Brightness.light,
+      background: Color(0xFFFFF1EA),
+      surface: Color(0xFFFFFAF7),
+      primary: Color(0xFFC2491D),
+      secondary: Color(0xFFA66A00),
+      tertiary: Color(0xFFB03A8C),
+      onTertiary: Color(0xFFFFFFFF),
+      error: Color(0xFFC4233F),
+      onPrimary: Color(0xFFFFFFFF),
+      onSecondary: Color(0xFFFFFFFF),
+      onSurface: Color(0xFF3A1F2B),
+      onError: Color(0xFFFFFFFF),
+      outline: Color(0xFFE8CFC6),
+      inputFill: Color(0xFFFFFFFF),
+      labelColor: Color(0xFF85566A),
+      hintColor: Color(0xFFA98894),
+      headingRowColor: Color(0xFFFFFFFF),
+      dataRowColor: Color(0xFFFFF1EA),
+      timetableAccents: [
+        Color(0xFFC2491D),
+        Color(0xFF3E8A46),
+        Color(0xFFA66A00),
+        Color(0xFFB03A8C),
+        Color(0xFF7A4BC9),
+        Color(0xFF11807E),
+        Color(0xFFC4233F),
+        Color(0xFF2F6FC4),
+        Color(0xFFA8573F),
+        Color(0xFF6C7C14),
+      ],
+    ),
+  ),
+  AppTheme.forest: (
+    dark: _ThemeColors(
+      brightness: Brightness.dark,
+      background: Color(0xFF0F1A14),
+      surface: Color(0xFF1A2A21),
+      primary: Color(0xFF7EDC9A),
+      secondary: Color(0xFFE3C567),
+      tertiary: Color(0xFFF0A36B),
+      onTertiary: Color(0xFF0F1A14),
+      error: Color(0xFFFF7B72),
+      onPrimary: Color(0xFF0F1A14),
+      onSecondary: Color(0xFF0F1A14),
+      onSurface: Color(0xFFE6F2E8),
+      onError: Color(0xFF0F1A14),
+      outline: Color(0xFF35503F),
+      inputFill: Color(0xFF142119),
+      labelColor: Color(0xFF9DBFA8),
+      hintColor: Color(0xFF64836F),
+      headingRowColor: Color(0xFF21362A),
+      dataRowColor: Color(0xFF142119),
+      timetableAccents: [
+        Color(0xFF7EDC9A),
+        Color(0xFF6FC3F0),
+        Color(0xFFE3C567),
+        Color(0xFFF28FB8),
+        Color(0xFFB79CF5),
+        Color(0xFF5ED6C4),
+        Color(0xFFFF7B72),
+        Color(0xFFF0A36B),
+        Color(0xFFC5D96B),
+        Color(0xFF8FB0FF),
+      ],
+    ),
+    light: _ThemeColors(
+      brightness: Brightness.light,
+      background: Color(0xFFEDF6EE),
+      surface: Color(0xFFFAFDF9),
+      primary: Color(0xFF23783F),
+      secondary: Color(0xFF8A6A0B),
+      tertiary: Color(0xFFB0541C),
+      onTertiary: Color(0xFFFFFFFF),
+      error: Color(0xFFC4302B),
+      onPrimary: Color(0xFFFFFFFF),
+      onSecondary: Color(0xFFFFFFFF),
+      onSurface: Color(0xFF17281D),
+      onError: Color(0xFFFFFFFF),
+      outline: Color(0xFFC6DACA),
+      inputFill: Color(0xFFFFFFFF),
+      labelColor: Color(0xFF48664F),
+      hintColor: Color(0xFF86A08C),
+      headingRowColor: Color(0xFFFFFFFF),
+      dataRowColor: Color(0xFFEDF6EE),
+      timetableAccents: [
+        Color(0xFF23783F),
+        Color(0xFF1F6FB0),
+        Color(0xFF8A6A0B),
+        Color(0xFFB83A72),
+        Color(0xFF7048BF),
+        Color(0xFF0F7F78),
+        Color(0xFFC4302B),
+        Color(0xFFB0541C),
+        Color(0xFF5E7A12),
+        Color(0xFF3F5FC4),
+      ],
+    ),
+  ),
 };
 
 TextTheme _buildTextTheme(Color onSurface, ThemeGeometry g) {
-  // Bundled Inter, applied to a complete M3 text theme so every style is
-  // non-null before the per-role copyWith below. Colour and size here are
-  // placeholders — each style overrides them.
+  // Bundled Inter on a complete text theme, so no style below is null.
   final base = ThemeData.light().textTheme.apply(fontFamily: 'Inter');
   final heading = g.headingWeight;
   final body = g.bodyWeight;
@@ -1034,22 +1164,30 @@ ThemeData _buildTheme(_ThemeColors c) {
     return blackRatio >= whiteRatio ? Colors.black : Colors.white;
   }
 
-  final onSurface = readableOn(c.surface, c.onSurface);
+  // Page and card colours lean towards the theme's own colour. AMOLED's pure
+  // black is the point of that theme, so black stays black.
+  Color warm(Color color, double amount) =>
+      color.computeLuminance() == 0
+          ? color
+          : Color.alphaBlend(c.primary.withValues(alpha: amount), color);
+  Color? warmOrNull(Color? color) => color == null ? null : warm(color, 0.04);
+  final background = warm(c.background, isDark ? 0.04 : 0.05);
+  final surface = warm(c.surface, isDark ? 0.05 : 0.02);
+  final inputFill = warm(c.inputFill ?? c.surface, isDark ? 0.04 : 0.01);
+
+  final onSurface = readableOn(surface, c.onSurface);
+  final labelColor =
+      c.labelColor == null ? null : readableAccent(c.labelColor!, surface);
   final onPrimary = readableOn(c.primary, c.onPrimary);
   final onSecondary = readableOn(c.secondary, c.onSecondary);
   final onTertiary = readableOn(c.tertiary, c.onTertiary);
   final onError = readableOn(c.error, c.onError);
   final textTheme = _buildTextTheme(onSurface, g);
 
-  // Material 3 names far more colour roles than the palettes above set — the
-  // whole *container* family plus onSurfaceVariant / outlineVariant /
-  // surfaceTint / inversePrimary. Left unset they fall back to Material's
-  // generic baseline, which made tonal buttons, chips, badges and dividers read
-  // off-palette regardless of the selected theme. Derive them from the colours
-  // each theme already defines so every role tracks the theme — no per-palette
-  // edits, every theme fixed at once.
+  // The palettes don't set every Material 3 role, and unset ones fall back to
+  // Material's own colours. Derive them from the theme.
   Color tintedSurface(Color accent, double alpha) =>
-      Color.alphaBlend(accent.withValues(alpha: alpha), c.surface);
+      Color.alphaBlend(accent.withValues(alpha: alpha), surface);
   Color darken(Color color, double amount) {
     final hsl = HSLColor.fromColor(color);
     return hsl
@@ -1057,9 +1195,7 @@ ThemeData _buildTheme(_ThemeColors c) {
         .toColor();
   }
 
-  // Dark themes: a low-alpha accent over the dark surface reads as a tinted
-  // container, and the bright accent itself is legible on it. Light themes need
-  // a darker accent for on-container text against the pale tint.
+  // Light themes need a darker accent for text on the pale tint.
   final containerAlpha = isDark ? 0.22 : 0.16;
   Color onContainer(Color accent, Color container) =>
       readableOn(container, isDark ? accent : darken(accent, 0.24));
@@ -1075,48 +1211,59 @@ ThemeData _buildTheme(_ThemeColors c) {
   final Color surfaceContainerHigh;
   final Color surfaceContainerHighest;
   if (isDark) {
-    surfaceContainerLowest = c.background;
+    surfaceContainerLowest = background;
     surfaceContainerLow =
-        c.surfaceContainerLow ?? Color.lerp(c.background, c.surface, 0.55)!;
+        warmOrNull(c.surfaceContainerLow) ?? Color.lerp(background, surface, 0.55)!;
     surfaceContainer =
-        c.surfaceContainer ?? Color.lerp(c.surface, onSurface, 0.03)!;
+        warmOrNull(c.surfaceContainer) ?? Color.lerp(surface, onSurface, 0.03)!;
     surfaceContainerHigh =
-        c.surfaceContainerHigh ?? Color.lerp(c.surface, onSurface, 0.06)!;
+        warmOrNull(c.surfaceContainerHigh) ?? Color.lerp(surface, onSurface, 0.06)!;
     surfaceContainerHighest =
-        c.surfaceContainerHighest ?? Color.lerp(c.surface, onSurface, 0.10)!;
+        warmOrNull(c.surfaceContainerHighest) ?? Color.lerp(surface, onSurface, 0.10)!;
   } else {
     final bgBrighter =
-        c.background.computeLuminance() >= c.surface.computeLuminance();
-    final brightest = bgBrighter ? c.background : c.surface;
-    final muted = bgBrighter ? c.surface : c.background;
+        background.computeLuminance() >= surface.computeLuminance();
+    final brightest = bgBrighter ? background : surface;
+    final muted = bgBrighter ? surface : background;
     surfaceContainerLowest = brightest;
     surfaceContainerLow =
-        c.surfaceContainerLow ?? Color.lerp(brightest, muted, 0.45)!;
+        warmOrNull(c.surfaceContainerLow) ?? Color.lerp(brightest, muted, 0.45)!;
     surfaceContainer =
-        c.surfaceContainer ?? Color.lerp(brightest, muted, 0.80)!;
+        warmOrNull(c.surfaceContainer) ?? Color.lerp(brightest, muted, 0.80)!;
     surfaceContainerHigh =
-        c.surfaceContainerHigh ?? Color.lerp(muted, onSurface, 0.04)!;
+        warmOrNull(c.surfaceContainerHigh) ?? Color.lerp(muted, onSurface, 0.04)!;
     surfaceContainerHighest =
-        c.surfaceContainerHighest ?? Color.lerp(muted, onSurface, 0.08)!;
+        warmOrNull(c.surfaceContainerHighest) ?? Color.lerp(muted, onSurface, 0.08)!;
   }
+
+  // One tint for everything that can be clicked. Widgets don't set their own.
+  final hover = c.primary.withValues(alpha: isDark ? 0.09 : 0.07);
+  final press = c.primary.withValues(alpha: isDark ? 0.14 : 0.11);
+  final ink = WidgetStateProperty.resolveWith<Color?>((states) {
+    if (states.contains(WidgetState.pressed) ||
+        states.contains(WidgetState.focused)) {
+      return press;
+    }
+    return states.contains(WidgetState.hovered) ? hover : null;
+  });
 
   return base.copyWith(
     textTheme: textTheme,
-    primaryColor: c.background,
-    scaffoldBackgroundColor: c.background,
+    primaryColor: background,
+    scaffoldBackgroundColor: background,
     cardColor: surfaceContainerLow,
     splashFactory: InkSparkle.splashFactory,
-    hoverColor: c.primary.withValues(alpha: isDark ? 0.075 : 0.055),
-    highlightColor: c.primary.withValues(alpha: isDark ? 0.11 : 0.085),
-    splashColor: c.primary.withValues(alpha: isDark ? 0.12 : 0.09),
-    focusColor: c.primary.withValues(alpha: isDark ? 0.12 : 0.09),
+    hoverColor: hover,
+    highlightColor: press,
+    splashColor: press,
+    focusColor: press,
     colorScheme: (isDark ? const ColorScheme.dark() : const ColorScheme.light())
         .copyWith(
           primary: c.primary,
           secondary: c.secondary,
           tertiary: c.tertiary,
           onTertiary: onTertiary,
-          surface: c.surface,
+          surface: surface,
           error: c.error,
           onPrimary: onPrimary,
           onSecondary: onSecondary,
@@ -1138,13 +1285,13 @@ ThemeData _buildTheme(_ThemeColors c) {
           errorContainer: errorContainer,
           onErrorContainer: onContainer(c.error, errorContainer),
           // labelColor is the theme's muted text tone; null keeps the M3 default.
-          onSurfaceVariant: c.labelColor,
+          onSurfaceVariant: labelColor,
           outlineVariant: c.outline.withValues(alpha: 0.45),
           surfaceTint: c.primary,
           inversePrimary: c.primary,
         ),
     appBarTheme: AppBarTheme(
-      backgroundColor: c.background,
+      backgroundColor: background,
       foregroundColor: c.appBarForeground ?? onSurface,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -1154,7 +1301,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       titleTextStyle: textTheme.titleLarge,
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: c.surface,
+      backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(g.dialogRadius),
@@ -1189,16 +1336,7 @@ ThemeData _buildTheme(_ThemeColors c) {
             borderRadius: BorderRadius.circular(g.buttonRadius),
           ),
         ),
-        overlayColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.pressed)) {
-            return c.primary.withValues(alpha: isDark ? 0.16 : 0.12);
-          }
-          if (states.contains(WidgetState.hovered) ||
-              states.contains(WidgetState.focused)) {
-            return c.primary.withValues(alpha: isDark ? 0.10 : 0.08);
-          }
-          return null;
-        }),
+        overlayColor: ink,
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
@@ -1209,7 +1347,7 @@ ThemeData _buildTheme(_ThemeColors c) {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(g.buttonRadius),
         ),
-      ),
+      ).copyWith(overlayColor: ink),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -1226,7 +1364,7 @@ ThemeData _buildTheme(_ThemeColors c) {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(g.buttonRadius),
         ),
-      ),
+      ).copyWith(overlayColor: ink),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -1234,33 +1372,28 @@ ThemeData _buildTheme(_ThemeColors c) {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(g.buttonRadius),
         ),
-      ),
+      ).copyWith(overlayColor: ink),
     ),
     tabBarTheme: TabBarThemeData(
       indicatorColor: c.primary,
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: Colors.transparent,
       labelColor: c.primary,
-      unselectedLabelColor: c.labelColor ?? onSurface.withValues(alpha: 0.7),
+      unselectedLabelColor: labelColor ?? onSurface.withValues(alpha: 0.7),
       labelStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       unselectedLabelStyle: textTheme.labelLarge,
-      overlayColor: WidgetStateProperty.resolveWith(
-        (states) =>
-            states.contains(WidgetState.hovered) ||
-                    states.contains(WidgetState.focused)
-                ? c.primary.withValues(alpha: 0.06)
-                : Colors.transparent,
-      ),
+      overlayColor: ink,
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
+        overlayColor: ink,
         elevation: const WidgetStatePropertyAll(0),
         visualDensity: VisualDensity.compact,
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) =>
               states.contains(WidgetState.selected)
                   ? onContainer(c.primary, primaryContainer)
-                  : c.labelColor ?? onSurface,
+                  : labelColor ?? onSurface,
         ),
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) =>
@@ -1290,7 +1423,7 @@ ThemeData _buildTheme(_ThemeColors c) {
         c.inputFill != null
             ? InputDecorationTheme(
               filled: true,
-              fillColor: c.inputFill,
+              fillColor: inputFill,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(g.inputRadius),
                 borderSide: BorderSide(color: effectiveBorderColor),
@@ -1306,7 +1439,7 @@ ThemeData _buildTheme(_ThemeColors c) {
                   width: c.focusedBorderWidth,
                 ),
               ),
-              labelStyle: TextStyle(color: c.labelColor),
+              labelStyle: TextStyle(color: labelColor),
               hintStyle: TextStyle(color: c.hintColor),
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
@@ -1317,7 +1450,7 @@ ThemeData _buildTheme(_ThemeColors c) {
     chipTheme:
         c.inputFill != null
             ? ChipThemeData(
-              backgroundColor: c.chipBgColor ?? c.inputFill,
+              backgroundColor: c.chipBgColor ?? inputFill,
               selectedColor: primaryContainer,
               checkmarkColor: onContainer(c.primary, primaryContainer),
               labelStyle: textTheme.labelLarge?.copyWith(color: onSurface),
@@ -1348,13 +1481,13 @@ ThemeData _buildTheme(_ThemeColors c) {
               backgroundColor: c.headingRowColor!,
               collapsedBackgroundColor: c.dataRowColor!,
               iconColor: c.primary,
-              collapsedIconColor: c.collapsedIconColor ?? c.labelColor,
+              collapsedIconColor: c.collapsedIconColor ?? labelColor,
             )
             : null,
     progressIndicatorTheme: ProgressIndicatorThemeData(color: c.primary),
     dividerTheme: DividerThemeData(color: c.outline.withValues(alpha: 0.4)),
     listTileTheme: ListTileThemeData(
-      iconColor: c.labelColor,
+      iconColor: labelColor,
       selectedColor: c.primary,
       selectedTileColor: c.primary.withValues(alpha: 0.09),
       shape: RoundedRectangleBorder(
@@ -1368,17 +1501,11 @@ ThemeData _buildTheme(_ThemeColors c) {
             borderRadius: BorderRadius.circular(g.buttonRadius - 2),
           ),
         ),
-        overlayColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.hovered) ||
-              states.contains(WidgetState.focused)) {
-            return c.primary.withValues(alpha: isDark ? 0.10 : 0.08);
-          }
-          return null;
-        }),
+        overlayColor: ink,
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: c.surface,
+      color: surface,
       surfaceTintColor: Colors.transparent,
       elevation: c.cardElevation > 0 ? c.cardElevation + 2 : 0,
       textStyle: textTheme.bodyMedium?.copyWith(color: onSurface),
@@ -1394,7 +1521,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: c.surface,
+      backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -1444,8 +1571,8 @@ ThemeData _buildTheme(_ThemeColors c) {
         if (states.contains(WidgetState.selected)) return onPrimary;
         // High-contrast thumb in unselected state across dark & light themes.
         return isDark
-            ? Color.lerp(onSurface, c.surface, 0.22)!
-            : Color.lerp(onSurface, c.surface, 0.12)!;
+            ? Color.lerp(onSurface, surface, 0.22)!
+            : Color.lerp(onSurface, surface, 0.12)!;
       }),
       trackColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled)) {
@@ -1479,7 +1606,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       overlayColor: c.primary.withValues(alpha: 0.14),
     ),
     datePickerTheme: DatePickerThemeData(
-      backgroundColor: c.surface,
+      backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       headerBackgroundColor: surfaceContainerLow,
       headerForegroundColor: onSurface,
@@ -1496,7 +1623,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       ),
     ),
     timePickerTheme: TimePickerThemeData(
-      backgroundColor: c.surface,
+      backgroundColor: surface,
       dialBackgroundColor: surfaceContainerLow,
       dialHandColor: c.primary,
       hourMinuteColor: surfaceContainerHigh,
@@ -1536,7 +1663,14 @@ ThemeData _buildTheme(_ThemeColors c) {
     visualDensity: VisualDensity.adaptivePlatformDensity,
     extensions: [
       g,
-      if (c.timetableAccents != null) TimetableTheme(c.timetableAccents!),
+      if (c.timetableAccents != null) TimetableTheme(
+          c.timetableAccents!,
+          areas: AreaColors.from(
+            c.timetableAccents!,
+            primary: c.primary,
+            background: background,
+          ),
+        ),
     ],
   );
 }
@@ -1592,11 +1726,7 @@ class ThemeService extends ChangeNotifier {
   }
 
   static AppTheme _migrateOldThemeIndex(int oldIndex) {
-    // Old enum order before curation:
-    // 0=githubDark, 1=dracula, 2=oceanic, 3=cobalt, 4=material,
-    // 5=nord, 6=tokyoNight, 7=gruvbox, 8=catppuccin, 9=solarized,
-    // 10=sunset, 11=forest, 12=royalPurple, 13=crimson, 14=electric,
-    // 15=blackGold, 16=midnight, 17=roseQuartz, 18=arcticFrost, 19=espresso
+    // Old enum order, before the themes were cut down.
     const oldToNew = <int, AppTheme>{
       0: AppTheme.githubDark,
       1: AppTheme.draculaDark,
@@ -1611,10 +1741,7 @@ class ThemeService extends ChangeNotifier {
   }
 
   Future<void> setTheme(AppTheme theme) async {
-    // The in-memory value and the persisted value are always kept in sync, so
-    // re-setting the current theme would only cost a redundant disk write and
-    // a needless rebuild. Startup did exactly that: initialize() loaded the
-    // theme, then main() re-applied the same value from user settings.
+    // Startup sets the same theme twice; skip the write and rebuild.
     if (theme == _currentTheme) return;
     _currentTheme = theme;
     final prefs = await SharedPreferences.getInstance();

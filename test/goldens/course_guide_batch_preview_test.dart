@@ -10,6 +10,7 @@ import 'package:timetable_maker/services/data/courses_master_service.dart';
 import 'package:timetable_maker/services/data/student_batch.dart';
 
 import '../helpers/fake_path_provider.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 import '../helpers/preview_harness.dart';
 
 /// Opens the Course Guide as students of different batches, checks each sees
@@ -100,7 +101,7 @@ void main() {
         usePreviewSurface(tester, physical);
         studentBatchForTest = 2026;
         await open(tester, brightness);
-        await pick(tester, DropdownButtonFormField<String>, 'Computer Science');
+        await pick(tester, AppDropdown<String>, 'Computer Science');
 
         // 2026: first year, and a word about the rest instead of old courses.
         expect(find.textContaining('Year 1'), findsWidgets);
@@ -118,7 +119,7 @@ void main() {
     studentBatchForTest = 2022;
     await open(tester, Brightness.light);
     expect(find.text('2024 and earlier'), findsOneWidget);
-    await pick(tester, DropdownButtonFormField<String>, 'Computer Science');
+    await pick(tester, AppDropdown<String>, 'Computer Science');
 
     expect(find.text('Year 2 · Semester 1'), findsOneWidget);
     expect(find.textContaining('once departments publish'), findsNothing);
@@ -130,7 +131,7 @@ void main() {
     await capturePreview(tester, 'course_guide_2022_desktop_light');
 
     // Someone checking another batch can switch.
-    await pick(tester, DropdownButtonFormField<int>, '2026 onwards');
+    await pick(tester, AppDropdown<int>, '2026 onwards');
     expect(find.text('Year 2 · Semester 1'), findsNothing);
   });
 }

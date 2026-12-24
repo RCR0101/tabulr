@@ -1,9 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-// Deferred: syncfusion_flutter_pdf is ~1 MB and only runs when a student
-// imports a performance sheet, which most sessions never do. On web this keeps
-// it out of the startup bundle until the first parse; on native the annotation
-// is a harmless no-op.
+// Deferred: about 1 MB that most sessions never need.
 import 'package:syncfusion_flutter_pdf/pdf.dart' deferred as sf;
 import '../../constants/app_constants.dart';
 import '../../models/cgpa_data.dart';
@@ -61,11 +58,8 @@ class ParsedPerformanceSheet {
 }
 
 class PerformanceSheetParser {
-  // 'I' is excluded: the tokeniser walks backwards from the end of a course
-  // line, and a lone "I" is indistinguishable from the trailing numeral in
-  // titles like "Mathematics I". An Incomplete is transient anyway — clause
-  // 4.13 requires it to be replaced with a real grade within two weeks — so
-  // missing it costs far less than mis-reading a course title as a grade.
+  // 'I' is excluded: it can't be told apart from the numeral in "Mathematics
+  // I".
   static final _validGrades = GradeConstants.allValid.difference({'I'});
   static const _validTags = {...GradeConstants.electiveTags, 'R'};
 
@@ -128,7 +122,6 @@ class PerformanceSheetParser {
           .where((line) => line.isNotEmpty)
           .toList();
 
-      // Extract student info from early lines
       for (final line in lines.take(10)) {
         studentId ??= extractStudentId(line);
         if (studentName == null) {
@@ -144,7 +137,6 @@ class PerformanceSheetParser {
         }
       }
 
-      // Build academic year list for normalization
       final academicYears = <String>[];
       for (final line in lines) {
         for (final m in RegExp(r'Academic Year (\d{4})\s*-\s*(\d{4})').allMatches(line)) {
@@ -153,7 +145,6 @@ class PerformanceSheetParser {
         }
       }
 
-      // Find pending courses cutoff
       int pendingCutoff = lines.length;
       for (int i = 0; i < lines.length; i++) {
         if (_pendingPattern.hasMatch(lines[i])) {
@@ -162,12 +153,10 @@ class PerformanceSheetParser {
         }
       }
 
-      // Process each data line
       int summerCounter = 0;
       for (int i = 0; i < pendingCutoff; i++) {
         final line = lines[i];
 
-        // Skip non-data lines
         if (line.startsWith('Academic Year') ||
             line.startsWith('Completed') ||
             line.startsWith('Performance') ||
@@ -175,7 +164,6 @@ class PerformanceSheetParser {
           continue;
         }
 
-        // Find semester headers in this line
         final headerMatches = <RegExpMatch>[
           ..._semHeaderPattern.allMatches(line),
           ..._summerHeaderPattern.allMatches(line),
@@ -259,9 +247,8 @@ class PerformanceSheetParser {
   /// The chunk structure is: [codes...] [titles...] [units...] [grades...] [tags...]
   @visibleForTesting
   static List<String> splitSemesterChunks(String dataText) {
-    // Oracle BI Publisher separates table columns with a whitespace gutter.
-    // Four spaces is the safe structural boundary: a course code itself may
-    // contain up to three, while titles and values use single spaces.
+    // Columns are separated by at least four spaces; a course code can contain
+    // up to three.
     final rawChunks = dataText.split(RegExp(r'\s{4,}'))
         .map((chunk) => chunk.trim())
         .where((chunk) => chunk.isNotEmpty)
@@ -355,9 +342,8 @@ class PerformanceSheetParser {
       }
     }
 
-    // Step 4: Pair courses with grades. Registered courses in the active term
-    // have no grade yet, but keeping them makes that term available to the grade
-    // planner after import instead of dropping the entire semester.
+    // Step 4: Pair courses with grades. Current courses have none yet, but the
+    // grade planner needs them.
     for (int c = 0; c < codes.length; c++) {
       final code = codes[c];
       if (!_courseCodePattern.hasMatch(code)) continue;
@@ -388,9 +374,7 @@ class PerformanceSheetParser {
         final yearKey = '${match.group(1)}-${match.group(2)}';
         final yearIndex = academicYears.indexOf(yearKey);
         if (yearIndex >= 0) {
-          // ST 1 follows year 2, ST 2 follows year 3, and so on. Counting only
-          // summer headers mislabeled a student's first recorded summer after
-          // year 3 as ST 1, placing repeats before their older regular attempt.
+          // ST 1 follows year 2, ST 2 follows year 3, and so on.
           return 'ST ${yearIndex < 1 ? 1 : yearIndex}';
         }
       }

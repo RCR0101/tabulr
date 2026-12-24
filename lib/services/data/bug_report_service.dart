@@ -4,10 +4,8 @@ import '../../models/bug_report.dart';
 import '../ui/secure_logger.dart';
 import 'auth_service.dart';
 
-/// Reads and writes bug reports in the top-level `bug_reports` collection.
-///
-/// Access is enforced by firestore.rules: a user may create reports authored by
-/// themselves and read their own; admins may read everything and update status.
+/// Reads and writes `bug_reports`. firestore.rules limits users to their own
+/// reports.
 class BugReportService {
   static final BugReportService _instance = BugReportService._internal();
   factory BugReportService() => _instance;
@@ -18,9 +16,7 @@ class BugReportService {
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
   final AuthService _auth = AuthService();
 
-  /// Upper bound on how many reports a stream fetches. Bug volume is low for a
-  /// single app, so a capped, client-paginated list keeps the UI simple while
-  /// staying well within a single query.
+  /// Upper bound on how many reports a stream fetches.
   static const int maxFetch = 300;
 
   CollectionReference<Map<String, dynamic>> get _col =>
@@ -78,10 +74,7 @@ class BugReportService {
         .map((snap) => snap.docs.map(BugReport.fromFirestore).toList());
   }
 
-  /// Live stream of a report's conversation, oldest first so it reads top-down.
-  ///
-  /// Readable by the report's author and by admins (enforced in
-  /// firestore.rules); anyone else gets a permission error from the stream.
+  /// Live stream of a report's conversation, oldest first.
   Stream<List<BugMessage>> messages(String reportId) {
     return _col
         .doc(reportId)
@@ -92,12 +85,8 @@ class BugReportService {
         .map((snap) => snap.docs.map(BugMessage.fromFirestore).toList());
   }
 
-  /// Posts a reply to a report's thread.
-  ///
-  /// [asAdmin] must reflect the sender's real role — firestore.rules rejects
-  /// the write if it doesn't, so a user cannot post as the team. Also stamps
-  /// the matching `last*ReplyAt` on the parent so the other side sees an unread
-  /// marker without reading the whole thread.
+  /// Posts a reply to a report's thread. [asAdmin] must match the sender's real
+  /// role or the rules reject it.
   Future<bool> sendMessage({
     required String reportId,
     required String body,
@@ -138,9 +127,7 @@ class BugReportService {
     }
   }
 
-  /// Reports waiting on an admin, for the sidebar and dashboard badges.
-  /// Shares the same bounded query shape as [allReports] so replies on fixed
-  /// reports and legacy docs lacking a `hidden` field are still counted.
+  /// Reports waiting on an admin, for the badges.
   Stream<int> attentionCount() => allReports()
       .map((all) => all.where((r) => r.needsAdminAttention).length)
       .handleError((_) {}); // non-admins get a permission error: show nothing

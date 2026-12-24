@@ -6,13 +6,8 @@ import '../core/account_scoped_cache.dart';
 import '../ui/secure_logger.dart';
 import 'auth_service.dart';
 
-/// Stores a user's reusable defaults (ID, branches, semester) at
-/// `users/{uid}/profile/data`. Owner-only access is already covered by the
-/// existing `users/{userId}/{sub=**}` Firestore rule, so no new rules are
-/// needed.
-///
-/// The profile is loaded once at startup and cached in memory so consumers
-/// (exam seating, CDC loader, …) can read defaults synchronously via [cached].
+/// A user's defaults (ID, branches, semester) at `users/{uid}/profile/data`.
+/// Loaded at startup; read them through [cached].
 class ProfileService extends ChangeNotifier {
   static final ProfileService _instance = ProfileService._internal();
   factory ProfileService() => _instance;

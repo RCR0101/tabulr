@@ -75,9 +75,8 @@ class ExamSeating {
     required this.rooms,
   }) : _courseTitle = courseTitle;
 
-  /// Resolved on read, not at parse time: seating can load before the course
-  /// catalogue does, and a title frozen then stayed the raw code all session.
-  /// A combined exam takes the title of its first code the catalogue knows.
+  /// Resolved on read, since seating can load before the catalogue. A combined
+  /// exam takes the first title found.
   String get courseTitle {
     if (_courseTitle.isNotEmpty) return _courseTitle;
     final master = CoursesMasterService();
@@ -115,7 +114,6 @@ class ExamSeating {
     );
   }
 
-  /// Find the room for a given student ID
   ExamRoom? findRoomForStudent(String studentId) {
     for (final room in rooms) {
       if (room.containsStudentId(studentId)) {
@@ -132,12 +130,8 @@ class ExamSeatingService {
   factory ExamSeatingService() => _instance;
   ExamSeatingService._internal();
 
-  /// Test seam: substitute an in-memory Firestore so the real load paths can be
-  /// exercised without a network. Never set from app code.
-  ///
-  /// Resolved on use rather than held as a field: an eager initializer demands
-  /// Firebase be up the moment anything touches this class, including paths
-  /// that only read the in-memory cache.
+  /// Test seam: an in-memory Firestore. Resolved on use, so touching this class
+  /// doesn't need Firebase up.
   @visibleForTesting
   FirebaseFirestore? firestoreForTest;
 
@@ -172,10 +166,7 @@ class ExamSeatingService {
       return _cachedExams!;
     }
 
-    // Every key and ref is pinned to the campus this call started for. Read
-    // through the getters after an await, a campus switch mid-load made this
-    // query the new campus but stamp it as the old one, or persist one
-    // campus's rooms under the other's key.
+    // Pinned to the campus this call started for, in case it changes mid-load.
     final cacheKey = 'exam_seating_$campusId';
     try {
       final localData = await _localCache.readIfFresh(
@@ -216,7 +207,6 @@ class ExamSeatingService {
     return exams;
   }
 
-  /// Search for exams by course code
   Future<List<ExamSeating>> searchByCourseCode(String query) async {
     if (query.isEmpty) return [];
 
@@ -235,7 +225,6 @@ class ExamSeatingService {
     }
   }
 
-  /// Get a specific exam by course code
   Future<ExamSeating?> getExamByCourseCode(String courseCode) async {
     try {
       final docId = courseCodeToDocId(courseCode);
@@ -250,7 +239,6 @@ class ExamSeatingService {
     }
   }
 
-  /// Find room for a student in a specific course
   Future<ExamRoom?> findRoomForStudent(
       String courseCode, String studentId) async {
     final exam = await getExamByCourseCode(courseCode);

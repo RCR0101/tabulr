@@ -1,3 +1,4 @@
+import '../utils/name_utils.dart';
 import 'package:flutter/material.dart';
 
 import '../models/course.dart';
@@ -12,23 +13,21 @@ import '../services/data/profile_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
-import '../utils/page_info_helper.dart';
-import '../widgets/common/app_button.dart';
-import '../widgets/common/app_search_field.dart';
-import '../widgets/common/empty_state_widget.dart';
-import '../widgets/common/tabulr_surface.dart';
-import '../widgets/timetable_widget.dart';
+import 'common/app_tab_bar.dart';
+import 'common/app_button.dart';
+import 'common/app_search_field.dart';
+import 'common/empty_state_widget.dart';
+import 'common/tabulr_surface.dart';
+import 'timetable_widget.dart';
 
 enum _Mode { section, course }
 
 enum _Pool { all, humanities, discipline }
 
-/// For when registration goes wrong: a section filled up, or a course has to go.
-///
-/// Pick the course and the ways out are listed at once, least disruptive first.
-/// The week shows the chosen one before anything is applied.
-class QuickReplaceScreen extends StatefulWidget {
-  const QuickReplaceScreen({
+/// For when a section fills up or a course has to go: lists the ways out, least
+/// disruptive first.
+class QuickReplaceView extends StatefulWidget {
+  const QuickReplaceView({
     super.key,
     required this.availableCourses,
     required this.selectedSections,
@@ -44,10 +43,10 @@ class QuickReplaceScreen extends StatefulWidget {
   final CreditBasis creditBasis;
 
   @override
-  State<QuickReplaceScreen> createState() => _QuickReplaceScreenState();
+  State<QuickReplaceView> createState() => _QuickReplaceViewState();
 }
 
-class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
+class _QuickReplaceViewState extends State<QuickReplaceView> {
   /// The week as it was on opening. The live list changes under us on apply.
   late final List<SelectedSection> _before = List.of(widget.selectedSections);
   late final Map<String, Course> _byCode = {
@@ -131,6 +130,13 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
     for (final s in _before)
       if (s.courseCode == course.courseCode) s,
   ];
+
+  /// Courses on the timetable that have sections. A project printed without any
+  /// has nothing to replace and can't move.
+  Set<String> get _withSections => {
+    for (final s in _before)
+      if (_byCode[s.courseCode]?.sections.isNotEmpty ?? false) s.courseCode,
+  };
 
   void _pickCourse(Course? course) {
     setState(() {
@@ -245,15 +251,7 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppDesign.appBar(
-        context,
-        title: 'Quick Replace',
-        actions: [
-          PageInfoHelper.infoButton(context, PageInfoHelper.quickReplace),
-        ],
-      ),
-      body: SafeArea(
+    return SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {
             if (box.maxWidth >= 900) {
@@ -278,7 +276,7 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
               length: 2,
               child: Column(
                 children: [
-                  TabBar(
+                  AppTabBar(
                     tabs: [
                       const Tab(text: 'Options'),
                       Tab(text: _plan == null ? 'My week' : 'New week'),
@@ -293,8 +291,7 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
             );
           },
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildApplyBar() {
@@ -389,7 +386,14 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
 
   Widget _buildCoursePicker() {
     final theme = Theme.of(context);
-    final codes = {for (final s in _before) s.courseCode};
+    final codes = _withSections;
+    if (codes.isEmpty) {
+      return const EmptyStateWidget(
+        icon: Icons.swap_horiz,
+        title: 'Nothing to replace',
+        subtitle: 'None of your courses has sections to choose from.',
+      );
+    }
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -540,10 +544,7 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
   }
 
   Widget _buildKeep(Course course) {
-    final others = {
-      for (final s in _before)
-        if (s.courseCode != course.courseCode) s.courseCode,
-    };
+    final others = _withSections..remove(course.courseCode);
     void change(VoidCallback update) {
       setState(update);
       _replan();
@@ -815,7 +816,7 @@ class _QuickReplaceScreenState extends State<QuickReplaceScreen> {
         if ((pool == null || pool.contains(c.courseCode)) &&
             (q.isEmpty ||
                 c.courseCode.toLowerCase().contains(q) ||
-                c.courseTitle.toLowerCase().contains(q)))
+                titleMatches(c.courseTitle, q)))
           c,
     ];
     final fitting = _fitting;

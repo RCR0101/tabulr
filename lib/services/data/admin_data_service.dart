@@ -13,10 +13,7 @@ class AdminDataService {
   @visibleForTesting
   FirebaseFirestore? firestoreForTest;
 
-  /// Resolved on use, not held as a field. This is a singleton, so an eager
-  /// initializer demanded Firebase be up merely to *construct* the service —
-  /// which threw before any `try` could catch it, and made every widget test
-  /// that transitively reached an admin screen impossible.
+  /// Resolved on use, so constructing this singleton doesn't need Firebase up.
   FirebaseFirestore get _db => firestoreForTest ?? FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> _timetableRef(String campusId) =>
@@ -31,13 +28,8 @@ class AdminDataService {
   CollectionReference<Map<String, dynamic>> _profsRef(String campusId) =>
       _db.collection(FirestoreCollections.reference).doc(FirestoreCollections.professors).collection('$campusId-entries');
 
-  // ── Per-campus row cache ──
-  //
-  // The admin search fields call these fetchers on a 400ms debounce — i.e.
-  // roughly per keystroke. Each call used to re-scan whole collections
-  // (fetchCourses alone reads timetable + courses_master, ~3.3k docs) even
-  // though filtering already happens in memory. Load once per campus, then
-  // filter locally; mutations invalidate the affected set.
+  // -- Per-campus row cache -- Admin search runs on nearly every keystroke, so
+  // load once per campus and filter in memory. Edits invalidate it.
   final Map<String, List<Map<String, dynamic>>> _rowCache = {};
 
   static String _key(String kind, String campusId) => '$kind:$campusId';
@@ -152,20 +144,9 @@ class AdminDataService {
       .collection(FirestoreCollections.catalog)
       .doc(FirestoreCollections.coursesMasterBundle);
 
-  /// Keeps the single-document catalogue bundle in sync after an in-app course
-  /// edit.
-  ///
-  /// The app reads that bundle on cold start instead of the ~2.8k
-  /// courses_master documents. The client only falls back to the full scan when
-  /// the bundle is *missing* — a **stale** bundle would silently hide this
-  /// edit, so failures here deliberately propagate rather than being swallowed.
-  /// Patching costs 1 read + 1 write instead of rebuilding from scratch.
-  /// [removeCode] is the course *code*, not the document id. It used to be the
-  /// doc id, compared against a locally re-derived `[^a-zA-Z0-9] -> _` form —
-  /// which disagrees with `courseCodeToDocId` (spaces only) for any code
-  /// containing a hyphen. `BITS F101-2` and `BITS K101-2` are real Hyderabad
-  /// courses, so deleting either left it in the bundle and therefore still
-  /// visible everywhere in the app.
+  /// Keeps the catalogue bundle in step after a course edit. The app reads only
+  /// the bundle, so failures must propagate. [removeCode] is the course code,
+  /// not the document id.
   Future<void> _syncCatalogBundle(
     String campusId, {
     Map<String, dynamic>? upsert,
@@ -197,9 +178,7 @@ class AdminDataService {
           'course_code': code,
           'title': upsert['title'] ?? '',
           'credits': (upsert['credits'] as num?) ?? 0,
-          // Carried over, not rebuilt: the editor above sets units and never
-          // touches hours, so composing the entry from the upsert alone would
-          // silently drop the hours out of the bundle on every catalogue edit.
+          // Carried over: the editor only sets units, so hours would be lost.
           'credit_hours': (upsert['credit_hours'] as num?) ??
               (index >= 0 ? entries[index]['credit_hours'] ?? 0 : 0),
           'type': upsert['type'] ?? 'Normal',
@@ -222,9 +201,8 @@ class AdminDataService {
     });
     if (!updated && !timetableChanged) return;
 
-    // Clients re-read the catalogue when metadata/current moves. Only bump
-    // `timetableVersion` when sections/exams changed, so title-only catalogue
-    // edits don't trigger a full professor-schedule rebuild in onTimetableChanged.
+    // Only bump `timetableVersion` when sections or exams changed, as it
+    // rebuilds every professor schedule.
     final versionStr = stamp.millisecondsSinceEpoch.toString();
     await _db
         .collection(FirestoreCollections.campuses)
@@ -239,27 +217,13 @@ class AdminDataService {
     }, SetOptions(merge: true));
   }
 
-  // ── Courses master (the catalogue itself) ──
-  //
-  // Deliberately separate from the course CRUD above, which is a *timetable*
-  // editor that happens to write the master row alongside. These touch
-  // courses_master and nothing else:
-  //
-  //  - fetchCourses joins from the timetable side, so it can only reach the
-  //    ~420 courses offered this semester. 2,429 of the 2,852 catalogue rows
-  //    have no timetable document and were unreachable.
-  //  - saveCourse always writes a timetable document too, so editing a
-  //    catalogue-only row through it would invent a course with no sections.
+  // -- Courses master -- These touch courses_master only. The course CRUD above
+  // also writes timetable documents.
 
   static const List<String> courseTypes = ['Normal', 'ATC', 'Lab', 'Project'];
 
-  /// The whole catalogue for [campusId], newest state first from the bundle.
-  ///
-  /// Reads the single bundle document (1 read) rather than scanning ~2,852
-  /// documents, and falls back to the scan only when it is missing — the same
-  /// order [CoursesMasterService] uses, and safe because every writer
-  /// (this service, and the uploader's `_write_catalog_bundle`) keeps the bundle
-  /// in step with the collection.
+  /// The whole catalogue for [campusId], from the bundle, or a full scan if it
+  /// is missing.
   Future<List<Map<String, dynamic>>> fetchMasterCourses(
     String campusId, {
     String? query,
@@ -297,22 +261,14 @@ class AdminDataService {
     }));
   }
 
-  /// Writes one catalogue row, and nothing else.
-  ///
-  /// [campusIds] is every campus to write it to. The catalogue is stored per
-  /// campus and has genuinely drifted — 21 rows differ between Hyderabad and
-  /// Pilani, some of it deliberate curation (`BITS F101-2` is type `ATC` only on
-  /// Hyderabad) and some of it plainly wrong (`BITS U104` carries 2 credits on
-  /// Hyderabad and 0 elsewhere) — so which campuses an edit reaches has to be
-  /// the caller's decision rather than a guess made here.
+  /// Writes one catalogue row to each of [campusIds]. Campuses differ on
+  /// purpose in places, so the caller chooses.
   Future<void> saveMasterCourse({
     required List<String> campusIds,
     required String courseCode,
     required String title,
     required double credits,
-    /// Contact hours where the booklet publishes no units — a separate number,
-    /// never units x 3. Null leaves whatever is stored alone; 0 clears it. A
-    /// caller that does not know about hours must not blank them by omission.
+    /// Contact hours. Null leaves the stored value alone; 0 clears it.
     double? creditHours,
     required String type,
   }) async {
@@ -334,9 +290,8 @@ class AdminDataService {
     }
   }
 
-  /// Removes one catalogue row from each of [campusIds]. Leaves the timetable
-  /// document alone — a course can be offered this semester and still be a
-  /// catalogue mistake, and removing the offering is the other screen's job.
+  /// Removes one catalogue row from each of [campusIds], leaving the timetable
+  /// document alone.
   Future<void> deleteMasterCourse({
     required List<String> campusIds,
     required String courseCode,
@@ -350,18 +305,8 @@ class AdminDataService {
     }
   }
 
-  /// Where else [courseCode] is referred to, as lines an admin can read.
-  ///
-  /// Deleting a catalogue row does not delete what points at it: a prerequisite
-  /// chain, a minor's course group or a branch's CDC slot keeps the code and
-  /// renders it as a bare code with no title. `sync_courses_master` never
-  /// deletes a row for exactly this reason, so a manual delete has to show what
-  /// it is about to orphan.
-  ///
-  /// Matches the serialised document rather than each schema's own shape. Four
-  /// collections with four nested layouts would each need their own walker, and
-  /// a missed nesting level here reads as "no references" — the one wrong answer
-  /// this must not give. Word-bounded so `CS F21` cannot match `CS F211`.
+  /// Where else [courseCode] is referred to, for the delete warning. Searches
+  /// the whole serialised document so no nesting is missed.
   Future<List<String>> findCourseCodeReferences(
     String campusId,
     String courseCode,

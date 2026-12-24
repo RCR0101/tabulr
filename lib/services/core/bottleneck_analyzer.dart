@@ -57,12 +57,8 @@ class BottleneckReport {
   int get criticalPathLength => criticalPath.length;
 }
 
-/// P2: finds the timing bottlenecks in what's left of a degree.
-///
-/// Pure and deterministic — no scheduling, no crowd data. Given the remaining
-/// cores, when each runs, and the prereq edges between them, it names the
-/// single-semester courses that gate the most downstream work and the longest
-/// prereq chain still ahead. The screen supplies the data; this does the graph.
+/// Finds the courses that hold up the most later work, and the longest
+/// prerequisite chain still ahead.
 class BottleneckAnalyzer {
   const BottleneckAnalyzer._();
 

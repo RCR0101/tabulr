@@ -82,7 +82,7 @@ void main() {
                       canDelete: true,
                       updatedLabel: '2 days ago',
                       onOpen: (_) {},
-                      onInsights: () {},
+                      onStats: () {},
                       onRename: () {},
                       onDuplicate: () {},
                       onDelete: () {},

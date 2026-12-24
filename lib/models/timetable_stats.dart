@@ -6,10 +6,7 @@ import 'timetable.dart';
 class TimetableStats {
   final int totalHoursPerWeek;
 
-  /// The timetable's load in whatever it counts in — units for almost every
-  /// timetable, contact hours for a 2026-batch Pilani one. Read [creditBasis]
-  /// before labelling it; the two are not the same quantity and a bare number
-  /// captioned "credits" would be wrong for half the students who see it.
+  /// The timetable's load in [creditBasis]. Check that before labelling it.
   final double totalCredits;
 
   /// What [totalCredits] is measured in.
@@ -104,7 +101,6 @@ class TimetableStats {
 
     final totalHours = hoursPerDay.values.fold(0, (a, b) => a + b);
 
-    // Busiest day
     var busiestDay = DayOfWeek.M;
     var busiestHours = 0;
     for (final entry in hoursPerDay.entries) {
@@ -159,7 +155,6 @@ class TimetableStats {
       }
     }
 
-    // Exams + clusters
     final allExams = _computeExams(timetable);
     final examClusters = _clustersOf(allExams);
 
@@ -262,8 +257,12 @@ class TimetableStats {
 
   bool get isOverCreditCap => totalCredits > creditCap;
 
-  int get worstClusterSize =>
-      examClusters.isEmpty ? 0 : examClusters.map((c) => c.exams.length).reduce((a, b) => a > b ? a : b);
+  ExamCluster? get tightestExams =>
+      examClusters.isEmpty
+          ? null
+          : examClusters.reduce(
+            (a, b) => a.exams.length >= b.exams.length ? a : b,
+          );
 
   String get summaryLine {
     final parts = <String>[];

@@ -74,14 +74,36 @@ int acadTermKey(Map<String, dynamic> file) {
   return soon.isEmpty ? null : soon.first;
 }
 
-/// Each past paper's solution, keyed by the paper's id: a solutions file
-/// from the same exam, academic year and semester. Papers whose term isn't
-/// fully known get none, since Sem 1 and Sem 2 papers of a year differ.
-///
-/// A term often has several papers (Quiz-1 and Quiz-2, a makeup, Part A and
-/// Part B), so when there is more than one of either, each solution goes only
-/// to the paper whose name it matches best ("Quiz-2-soln" to "Quiz-2"), and
-/// a paper no solution clearly matches gets none: no badge beats a wrong one.
+/// The papers and solutions to save for one [exam], newest first. Stops at
+/// [maxFiles] or [maxBytes], so a phone can hold the zip while it is made.
+List<Map<String, dynamic>> acadExamPack(
+  List<Map<String, dynamic>> files,
+  String exam, {
+  int maxFiles = 30,
+  int maxBytes = 120 * 1000 * 1000,
+}) {
+  final wanted = files
+      .where((f) =>
+          f['exam'] == exam &&
+          (f['resource_type'] == 'pyq' || f['resource_type'] == 'solutions'))
+      .toList()
+    ..sort((a, b) => acadTermKey(b).compareTo(acadTermKey(a)));
+  final out = <Map<String, dynamic>>[];
+  var bytes = 0;
+  for (final f in wanted) {
+    final size = _asInt(f['size']) ?? 0;
+    // One huge scan shouldn't end the pack early.
+    if (bytes + size > maxBytes) continue;
+    out.add(f);
+    bytes += size;
+    if (out.length == maxFiles) break;
+  }
+  return out;
+}
+
+/// Each past paper's solution, keyed by the paper's id and matched on exam,
+/// year and semester. When a term has several papers a solution goes to the
+/// closest name, and a paper with no clear match gets none.
 Map<String, Map<String, dynamic>> acadSolutionsFor(List<Map<String, dynamic>> files) {
   String? key(Map<String, dynamic> f) =>
       f['exam'] == null || f['acad_year'] == null || f['semester'] == null

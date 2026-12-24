@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/screens/admin/course_guide_management_screen.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
 
 void main() {
@@ -54,7 +55,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byType(AppDropdown<String>));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'A7');
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('A7 - ').last);
     await tester.pumpAndSettle();

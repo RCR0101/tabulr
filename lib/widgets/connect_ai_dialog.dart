@@ -48,10 +48,9 @@ class ConnectAiButton extends StatelessWidget {
 abstract final class ConnectAi {
   static const _address = AppUrls.mcpServer;
 
-  /// The server signs in these campuses' accounts only (userFromEmail in
-  /// workers/tabulr-mcp): Dubai has no timetable in Tabulr.
-  /// An admin's switch ([off]) hides it from everyone but admins, who may also
-  /// connect with any Google account.
+  /// The server only signs in campuses with a timetable in Tabulr
+  /// (userFromEmail in workers/tabulr-mcp). [off] hides it from everyone but
+  /// admins.
   static bool isFor(String? bitsDocId, {bool off = false, bool admin = false}) =>
       admin ||
       (!off && bitsDocId != null && RegExp(r'[HPG]$').hasMatch(bitsDocId));

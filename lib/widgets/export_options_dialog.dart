@@ -1,339 +1,108 @@
 import 'package:flutter/material.dart';
+
 import '../models/export_options.dart';
-import '../utils/design_constants.dart';
-import '../services/ui/responsive_service.dart';
 import 'common/app_button.dart';
+import 'common/app_dialog.dart';
 
+/// What a picture or calendar file of the timetable should show.
 class ExportOptionsDialog extends StatefulWidget {
-  final ExportOptions initialOptions;
+  const ExportOptionsDialog({super.key, this.image = true});
 
-  /// The background choice only means something for the PNG capture; the ICS
-  /// export shares this dialog and hides it.
-  final bool showBackgroundOption;
+  /// Otherwise a calendar file, which has no background to choose.
+  final bool image;
 
-  /// Names the export format in the title/button (e.g. 'PNG', 'ICS') so the
-  /// shared dialog reads correctly for whichever caller opened it.
-  final String formatLabel;
-
-  const ExportOptionsDialog({
-    super.key,
-    this.initialOptions = const ExportOptions(),
-    this.showBackgroundOption = true,
-    this.formatLabel = 'PNG',
-  });
+  static Future<ExportOptions?> show(
+    BuildContext context, {
+    bool image = true,
+  }) => AppDialog.open<ExportOptions>(
+    context: context,
+    builder: (_) => ExportOptionsDialog(image: image),
+  );
 
   @override
   State<ExportOptionsDialog> createState() => _ExportOptionsDialogState();
 }
 
 class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
-  late ExportOptions _options;
-
-  @override
-  void initState() {
-    super.initState();
-    _options = widget.initialOptions;
-  }
+  ExportOptions _options = const ExportOptions();
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = ResponsiveService.isMobile(context);
-    final dialogWidth = ResponsiveService.getValue(context, 
-      mobile: MediaQuery.sizeOf(context).width - 32,
-      tablet: 500.0, 
-      desktop: 400.0
-    );
-    
-    return AlertDialog(
-      shape: AppDesign.dialogShape(context),
-      insetPadding: isMobile 
-        ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
-        : null,
-      title: Row(
+    final label = Theme.of(context).textTheme.titleSmall;
+    final o = _options;
+    final named = o.showCourseCode || o.showCourseTitle;
+    final details = <(String, bool, ExportOptions Function(bool))>[
+      ('Course code', o.showCourseCode, (v) => o.copyWith(showCourseCode: v)),
+      ('Course name', o.showCourseTitle, (v) => o.copyWith(showCourseTitle: v)),
+      ('Section', o.showSectionId, (v) => o.copyWith(showSectionId: v)),
+      ('Instructor', o.showInstructor, (v) => o.copyWith(showInstructor: v)),
+      ('Room', o.showRoom, (v) => o.copyWith(showRoom: v)),
+      ('Exam dates', o.showExamDates, (v) => o.copyWith(showExamDates: v)),
+    ];
+    return AppDialogFrame(
+      title: widget.image ? 'Save as a picture' : 'Save as a calendar file',
+      subtitle: 'Choose what it shows',
+      icon: widget.image ? Icons.image_outlined : Icons.event_outlined,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.image, 
-            size: ResponsiveService.getAdaptiveIconSize(context, 24),
+          Text('For each class', style: label),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (name, on, change) in details)
+                FilterChip(
+                  label: Text(name),
+                  selected: on,
+                  onSelected: (v) => setState(() => _options = change(v)),
+                ),
+            ],
           ),
-          SizedBox(width: ResponsiveService.getAdaptiveSpacing(context, 8)),
-          Text('${widget.formatLabel} Export Options'),
-        ],
-      ),
-      content: SizedBox(
-        width: dialogWidth,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+          if (!named) ...[
+            const SizedBox(height: 12),
             Text(
-              'Customize what information appears in each timetable cell:',
-              style: TextStyle(
-                fontSize: ResponsiveService.getAdaptiveFontSize(context, 14), 
-                fontWeight: FontWeight.w500
-              ),
+              'Keep the code or the name, so you can tell classes apart.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-            SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 16)),
-            _buildOptionTile(
-              title: 'Course Code',
-              subtitle: 'e.g., MATH101, CS450',
-              value: _options.showCourseCode,
-              onChanged: (value) => setState(() {
-                _options = _options.copyWith(showCourseCode: value);
-              }),
-              icon: Icons.code,
-            ),
-            _buildOptionTile(
-              title: 'Course Title',
-              subtitle: 'Full course name',
-              value: _options.showCourseTitle,
-              onChanged: (value) => setState(() {
-                _options = _options.copyWith(showCourseTitle: value);
-              }),
-              icon: Icons.title,
-            ),
-            _buildOptionTile(
-              title: 'Section ID',
-              subtitle: 'Section number/identifier',
-              value: _options.showSectionId,
-              onChanged: (value) => setState(() {
-                _options = _options.copyWith(showSectionId: value);
-              }),
-              icon: Icons.category,
-            ),
-            _buildOptionTile(
-              title: 'Instructor Name',
-              subtitle: 'Professor/teacher name',
-              value: _options.showInstructor,
-              onChanged: (value) => setState(() {
-                _options = _options.copyWith(showInstructor: value);
-              }),
-              icon: Icons.person,
-            ),
-            _buildOptionTile(
-              title: 'Room/Location',
-              subtitle: 'Classroom or venue',
-              value: _options.showRoom,
-              onChanged: (value) => setState(() {
-                _options = _options.copyWith(showRoom: value);
-              }),
-              icon: Icons.location_on,
-            ),
-            _buildOptionTile(
-              title: 'Exam Dates',
-              subtitle: 'MidSem & Compre dates below grid',
-              value: _options.showExamDates,
-              onChanged: (value) => setState(() {
-                _options = _options.copyWith(showExamDates: value);
-              }),
-              icon: Icons.event,
-            ),
-            if (widget.showBackgroundOption) ...[
-            SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 8)),
-            Row(
+          ],
+          if (widget.image) ...[
+            const SizedBox(height: 20),
+            Text('Background', style: label),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
               children: [
-                Icon(
-                  Icons.contrast,
-                  size: ResponsiveService.getAdaptiveIconSize(context, 18.0),
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                SizedBox(width: ResponsiveService.getAdaptiveSpacing(context, 8)),
-                Expanded(
-                  child: Text(
-                    'Background',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w500,
-                      fontSize:
-                          ResponsiveService.getAdaptiveFontSize(context, 16),
-                    ),
+                for (final (name, dark) in const [
+                  ('Dark', true),
+                  ('Light', false),
+                ])
+                  ChoiceChip(
+                    label: Text(name),
+                    selected: o.darkBackground == dark,
+                    onSelected:
+                        (_) => setState(
+                          () => _options = o.copyWith(darkBackground: dark),
+                        ),
                   ),
-                ),
-                SegmentedButton<bool>(
-                  // No segment icons: the dialog is only ~290 px wide on a
-                  // phone, and icon + label overflows the row there.
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Dark')),
-                    ButtonSegment(value: false, label: Text('Light')),
-                  ],
-                  selected: {_options.darkBackground},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (selection) {
-                    ResponsiveService.triggerSelectionFeedback(context);
-                    setState(() {
-                      _options =
-                          _options.copyWith(darkBackground: selection.first);
-                    });
-                  },
-                ),
               ],
             ),
-            SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 12)),
-            ],
-            Container(
-              padding: ResponsiveService.getAdaptivePadding(context, const EdgeInsets.all(12)),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: AppDesign.cardBorderRadius(context),
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.info_outline, 
-                    size: ResponsiveService.getAdaptiveIconSize(context, 16),
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                  SizedBox(width: ResponsiveService.getAdaptiveSpacing(context, 8)),
-                  Expanded(
-                    child: Text(
-                      'Course code is recommended to keep enabled for clarity',
-                      style: TextStyle(
-                        fontSize: ResponsiveService.getAdaptiveFontSize(context, 12),
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Mobile-specific action buttons
-            if (isMobile) ...[
-              SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 20)),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      label: 'Cancel',
-                      variant: AppButtonVariant.secondary,
-                      compact: true,
-                      expand: true,
-                      onTap: () {
-                        ResponsiveService.triggerSelectionFeedback(context);
-                        Navigator.of(context).pop();
-                      },
-                    ),
-                  ),
-                  SizedBox(width: ResponsiveService.getAdaptiveSpacing(context, 12)),
-                  Expanded(
-                    child: AppButton(
-                      label: 'Reset',
-                      variant: AppButtonVariant.secondary,
-                      compact: true,
-                      expand: true,
-                      onTap: () {
-                        ResponsiveService.triggerMediumFeedback(context);
-                        setState(() {
-                          _options = const ExportOptions();
-                        });
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 12)),
-              AppButton(
-                label: 'Export ${widget.formatLabel}',
-                icon: Icons.download,
-                expand: true,
-                onTap: () {
-                  ResponsiveService.triggerMediumFeedback(context);
-                  Navigator.of(context).pop(_options);
-                },
-              ),
-            ],
           ],
-        ),
+        ],
       ),
-      actions: isMobile ? null : [
+      actions: [
         AppButton(
           label: 'Cancel',
           variant: AppButtonVariant.ghost,
-          compact: true,
-          onTap: () {
-            ResponsiveService.triggerSelectionFeedback(context);
-            Navigator.of(context).pop();
-          },
+          onTap: () => Navigator.pop(context),
         ),
         AppButton(
-          label: 'Reset',
-          variant: AppButtonVariant.secondary,
-          compact: true,
-          onTap: () {
-            ResponsiveService.triggerMediumFeedback(context);
-            setState(() {
-              _options = const ExportOptions();
-            });
-          },
-        ),
-        AppButton(
-          label: 'Export ${widget.formatLabel}',
-          icon: Icons.download,
-          compact: true,
-          onTap: () {
-            ResponsiveService.triggerMediumFeedback(context);
-            Navigator.of(context).pop(_options);
-          },
+          label: 'Save',
+          icon: Icons.download_rounded,
+          onTap: named ? () => Navigator.pop(context, _options) : null,
         ),
       ],
-      actionsPadding: isMobile 
-        ? EdgeInsets.zero 
-        : ResponsiveService.getAdaptivePadding(
-            context, 
-            const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          ),
-    );
-  }
-
-  Widget _buildOptionTile({
-    required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-    required IconData icon,
-  }) {
-    return CheckboxListTile(
-      contentPadding: ResponsiveService.getAdaptivePadding(
-        context, 
-        EdgeInsets.zero,
-      ),
-      value: value,
-      onChanged: (bool? newValue) {
-        ResponsiveService.triggerSelectionFeedback(context);
-        onChanged(newValue ?? false);
-      },
-      title: Row(
-        children: [
-          Icon(
-            icon, 
-            size: ResponsiveService.getAdaptiveIconSize(context, 18.0), 
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          SizedBox(width: ResponsiveService.getAdaptiveSpacing(context, 8)),
-          Expanded(
-            child: Text(
-              title, 
-              style: TextStyle(
-                fontWeight: FontWeight.w500,
-                fontSize: ResponsiveService.getAdaptiveFontSize(context, 16),
-              ),
-            ),
-          ),
-        ],
-      ),
-      subtitle: Padding(
-        padding: EdgeInsets.only(
-          left: ResponsiveService.getValue(context, mobile: 30, tablet: 28, desktop: 26),
-        ),
-        child: Text(
-          subtitle,
-          style: TextStyle(
-            fontSize: ResponsiveService.getAdaptiveFontSize(context, 12.0),
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-      controlAffinity: ListTileControlAffinity.trailing,
     );
   }
 }

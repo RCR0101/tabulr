@@ -4,9 +4,7 @@ import 'package:timetable_maker/widgets/app_destinations.dart';
 void main() {
   group('AppDestinations', () {
     test('describes every screen the shell can show', () {
-      // The switch in `of` is exhaustive, so this can only fail if someone
-      // deletes a case — but it also documents the contract the sidebar and
-      // the command palette both rely on.
+      // The sidebar and command palette both rely on every screen being listed.
       expect(AppDestinations.all.length, DrawerScreen.values.length);
       for (final screen in DrawerScreen.values) {
         expect(AppDestinations.of(screen).screen, screen);

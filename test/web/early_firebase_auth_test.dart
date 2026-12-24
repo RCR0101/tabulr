@@ -5,11 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/web_firebase_config.dart';
 
-/// web/index.html starts Firebase Auth before the app boots, and FlutterFire
-/// adopts that work instead of loading Firebase itself. That only holds while
-/// the page loads the same SDK version, one module for every FlutterFire web
-/// plugin, and creates Auth with FlutterFire's exact options. Each drift is a
-/// silent slowdown or, for a missing module, a crash at startup.
+/// web/index.html starts Firebase Auth before the app boots. FlutterFire only
+/// adopts it with the same SDK version, all its modules and the same Auth
+/// options.
 void main() {
   final html = File('web/index.html').readAsStringSync();
 

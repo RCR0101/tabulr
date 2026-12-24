@@ -4,12 +4,7 @@ import '../models/timetable_constraints.dart';
 import '../utils/design_constants.dart';
 import 'timetable_widget.dart';
 
-/// One sample timetable: what it is, what its week looks like, and the button
-/// that takes it.
-///
-/// The grid is the point. A list of section ids is not something a student can
-/// judge a timetable by, and these are shown to people who have never built
-/// one — so the card carries a real, if small, week.
+/// One sample timetable: its week, and the button that takes it.
 class SampleTimetableCard extends StatelessWidget {
   const SampleTimetableCard({
     super.key,
@@ -30,18 +25,15 @@ class SampleTimetableCard extends StatelessWidget {
 
   final VoidCallback onUse;
 
-  /// Header overrides. Default to the generator's own name and a section count,
-  /// which is what a sample is; a trim option is better described by what it
-  /// keeps and gives up.
+  /// Header overrides. Default to the generator's name and a section count.
   final String? title;
   final String? subtitle;
 
   /// The chip strip. Defaults to the generated timetable's pros.
   final List<String>? chips;
 
-  /// Whether the chips are things being given up rather than gained. Tints them
-  /// with the error colour, because a strip of dropped courses reading in the
-  /// same accent as a list of benefits is actively misleading.
+  /// Whether the chips are courses being dropped, which tints them with the
+  /// error colour.
   final bool chipsAreLosses;
 
   final String useLabel;
@@ -78,9 +70,7 @@ class SampleTimetableCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        // No credit total: a sample is the published package,
-                        // so its weight is not a choice the student is making
-                        // here, and the two bases made it a number to explain.
+                        // No credit total: a sample is the published package.
                         subtitle ?? '${generated.sections.length} sections',
                         style: TextStyle(
                           fontSize: 12,
@@ -108,9 +98,7 @@ class SampleTimetableCard extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    // Four at most: the strip is a glance, not the ranking.
-                    // Losses get one more than gains — a dropped course is a
-                    // decision, and "+2 more" hides the thing being decided.
+                    // Gains show three, losses four.
                     for (final chip in strip.take(chipsAreLosses ? 4 : 3))
                       Container(
                         padding: const EdgeInsets.symmetric(

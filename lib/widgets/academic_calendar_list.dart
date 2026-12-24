@@ -12,9 +12,8 @@ import 'common/app_tappable.dart';
 import 'common/empty_state_widget.dart';
 import 'common/shimmer_loading.dart';
 
-/// Opens the campus academic calendar as a scrollable agenda — a bottom sheet
-/// on phones, a dialog on wide screens. [campusId] defaults to the current
-/// campus, so this works with no timetable selected.
+/// Opens the academic calendar: a bottom sheet on phones, a dialog on wide
+/// screens.
 Future<void> showAcademicCalendarSheet(
   BuildContext context, {
   String? campusId,
@@ -152,10 +151,7 @@ class _AcademicCalendarHeader extends StatelessWidget {
   }
 }
 
-/// The academic calendar (holidays, deadlines, exam windows, term boundaries)
-/// as a chronological list, upcoming first. The week grid only shows entries
-/// for the week being looked at; this answers "when is the next holiday" and
-/// "what have I got coming up" without navigating.
+/// The academic calendar as a chronological list, upcoming first.
 class AcademicCalendarAgenda extends StatefulWidget {
   const AcademicCalendarAgenda({
     super.key,
@@ -368,7 +364,7 @@ class _AcademicCalendarAgendaState extends State<AcademicCalendarAgenda> {
                 Text(
                   DayConstants.weekDays[e.date.weekday - 1],
                   style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
+                    fontSize: 12,
                     color: scheme.onSurface.withValues(alpha: past ? 0.4 : 0.55),
                   ),
                 ),
@@ -398,7 +394,7 @@ class _AcademicCalendarAgendaState extends State<AcademicCalendarAgenda> {
                       Text(
                         _dateSpan(e),
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.55),
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                   ],
@@ -437,7 +433,7 @@ class _AcademicCalendarAgendaState extends State<AcademicCalendarAgenda> {
         style: theme.textTheme.labelSmall?.copyWith(
           color: accent.withValues(alpha: fade),
           fontWeight: FontWeight.w600,
-          fontSize: 10,
+          fontSize: 12,
         ),
       ),
     );

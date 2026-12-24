@@ -8,10 +8,8 @@ import 'package:timetable_maker/services/core/timetable_ranker.dart';
 
 import '../helpers/test_data.dart';
 
-/// Side-by-side harness: generates real candidates, then compares the current
-/// linear score ordering against the Pareto + TOPSIS ranker so we can see how
-/// they diverge on the same feasible set. Prints a readable report and asserts
-/// the ranker's invariants.
+/// Compares the old linear ordering with the Pareto + TOPSIS ranker on real
+/// candidates, and checks the ranker's invariants.
 void main() {
   test('ranker vs current score — comparison report', () async {
     final courses = fiveCourseRealistic();
@@ -72,9 +70,7 @@ void main() {
   });
 
   test('crafted trade-off surfaces a multi-option Pareto front', () async {
-    // C1: L1 crams Monday (free T/W/Th/F but a heavy day); L2 spreads M/W/F
-    // (light days but fewer free days). C2 mirrors the trade-off on Tue/Thu.
-    // No single combo wins on both "free days" and "light days".
+    // No combination wins on both free days and light days.
     final courses = [
       makeCourse(courseCode: 'C1 F101', sections: [
         makeSection(sectionId: 'L1', days: [DayOfWeek.M], hours: [1, 2, 3, 4]),
@@ -167,10 +163,8 @@ void main() {
       );
     }
 
-    // The elective can only ever cost day shape: an extra course means an extra
-    // busy day, more hours, another exam. Every other axis therefore prefers
-    // the week that dropped it, and without an axis of its own the option that
-    // actually did what the student asked is dominated on all fronts.
+    // An extra course always costs day shape, so fitting it needs an axis of
+    // its own.
     final withElective = candidate(
       'with elective',
       [
@@ -316,12 +310,8 @@ void main() {
     expect(result.ranked.every((r) => r.tier == 1), isTrue);
   });
 
-  // ── Property / metamorphic stress ────────────────────────────────────
-  //
-  // The cases above pin specific inputs to specific outputs. These fuzz
-  // hundreds of randomised inputs and assert the same rules hold as
-  // *invariants*, checked against an independent oracle. Each property
-  // re-derives its cases from a fixed seed, so a failure is reproducible.
+  // -- Property tests -- Random inputs from a fixed seed, checked against an
+  // independent oracle.
 
   const seed = 0x2A11C0DE;
   const iterations = 500;

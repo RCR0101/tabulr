@@ -30,11 +30,7 @@ class FadeSlidePageRoute<T> extends PageRouteBuilder<T> {
       );
 }
 
-/// A lightweight route for opening a timetable from its source card.
-///
-/// The source geometry remains part of the API for callers, but the transition
-/// intentionally uses composited transforms rather than resizing and clipping
-/// the full destination on every frame.
+/// Opens a timetable from its card with composited transforms only.
 class ExpandPageRoute<T> extends PageRouteBuilder<T> {
   final Widget page;
   final Rect sourceRect;

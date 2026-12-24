@@ -50,9 +50,8 @@ class CourseGuideService {
   }) async {
     final data = await _branchService.getBranchData(branchCode, batch: batch);
 
-    // The raw entries, not `cdcsForSemester` — that flattens choices, and a
-    // guide that lists both halves of a choice as required is the bug this
-    // whole thing exists to avoid.
+    // The raw entries: `cdcsForSemester` would list both halves of a choice as
+    // required.
     final semesters = semester != null
         ? {semester: data.cdcs[semester] ?? const <String>[]}
         : data.cdcs;
@@ -60,12 +59,8 @@ class CourseGuideService {
     return _buildSlots(semesters);
   }
 
-  /// CDCs for a student's degree, dual or single.
-  ///
-  /// A dual degree is not the union of its two branches — the combination has
-  /// its own CDC list (an override doc keyed `{msc}_{be}`), falling back to a
-  /// year-shifted merge. Routing both cases through here keeps that rule in one
-  /// place. Anything that is not an MSc + BE pair is treated as a single degree.
+  /// CDCs for a degree, dual or single. A dual degree has its own list (a doc
+  /// keyed `{msc}_{be}`), or a year-shifted merge of the two.
   Future<Map<String, List<CourseGuideSlot>>> getCDCsForDegree(
     String primaryBranch,
     String? secondaryBranch, {

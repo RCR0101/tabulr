@@ -13,10 +13,8 @@ import 'package:timetable_maker/widgets/workspace_navigation_scope.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// Real shell pages inside the frame: a plain-title page with tabs (Samples),
-/// an icon-title page (FAQ) and a single-page workspace (Exams). The rest of
-/// the shell reaches Firebase on build.
-/// The render pass for the shared app bar's title rule. Writes PNGs.
+/// Renders the shell pages that don't need Firebase, for the app bar's title
+/// rule.
 void main() {
   setUpAll(loadPreviewFont);
 

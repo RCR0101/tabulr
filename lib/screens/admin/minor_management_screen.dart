@@ -13,12 +13,8 @@ import '../../widgets/common/course_picker_sheet.dart';
 import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/common/shimmer_loading.dart';
 
-/// Admin editor for the minor catalogue.
-///
-/// The seeded data came from a PDF table whose Core/Electives labels are
-/// vertically centred, so group boundaries are approximate — records land with
-/// `needsReview` set, and the "Needs review" filter is the working queue for
-/// fixing them.
+/// Admin editor for minors. Imported groups are approximate, so "Needs review"
+/// is the queue to work through.
 class MinorManagementScreen extends StatefulWidget {
   const MinorManagementScreen({super.key});
 
@@ -192,41 +188,44 @@ class _MinorManagementScreenState extends State<MinorManagementScreen> {
           ).colorScheme.outlineVariant.withValues(alpha: 0.65),
         ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  m.name,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${m.minCourses ?? '?'} courses · ${m.minUnits ?? '?'} units · '
-                  '${m.courseCount} listed in ${m.groups.length} groups',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.55),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    m.name,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 3),
+                  Text(
+                    '${m.minCourses ?? '?'} courses · ${m.minUnits ?? '?'} units · '
+                    '${m.courseCount} listed in ${m.groups.length} groups',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          _statusChip(context, m),
-          IconButton(
-            icon: const Icon(Icons.edit_outlined, size: 20),
-            tooltip: 'Edit',
-            onPressed: () => _edit(m),
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline, size: 20),
-            tooltip: 'Delete',
-            onPressed: () => _delete(m),
-          ),
-        ],
+            _statusChip(context, m),
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              tooltip: 'Edit',
+              onPressed: () => _edit(m),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline, size: 20),
+              tooltip: 'Delete',
+              onPressed: () => _delete(m),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -236,6 +235,7 @@ class _MinorManagementScreenState extends State<MinorManagementScreen> {
   Widget _statusChip(BuildContext context, MinorProgramme m) {
     final color = statusColor(context, m.status);
     return PopupMenuButton<MinorStatus>(
+      borderRadius: AppDesign.chipBorderRadius(context),
       tooltip: 'Set status',
       onSelected: (s) => _setStatus(m, s),
       itemBuilder:
@@ -310,12 +310,8 @@ class _MinorManagementScreenState extends State<MinorManagementScreen> {
   }
 }
 
-/// Full-page editor.
-///
-/// Courses come from the campus course master through a multi-select picker,
-/// so a code, title and unit count are never retyped by hand. Each row also
-/// carries a move-to-group control, because reshuffling Core and Electives is
-/// the actual work the `needsReview` queue exists for.
+/// Full-page editor. Courses come from the course master, and each row can move
+/// to another group.
 class _MinorEditorScreen extends StatefulWidget {
   const _MinorEditorScreen({this.minor});
 
@@ -357,12 +353,8 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
     _loadCatalogue();
   }
 
-  /// Warms the course master so existing rows can be checked against it on the
-  /// first render, rather than only once the picker has been opened.
-  ///
-  /// Held as normalized codes rather than queried through
-  /// [CoursesMasterService.get], which matches the raw string: seeded minors
-  /// spell codes the Bulletin's way and would otherwise all look unknown.
+  /// Loads the course master's codes, normalized because imported minors spell
+  /// them the Bulletin's way.
   Future<void> _loadCatalogue() async {
     try {
       await CoursesMasterService().loadForCampus();
@@ -554,81 +546,84 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
           ).colorScheme.outlineVariant.withValues(alpha: 0.65),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: g.nameController,
-                  decoration: AppDesign.inputDecoration(
-                    context,
-                    label: 'Group name',
-                    dense: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: g.nameController,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'Group name',
+                      dense: true,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: AppDesign.spacingSm),
-              SizedBox(
-                width: 92,
-                child: TextFormField(
-                  controller: g.requiredController,
-                  keyboardType: TextInputType.number,
-                  decoration: AppDesign.inputDecoration(
-                    context,
-                    label: 'Required',
-                    dense: true,
+                const SizedBox(width: AppDesign.spacingSm),
+                SizedBox(
+                  width: 92,
+                  child: TextFormField(
+                    controller: g.requiredController,
+                    keyboardType: TextInputType.number,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'Required',
+                      dense: true,
+                    ),
+                    // Blank is meaningful (no per-group figure in the Bulletin),
+                    // so only a nonsensical number is rejected.
+                    validator: (v) {
+                      final raw = (v ?? '').trim();
+                      if (raw.isEmpty) return null;
+                      final n = int.tryParse(raw);
+                      if (n == null || n < 0) return '?';
+                      return n > g.courses.length ? '>list' : null;
+                    },
                   ),
-                  // Blank is meaningful (no per-group figure in the Bulletin),
-                  // so only a nonsensical number is rejected.
-                  validator: (v) {
-                    final raw = (v ?? '').trim();
-                    if (raw.isEmpty) return null;
-                    final n = int.tryParse(raw);
-                    if (n == null || n < 0) return '?';
-                    return n > g.courses.length ? '>list' : null;
-                  },
                 ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 20),
-                tooltip: 'Remove group',
-                onPressed:
-                    _groups.length == 1
-                        ? null
-                        : () => setState(() {
-                          _groups.removeAt(index).dispose();
-                        }),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppDesign.spacingSm),
-          if (g.courses.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: AppDesign.spacingSm,
-              ),
-              child: Text(
-                'No courses yet.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.5),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  tooltip: 'Remove group',
+                  onPressed:
+                      _groups.length == 1
+                          ? null
+                          : () => setState(() {
+                            _groups.removeAt(index).dispose();
+                          }),
                 ),
-              ),
-            )
-          else
-            for (final (ci, course) in g.courses.indexed)
-              _courseRow(context, g, index, ci, course),
-          const SizedBox(height: AppDesign.spacingSm),
-          AppButton(
-            label: 'Add courses',
-            icon: Icons.playlist_add,
-            variant: AppButtonVariant.secondary,
-            onTap: () => _addCourses(g),
-          ),
-        ],
+              ],
+            ),
+            const SizedBox(height: AppDesign.spacingSm),
+            if (g.courses.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: AppDesign.spacingSm,
+                ),
+                child: Text(
+                  'No courses yet.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.5),
+                  ),
+                ),
+              )
+            else
+              for (final (ci, course) in g.courses.indexed)
+                _courseRow(context, g, index, ci, course),
+            const SizedBox(height: AppDesign.spacingSm),
+            AppButton(
+              label: 'Add courses',
+              icon: Icons.playlist_add,
+              variant: AppButtonVariant.secondary,
+              onTap: () => _addCourses(g),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -641,11 +636,8 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
     MinorCourse course,
   ) {
     final scheme = Theme.of(context).colorScheme;
-    // Seeded entries can name a course the current campus catalogue doesn't
-    // carry. Surfaced rather than dropped — it's a data point for the review
-    // pass, not something to silently discard on the next save. Stays quiet
-    // until the catalogue has actually loaded, so rows don't all flash a
-    // warning on first paint.
+    // Flags a course the campus catalogue doesn't carry. Quiet until the
+    // catalogue has loaded.
     final known =
         _catalogueCodes.isEmpty ||
         _catalogueCodes.contains(normalizeCourseCode(course.code));
@@ -678,9 +670,7 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
               ),
             ),
           ),
-          // Fixed-width from here on, so the columns line up down the list
-          // instead of drifting with whichever badges a given row happens to
-          // carry.
+          // Fixed-width from here on, so the columns line up.
           SizedBox(
             width: 22,
             child:
@@ -792,10 +782,6 @@ Color statusColor(BuildContext context, MinorStatus status) => switch (status) {
 };
 
 /// One group's working state in the editor.
-///
-/// Courses are held as models rather than text: they come from the course
-/// master via the picker, so there is nothing to parse and no way to mistype a
-/// code, title or unit count.
 class _GroupEditor {
   _GroupEditor({
     required String name,

@@ -83,4 +83,21 @@ void main() {
     expect(acadMentions({'path': 'Kumar notes/a.pdf'}, tokens), isFalse); // too common to count
     expect(acadMentions({'path': 'a.pdf'}, const {}), isFalse);
   });
+
+  test('an exam pack is that exam\'s papers and solutions, newest first', () {
+    Map<String, dynamic> f(String id, String type, String? exam, int year, [int size = 10]) =>
+        {'id': id, 'resource_type': type, 'exam': exam, 'acad_year': year, 'semester': 1, 'size': size};
+    final files = [
+      f('old', 'pyq', 'midsem', 2018),
+      f('new', 'pyq', 'midsem', 2024),
+      f('key', 'solutions', 'midsem', 2023),
+      f('compre', 'pyq', 'compre', 2024),
+      f('slides', 'lectures', 'midsem', 2024),
+      f('huge', 'pyq', 'midsem', 2022, 1000),
+    ];
+    ids(List<Map<String, dynamic>> l) => [for (final x in l) x['id']];
+    expect(ids(acadExamPack(files, 'midsem', maxBytes: 100)), ['new', 'key', 'old']);
+    expect(ids(acadExamPack(files, 'midsem', maxFiles: 1)), ['new']);
+    expect(acadExamPack(files, 'quiz'), isEmpty);
+  });
 }

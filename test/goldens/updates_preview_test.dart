@@ -6,6 +6,8 @@ import 'package:timetable_maker/models/user_reputation.dart';
 import 'package:timetable_maker/screens/course_announcements_screen.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
 
+import 'package:timetable_maker/widgets/common/app_dialog.dart';
+
 import '../helpers/preview_harness.dart';
 import '../helpers/test_data.dart';
 
@@ -101,6 +103,19 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Right 5'), findsOneWidget);
         await capturePreview(tester, 'updates_${kind}_$name');
+        await tester.tap(find.byTooltip('More for this update').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Report a mistake'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppDialogFrame), findsOneWidget);
+        await capturePreview(tester, 'updates_flag_${kind}_$name');
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Post announcement'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AppDialogFrame), findsOneWidget);
+        await capturePreview(tester, 'updates_post_${kind}_$name');
       });
     }
   }

@@ -8,7 +8,7 @@ import '../models/timetable_stats.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/empty_state_widget.dart';
-import '../widgets/timetable_insights_sheet.dart';
+import '../widgets/timetable_stats_panel.dart';
 import '../widgets/announcement_banner_widget.dart';
 import '../services/core/timetable_service.dart';
 import '../services/data/timetable_storage_service.dart';
@@ -78,9 +78,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   void initState() {
     super.initState();
     _userSettingsService.addListener(_onSettingsChanged);
-    // Captured so it is cancelled in dispose — an uncancelled subscription
-    // keeps calling setState on a dead State (and leaks) each time this screen
-    // is torn down and rebuilt.
+    // Kept so dispose can cancel it.
     _authSub = _authService.authStateChanges.listen((_) {
       if (mounted) {
         setState(() {}); // Rebuild to update drawer visibility
@@ -92,12 +90,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   }
 
   /// Opens the import flow when the app was launched on a `/s/<code>` link.
-  ///
-  /// Consumed here rather than in the shell because this screen already owns
-  /// the whole import path — creating the timetable, replaying the sections,
-  /// reporting what clashed. Cleared on read so a later rebuild of this screen
-  /// (a campus switch, a sign-out and back in) doesn't re-offer the same
-  /// import.
+  /// Cleared on read so it is offered once.
   void _consumePendingShareLink() {
     final code = AppRoutes.pendingShareCode;
     if (code == null) return;
@@ -113,9 +106,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     // Before the tour, so the two never stack.
     await _offerGuestImport();
     if (mounted) {
-      // Auto-start the onboarding tour as soon as it's eligible and laid out.
-      // autoStart retries through the cold-start auth/layout race so the tour
-      // appears immediately on load instead of only after a later navigation.
+      // autoStart retries until sign-in and layout are ready.
       TutorialService().autoStart(
         context,
         DrawerScreen.timetables,
@@ -129,14 +120,14 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       DrawerScreen.timetables,
       () => [
         CommandPaletteEntry(
-          label: 'New Timetable',
+          label: 'New timetable',
           subtitle: 'Create a new timetable',
           icon: Icons.add,
           category: CommandCategory.context,
           onSelect: _createNewTimetable,
         ),
         CommandPaletteEntry(
-          label: 'Import from Code',
+          label: 'Import from code',
           subtitle: 'Import a shared timetable',
           icon: Icons.download,
           category: CommandCategory.context,
@@ -189,10 +180,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     try {
       final timetables = await _timetableService.getAllTimetables();
       if (!mounted || seq != _loadSeq) return;
-      // Timetables from a past term are historical records — the student is
-      // taking different courses now, so they are not editable alongside the
-      // live ones. The server-side copies made at rollover surface them under
-      // Archived Timetables instead.
+      // Past-term timetables are records; they appear under Archived
+      // Timetables.
       final config = ConfigService();
       final live = timetables.where((t) => !config.isPastTerm(t.term)).toList();
       final archivedCount = timetables.length - live.length;
@@ -229,10 +218,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     }
   }
 
-  /// A guest who signs in keeps their guest timetables on this device only;
-  /// without this offer they looked lost. Asked once: "Not now" is remembered,
-  /// and copied ones leave guest storage. Dismissing without an answer asks
-  /// again next time.
+  /// Offers to copy guest timetables into the account. "Not now" is remembered;
+  /// dismissing asks again next time.
   Future<void> _offerGuestImport() async {
     if (!mounted || !_authService.isAuthenticated) return;
     final config = ConfigService();
@@ -331,10 +318,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         result.name,
         creditBasis: result.creditBasis,
       );
-      // An import reproduces someone else's timetable rather than building a new
-      // one, so an exam clash they accepted must survive the round trip instead
-      // of being dropped without explanation. Class clashes still cannot be
-      // imported — two sections cannot share a cell in the grid.
+      // An import keeps exam clashes the sender accepted. Class clashes can't
+      // be imported.
       final skipped = <String>[];
       for (final section in result.sections) {
         final check = _timetableService.addSectionWithoutSaving(
@@ -372,7 +357,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Future<String?> _showCreateTimetableDialog() async {
     return AppDialog.input(
       context: context,
-      title: 'Create New Timetable',
+      title: 'Create new timetable',
       hint: 'Enter a name for your timetable',
       confirmLabel: 'Create',
     );
@@ -381,7 +366,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Future<void> _renameTimetable(Timetable timetable) async {
     final newName = await AppDialog.input(
       context: context,
-      title: 'Rename Timetable',
+      title: 'Rename timetable',
       initialValue: timetable.name,
       hint: 'Timetable Name',
       confirmLabel: 'Rename',
@@ -390,7 +375,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     if (newName != null && newName.isNotEmpty && newName != timetable.name) {
       try {
         await _timetableService.updateTimetableName(timetable.id, newName);
-        // Update local state instead of reloading from Firestore
         setState(() {
           final index = _timetables.indexWhere((t) => t.id == timetable.id);
           if (index != -1) {
@@ -410,9 +394,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Future<void> _duplicateTimetable(Timetable timetable) async {
     final newName = await AppDialog.input(
       context: context,
-      title: 'Duplicate Timetable',
+      title: 'Duplicate timetable',
       initialValue: '${timetable.name} (Copy)',
-      hint: 'New Timetable Name',
+      hint: 'New timetable name',
       confirmLabel: 'Duplicate',
     );
 
@@ -436,14 +420,14 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Future<void> _deleteTimetable(Timetable timetable) async {
     if (_sortedTimetables.length <= 1) {
       ToastService.showWarning(
-        'This is your only timetable — create another before deleting it.',
+        'This is your only timetable. Create another before deleting it.',
       );
       return;
     }
 
     final confirmed = await AppDialog.confirm(
       context: context,
-      title: 'Delete Timetable',
+      title: 'Delete timetable',
       message:
           'Are you sure you want to delete "${timetable.name}"? This action cannot be undone.',
       confirmLabel: 'Delete',
@@ -456,7 +440,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         setState(() {
           _timetables.removeWhere((t) => t.id == timetable.id);
         });
-        // Remove from user settings as well
         await _userSettingsService.removeTimetableSettings(timetable.id);
         _applySorting();
       } catch (e) {
@@ -476,9 +459,20 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       _sortedTimetables.insert(newIndex, item);
     });
 
-    // Update custom sort order in settings
     final newOrder = _sortedTimetables.map((t) => t.id).toList();
     _userSettingsService.updateCustomTimetableOrder(newOrder);
+  }
+
+  Future<void> _toggleDefault(Timetable timetable) async {
+    final on = _userSettingsService.defaultTimetableId != timetable.id;
+    await _userSettingsService.setDefaultTimetable(on ? timetable.id : '');
+    if (!mounted) return;
+    setState(() {});
+    ToastService.showSuccess(
+      on
+          ? 'Calendar, Exam Seating and Updates now use "${timetable.name}"'
+          : 'Tabulr will use your most recent timetable',
+    );
   }
 
   void _openTimetable(Timetable timetable) {
@@ -504,7 +498,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   void _showClearAllDialog() async {
     final confirmed = await AppDialog.confirm(
       context: context,
-      title: 'Clear All Timetables',
+      title: 'Clear all timetables',
       message:
           'Are you sure you want to delete all ${_sortedTimetables.length} timetables? This action cannot be undone.',
       confirmLabel: 'Clear All',
@@ -518,19 +512,16 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
   Future<void> _clearAllTimetables() async {
     try {
-      // Show loading indicator
       if (mounted) {
         AppLoadingOverlay.show(context);
       }
 
-      // Delete all timetables
       for (var timetable in _sortedTimetables) {
         await _timetableService.deleteTimetable(timetable.id);
         // Also remove from user settings if using custom order
         await _userSettingsService.removeTimetableSettings(timetable.id);
       }
 
-      // Close loading dialog
       if (mounted) {
         Navigator.of(context).pop();
       }
@@ -538,12 +529,10 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       // Reload timetables
       await _loadTimetables();
 
-      // Show success message
       if (mounted) {
         ToastService.showSuccess('All timetables have been cleared');
       }
     } catch (e) {
-      // Close loading dialog if still open
       if (mounted) {
         Navigator.of(context).pop();
       }
@@ -585,7 +574,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           sorted.sort((a, b) {
             final indexA = customOrder.indexOf(a.id);
             final indexB = customOrder.indexOf(b.id);
-            // If item not in custom order, put it at the end
             if (indexA == -1) return 1;
             if (indexB == -1) return -1;
             return indexA.compareTo(indexB);
@@ -600,7 +588,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   }
 
   Future<void> _showSortDialog() async {
-    // Ensure user settings are initialized
     if (_userSettingsService.userSettings == null) {
       await _userSettingsService.initializeSettings();
     }
@@ -609,87 +596,25 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
     if (!mounted) return;
 
-    final scheme = Theme.of(context).colorScheme;
     AppDialog.adaptive(
       context: context,
-      title: 'Sort Timetables',
-      icon: Icons.sort,
-      content: SizedBox(
-        width: 340,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children:
-              TimetableListSortOrder.values.map((sortOrder) {
-                final isSelected = currentSort == sortOrder;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: Material(
-                    color:
-                        isSelected
-                            ? scheme.primaryContainer.withValues(alpha: 0.5)
-                            : Colors.transparent,
-                    borderRadius: AppDesign.buttonBorderRadius(context),
-                    child: InkWell(
-                      borderRadius: AppDesign.buttonBorderRadius(context),
-                      onTap: () async {
-                        final navigator = Navigator.of(context);
-                        await _userSettingsService.updateSortOrder(sortOrder);
-                        navigator.pop();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _getSortIcon(sortOrder),
-                              size: 20,
-                              color:
-                                  isSelected
-                                      ? scheme.primary
-                                      : scheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                _getSortOrderName(sortOrder),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight:
-                                      isSelected
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                  color:
-                                      isSelected
-                                          ? scheme.primary
-                                          : scheme.onSurface,
-                                ),
-                              ),
-                            ),
-                            if (isSelected)
-                              Icon(
-                                Icons.check_rounded,
-                                size: 20,
-                                color: scheme.primary,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-        ),
+      title: 'Sort timetables',
+      icon: Icons.sort_rounded,
+      content: Column(
+        children: [
+          for (final order in TimetableListSortOrder.values)
+            AppDialogOption(
+              icon: _getSortIcon(order),
+              title: _getSortOrderName(order),
+              selected: order == currentSort,
+              onTap: () async {
+                final navigator = Navigator.of(context);
+                await _userSettingsService.updateSortOrder(order);
+                navigator.pop();
+              },
+            ),
+        ],
       ),
-      actions: [
-        AppButton(
-          label: 'Cancel',
-          variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.pop(context),
-        ),
-      ],
     );
   }
 
@@ -790,7 +715,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                   subtitle: Text(
                     '${archive.timetableCount} timetable${archive.timetableCount != 1 ? 's' : ''}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.5),
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                   trailing: const Icon(Icons.chevron_right),
@@ -932,58 +857,61 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                     color: scheme.outlineVariant.withValues(alpha: .75),
                   ),
                 ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final sort = TextButton.icon(
-                      onPressed: _showSortDialog,
-                      icon: Icon(
-                        _getSortIcon(_userSettingsService.sortOrder),
-                        size: 17,
-                      ),
-                      label: Text(
-                        _getSortOrderName(_userSettingsService.sortOrder),
-                      ),
-                    );
-                    final orderHint =
-                        _userSettingsService.sortOrder ==
-                                TimetableListSortOrder.custom
-                            ? Text(
-                              'Drag using the handles',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: scheme.onSurfaceVariant),
-                            )
-                            : const SizedBox.shrink();
-                    if (constraints.maxWidth < 620) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          CampusSelectorWidget(
-                            onCampusChanged: _onCampusChanged,
-                          ),
-                          const SizedBox(height: 4),
-                          sort,
-                          if (_userSettingsService.sortOrder ==
-                              TimetableListSortOrder.custom)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                left: 12,
-                                bottom: 2,
-                              ),
-                              child: orderHint,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final sort = TextButton.icon(
+                        onPressed: _showSortDialog,
+                        icon: Icon(
+                          _getSortIcon(_userSettingsService.sortOrder),
+                          size: 17,
+                        ),
+                        label: Text(
+                          _getSortOrderName(_userSettingsService.sortOrder),
+                        ),
+                      );
+                      final orderHint =
+                          _userSettingsService.sortOrder ==
+                                  TimetableListSortOrder.custom
+                              ? Text(
+                                'Drag using the handles',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              )
+                              : const SizedBox.shrink();
+                      if (constraints.maxWidth < 620) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            CampusSelectorWidget(
+                              onCampusChanged: _onCampusChanged,
                             ),
+                            const SizedBox(height: 4),
+                            sort,
+                            if (_userSettingsService.sortOrder ==
+                                TimetableListSortOrder.custom)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: 12,
+                                  bottom: 2,
+                                ),
+                                child: orderHint,
+                              ),
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          CampusSelectorWidget(onCampusChanged: _onCampusChanged),
+                          const Spacer(),
+                          orderHint,
+                          const SizedBox(width: 8),
+                          sort,
                         ],
                       );
-                    }
-                    return Row(
-                      children: [
-                        CampusSelectorWidget(onCampusChanged: _onCampusChanged),
-                        const Spacer(),
-                        orderHint,
-                        const SizedBox(width: 8),
-                        sort,
-                      ],
-                    );
-                  },
+                    },
+                  ),
                 ),
               ),
             ],
@@ -1024,7 +952,18 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       canDelete: _sortedTimetables.length > 1,
       updatedLabel: _formatDate(timetable.updatedAt),
       onOpen: (cardContext) => _openTimetableFromCard(timetable, cardContext),
-      onInsights: () => TimetableInsightsSheet.show(context, timetable),
+      onStats:
+          () => showTimetableStats(
+            context,
+            timetable: () => timetable,
+            canSwitch: !ConfigService().isPastTerm(timetable.term),
+            onOpen: () => _openTimetable(timetable),
+          ),
+      isDefault: _userSettingsService.defaultTimetableId == timetable.id,
+      onToggleDefault:
+          ConfigService().isPastTerm(timetable.term)
+              ? null
+              : () => _toggleDefault(timetable),
       onRename: () => _renameTimetable(timetable),
       onDuplicate: () => _duplicateTimetable(timetable),
       onDelete: () => _deleteTimetable(timetable),
@@ -1120,7 +1059,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                   const SizedBox(width: AppDesign.spacingSm),
                 ],
               ),
-              body: ColoredBox(
+              body: Material(
                 color: Theme.of(context).colorScheme.surfaceContainerLowest,
                 child: ReorderableListView.builder(
                   keyboardDismissBehavior:

@@ -155,11 +155,8 @@ void main() {
       expect(anyHasOptional, isTrue);
     });
 
-    // The fixture above has no gaps anywhere, so its fitness is ~0 and any
-    // sentinel would let the optional through. A real week has gaps — and the
-    // greedy insertion compares the *whole* timetable's fitness against its
-    // starting best, so a negative-fitness week used to reject every optional
-    // that fit perfectly well.
+    // A week with gaps has negative fitness, which must not reject optionals
+    // that fit.
     test('includes optionals even when the week already scores badly', () async {
       final sw = Stopwatch()..start();
       final courses = [
@@ -198,9 +195,8 @@ void main() {
           reason: 'the optional clashes with nothing and fits under maxCredits');
     });
 
-    // The pruner scores on day shape alone, where every extra course can only
-    // cost more — so a single global sort would hand the ranker nothing but
-    // timetables that fitted no optionals at all.
+    // Extra courses always score worse, so a single sort would keep only weeks
+    // with no optionals.
     test('the pruned pool keeps optional-rich candidates', () async {
       final sw = Stopwatch()..start();
       final courses = [
@@ -244,9 +240,7 @@ void main() {
       expect(best, 3, reason: 'all three optionals fit clash-free');
     });
 
-    // Section shuffles of one elective pair are not variety. When the credit
-    // cap only allows some of the shortlist, the results should show different
-    // combinations of it, not thirty versions of whichever pair scored best.
+    // Results should show different electives, not thirty versions of one pair.
     test('results offer different elective combinations, not just sections', () async {
       final sw = Stopwatch()..start();
       final courses = [
@@ -399,11 +393,8 @@ void main() {
     });
 
     test('finds the one valid combo past the combination cap', () async {
-      // The shape a whole first-year package has: enough sections to blow the
-      // 10,000 cap, and only the last section of the FIRST course avoids the
-      // one course with no choice. Truncating the product to its first 10,000
-      // entries throws away every prefix that could work, so this used to
-      // report "no clash-free timetable" for a package that has one.
+      // More sections than the cap allows, where only the first course's last
+      // section works.
       final blocked = makeSection(
           sectionId: 'X1', days: [DayOfWeek.M], hours: [1]);
       final courses = [
@@ -538,14 +529,10 @@ void main() {
       expect(ms, lessThan(10000));
     });
 
-    // The best week can sit at the very end of the product order. The loop
-    // used to stop after 90 candidates, which on 2-1 CS meant none of the 156
-    // best trade-offs ever reached the user.
+    // The search must not stop before the end of the product.
     test('finds the best week even when it is the last combination built', () async {
-      // Five courses, four sections each, every section on different days
-      // (sections sharing a timing would count once) and each course at its
-      // own hour so none clash. Only the last section of each avoids Friday,
-      // so the one week with a free day is the 1,024th of 1,024 combinations.
+      // Only the last section of each course avoids Friday, so the best week is
+      // the last of 1,024.
       const days = [
         [DayOfWeek.M, DayOfWeek.T, DayOfWeek.W, DayOfWeek.F],
         [DayOfWeek.M, DayOfWeek.T, DayOfWeek.Th, DayOfWeek.F],
@@ -597,10 +584,7 @@ void main() {
           reason: 'the options should spread across the parallel lecture sections');
     });
 
-    // One best week (tutorial straight after the lecture, no gap) and five
-    // worse ones. Slots past the best week used to go all to worse weeks
-    // (2026-12-01) and before that all to instructor copies of the best week.
-    // The user asked for a mix.
+    // One best week and five worse ones: spare slots should mix both kinds.
     test('spare slots mix next-best weeks with copies of the best week', () async {
       final tut = makeCourse(courseCode: 'T F101', sections: [
         for (final (k, h) in [2, 4, 5, 6, 7, 8].indexed)

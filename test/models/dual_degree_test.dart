@@ -10,9 +10,7 @@ void main() {
     });
 
     test('resolves the same degree entered in the opposite order', () {
-      // A student may nominate either half as primary. Both orderings describe
-      // one degree, and the merge is asymmetric, so roles must be resolved
-      // rather than assumed from position.
+      // Either half can be the primary branch.
       final pair = dualDegreePair('A7', 'B5');
       expect(pair?.msc, 'B5');
       expect(pair?.be, 'A7');

@@ -6,13 +6,9 @@ import 'branch_structure_service.dart';
 
 export '../../models/branch_group.dart';
 
-/// Persists and resolves admin-defined branch groups.
-///
-/// Groups are stored in a single document `reference/branches/data/_groups`
-/// (the same writable area the Course Guide admin already uses). Saving a set
-/// of groups also propagates each group's first-year CDCs down to its member
-/// branch documents, so the public Course Guide — which reads per-branch
-/// `cdcs` — reflects the grouping without any further changes.
+/// Stores branch groups in `reference/branches/data/_groups`. Saving also
+/// copies each group's CDCs to its member branches, which the Course Guide
+/// reads.
 class BranchGroupService {
   static final BranchGroupService _instance = BranchGroupService._();
   factory BranchGroupService() => _instance;
@@ -21,9 +17,8 @@ class BranchGroupService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final BranchStructureService _branchService = BranchStructureService();
 
-  /// Doc id that holds the group definitions. Underscore-prefixed so it is
-  /// ignored by branch-listing code (the public branch list comes from
-  /// `_metadata.branches`).
+  /// Doc id of the group definitions. The underscore keeps it out of branch
+  /// lists.
   static const String groupsDocId = '_groups';
   static const String sem11 = '1-1';
   static const String sem12 = '1-2';
@@ -33,10 +28,8 @@ class BranchGroupService {
       .doc(FirestoreCollections.branches)
       .collection(FirestoreCollections.data);
 
-  /// Load the saved groups. If none exist yet, bootstrap an initial set by
-  /// clustering current branches by their first-year CDC signature so the
-  /// admin starts from the real data instead of a blank slate. The bootstrap
-  /// is *not* persisted until the admin saves.
+  /// Loads the saved groups. If there are none, proposes some by clustering
+  /// branches with the same first-year CDCs, unsaved.
   Future<List<BranchGroup>> loadGroups() async {
     final doc = await _branchesRef.doc(groupsDocId).get();
     final raw = doc.data()?['groups'] as List?;
@@ -49,7 +42,6 @@ class BranchGroupService {
     return _reconcileBranches(await _bootstrapFromSignatures());
   }
 
-  /// Build groups from current per-branch first-year CDCs.
   Future<List<BranchGroup>> _bootstrapFromSignatures() async {
     final snap = await _branchesRef.get();
     final bySignature = <String, BranchGroup>{};
@@ -79,9 +71,7 @@ class BranchGroupService {
     return bySignature.values.toList();
   }
 
-  /// Ensure every known branch appears in exactly one group's branch list, and
-  /// no group references an unknown branch code. Unassigned branches are left
-  /// out (surfaced as "ungrouped" by the UI).
+  /// Puts every known branch in at most one group and drops unknown codes.
   List<BranchGroup> _reconcileBranches(List<BranchGroup> groups) {
     final seen = <String>{};
     for (final g in groups) {
@@ -102,9 +92,8 @@ class BranchGroupService {
       ..sort();
   }
 
-  /// Persist the groups document and propagate each group's first-year CDCs to
-  /// its member branch docs. Other semesters on each branch are preserved
-  /// (deep merge replaces only the 1-1 / 1-2 arrays).
+  /// Saves the groups and copies their first-year CDCs to member branches.
+  /// Other semesters are kept.
   Future<void> saveGroups(List<BranchGroup> groups) async {
     final batch = _firestore.batch();
 

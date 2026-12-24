@@ -2,14 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Asserts that rendered text, icons, and badges in the current widget tree are
-/// not silently clipped by non-scroll ancestors (for example a tight `AppBar`
-/// `toolbarHeight` or a fixed-height `Container`/`ClipRRect`).
-///
-/// Unlike Flutter's built-in `RenderFlex` overflow check, which only fires on
-/// overflowing `Row`/`Column` children, checking actual painted bounds against
-/// non-viewport clipping ancestors and verifying `RenderParagraph` geometry
-/// catches silent clipping (like a pill squeezed inside a 44 px toolbar).
+/// Fails when text, icons or badges are cut off by a clipping ancestor, which
+/// Flutter's own overflow check misses.
 void expectNoUnexpectedClipping(WidgetTester tester) {
   final rootView = tester.binding.renderViews.first;
   final issues = <String>[];

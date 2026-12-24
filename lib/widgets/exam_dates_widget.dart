@@ -4,22 +4,14 @@ import '../models/course.dart';
 import '../models/timetable.dart';
 import '../services/data/campus_service.dart';
 import '../utils/design_constants.dart';
+import 'timetable/course_palette.dart';
 
 enum SortColumn { course, midSem, endSem }
 
 enum SortDirection { ascending, descending }
 
-/// The exam schedule for the sections currently on a timetable.
-///
-/// Rewritten from a bordered `Table` whose header cells doubled as sort
-/// controls — except below 768px, where they stopped being tappable and a
-/// second row of sort buttons appeared *inside* the table instead. That is two
-/// interaction models for one job, plus grid lines around every cell.
-///
-/// Every field the table carried is kept: course code, title, and the date and
-/// time of both exams. Two things are added, because the data was already here
-/// and only the presentation hid it — dates read as "10 Mar" rather than
-/// "10/3", and two exams landing on one day are called out.
+/// The exam schedule for the sections on a timetable. Points out two exams on
+/// one day.
 class ExamDatesWidget extends StatefulWidget {
   final List<SelectedSection> selectedSections;
   final List<Course> courses;
@@ -51,9 +43,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
   Widget build(BuildContext context) {
     final examData = _getExamData();
 
-    // Dates carrying more than one exam. Two papers in a day is the most useful
-    // thing this screen can tell a student, and the table left them to spot it
-    // by eye across three columns.
+    // Dates carrying more than one exam.
     final busyDays = <String, int>{};
     for (final e in examData) {
       for (final d in [e.midSemDate, e.endSemDate]) {
@@ -140,9 +130,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
       ],
     );
 
-    // The four sort controls plus the title do not fit a phone width. Rather
-    // than shrink them below a comfortable tap target, they drop to their own
-    // row — which costs one line and keeps every control full size.
+    // On a phone the sort controls drop to their own row.
     return LayoutBuilder(
       builder: (context, constraints) {
         final roomForOneRow = constraints.maxWidth >= 560;
@@ -170,12 +158,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
     );
   }
 
-  /// Two controls, not one: which field to sort on, and which way.
-  ///
-  /// They used to be the same gesture — tap a column to sort by it, tap it
-  /// again to reverse — which meant reversing the order required knowing the
-  /// field was already selected, and there was no way to see the direction
-  /// without reading an arrow buried in a header.
+  /// Which field to sort on, and which way.
   Widget _buildSortControls(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final ascending = _sortDirection == SortDirection.ascending;
@@ -216,7 +199,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
         Text('Sort',
             style: TextStyle(
                 fontSize: 11,
-                color: scheme.onSurface.withValues(alpha: 0.5))),
+                color: scheme.onSurfaceVariant)),
         field(SortColumn.course, 'Course'),
         field(SortColumn.midSem, 'Midsem'),
         field(SortColumn.endSem, 'Compre'),
@@ -248,17 +231,14 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
     );
   }
 
-  /// Column labels for the rows below. Aligned columns are the point: a student
-  /// reading this is asking "when are my exams", which means scanning a date
-  /// column top to bottom. The card layout this replaced put each course in its
-  /// own box, which killed that and needed scrolling for four courses.
+  /// Column labels for the rows below.
   Widget _buildColumnLabels(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     TextStyle style() => TextStyle(
-          fontSize: 10.5,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.4,
-          color: scheme.onSurface.withValues(alpha: 0.5),
+          color: scheme.onSurfaceVariant,
         );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
@@ -300,8 +280,12 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(exam.courseCode,
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w700)),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: CoursePalette.forSections(
+                                context, widget.selectedSections)
+                            .colorFor(exam.courseCode))),
                 if (exam.courseTitle.isNotEmpty &&
                     exam.courseTitle != exam.courseCode)
                   Text(
@@ -337,7 +321,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
     if (date == null) {
       return Text('—',
           style: TextStyle(
-              fontSize: 13, color: scheme.onSurface.withValues(alpha: 0.35)));
+              fontSize: 13, color: scheme.onSurfaceVariant));
     }
 
     return Column(
@@ -370,7 +354,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
           Text(
             _formatSlot(time),
             style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 12,
                 color: scheme.onSurface.withValues(alpha: 0.6)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -424,12 +408,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
     });
   }
 
-  /// Compares real dates rather than re-parsing "dd/mm" strings, which the old
-  /// version did — and which silently fell back to a string comparison whenever
-  /// the format did not match.
-  ///
-  /// A course with no exam sorts last in either direction: "unscheduled" is not
-  /// a date and does not belong at the top of a chronological list.
+  /// Compares dates. A course with no exam sorts last in either direction.
   int _compareDates(DateTime? a, DateTime? b) {
     if (a == null && b == null) return 0;
     if (a == null) return 1;

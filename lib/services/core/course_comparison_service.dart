@@ -16,7 +16,6 @@ class CourseComparisonService {
     double totalScore = 0.0;
     double totalWeight = 0.0;
 
-    // Get sections by type for both courses
     final refLectures = referenceCourse.sections.where((s) => s.type == SectionType.L).toList();
     final refTutorials = referenceCourse.sections.where((s) => s.type == SectionType.T).toList();
     final refPracticals = referenceCourse.sections.where((s) => s.type == SectionType.P).toList();
@@ -25,7 +24,6 @@ class CourseComparisonService {
     final compTutorials = compareCourse.sections.where((s) => s.type == SectionType.T).toList();
     final compPracticals = compareCourse.sections.where((s) => s.type == SectionType.P).toList();
 
-    // Compare lecture timings
     if (refLectures.isNotEmpty && compLectures.isNotEmpty) {
       double lectureScore = _calculateSectionsSimilarity(refLectures, compLectures);
       totalScore += lectureScore * _lectureWeight;
@@ -46,13 +44,11 @@ class CourseComparisonService {
       totalWeight += _practicalWeight;
     }
 
-    // Compare exam timings
     double examScore = _calculateExamSimilarity(referenceCourse, compareCourse);
     double examWeight = _midSemWeight + _endSemWeight;
     totalScore += examScore * examWeight;
     totalWeight += examWeight;
 
-    // Return normalized score (avoid division by zero)
     return totalWeight > 0 ? totalScore / totalWeight : 0.0;
   }
 
@@ -73,7 +69,6 @@ class CourseComparisonService {
     return maxSimilarity;
   }
 
-  /// Calculates timing similarity between two sections
   static double _calculateTimingSimilarity(Section refSection, Section compSection) {
     double dayOverlap = _calculateDayOverlap(refSection, compSection);
     double timeOverlap = _calculateTimeOverlap(refSection, compSection);
@@ -127,7 +122,6 @@ class CourseComparisonService {
     double midSemScore = 0.0;
     double endSemScore = 0.0;
 
-    // Compare mid-sem exams
     if (referenceCourse.midSemExam != null && compareCourse.midSemExam != null) {
       midSemScore = _calculateExamTimeSimilarity(
         referenceCourse.midSemExam!, 
@@ -135,7 +129,6 @@ class CourseComparisonService {
       );
     }
 
-    // Compare end-sem exams
     if (referenceCourse.endSemExam != null && compareCourse.endSemExam != null) {
       endSemScore = _calculateExamTimeSimilarity(
         referenceCourse.endSemExam!, 
@@ -143,7 +136,6 @@ class CourseComparisonService {
       );
     }
 
-    // Return weighted average of exam scores
     double totalExamWeight = 0.0;
     double totalExamScore = 0.0;
 
@@ -160,7 +152,6 @@ class CourseComparisonService {
     return totalExamWeight > 0 ? totalExamScore / totalExamWeight : 0.0;
   }
 
-  /// Calculates similarity between two exam schedules
   static double _calculateExamTimeSimilarity(ExamSchedule refExam, ExamSchedule compExam) {
     // Same date and same time slot = perfect match
     if (refExam.date.isAtSameMomentAs(compExam.date) && refExam.timeSlot == compExam.timeSlot) {
@@ -174,7 +165,6 @@ class CourseComparisonService {
 
     // Different date, same time slot = medium similarity
     if (refExam.timeSlot == compExam.timeSlot) {
-      // Calculate date proximity (within a week is better)
       int daysDifference = refExam.date.difference(compExam.date).inDays.abs();
       if (daysDifference <= 7) {
         return 0.5 - (daysDifference * 0.05); // Decreasing similarity with more days apart
@@ -200,7 +190,6 @@ class CourseComparisonService {
     List<CourseComparison> comparisons = [];
 
     for (var course in availableCourses) {
-      // Skip the reference course itself
       if (course.courseCode == referenceCourse.courseCode) continue;
 
       double score = calculateSimilarityScore(referenceCourse, course);
@@ -211,10 +200,8 @@ class CourseComparisonService {
       ));
     }
 
-    // Sort by similarity score (descending)
     comparisons.sort((a, b) => b.similarityScore.compareTo(a.similarityScore));
 
-    // Return top results
     return comparisons.take(limit).toList();
   }
 }

@@ -4,10 +4,8 @@ import '../../utils/design_constants.dart';
 
 enum TabulrSurfaceLevel { canvas, panel, raised }
 
-/// A small, semantic surface vocabulary for product layouts.
-///
-/// Prefer spacing or dividers inside a surface instead of wrapping every
-/// child in another bordered card.
+/// The app's surfaces. Use spacing or dividers inside one instead of nesting
+/// cards.
 class TabulrSurface extends StatelessWidget {
   const TabulrSurface({
     super.key,
@@ -16,6 +14,8 @@ class TabulrSurface extends StatelessWidget {
     this.padding,
     this.borderRadius,
     this.clipBehavior = Clip.antiAlias,
+    this.onTap,
+    this.borderColor,
   });
 
   final Widget child;
@@ -23,6 +23,12 @@ class TabulrSurface extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final BorderRadius? borderRadius;
   final Clip clipBehavior;
+
+  /// Makes the whole surface clickable. An InkWell around it would be hidden.
+  final VoidCallback? onTap;
+
+  /// Marks a surface as the one picked.
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +39,9 @@ class TabulrSurface extends StatelessWidget {
       TabulrSurfaceLevel.panel => scheme.surfaceContainerLow,
       TabulrSurfaceLevel.raised => scheme.surfaceContainer,
     };
+
+    final content =
+        padding == null ? child : Padding(padding: padding!, child: child);
 
     // The colour is painted by a Material so ink and ListTile backgrounds
     // inside a surface land on it instead of being hidden behind it.
@@ -45,10 +54,12 @@ class TabulrSurface extends StatelessWidget {
             level == TabulrSurfaceLevel.canvas
                 ? BorderSide.none
                 : BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: 0.65),
+                  color:
+                      borderColor ??
+                      scheme.outlineVariant.withValues(alpha: 0.65),
                 ),
       ),
-      child: padding == null ? child : Padding(padding: padding!, child: child),
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );
 
     if (level != TabulrSurfaceLevel.raised) return surface;

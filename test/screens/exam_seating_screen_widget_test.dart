@@ -38,7 +38,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Room C-101'), findsOneWidget);
-      expect(find.text('Seats 2022A7PS0001H - 2022A7PS0999H'), findsOneWidget);
+      expect(find.text('IDs 2022A7PS0001H to 2022A7PS0999H'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

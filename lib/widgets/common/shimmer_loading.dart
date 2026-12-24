@@ -308,59 +308,6 @@ class AnnouncementsSkeleton extends StatelessWidget {
   }
 }
 
-class PrerequisitesSkeleton extends StatelessWidget {
-  final int count;
-
-  const PrerequisitesSkeleton({super.key, this.count = 6});
-
-  @override
-  Widget build(BuildContext context) {
-    return ShimmerLoading(
-      child: Padding(
-        padding: const EdgeInsets.all(AppDesign.spacingMd),
-        child: Column(
-          children: List.generate(
-            count,
-            (_) => Padding(
-              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm + 4),
-              child: Container(
-                height: 72,
-                decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest
-                      .withValues(alpha: 0.3),
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppDesign.spacingMd),
-                  child: Row(
-                    children: [
-                      ShimmerBlock(width: 100, height: 18),
-                      const SizedBox(width: AppDesign.spacingMd),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            ShimmerBlock(width: 200, height: 14),
-                            const SizedBox(height: AppDesign.spacingSm),
-                            ShimmerBlock(width: 120, height: 12),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class GenericListSkeleton extends StatelessWidget {
   final int count;
   final double itemHeight;

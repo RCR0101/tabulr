@@ -1,9 +1,5 @@
-/// Shared machinery for `test/goldens/*_preview_test.dart`.
-///
-/// Those files render a widget and **write a PNG** rather than assert — the
-/// image is the deliverable, so a design can be looked at instead of argued
-/// about. Note that Material icons still render as `□`: there is no icon font
-/// in the test environment.
+/// Shared by `test/goldens/*_preview_test.dart`, which write PNGs instead of
+/// asserting. Material icons render as `□`.
 library;
 
 import 'dart:io';

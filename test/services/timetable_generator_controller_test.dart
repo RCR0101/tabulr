@@ -226,9 +226,8 @@ void main() {
     });
 
     test('setInstructorRankings({}) clears, and does not throw', () {
-      // The UI had a "clear all rankings" button calling
-      // instructorRankings.clear() on what is now an unmodifiable view — it
-      // would have thrown at runtime. It goes through the setter instead.
+      // instructorRankings is unmodifiable, so clearing goes through the
+      // setter.
       final ctrl = TimetableGeneratorController();
       ctrl.setInstructorRankings({
         'CS F111': InstructorRankings(lectureInstructors: const ['Prof A']),

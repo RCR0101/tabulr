@@ -22,27 +22,16 @@ class Timetable {
   final String? shareId;
   int projectCount;
 
-  /// Academic term this timetable was built in, e.g. "2026-2027_sem1".
-  ///
-  /// Course selections do not survive a semester rollover — the student takes a
-  /// different set of courses — so a timetable from a past term is a historical
-  /// record, not something to reconcile against the current catalog. Mutable so
-  /// unstamped timetables can adopt the current term on first load.
-  ///
-  /// Null on timetables created before term tracking existed.
+  /// The term this timetable was built in, e.g. "2026-2027_sem1". One from a
+  /// past term is a record and is never reconciled with the current catalogue.
+  /// Null on old timetables, which adopt the current term.
   String? term;
 
-  /// What this timetable counts in. A student registers on one basis, so the
-  /// whole timetable is units or contact hours — never both.
-  ///
-  /// Defaults to units, which is what every timetable saved before 2026-27 is
-  /// and what every campus outside Pilani still offers.
+  /// What this timetable counts in: units or contact hours, never both.
   CreditBasis creditBasis;
 
-  /// Set transiently by the load-time reconcile when the freshly loaded
-  /// catalogue differs from the student's saved selections (e.g. after an admin
-  /// re-upload). Read once by the editor to surface a "what changed" notice;
-  /// never serialized, never carried by [copyWith].
+  /// Set when loading finds the catalogue has changed since the last save. Read
+  /// once for the "what changed" notice; never saved or copied.
   TimetableReconciliation? reconciliation;
 
   Timetable({
@@ -60,14 +49,8 @@ class Timetable {
     this.creditBasis = CreditBasis.units,
   });
 
-  /// Local/guest storage form. The catalog is deliberately NOT embedded: it is
-  /// the same ~2,800-course list for every timetable, so storing it per
-  /// timetable bloated each guest save into the megabytes, blew the localStorage
-  /// quota after a couple of timetables, and was discarded on load anyway
-  /// (every load path re-hydrates availableCourses from CourseDataService).
-  /// This now matches [toFirestoreJson]; [fromJson] still *reads* an embedded
-  /// catalog so timetables saved by older builds keep working until their next
-  /// save rewrites them slim.
+  /// Local and guest storage form. Leaves out the catalogue, which once filled
+  /// localStorage; [fromJson] still reads old saves that embed it.
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -188,11 +171,8 @@ class SelectedSection {
   final String sectionId;
   final Section section;
 
-  /// Which com cod this was taken under, for a course offered two ways.
-  ///
-  /// Null on every timetable saved before 2026-27 and on every course with a
-  /// single variant, which is why nothing may require it — [Course.variantFor]
-  /// resolves null to the course's first variant.
+  /// Which com cod this was taken under, for a course offered two ways. Null
+  /// means the first variant.
   final int? comCode;
 
   SelectedSection({

@@ -1,3 +1,4 @@
+import '../utils/name_utils.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// One course inside a minor's requirement list.
@@ -11,10 +12,8 @@ class MinorCourse {
 
   final String code;
 
-  /// Equally acceptable substitutes, from Bulletin rows that read
-  /// "PHY F212 or ECE F212 / EEE F212 / INSTR F212". Clearing any one of them
-  /// satisfies the requirement, so progress must match on [codes], never on
-  /// [code] alone.
+  /// Equally acceptable substitutes. Match progress on [codes], never on [code]
+  /// alone.
   final List<String> alternatives;
 
   /// Every code that satisfies this requirement, preferred one first.
@@ -24,12 +23,8 @@ class MinorCourse {
   /// — see [toMap]. Empty for a code the catalogue doesn't carry.
   final String title;
 
-  /// Null where the Bulletin omits or footnotes the unit count.
-  ///
-  /// Kept in the document rather than read off the course master: the Bulletin
-  /// states a minor's requirement in units, while the master carries the credit
-  /// count of the current offering. They usually agree, but they answer
-  /// different questions and the 15-unit minimum is the Bulletin's.
+  /// The Bulletin's unit count, null where it gives none. Can differ from the
+  /// course master's credits for the current offering.
   final int? units;
 
   /// Still reads a stored `title` so documents written before titles were
@@ -43,9 +38,7 @@ class MinorCourse {
             .toList(),
       );
 
-  /// No title: it belongs to the course master, which carries the same ~2,800
-  /// courses for every campus. Storing a copy here only created something that
-  /// could drift out of date.
+  /// No title: the course master has it, and a copy could go stale.
   Map<String, dynamic> toMap() => {
         'code': code,
         if (units != null) 'units': units,
@@ -66,9 +59,8 @@ class MinorCourse {
       );
 }
 
-/// A named bucket of courses within a minor — "Core Courses", "Electives",
-/// or a discipline-specific pool. The Bulletin varies the naming per minor, so
-/// this is a free-form label rather than an enum.
+/// A named set of courses within a minor. The Bulletin's names vary, so this is
+/// free text.
 class MinorCourseGroup {
   const MinorCourseGroup({
     required this.name,
@@ -79,13 +71,8 @@ class MinorCourseGroup {
   final String name;
   final List<MinorCourse> courses;
 
-  /// How many of [courses] must be cleared. Equal to `courses.length` for a
-  /// core group, where every listed course is mandatory; smaller for an
-  /// elective group, where you pick from the pool.
-  ///
-  /// Null where the Bulletin states only a combined figure — English Studies
-  /// gives two elective pools and one total across both, so neither pool has a
-  /// minimum of its own. Callers must treat null as "unknown", not zero.
+  /// How many of [courses] must be cleared: all for a core group, fewer for
+  /// electives. Null means unknown, not zero.
   final int? required;
 
   /// True for a group you must clear outright, which is what "core" means in
@@ -119,12 +106,8 @@ class MinorCourseGroup {
       );
 }
 
-/// Where a minor sits in the admin verification workflow.
-///
-/// Seeded records import as [notVerified]; an admin moves them through
-/// [inReview] to [verified] once the groupings have been checked against the
-/// Bulletin. Persisted as [name]; documents that predate this and only stored
-/// the `needsReview` bool map true → [notVerified], false → [verified].
+/// Where a minor sits in the admin review. Older documents stored only
+/// `needsReview`: true maps to [notVerified], false to [verified].
 enum MinorStatus {
   notVerified('Not verified'),
   inReview('In review'),
@@ -145,12 +128,8 @@ enum MinorStatus {
   }
 }
 
-/// A minor programme as published in the Bulletin.
-///
-/// Stored in Firestore rather than compiled in, because the Bulletin is
-/// reissued annually and the seed data is imperfect — the course groupings come
-/// from a PDF table whose labels are vertically centred, so boundaries need
-/// human correction. Admins edit these in the Minor Management screen.
+/// A minor programme from the Bulletin. Kept in Firestore because it is
+/// reissued yearly and the imported groupings need correcting by an admin.
 class MinorProgramme {
   const MinorProgramme({
     required this.id,
@@ -195,10 +174,8 @@ class MinorProgramme {
       .where((g) => g.isMandatory)
       .fold<int>(0, (total, g) => total + g.courses.length);
 
-  /// Courses you pick yourself: whatever the minimum leaves over once the
-  /// mandatory ones are counted. Null when the split can't be worked out,
-  /// which is the case until an admin has marked the core groups — the UI
-  /// then falls back to the plain course minimum.
+  /// Courses you pick yourself, beyond the mandatory ones. Null until an admin
+  /// has marked the core groups.
   int? get electiveCourses {
     if (minCourses == null || !groups.any((g) => g.isMandatory)) return null;
     final remaining = minCourses! - mandatoryCourses;
@@ -215,7 +192,7 @@ class MinorProgramme {
         description.toLowerCase().contains(q) ||
         groups.any((g) => g.courses.any((c) =>
             c.code.toLowerCase().contains(q) ||
-            c.title.toLowerCase().contains(q)));
+            titleMatches(c.title, q)));
   }
 
   factory MinorProgramme.fromFirestore(DocumentSnapshot doc) {

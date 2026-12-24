@@ -40,6 +40,35 @@ void main() {
       }
     });
 
+    test('leaves a project with no sections out of the choice', () async {
+      final courses = [
+        at('AAA F111', DayOfWeek.M, 1),
+        at('BBB F111', DayOfWeek.M, 1),
+        makeCourse(
+          courseCode: 'CS F266',
+          courseTitle: 'STUDY PROJECT',
+          sections: const [],
+        ),
+      ];
+      final source = makeTimetable(
+        courses: courses,
+        selectedSections: [
+          for (final c in courses)
+            makeSelectedSection(
+              courseCode: c.courseCode,
+              sectionId: c.addableSections.first.sectionId,
+              section: c.addableSections.first,
+            ),
+        ],
+      );
+      final result = await TimetableTrimmer.trim(source);
+      expect(result.considered, ['AAA F111', 'BBB F111']);
+      expect(result.options, isNotEmpty);
+      for (final o in result.options) {
+        expect(o.dropped, isNot(contains('CS F266')));
+      }
+    });
+
     test('offers genuinely different sets to choose between', () async {
       final courses = [
         at('AAA F111', DayOfWeek.M, 1),
@@ -115,9 +144,7 @@ void main() {
     });
 
     test('preferences reach the ranking rather than being dropped', () async {
-      // Two keepable courses either side of a long gap, plus one that fills it.
-      // Nothing clashes, so every course survives and the only thing the
-      // preference can change is the order the options come back in.
+      // Nothing clashes, so the preference can only change the order.
       final courses = [
         at('AAA F111', DayOfWeek.M, 1),
         at('BBB F111', DayOfWeek.M, 2),

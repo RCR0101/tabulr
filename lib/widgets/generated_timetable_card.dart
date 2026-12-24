@@ -50,9 +50,9 @@ class GeneratedTimetableCard extends StatelessWidget {
                           padding: const EdgeInsets.only(right: 4),
                           child: Tooltip(
                             message: 'Select to compare',
-                            child: InkResponse(
+                            child: InkWell(
                               onTap: onToggleCompare,
-                              radius: 20,
+                              borderRadius: AppDesign.borderRadiusSm,
                               child: Icon(
                                 selectedForCompare ? Icons.check_box : Icons.check_box_outline_blank,
                                 size: 20,
@@ -64,27 +64,32 @@ class GeneratedTimetableCard extends StatelessWidget {
                           ),
                         ),
                       Flexible(
-                        child: Text(
-                          timetable.id,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                          overflow: TextOverflow.ellipsis,
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              timetable.id,
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (timetable.totalCredits > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.secondaryContainer,
+                                  borderRadius: AppDesign.chipBorderRadius(context),
+                                ),
+                                child: Text(
+                                  '${timetable.totalCredits.toStringAsFixed(timetable.totalCredits % 1 == 0 ? 0 : 1)}'
+                                  ' ${timetable.creditBasis.label}',
+                                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSecondaryContainer),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      if (timetable.totalCredits > 0) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.secondaryContainer,
-                            borderRadius: AppDesign.chipBorderRadius(context),
-                          ),
-                          child: Text(
-                            '${timetable.totalCredits.toStringAsFixed(1)}'
-                            '${timetable.creditBasis == CreditBasis.hours ? ' ch' : ' cr'}',
-                            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSecondaryContainer),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -145,7 +150,7 @@ class GeneratedTimetableCard extends StatelessWidget {
                 final isOptional = timetable.optionalCourseCodes.contains(section.courseCode);
                 final schedule = TimeSlotInfo.getFormattedSchedule(section.section.schedule);
                 final instructor = section.section.instructor;
-                final shortInstructor = instructor.length > 20 ? '${instructor.substring(0, 18)}...' : instructor;
+                final shortInstructor = instructor.length > 20 ? '${instructor.substring(0, 18)}…' : instructor;
 
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -175,9 +180,9 @@ class GeneratedTimetableCard extends StatelessWidget {
                         ),
                       ),
                       if (shortInstructor.isNotEmpty)
-                        Text(shortInstructor, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: AppDesign.opacityMedium))),
+                        Text(shortInstructor, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: AppDesign.opacityMedium))),
                       if (schedule.isNotEmpty)
-                        Text(schedule, style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: AppDesign.opacityLow))),
+                        Text(schedule, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ],
                   ),
                 );
@@ -186,7 +191,6 @@ class GeneratedTimetableCard extends StatelessWidget {
 
             const SizedBox(height: 12),
 
-            // Hours per day
             Text(
               'Hours per day:',
               style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: AppDesign.opacityMedium)),
@@ -198,7 +202,7 @@ class GeneratedTimetableCard extends StatelessWidget {
                 return Expanded(
                   child: Column(
                     children: [
-                      Text(day.name, style: const TextStyle(fontSize: 10)),
+                      Text(day.name, style: const TextStyle(fontSize: 12)),
                       Text(
                         hours.toString(),
                         style: TextStyle(
@@ -275,9 +279,7 @@ class GeneratedTimetableCard extends StatelessWidget {
     );
   }
 
-  /// Explains *why* this option ranks where it does: a per-axis satisfaction
-  /// bar (relative to the best achievable in this batch), which axes it trades
-  /// away, and what the tier means — replacing the opaque single number.
+  /// Explains why this option ranks where it does.
   void _showTradeoff(BuildContext context) {
     final axes = ranked.axisSatisfaction.keys.toList();
     AppDialog.adaptive(
@@ -293,7 +295,7 @@ class GeneratedTimetableCard extends StatelessWidget {
           Text(
             ranked.tier == 1
                 ? 'A best trade-off: no other option beats it on every measure at once.'
-                : 'Another option beats this on all the measures below — it\'s a compromise.',
+                : 'Another option beats this on all the measures below. It\'s a compromise.',
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
           ),
           const SizedBox(height: 12),
@@ -305,7 +307,7 @@ class GeneratedTimetableCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Bars are relative to the best option in this batch on each measure.',
-            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5)),
+            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           if (onProtectAxis != null && protectableAxes.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -336,7 +338,7 @@ class GeneratedTimetableCard extends StatelessWidget {
                 fontSize: 11,
                 color: Theme.of(
                   context,
-                ).colorScheme.onSurface.withValues(alpha: 0.5),
+                ).colorScheme.onSurfaceVariant,
               ),
             ),
           ],

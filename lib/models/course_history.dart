@@ -1,11 +1,9 @@
 import '../utils/course_code.dart';
+import '../utils/instructor_names.dart';
 import '../utils/name_utils.dart';
 
-/// Helpers for the `2026-27-1` term ids the history bundle is keyed on:
-/// academic session, then the semester within it.
-///
-/// The format sorts chronologically as a plain string, which is why nothing
-/// here parses one just to order it.
+/// Helpers for `2026-27-1` term ids (session, then semester), which sort
+/// chronologically as strings.
 abstract final class Terms {
   /// `Sem 1 · 2026-27` — a chip, a column header, a filter label.
   static String label(String term) {
@@ -21,21 +19,14 @@ abstract final class Terms {
     return "S${parts[2]} '${parts[0].substring(2)}";
   }
 
-  /// How the gap between a term and the newest one reads to a student.
-  ///
-  /// Deliberately words the answer rather than printing a number: "this
-  /// semester" is what someone scanning for "can I take it now" is looking for.
+  /// How long ago a term was, in words.
   static String relative(int termsAgo) => switch (termsAgo) {
         <= 0 => 'This semester',
         1 => 'Last semester',
         _ => '$termsAgo semesters ago',
       };
 
-  /// An absolute semester count, so the distance between two terms is real
-  /// elapsed semesters rather than how many happen to be on record.
-  ///
-  /// Null when the id is not a term. Two semesters a year, so the session's
-  /// opening year doubles and the semester picks the half.
+  /// An absolute semester count, or null when [term] isn't a term id.
   static int? ordinal(String term) {
     final parts = term.split('-');
     if (parts.length != 3) return null;
@@ -45,11 +36,8 @@ abstract final class Terms {
     return start * 2 + (semester - 1);
   }
 
-  /// Real semesters from [from] to [to], or null if either is unparseable.
-  ///
-  /// The record has holes — Hyderabad's booklets jump from 2021-22 Sem 2 to
-  /// 2024-25 Sem 1 — so counting positions in the recorded list reports a course
-  /// last offered in 2021-22 as "5 semesters ago" when it is really 9.
+  /// Real semesters from [from] to [to], or null if either is unparseable. The
+  /// record has gaps, so list positions can't be used.
   static int? distance(String from, String to) {
     final a = ordinal(from);
     final b = ordinal(to);
@@ -78,12 +66,7 @@ class CourseOffering {
   /// Includes [inCharge].
   final List<String> instructors;
 
-  /// Whoever ran the course this term — the booklet marks them by CAPITALISING
-  /// the name, which `build_term_offerings` reads before normalising.
-  ///
-  /// Usually one name, occasionally two, and sometimes none: 10 of the 333
-  /// courses in the 2026-27 booklet print no capitalised instructor at all, so
-  /// every caller has to render an empty list.
+  /// Whoever ran the course this term. Usually one name, sometimes two or none.
   final List<String> inCharge;
 
   final int sections;
@@ -93,7 +76,10 @@ class CourseOffering {
       [for (final name in instructors) if (!inCharge.contains(name)) name];
 
   static List<String> _names(dynamic raw) =>
-      [for (final name in (raw as List?) ?? const []) name.toString()];
+      [
+        for (final name in (raw as List?) ?? const [])
+          if (!isPlaceholderName('$name')) '$name',
+      ];
 
   factory CourseOffering.fromMap(String term, Map<String, dynamic> map) {
     return CourseOffering(
@@ -105,20 +91,99 @@ class CourseOffering {
   }
 }
 
+/// One person's history with one course. [terms] runs oldest to newest.
+typedef CourseTeacher = ({String name, List<String> terms, int timesInCharge});
+
+/// Everyone who taught in [offerings], most recent first, whoever ran it ahead of others.
+List<CourseTeacher> teachersOf(Iterable<CourseOffering> offerings) {
+  final terms = <String, List<String>>{};
+  final inCharge = <String, int>{};
+  for (final o in [...offerings]..sort((a, b) => a.term.compareTo(b.term))) {
+    for (final name in {...o.inCharge, ...o.instructors}) {
+      (terms[name] ??= []).add(o.term);
+      if (o.inCharge.contains(name)) {
+        inCharge[name] = (inCharge[name] ?? 0) + 1;
+      }
+    }
+  }
+  return [
+    for (final e in terms.entries)
+      (name: e.key, terms: e.value, timesInCharge: inCharge[e.key] ?? 0),
+  ]..sort((a, b) {
+    final recent = b.terms.last.compareTo(a.terms.last);
+    if (recent != 0) return recent;
+    final charge = b.timesInCharge.compareTo(a.timesInCharge);
+    return charge != 0 ? charge : b.terms.length.compareTo(a.terms.length);
+  });
+}
+
+/// One class can be listed under several departments' codes, as Digital Design
+/// is under CS, ECE, EEE and INSTR F215. These find which codes are the same
+/// course, going by title because the numbers alone can't say.
+abstract final class CrossListing {
+  static const _filler = {'and', 'for', 'of', 'the', 'in', 'to', 'its'};
+
+  static List<String> _words(String title) => [
+    for (final w in title.toLowerCase().split(RegExp('[^a-z0-9]+')))
+      if (w.isNotEmpty && !_filler.contains(w)) w,
+  ];
+
+  // The booklet shortens freely: "Microproc", "Theo", "Prog".
+  static bool _sameWord(String a, String b) =>
+      a == b ||
+      (a.length > 2 && b.length > 2 && (a.startsWith(b) || b.startsWith(a)));
+
+  static bool same(String a, String b, String? Function(String code) titleOf) {
+    final number = a.split(' ').last == b.split(' ').last;
+    final x = _words(titleOf(a) ?? '');
+    final y = _words(titleOf(b) ?? '');
+    if (x.isEmpty || y.isEmpty) return number;
+    // With the number agreeing too, the start of the title is enough:
+    // "Study Project EEE" and "Study Project INSTR".
+    if (!number && x.length != y.length) return false;
+    final shorter = x.length < y.length ? x.length : y.length;
+    final compare = number && shorter > 2 ? 2 : shorter;
+    for (var i = 0; i < compare; i++) {
+      if (!_sameWord(x[i], y[i])) return false;
+    }
+    return true;
+  }
+
+  /// [codes] gathered into courses, in the order they first appear.
+  static List<List<String>> group(
+    Iterable<String> codes,
+    String? Function(String code) titleOf,
+  ) {
+    final groups = <List<String>>[];
+    for (final code in codes) {
+      final group =
+          groups
+              .where((g) => g.any((other) => same(code, other, titleOf)))
+              .firstOrNull;
+      group == null ? groups.add([code]) : group.add(code);
+    }
+    return groups;
+  }
+
+  /// `CS, ECE, EEE F215`, or the codes in full when the numbers differ.
+  static String label(List<String> codes) {
+    final numbers = {for (final c in codes) c.split(' ').last};
+    if (codes.length < 2 || numbers.length > 1) return codes.join(', ');
+    final departments = [
+      for (final c in codes) c.substring(0, c.lastIndexOf(' ')),
+    ];
+    return '${departments.join(', ')} ${numbers.first}';
+  }
+}
+
 /// Every term one course ran in, oldest first.
-///
-/// A course only appears in the history for terms it was actually offered in,
-/// so the gaps in [offerings] are the answer to "is this coming back".
 class CourseTimeline {
   CourseTimeline({required this.courseCode, required this.offerings});
 
   final String courseCode;
 
-  /// Chronological, never empty, and only the terms this course ran in.
-  ///
-  /// Neither titles nor credits are in here — both live in courses_master, which
-  /// is the app's only source of them, and the parsed titles are truncated at the
-  /// first line of a wrapped cell anyway. Resolve with `CoursesMasterService`.
+  /// The terms this course ran in, chronological and never empty. Titles and
+  /// credits come from `CoursesMasterService`.
   final List<CourseOffering> offerings;
 
   String get lastOfferedTerm => offerings.last.term;
@@ -145,9 +210,7 @@ class CourseTimeline {
     return null;
   }
 
-  /// Real semesters elapsed since this course last ran; 0 means it is running
-  /// now. Counts calendar semesters, not entries on record — the two differ
-  /// wherever the booklet archive has a hole.
+  /// Real semesters since this course last ran; 0 means it is running now.
   int termsSinceOffered(List<String> terms) {
     if (terms.isEmpty) return 0;
     return Terms.distance(lastOfferedTerm, terms.last) ??
@@ -168,7 +231,7 @@ class InstructorTimeline {
     required this.inChargeByTerm,
   });
 
-  /// Canonical, upper-cased — the same key Prof Chambers matches on.
+  /// Canonical, upper-cased — matched to Faculty by personKey.
   final String name;
 
   /// Term id to the course codes taught in it. Only terms they taught in.
@@ -217,6 +280,7 @@ class CourseHistory {
     required this.terms,
     required this.courses,
     required this.instructors,
+    this.spellings = const {},
   });
 
   static const empty =
@@ -232,16 +296,21 @@ class CourseHistory {
   /// Sorted by name.
   final List<InstructorTimeline> instructors;
 
+  /// [personKey] of each way a name is written, to the [InstructorTimeline]
+  /// it belongs to.
+  final Map<String, String> spellings;
+
+  /// The same for every spelling of one person.
+  String keyOf(String name) {
+    final key = personKey(name);
+    return spellings[key] ?? key;
+  }
+
   bool get isEmpty => terms.isEmpty;
   String? get currentTerm => terms.isEmpty ? null : terms.last;
 
-  /// Builds the whole record from the bundle's term entries.
-  ///
-  /// The bundle is a list of `{term, courses: {docId: {...}}}`, one per term,
-  /// written by `record_term_offerings` in `functions-python/main.py`. Both the
-  /// course and instructor views are derived here in one pass — the screen
-  /// needs to answer questions from both directions and the data is small
-  /// enough (~38 KB a term) that indexing it up front beats scanning per query.
+  /// Builds the course and instructor views from the bundle's `{term, courses}`
+  /// entries, written by `record_term_offerings` in functions-python/main.py.
   factory CourseHistory.fromBundle(List<Map<String, dynamic>> entries) {
     final terms = <String>[];
     final offeringsByCourse = <String, List<CourseOffering>>{};
@@ -253,6 +322,18 @@ class CourseHistory {
     final sorted = [...entries]..sort(
         (a, b) => (a['term'] as String).compareTo(b['term'] as String));
 
+    final people = resolveNames([
+      for (final entry in sorted)
+        for (final course in ((entry['courses'] as Map?) ?? const {}).values)
+          for (final name in [
+            ...CourseOffering._names(course['instructors']),
+            ...CourseOffering._names(course['ic']),
+          ])
+            name,
+    ]);
+    List<String> named(List<String> names) =>
+        {for (final name in names) ...?people[name]}.toList();
+
     for (final entry in sorted) {
       final term = entry['term'] as String;
       final courses = (entry['courses'] as Map?) ?? const {};
@@ -261,8 +342,14 @@ class CourseHistory {
 
       for (final course in courses.entries) {
         final code = docIdToCourseCode(course.key.toString());
-        final offering = CourseOffering.fromMap(
+        final raw = CourseOffering.fromMap(
             term, Map<String, dynamic>.from(course.value as Map));
+        final offering = CourseOffering(
+          term: term,
+          instructors: named(raw.instructors),
+          inCharge: named(raw.inCharge),
+          sections: raw.sections,
+        );
         offeringsByCourse.putIfAbsent(code, () => []).add(offering);
 
         for (final name in offering.instructors) {
@@ -295,6 +382,12 @@ class CourseHistory {
     ]..sort((a, b) => a.name.compareTo(b.name));
 
     return CourseHistory(
-        terms: terms, courses: courses, instructors: instructors);
+        terms: terms,
+        courses: courses,
+        instructors: instructors,
+        spellings: {
+          for (final MapEntry(key: name, value: who) in people.entries)
+            if (who.length == 1) personKey(name): personKey(who.single),
+        });
   }
 }

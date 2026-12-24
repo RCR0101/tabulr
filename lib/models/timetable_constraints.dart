@@ -1,10 +1,7 @@
 import 'course.dart';
 
-/// User preferences fed to [TimetableGenerator.generateTimetables].
-///
-/// Mandatory courses must all appear in every generated timetable; optional
-/// courses are greedily added if they fit within [maxCredits] and don't
-/// introduce clashes. Ordering of [optionalCourses] encodes user priority.
+/// What the student asked [TimetableGenerator] for. Mandatory courses are
+/// always included; optional ones are added in order while they fit.
 class TimetableConstraints {
   final List<String> mandatoryCourses;
 
@@ -15,16 +12,12 @@ class TimetableConstraints {
   /// fit as many as credits and clashes allow.
   final int? optionalTarget;
 
-  /// Ceiling on the run's total load, in whatever [creditBasis] counts.
-  ///
-  /// Null means "the published cap for that basis" — which is the right default
-  /// precisely because it differs per basis: hard-coding 25 here measured a
-  /// contact-hours run against the unit cap.
+  /// Ceiling on the load, in [creditBasis]. Null means the published cap for
+  /// that basis.
   final double? maxCredits;
 
-  /// What this run counts in. Explicit rather than inferred from the mandatory
-  /// courses: with none selected there is nothing to infer from, and a student
-  /// who picks only optionals would silently get a credits run.
+  /// What this run counts in. Explicit, as it can't be inferred when no
+  /// mandatory course is picked.
   final CreditBasis creditBasis;
   final List<TimeAvoidance> avoidTimes;
   final List<LabAvoidance> avoidLabs;
@@ -44,10 +37,8 @@ class TimetableConstraints {
   final int? earliestStartSlot;
   final int? latestEndSlot;
 
-  /// Advanced opt-in: promote a soft intent to a *hard* pre-filter. A timetable
-  /// violating a required intent is excluded outright — which can legitimately
-  /// return zero results. Each only bites when its underlying soft intent is
-  /// also set (a window, free-day list, or lunch protection).
+  /// Makes a preference a hard filter, which can leave no results. Only applies
+  /// when the preference itself is set.
   final bool requireHoursWindow;
   final bool requireFreeDays;
   final bool requireLunchFree;
@@ -104,10 +95,8 @@ class LabAvoidance {
   });
 }
 
-/// One candidate timetable produced by [TimetableGenerator].
-///
-/// [score] is 0–100 (base 90 − penalties + bonuses). [pros] and [cons]
-/// are human-readable analysis strings shown in the comparison UI.
+/// One timetable from [TimetableGenerator], with a 0-100 [score] and the [pros]
+/// and [cons] shown with it.
 class GeneratedTimetable {
   /// Descriptive name assigned by the generator (e.g. "Mon off, light days").
   final String id;

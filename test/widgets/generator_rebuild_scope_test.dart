@@ -81,9 +81,7 @@ void main() {
       await tester.pump();
     });
 
-    // TypeAheadField is the expensive one on this screen — it carries an
-    // overlay and its own text controller — and nothing about it depends on a
-    // constraint checkbox.
+    // The course search is the costly part and doesn't depend on a checkbox.
     expect(rebuilt, isNot(_rebuilt('TypeAheadField')));
   });
 
@@ -97,9 +95,7 @@ void main() {
       await tester.pump();
     });
 
-    // Asserting on ListView/GeneratedTimetableCard would be vacuous here —
-    // nothing has been generated, so neither exists. The empty-state text is
-    // the results panel's actual content in this state.
+    // Nothing has been generated, so the empty-state text is what's there.
     expect(rebuilt, isNot(_rebuilt('Text("No timetables generated yet"')));
   });
 

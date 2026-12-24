@@ -35,18 +35,15 @@ class TimetablePreview {
   final List<String> removedSample;
   final List<String> changedSample;
 
-  /// Structural defects that mean the columns were misread — a credit string
-  /// parsed as a title, and so on. Non-empty here means the real upload will
-  /// be refused unless forced.
+  /// Signs that the columns were misread. When not empty, the upload is refused
+  /// unless forced.
   final List<String> problems;
 
   /// Git sha of the deployed parser, so the diff can be attributed to code.
   final String parserVersion;
 
-  /// The term this booklet will be filed under in the course-history record,
-  /// e.g. `2026-27-1`. Shown in the confirmation because it is derived from the
-  /// exam year and semester rather than read off the PDF, and a wrong term
-  /// mislabels a whole semester of history with nothing else to catch it.
+  /// The term this booklet will be filed under, e.g. `2026-27-1`. Shown for
+  /// confirmation because it is derived, not read off the PDF.
   final String? term;
 
   /// Storage path of the previewed PDF, so committing the upload can reuse it
@@ -104,9 +101,8 @@ class AdminService extends ChangeNotifier {
 
   static const List<int> _pdfMagic = [0x25, 0x50, 0x44, 0x46]; // %PDF
 
-  /// Strips directory components and disallows anything outside a safe charset
-  /// so a user-supplied name can't escape the intended storage folder
-  /// (path traversal) or inject control characters into the object key.
+  /// Keeps only safe characters, so a file name can't escape the storage
+  /// folder.
   static String _sanitizeFileName(String fileName) {
     final base = fileName.split(RegExp(r'[\\/]')).last;
     var cleaned = base
@@ -118,9 +114,7 @@ class AdminService extends ChangeNotifier {
         : cleaned;
   }
 
-  /// Validates that [bytes] are a plausibly-safe PDF before upload. Throws
-  /// [ArgumentError] otherwise. The server re-validates, but rejecting here
-  /// avoids uploading junk and gives the admin immediate feedback.
+  /// Rejects anything that isn't plausibly a PDF. The server checks again.
   void _validatePdf(Uint8List bytes, String action) {
     if (bytes.length < 4 ||
         bytes[0] != _pdfMagic[0] ||
@@ -181,11 +175,8 @@ class AdminService extends ChangeNotifier {
     _storage.ref(storagePath).delete().ignore();
   }
 
-  /// Parses the PDF and reports what an upload would change, writing nothing.
-  ///
-  /// When [keepUploadedFile] is true, the uploaded PDF stays in Storage and its
-  /// path is returned on [TimetablePreview.storagePath] so [uploadTimetable]
-  /// can reuse it (avoiding a second upload of the same PDF). Call
+  /// Reports what an upload would change, writing nothing. [keepUploadedFile]
+  /// leaves the PDF in Storage for [uploadTimetable] to reuse; call
   /// [deleteUploadedPdf] if the admin cancels.
   Future<TimetablePreview> previewTimetable({
     required String campusCode,
@@ -265,14 +256,10 @@ class AdminService extends ChangeNotifier {
         payload['calendarPageRange'] = calendarPageRange;
       }
       payload['examYear'] = examYear;
-      // Files this booklet's term in the course-history record, and picks the
-      // semester for the calendar parse instead of leaving it to be guessed
-      // from the page heading.
+      // Names the term for the course history and the calendar parse.
       payload['semester'] = semester;
       payload['calendarSemester'] = semester;
-      // The backend refuses an upload that would drop most of the collection —
-      // usually a bad page range rather than a real change. This is the
-      // acknowledged override; without it the refusal is a dead end.
+      // The admin's override of the backend's large-drop refusal.
       if (force) payload['force'] = true;
       final result =
           await _functions.httpsCallable('upload_timetable', options: HttpsCallableOptions(timeout: AppDurations.uploadTimetableTimeout)).call(payload);

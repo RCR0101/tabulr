@@ -115,7 +115,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'dsa');
     await tester.pumpAndSettle();
     expect(
-      find.text('CS F211 — Data Structures and Algorithms'),
+      find.text('CS F211 · Data Structures and Algorithms'),
       findsOneWidget,
     );
     expect(find.text('Past papers: CS F211'), findsOneWidget);
@@ -193,18 +193,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Course catalog'), findsOneWidget);
       // Scope '?' filters out action commands such as Dark Mode.
-      expect(find.text('Dark Mode'), findsNothing);
+      expect(find.text('Dark mode'), findsNothing);
 
       // Mode prefix '>' scopes to actions only.
       await tester.enterText(find.byType(TextField), '> dark');
       await tester.pumpAndSettle();
-      expect(find.text('Dark Mode'), findsOneWidget);
+      expect(find.text('Dark mode'), findsOneWidget);
       expect(find.text('Course catalog'), findsNothing);
 
       // '@' surfaces cached courses with spacing-insensitive matching & saved plans.
       await tester.enterText(find.byType(TextField), '@csf320');
       await tester.pumpAndSettle();
-      expect(find.text('CS F320 — Foundations of Data Science'), findsOneWidget);
+      expect(find.text('CS F320 · Foundations of Data Science'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), '@morning ideal');
       await tester.pumpAndSettle();

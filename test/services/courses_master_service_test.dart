@@ -9,9 +9,7 @@ import 'package:timetable_maker/services/data/courses_master_service.dart';
 import '../helpers/fake_path_provider.dart';
 import '../helpers/test_reporter.dart';
 
-/// Everything that guards [CoursesMasterService]'s single shared catalogue:
-/// the single-flight loader (pinned interleavings, then randomised ones) and
-/// the campus-switch race that used to publish a stale campus's courses.
+/// [CoursesMasterService]'s shared load and the campus-switch race.
 void main() {
   // clear()/resetForTest invalidate the local cache, which touches the
   // filesystem via path_provider.
@@ -19,9 +17,7 @@ void main() {
   SharedPreferences.setMockInitialValues({});
   installFakePathProvider('tabulr_courses_master');
 
-  // Shared singleton — reset the test seams and cache around every case so one
-  // test can't leak an in-flight loader, a fake Firestore or a loaded flag
-  // into the next.
+  // Shared singleton, so reset it around every case.
   final service = CoursesMasterService();
   final results = <Map<String, dynamic>>[];
   void record(String name, bool passed, int ms, [String? error]) {
@@ -231,12 +227,8 @@ void main() {
   });
 
   group('campus-switch race', () {
-    // A campus switch clears the catalogue and starts a new load. If the *old*
-    // campus's load is slower and resolves after the switch, committing it would
-    // overwrite the new campus's catalogue (and persist it under the new
-    // campus's cache key). _commit now drops a result whose campus no longer
-    // matches. The race is forced deterministically: start a load, then flip the
-    // campus synchronously while the in-memory Firestore read is still pending.
+    // A slower load for the old campus must not replace the new campus's
+    // catalogue. Flips the campus while the read is pending.
     setUp(() async {
       service.resetForTest();
       final fake = FakeFirebaseFirestore();
@@ -299,9 +291,7 @@ void main() {
 
   group('credit hours', () {
     test('a course published only in hours reports them, not 0U', () {
-      // credits alone is 0 for these, which rendered as "0U" in the course
-      // guide and the CGPA picker, and weighted the course as nothing wherever
-      // it was summed.
+      // credits alone is 0 for these.
       final chem = CourseMasterEntry.fromMap({
         'course_code': 'CHEM U101',
         'title': 'Atomic Structure',

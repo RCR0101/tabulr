@@ -261,9 +261,7 @@ void main() {
     });
 
     test('shares one lane count across a chain of overlaps', () {
-      // A 3-hour lab overlapped by two different one-hour lectures: all three
-      // sit in one cluster, so the cards line up instead of each block picking
-      // its own width.
+      // All three overlap in a chain, so they share a lane count.
       final laid = layOutDay([
         slot(day: DayOfWeek.M, hours: [2, 3, 4], code: 'CS F111'),
         slot(day: DayOfWeek.M, hours: [2], code: 'PHY F110'),

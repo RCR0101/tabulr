@@ -72,9 +72,8 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
     _load();
   }
 
-  /// Campus switches and searches overlap; a slower earlier load landing
-  /// last would list one campus's rows under another, and editing one would
-  /// then write it into the wrong campus.
+  /// Only the newest load may land, or one campus's rows could be edited under
+  /// another.
   int _loadSeq = 0;
 
   Future<void> _load({bool force = false}) async {
@@ -117,11 +116,9 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
 
     bool saving = false;
 
-    await AppDialog.adaptive<void>(
+    await AppDialog.open<void>(
       context: context,
-      title: isNew ? 'Add Professor' : 'Edit Professor',
-      icon: isNew ? Icons.person_add_rounded : Icons.edit_rounded,
-      content: StatefulBuilder(
+      builder: (_) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final scheme = Theme.of(ctx).colorScheme;
 
@@ -135,7 +132,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
               child: TextField(
                 controller: ctrl,
                 keyboardType: keyboardType,
-                style: AppDesign.fieldText(context, size: 13),
+                style: AppDesign.fieldText(context, size: 14),
                 decoration: AppDesign.inputDecoration(
                   ctx,
                   label: label,
@@ -147,13 +144,10 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
 
           final scheduleCount = (existing?['schedule'] as List?)?.length ?? 0;
 
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+          return AppDialogFrame(
+            title: isNew ? 'Add Professor' : 'Edit Professor',
+            icon: isNew ? Icons.person_add_rounded : Icons.edit_rounded,
+            content: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       field('Name', nameCtrl),
@@ -197,12 +191,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                         ),
                     ],
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
+            actions: [
                     if (!isNew)
                       AppButton(
                         label: 'Delete',
@@ -233,13 +222,11 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                                   }
                                 },
                       ),
-                    const Spacer(),
                     AppButton(
                       label: 'Cancel',
                       variant: AppButtonVariant.ghost,
                       onTap: saving ? null : () => Navigator.pop(ctx),
                     ),
-                    const SizedBox(width: 8),
                     AppButton(
                       label: 'Save',
                       icon: Icons.check_rounded,
@@ -303,9 +290,6 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                               },
                     ),
                   ],
-                ),
-              ),
-            ],
           );
         },
       ),
@@ -452,7 +436,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                       ),
                     ),
                     child: InkWell(
-                      borderRadius: AppDesign.buttonBorderRadius(context),
+                      borderRadius: AppDesign.cardBorderRadius(context),
                       onTap: () => _showDialog(existing: p),
                       child: Container(
                         decoration: BoxDecoration(

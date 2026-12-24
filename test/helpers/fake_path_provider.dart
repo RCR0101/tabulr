@@ -3,12 +3,8 @@ import 'dart:io';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
-/// Points path_provider at a throwaway temp directory.
-///
-/// Anything that touches [LocalCacheService] hits the filesystem through
-/// path_provider, which has no platform channel under `flutter test` and warns
-/// (or throws) without this. [installFakePathProvider] is the one-liner every
-/// such suite needs.
+/// Points path_provider at a temp directory, which anything using
+/// [LocalCacheService] needs under `flutter test`.
 class FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
   FakePathProvider(this.root);

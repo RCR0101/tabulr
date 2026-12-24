@@ -25,9 +25,8 @@ class GeneratorSelection {
   final GeneratorApplyMode mode;
   final String suggestedName;
 
-  /// What the run counted in. Carried so the receiving timetable is restated on
-  /// the same basis — applying a contact-hours run onto a units timetable
-  /// otherwise leaves it holding both at once.
+  /// What the run counted in, so the receiving timetable is put on the same
+  /// basis.
   final CreditBasis creditBasis;
 
   GeneratorSelection({
@@ -60,7 +59,6 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
     super.initState();
     _loadCourses();
 
-    // Listen for campus changes
     _campusSubscription = CampusService.campusChangeStream.listen((_) {
       _loadCourses();
     });
@@ -137,26 +135,15 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
 
     AppDialog.adaptive(
       context: context,
-      title: 'Use this timetable',
-      icon: Icons.check_circle_outline,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+      title: 'Use this timetable?',
+      subtitle: 'Replace the one you are editing, or save this as a new one',
+      icon: Icons.check_circle_outline_rounded,
+      content: Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: [
-          const Text('Selected timetable with sections:'),
-          const SizedBox(height: 8),
-          ...timetableSections.map((section) => Text(
-            '• ${section.courseCode} - ${section.sectionId}',
-            style: const TextStyle(fontSize: 12),
-          )),
-          const SizedBox(height: 12),
-          Text(
-            'Replace what you\'re editing, or keep it and save this as a new timetable?',
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
+          for (final s in timetableSections)
+            Chip(label: Text('${s.courseCode}  ${s.sectionId}')),
         ],
       ),
       actions: [
@@ -166,12 +153,12 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
           onTap: () => Navigator.pop(context),
         ),
         AppButton(
-          label: 'Save as New',
+          label: 'Save as new',
           variant: AppButtonVariant.secondary,
           onTap: () => finish(GeneratorApplyMode.saveAsNew),
         ),
         AppButton(
-          label: 'Apply to Current',
+          label: 'Replace current',
           onTap: () => finish(GeneratorApplyMode.applyToCurrent),
         ),
       ],
@@ -221,7 +208,7 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Loading courses...',
+                    'Loading courses…',
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
                       fontSize: 14,

@@ -13,9 +13,8 @@ void main() {
   CourseGuideEntry entry(String code, String name, double credits) =>
       CourseGuideEntry(code: code, name: name, credits: credits, type: 'Normal');
 
-  // The awkward cases, or the preview flatters the design: a long title that
-  // has to wrap, a three-way choice, a choice whose halves differ in credit,
-  // and a fractional-unit lab.
+  // The awkward cases: a long title, a three-way choice, uneven credits and a
+  // fractional unit.
   final semesters = <String, List<CourseGuideSlot>>{
     '2-2': [
       CourseGuideSlot([entry('BITS F225', 'Environmental Studies', 3)]),

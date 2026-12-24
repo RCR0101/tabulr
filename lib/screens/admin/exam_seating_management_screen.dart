@@ -70,9 +70,8 @@ class _ExamSeatingManagementScreenState
     _load();
   }
 
-  /// Campus switches and searches overlap; a slower earlier load landing
-  /// last would list one campus's rows under another, and editing one would
-  /// then write it into the wrong campus.
+  /// Only the newest load may land, or one campus's rows could be edited under
+  /// another.
   int _loadSeq = 0;
 
   Future<void> _load({bool force = false}) async {
@@ -116,11 +115,9 @@ class _ExamSeatingManagementScreenState
 
     bool saving = false;
 
-    await AppDialog.adaptive<void>(
+    await AppDialog.open<void>(
       context: context,
-      title: isNew ? 'Add Exam Seating' : 'Edit Exam Seating',
-      icon: isNew ? Icons.add_rounded : Icons.edit_rounded,
-      content: StatefulBuilder(
+      builder: (_) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final scheme = Theme.of(ctx).colorScheme;
           final accent = scheme.primary;
@@ -155,7 +152,7 @@ class _ExamSeatingManagementScreenState
                       Expanded(
                         child: TextField(
                           controller: roomCtrl,
-                          style: AppDesign.fieldText(context, size: 13),
+                          style: AppDesign.fieldText(context, size: 14),
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             hint: 'Room No',
@@ -170,7 +167,7 @@ class _ExamSeatingManagementScreenState
                         child: TextField(
                           controller: countCtrl,
                           keyboardType: TextInputType.number,
-                          style: AppDesign.fieldText(context, size: 13),
+                          style: AppDesign.fieldText(context, size: 14),
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             hint: 'Count',
@@ -236,13 +233,10 @@ class _ExamSeatingManagementScreenState
             );
           }
 
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+          return AppDialogFrame(
+            title: isNew ? 'Add Exam Seating' : 'Edit Exam Seating',
+            icon: isNew ? Icons.add_rounded : Icons.edit_rounded,
+            content: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Padding(
@@ -252,7 +246,7 @@ class _ExamSeatingManagementScreenState
                         child: TextField(
                           controller: codeCtrl,
                           readOnly: !isNew,
-                          style: AppDesign.fieldText(context, size: 13),
+                          style: AppDesign.fieldText(context, size: 14),
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             label: 'Course Code',
@@ -266,7 +260,7 @@ class _ExamSeatingManagementScreenState
                         ),
                         child: TextField(
                           controller: dateCtrl,
-                          style: AppDesign.fieldText(context, size: 13),
+                          style: AppDesign.fieldText(context, size: 14),
                           decoration: AppDesign.inputDecoration(
                             ctx,
                             label: 'Exam Date',
@@ -311,12 +305,7 @@ class _ExamSeatingManagementScreenState
                       for (var i = 0; i < rooms.length; i++) roomCard(i),
                     ],
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
+            actions: [
                     if (!isNew)
                       AppButton(
                         label: 'Delete',
@@ -348,13 +337,11 @@ class _ExamSeatingManagementScreenState
                                   }
                                 },
                       ),
-                    const Spacer(),
                     AppButton(
                       label: 'Cancel',
                       variant: AppButtonVariant.ghost,
                       onTap: saving ? null : () => Navigator.pop(ctx),
                     ),
-                    const SizedBox(width: 8),
                     AppButton(
                       label: 'Save',
                       icon: Icons.check_rounded,
@@ -396,9 +383,6 @@ class _ExamSeatingManagementScreenState
                               },
                     ),
                   ],
-                ),
-              ),
-            ],
           );
         },
       ),
@@ -490,7 +474,6 @@ class _ExamSeatingManagementScreenState
                       padding: const EdgeInsets.only(bottom: 8),
                       child: TabulrSurface(
                         child: InkWell(
-                          borderRadius: AppDesign.buttonBorderRadius(context),
                           onTap: () => _showDialog(existing: e),
                           child: Container(
                             decoration: BoxDecoration(

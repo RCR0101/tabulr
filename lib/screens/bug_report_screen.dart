@@ -12,6 +12,7 @@ import '../widgets/common/tabulr_surface.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/common/app_dropdown.dart';
 
 class BugReportScreen extends StatefulWidget {
   const BugReportScreen({super.key});
@@ -37,9 +38,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
   /// open so the screen doesn't hold a listener per row.
   final Set<String> _openThreads = {};
 
-  // Cache the stream once so form rebuilds (typing, picking a category) don't
-  // re-subscribe and flash the loading/empty state. The live Firestore stream
-  // still updates on its own once a new report is submitted.
+  // Cached so form rebuilds don't re-subscribe and flash the loading state.
   Stream<List<BugReport>>? _reportsStream;
 
   @override
@@ -86,7 +85,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
         _descController.clear();
         _page = 0;
       });
-      ToastService.showSuccess('Report submitted — thank you!');
+      ToastService.showSuccess('Report sent. Thank you');
     } else {
       ToastService.showError('Could not submit. Are you signed in?');
     }
@@ -100,7 +99,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
         titleWidget: AppDesign.iconTitle(
           context,
           icon: Icons.bug_report_outlined,
-          title: 'Report a Bug',
+          title: 'Report a Problem',
           subtitle: 'Help us make Tabulr better',
         ),
         actions: [PageInfoHelper.infoButton(context, PageInfoHelper.bugReport)],
@@ -157,9 +156,8 @@ class _BugReportScreenState extends State<BugReportScreen> {
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: AppDesign.spacingLg),
-          DropdownButtonFormField<String>(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            initialValue: _category,
+          AppDropdown<String>(
+            value: _category,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(context, label: 'Category'),
             items:
@@ -173,9 +171,8 @@ class _BugReportScreenState extends State<BugReportScreen> {
                 }),
           ),
           const SizedBox(height: AppDesign.spacingMd),
-          DropdownButtonFormField<String>(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            initialValue: _subCategory,
+          AppDropdown<String>(
+            value: _subCategory,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
               context,
@@ -212,7 +209,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
                 child: Text(
                   'Reports are visible to you and the Tabulr team only.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.5),
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -314,7 +311,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
               Text(
                 formatRelativeDate(r.createdAt),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.5),
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
               const Spacer(),

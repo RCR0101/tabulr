@@ -1,3 +1,5 @@
+import '../utils/name_utils.dart';
+
 class AllCourse {
   final String courseCode;
   final String courseTitle;
@@ -18,12 +20,8 @@ class AllCourse {
     required this.type,
   });
 
-  /// What to weight a grade by.
-  ///
-  /// Falls back to contact hours when no unit count is published, because the
-  /// alternative is 0 — and a 0 does not merely display wrong, it drops the
-  /// course out of the CGPA denominator entirely, silently changing the
-  /// average. Hours are the weight that batch is graded on.
+  /// What to weight a grade by. Falls back to contact hours, since 0 would drop
+  /// the course out of the CGPA.
   double get credits => creditValue > 0 ? creditValue : creditHours;
 
   /// Whether [credits] is contact hours rather than units, so it can be
@@ -33,7 +31,7 @@ class AllCourse {
   factory AllCourse.fromFirestore(Map<String, dynamic> data) {
     return AllCourse(
       courseCode: data['course_code'] as String? ?? '',
-      courseTitle: data['title'] as String? ?? '',
+      courseTitle: readableTitle(data['title'] as String? ?? ''),
       creditValue: (data['credits'] as num?)?.toDouble() ?? 0,
       creditHours: (data['credit_hours'] as num?)?.toDouble() ?? 0,
       type: data['type'] as String? ?? 'Normal',

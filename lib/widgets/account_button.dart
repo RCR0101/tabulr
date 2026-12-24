@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
+import '../utils/design_constants.dart';
 
-/// Who is signed in, with the way out, in the shell's top bar.
-///
-/// Guests get a plain "Sign in" button instead: leaving guest mode is how a
-/// guest reaches the sign-in page, and a menu with one item would hide it.
-/// Knows nothing about Firebase so previews and tests can build it.
+/// Who is signed in, with sign-out; guests get a "Sign in" button. Knows
+/// nothing about Firebase, so tests can build it.
 class AccountButton extends StatelessWidget {
   const AccountButton.signedIn({
     super.key,
@@ -41,6 +39,7 @@ class AccountButton extends StatelessWidget {
       );
     }
     return PopupMenuButton<String>(
+      borderRadius: AppDesign.buttonBorderRadius(context),
       tooltip: 'Account',
       position: PopupMenuPosition.under,
       onSelected:

@@ -2,23 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'course.dart';
 import 'timetable.dart';
 
-/// Lets a browser screen pushed on top of the editor (Discipline Electives,
-/// Humanities Electives) add sections straight to the timetable the user came
-/// from, without owning or copying that timetable.
-///
-/// [selectedSections] is the editor's live list rather than a snapshot, so
-/// reading it during build always reflects the current selection. [revision]
-/// fires whenever that list changes, which covers the changes the browser did
-/// not initiate itself — notably accepting an exam-clash Override from a toast.
-///
-/// A null link means "no timetable open", which leaves those screens read-only.
+/// Lets a screen pushed over the editor add sections to its timetable.
+/// [selectedSections] is the editor's live list and [revision] fires when it
+/// changes. A null link leaves those screens read-only.
 class TimetableSelectionLink {
   final List<SelectedSection> selectedSections;
 
-  /// The timetable's own embedded catalog. Browsers filter against this rather
-  /// than re-fetching the current one: a timetable built in a past term carries
-  /// a different course list, and offering a course it cannot accept would only
-  /// fail on Add.
+  /// The timetable's own catalogue, which may be from a past term.
   final List<Course> availableCourses;
 
   /// Called with the section's current state; the editor decides whether that
@@ -31,10 +21,8 @@ class TimetableSelectionLink {
   /// Shown in the browser so it's clear which timetable is being edited.
   final String timetableName;
 
-  /// What the timetable counts in. Carried because a screen that re-runs the
-  /// generator over this selection has to run it on the same basis, or it
-  /// measures a contact-hours timetable in units and scores every course as
-  /// weightless.
+  /// What the timetable counts in, for screens that re-run the generator over
+  /// it.
   final CreditBasis creditBasis;
 
   const TimetableSelectionLink({

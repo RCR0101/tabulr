@@ -2,13 +2,8 @@ import '../../models/course.dart';
 import '../ui/secure_logger.dart';
 import 'branch_structure_service.dart';
 
-/// Derives the Open Elective (OPEL) pool.
-///
-/// An OPEL is any offered course that isn't part of *your* degree requirements:
-/// OPEL = offered − (CDC ∪ DEL ∪ HUEL) for the selected branch(es). It is
-/// branch-relative on purpose — another discipline's core or elective is a
-/// legitimate open elective for you, so only the chosen branch(es)' codes are
-/// subtracted. All CDC semesters are excluded, since none of your cores count.
+/// Derives the Open Elective pool: offered courses outside the selected
+/// branches' CDC, DEL and HUEL.
 class OpenElectivesService {
   final BranchStructureService _branchService = BranchStructureService();
 

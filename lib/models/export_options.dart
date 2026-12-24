@@ -7,9 +7,7 @@ class ExportOptions {
   final bool showTimeSlots;
   final bool showExamDates;
 
-  /// PNG only: render the capture against the dark variant of the current
-  /// theme. Defaults to dark — the export used to come out with a transparent
-  /// background, which reads as black on most viewers anyway.
+  /// PNG only: render with the dark variant of the current theme.
   final bool darkBackground;
 
   const ExportOptions({

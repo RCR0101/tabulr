@@ -20,6 +20,7 @@ import '../../widgets/admin/admin_workspace.dart';
 import '../../services/data/student_batch.dart';
 import '../../widgets/common/tabulr_surface.dart';
 import 'branch_group_management_screen.dart';
+import '../../widgets/common/app_dropdown.dart';
 
 class CourseGuideManagementScreen extends StatefulWidget {
   const CourseGuideManagementScreen({super.key});
@@ -62,9 +63,8 @@ class _CourseGuideManagementScreenState
   bool _dirty = false;
   bool _initLoading = true;
 
-  // Bumped to force the branch dropdown to rebuild from _selectedBranch — used
-  // to snap it back when a switch is cancelled over unsaved edits (a
-  // DropdownButtonFormField otherwise keeps the new pick in its FormField state).
+  // Bumped to rebuild the branch dropdown, which otherwise keeps a cancelled
+  // pick.
   int _branchPickerEpoch = 0;
 
   List<String> _dualDegreeOverrides = [];
@@ -90,19 +90,19 @@ class _CourseGuideManagementScreenState
     PageLeaveWarningService().setUnsaved(_leaveSource, value);
   }
 
-  /// Counts edits. Editing stays open while a save is in flight, and an edit
-  /// made then isn't in what was written, so the save only clears the dirty
-  /// flag when this hasn't moved.
+  /// Counts edits, so a save only clears the dirty flag when nothing changed
+  /// while it ran.
   int _edits = 0;
 
-  Future<bool> _confirmDiscard({String confirmLabel = 'Leave'}) =>
-      AppDialog.confirm(
+  Future<bool> _confirmDiscard({String verb = 'leave'}) =>
+      AppDialog.confirmLeave(
         context: context,
-        title: 'Unsaved Changes',
-        message: 'You have unsaved course changes that will be lost. Continue?',
-        confirmLabel: confirmLabel,
-        cancelLabel: 'Stay',
-        isDangerous: true,
+        message: 'This branch has changes you haven\'t saved.',
+        verb: verb,
+        save: () async {
+          await _save();
+          return !_dirty;
+        },
       );
 
   Future<void> _init() async {
@@ -141,9 +141,8 @@ class _CourseGuideManagementScreenState
       .doc(FirestoreCollections.branches)
       .collection(FirestoreCollections.data);
 
-  /// Only the newest load may land. A slower load for the branch just left
-  /// would put its courses under the new branch, and after A → B → A the
-  /// first A load landing let the admin edit before the second overwrote it.
+  /// Only the newest load may land. Checking the branch isn't enough after A →
+  /// B → A.
   int _loadSeq = 0;
 
   Future<void> _loadBranch(String branchCode) async {
@@ -197,11 +196,8 @@ class _CourseGuideManagementScreenState
         // Whole fields, not a deep merge: a semester handed back to the shared
         // chart has to leave by_batch.
       }, SetOptions(mergeFields: ['branch_code', 'cdcs', 'dels', 'huels', 'by_batch']));
-      // Bump the freshness marker, or every client — including this one — keeps
-      // serving branch data from its local cache for up to 72 hours and the
-      // edit simply does not appear (LocalCacheService.readIfFresh). Branch
-      // Groups has always done this on save; this screen never did, so any
-      // course added here was invisible until the cache aged out.
+      // Without this, clients keep serving cached branch data for up to 72
+      // hours.
       batch.set(_branchesRef.doc('_metadata'), {
         'lastUpdated': DateTime.now().toIso8601String(),
       }, SetOptions(merge: true));
@@ -272,7 +268,6 @@ class _CourseGuideManagementScreenState
     _setDirty(true);
   }
 
-  /// Add courses to a flat elective list (DELs or HUELs).
   Future<void> _addElective(List<String> list, String label) async {
     final picked = await showCoursePicker(
       context,
@@ -301,7 +296,7 @@ class _CourseGuideManagementScreenState
     // Creating an override switches to it, discarding unsaved edits on the
     // current branch — confirm before opening the dialog.
     if (_dirty) {
-      final ok = await _confirmDiscard(confirmLabel: 'Continue');
+      final ok = await _confirmDiscard(verb: 'continue');
       if (!mounted || !ok) return;
     }
     String? msc;
@@ -317,28 +312,19 @@ class _CourseGuideManagementScreenState
             .toList()
           ..sort((a, b) => a.key.compareTo(b.key));
 
-    final result = await showDialog<String>(
+    final result = await AppDialog.open<String>(
       context: context,
       builder:
           (ctx) => StatefulBuilder(
             builder:
-                (ctx, setDialogState) => Dialog(
-                  insetPadding: const EdgeInsets.all(16),
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Create Dual-Degree Override',
-                          style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<String>(
-                          borderRadius: AppDesign.cardBorderRadius(context),
+                (ctx, setDialogState) => AppDialogFrame(
+                  title: 'New dual degree',
+                  subtitle: 'Its own list of compulsory courses',
+                  icon: Icons.call_split_rounded,
+                  content: Column(
+                    children: [
+                        AppDropdown<String>(
+value: msc,
                           isExpanded: true,
                           decoration: AppDesign.inputDecoration(
                             ctx,
@@ -359,8 +345,8 @@ class _CourseGuideManagementScreenState
                           onChanged: (v) => setDialogState(() => msc = v),
                         ),
                         const SizedBox(height: 12),
-                        DropdownButtonFormField<String>(
-                          borderRadius: AppDesign.cardBorderRadius(context),
+                        AppDropdown<String>(
+value: be,
                           isExpanded: true,
                           decoration: AppDesign.inputDecoration(
                             ctx,
@@ -380,29 +366,22 @@ class _CourseGuideManagementScreenState
                                   .toList(),
                           onChanged: (v) => setDialogState(() => be = v),
                         ),
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            AppButton(
-                              label: 'Cancel',
-                              variant: AppButtonVariant.ghost,
-                              onTap: () => Navigator.pop(ctx),
-                            ),
-                            const SizedBox(width: 8),
-                            AppButton(
-                              label: 'Create',
-                              icon: Icons.add_rounded,
-                              onTap:
-                                  msc != null && be != null
-                                      ? () => Navigator.pop(ctx, '${msc}_$be')
-                                      : null,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
+                  actions: [
+                    AppButton(
+                      label: 'Cancel',
+                      variant: AppButtonVariant.ghost,
+                      onTap: () => Navigator.pop(ctx),
+                    ),
+                    AppButton(
+                      label: 'Create',
+                      onTap:
+                          msc != null && be != null
+                              ? () => Navigator.pop(ctx, '${msc}_$be')
+                              : null,
+                    ),
+                  ],
                 ),
           ),
     );
@@ -505,13 +484,12 @@ class _CourseGuideManagementScreenState
                     children: [
                       Padding(
                         padding: const EdgeInsets.all(AppDesign.spacingMd),
-                        child: DropdownButtonFormField<String>(
-                          borderRadius: AppDesign.cardBorderRadius(context),
+                        child: AppDropdown<String>(
                           isExpanded: true,
                           key: ValueKey(
                             'branch-$_selectedBranch-$_branchPickerEpoch',
                           ),
-                          initialValue: _selectedBranch,
+                          value: _selectedBranch,
                           decoration: AppDesign.inputDecoration(
                             context,
                             label: 'Branch',
@@ -524,12 +502,11 @@ class _CourseGuideManagementScreenState
                           items: dropdownItems,
                           onChanged: (v) async {
                             if (v == null || v == _selectedBranch) return;
-                            // Switching reloads the branch, discarding any unsaved edits on
-                            // the current one — confirm first, and snap the dropdown back if
-                            // the switch is declined.
+                            // Switching discards unsaved edits, so confirm
+                            // first.
                             if (_dirty) {
                               final ok = await _confirmDiscard(
-                                confirmLabel: 'Switch',
+                                verb: 'switch',
                               );
                               if (!mounted) return;
                               if (!ok) {
@@ -992,10 +969,8 @@ class _CourseGuideManagementScreenState
     );
   }
 
-  /// One stored entry: a required course, or an optional CDC listing the
-  /// alternatives the student picks one of. Removal takes the whole entry —
-  /// editing an alternative means deleting it and adding it back, which is
-  /// rare enough not to earn its own affordance.
+  /// One stored entry: a required course, or a choice listing its alternatives.
+  /// Removing it takes the whole entry.
   Widget _courseRow(
     String semester,
     int index,

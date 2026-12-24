@@ -44,11 +44,7 @@ class AcadDrivesService {
   CollectionReference<Map<String, dynamic>> get _submissionsRef =>
       _firestore.collection(FirestoreCollections.acadDrivesSubmissions);
 
-  /// How long the on-disk course index may be served without refetching.
-  ///
-  /// The index is a CDN file, so judging staleness by a Firestore marker would
-  /// add back the reads it exists to avoid. A short TTL is the cheap
-  /// equivalent: newly synced drives show up within hours, not days.
+  /// How long the cached course index is served without refetching.
   static const _indexCacheHours = 6;
 
   /// Every course with files: `{code, fileCount, driveCount, pyq?}`, where
@@ -104,7 +100,6 @@ class AcadDrivesService {
       final cached = await _localCache.read(cacheKey, maxAgeHours: _indexCacheHours);
       if (cached != null && cached.isNotEmpty) {
         final body = cached.first;
-        // Ensure we have a fileToken if links need signing.
         if (fileToken == null) {
           await _refreshFileToken();
         }
@@ -122,6 +117,27 @@ class AcadDrivesService {
     final body = jsonDecode(response.body) as Map<String, dynamic>;
     await _localCache.write(cacheKey, [body]);
     return _filesCache[courseCode] = _parseShardBody(body);
+  }
+
+  final Map<String, AcadCourseWords> _wordsCache = {};
+
+  /// What a course's files say inside, fetched only when someone searches it.
+  /// Courses without one, and failures, search names alone.
+  Future<AcadCourseWords> fetchCourseWords(String courseCode) async {
+    if (_wordsCache[courseCode] case final words?) return words;
+    final uri = Uri.parse(
+      shardUrl(courseCode).toString().replaceFirst('/files/', '/words/'),
+    );
+    final response = await authedGet(uri, const Duration(seconds: 30));
+    if (response.statusCode != 200 && response.statusCode != 404) {
+      throw Exception('Course words unavailable (${response.statusCode})');
+    }
+    return _wordsCache[courseCode] =
+        response.statusCode == 404
+            ? const AcadCourseWords([], {})
+            : AcadCourseWords.fromJson(
+              jsonDecode(response.body) as Map<String, dynamic>,
+            );
   }
 
   AcadCourseFiles _parseShardBody(Map<String, dynamic> body) {
@@ -176,9 +192,7 @@ class AcadDrivesService {
 
   Future<List<Map<String, dynamic>>> fetchFilesByIds(Set<String> fileIds) async {
     if (fileIds.isEmpty) return [];
-    // These come from Firestore, not a shard, so a session that only read
-    // the cached index has no link token yet. Fetch just the token endpoint
-    // instead of re-downloading the whole course index.
+    // A session that only read the cached index has no link token yet.
     if (fileToken == null) await _refreshFileToken();
     if (fileToken == null) await fetchAllCoursesData(refresh: true);
     // One get per id: the rules refuse queries here, which would let anyone
@@ -186,7 +200,9 @@ class AcadDrivesService {
     final docs = await Future.wait([for (final id in fileIds) _filesRef.doc(id).get()]);
     return [
       for (final doc in docs)
-        if (doc.data() case final data?) normalizeFile({'id': doc.id, ...data}),
+        // Marks lists taken out of Acad Drives stay out of bookmarks too.
+        if (doc.data() case final data? when data['duplicateOf'] != 'private')
+          normalizeFile({'id': doc.id, ...data}),
     ];
   }
 
@@ -251,10 +267,8 @@ class AcadDrivesService {
     });
   }
 
-  /// Adds the drive to the crawler's registry (`acad_drives_sources`) and
-  /// closes the submission in one batch. [name] becomes the drive's folder in
-  /// R2 and its identity in every file doc, so it must not collide.
-  /// Returns false, writing nothing, if a drive with that name already exists.
+  /// Adds the drive to the crawler's registry and closes the submission. [name]
+  /// is its R2 folder, so returns false and writes nothing if it is taken.
   Future<bool> approveSubmission(
     QueryDocumentSnapshot<Map<String, dynamic>> submission, {
     required String name,
@@ -328,4 +342,46 @@ class AcadCourseFiles {
   final List<Map<String, dynamic>> files;
   final Map<String, String> driveLinks;
   const AcadCourseFiles({required this.files, required this.driveLinks});
+}
+
+/// Which of a course's files hold a word. Built by scripts/acad-drives/library.js.
+class AcadCourseWords {
+  const AcadCourseWords(this._files, this._words);
+
+  factory AcadCourseWords.fromJson(Map<String, dynamic> json) =>
+      AcadCourseWords(
+        (json['files'] as List).cast<String>(),
+        json['words'] as Map<String, dynamic>,
+      );
+
+  final List<String> _files;
+
+  /// Word to the gaps between the numbers of the files that hold it.
+  final Map<String, dynamic> _words;
+
+  /// Ids of the files that hold every word of [query], each matched from its
+  /// start, so "integra" finds "integration".
+  Set<String> search(String query) {
+    final wanted =
+        query
+            .toLowerCase()
+            .split(RegExp(r'[^a-z0-9+#]+'))
+            .where((w) => w.length >= 3)
+            .toSet();
+    if (wanted.isEmpty) return const {};
+    Set<int>? found;
+    for (final want in wanted) {
+      final files = <int>{};
+      for (final MapEntry(:key, :value) in _words.entries) {
+        if (!key.startsWith(want)) continue;
+        var at = 0;
+        for (final gap in value as List) {
+          files.add(at += gap as int);
+        }
+      }
+      found = found == null ? files : found.intersection(files);
+      if (found.isEmpty) return const {};
+    }
+    return {for (final i in found!) _files[i]};
+  }
 }

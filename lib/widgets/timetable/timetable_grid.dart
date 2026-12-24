@@ -19,19 +19,9 @@ import 'timetable_blocks.dart';
 /// stringly-keyed so an unknown field is a compile error, not a silent no-op.
 enum TimetableField { courseCode, courseTitle, sectionId, instructor, room }
 
-/// The week grid.
-///
-/// Two invariants drive the whole layout:
-///
-///  * **Columns divide the available width.** Column width is measured from the
-///    viewport; only a viewport too narrow for a legible minimum falls back to
-///    horizontal scrolling.
-///  * **Row height is the only thing density controls**, and
-///    [TimetableSize.fit] derives it from the viewport so the entire grid is
-///    visible at once.
-///
-/// Headers are pinned on both axes: panning never loses the time column or the
-/// day names.
+/// The week grid. Columns divide the available width and only scroll sideways
+/// when too narrow to read. Density sets row height alone, and both headers
+/// stay pinned.
 class TimetableGrid extends StatefulWidget {
   const TimetableGrid({
     super.key,
@@ -53,7 +43,11 @@ class TimetableGrid extends StatefulWidget {
     this.onRemoveSection,
     this.alternatives,
     this.onSectionSwap,
+    this.fadedSections = const {},
   });
+
+  /// [CourseBlock.sectionKey]s drawn faintly, so the others stand out.
+  final Set<String> fadedSections;
 
   final List<TimetableSlot> slots;
   final TimetableLayout layout;
@@ -78,16 +72,12 @@ class TimetableGrid extends StatefulWidget {
     String toSectionId,
   )? onSectionSwap;
 
-  // Export geometry, kept in one place so it can't drift from
-  // [_TimetableGridState._measure] (which uses these) and so the export surface
-  // can size the exam-schedule table to the grid's own width.
+  // Export geometry, shared with [_TimetableGridState._measure].
   static const double _verticalLeadWidth = 62.0;
   static double exportColumnExtent(double rowExtent) =>
       (rowExtent * 2.0).clamp(150.0, 300.0);
 
-  /// Natural rendered width of the grid in export mode: vertical layout, no
-  /// text scaling, cropped to the occupied days. Lets the export surface make
-  /// the exam-schedule table exactly as wide as the timetable.
+  /// Width of the grid in export mode, so the exam table can match it.
   static double exportContentWidth({
     required List<TimetableSlot> slots,
     required TimetableSize size,
@@ -107,11 +97,8 @@ class _TimetableGridState extends State<TimetableGrid>
     with SingleTickerProviderStateMixin {
   final ValueNotifier<_GridFocus> _focus = ValueNotifier(const _GridFocus());
 
-  /// Drives the outline on clashing blocks. Started only while a clash exists,
-  /// so a clean week never ticks. Built in [initState] rather than lazily: a
-  /// `late final` initialiser runs on first *access*, and on a clash-free week
-  /// the first access is `dispose()` — which then creates a ticker against an
-  /// already-deactivated element and aborts the rest of the teardown.
+  /// Drives the outline on clashing blocks, only while a clash exists. Not
+  /// lazy: first access could be in `dispose()`, where creating a ticker fails.
   late final AnimationController _pulse;
   final ScrollController _bodyHorizontal = ScrollController();
   final ScrollController _headerHorizontal = ScrollController();
@@ -128,9 +115,7 @@ class _TimetableGridState extends State<TimetableGrid>
     _bodyHorizontal.addListener(_syncHeaderScroll);
     _focus.addListener(_syncGhostKey);
     if (!widget.isForExport) {
-      // The current-time line owns its own ticker (_NowIndicator); advancing it
-      // here rebuilt every day column and course block once a minute. All this
-      // needs is to refresh the "today" highlight when the date rolls over.
+      // Only refreshes the "today" highlight; the time line has its own ticker.
       _dayTicker = Timer.periodic(const Duration(minutes: 1), (_) {
         if (!mounted) return;
         final now = DateTime.now();
@@ -197,9 +182,7 @@ class _TimetableGridState extends State<TimetableGrid>
     }
   }
 
-  /// Selecting a section highlights every block belonging to it, and survives
-  /// the detail dialog closing so the answer to "where else does this meet?"
-  /// stays on screen.
+  /// Highlights every block of a section, and stays after the dialog closes.
   void _selectSection(String? sectionKey) {
     _focus.value = _focus.value.copyWith(
       selectedKey: sectionKey,
@@ -247,9 +230,7 @@ class _TimetableGridState extends State<TimetableGrid>
   /// with the same clashes does not restart it.
   String _pulseSignature = '';
 
-  /// Three breaths, then rest on the highlighted state: enough to draw the eye
-  /// without becoming a permanent distraction, and finite so the frame
-  /// scheduler (and `pumpAndSettle`) can go idle.
+  /// Three pulses, then rest, so `pumpAndSettle` can finish.
   void _syncPulse(TimetableBlockMap blocks) {
     final clashing = <String>{
       for (final day in DayOfWeek.values)
@@ -337,9 +318,7 @@ class _TimetableGridState extends State<TimetableGrid>
       days = DayOfWeek.values.sublist(0, lastDay + 1);
     }
 
-    // Accessibility text scaling has to widen the gutter and heighten the rows,
-    // or large type clips — the old grid hardcoded `headingRowHeight: 60` while
-    // scaling the fonts inside it.
+    // Larger text needs a wider gutter and taller rows.
     final scale = _textScaler.scale(1.0).clamp(1.0, 1.6);
 
     final columnCount = vertical ? days.length : hours.length;
@@ -361,19 +340,13 @@ class _TimetableGridState extends State<TimetableGrid>
     }
     row = row.clamp(34.0, maxRow);
 
-    // A clash splits a cell between two cards, so a cell that was merely small
-    // becomes an illegible sliver. Sizing against the widest split keeps each
-    // lane as big as an unsplit cell would have been; on a narrow viewport that
-    // trades into horizontal scrolling, which beats blank coloured bars.
-    // Only the cross axis of a block is split: the day column in the vertical
-    // layout, the day row in the horizontal one.
+    // Sized for the widest clash, so split cards stay readable. Only the cross
+    // axis is split: the day column when vertical, the day row when horizontal.
     final lanes = blocks.maxLaneCount;
     if (!vertical) row = (row * lanes).clamp(34.0, maxRow * lanes);
 
-    // Export sizes to content instead of dividing a viewport. Filling a fixed
-    // capture width would hand a three-day timetable three 600 px columns; a
-    // column proportional to the row keeps cards the same shape whatever the
-    // week looks like, and the PNG comes out as wide as it needs to be.
+    // Export sizes to its content, so a three-day week doesn't get three huge
+    // columns.
     if (widget.isForExport) {
       return _GridGeometry(
         vertical: vertical,
@@ -389,8 +362,10 @@ class _TimetableGridState extends State<TimetableGrid>
     }
 
     final available = (constraints.maxWidth.isFinite ? constraints.maxWidth : 1200.0) - leadWidth;
+    // Narrower when comparing, so two whole weeks fit side by side.
+    final minDay = widget.fadedSections.isNotEmpty ? 72.0 : _isTouch ? 84.0 : 96.0;
     final minColumn =
-        (vertical ? (_isTouch ? 84.0 : 96.0) * lanes : 62.0 * scale);
+        (vertical ? minDay * lanes : 62.0 * scale);
 
     var column = columnCount == 0 ? minColumn : available / columnCount;
     var needsHorizontalScroll = false;
@@ -495,7 +470,7 @@ class _TimetableGridState extends State<TimetableGrid>
             textScaler: TextScaler.noScaling,
             style: TextStyle(
               fontSize: _textScaler.scale(9.5),
-              color: scheme.onSurface.withValues(alpha: 0.45),
+              color: scheme.onSurfaceVariant,
             ),
             maxLines: 1,
           ),
@@ -560,7 +535,7 @@ class _TimetableGridState extends State<TimetableGrid>
             textScaler: TextScaler.noScaling,
             style: TextStyle(
               fontSize: _textScaler.scale(9.5),
-              color: scheme.onSurface.withValues(alpha: 0.4),
+              color: scheme.onSurfaceVariant,
             ),
             maxLines: 1,
           ),
@@ -671,13 +646,8 @@ class _TimetableGridState extends State<TimetableGrid>
     );
   }
 
-  /// One day's cards, positioned along the hour axis and across the lanes
-  /// [TimetableBlockMap.layOut] assigned. Both layouts share this: vertical
-  /// runs hours down and lanes across the column, horizontal swaps the two.
-  ///
-  /// Positioning rather than laying children out in sequence is what lets two
-  /// clashing sections sit side by side in the same cell — each still a normal
-  /// card, just narrower.
+  /// One day's cards, placed along the hour axis and across their
+  /// [TimetableBlockMap.layOut] lanes. The horizontal layout swaps the two.
   Widget _dayBlocks(
     BuildContext context,
     TimetableBlockMap blocks,
@@ -825,10 +795,8 @@ class _TimetableGridState extends State<TimetableGrid>
     );
   }
 
-  /// The day with every alternative section meeting on it given a share of its
-  /// slot: beside the classes already there, never on top of them. Sections at
-  /// the same hours share one lane and tile it. Red when the alternative would
-  /// collide with something already placed.
+  /// The day with the alternative sections drawn beside its classes, never over
+  /// them. Red when one would clash.
   Widget _layWithGhosts(
     BuildContext context,
     TimetableBlockMap blocks,
@@ -986,7 +954,11 @@ class _TimetableGridState extends State<TimetableGrid>
     final warning = _incompleteWarningFor(block.slot.courseCode);
     final clashPulse = laneCount > 1 && !widget.isForExport ? _pulse : null;
 
+    final faded = widget.fadedSections.contains(block.sectionKey);
+
     return RepaintBoundary(
+      child: Opacity(
+      opacity: faded ? 0.35 : 1,
       child: ValueListenableBuilder<_GridFocus>(
       valueListenable: _focus,
       builder: (context, focus, _) {
@@ -1023,6 +995,7 @@ class _TimetableGridState extends State<TimetableGrid>
               : () => widget.onRemoveSection!(block.slot.courseCode, block.slot.sectionId),
         );
       },
+      ),
       ),
     );
   }
@@ -1218,9 +1191,7 @@ class _GridGeometry {
   double get bodyHeight => rowExtent * rowCount;
 }
 
-/// Hairlines only. The old grid drew a full 1 px outlined box around every empty
-/// cell, which is most of a timetable — letting empty space read as empty is
-/// most of what makes a calendar look calm.
+/// Hairlines only, so empty space reads as empty.
 class _GridLinesPainter extends CustomPainter {
   const _GridLinesPainter({
     required this.columnExtent,
@@ -1262,9 +1233,7 @@ class _GridLinesPainter extends CustomPainter {
       old.color != color;
 }
 
-/// One class block. Content is chosen from the space actually available rather
-/// than from the density enum, which is what collapses nine `switch (size)`
-/// font/padding/radius/max-lines helpers into a single breakpoint table.
+/// One class block, with content chosen from the space available.
 class _BlockCard extends StatelessWidget {
   const _BlockCard({
     super.key,
@@ -1327,10 +1296,8 @@ class _BlockCard extends StatelessWidget {
     final emphasis = isSelected ? 0.10 : (isHovered ? 0.06 : 0.0);
     final fill = accent.withValues(alpha: (isDark ? 0.16 : 0.10) + emphasis);
 
-    // The remove affordance was hover-only, so it never appeared on touch —
-    // `MouseRegion.onEnter` does not fire for a finger. Selection covers it.
-    // A lane this thin fits one button: the one that closes the other sections
-    // while they show, else remove. Tapping the card still offers the rest.
+    // Hover never fires for a finger, so selection shows the button too. A thin
+    // lane fits only one: close while other sections show, else remove.
     final oneButton = width < 46;
     final showsRemove = onRemove != null &&
         !isForExport &&
@@ -1450,10 +1417,8 @@ class _BlockCard extends StatelessWidget {
                     metrics.padding,
                     metrics.padding * 0.7 + (narrow ? reserved : 0),
                   ),
-                  // Measured rather than derived: computing the content box by
-                  // subtracting insets and padding from the card height missed
-                  // the 1 px border on each edge, and the card overflowed by
-                  // exactly that much.
+                  // Measured: subtracting padding missed the border and
+                  // overflowed.
                   child: LayoutBuilder(
                     builder: (context, constraints) => _content(
                       context,
@@ -1534,6 +1499,8 @@ class _BlockCard extends StatelessWidget {
   }) {
     final button = AppTappable(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      onColor: foreground,
       child: Container(
         width: 18,
         height: 18,
@@ -1664,9 +1631,8 @@ class _BlockCard extends StatelessWidget {
   }
 }
 
-/// Splits one slot between the sections that meet in it: side by side while
-/// there is room, then in rows, so ten tutorials at the same hour still each
-/// get their own spot to tap.
+/// Splits one slot between the sections that meet in it: side by side, then in
+/// rows.
 class _GhostTiles extends StatelessWidget {
   const _GhostTiles({required this.children});
 
@@ -1696,9 +1662,8 @@ class _GhostTiles extends StatelessWidget {
       );
 }
 
-/// Where an alternative section would sit: a dashed, translucent card that
-/// takes the course's accent when the slot is free and the error colour when it
-/// would collide with something already placed.
+/// Where an alternative section would sit: a dashed card, in the error colour
+/// when it would clash.
 class _GhostCard extends StatelessWidget {
   const _GhostCard({
     super.key,
@@ -1729,11 +1694,9 @@ class _GhostCard extends StatelessWidget {
       label:
           '${onTap == null ? 'Preview of $courseCode' : 'Switch to'} ${section.sectionId}${clashes ? ', clashes' : ''}',
       button: onTap != null,
-      child: MouseRegion(
-        cursor:
-            onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-        child: GestureDetector(
+      child: AppTappable(
           onTap: onTap,
+          borderRadius: BorderRadius.circular(radius),
           child: Padding(
             padding: const EdgeInsets.all(1.5),
             child: CustomPaint(
@@ -1775,7 +1738,7 @@ class _GhostCard extends StatelessWidget {
                           Text(
                             'clash',
                             style: TextStyle(
-                              fontSize: 9.5,
+                              fontSize: 11,
                               height: 1.2,
                               fontWeight: FontWeight.w600,
                               color: tint,
@@ -1789,7 +1752,6 @@ class _GhostCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }
@@ -1869,9 +1831,6 @@ class _DashedBorderPainter extends CustomPainter {
       old.color != color || old.fill != fill || old.radius != radius;
 }
 
-/// Type and spacing for a card, chosen from its overall height in three coarse
-/// steps. Separate from [_ContentPlan] because the padding has to be decided
-/// before the content box can be measured.
 class _PopBadge extends StatefulWidget {
   final Widget child;
   const _PopBadge({required this.child});
@@ -1956,15 +1915,7 @@ class _CardMetrics {
   }
 }
 
-/// Which lines a card can afford, given the content box it was actually handed.
-///
-/// Lines are admitted in order of usefulness at a glance — the code, then where
-/// and which section, then what the course is, then who teaches it — and each
-/// is kept only if its line height still leaves room. That is why a one-hour
-/// card at medium density carries the instructor: four lines need about 70 px
-/// of content box and a medium row leaves roughly 72. The previous
-/// hand-tabulated thresholds put the instructor at 100 px and dropped it for no
-/// reason.
+/// Which lines fit on a card, added in order of usefulness while there is room.
 class _ContentPlan {
   const _ContentPlan({
     required this.showsTitle,
@@ -1989,10 +1940,7 @@ class _ContentPlan {
 
     var remaining = height - metrics.codeLine;
 
-    // Half a pixel of slack: a line's painted height is the font's own metrics
-    // rounded up, not exactly `fontSize * height`, so admitting a line that
-    // fits with zero to spare overflowed the card by a quarter of a pixel —
-    // enough for a debug stripe and a thrown exception in any fit-mode test.
+    // Painted lines are slightly taller than `fontSize * height`.
     const rounding = 0.5;
 
     bool take(double lineHeight) {
@@ -2001,11 +1949,8 @@ class _ContentPlan {
       return true;
     }
 
-    // The title goes first now, ahead of section/room and the instructor. On a
-    // phone the cards are narrow enough that the old order dropped the name
-    // from most of them, so which courses showed one depended on how wide the
-    // day column happened to be — the code alone is exactly what a first-year
-    // cannot decode. An ellipsised name still says more than "CS F211".
+    // Title before section, room and instructor: a first-year can't decode the
+    // code alone.
     final showsTitle = !veryNarrow && take(metrics.metaLine);
     final showsMeta = !veryNarrow && take(metrics.metaLine);
     // The instructor is offered a line before the title is allowed a second

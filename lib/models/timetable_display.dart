@@ -1,19 +1,11 @@
-/// Row density for the timetable grid.
-///
-/// These no longer control column *width* — columns always divide the available
-/// width so the grid never scrolls sideways on a desktop-sized viewport. They
-/// set row height only, which is what actually decides how much of a class fits
-/// in a cell.
+/// Row height of the timetable grid. Columns always divide the available width.
 enum TimetableSize {
   compact,
   medium,
   large,
   extraLarge,
 
-  /// Row height is derived from the viewport so every visible hour is on screen
-  /// at once. Appended last: [TimetableSettings.fromJson] matches on
-  /// `toString()`, so position is not persisted, but appending keeps any
-  /// index-based reader safe.
+  /// Row height comes from the viewport so every hour is visible.
   fit,
 }
 

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_typeahead/flutter_typeahead.dart';
 import 'package:file_picker/file_picker.dart';
 import '../constants/app_constants.dart';
 import '../services/data/cgpa_service.dart';
@@ -12,8 +11,9 @@ import '../widgets/auto_load_cdc_dialog.dart';
 import '../services/ui/toast_service.dart';
 import '../services/ui/page_leave_warning_service.dart';
 import '../widgets/error_dialog.dart';
+import '../widgets/common/accent_panel.dart';
 import '../widgets/common/app_dialog.dart';
-import '../widgets/common/app_tappable.dart';
+import '../widgets/common/course_picker.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/app_loading_overlay.dart';
@@ -24,20 +24,24 @@ import '../models/course_type.dart';
 import '../models/all_course.dart';
 import '../utils/page_info_helper.dart';
 
-import 'cg_booster_screen.dart';
+import 'cgpa_target_screen.dart';
 import 'cgpa_trajectory_screen.dart';
-import 'grade_planner_screen.dart';
 import '../utils/design_constants.dart';
-import '../utils/grade_utils.dart' as grade_utils;
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../services/ui/tutorial_service.dart';
 import '../services/core/timetable_service.dart';
 import '../widgets/cgpa/course_selection_dialog.dart';
+import '../widgets/cgpa/semester_list.dart';
 import '../widgets/cgpa/performance_sheet_preview_dialog.dart';
+import '../widgets/common/app_dropdown.dart';
 
 class CGPACalculatorScreen extends StatefulWidget {
   const CGPACalculatorScreen({super.key});
+
+  /// Test seam: grades without Firestore.
+  @visibleForTesting
+  static CGPACalculatorController Function()? controllerForTest;
 
   @override
   State<CGPACalculatorScreen> createState() => _CGPACalculatorScreenState();
@@ -45,8 +49,13 @@ class CGPACalculatorScreen extends StatefulWidget {
 
 class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     with TickerProviderStateMixin {
-  final CGPACalculatorController _controller = CGPACalculatorController();
+  final CGPACalculatorController _controller =
+      CGPACalculatorScreen.controllerForTest?.call() ??
+      CGPACalculatorController();
   final AuthService _authService = AuthService();
+  bool get _signedIn =>
+      CGPACalculatorScreen.controllerForTest != null ||
+      _authService.isAuthenticated;
   final TimetableService _timetableService = TimetableService();
 
   late TabController _tabController;
@@ -83,35 +92,35 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     if (mounted) setState(() {});
   }
 
+  void _openTarget([CgpaTargetTab tab = CgpaTargetTab.thisSemester]) =>
+      Navigator.push(
+        context,
+        FadeSlidePageRoute<void>(
+          page: CgpaTargetScreen(
+            cgpaData: _controller.cgpaData,
+            profileId: _controller.profileId,
+            initialTab: tab,
+          ),
+        ),
+      );
+
   void _registerPaletteActions() {
     CommandPaletteActions.register(
       DrawerScreen.cgpaCalculator,
       () => [
         CommandPaletteEntry(
           label: 'Grade Planner',
-          subtitle: 'Plan future semester grades',
+          subtitle: 'Reach a target: the grades you need this semester',
           icon: Icons.calculate_outlined,
           category: CommandCategory.context,
-          onSelect:
-              () => Navigator.push(
-                context,
-                FadeSlidePageRoute(
-                  page: GradePlannerScreen(cgpaData: _controller.cgpaData),
-                ),
-              ),
+          onSelect: _openTarget,
         ),
         CommandPaletteEntry(
           label: 'CG Booster',
-          subtitle: 'Find courses to boost your CG',
+          subtitle: 'Reach a target: which courses to retake',
           icon: Icons.bolt_outlined,
           category: CommandCategory.context,
-          onSelect:
-              () => Navigator.push(
-                context,
-                FadeSlidePageRoute(
-                  page: CGBoosterScreen(cgpaData: _controller.cgpaData),
-                ),
-              ),
+          onSelect: () => _openTarget(CgpaTargetTab.retakes),
         ),
         CommandPaletteEntry(
           label: 'CGPA Trajectory',
@@ -122,7 +131,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
               () => Navigator.push(
                 context,
                 FadeSlidePageRoute(
-                  page: CgpaTrajectoryScreen(cgpaData: _controller.cgpaData),
+                  page: CgpaTrajectoryScreen(
+                    cgpaData: _controller.cgpaData,
+                    profileId: _controller.profileId,
+                  ),
                 ),
               ),
         ),
@@ -134,7 +146,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           onSelect: _loadCDCs,
         ),
         CommandPaletteEntry(
-          label: 'Import from Timetable',
+          label: 'Import from timetable',
           subtitle: 'Import courses from a timetable',
           icon: Icons.file_download_outlined,
           category: CommandCategory.context,
@@ -166,6 +178,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
   Widget _buildProfileMenu() {
     final active = _controller.profileId;
     return PopupMenuButton<String>(
+      borderRadius: AppDesign.buttonBorderRadius(context),
       tooltip: 'Switch record',
       onSelected: _onProfileAction,
       itemBuilder:
@@ -298,12 +311,17 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
   /// Switching record drops edits that were never saved, so ask first.
   Future<bool> _confirmDiscardEdits() async {
     if (!_controller.hasUnsavedChanges) return true;
-    return AppDialog.confirm(
+    return AppDialog.confirmLeave(
       context: context,
-      title: 'Discard unsaved grades?',
-      message: 'Some semesters have changes you have not saved.',
-      confirmLabel: 'Discard',
-      isDangerous: true,
+      message: 'Some semesters have grades you haven\'t saved.',
+      verb: 'switch',
+      save: () async {
+        final saved = await _controller.saveAll();
+        if (!saved) {
+          ToastService.showError('Some grades could not be saved. Try again.');
+        }
+        return saved;
+      },
     );
   }
 
@@ -354,7 +372,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       case SemesterSaveResult.nothingToSave:
         ToastService.showInfo('Nothing to save');
       case SemesterSaveResult.failed:
-        ToastService.showError('Failed to save semester');
+        ToastService.showError('Couldn\'t save semester');
       case SemesterSaveResult.unreadable:
         ToastService.showError(
           "Not saved: what you had in this semester couldn't be loaded, and "
@@ -369,7 +387,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
       if (allTimetables.isEmpty) {
         ToastService.showWarning(
-          'No timetables yet — create one first, then import its courses here.',
+          'No timetables yet. Create one first, then import its courses here.',
         );
         return;
       }
@@ -377,10 +395,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       if (!mounted) return;
 
       final selectedCourses =
-          await AppDialog.adaptive<Map<String, List<AllCourse>>>(
-            context: context,
-            title: 'Select Courses',
-            content: CourseSelectionDialog(
+          await AppDialog.open<Map<String, List<AllCourse>>>(
+        context: context,
+        builder: (_) => CourseSelectionDialog(
               timetables: allTimetables,
               semesters: _controller.semesters,
             ),
@@ -396,7 +413,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         _showLeftOut(importedCount, leftOut);
       } else if (mounted && importedCount > 0) {
         ToastService.showSuccess(
-          'Imported $importedCount course${importedCount != 1 ? 's' : ''}!',
+          'Imported $importedCount course${importedCount != 1 ? 's' : ''}',
         );
       }
     } catch (e) {
@@ -417,7 +434,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       final file = result.files.first;
       if (file.bytes == null) {
         ToastService.showError(
-          'Could not read that file — it may be empty or corrupted. Try selecting it again.',
+          'Could not read that file. It may be empty or corrupted. Try selecting it again.',
         );
         return;
       }
@@ -425,7 +442,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       if (mounted) {
         AppLoadingOverlay.show(
           context,
-          message: 'Parsing Performance Sheet...',
+          message: 'Parsing Performance Sheet…',
         );
       }
 
@@ -443,10 +460,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
       if (!mounted) return;
 
-      final confirmed = await AppDialog.adaptive<bool>(
+      final confirmed = await AppDialog.open<bool>(
         context: context,
-        title: 'Preview Performance Sheet',
-        content: PerformanceSheetPreviewDialog(
+        builder: (_) => PerformanceSheetPreviewDialog(
           parsed: parsed,
           allCourses: _controller.allCourses,
         ),
@@ -462,10 +478,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           _showLeftOut(importResult.importedCount, importResult.leftOut);
         } else if (importResult.saveSuccess) {
           ToastService.showSuccess(
-            'Imported ${importResult.importedCount} courses from ${parsed.semesters.length} semesters!',
+            'Imported ${importResult.importedCount} courses from ${parsed.semesters.length} semesters',
           );
         } else {
-          ToastService.showError('Failed to save imported data');
+          ToastService.showError('Couldn\'t save imported data');
         }
       }
     } catch (e) {
@@ -491,10 +507,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
   Future<void> _loadCDCs() async {
     try {
-      final result = await AppDialog.adaptive<AutoLoadCDCResult>(
+      final result = await AppDialog.open<AutoLoadCDCResult>(
         context: context,
-        title: 'Load Compulsory Courses',
-        content: const AutoLoadCDCDialog(),
+        builder: (_) => const AutoLoadCDCDialog(),
       );
 
       if (result == null || !mounted) return;
@@ -514,7 +529,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           _showLeftOut(importedCount, leftOut);
         } else if (importedCount > 0) {
           ToastService.showSuccess(
-            'Added $importedCount CDC course${importedCount != 1 ? 's' : ''} from ${result.semester} to $semesterName!',
+            'Added $importedCount CDC course${importedCount != 1 ? 's' : ''} from ${result.semester} to $semesterName',
           );
         } else {
           ToastService.showInfo(
@@ -527,429 +542,92 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     }
   }
 
-  void _showSemesterSGPADetails() {
-    if (_controller.cgpaData.semesters.isEmpty) return;
-
-    final semestersWithData =
-        _controller.cgpaData.semesters.entries
-            .where((entry) => entry.value.courses.isNotEmpty)
-            .toList();
-
-    if (semestersWithData.isEmpty) return;
-
-    AppDialog.show(
+  /// One line a semester, with [value] on the right.
+  void _showBreakdown({
+    required String title,
+    required String total,
+    required IconData icon,
+    required String Function(SemesterData semester) value,
+    required String Function(SemesterData semester) detail,
+  }) {
+    final semesters = [
+      for (final e in _controller.cgpaData.semesters.entries)
+        if (e.value.courses.isNotEmpty) e,
+    ];
+    if (semesters.isEmpty) return;
+    final theme = Theme.of(context);
+    AppDialog.adaptive(
       context: context,
-      title: 'Semester Breakdown',
-      icon: Icons.analytics_rounded,
+      title: title,
+      subtitle: total,
+      icon: icon,
       content: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            'SGPA for each semester',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 350),
-              child: ListView.builder(
-                padding: const EdgeInsets.all(0),
-                shrinkWrap: true,
-                itemCount: semestersWithData.length,
-                itemBuilder: (context, index) {
-                  final entry = semestersWithData[index];
-                  final semesterName = entry.key;
-                  final semesterData = entry.value;
-                  final sgpa = semesterData.sgpa;
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainer.withValues(alpha: 0.5),
-                      borderRadius: AppDesign.cardBorderRadius(context),
-                      border: Border.all(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.outline.withValues(alpha: 0.2),
-                      ),
-                    ),
-                    child: Row(
+          for (final (i, e) in semesters.indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Theme.of(
-                                  context,
-                                ).colorScheme.primary.withValues(alpha: 0.8),
-                                Theme.of(
-                                  context,
-                                ).colorScheme.primary.withValues(alpha: 0.6),
-                              ],
-                            ),
-                            borderRadius: AppDesign.cardBorderRadius(context),
-                          ),
-                          child: Center(
-                            child: Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onPrimary,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                semesterName,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.school_rounded,
-                                    size: 16,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant
-                                        .withValues(alpha: 0.7),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${semesterData.courses.length} courses • ${semesterData.totalCredits.toStringAsFixed(0)} ${_controller.cgpaData.isInCreditHours == true ? 'credit hours' : 'units'}',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant
-                                          .withValues(alpha: 0.8),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _getSGPAColor(sgpa).withValues(alpha: 0.15),
-                            borderRadius: AppDesign.cardBorderRadius(context),
-                            border: Border.all(
-                              color: _getSGPAColor(sgpa).withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                sgpa.toStringAsFixed(2),
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.titleMedium?.copyWith(
-                                  color: _getSGPAColor(sgpa),
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                // Named for what it is, or flagged when the
-                                // weights are not comparable — an average of
-                                // units and contact hours is not an SGPA.
-                                semesterData.mixesCreditBasis
-                                    ? 'SGPA ⚠'
-                                    : 'SGPA',
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.labelSmall?.copyWith(
-                                  color:
-                                      semesterData.mixesCreditBasis
-                                          ? Theme.of(context).colorScheme.error
-                                          : _getSGPAColor(sgpa),
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ],
+                        Text(e.key, style: theme.textTheme.titleSmall),
+                        Text(
+                          detail(e.value),
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
-                  );
-                },
+                  ),
+                  const SizedBox(width: 16),
+                  Text(value(e.value), style: theme.textTheme.titleLarge),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.calculate_rounded,
-                size: 16,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Overall CGPA: ${_controller.cgpaData.cgpa.toStringAsFixed(2)}',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
+          ],
         ],
       ),
     );
   }
 
-  Color _getSGPAColor(double sgpa) {
-    final scheme = Theme.of(context).colorScheme;
-    if (sgpa >= 9.0) return scheme.primary;
-    if (sgpa >= 8.0) return scheme.secondary;
-    if (sgpa >= 7.0) return Color.lerp(scheme.primary, scheme.secondary, 0.5)!;
-    if (sgpa >= 6.0) return Color.lerp(scheme.secondary, scheme.error, 0.5)!;
-    return scheme.error;
-  }
+  static String _courseCount(SemesterData s) =>
+      '${s.courses.length} course${s.courses.length == 1 ? '' : 's'}';
 
-  void _showSemesterCreditsDetails() {
-    if (_controller.cgpaData.semesters.isEmpty) return;
+  String get _creditWord =>
+      _controller.cgpaData.isInCreditHours == true ? 'credit hours' : 'units';
 
-    final semestersWithData =
-        _controller.cgpaData.semesters.entries
-            .where((entry) => entry.value.courses.isNotEmpty)
-            .toList();
+  void _showSemesterSGPADetails() => _showBreakdown(
+    title: 'SGPA by semester',
+    total: 'CGPA ${_controller.cgpaData.cgpa.toStringAsFixed(2)}',
+    icon: Icons.analytics_outlined,
+    value: (s) => s.sgpa.toStringAsFixed(2),
+    detail:
+        (s) =>
+            s.mixesCreditBasis
+                // An average of units and contact hours isn't an SGPA.
+                ? 'Mixes units and credit hours, so this is not a true SGPA'
+                : '${_courseCount(s)}, ${s.totalCredits.toStringAsFixed(0)} '
+                    '$_creditWord',
+  );
 
-    if (semestersWithData.isEmpty) return;
-
-    AppDialog.show(
-      context: context,
-      title: _controller.cgpaData.isInCreditHours == true
-          ? 'Credit Hours Breakdown'
-          : 'Units Breakdown',
-      icon: Icons.school_rounded,
-      iconColor: Theme.of(context).colorScheme.secondary,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            _controller.cgpaData.isInCreditHours == true
-                ? 'Credit hours for each semester'
-                : 'Units for each semester',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 350),
-              child: ListView.builder(
-                padding: const EdgeInsets.all(0),
-                shrinkWrap: true,
-                itemCount: semestersWithData.length,
-                itemBuilder: (context, index) {
-                  final entry = semestersWithData[index];
-                  final semesterName = entry.key;
-                  final semesterData = entry.value;
-                  final credits = semesterData.totalCredits;
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainer.withValues(alpha: 0.5),
-                      borderRadius: AppDesign.cardBorderRadius(context),
-                      border: Border.all(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.outline.withValues(alpha: 0.2),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Theme.of(
-                                  context,
-                                ).colorScheme.secondary.withValues(alpha: 0.8),
-                                Theme.of(
-                                  context,
-                                ).colorScheme.secondary.withValues(alpha: 0.6),
-                              ],
-                            ),
-                            borderRadius: AppDesign.cardBorderRadius(context),
-                          ),
-                          child: Center(
-                            child: Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onPrimary,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                semesterName,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.book_rounded,
-                                    size: 16,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant
-                                        .withValues(alpha: 0.7),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${semesterData.courses.length} courses enrolled',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant
-                                          .withValues(alpha: 0.8),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _getCreditsColor(
-                              credits,
-                            ).withValues(alpha: 0.15),
-                            borderRadius: AppDesign.cardBorderRadius(context),
-                            border: Border.all(
-                              color: _getCreditsColor(
-                                credits,
-                              ).withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                credits.toStringAsFixed(0),
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.titleMedium?.copyWith(
-                                  color: _getCreditsColor(credits),
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                _controller.cgpaData.isInCreditHours == true
-                                    ? 'Hours'
-                                    : 'Units',
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.labelSmall?.copyWith(
-                                  color: _getCreditsColor(credits),
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.school_rounded,
-                size: 16,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${_controller.cgpaData.isInCreditHours == true ? 'Total Credit Hours' : 'Total Units'}: ${_controller.cgpaData.semesters.values.fold<double>(0.0, (sum, sem) => sum + sem.totalCredits).toStringAsFixed(0)}',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _getCreditsColor(double credits) {
-    final scheme = Theme.of(context).colorScheme;
-    if (credits >= 24) return scheme.primary;
-    if (credits >= 20) return scheme.secondary;
-    if (credits >= 16) {
-      return Color.lerp(scheme.primary, scheme.secondary, 0.5)!;
-    }
-    if (credits >= 12) return Color.lerp(scheme.secondary, scheme.error, 0.5)!;
-    return scheme.error;
-  }
+  void _showSemesterCreditsDetails() => _showBreakdown(
+    title:
+        '${_creditWord[0].toUpperCase()}${_creditWord.substring(1)} by semester',
+    total:
+        '${_controller.cgpaData.semesters.values.fold<double>(0, (sum, s) => sum + s.totalCredits).toStringAsFixed(0)} in all',
+    icon: Icons.school_outlined,
+    value: (s) => s.totalCredits.toStringAsFixed(0),
+    detail: _courseCount,
+  );
 
   void _removeSemester(String semesterName) async {
     final confirmed = await AppDialog.confirm(
       context: context,
-      title: 'Remove Semester',
+      title: 'Remove semester',
       message: 'Remove "$semesterName" and all its courses?',
       confirmLabel: 'Remove',
       isDangerous: true,
@@ -961,9 +639,8 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     }
   }
 
-  /// Plain English for a semester label, plus a note when it's one the record
-  /// is missing rather than the next one along — otherwise being offered "1-2"
-  /// while sitting in year 3 just looks like a bug.
+  /// A semester label in plain English, noting when it is one the record is
+  /// missing.
   String _describeSemester(String name) {
     final order = SemesterConstants.all.indexOf(name);
     final fillsGap =
@@ -977,7 +654,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         parts.length == 2
             ? 'Year ${parts[0]}, semester ${parts[1]}'
             : 'Summer term';
-    return fillsGap ? '$what — missing from your record' : what;
+    return fillsGap ? '$what (missing from your record)' : what;
   }
 
   void _addCustomSemester() {
@@ -985,56 +662,27 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     final nextSummer = _controller.nextSummerTerm();
     AppDialog.adaptive(
       context: context,
-      title: 'Add Semester',
+      title: 'Add semester',
       icon: Icons.add_rounded,
       content: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: AppDesign.buttonBorderRadius(context),
+          for (final (name, icon, key) in [
+            ('Semester $nextNormal', Icons.school_outlined, nextNormal),
+            (nextSummer, Icons.wb_sunny_outlined, nextSummer),
+          ])
+            AppDialogOption(
+              icon: icon,
+              title: name,
+              subtitle: _describeSemester(key),
+              onTap: () {
+                Navigator.pop(context);
+                if (_controller.addSemester(key)) {
+                  _rebuildTabController(
+                    initialIndex: _controller.semesters.length - 1,
+                  );
+                }
+              },
             ),
-            leading: Icon(
-              Icons.school_rounded,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            title: Text('Semester $nextNormal'),
-            subtitle: Text(_describeSemester(nextNormal)),
-            tileColor: Theme.of(
-              context,
-            ).colorScheme.primary.withValues(alpha: 0.06),
-            onTap: () {
-              Navigator.pop(context);
-              if (_controller.addSemester(nextNormal)) {
-                _rebuildTabController(
-                  initialIndex: _controller.semesters.length - 1,
-                );
-              }
-            },
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: AppDesign.buttonBorderRadius(context),
-            ),
-            leading: Icon(
-              Icons.wb_sunny_rounded,
-              color: Theme.of(context).colorScheme.tertiary,
-            ),
-            title: Text(nextSummer),
-            subtitle: Text(_describeSemester(nextSummer)),
-            tileColor: Theme.of(
-              context,
-            ).colorScheme.tertiary.withValues(alpha: 0.06),
-            onTap: () {
-              Navigator.pop(context);
-              if (_controller.addSemester(nextSummer)) {
-                _rebuildTabController(
-                  initialIndex: _controller.semesters.length - 1,
-                );
-              }
-            },
-          ),
         ],
       ),
       actions: [
@@ -1054,6 +702,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     final current = semesters[index];
 
     return PopupMenuButton<String>(
+      borderRadius: AppDesign.buttonBorderRadius(context),
       key: TutorialKeys.semesterTabs,
       tooltip: 'Switch semester',
       onSelected: (value) {
@@ -1136,12 +785,12 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (!_authService.isAuthenticated) {
+    if (!_signedIn) {
       return Scaffold(
         appBar: AppDesign.appBar(context, title: 'CGPA Calculator'),
         body: EmptyStateWidget(
           icon: Icons.lock_outline,
-          title: 'Sign in to use the CGPA Calculator',
+          title: 'Sign in to use the CGPA calculator',
           subtitle: 'Your semester grades and GPA history sync to your account.',
           actionLabel: 'Back',
           actionIcon: Icons.arrow_back,
@@ -1173,147 +822,16 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
     final isMobile = ResponsiveService.isMobile(context);
 
+    final semesterPages = TabBarView(
+      controller: _tabController,
+      children: _controller.semesters.map(_buildSemesterView).toList(),
+    );
+
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
         title: isMobile ? null : 'CGPA Calculator',
         titleWidget: isMobile ? _buildMobileSemesterTitle() : null,
-        bottom:
-            isMobile
-                ? null
-                : PreferredSize(
-                  key: TutorialKeys.semesterTabs,
-                  preferredSize: const Size.fromHeight(52),
-                  child: SizedBox(
-                    height: 52,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      itemCount: _controller.semesters.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == _controller.semesters.length) {
-                          return Padding(
-                            padding: const EdgeInsets.only(left: 4),
-                            child: ActionChip(
-                              avatar: Icon(
-                                Icons.add_rounded,
-                                size: 18,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                              label: const Text('Add'),
-                              labelStyle: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                              side: BorderSide(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.primary.withValues(alpha: 0.3),
-                              ),
-                              backgroundColor: Theme.of(
-                                context,
-                              ).colorScheme.primary.withValues(alpha: 0.05),
-                              onPressed: _addCustomSemester,
-                            ),
-                          );
-                        }
-
-                        final sem = _controller.semesters[index];
-                        final isSelected = _tabController.index == index;
-                        final semester = _controller.cgpaData.semesters[sem];
-                        final sgpa = semester?.sgpa ?? 0.0;
-                        final hasData =
-                            semester != null && semester.courses.isNotEmpty;
-
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: GestureDetector(
-                            onLongPress: () => _removeSemester(sem),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              child: ChoiceChip(
-                                label: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(sem),
-                                    if (hasData) ...[
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 5,
-                                          vertical: 1,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color:
-                                              isSelected
-                                                  ? Theme.of(context)
-                                                      .colorScheme
-                                                      .onPrimary
-                                                      .withValues(alpha: 0.25)
-                                                  : Theme.of(context)
-                                                      .colorScheme
-                                                      .primary
-                                                      .withValues(alpha: 0.1),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          sgpa.toStringAsFixed(1),
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w700,
-                                            color:
-                                                isSelected
-                                                    ? Theme.of(
-                                                      context,
-                                                    ).colorScheme.onPrimary
-                                                    : Theme.of(
-                                                      context,
-                                                    ).colorScheme.primary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                selected: isSelected,
-                                onSelected: (_) {
-                                  _tabController.animateTo(index);
-                                  setState(() {});
-                                },
-                                selectedColor:
-                                    Theme.of(context).colorScheme.primary,
-                                labelStyle: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight:
-                                      isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                  color:
-                                      isSelected
-                                          ? Theme.of(
-                                            context,
-                                          ).colorScheme.onPrimary
-                                          : Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                ),
-                                showCheckmark: false,
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
         actions: [
           PageInfoHelper.infoButton(
             context,
@@ -1322,7 +840,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           ),
           IconButton(
             icon: const Icon(Icons.refresh, size: 22),
-            tooltip: 'Reload Data',
+            tooltip: 'Reload data',
             onPressed: _loadData,
           ),
           PopupMenuButton<String>(
@@ -1330,7 +848,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             icon: const Icon(Icons.more_vert, size: 22),
             tooltip: 'More',
             onSelected: (value) {
-              if (!_authService.isAuthenticated) return;
+              if (!_signedIn) return;
               switch (value) {
                 case 'load_cdcs':
                   _loadCDCs();
@@ -1357,7 +875,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                     value: 'import_timetable',
                     child: ListTile(
                       leading: Icon(Icons.file_download_outlined),
-                      title: Text('Import from Timetable'),
+                      title: Text('Import from timetable'),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
@@ -1374,6 +892,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         ],
       ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -1383,27 +902,8 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                 _buildProfileMenu(),
                 TextButton.icon(
                   icon: const Icon(Icons.flag_outlined, size: 18),
-                  label: const Text('Future grades'),
-                  onPressed:
-                      () => Navigator.push(
-                        context,
-                        FadeSlidePageRoute(
-                          page: GradePlannerScreen(
-                            cgpaData: _controller.cgpaData,
-                          ),
-                        ),
-                      ),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Retakes'),
-                  onPressed:
-                      () => Navigator.push(
-                        context,
-                        FadeSlidePageRoute(
-                          page: CGBoosterScreen(cgpaData: _controller.cgpaData),
-                        ),
-                      ),
+                  label: const Text('Reach a target'),
+                  onPressed: _openTarget,
                 ),
                 TextButton.icon(
                   icon: const Icon(Icons.show_chart, size: 18),
@@ -1414,11 +914,12 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                         FadeSlidePageRoute(
                           page: CgpaTrajectoryScreen(
                             cgpaData: _controller.cgpaData,
+                            profileId: _controller.profileId,
                           ),
                         ),
                       ),
                 ),
-                if (_authService.isAuthenticated) ...[
+                if (_signedIn) ...[
                   TextButton.icon(
                     icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                     label: const Text('Import PDF'),
@@ -1435,13 +936,29 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           ),
           _buildCGPASummary(),
           Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children:
-                  _controller.semesters
-                      .map((sem) => _buildSemesterView(sem))
-                      .toList(),
-            ),
+            child: isMobile
+                ? semesterPages
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        key: TutorialKeys.semesterTabs,
+                        width: 232,
+                        child: SemesterList(
+                          semesters: _controller.semesters,
+                          data: _controller.cgpaData,
+                          selected: _tabController.index,
+                          onSelect: (i) {
+                            _tabController.animateTo(i);
+                            setState(() {});
+                          },
+                          onAdd: _addCustomSemester,
+                          onRemove: _removeSemester,
+                        ),
+                      ),
+                      Expanded(child: semesterPages),
+                    ],
+                  ),
           ),
         ],
       ),
@@ -1449,90 +966,74 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
   }
 
   Widget _buildCGPASummary() {
-    final isMobile = ResponsiveService.isMobile(context);
+    final theme = Theme.of(context);
+    final data = _controller.cgpaData;
+    final side = ResponsiveService.isMobile(context) ? 12.0 : 20.0;
+    final semesters = data.semesters.length;
+    final courses = data.uniqueCourseCount;
+    final quiet = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
 
-    final summary = Container(
+    final summary = Padding(
       key: TutorialKeys.cgpaSummary,
-      margin: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 20, vertical: 6),
-      child:
-          isMobile
-              ? Row(
+      padding: EdgeInsets.fromLTRB(side, 4, side, 8),
+      child: AccentPanel(
+        padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+        child: Row(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('CGPA', style: quiet),
+                Text(
+                  data.cgpa.toStringAsFixed(2),
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 24),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    flex: 2,
-                    child: AppTappable(
-                      onTap: () => _showSemesterSGPADetails(),
-                      child: _buildSummaryCard(
-                        'CGPA',
-                        _controller.cgpaData.cgpa.toStringAsFixed(2),
-                        Icons.grade_rounded,
-                        isPrimary: true,
-                      ),
-                    ),
+                  Text(
+                    '${data.effectiveTotalCredits.toStringAsFixed(0)} $_creditWord',
+                    style: theme.textTheme.titleMedium,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: AppTappable(
-                      onTap: () => _showSemesterCreditsDetails(),
-                      child: _buildSummaryCard(
-                        _controller.cgpaData.isInCreditHours == true ? 'Hours' : 'Units',
-                        _controller.cgpaData.effectiveTotalCredits
-                            .toStringAsFixed(0),
-                        Icons.school_rounded,
-                        subtitle:
-                            '${_controller.cgpaData.uniqueCourseCount} courses',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildSummaryCard(
-                      'Semesters',
-                      _controller.cgpaData.semesters.length.toString(),
-                      Icons.calendar_view_month_rounded,
-                    ),
-                  ),
-                ],
-              )
-              : Row(
-                children: [
-                  Expanded(
-                    child: AppTappable(
-                      onTap: () => _showSemesterSGPADetails(),
-                      child: _buildSummaryCard(
-                        'Overall CGPA',
-                        _controller.cgpaData.cgpa.toStringAsFixed(2),
-                        Icons.grade_rounded,
-                        isPrimary: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: AppTappable(
-                      onTap: () => _showSemesterCreditsDetails(),
-                      child: _buildSummaryCard(
-                        _controller.cgpaData.isInCreditHours == true
-                            ? 'Total Credit Hours'
-                            : 'Total Units',
-                        _controller.cgpaData.effectiveTotalCredits
-                            .toStringAsFixed(0),
-                        Icons.school_rounded,
-                        subtitle:
-                            '${_controller.cgpaData.uniqueCourseCount} courses',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildSummaryCard(
-                      'Semesters',
-                      _controller.cgpaData.semesters.length.toString(),
-                      Icons.calendar_view_month_rounded,
-                    ),
+                  Text(
+                    '$courses course${courses == 1 ? '' : 's'}, '
+                    '$semesters semester${semesters == 1 ? '' : 's'}',
+                    style: quiet,
                   ),
                 ],
               ),
+            ),
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'See it by semester',
+              icon: const Icon(Icons.bar_chart_rounded),
+              onSelected: (open) => open(),
+              itemBuilder:
+                  (_) => [
+                    PopupMenuItem(
+                      value: _showSemesterSGPADetails,
+                      child: const Text('SGPA by semester'),
+                    ),
+                    PopupMenuItem(
+                      value: _showSemesterCreditsDetails,
+                      child: Text(
+                        '${_creditWord[0].toUpperCase()}'
+                        '${_creditWord.substring(1)} by semester',
+                      ),
+                    ),
+                  ],
+            ),
+          ],
+        ),
+      ),
     );
     final odd = _controller.cgpaData.oddlyCounted;
     if (odd.isEmpty) return summary;
@@ -1578,627 +1079,173 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     );
   }
 
-  Widget _buildSummaryCard(
-    String label,
-    String value,
-    IconData icon, {
-    bool isPrimary = false,
-    String? subtitle,
-  }) {
-    final isMobile = ResponsiveService.isMobile(context);
-
-    return TabulrSurface(
-      level: isPrimary ? TabulrSurfaceLevel.raised : TabulrSurfaceLevel.panel,
-      padding: EdgeInsets.all(isMobile ? 8 : 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: isMobile ? 16 : 18,
-            color:
-                isPrimary
-                    ? Theme.of(
-                      context,
-                    ).colorScheme.primary.withValues(alpha: 0.8)
-                    : Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.5),
-          ),
-          SizedBox(height: isMobile ? 4 : 6),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontSize: isMobile ? 18 : 22,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.85),
-              letterSpacing: -0.3,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontSize: isMobile ? 10 : 11,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.6),
-              fontWeight: FontWeight.w500,
-              letterSpacing: 0.2,
-            ),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 1),
-            Text(
-              subtitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontSize: isMobile ? 9 : 10,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.45),
-                fontWeight: FontWeight.w400,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _buildSemesterView(String semesterName) {
     final semester = _controller.cgpaData.semesters[semesterName];
-    final courses = semester?.courses ?? [];
+    final courses = semester?.courses ?? const <CourseEntry>[];
+    final side = ResponsiveService.isMobile(context) ? 12.0 : 20.0;
 
     return Column(
       children: [
-        Container(
-          margin: EdgeInsets.symmetric(
-            horizontal: ResponsiveService.isMobile(context) ? 12 : 20,
-            vertical: 6,
-          ),
+        Expanded(
+          child:
+              courses.isEmpty
+                  ? EmptyStateWidget(
+                    icon: Icons.menu_book_outlined,
+                    title: 'No courses here yet',
+                    subtitle: 'Add this semester\'s courses to see its SGPA.',
+                  )
+                  : ListView(
+                    padding: EdgeInsets.fromLTRB(side, 4, side, 8),
+                    children: [
+                      _buildSemesterHeader(semesterName, semester!),
+                      TabulrSurface(
+                        child: Column(
+                          children: [
+                            for (final (i, course) in courses.indexed) ...[
+                              if (i > 0) const Divider(height: 1),
+                              _buildCourseRow(semesterName, i, course),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(side, 8, side, 16),
           child: Row(
             children: [
               Expanded(
-                child: _buildStatItem(
-                  'SGPA',
-                  semester?.sgpa.toStringAsFixed(2) ?? '0.00',
-                  Icons.trending_up_rounded,
+                flex: 3,
+                child: AppButton(
+                  label: 'Add course',
+                  icon: Icons.add_rounded,
+                  variant: AppButtonVariant.secondary,
+                  onTap: () => _showAddCourseDialog(semesterName),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
-                child: _buildStatItem(
-                  'CGPA',
-                  _controller.cumulativeCgpa(semesterName).toStringAsFixed(2),
-                  Icons.grade_rounded,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildStatItem(
-                  _controller.cgpaData.isInCreditHours == true
-                      ? 'Courses · Hours'
-                      : 'Courses · Units',
-                  '${courses.length} · ${semester?.totalCredits.toStringAsFixed(0) ?? '0'}',
-                  Icons.school_rounded,
+                flex: 2,
+                child: AppButton(
+                  label: 'Save',
+                  icon: Icons.save_rounded,
+                  isLoading: _controller.isSaving,
+                  onTap: () => _saveSemester(semesterName),
                 ),
               ),
             ],
           ),
-        ),
-        Expanded(
-          child:
-              courses.isEmpty
-                  ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(24),
-                            decoration: BoxDecoration(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.06),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.book_rounded,
-                              size:
-                                  ResponsiveService.isMobile(context) ? 48 : 56,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          Text(
-                            'No courses added yet',
-                            style: Theme.of(
-                              context,
-                            ).textTheme.headlineSmall?.copyWith(
-                              fontSize:
-                                  ResponsiveService.isMobile(context) ? 18 : 20,
-                              color: Theme.of(context).colorScheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Add courses to start calculating your SGPA',
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodyLarge?.copyWith(
-                              fontSize:
-                                  ResponsiveService.isMobile(context) ? 14 : 15,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.7),
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                  : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isMobile = ResponsiveService.isMobile(context);
-                      final crossAxisCount =
-                          isMobile ? 1 : (constraints.maxWidth > 1200 ? 3 : 2);
-
-                      // Rows of cards at their natural height. A grid with a
-                      // fixed 2.8 aspect ratio gave a phone card ~120px for
-                      // ~146px of content (header, grade selector, points
-                      // strip), so graded cards overflowed.
-                      final gap = isMobile ? 8.0 : 12.0;
-                      final rows = (courses.length / crossAxisCount).ceil();
-                      return ListView.separated(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isMobile ? 12 : 16,
-                          vertical: 8,
-                        ),
-                        itemCount: rows,
-                        separatorBuilder: (_, _) => SizedBox(height: gap),
-                        itemBuilder: (context, row) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (var c = 0; c < crossAxisCount; c++) ...[
-                                if (c > 0) SizedBox(width: gap),
-                                Expanded(
-                                  child:
-                                      row * crossAxisCount + c < courses.length
-                                          ? _buildCourseCard(
-                                            semesterName,
-                                            row * crossAxisCount + c,
-                                            courses[row * crossAxisCount + c],
-                                          )
-                                          : const SizedBox.shrink(),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      );
-                    },
-                  ),
-        ),
-        Container(
-          padding: EdgeInsets.fromLTRB(
-            ResponsiveService.isMobile(context) ? 12 : 20,
-            12,
-            ResponsiveService.isMobile(context) ? 12 : 20,
-            ResponsiveService.isMobile(context) ? 16 : 20,
-          ),
-          child:
-              ResponsiveService.isMobile(context)
-                  ? Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: SizedBox(
-                          height: 44,
-                          child: Semantics(
-                            label: 'Add Course',
-                            button: true,
-                            child: FilledButton.tonalIcon(
-                              onPressed:
-                                  () => _showAddCourseDialog(semesterName),
-                              icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text(
-                                'Add Course',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              style: FilledButton.styleFrom(
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: AppDesign.buttonBorderRadius(
-                                    context,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: SizedBox(
-                          height: 44,
-                          child: OutlinedButton.icon(
-                            onPressed:
-                                _controller.isSaving
-                                    ? null
-                                    : () => _saveSemester(semesterName),
-                            icon:
-                                _controller.isSaving
-                                    ? SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                              Theme.of(
-                                                context,
-                                              ).colorScheme.primary,
-                                            ),
-                                      ),
-                                    )
-                                    : const Icon(Icons.save_rounded, size: 16),
-                            label: const Text(
-                              'Save',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor:
-                                  Theme.of(context).colorScheme.primary,
-                              side: BorderSide(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.primary.withValues(alpha: 0.5),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: AppDesign.buttonBorderRadius(
-                                  context,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                  : Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 48,
-                          child: FilledButton.tonalIcon(
-                            onPressed: () => _showAddCourseDialog(semesterName),
-                            icon: const Icon(Icons.add_rounded, size: 20),
-                            label: const Text(
-                              'Add Course',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            style: FilledButton.styleFrom(
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: AppDesign.cardBorderRadius(
-                                  context,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      SizedBox(
-                        width: 140,
-                        height: 48,
-                        child: OutlinedButton.icon(
-                          onPressed:
-                              _controller.isSaving
-                                  ? null
-                                  : () => _saveSemester(semesterName),
-                          icon:
-                              _controller.isSaving
-                                  ? SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        Theme.of(context).colorScheme.primary,
-                                      ),
-                                    ),
-                                  )
-                                  : const Icon(Icons.save_rounded, size: 18),
-                          label: const Text(
-                            'Save',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor:
-                                Theme.of(context).colorScheme.primary,
-                            side: BorderSide(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primary.withValues(alpha: 0.5),
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppDesign.cardBorderRadius(context),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
         ),
       ],
     );
   }
 
-  Widget _buildStatItem(String label, String value, IconData icon) {
-    final isMobile = ResponsiveService.isMobile(context);
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 8 : 10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(isMobile ? 8 : 10),
-        border: Border.all(
-          color: scheme.outline.withValues(alpha: AppDesign.opacityDivider),
+  Widget _buildSemesterHeader(String name, SemesterData semester) {
+    final theme = Theme.of(context);
+    final quiet = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    Widget figure(String label, double value) => Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          value.toStringAsFixed(2),
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+        Text(label, style: quiet),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+      child: Row(
         children: [
-          Icon(
-            icon,
-            size: isMobile ? 14 : 16,
-            color: scheme.onSurface.withValues(alpha: 0.45),
-          ),
-          SizedBox(height: isMobile ? 3 : 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: isMobile ? 14 : 16,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface.withValues(alpha: AppDesign.opacityHigh),
-              letterSpacing: -0.2,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.contains('Summer') ? name : 'Semester $name',
+                  style: theme.textTheme.titleMedium,
+                ),
+                Text(
+                  '${_courseCount(semester)}, '
+                  '${semester.totalCredits.toStringAsFixed(0)} $_creditWord',
+                  style: quiet,
+                ),
+              ],
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 1),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: isMobile ? 9 : 10,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.5),
-              fontWeight: FontWeight.w500,
-            ),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          figure('SGPA', semester.sgpa),
+          const SizedBox(width: 24),
+          figure('CGPA so far', _controller.cumulativeCgpa(name)),
         ],
       ),
     );
   }
 
-  Widget _buildCourseCard(String semesterName, int index, CourseEntry course) {
-    final gradeOptions =
-        course.courseType == CourseType.atc
-            ? CGPAService.atcGrades
-            : CGPAService.normalGrades;
-    final isMobile = ResponsiveService.isMobile(context);
+  Widget _buildCourseRow(String semesterName, int index, CourseEntry course) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final normal = course.courseType == CourseType.normal;
     final supersededBy =
-        course.courseType == CourseType.normal
+        normal
             ? _controller.supersededBy(semesterName, course.courseCode)
             : null;
-
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(
-          color: scheme.outline.withValues(alpha: AppDesign.opacityDivider),
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        child: Padding(
-          padding: EdgeInsets.all(isMobile ? 10 : 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          course.courseCode,
-                          style: TextStyle(
-                            fontSize: isMobile ? 14 : 15,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          course.courseTitle,
-                          style: TextStyle(
-                            fontSize: isMobile ? 11 : 12,
-                            color: scheme.onSurface.withValues(
-                              alpha: AppDesign.opacityMedium,
-                            ),
-                            height: 1.2,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    color: scheme.onSurface.withValues(
-                      alpha: AppDesign.opacityLow,
-                    ),
-                    onPressed:
-                        () => _controller.removeCourseFromSemester(
-                          semesterName,
-                          index,
-                        ),
-                    tooltip: 'Remove course',
-                    // Small icon, full 48px touch area: this was ~30px.
-                    style: IconButton.styleFrom(
-                      padding: const EdgeInsets.all(6),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.secondaryContainer.withValues(alpha: 0.5),
-                      borderRadius: AppDesign.cardBorderRadius(context),
-                    ),
-                    child: Text(
-                      '${course.credits} ${course.isInCreditHours ? 'ch' : 'cr'}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.onSecondaryContainer,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  if (supersededBy != null)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.error.withValues(alpha: 0.1),
-                          borderRadius: AppDesign.chipBorderRadius(context),
-                        ),
-                        child: Text(
-                          'Superseded by $supersededBy',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                            color: scheme.error.withValues(alpha: 0.8),
-                          ),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildGradeSelector(
-                      course.grade,
-                      gradeOptions,
-                      (value) =>
-                          _controller.updateGrade(semesterName, index, value),
-                    ),
-                  ),
-                ],
-              ),
-              if (course.grade != null &&
-                  course.courseType == CourseType.normal)
-                Container(
-                  margin: const EdgeInsets.only(top: 8),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.3),
-                    borderRadius: AppDesign.chipBorderRadius(context),
-                    border: Border.all(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.outline.withValues(alpha: 0.15),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.calculate_outlined,
-                        size: 13,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.4),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          '${course.gradePoints.toStringAsFixed(1)} × ${course.credits}'
-                          '${course.isInCreditHours ? ' ch' : ''} = ${course.totalGradePoints.toStringAsFixed(2)} pts',
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodySmall?.copyWith(
-                            fontSize: 10,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.45),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
+    final n = course.credits;
+    final credits = n == n.roundToDouble() ? '${n.toInt()}' : '$n';
+    final unit = course.isInCreditHours ? 'credit hour' : 'unit';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  course.courseTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-            ],
+                Text(
+                  '${course.courseCode}  ·  $credits $unit${n == 1 ? '' : 's'}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                if (supersededBy != null)
+                  Text(
+                    'Retaken in $supersededBy, so this grade is not counted',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.error,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 164,
+            child: _buildGradeSelector(
+              course.grade,
+              normal ? CGPAService.normalGrades : CGPAService.atcGrades,
+              (value) => _controller.updateGrade(semesterName, index, value),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, size: 18),
+            color: scheme.onSurfaceVariant,
+            tooltip: 'Remove course',
+            onPressed:
+                () => _controller.removeCourseFromSemester(semesterName, index),
+          ),
+        ],
       ),
     );
   }
@@ -2208,376 +1255,67 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     List<String> gradeOptions,
     Function(String?) onChanged,
   ) {
-    final isMobile = ResponsiveService.isMobile(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final gradeColor =
-        selectedGrade != null ? _getGradeColor(selectedGrade) : null;
-
-    return Material(
-      elevation: 0,
-      borderRadius: AppDesign.cardBorderRadius(context),
-      child: Container(
-        height: isMobile ? 44 : 48,
-        decoration: BoxDecoration(
-          color:
-              selectedGrade != null
-                  ? gradeColor!.withValues(alpha: 0.08)
-                  : colorScheme.surfaceContainer,
-          borderRadius: AppDesign.cardBorderRadius(context),
-          border: Border.all(
-            color:
-                selectedGrade != null
-                    ? gradeColor!.withValues(alpha: 0.4)
-                    : colorScheme.outline.withValues(alpha: 0.2),
-            width: selectedGrade != null ? 2 : 1,
-          ),
-          boxShadow:
-              selectedGrade != null
-                  ? [
-                    BoxShadow(
-                      color: gradeColor!.withValues(alpha: 0.15),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                  : [],
-        ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: selectedGrade,
-            isExpanded: true,
-            isDense: false,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            focusColor: Colors.transparent,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              fontSize: isMobile ? 14 : 16,
-              fontWeight: FontWeight.w600,
-            ),
-            hint: Row(
-              children: [
-                Icon(
-                  Icons.grade_outlined,
-                  size: isMobile ? 18 : 20,
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  'Select Grade',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontSize: isMobile ? 14 : 16,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-            selectedItemBuilder: (context) {
-              return gradeOptions.map((grade) {
-                final color = _getGradeColor(grade);
-                return Row(
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: AppDesign.inputBorderRadius(context),
-                        boxShadow: [
-                          BoxShadow(
-                            color: color.withValues(alpha: 0.3),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: Text(
-                          grade,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onPrimary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: isMobile ? 12 : 13,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        grade,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          fontSize: isMobile ? 14 : 16,
-                          fontWeight: FontWeight.w700,
-                          color: color,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              }).toList();
-            },
-            icon: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: colorScheme.primary.withValues(alpha: 0.1),
-                borderRadius: AppDesign.inputBorderRadius(context),
-              ),
-              child: Icon(
-                Icons.expand_more_rounded,
-                size: 20,
-                color: colorScheme.primary,
-              ),
-            ),
-            borderRadius: AppDesign.cardBorderRadius(context),
-            elevation: 2,
-            dropdownColor: colorScheme.surfaceContainer,
-            menuMaxHeight: 320,
-            items:
-                gradeOptions.map((grade) {
-                  final gradeColor = _getGradeColor(grade);
-                  final description =
-                      CGPACalculatorController.getGradeDescription(grade);
-
-                  return DropdownMenuItem<String>(
-                    value: grade,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 6,
-                        horizontal: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: gradeColor.withValues(alpha: 0.15),
-                              borderRadius: AppDesign.chipBorderRadius(context),
-                            ),
-                            child: Center(
-                              child: Text(
-                                grade,
-                                style: TextStyle(
-                                  color: gradeColor,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              description,
-                              style: TextStyle(
-                                fontSize: isMobile ? 13 : 14,
-                                color: colorScheme.onSurface.withValues(
-                                  alpha: AppDesign.opacityHigh,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-            onChanged: onChanged,
-          ),
-        ),
+    return AppDropdown<String>(
+      value: selectedGrade,
+      isExpanded: true,
+      decoration: AppDesign.inputDecoration(
+        context,
+        hint: 'Grade',
+        dense: true,
       ),
+      items: [
+        for (final grade in gradeOptions)
+          DropdownMenuItem(
+            value: grade,
+            child: Text(
+              '$grade  ·  ${CGPACalculatorController.getGradeDescription(grade).replaceFirst('Grade Points', 'points')}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: onChanged,
     );
   }
-
-  Color _getGradeColor(String grade) =>
-      grade_utils.getGradeColor(grade, scheme: Theme.of(context).colorScheme);
 
   void _showErrorDialog(String message) {
     ErrorDialog.show(context, message);
   }
 
-  void _showAddCourseDialog(String semesterName) {
-    showDialog(
-      context: context,
-      builder:
-          (context) => Dialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: AppDesign.cardBorderRadius(context),
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: ResponsiveService.isMobile(context) ? 320 : 500,
-                maxHeight: ResponsiveService.isMobile(context) ? 400 : 500,
-              ),
-              child: Padding(
-                padding: ResponsiveService.getAdaptivePadding(
-                  context,
-                  const EdgeInsets.all(20),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.add_outlined,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 24,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Add Course',
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'For $semesterName',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    TypeAheadField<AllCourse>(
-                      builder: (context, controller, focusNode) {
-                        return TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          style: AppDesign.fieldText(context, size: 14),
-                          decoration: AppDesign.inputDecoration(
-                            context,
-                            label: 'Search Course',
-                            hint: 'Enter course code or title',
-                            prefixIcon: const Icon(
-                              Icons.search_outlined,
-                              size: 20,
-                            ),
-                          ),
-                        );
-                      },
-                      suggestionsCallback: (pattern) {
-                        // A course already in this semester can't be added twice, so
-                        // don't even offer it — the onSelected guard below is only a
-                        // backstop for races.
-                        final existing =
-                            _controller
-                                .cgpaData
-                                .semesters[semesterName]
-                                ?.courses
-                                .map((c) => c.courseCode)
-                                .toSet() ??
-                            const <String>{};
-                        return _controller
-                            .searchCourses(pattern)
-                            .where((c) => !existing.contains(c.courseCode))
-                            .toList();
-                      },
-                      itemBuilder: (context, course) {
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 4,
-                          ),
-                          title: Text(
-                            course.courseCode,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(fontWeight: FontWeight.w500),
-                          ),
-                          subtitle: Text(
-                            course.courseTitle,
-                            style: Theme.of(context).textTheme.bodySmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color:
-                                  course.type == 'ATC'
-                                      ? Theme.of(
-                                        context,
-                                      ).colorScheme.tertiaryContainer
-                                      : Theme.of(
-                                        context,
-                                      ).colorScheme.secondaryContainer,
-                              borderRadius: AppDesign.cardBorderRadius(context),
-                            ),
-                            child: Text(
-                              course.type,
-                              style: Theme.of(
-                                context,
-                              ).textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w500,
-                                color:
-                                    course.type == 'ATC'
-                                        ? Theme.of(
-                                          context,
-                                        ).colorScheme.onTertiaryContainer
-                                        : Theme.of(
-                                          context,
-                                        ).colorScheme.onSecondaryContainer,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                      onSelected: (course) {
-                        final result = _controller.addCourseToSemester(
-                          semesterName,
-                          course,
-                        );
-                        if (result == AddCourseResult.duplicate) {
-                          ToastService.showError(
-                            '${course.courseCode} is already in $semesterName',
-                          );
-                        } else if (result == AddCourseResult.basisMismatch) {
-                          final inHours =
-                              _controller.cgpaData.isInCreditHours ?? false;
-                          ToastService.showError(
-                            '${course.courseCode} is counted in '
-                            '${course.isInCreditHours ? 'credit hours' : 'units'}, '
-                            'and your record is in ${inHours ? 'credit hours' : 'units'}. '
-                            'A record uses one or the other, never both.',
-                          );
-                        }
-                        Navigator.pop(context);
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Start typing to search for courses',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.6),
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('Cancel'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+  Future<void> _showAddCourseDialog(String semesterName) async {
+    final found = <String, AllCourse>{};
+    final code = await pickCourse(
+      context,
+      title: 'Add a course',
+      subtitle: 'To $semesterName',
+      search: (query) {
+        // Don't offer courses already in this semester.
+        final existing = {
+          ...?_controller.cgpaData.semesters[semesterName]?.courses.map(
+            (c) => c.courseCode,
           ),
+        };
+        final courses = _controller
+            .searchCourses(query)
+            .where((c) => !existing.contains(c.courseCode));
+        found.addAll({for (final c in courses) c.courseCode: c});
+        return [for (final c in courses) (code: c.courseCode, title: c.courseTitle)];
+      },
     );
+    final course = found[code];
+    if (course == null || !mounted) return;
+    final result = _controller.addCourseToSemester(semesterName, course);
+    if (result == AddCourseResult.duplicate) {
+      ToastService.showError(
+        '${course.courseCode} is already in $semesterName',
+      );
+    } else if (result == AddCourseResult.basisMismatch) {
+      final inHours = _controller.cgpaData.isInCreditHours ?? false;
+      ToastService.showError(
+        '${course.courseCode} is counted in '
+        '${course.isInCreditHours ? 'credit hours' : 'units'}, '
+        'and your record is in ${inHours ? 'credit hours' : 'units'}. '
+        'A record uses one or the other, never both.',
+      );
+    }
   }
 }

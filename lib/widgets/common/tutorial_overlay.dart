@@ -29,10 +29,8 @@ class TutorialStep {
   final Rect? initialRect;
 }
 
-/// Interactive onboarding overlay whose spotlight cutout glides smoothly from
-/// target to target without fading the backdrop to black between steps, and
-/// whose explanation card stays clamped inside the viewport regardless of
-/// target size or screen-edge alignment.
+/// Onboarding overlay: a spotlight that glides between targets, with a card
+/// kept inside the viewport.
 class TutorialOverlay extends StatefulWidget {
   const TutorialOverlay({
     super.key,
@@ -657,9 +655,7 @@ class _TutorialCardLayoutDelegate extends SingleChildLayoutDelegate {
           bestSpace.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
     }
 
-    // Center horizontally over/under the target when top/bottom; clamp into
-    // viewport so edge targets (like the rightmost tools button) stay neatly
-    // tucked on screen instead of clipping off the right edge.
+    // Centred on the target, but kept inside the viewport.
     double dx;
     double dy;
     switch (chosen) {

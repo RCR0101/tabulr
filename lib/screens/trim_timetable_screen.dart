@@ -17,19 +17,12 @@ import '../widgets/generator/ranking_importance_panel.dart';
 import '../widgets/sample_timetable_card.dart';
 import '../utils/page_info_helper.dart';
 
-/// Cuts an overloaded timetable down to ones that actually work.
-///
-/// A student with clash bypass on ends up with a wishlist rather than a
-/// timetable, and the decision left to them — which courses to give up — is
-/// the hard part. This runs the generator over their own selection and ranks
-/// the survivors, so the choice is between named trade-offs instead of trial
-/// and error on the grid.
+/// Cuts an overloaded timetable down to ones that work, by running the
+/// generator over the student's own selection.
 class TrimTimetableScreen extends StatefulWidget {
   const TrimTimetableScreen({super.key, this.link});
 
-  /// The timetable being trimmed. Null means none is open, which leaves the
-  /// screen with nothing to work on — a trim is defined entirely by the
-  /// selection it starts from.
+  /// The timetable being trimmed, or null when none is open.
   final TimetableSelectionLink? link;
 
   @override
@@ -49,15 +42,11 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
   /// came here because they do not know the number.
   int? _keepAtMost;
 
-  /// Holds the tuning — gaps, free days, time of day, exam slots, and the axis
-  /// weights. The generator's own controller rather than a parallel set of
-  /// fields, so the preference panel and the ranker behave identically here and
-  /// on the generator screen.
+  /// Holds the preferences; the generator's own controller, so both screens
+  /// behave the same.
   final _prefs = TimetableGeneratorController();
 
-  /// Whether the tuning panel is open. Closed to begin with: the ranked options
-  /// are the answer most students want, and the knobs are for when that answer
-  /// is not the one they wanted.
+  /// Whether the preferences panel is open.
   bool _tuning = false;
 
   final _pageController = PageController(viewportFraction: 0.92);
@@ -172,9 +161,8 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
     );
   }
 
-  /// The same preferences the generator screen offers, over this timetable's
-  /// own courses. Instructor controls are left out: they key off the mandatory
-  /// list, which here is only whatever the student pinned.
+  /// The generator's preferences, without the instructor ones, which need
+  /// mandatory courses.
   Widget _tuningPanel() {
     return Column(
       children: [
@@ -231,92 +219,95 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(AppDesign.spacingMd),
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Keep at most',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurface
-                        .withValues(alpha: AppDesign.opacityMedium),
-                  ),
-                ),
-              ),
-              _keepChip(null, 'As many as fit'),
-              for (var n = 2; n <= 6 && n < _courseCount; n++)
-                _keepChip(n, '$n'),
-            ],
-          ),
-          const SizedBox(height: AppDesign.spacingXs),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _tunedCount == 0
-                      ? 'Ranked on gaps, exam spacing and week shape'
-                      : '$_tunedCount preference${_tunedCount == 1 ? '' : 's'} set',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: _tunedCount == 0
-                        ? scheme.onSurface
-                            .withValues(alpha: AppDesign.opacityMedium)
-                        : scheme.primary,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed:
-                    _running ? null : () => setState(() => _tuning = !_tuning),
-                icon: Icon(_tuning ? Icons.close : Icons.tune, size: 16),
-                label: Text(_tuning ? 'Close' : 'Tune'),
-              ),
-            ],
-          ),
-          if (considered.isNotEmpty) ...[
-            const SizedBox(height: AppDesign.spacingSm),
-            Text(
-              _pinned.isEmpty
-                  ? 'Tap a course to keep it in every option'
-                  : '${_pinned.length} pinned',
-              style: TextStyle(
-                fontSize: 12,
-                color:
-                    scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
-              ),
-            ),
-            const SizedBox(height: AppDesign.spacingXs),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                for (final code in considered)
-                  FilterChip(
-                    label: Text(code, style: const TextStyle(fontSize: 11)),
-                    selected: _pinned.contains(code),
-                    avatar: _pinned.contains(code)
-                        ? const Icon(Icons.push_pin, size: 13)
-                        : null,
-                    onSelected: _running
-                        ? null
-                        : (on) {
-                            setState(() {
-                              if (on) {
-                                _pinned.add(code);
-                              } else {
-                                _pinned.remove(code);
-                              }
-                            });
-                            _run();
-                          },
+                Expanded(
+                  child: Text(
+                    'Keep at most',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurface
+                          .withValues(alpha: AppDesign.opacityMedium),
+                    ),
                   ),
+                ),
+                _keepChip(null, 'As many as fit'),
+                for (var n = 2; n <= 6 && n < _courseCount; n++)
+                  _keepChip(n, '$n'),
               ],
             ),
+            const SizedBox(height: AppDesign.spacingXs),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _tunedCount == 0
+                        ? 'Ranked on gaps, exam spacing and week shape'
+                        : '$_tunedCount preference${_tunedCount == 1 ? '' : 's'} set',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _tunedCount == 0
+                          ? scheme.onSurface
+                              .withValues(alpha: AppDesign.opacityMedium)
+                          : scheme.primary,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed:
+                      _running ? null : () => setState(() => _tuning = !_tuning),
+                  icon: Icon(_tuning ? Icons.close : Icons.tune, size: 16),
+                  label: Text(_tuning ? 'Close' : 'Tune'),
+                ),
+              ],
+            ),
+            if (considered.isNotEmpty) ...[
+              const SizedBox(height: AppDesign.spacingSm),
+              Text(
+                _pinned.isEmpty
+                    ? 'Tap a course to keep it in every option'
+                    : '${_pinned.length} pinned',
+                style: TextStyle(
+                  fontSize: 12,
+                  color:
+                      scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
+                ),
+              ),
+              const SizedBox(height: AppDesign.spacingXs),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final code in considered)
+                    FilterChip(
+                      label: Text(code, style: const TextStyle(fontSize: 11)),
+                      selected: _pinned.contains(code),
+                      avatar: _pinned.contains(code)
+                          ? const Icon(Icons.push_pin, size: 13)
+                          : null,
+                      onSelected: _running
+                          ? null
+                          : (on) {
+                              setState(() {
+                                if (on) {
+                                  _pinned.add(code);
+                                } else {
+                                  _pinned.remove(code);
+                                }
+                              });
+                              _run();
+                            },
+                    ),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -346,7 +337,7 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
       return _explain(
         Icons.inbox_outlined,
         'Open this from a timetable. Trimming works on a selection you have '
-        'already made — build the week you want, clashes and all, then come '
+        'already made. Build the week you want, clashes and all, then come '
         'back here to find out what fits.',
       );
     }
@@ -354,7 +345,7 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
       return _explain(
         Icons.inbox_outlined,
         'This timetable is empty, so there is nothing to trim. Add the courses '
-        'you want — clashes and all — and come back.',
+        'you want, clashes and all, and come back.',
       );
     }
 
@@ -362,9 +353,8 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
     if (result == null) return const SizedBox.shrink();
 
     if (result.options.isEmpty) {
-      // A required preference the student set themselves is the likeliest
-      // reason nothing came back, and the fix is theirs to make — so name the
-      // rule rather than reporting a dead end.
+      // A required preference is the likeliest reason nothing came back, so
+      // name it.
       if (result.unmetIntents.isNotEmpty) {
         return _explain(
           Icons.rule,
@@ -383,7 +373,7 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
                 'Unpin one of them.'
             : _pinned.isEmpty
                 ? 'None of these ${result.considered.length} courses could be '
-                    'placed at all — they may have no sections in this '
+                    'placed at all. They may have no sections in this '
                     'catalogue.'
                 : 'The ${_pinned.length} pinned courses cannot sit together. '
                     'Unpin one and try again.',
@@ -417,11 +407,9 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
         campus: CampusService.currentCampus,
       ),
       title: 'Keeps ${option.kept.length} of ${result.considered.length}',
-      // The dropped list is the decision, so it is the subtitle when short and
-      // the chip strip regardless — a student compares options by what each
-      // one costs them.
+      // Students compare options by what each one drops.
       subtitle: option.dropped.isEmpty
-          ? 'Everything fits — nothing to give up'
+          ? 'Everything fits. Nothing to give up'
           : 'Gives up ${option.dropped.length}',
       chips: option.dropped,
       chipsAreLosses: true,
@@ -437,19 +425,22 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
       title: option.dropped.isEmpty ? 'Apply this timetable' : 'Drop these courses?',
       icon: Icons.content_cut,
       content: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (option.dropped.isNotEmpty) ...[
-            const Text('Removed from this timetable:',
-                style: TextStyle(fontSize: 12)),
-            const SizedBox(height: 4),
-            for (final code in option.dropped)
-              Text('• $code', style: const TextStyle(fontSize: 12)),
-            const SizedBox(height: 10),
-          ],
-          Text('Keeping ${option.kept.join(', ')}',
-              style: const TextStyle(fontSize: 12)),
+          for (final (label, codes) in [
+            ('Dropping', option.dropped),
+            ('Keeping', option.kept),
+          ])
+            if (codes.isNotEmpty) ...[
+              Text(label, style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [for (final c in codes) Chip(label: Text(c))],
+              ),
+              const SizedBox(height: 16),
+            ],
         ],
       ),
       actions: [
@@ -469,21 +460,18 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
     );
   }
 
-  /// Writes the option back through the editor's own toggle.
-  ///
-  /// Removals go first: the sections being kept may be different sections of
-  /// courses already on the grid, and adding one of those while the old one is
-  /// still there is a switch the editor would have to untangle. Going through
-  /// the link rather than replacing the list wholesale means the editor rebuilds
-  /// its clash warnings and records undo entries exactly as it would for a
-  /// manual edit.
+  /// Writes the option back through the editor's own toggle. Removals go first,
+  /// so changing a course's section isn't treated as a switch.
   void _apply(
     TimetableSelectionLink link,
     TrimOption option,
     List<tt.SelectedSection> sections,
   ) {
     final wanted = {for (final s in sections) '${s.courseCode}|${s.sectionId}'};
+    final decided = {...option.kept, ...option.dropped};
     for (final existing in List.of(link.selectedSections)) {
+      // Not part of the trim: a course with no class times stays.
+      if (!decided.contains(existing.courseCode)) continue;
       if (wanted.contains('${existing.courseCode}|${existing.sectionId}')) continue;
       link.onSectionToggle(existing.courseCode, existing.sectionId, true);
     }
@@ -495,7 +483,7 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
       link.onSectionToggle(section.courseCode, section.sectionId, false);
     }
     ToastService.showSuccess(option.dropped.isEmpty
-        ? 'Applied — nothing had to be dropped'
+        ? 'Applied. Nothing had to be dropped'
         : 'Kept ${option.kept.length}, dropped ${option.dropped.join(', ')}');
     if (mounted) Navigator.pop(context);
   }

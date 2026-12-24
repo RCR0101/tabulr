@@ -6,20 +6,15 @@ import '../../services/ui/toast_service.dart';
 import '../../services/ui/page_leave_warning_service.dart';
 import '../../utils/branch_constants.dart' as constants;
 import '../../utils/design_constants.dart';
-import '../../models/app_theme.dart';
+import '../../widgets/common/course_picker.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/admin/admin_workspace.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
 
-/// Admin tool to manage first-year CDC groups.
-///
-/// A group owns the CDC lists for semesters 1-1 and 1-2; every branch assigned
-/// to the group inherits those CDCs. Admins can create/rename/delete groups,
-/// add or remove first-year courses, and move branches between groups. Saving
-/// propagates each group's first-year CDCs to its member branches (see
-/// [BranchGroupService]).
+/// Admin tool for first-year CDC groups. Saving copies each group's CDCs to its
+/// member branches (see [BranchGroupService]).
 class BranchGroupManagementScreen extends StatefulWidget {
   const BranchGroupManagementScreen({super.key});
 
@@ -62,19 +57,19 @@ class _BranchGroupManagementScreenState
     PageLeaveWarningService().setUnsaved(_leaveSource, value);
   }
 
-  /// Counts edits. Editing stays open while a save is in flight, and an edit
-  /// made then isn't in what was written, so the save only clears the dirty
-  /// flag when this hasn't moved.
+  /// Counts edits, so a save only clears the dirty flag when nothing changed
+  /// while it ran.
   int _edits = 0;
 
-  Future<bool> _confirmDiscard() => AppDialog.confirm(
-    context: context,
-    title: 'Unsaved Changes',
-    message: 'You have unsaved group changes that will be lost. Leave anyway?',
-    confirmLabel: 'Leave',
-    cancelLabel: 'Stay',
-    isDangerous: true,
-  );
+  Future<bool> _confirmDiscard() =>
+      AppDialog.confirmLeave(
+        context: context,
+        message: 'These groups have changes you haven\'t saved.',
+        save: () async {
+          await _save();
+          return !_dirty;
+        },
+      );
 
   Future<void> _load() async {
     setState(() => _loading = true);
@@ -174,152 +169,13 @@ class _BranchGroupManagementScreenState
     _setDirty(true);
   }
 
-  Future<String?> _showCoursePicker(String groupName, String sem) async {
-    final codeCtrl = TextEditingController();
-    String? selectedName;
-
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) {
-        final scheme = Theme.of(ctx).colorScheme;
-        return StatefulBuilder(
-          builder:
-              (ctx, setDialogState) => Dialog(
-                insetPadding: const EdgeInsets.all(16),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 400,
-                    maxHeight: 300,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Add course to $groupName · Sem $sem',
-                          style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Autocomplete<CourseMasterEntry>(
-                          initialValue: TextEditingValue(text: codeCtrl.text),
-                          optionsBuilder: (v) {
-                            if (v.text.isEmpty) return const [];
-                            final q = v.text.toUpperCase();
-                            return _allCourses
-                                .where(
-                                  (c) =>
-                                      c.courseCode.toUpperCase().contains(q) ||
-                                      c.title.toUpperCase().contains(q),
-                                )
-                                .take(8);
-                          },
-                          displayStringForOption: (c) => c.courseCode,
-                          onSelected: (c) {
-                            codeCtrl.text = c.courseCode;
-                            setDialogState(() => selectedName = c.title);
-                          },
-                          optionsViewBuilder:
-                              (ctx, onSelected, options) => Align(
-                                alignment: Alignment.topLeft,
-                                child: Material(
-                                  elevation: 4,
-                                  borderRadius: BorderRadius.circular(
-                                    ThemeGeometry.of(ctx).dialogRadius,
-                                  ),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxHeight: 200,
-                                      maxWidth: 360,
-                                    ),
-                                    child: ListView.builder(
-                                      padding: EdgeInsets.zero,
-                                      shrinkWrap: true,
-                                      itemCount: options.length,
-                                      itemBuilder: (_, i) {
-                                        final c = options.elementAt(i);
-                                        return ListTile(
-                                          dense: true,
-                                          title: Text(
-                                            c.courseCode,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          subtitle: Text(
-                                            c.title,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          onTap: () => onSelected(c),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          // No writes or listeners: this runs per keystroke.
-                          fieldViewBuilder: (_, textCtrl, focusNode, __) {
-                            return TextField(
-                              controller: textCtrl,
-                              focusNode: focusNode,
-                              onChanged: (v) => codeCtrl.text = v,
-                              style: AppDesign.fieldText(context, size: 14),
-                              decoration: AppDesign.inputDecoration(
-                                ctx,
-                                label: 'Course Code',
-                                hint: 'e.g. CS F111',
-                              ),
-                            );
-                          },
-                        ),
-                        if (selectedName != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            selectedName!,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: scheme.onSurface.withValues(
-                                alpha: AppDesign.opacityMedium,
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            AppButton(
-                              label: 'Cancel',
-                              variant: AppButtonVariant.ghost,
-                              onTap: () => Navigator.pop(ctx),
-                            ),
-                            const SizedBox(width: 8),
-                            AppButton(
-                              label: 'Add',
-                              icon: Icons.add_rounded,
-                              onTap:
-                                  () =>
-                                      Navigator.pop(ctx, codeCtrl.text.trim()),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-        );
-      },
-    );
-    codeCtrl.dispose();
-    return result;
-  }
+  Future<String?> _showCoursePicker(String groupName, String sem) => pickCourse(
+    context,
+    title: 'Add a course',
+    subtitle: 'To $groupName, semester $sem',
+    allowUnlisted: true,
+    search: (q) => searchCatalog(_allCourses, q),
+  );
 
   // ── Branch assignment ───────────────────────────────────────────────────────
 
@@ -352,77 +208,21 @@ class _BranchGroupManagementScreenState
       return;
     }
 
-    final scheme = Theme.of(context).colorScheme;
-    final picked = await showDialog<String>(
+    final picked = await AppDialog.adaptive<String>(
       context: context,
-      builder:
-          (ctx) => Dialog(
-            insetPadding: const EdgeInsets.all(16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 520),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Add branch to ${target.name}',
-                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Flexible(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: candidates.length,
-                        itemBuilder: (_, i) {
-                          final code = candidates[i];
-                          final current = _groupOf(code);
-                          return ListTile(
-                            dense: true,
-                            title: Text(
-                              '$code · ${constants.branchCodeToName[code]}',
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            subtitle:
-                                current != null
-                                    ? Text(
-                                      'Currently in ${current.name}',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: scheme.tertiary,
-                                      ),
-                                    )
-                                    : Text(
-                                      'Ungrouped',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: scheme.onSurface.withValues(
-                                          alpha: AppDesign.opacityLow,
-                                        ),
-                                      ),
-                                    ),
-                            onTap: () => Navigator.pop(ctx, code),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: AppButton(
-                        label: 'Cancel',
-                        variant: AppButtonVariant.ghost,
-                        onTap: () => Navigator.pop(ctx),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+      title: 'Add a branch',
+      subtitle: 'To ${target.name}. One in another group moves here.',
+      icon: Icons.account_tree_outlined,
+      content: Column(
+        children: [
+          for (final code in candidates)
+            AppDialogOption(
+              title: '$code  ·  ${constants.branchCodeToName[code]}',
+              subtitle: _groupOf(code)?.name ?? 'In no group',
+              onTap: () => Navigator.pop(context, code),
             ),
-          ),
+        ],
+      ),
     );
 
     if (picked != null) _assignBranch(picked, target);
@@ -539,7 +339,6 @@ class _BranchGroupManagementScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Container(
               padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
               decoration: BoxDecoration(
@@ -753,46 +552,49 @@ class _BranchGroupManagementScreenState
         borderRadius: AppDesign.chipBorderRadius(context),
         border: Border.all(color: scheme.outline.withValues(alpha: 0.18)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
             ),
-          ),
-          if (sub != null && sub.isNotEmpty) ...[
-            const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 150),
-              child: Text(
-                sub,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurface.withValues(
-                    alpha: AppDesign.opacityMedium,
+            if (sub != null && sub.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: Text(
+                  sub,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurface.withValues(
+                      alpha: AppDesign.opacityMedium,
+                    ),
                   ),
+                ),
+              ),
+            ],
+            InkWell(
+              borderRadius: AppDesign.chipBorderRadius(context),
+              onTap: onRemove,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 15,
+                  color: scheme.error.withValues(alpha: 0.75),
                 ),
               ),
             ),
           ],
-          InkWell(
-            borderRadius: AppDesign.chipBorderRadius(context),
-            onTap: onRemove,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Icon(
-                Icons.close_rounded,
-                size: 15,
-                color: scheme.error.withValues(alpha: 0.75),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

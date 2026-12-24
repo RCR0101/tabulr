@@ -14,13 +14,12 @@ import 'package:timetable_maker/models/elective_pool.dart';
 import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/models/user_reputation.dart';
 import 'package:timetable_maker/screens/auth_screen.dart';
-import 'package:timetable_maker/screens/cg_booster_screen.dart';
+import 'package:timetable_maker/screens/cgpa_target_screen.dart';
 import 'package:timetable_maker/screens/cgpa_trajectory_screen.dart';
 import 'package:timetable_maker/screens/course_announcements_screen.dart';
 import 'package:timetable_maker/screens/course_catalog_screen.dart';
 import 'package:timetable_maker/screens/exam_seating_screen.dart';
 import 'package:timetable_maker/screens/faq_screen.dart';
-import 'package:timetable_maker/screens/grade_planner_screen.dart';
 import 'package:timetable_maker/screens/guide_screen.dart';
 import 'package:timetable_maker/screens/maintenance_screen.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
@@ -200,8 +199,11 @@ void main() {
         initialStudentId: '2023A7PS0100H',
       ),
     ),
-    ('CGBoosterScreen', () => CGBoosterScreen(cgpaData: cgpa)),
-    ('GradePlannerScreen', () => GradePlannerScreen(cgpaData: cgpa)),
+    for (final tab in CgpaTargetTab.values)
+      (
+        'CgpaTargetScreen ${tab.name}',
+        () => CgpaTargetScreen(cgpaData: cgpa, initialTab: tab),
+      ),
     ('CgpaTrajectoryScreen', () => CgpaTrajectoryScreen(cgpaData: cgpa)),
     ('GuideScreen', () => const GuideScreen()),
     ('CourseCatalogScreen', () => const CourseCatalogScreen(initialBranch: 'A7')),

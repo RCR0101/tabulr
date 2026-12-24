@@ -18,9 +18,7 @@ class TimetableSettings {
   final TimetableSize size;
   final TimetableLayout layout;
 
-  /// Whether the credits-vs-credit-hours notice has been dismissed for this
-  /// timetable. Per timetable rather than per account: the choice it prompts
-  /// for is made per timetable, so a new one asks again.
+  /// Whether the credits-or-hours notice has been dismissed for this timetable.
   final bool creditBasisNoticeDismissed;
 
   /// The layout chosen on a phone, kept apart so a phone's day view does not
@@ -99,6 +97,8 @@ class UserSettings {
   final Set<String> completedTutorials;
   final Set<String> acadDriveBookmarks;
   final Set<String> starredCourses;
+  /// The timetable every page opens on. Empty means Tabulr picks.
+  final String defaultTimetableId;
   final DateTime lastUpdated;
 
   const UserSettings({
@@ -113,6 +113,7 @@ class UserSettings {
     this.completedTutorials = const {},
     this.acadDriveBookmarks = const {},
     this.starredCourses = const {},
+    this.defaultTimetableId = '',
     required this.lastUpdated,
   });
 
@@ -131,6 +132,8 @@ class UserSettings {
       'completedTutorials': completedTutorials.toList(),
       'acadDriveBookmarks': acadDriveBookmarks.toList(),
       'starredCourses': starredCourses.toList(),
+      if (defaultTimetableId.isNotEmpty)
+        'defaultTimetableId': defaultTimetableId,
       'lastUpdated': lastUpdated.toIso8601String(),
     };
   }
@@ -161,6 +164,7 @@ class UserSettings {
       completedTutorials: Set<String>.from(json['completedTutorials'] ?? []),
       acadDriveBookmarks: Set<String>.from(json['acadDriveBookmarks'] ?? []),
       starredCourses: Set<String>.from(json['starredCourses'] ?? []),
+      defaultTimetableId: json['defaultTimetableId'] as String? ?? '',
       lastUpdated: parseDateTime(json['lastUpdated']),
     );
   }
@@ -194,6 +198,7 @@ class UserSettings {
     Set<String>? completedTutorials,
     Set<String>? acadDriveBookmarks,
     Set<String>? starredCourses,
+    String? defaultTimetableId,
     DateTime? lastUpdated,
   }) {
     return UserSettings(
@@ -208,6 +213,7 @@ class UserSettings {
       completedTutorials: completedTutorials ?? this.completedTutorials,
       acadDriveBookmarks: acadDriveBookmarks ?? this.acadDriveBookmarks,
       starredCourses: starredCourses ?? this.starredCourses,
+      defaultTimetableId: defaultTimetableId ?? this.defaultTimetableId,
       lastUpdated: lastUpdated ?? DateTime.now(),
     );
   }
@@ -236,6 +242,7 @@ class UserSettings {
     return copyWith(
       timetableSettings: newTimetableSettings,
       customTimetableOrder: newCustomOrder,
+      defaultTimetableId: defaultTimetableId == timetableId ? '' : null,
       lastUpdated: DateTime.now(),
     );
   }

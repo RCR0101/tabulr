@@ -81,9 +81,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('guest-sign-in-button')));
     await tester.pump();
 
-    expect(find.text('Opening Tabulr...'), findsOneWidget);
+    expect(find.text('Opening Tabulr…'), findsOneWidget);
     expect(find.text('Sign in with Google'), findsOneWidget);
-    expect(find.text('Signing in...'), findsNothing);
+    expect(find.text('Signing in…'), findsNothing);
 
     guest.complete();
     await tester.pumpAndSettle();
@@ -100,9 +100,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('google-sign-in-button')));
     await tester.pump();
 
-    expect(find.text('Signing in...'), findsOneWidget);
+    expect(find.text('Signing in…'), findsOneWidget);
     expect(find.text('Continue as Guest'), findsOneWidget);
-    expect(find.text('Opening Tabulr...'), findsNothing);
+    expect(find.text('Opening Tabulr…'), findsNothing);
 
     signIn.complete(AuthSignInResult.signedIn);
     await tester.pumpAndSettle();

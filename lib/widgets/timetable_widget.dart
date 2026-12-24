@@ -7,9 +7,7 @@ import '../models/timetable.dart';
 import '../models/export_options.dart';
 import '../models/timetable_display.dart';
 import '../services/ui/responsive_service.dart';
-import '../screens/quick_replace_screen.dart';
 import '../utils/datetime_utils.dart';
-import '../utils/page_transitions.dart';
 import 'timetable/course_palette.dart';
 import 'timetable/timetable_agenda.dart';
 import 'timetable/timetable_day_view.dart';
@@ -20,11 +18,7 @@ export '../models/timetable_display.dart';
 
 import '../utils/design_constants.dart';
 import '../models/app_theme.dart';
-/// The editor's opt-in overrides for rules that normally refuse a section add.
-///
-/// All three are session-only switches in the timetable toolbar's settings
-/// menu. The editor refuses to turn one off while the violation it allowed is
-/// still on the grid.
+/// The editor's opt-in overrides for refusing a section, for this session only.
 enum TimetableBypass {
   /// Two courses whose midsem/compre fall in the same slot.
   examClash,
@@ -52,10 +46,8 @@ class TimetableWidget extends StatefulWidget {
   final Function(TimetableLayout)? onLayoutChanged;
   final bool isForExport;
 
-  /// Renders the grid without the editing toolbar (density/fit/undo/save/…),
-  /// but keeps normal on-screen behaviour: responsive layout, scrolling, and
-  /// hour cropping. For read-only contexts like the comparison view — unlike
-  /// [isForExport], which forces a full desktop grid sized for image capture.
+  /// Shows the grid without the editing toolbar. Unlike [isForExport], it stays
+  /// responsive.
   final bool readOnly;
   final GlobalKey? tableKey;
   final bool hasUnsavedChanges;
@@ -66,8 +58,8 @@ class TimetableWidget extends StatefulWidget {
   final List<Course>? availableCourses;
   final List<SelectedSection>? selectedSections;
 
-  /// Applies a Quick Replace week; false when refused. Null hides the button.
-  final bool Function(List<SelectedSection> newSections)? onSectionShuffle;
+  /// Opens replacing a course. Null hides the button.
+  final VoidCallback? onReplace;
 
   /// Switch a course to another section of the same kind, from the grid's
   /// long-press "other sections" ghosts. Null hides the affordance.
@@ -78,9 +70,7 @@ class TimetableWidget extends StatefulWidget {
   final bool canRedo;
   final VoidCallback? onShowStats;
 
-  /// The editor's clash/credit bypass state, shown in the toolbar's settings
-  /// menu. All default off — consumers without an editor (comparison, export)
-  /// never see the menu.
+  /// The editor's bypass state, shown in the toolbar's settings menu.
   final bool allowExamClash;
   final bool allowSectionClash;
   final bool allowCreditBypass;
@@ -88,9 +78,8 @@ class TimetableWidget extends StatefulWidget {
   /// Current credit load, for the credit row's "over limit" status line.
   final double? currentCredits;
 
-  /// Called when a bypass switch flips; returns true when the editor accepted
-  /// the change. The editor refuses to turn a bypass off while its violation
-  /// is still on the grid — the switch then stays where it was.
+  /// Called when a bypass switch flips; false when the editor refuses because
+  /// the clash is still on the grid.
   final bool Function(TimetableBypass bypass, bool allowed)? onBypassChanged;
 
   const TimetableWidget({
@@ -115,7 +104,7 @@ class TimetableWidget extends StatefulWidget {
     this.exportOptions,
     this.availableCourses,
     this.selectedSections,
-    this.onSectionShuffle,
+    this.onReplace,
     this.onSwitchSection,
     this.onUndo,
     this.onRedo,
@@ -127,7 +116,11 @@ class TimetableWidget extends StatefulWidget {
     this.allowCreditBypass = false,
     this.currentCredits,
     this.onBypassChanged,
+    this.fadedSections = const {},
   });
+
+  /// "code-section" keys drawn faintly on the grid.
+  final Set<String> fadedSections;
 
   @override
   State<TimetableWidget> createState() => _TimetableWidgetState();
@@ -161,9 +154,9 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         ResponsiveService.isTablet(context);
   }
 
-  bool get _canShowQuickReplace {
+  bool get _canReplace {
     return !widget.isForExport &&
-        widget.onSectionShuffle != null &&
+        widget.onReplace != null &&
         widget.availableCourses != null &&
         widget.selectedSections != null &&
         widget.selectedSections!.isNotEmpty;
@@ -199,21 +192,6 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     return seen;
   }
 
-  void _showQuickReplaceDialog() {
-    if (!_canShowQuickReplace) return;
-    Navigator.push(
-      context,
-      FadeSlidePageRoute(
-        page: QuickReplaceScreen(
-          availableCourses: widget.availableCourses!,
-          selectedSections: widget.selectedSections!,
-          onApply: widget.onSectionShuffle!,
-          creditBasis: widget.creditBasis ?? CreditBasis.units,
-        ),
-      ),
-    );
-  }
-
   void _toggleFit() {
     final onSizeChanged = widget.onSizeChanged;
     if (onSizeChanged == null) return;
@@ -224,36 +202,26 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   }
 
   /// Units or contact hours, for the whole timetable.
-  ///
-  /// A toggle rather than a menu: there are exactly two, and which one is on
-  /// changes what the course list contains — that is worth showing at a glance
-  /// instead of hiding one tap deep.
   Widget _buildBasisToggle(BuildContext context, {bool compact = false}) {
     final scheme = Theme.of(context).colorScheme;
     final current = widget.creditBasis ?? CreditBasis.units;
 
-    // Per segment, not around the whole control: a tooltip on the wrapper
-    // describes the current selection wherever the pointer is, so hovering
-    // "Credit hours" while on credits explained credits. Each segment says what
-    // IT is, which is the question hovering asks.
+    // One tooltip per segment, so each explains itself and not the current
+    // choice.
     return SegmentedButton<CreditBasis>(
-      // Compact drops the words, not a segment: both stay reachable, and the
-      // icons are the same ones the labels sit beside at full width. Worth
-      // roughly 110px, which is a whole action kept out of the overflow menu
-      // at laptop widths — and it is why the tooltips have to carry the
-      // meaning once the labels are gone.
+      // Compact shows only the icons, so the tooltips carry the meaning.
       segments: [
         ButtonSegment(
           value: CreditBasis.units,
           label: compact ? null : const Text('Units'),
           icon: const Icon(Icons.workspace_premium_outlined, size: 15),
-          tooltip: 'Units — 2025 batch and earlier',
+          tooltip: 'Units: 2025 batch and earlier',
         ),
         ButtonSegment(
           value: CreditBasis.hours,
           label: compact ? null : const Text('Credit hours'),
           icon: const Icon(Icons.schedule_outlined, size: 15),
-          tooltip: 'Credit hours — 2026 batch onwards',
+          tooltip: 'Credit hours: 2026 batch onwards',
         ),
       ],
       selected: {current},
@@ -293,6 +261,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             : TimetableSize.values;
 
     return PopupMenuButton<String>(
+      borderRadius: AppDesign.buttonBorderRadius(context),
       enabled: widget.onSizeChanged != null,
       tooltip: 'Row density',
       onSelected: (value) {
@@ -359,9 +328,8 @@ class _TimetableWidgetState extends State<TimetableWidget> {
 
   // ── Bypass menu ───────────────────────────────────────────────────────────
 
-  /// Clashes among the current selection, however they got there (an active
-  /// bypass or a timetable loaded with one). Empty when the caller didn't
-  /// supply the data to compute them.
+  /// Clashes among the current selection. Empty when the caller gave no data to
+  /// compute them.
   List<ClashWarning> get _currentWarnings {
     final sections = widget.selectedSections;
     final courses = widget.availableCourses;
@@ -388,11 +356,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   String? get _sectionClashStatus =>
       _clashStatus((w) => w.type == ClashType.regularClass);
 
-  /// The credit row's status line, shown only while over the cap.
-  ///
-  /// Measured against the ceiling for this timetable's own basis: a 2026-batch
-  /// timetable counts contact hours against 70, not units against 25, and the
-  /// noun has to follow the number or half the students read the wrong one.
+  /// The credit row's status line, shown only while over this basis's cap.
   String? get _creditStatus {
     final credits = widget.currentCredits;
     final basis = widget.creditBasis ?? CreditBasis.units;
@@ -402,12 +366,10 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         credits == credits.roundToDouble()
             ? credits.toInt()
             : credits.toStringAsFixed(1);
-    return '$fmt/${cap.toInt()} ${basis.label} — over limit';
+    return '$fmt/${cap.toInt()} ${basis.label}, over limit';
   }
 
-  /// The clash/credit bypass switches. They live in a popup so the toolbar
-  /// stays one icon wide; while any bypass is on, a dot on the icon keeps the
-  /// risky state visible without opening the menu.
+  /// The bypass switches, in a popup. A dot on the icon shows when any is on.
   Widget _buildBypassMenu(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final anyActive =
@@ -416,7 +378,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         widget.allowCreditBypass;
 
     return PopupMenuButton<String>(
-      tooltip: 'Clash & credit bypasses',
+      tooltip: 'Allow clashes or extra units',
       itemBuilder:
           (context) => [
             _bypassItem(
@@ -432,7 +394,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             _bypassItem(
               context,
               TimetableBypass.creditLimit,
-              'Bypass credit limit',
+              'Allow going over the unit limit',
             ),
           ],
       icon: Badge(
@@ -453,15 +415,11 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     String title,
   ) {
     final scheme = Theme.of(context).colorScheme;
-    // Optimistic copy of the switch position, kept for the lifetime of this
-    // open menu. The editor's setState only reaches State.widget on the next
-    // build pass, so reading the prop alone would keep showing the pre-toggle
-    // value until the menu was dismissed and reopened.
+    // The switch's position while the menu is open; the prop doesn't update
+    // until it is reopened.
     bool? optimistic;
     return PopupMenuItem<String>(
-      // Disabled so tapping the row never dismisses the menu — the switch is
-      // the only control. Text styles below are explicit so the disabled
-      // state doesn't dim them.
+      // Disabled so tapping the row doesn't close the menu.
       enabled: false,
       child: StatefulBuilder(
         builder: (context, setMenuState) {
@@ -504,9 +462,8 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                   final accepted =
                       widget.onBypassChanged?.call(bypass, v) ?? false;
                   if (accepted) setMenuState(() => optimistic = v);
-                  // A refused toggle (the violation is still on the grid)
-                  // leaves optimistic unset, so the switch stays put; the
-                  // editor's toast says why.
+                  // Refused: the switch stays put and the editor's toast says
+                  // why.
                 },
               ),
             ],
@@ -534,6 +491,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             ];
 
     return PopupMenuButton<TimetableLayout>(
+      borderRadius: AppDesign.buttonBorderRadius(context),
       enabled: widget.onLayoutChanged != null,
       tooltip: 'Layout',
       onSelected: (layout) {
@@ -699,7 +657,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   Widget _buildOverflowMenu({bool includeOnlyClear = false}) {
     if (widget.isForExport) return const SizedBox.shrink();
     final hasAutoLoad = !includeOnlyClear && widget.onAutoLoadCDCs != null;
-    final hasReplace = !includeOnlyClear && _canShowQuickReplace;
+    final hasReplace = !includeOnlyClear && _canReplace;
     final hasClear = widget.timetableSlots.isNotEmpty && widget.onClear != null;
     final hasStats =
         !includeOnlyClear &&
@@ -719,7 +677,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             widget.onAutoLoadCDCs?.call();
             break;
           case 'replace':
-            _showQuickReplaceDialog();
+            widget.onReplace?.call();
             break;
           case 'clear':
             ResponsiveService.triggerHeavyFeedback(context);
@@ -737,7 +695,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                 value: 'auto_load',
                 child: ListTile(
                   leading: Icon(Icons.school_outlined),
-                  title: Text('Auto Load CDCs'),
+                  title: Text('Add compulsory courses'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
@@ -746,7 +704,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                 value: 'replace',
                 child: ListTile(
                   leading: Icon(Icons.swap_horiz_rounded),
-                  title: Text('Quick Replace'),
+                  title: Text('Replace a course'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
@@ -825,14 +783,14 @@ class _TimetableWidgetState extends State<TimetableWidget> {
               widget.onAutoLoadCDCs!();
             },
             icon: const Icon(Icons.school_outlined, size: 19),
-            tooltip: 'Auto Load CDCs',
+            tooltip: 'Add compulsory courses',
             visualDensity: VisualDensity.compact,
           ),
-        if (_canShowQuickReplace)
+        if (_canReplace)
           IconButton(
-            onPressed: _showQuickReplaceDialog,
+            onPressed: widget.onReplace,
             icon: const Icon(Icons.swap_horiz_rounded, size: 19),
-            tooltip: 'Quick Replace',
+            tooltip: 'Replace a course',
             visualDensity: VisualDensity.compact,
           ),
         if (widget.onShowStats != null && widget.timetableSlots.isNotEmpty)
@@ -852,13 +810,13 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             widget.onAutoLoadCDCs!();
           },
           icon: const Icon(Icons.school_outlined, size: 17),
-          label: const Text('Auto Load CDCs'),
+          label: const Text('Add compulsory courses'),
         ),
-      if (_canShowQuickReplace)
+      if (_canReplace)
         TextButton.icon(
-          onPressed: _showQuickReplaceDialog,
+          onPressed: widget.onReplace,
           icon: const Icon(Icons.swap_horiz_rounded, size: 17),
-          label: const Text('Quick Replace'),
+          label: const Text('Replace a course'),
         ),
       if (widget.onShowStats != null && widget.timetableSlots.isNotEmpty)
         TextButton.icon(
@@ -894,58 +852,61 @@ class _TimetableWidgetState extends State<TimetableWidget> {
           bottom: BorderSide(color: scheme.outline.withValues(alpha: 0.12)),
         ),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scale = MediaQuery.textScalerOf(context).scale(1);
-          final fullBreakpoint =
-              widget.onCreditBasisChanged == null ? 960.0 : 1240.0;
-          final mediumBreakpoint =
-              widget.onCreditBasisChanged == null ? 780.0 : 880.0;
-          final full =
-              !_isMobile &&
-              constraints.maxWidth >= fullBreakpoint * scale.clamp(1, 1.5);
-          final medium =
-              !_isMobile &&
-              constraints.maxWidth >= mediumBreakpoint * scale.clamp(1, 1.25);
-
-          if (full) {
-            return Row(
-              children: [
-                ..._buildPrimaryControls(compact: false),
-                const Spacer(),
-                ..._buildDirectActions(),
-                _buildSaveControl(),
-              ],
-            );
-          }
-
-          if (medium) {
-            return Row(
-              children: [
-                ..._buildPrimaryControls(compact: true),
-                const Spacer(),
-                ..._buildDirectActions(iconOnly: true),
-                _buildOverflowMenu(includeOnlyClear: true),
-                _buildSaveControl(),
-              ],
-            );
-          }
-
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: constraints.maxWidth),
-              child: Row(
+      child: Material(
+        type: MaterialType.transparency,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            final fullBreakpoint =
+                widget.onCreditBasisChanged == null ? 1020.0 : 1300.0;
+            final mediumBreakpoint =
+                widget.onCreditBasisChanged == null ? 780.0 : 880.0;
+            final full =
+                !_isMobile &&
+                constraints.maxWidth >= fullBreakpoint * scale.clamp(1, 1.5);
+            final medium =
+                !_isMobile &&
+                constraints.maxWidth >= mediumBreakpoint * scale.clamp(1, 1.25);
+  
+            if (full) {
+              return Row(
                 children: [
-                  ..._buildPrimaryControls(compact: true),
-                  const SizedBox(width: 2),
-                  _buildOverflowMenu(),
+                  ..._buildPrimaryControls(compact: false),
+                  const Spacer(),
+                  ..._buildDirectActions(),
                   _buildSaveControl(),
                 ],
+              );
+            }
+  
+            if (medium) {
+              return Row(
+                children: [
+                  ..._buildPrimaryControls(compact: true),
+                  const Spacer(),
+                  ..._buildDirectActions(iconOnly: true),
+                  _buildOverflowMenu(includeOnlyClear: true),
+                  _buildSaveControl(),
+                ],
+              );
+            }
+  
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: Row(
+                  children: [
+                    ..._buildPrimaryControls(compact: true),
+                    const SizedBox(width: 2),
+                    _buildOverflowMenu(),
+                    _buildSaveControl(),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -1075,6 +1036,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         incompleteSelectionWarnings: widget.incompleteSelectionWarnings,
         onSlotTap: _showBlockDetail,
         onRemoveSection: widget.onRemoveSection,
+        fadedSections: widget.fadedSections,
         alternatives: widget.readOnly ? null : widget.availableCourses,
         onSectionSwap: widget.onSwitchSection == null || widget.readOnly
             ? null
@@ -1090,10 +1052,8 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         widget.size == TimetableSize.fit
             ? TimetableSize.extraLarge
             : widget.size;
-    // Size the whole surface to the grid's own width so the exam-schedule table
-    // spans exactly the timetable's width. A bounded width also keeps `stretch`
-    // and the exam Table's Flex columns valid under the unbounded export
-    // overlay, which supplies no width of its own.
+    // Sized to the grid so the exam table matches its width, and because the
+    // export overlay gives no width.
     const gridPadding = 12.0; // EdgeInsets.all below
     const borderWidth = 1.0; // Border.all below
     final surfaceWidth =
@@ -1102,10 +1062,8 @@ class _TimetableWidgetState extends State<TimetableWidget> {
           size: effectiveSize,
         ) +
         (gridPadding + borderWidth) * 2;
-    // The boundary sits outside the frame, over an opaque fill: a boundary
-    // *inside* the coloured Container captured only the grid's own painting and
-    // wrote a transparent-background PNG. The fill also covers the margin and
-    // the rounded corners, which the Container's own colour does not reach.
+    // Outside the frame and over an opaque fill, or the PNG gets a transparent
+    // background.
     return RepaintBoundary(
       key: widget.tableKey,
       child: ColoredBox(
@@ -1134,10 +1092,8 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                   size: effectiveSize,
                   palette: palette,
                   isForExport: true,
-                  // The PNG crops the same way the grid on screen does, so what
-                  // is shared matches what was designed. "Show full week" is a
-                  // viewing preference and does not reach this instance, which
-                  // the export builds fresh in an overlay.
+                  // "Show full week" is a viewing preference and doesn't affect
+                  // the export.
                   showAllHours: false,
                   visibleFields: _visibleFields,
                   incompleteSelectionWarnings:
@@ -1257,7 +1213,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             const SizedBox(height: 16),
             _detailRow(Icons.person_outline, block.slot.instructor, scheme),
             const SizedBox(height: 10),
-            _detailRow(Icons.room_outlined, block.slot.room, scheme),
+            _detailRow(Icons.room_outlined, roomLabel(block.slot.room), scheme),
             const SizedBox(height: 10),
             _detailRow(Icons.schedule_outlined, meetings.join(', '), scheme),
             if (!sheet) const Spacer(),
@@ -1314,9 +1270,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
 
   // ── Exam schedule (export only) ───────────────────────────────────────────
 
-  /// Date order with "no exam" last rather than first, which is what a null
-  /// sorts as by default and would put the courses with nothing scheduled at
-  /// the top of a list read for what comes next.
+  /// Date order, with "no exam" last.
   static int _compareExamDates(DateTime? a, DateTime? b) {
     if (a == null && b == null) return 0;
     if (a == null) return 1;
@@ -1330,11 +1284,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     if (courses.isEmpty || sections.isEmpty) return const SizedBox.shrink();
 
     final selectedCodes = sections.map((s) => s.courseCode).toSet();
-    // Chronological by midsem, because the exported image is what a student
-    // pins up during exam week: they read it to find out what is next, and
-    // alphabetical by course code answers a question nobody asks. Courses with
-    // no midsem sort last — they have nothing to be next — and ties break on
-    // the compre date, then the code, so the order is stable across exports.
+    // By midsem date, then compre, then code. Courses with no midsem go last.
     final examCourses =
         courses
             .where(
@@ -1360,9 +1310,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
 
     String fmtDate(DateTime d) =>
         '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-    // The campus-specific clock time, not the FN/AN shorthand — a midsem sits in
-    // one of MS1–MS4, which the old `s == FN ? 'FN' : 'AN'` mislabelled as "AN"
-    // for every one of them.
+    // The campus's clock time, not the FN/AN code.
     String fmtSlot(TimeSlot s) =>
         TimeSlotInfo.getTimeSlotName(s, campus: CampusService.campusId);
 
@@ -1505,7 +1453,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         child: Text(
           '—',
           style: TextStyle(
-            color: scheme.onSurface.withValues(alpha: 0.3),
+            color: scheme.onSurfaceVariant,
             fontSize: 14,
           ),
         ),

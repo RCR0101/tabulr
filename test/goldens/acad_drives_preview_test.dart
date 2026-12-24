@@ -10,13 +10,8 @@ import 'package:timetable_maker/services/data/courses_master_service.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// Renders the Acad Drives screen (course list, then one course) so the design
-/// can be looked at. Writing the PNGs is the point.
-///
-/// The shard is shaped on the real CS F111 one (923 files, 10 drives, every
-/// resource type, most files undated): drive names are long and chosen by
-/// students, contributors are several people, and `unclassified` sits in the
-/// index as a course.
+/// Renders the Acad Drives screen to PNGs. The shard is shaped on the real CS
+/// F111 one.
 const _titles = {
   'CS F111': 'Computer Programming',
   'MATH F111': 'Mathematics I',

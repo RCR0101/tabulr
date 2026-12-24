@@ -74,14 +74,8 @@ class AuditEntry {
       };
 }
 
-/// Records admin-dashboard actions to an in-memory audit trail (newest first)
-/// and forwards them to [SecureLogger]. Each entry captures the action, its
-/// result, an outcome level (SUCCESS / WARNING / ERROR), and the responsible
-/// admin.
-///
-/// The actor is resolved lazily via [actorResolver]; the default reads the
-/// signed-in user from [AuthService]. Tests can override it to avoid touching
-/// Firebase.
+/// Records admin actions in memory, newest first, and forwards them to
+/// [SecureLogger]. Tests can override [actorResolver].
 class AdminAuditLogger extends ChangeNotifier {
   static final AdminAuditLogger _instance = AdminAuditLogger._internal();
   factory AdminAuditLogger() => _instance;
@@ -110,7 +104,6 @@ class AdminAuditLogger extends ChangeNotifier {
     }
   }
 
-  /// Log a successful admin action.
   void success(String action, String result, [Map<String, dynamic>? details]) =>
       _record(AuditOutcome.success, action, result, details);
 
@@ -155,9 +148,7 @@ class AdminAuditLogger extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sends the full, *unmasked* audit record to the remote logger worker so the
-  /// R2 trail preserves the responsible admin's identity. (The SecureLogger
-  /// path also reaches R2, but masks the actor's email.)
+  /// Sends the unmasked record, so the R2 trail keeps the admin's identity.
   void _forwardToRemoteSink(AuditEntry entry) {
     try {
       final levelIndex = entry.outcome == AuditOutcome.error

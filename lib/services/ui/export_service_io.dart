@@ -13,7 +13,6 @@ class ExportServiceStub {
       // Use custom path (assume it's a directory, append filename)
       filePath = '$customPath/timetable.png';
     } else {
-      // Use default Documents directory
       final directory = await getApplicationDocumentsDirectory();
       filePath = '${directory.path}/timetable.png';
     }
@@ -25,7 +24,6 @@ class ExportServiceStub {
   }
   
   static Future<String> saveIcsContent(String icsContent) async {
-    // Use default Documents directory
     final directory = await getApplicationDocumentsDirectory();
     final filePath = '${directory.path}/timetable.ics';
     
@@ -42,7 +40,6 @@ class ExportServiceStub {
       // Use custom path (assume it's a directory, append filename)
       filePath = '$customPath/timetable.tt';
     } else {
-      // Use default Documents directory
       final directory = await getApplicationDocumentsDirectory();
       filePath = '${directory.path}/timetable.tt';
     }

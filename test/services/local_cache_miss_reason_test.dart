@@ -8,9 +8,7 @@ import 'package:timetable_maker/services/data/local_cache_service.dart';
 
 import '../helpers/fake_path_provider.dart';
 
-/// readIfFresh's miss reasons feed the fetch_courses perf log, which is how
-/// cache misses in production get attributed. A wrong reason sends that
-/// investigation the wrong way, so each branch is pinned here.
+/// Perf logs use these reasons to explain cache misses.
 void main() {
   late Directory tempDir;
   final cache = LocalCacheService();

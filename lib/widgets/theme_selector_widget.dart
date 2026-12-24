@@ -5,6 +5,7 @@ import '../services/ui/responsive_service.dart';
 import '../services/ui/theme_preferences_controller.dart';
 import '../services/ui/theme_service.dart';
 import '../utils/design_constants.dart';
+import 'common/app_tappable.dart';
 
 class ThemeSelectorWidget extends StatelessWidget {
   const ThemeSelectorWidget({super.key});
@@ -341,7 +342,7 @@ class ThemePreviewCard extends StatelessWidget {
       label: '${theme.displayName} theme',
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
+        child: AppTappable(
           onTap: isSelected ? null : onTap,
           borderRadius: radius,
           child: AnimatedContainer(

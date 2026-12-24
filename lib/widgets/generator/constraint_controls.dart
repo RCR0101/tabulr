@@ -1,13 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
-/// Small shared pieces of the generator's constraints panel.
-///
-/// These were `_buildX()` methods on the generator's 2.6k-line `State`. As
-/// methods they had no identity to the framework, so every one of them re-ran
-/// whenever anything in the panel rebuilt. As `const`-constructible widgets
-/// Flutter can skip the ones whose inputs are unchanged — and the three
-/// avoidance lists, which were near-identical 56-line copies, collapse into one.
+/// Shared pieces of the generator's constraints panel.
 
 /// Section heading with an "Add" action, above a list of chips.
 class ChipListSection extends StatelessWidget {
@@ -153,7 +147,7 @@ class RequireToggle extends StatelessWidget {
             Expanded(
               child: Text(
                 value
-                    ? 'Required — may return no timetables'
+                    ? 'Required. May return no timetables'
                     : 'Require this (hard filter)',
                 style: TextStyle(
                   fontSize: 12,

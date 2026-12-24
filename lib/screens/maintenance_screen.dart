@@ -3,10 +3,8 @@ import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
 
-/// Full-screen "Tabulr is down" state shown by the maintenance kill switch.
-///
-/// Purely presentational: it takes the message to display and a retry callback.
-/// The decision to show it lives in the root gate (see `MaintenanceGate`).
+/// Full-screen "Tabulr is down" state. `MaintenanceGate` decides when to show
+/// it.
 class MaintenanceScreen extends StatefulWidget {
   final String message;
 
@@ -30,9 +28,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The maintenance gate renders this screen *instead of* the app shell,
-    // which is where ToastService is normally initialized. Wire it to this
-    // screen's overlay so retry feedback can surface here too.
+    // The app shell, which normally sets up toasts, isn't mounted here.
     ToastService.init(context);
   }
 
@@ -42,7 +38,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     try {
       final available = await widget.onRetry();
       if (!available && mounted) {
-        ToastService.showWarning('Still down — please check back later.');
+        ToastService.showWarning('Still down. Please check back later.');
       }
     } finally {
       if (mounted) setState(() => _checking = false);

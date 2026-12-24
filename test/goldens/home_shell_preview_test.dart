@@ -13,11 +13,8 @@ import 'package:timetable_maker/widgets/workspace_frame.dart';
 import '../helpers/preview_harness.dart';
 import '../helpers/test_data.dart';
 
-/// The home page (Timetables) inside the app shell, at phone and desktop.
-///
-/// `TimetablesScreen` itself subscribes to Firebase Auth in `initState`, so the
-/// body here is its real app bar and real library cards without the list's
-/// loading. Writes PNGs; asserts only that nothing threw.
+/// Renders the home page inside the app shell. Uses its real app bar and cards,
+/// since `TimetablesScreen` needs Firebase.
 void main() {
   setUpAll(loadPreviewFont);
 
@@ -110,10 +107,12 @@ void main() {
                               canDelete: true,
                               updatedLabel: 'Edited 16 Dec',
                               onOpen: (_) {},
-                              onInsights: () {},
+                              onStats: () {},
                               onRename: () {},
                               onDuplicate: () {},
                               onDelete: () {},
+                              isDefault: i == 0,
+                              onToggleDefault: () {},
                             ),
                         ],
                       ),

@@ -32,7 +32,7 @@ void main() {
       final stats = TimetableStats.fromTimetable(makeTimetable(courses: courses));
 
       expect(stats.hasExamClusters, isTrue);
-      expect(stats.worstClusterSize, 2);
+      expect(stats.tightestExams!.exams.length, 2);
       // The lone April exam is still in allExams but not in any cluster.
       expect(stats.allExams, hasLength(3));
     });
@@ -130,9 +130,7 @@ void main() {
     });
 
     test('a credit-hours timetable reports hours, not zero credits', () {
-      // Summing totalCredits reported 0 for these: their courses have no unit
-      // count at all, so the stats sheet, the comparison screen and the
-      // timetable list card all showed an empty load.
+      // These courses have no unit count, so summing totalCredits gave 0.
       final chem = Course.fromJson({
         'courseCode': 'CHEM U101',
         'courseTitle': 'Atomic Structure',

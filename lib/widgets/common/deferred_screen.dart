@@ -4,11 +4,6 @@ import '../../utils/design_constants.dart';
 import 'shimmer_loading.dart';
 
 /// Loads a `deferred as` library before building the screen inside it.
-///
-/// On web the compiler emits a separate part file, fetched only when
-/// [loadLibrary] is first awaited — worth it for anything large that most
-/// sessions never open. The runtime caches the load, so a second visit to a
-/// deferred screen resolves immediately and shows no loading state.
 class DeferredScreen extends StatefulWidget {
   /// The generated `loadLibrary` of the deferred import.
   final Future<void> Function() load;

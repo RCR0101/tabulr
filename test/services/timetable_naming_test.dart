@@ -4,13 +4,8 @@ import 'package:timetable_maker/models/timetable_constraints.dart';
 import 'package:timetable_maker/services/core/timetable_generator.dart';
 import '../helpers/test_data.dart';
 
-/// Names shown on the generated-timetable cards.
-///
-/// A name has one job: tell two options apart. The original implementation
-/// derived it purely from week *shape* (free days, first/last hour, peak load),
-/// so options that differ only in which section they picked — the common case,
-/// since sections of a course usually sit in the same slots — all collapsed to
-/// the same label and every one after the first fell back to "Option N".
+/// Names on the generated-timetable cards must tell options apart, even when
+/// they differ only by section.
 
 Future<List<String>> _namesFor(
   List<Course> courses, {
@@ -38,9 +33,8 @@ void main() {
 
   test('options that differ only by section are named by that section',
       () async {
-    // Every section sits in the same slots, so all combinations have an
-    // identical week shape. The section choice is the only real difference and
-    // is what the name has to carry.
+    // Every combination has the same week shape, so the name has to carry the
+    // section.
     final courses = [
       makeCourse(
         courseCode: 'CS F111',
@@ -71,9 +65,7 @@ void main() {
   });
 
   test('no name is a bare "Option N"', () async {
-    // "Option 3" is unusable twice over: it says nothing about the timetable,
-    // and its number was the pre-ranking index, so it did not even match the
-    // position the card appeared in.
+    // "Option 3" says nothing about the timetable.
     final names = await _namesFor(fiveCourseRealistic());
 
     for (final name in names) {

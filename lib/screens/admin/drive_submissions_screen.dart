@@ -334,6 +334,7 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
             ),
             const SizedBox(height: AppDesign.spacingSm),
             InkWell(
+              borderRadius: AppDesign.borderRadiusSm,
               onTap: () {
                 final uri = Uri.tryParse(link);
                 if (uri != null && (uri.isScheme('https') || uri.isScheme('http'))) {

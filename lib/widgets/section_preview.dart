@@ -27,11 +27,8 @@ class SectionPreview {
   int get hashCode => Object.hash(course.courseCode, section.sectionId);
 }
 
-/// Joins a course list to the week shown beside it: pointing at a section in
-/// the list draws it on the grid.
-///
-/// Only wrapped around layouts showing both at once. Without one, a tap on the
-/// section opens the week instead ([showSectionPreview]).
+/// Joins a course list to the week beside it: pointing at a section draws it on
+/// the grid. Without one, a tap opens the week instead ([showSectionPreview]).
 class SectionPreviewScope extends StatefulWidget {
   const SectionPreviewScope({super.key, required this.child, this.initial});
 
@@ -71,10 +68,7 @@ class _SectionPreviewInherited extends InheritedWidget {
       preview != old.preview;
 }
 
-/// A section's row in the course list, as the thing that previews it.
-///
-/// Mouse: pointing at it. Keyboard: reaching its button. Finger: a tap, and
-/// another to put it away.
+/// A section's row that previews it on hover, keyboard focus or tap.
 class SectionPreviewTarget extends StatefulWidget {
   const SectionPreviewTarget({
     super.key,

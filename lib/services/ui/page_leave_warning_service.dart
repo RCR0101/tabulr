@@ -1,15 +1,8 @@
 import 'package:flutter/foundation.dart';
 import '../../utils/web_utils.dart' as web_utils;
 
-/// Tracks unsaved work across the app and, on web, wires up a single
-/// `beforeunload` prompt so a refresh/tab-close warns the user.
-///
-/// Multiple screens can have unsaved changes at the same time (e.g. the CGPA
-/// tab stays alive in the shell's IndexedStack while the timetable editor is
-/// pushed on top), so dirty state is tracked per named [source]. The browser
-/// listener is attached while *any* source is dirty and removed once none are,
-/// which also means a screen that forgets to clean up can't leak a stale prompt
-/// onto unrelated screens.
+/// Tracks unsaved work by [source] and, on web, warns before a refresh or tab
+/// close while any source is dirty.
 class PageLeaveWarningService {
   static final PageLeaveWarningService _instance =
       PageLeaveWarningService._internal();

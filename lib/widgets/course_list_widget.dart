@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import '../screens/course_screen.dart';
 import '../constants/app_constants.dart';
 import '../models/academic_record.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
 import 'common/course_record_badge.dart';
 import 'section_preview.dart';
+import 'timetable/course_palette.dart';
 import '../utils/course_utils.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/data/campus_service.dart';
@@ -19,36 +21,26 @@ class CourseListWidget extends StatelessWidget {
   onSectionToggle;
   final bool showOnlySelected;
 
-  /// Catalog used to resolve [selectedSections] back to courses for the
-  /// exam-clash checks. Defaults to [courses]. The elective browsers pass the
-  /// full catalog because their [courses] holds electives only, so a CDC
-  /// already on the timetable would otherwise be invisible to those checks.
+  /// Used to resolve [selectedSections] for exam checks; defaults to [courses].
+  /// Elective browsers pass the full catalogue.
   final List<Course>? catalog;
 
   /// Marks courses the student has already taken. Empty by default, in which
   /// case nothing extra is drawn.
   final AcademicRecord record;
 
-  /// Whether sections can be added to a timetable from here.
-  ///
-  /// False when the browser was opened without a timetable — from the timetable
-  /// LIST rather than from inside the editor. The Add button used to render
-  /// anyway, wired to a no-op callback, so it looked live and silently did
-  /// nothing. Browsing is still the point of the screen; only the action goes.
+  /// Whether sections can be added from here. False with no timetable open.
   final bool selectable;
 
-  /// The editor's "allow section clashes" bypass. When on, a schedule
-  /// conflict no longer disables the Add button — the reason line stays, so
-  /// the student still sees what they're colliding with. Duplicate section
-  /// types stay blocked either way.
+  /// By course code: the topic a search found, for courses not named for it.
+  final Map<String, String> covers;
+
+  /// The editor's "allow section clashes" bypass: a clash no longer disables
+  /// Add, but its reason still shows.
   final bool allowSectionClash;
 
-  /// What the host timetable counts in. A course offered both ways is shown on
-  /// this basis — the timetable-level toggle decides, so a card cannot put a
-  /// course on the grid counted differently from the timetable holding it.
-  ///
-  /// Null in the browsers with no timetable behind them, where the course's own
-  /// first variant is all there is to show.
+  /// What the host timetable counts in, which decides how a course offered both
+  /// ways is shown. Null with no timetable open.
   final CreditBasis? creditBasis;
 
   CourseListWidget({
@@ -60,6 +52,7 @@ class CourseListWidget extends StatelessWidget {
     this.catalog,
     this.record = AcademicRecord.empty,
     this.selectable = true,
+    this.covers = const {},
     this.allowSectionClash = false,
     this.creditBasis,
   });
@@ -76,11 +69,7 @@ class CourseListWidget extends StatelessWidget {
       '${s.courseCode}|${s.section.type}': s.sectionId,
   };
 
-  // Built once per widget instance rather than per tile. _getCourseClashes runs
-  // for every visible row, and it used to resolve each selected section's course
-  // with a firstWhere over the ~2,800-course list — O(rows x selected x catalog)
-  // on every scroll. The index makes the lookup O(1); _selectedCourses caches
-  // the resolved set the exam checks iterate.
+  // Built once per widget, because clash checks run for every visible row.
   late final Map<String, Course> _courseIndex = {
     for (final c in catalog ?? courses) c.courseCode: c,
   };
@@ -146,11 +135,8 @@ class CourseListWidget extends StatelessWidget {
   /// or null if no conflict.
   String? _getSectionConflict(Section section, String courseCode) {
     if (_occupiedSlots.isEmpty) return null;
-    // The course's *other* components still count: a lab that runs over its
-    // own course's lecture is a real clash, and the add is refused for it —
-    // the card used to skip the whole course and offer a live Add anyway.
-    // Only the component this row would replace is excluded; that one is
-    // being switched out, not collided with.
+    // A course's other components still count; only the one this row would
+    // replace is left out.
     for (final entry in section.schedule) {
       for (final day in entry.days) {
         final daySlots = _occupiedSlots[day];
@@ -199,7 +185,6 @@ class CourseListWidget extends StatelessWidget {
 
     final clashes = <String>[];
 
-    // Check mid-sem exam clashes
     if (course.midSemExam != null) {
       for (final selectedCourse in _selectedCourses) {
         if (selectedCourse.courseCode == course.courseCode) continue;
@@ -214,7 +199,6 @@ class CourseListWidget extends StatelessWidget {
       }
     }
 
-    // Check end-sem/comprehensive exam clashes
     if (course.endSemExam != null) {
       for (final selectedCourse in _selectedCourses) {
         if (selectedCourse.courseCode == course.courseCode) continue;
@@ -266,10 +250,7 @@ class CourseListWidget extends StatelessWidget {
           return _SectionState(
             section: section,
             isSelected: isSelected,
-            // Not a clash: you already picked an L (or T/P) for this
-            // course, so this row switches that one out rather than
-            // adding a second. Rendered differently from a clash,
-            // because it means something entirely different.
+            // Not a clash: this row replaces the section you already picked.
             switchesOut:
                 isSelected
                     ? null
@@ -287,6 +268,7 @@ class CourseListWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     List<Course> displayCourses;
+    final palette = CoursePalette.forSections(context, selectedSections);
 
     if (showOnlySelected) {
       final selectedCodes = <String>{
@@ -351,10 +333,12 @@ class CourseListWidget extends StatelessWidget {
           course: course,
           record: record,
           isSelectedCourse: isSelectedCourse,
+          accent: isSelectedCourse ? palette.colorFor(course.courseCode) : null,
           showOnlySelected: showOnlySelected,
           clashes: clashes,
           selectedSummary: _getSelectedSectionsText(course.courseCode),
           selectable: selectable,
+          covers: covers[course.courseCode],
           buildSectionStates: () => _buildSectionStates(course),
           onToggle:
               (sectionId, isSelected) =>
@@ -406,10 +390,7 @@ class _SectionState {
   final Section section;
   final bool isSelected;
 
-  /// The section of this same component already on the timetable, which taking
-  /// this row would replace. Null when there is none, so this row is a plain
-  /// Add. Distinct from [conflict]: nothing clashes, you have simply already
-  /// chosen — and choosing again is a switch, not a refusal.
+  /// The section this row would replace, or null for a plain Add.
   final String? switchesOut;
 
   /// The editor's section-clash bypass: a conflict informs but no longer
@@ -422,14 +403,7 @@ class _SectionState {
   bool get blocked => conflict != null && !clashAllowed;
 }
 
-/// A course, its metadata and its sections.
-///
-/// Rewritten from a hand-decorated Container + ExpansionTile whose subtitle was
-/// a column of six labelled sentences ("Instructor in Charge: …", "Credits: …",
-/// "MidSem: …"). That read as roughly six lines collapsed and eighteen expanded
-/// for a six-section course — poor for a screen whose whole job is scanning.
-/// Metadata is now one wrapped row of compact facts, and each section is one
-/// line instead of three.
+/// A course, its details and its sections, one line each.
 class _CourseCard extends StatefulWidget {
   const _CourseCard({
     super.key,
@@ -440,19 +414,25 @@ class _CourseCard extends StatefulWidget {
     required this.clashes,
     required this.selectedSummary,
     required this.selectable,
+    this.covers,
     required this.buildSectionStates,
     required this.onToggle,
     required this.onPreview,
     this.creditBasis,
+    this.accent,
   });
 
   final Course course;
+
+  /// The course's colour on the week, once it is on the timetable.
+  final Color? accent;
   final AcademicRecord record;
   final bool isSelectedCourse;
   final bool showOnlySelected;
   final List<String> clashes;
   final String selectedSummary;
   final bool selectable;
+  final String? covers;
   final List<_SectionState> Function() buildSectionStates;
   final void Function(String sectionId, bool isSelected) onToggle;
   final void Function(_SectionState state) onPreview;
@@ -482,9 +462,8 @@ class _CourseCardState extends State<_CourseCard> {
       (creditBasis == null ? null : course.variantOn(creditBasis!)) ??
       course.variants.first;
 
-  /// Whether to spell out which com cod this is — only worth the line when the
-  /// course is printed more than one way and the student has to register under
-  /// the right one.
+  /// Whether to show the com cod: only when the course is printed more than one
+  /// way.
   bool get _showsComCode => course.hasVariantChoice && _variant.comCode > 0;
 
   bool get _hasClashes => clashes.isNotEmpty;
@@ -493,22 +472,22 @@ class _CourseCardState extends State<_CourseCard> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final accent = widget.accent ?? scheme.primary;
 
-    // Tonal surfaces rather than a hand-rolled boxShadow. The old card drew its
-    // own shadow, which meant wrapping the contents in a transparent Material
-    // just to get ink splashes back on top of it.
+    // A tonal surface, so ink splashes show.
     final Color surface;
     final Color? outline;
     if (_hasClashes) {
-      // Tinted with the error colour rather than merely a duller grey. Greys
-      // differ by a few percent lightness between themes, so "is this one
-      // available?" was not answerable at a glance on every theme — a hue
-      // shift is, whatever the palette.
+      // Tinted with the error colour, since a duller grey is hard to tell apart
+      // on some themes.
       surface = scheme.errorContainer.withValues(alpha: 0.22);
       outline = scheme.error.withValues(alpha: 0.5);
     } else if (_highlight) {
-      surface = scheme.primaryContainer.withValues(alpha: 0.35);
-      outline = scheme.primary.withValues(alpha: 0.45);
+      surface = Color.alphaBlend(
+        accent.withValues(alpha: 0.07),
+        scheme.surfaceContainerLow,
+      );
+      outline = accent.withValues(alpha: 0.45);
     } else {
       surface = scheme.surfaceContainerLow;
       outline = scheme.outlineVariant.withValues(alpha: 0.5);
@@ -532,9 +511,7 @@ class _CourseCardState extends State<_CourseCard> {
         child: Theme(
           // The divider the ExpansionTile draws fights the card outline.
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-          // The clash banner sits OUTSIDE the ExpansionTile, not among its
-          // children: a course you cannot take must say so while collapsed,
-          // otherwise the warning is hidden behind a tap.
+          // Outside the ExpansionTile, so it shows while collapsed.
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -618,19 +595,15 @@ class _CourseCardState extends State<_CourseCard> {
                         letterSpacing: 0.1,
                         color:
                             _hasClashes
-                                ? scheme.onSurface.withValues(alpha: 0.55)
-                                : _highlight
-                                ? scheme.primary
-                                : scheme.onSurface,
+                                ? scheme.onSurfaceVariant
+                                : widget.accent ?? scheme.onSurface,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   if (_hasClashes) ...[
                     const SizedBox(width: 8),
-                    // Colour alone is not enough — it fails for colour-blind
-                    // users and washes out on some themes. The word is the
-                    // affordance; the tint reinforces it.
+                    // A word as well as a colour, for colour-blind users.
                     _pill(context, "Can't take", scheme.error, filled: true),
                   ],
                   if (_highlight && selectedSummary.isEmpty) ...[
@@ -654,11 +627,35 @@ class _CourseCardState extends State<_CourseCard> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+              if (widget.covers case final covers?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Covers: $covers',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
           ),
         ),
         const SizedBox(width: 8),
         CourseRecordBadge(record: record, courseCode: course.courseCode),
+        IconButton(
+          onPressed: () => CourseScreen.open(
+            context,
+            course.courseCode,
+            accent: widget.accent,
+          ),
+          icon: const Icon(Icons.info_outline_rounded, size: 18),
+          tooltip: 'About ${course.courseCode}',
+          visualDensity: VisualDensity.compact,
+          color: scheme.onSurfaceVariant,
+        ),
       ],
     );
   }
@@ -667,9 +664,7 @@ class _CourseCardState extends State<_CourseCard> {
   Widget _metadata(BuildContext context) {
     final ic = CourseUtils.getInstructorInCharge(course);
 
-    // The clock time, never the slot code. "MS2" and "FN" are registrar
-    // shorthand that a first-year has no way to decode; the start time needs
-    // no explaining. Only the start is shown — the end adds width, not meaning.
+    // The start time, since "MS2" and "FN" mean nothing to a first-year.
     String examLabel(ExamSchedule e) {
       final slot = TimeSlotInfo.getTimeSlotName(
         e.timeSlot,
@@ -710,9 +705,7 @@ class _CourseCardState extends State<_CourseCard> {
             Icons.event_available_outlined,
             'Compre ${examLabel(course.endSemExam!)}',
           ),
-        // Last: the widest value, and the one a student scans for least often.
-        // Labelled, because a bare name beside dates and credits reads as
-        // unexplained.
+        // Last because it is the widest.
         if (ic.isNotEmpty)
           _fact(context, Icons.person_outline, 'In-Charge: $ic', wide: true),
         if (selectedSummary.isNotEmpty)
@@ -727,16 +720,8 @@ class _CourseCardState extends State<_CourseCard> {
     );
   }
 
-  /// "4U · 3L 1P" — units first, then the breakdown, zero parts omitted.
-  ///
-  /// Units lead because they are what counts toward the semester cap, and they
-  /// are NOT always L + P: projects and theses print as "- - 3" in the booklet,
-  /// so the breakdown alone would be wrong as often as it is confusing. A
-  /// course with no lecture or lab component shows the units and nothing else,
-  /// rather than a row of zeroes.
-  ///
-  /// A course stated only in contact hours has no unit count to lead with, so
-  /// it says so instead of printing "0U".
+  /// "4U · 3L 1P": units first, then the parts that aren't zero. Courses stated
+  /// only in contact hours show those.
   static String _creditLabel(Course course, CourseVariant variant) {
     if (variant.isInHours) return '${_num(variant.creditHours)} credit hours';
     final parts = <String>[
@@ -761,9 +746,8 @@ class _CourseCardState extends State<_CourseCard> {
         color ??
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.68);
     return ConstrainedBox(
-      // A wide fact takes the whole row rather than sharing it, so a long list
-      // of names wraps onto its own lines instead of being truncated. Nothing
-      // here is decorative — a cut-off instructor is a missing answer.
+      // A wide fact takes the whole row, so names wrap instead of being cut
+      // off.
       constraints: BoxConstraints(maxWidth: wide ? double.infinity : 240),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -806,7 +790,7 @@ class _CourseCardState extends State<_CourseCard> {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
           color: color,
         ),
@@ -820,9 +804,7 @@ class _CourseCardState extends State<_CourseCard> {
     final section = state.section;
     final dimmed = state.blocked && !state.isSelected;
 
-    // Every row keeps a filled surface, so an unavailable one reads as a
-    // deliberate state rather than a half-transparent version of a normal row —
-    // which is what made the expanded list look patchy.
+    // Every row keeps a filled surface, so an unavailable one looks deliberate.
     final Color rowColor;
     final Color rowBorder;
     if (state.isSelected) {
@@ -839,9 +821,7 @@ class _CourseCardState extends State<_CourseCard> {
       rowBorder = scheme.outlineVariant.withValues(alpha: 0.45);
     }
 
-    // Text stays legible even when the row is unavailable: dimming it to 45%
-    // made blocked rows genuinely hard to read, which is not the same as
-    // marking them unavailable.
+    // Text stays legible even when the row is unavailable.
     final textColor =
         dimmed ? scheme.onSurface.withValues(alpha: 0.7) : scheme.onSurface;
 
@@ -886,7 +866,7 @@ class _CourseCardState extends State<_CourseCard> {
                           section.isUnscheduled
                               ? 'No fixed timings, so it can\'t clash'
                               : TimeSlotInfo.compactSchedule(section.schedule),
-                          if (section.room.isNotEmpty) section.room,
+                          if (!section.isUnscheduled) roomLabel(section.room),
                         ].join('  ·  '),
                         style: TextStyle(
                           fontSize: 12,
@@ -899,9 +879,7 @@ class _CourseCardState extends State<_CourseCard> {
                 ),
                 if (section.instructor.isNotEmpty)
                   Text(
-                    // Wraps rather than ellipsising: a section is often taught
-                    // by two or three people, and "SUNDAR B, Rajesh Ku…" hides
-                    // exactly the thing a student picks a section on.
+                    // Wraps: students pick a section by its instructor.
                     section.instructor
                         .split(',')
                         .map((n) => n.trim())
@@ -913,9 +891,7 @@ class _CourseCardState extends State<_CourseCard> {
                       color: textColor.withValues(alpha: 0.65),
                     ),
                   ),
-                // The two reasons a row is unavailable read differently,
-                // because they are different: one is a collision, the other is
-                // "you already chose".
+                // A clash and "you already chose" read differently.
                 if (state.conflict != null)
                   _reason(
                     context,

@@ -24,9 +24,7 @@ class AppToast {
     String? actionLabel,
     VoidCallback? onAction,
   }) {
-    // Actionable toasts linger — 3s is not long enough to read a message and
-    // decide to act on it. Held in a final so the closures below keep the
-    // promoted non-nullable type.
+    // Actionable toasts stay longer.
     final Duration effectiveDuration = duration ??
         (actionLabel != null
             ? const Duration(seconds: 8)
@@ -225,6 +223,7 @@ class _ToastOverlayState extends State<_ToastOverlay>
               child: Material(
                 color: Colors.transparent,
                 child: AppTappable(
+      borderRadius: AppDesign.cardBorderRadius(context),
                   onTap: widget.onDismiss,
                   child: Container(
                   constraints: const BoxConstraints(maxWidth: 420),

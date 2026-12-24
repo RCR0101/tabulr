@@ -2,7 +2,7 @@ String getUserFriendlyError(String rawError) {
   final lower = rawError.toLowerCase();
 
   if (lower.contains('network') || lower.contains('socketexception') || lower.contains('connection')) {
-    return 'Unable to connect to the server. Please check your internet connection and try again.';
+    return 'Couldn\'t connect. Check your internet connection and try again.';
   }
   if (lower.contains('permission') || lower.contains('unauthorized') || lower.contains('403')) {
     return 'You don\'t have permission to perform this action. Please sign in again.';
@@ -39,8 +39,8 @@ String getUserFriendlyError(String rawError) {
     return 'Your changes could not be saved. Please check your connection and try again.';
   }
   if (lower.contains('loading') || lower.contains('load') || lower.contains('fetch')) {
-    return 'Failed to load data. Please check your connection and try again.';
+    return 'Couldn\'t load that. Check your connection and try again.';
   }
 
-  return 'Something went wrong. Please try again, or contact support if the issue persists.';
+  return 'Something went wrong. Please try again, and use Report a Problem if it keeps happening.';
 }

@@ -35,7 +35,7 @@ void main() {
       guideTopicAt('swapping-sections')!.lead,
       contains('two other courses'),
     );
-    expect(guideTopicAt('cg-booster')!.lead, contains('retake combinations'));
+    expect(guideTopicAt('cgpa-target')!.lead, contains('courses you could retake'));
     expect(
       guideTopicAt('free-slots')!.lead,
       contains('does not send an invitation'),

@@ -1,43 +1,22 @@
+import 'name_utils.dart';
 import '../models/course.dart';
 
 class CourseUtils {
+  /// The first name in capitals, which is how the booklet marks who runs the
+  /// course, or else the first name. Empty when nobody is named yet.
   static String getInstructorInCharge(Course course) {
-    // Check all instructors in all sections, including comma-separated ones
-    for (var section in course.sections) {
-      final instructorField = section.instructor.trim();
-      if (instructorField.isNotEmpty) {
-        // Split by comma in case there are multiple instructors
-        final instructors = instructorField.split(',').map((i) => i.trim()).toList();
-        
-        for (var instructor in instructors) {
-          if (instructor.isNotEmpty && instructor == instructor.toUpperCase()) {
-            return instructor;
-          }
-        }
-      }
-    }
-    
-    // If no all-caps instructor found, return the first instructor
-    for (var section in course.sections) {
-      final instructorField = section.instructor.trim();
-      if (instructorField.isNotEmpty) {
-        // Return the first instructor from comma-separated list
-        final firstInstructor = instructorField.split(',').first.trim();
-        if (firstInstructor.isNotEmpty) {
-          return firstInstructor;
-        }
-      }
-    }
-    
-    return 'Unknown';
+    final names = [
+      for (final section in course.sections)
+        for (final name in section.instructor.split(',').map((n) => n.trim()))
+          if (name.isNotEmpty && !isPlaceholderName(name)) name,
+    ];
+    return names.where((n) => n == n.toUpperCase()).firstOrNull ??
+        names.firstOrNull ??
+        '';
   }
 
-  /// Matches every whitespace-separated term independently rather than the
-  /// query as one contiguous substring, so "programming computer" finds
-  /// "Computer Programming" and "csf111" finds "CS F111".
-  ///
-  /// Results lead with code matches because callers cap the list — an
-  /// unranked cap can drop the exact code the user typed off the end.
+  /// Matches each word separately, so "programming computer" finds "Computer
+  /// Programming". Code matches come first because callers cap the list.
   static List<Course> searchCourses(List<Course> courses, String query) {
     final terms = query
         .toLowerCase()
@@ -52,9 +31,8 @@ class CourseUtils {
     for (var i = 0; i < courses.length; i++) {
       final course = courses[i];
       final code = course.courseCode.toLowerCase();
-      // The despaced code goes in the haystack too so a term can straddle the
-      // space in "CS F111"; instructors are checked lazily only when code +
-      // title alone don't already satisfy all terms.
+      // Includes the code without its space, so "csf111" matches. Instructors
+      // are only checked when needed.
       final flatCode = code.replaceAll(' ', '');
       final title = course.courseTitle.toLowerCase();
       final quickHaystack = '$code $flatCode $title';
@@ -118,9 +96,7 @@ class CourseUtils {
 
   static List<Course> filterByCredits(List<Course> courses, int? minCredits, int? maxCredits) {
     return courses.where((course) {
-      // The course's own number, not its unit count: a credit-hours course has
-      // no units, so comparing totalCredits hid every one of them behind any
-      // "at least 1 credit" filter.
+      // The course's own number: a credit-hours course has no units.
       final amount = course.variants.first.amount;
       if (minCredits != null && amount < minCredits) return false;
       if (maxCredits != null && amount > maxCredits) return false;
@@ -148,12 +124,7 @@ class CourseUtils {
     }).toList();
   }
 
-  /// Drops courses that offer no sections at all, keeping projects.
-  ///
-  /// Most such courses are noise in a list whose purpose is picking a section:
-  /// the booklet prints each course in both semester tables, and the copy for
-  /// the term it is not offered in carries no rows. A project has none even in
-  /// the term it runs, so it stays and can be added without one.
+  /// Drops courses with no sections, keeping projects, which never have any.
   static List<Course> filterOutSectionless(List<Course> courses) =>
       courses.where((c) => c.sections.isNotEmpty || c.isProject).toList();
 }

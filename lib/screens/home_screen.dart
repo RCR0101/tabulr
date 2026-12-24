@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/ui/secure_logger.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
 import '../services/core/timetable_service.dart';
@@ -34,9 +35,11 @@ class HomeScreen extends StatefulWidget {
 class HomeScreenWithTimetable extends StatelessWidget {
   final Timetable timetable;
   final Function(bool)? onUnsavedChangesChanged;
+  final GlobalKey? editorKey;
 
   const HomeScreenWithTimetable({
     super.key,
+    this.editorKey,
     required this.timetable,
     this.onUnsavedChangesChanged,
   });
@@ -44,6 +47,7 @@ class HomeScreenWithTimetable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return HomeScreen(
+      key: editorKey,
       timetable: timetable,
       onUnsavedChangesChanged: onUnsavedChangesChanged,
     );
@@ -145,9 +149,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void onCampusChanged(Campus campus) async {
-    // The timetable is about to be replaced with another campus's. Undo
-    // snapshots hold the old campus's sections, and undoing restored them into
-    // the new timetable.
+    // Undo snapshots hold the old campus's sections.
     undoRedoService.clear();
     CourseDataService().clearCache();
     CoursesMasterService().clear();
@@ -182,15 +184,16 @@ class _HomeScreenState extends State<HomeScreen>
           'Switched to ${CampusService.getCampusDisplayName(campus)} campus. Timetable cleared.',
         );
       } catch (e) {
-        ToastService.showError('Error switching campus: $e');
+        SecureLogger.error('UI', 'Error switching campus', e);
+        ToastService.showError(
+          'Couldn\'t switch campus. Check your connection and try again.',
+        );
       }
     }
   }
 
-  /// A guest who arrived on a `/s/<code>` link cannot read it (shares are
-  /// BITS-only in firestore.rules), and only the signed-in timetable list
-  /// imports one. Say so instead of dropping the link. The code is left in
-  /// place either way, so signing in later this visit still imports it.
+  /// Shares are BITS-only, so a guest can't open this link. The code is kept,
+  /// so signing in later still imports it.
   void _offerSignInForSharedLink() {
     if (AppRoutes.pendingShareCode == null || !_authService.isGuest) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -256,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             body: EmptyStateWidget(
               icon: Icons.error_outline,
-              title: 'Failed to load timetable',
+              title: 'Couldn\'t load that timetable',
               subtitle: 'Check your connection, then try again.',
               actionLabel: 'Try again',
               actionIcon: Icons.refresh_rounded,
@@ -283,10 +286,8 @@ class _HomeScreenState extends State<HomeScreen>
                         ? null
                         : IconButton(
                           icon: const Icon(Icons.arrow_back),
-                          // maybePop, not pop: the editor's PopScope guard only sees
-                          // pops that go through the pop-disposition machinery, so an
-                          // unconditional pop here would skip the unsaved-changes
-                          // prompt.
+                          // maybePop, so the editor's unsaved-changes guard is
+                          // asked.
                           onPressed: () => Navigator.maybePop(context),
                           tooltip: 'Back',
                         ),

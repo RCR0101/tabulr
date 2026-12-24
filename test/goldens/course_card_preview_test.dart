@@ -7,11 +7,7 @@ import 'package:timetable_maker/widgets/course_list_widget.dart';
 import '../helpers/preview_harness.dart';
 import '../helpers/test_data.dart';
 
-/// Renders the course card to a PNG so the design can be looked at rather than
-/// argued about. Not an assertion — writing the file IS the point.
-///
-///   flutter test test/goldens/course_card_preview_test.dart
-///   open test/goldens/course_card.png
+/// Renders the course card to a PNG. Asserts nothing.
 void main() {
   setUpAll(loadPreviewFont);
 

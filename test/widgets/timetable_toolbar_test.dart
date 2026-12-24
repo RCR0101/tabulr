@@ -141,7 +141,7 @@ void main() {
 
       expect(find.text('Week'), findsOneWidget);
       expect(find.text('Medium'), findsOneWidget);
-      expect(find.text('Auto Load CDCs'), findsOneWidget);
+      expect(find.text('Add compulsory courses'), findsOneWidget);
       expect(find.text('Stats'), findsOneWidget);
       expect(find.text('Clear'), findsOneWidget);
       expect(find.byIcon(Icons.more_horiz_rounded), findsNothing);
@@ -156,7 +156,7 @@ void main() {
         expect(find.byIcon(Icons.redo_rounded), findsOneWidget);
         expect(find.byIcon(Icons.fit_screen), findsOneWidget);
         expect(find.byIcon(Icons.more_horiz_rounded), findsOneWidget);
-        expect(find.text('Auto Load CDCs'), findsNothing);
+        expect(find.text('Add compulsory courses'), findsNothing);
         expect(find.byTooltip('Save timetable'), findsOneWidget);
       },
     );
@@ -169,7 +169,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.more_horiz_rounded));
       await tester.pumpAndSettle();
 
-      expect(find.text('Auto Load CDCs'), findsOneWidget);
+      expect(find.text('Add compulsory courses'), findsOneWidget);
       expect(find.text('Timetable stats'), findsOneWidget);
       expect(find.text('Clear timetable'), findsOneWidget);
     });
@@ -238,8 +238,8 @@ void main() {
                 .widgetList<Tooltip>(find.byType(Tooltip))
                 .map((t) => t.message)
                 .toList();
-        expect(messages, contains('Units — 2025 batch and earlier'));
-        expect(messages, contains('Credit hours — 2026 batch onwards'));
+        expect(messages, contains('Units: 2025 batch and earlier'));
+        expect(messages, contains('Credit hours: 2026 batch onwards'));
       }
     });
   });

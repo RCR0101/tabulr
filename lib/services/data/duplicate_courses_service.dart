@@ -1,14 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../constants/app_constants.dart';
 
-/// Reads and writes the course-equivalence mappings stored at
-/// `reference/duplicate_courses`.
-///
-/// Firestore stores a reverse `codeMap` — each course code maps to the list of
-/// codes considered duplicates of it. For editing, that's awkward, so this
-/// service exposes the data as **equivalence groups** (a set of codes that are
-/// all duplicates of one another) and serializes back to the same `codeMap`
-/// shape the upload script produces, keeping it compatible.
+/// Reads and writes `reference/duplicate_courses`. Stored as a map from each
+/// code to its duplicates; edited here as groups.
 class DuplicateCoursesService {
   static final DuplicateCoursesService _instance =
       DuplicateCoursesService._();
@@ -27,7 +21,6 @@ class DuplicateCoursesService {
     final snap = await _docRef.get();
     final raw = snap.data()?['codeMap'] as Map<String, dynamic>? ?? {};
 
-    // Build an undirected adjacency list.
     final adj = <String, Set<String>>{};
     void link(String a, String b) {
       adj.putIfAbsent(a, () => {}).add(b);

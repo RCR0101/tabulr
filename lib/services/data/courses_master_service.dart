@@ -1,3 +1,4 @@
+import '../../utils/name_utils.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -28,17 +29,14 @@ class CourseMasterEntry {
   /// Whether this course is published in contact hours rather than units.
   bool get isInCreditHours => credits <= 0 && creditHours > 0;
 
-  /// The number to show and to weight a grade by.
-  ///
-  /// [credits] alone is 0 for a course the booklet publishes no unit count for,
-  /// which renders as "0U" and — worse — weights the course as nothing wherever
-  /// it is summed. Pair this with [isInCreditHours] to label it.
+  /// The number to show and to weight a grade by: [credits], or contact hours
+  /// when there is no unit count. Label it with [isInCreditHours].
   double get effectiveCredits => credits > 0 ? credits : creditHours;
 
   factory CourseMasterEntry.fromMap(Map<String, dynamic> map) {
     return CourseMasterEntry(
       courseCode: map['course_code'] ?? '',
-      title: map['title'] ?? '',
+      title: readableTitle(map['title'] ?? ''),
       credits: (map['credits'] as num?)?.toDouble() ?? 0,
       creditHours: (map['credit_hours'] as num?)?.toDouble() ?? 0,
       type: map['type'] ?? 'Normal',
@@ -51,10 +49,6 @@ class CoursesMasterService {
   factory CoursesMasterService() => _instance;
   CoursesMasterService._();
 
-  // Resolved on use rather than held as a field: this is a singleton, so an
-  // eager initializer would demand Firebase be up the first time anything
-  // touches the service — including code paths that only read the in-memory
-  // cache and never go near Firestore.
   /// Test seam: substitute an in-memory Firestore so the real load paths can be
   /// exercised without a network. Never set from app code.
   @visibleForTesting
@@ -68,9 +62,7 @@ class CoursesMasterService {
   Map<String, CourseMasterEntry> _cache = {};
   bool _loaded = false;
 
-  // The in-flight load, shared by concurrent callers. Without this a second
-  // caller used to hit an `if (_loading) return` and get its `await` back
-  // *before* the first load populated the cache — reading an empty catalogue.
+  // The in-flight load, shared by concurrent callers.
   Future<void>? _inflight;
 
   final StreamController<bool> _loadStateController =
@@ -80,9 +72,7 @@ class CoursesMasterService {
 
   String get _cacheKey => 'courses_master_${CampusService.campusId}';
 
-  /// Reads the single-document catalogue bundle. Returns null (so the caller
-  /// falls back to the full collection scan) when it's missing, empty or
-  /// unparseable — the bundle is an optimisation, never a hard dependency.
+  /// Reads the catalogue bundle, or null when it is missing or unreadable.
   Future<List<Map<String, dynamic>>?> _readBundle(String campusId) async {
     try {
       final doc = await _firestore
@@ -111,11 +101,8 @@ class CoursesMasterService {
 
   Future<void> loadForCampus({bool forceRefresh = false}) {
     if (_loaded && !forceRefresh) return Future.value();
-    // Coalesce concurrent callers onto one load; whenComplete clears the slot
-    // even on error, so a transient Firestore failure can't wedge it shut.
-    // Only its own slot: [clear] on a campus switch drops this load and the
-    // next call starts another, which an unconditional clear here would orphan
-    // and let a third caller duplicate.
+    // Concurrent callers share one load. Clears only its own slot, since
+    // [clear] may have started a newer one.
     final existing = _inflight;
     if (existing != null) return existing;
     late final Future<void> load;
@@ -174,13 +161,8 @@ class CoursesMasterService {
     }
   }
 
-  /// Publishes a freshly-loaded catalogue — but only if the campus hasn't
-  /// changed since this load began. A campus switch clears the cache and kicks
-  /// off a new load; if the *old* campus's load was slower and resolves after
-  /// the switch, committing it here would overwrite the current campus's
-  /// catalogue (and, because [_cacheKey] tracks the current campus, persist the
-  /// wrong data under the new campus's key). Dropping the stale result leaves
-  /// the newer load to finish.
+  /// Publishes a loaded catalogue, unless the campus changed while it was
+  /// loading.
   Future<void> _commit(
     String loadedForCampus,
     List<Map<String, dynamic>> docs, {

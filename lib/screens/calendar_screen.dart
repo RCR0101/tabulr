@@ -10,6 +10,7 @@ import '../services/core/timetable_service.dart';
 import '../services/data/exam_seating_service.dart';
 import '../services/data/course_announcement_service.dart';
 import '../services/data/professor_service.dart';
+import '../services/data/profile_service.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/calendar_prefs_service.dart';
 import '../services/data/campus_service.dart';
@@ -23,6 +24,7 @@ import '../widgets/academic_calendar_list.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/calendar_period.dart';
 import '../utils/design_constants.dart';
+import '../widgets/timetable/course_palette.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_tappable.dart';
@@ -32,6 +34,9 @@ import '../services/ui/tutorial_service.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../widgets/app_shell.dart';
+import 'course_screen.dart';
+import 'exam_seating_screen.dart' show examCoversCourse;
+import '../widgets/common/app_dropdown.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -96,7 +101,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       DrawerScreen.calendar,
       () => [
         CommandPaletteEntry(
-          label: 'Add Event',
+          label: 'Add event',
           subtitle: 'Add a custom calendar event',
           icon: Icons.add,
           category: CommandCategory.context,
@@ -190,11 +195,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
         selected =
             timetables.where((t) => t.id == savedTimetableId).firstOrNull;
       }
-      selected ??= defaultTimetable(timetables);
+      selected = await startingTimetable(timetables, otherwise: selected);
+      // Cancelled classes belong to the timetable they were cancelled on.
+      if (savedTimetableId != null && selected?.id != savedTimetableId) {
+        cancelled = {};
+      }
 
+      var studentId = userData?.studentId ?? '';
+      if (studentId.isEmpty) {
+        studentId = (await ProfileService().load()).studentId;
+      }
       if (!mounted) return;
 
-      final studentId = userData?.studentId;
       setState(() {
         _timetables = timetables;
         _selectedTimetable = selected;
@@ -230,13 +242,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
       return {};
     }
 
-    final examsByCourse = <String, ExamSeating>{};
-    for (final exam in exams) {
-      examsByCourse.putIfAbsent(exam.courseCode, () => exam);
-    }
     final rooms = <String, ExamRoom?>{};
     for (final code in timetable.selectedSections.map((s) => s.courseCode)) {
-      final exam = examsByCourse[code];
+      // One paper can be shared by several course codes.
+      final exam =
+          exams.where((e) => examCoversCourse(e.courseCode, code)).firstOrNull;
       if (exam != null) rooms[code] = exam.findRoomForStudent(studentId);
     }
     return rooms;
@@ -274,7 +284,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
-  // Check if a timetable clashes with existing custom events
   List<String> _findClashes(Timetable timetable) {
     final clashes = <String>[];
 
@@ -303,7 +312,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     if (clashes.isNotEmpty) {
       final proceed = await AppDialog.adaptive<bool>(
         context: context,
-        title: 'Schedule Clash',
+        title: 'Schedule clash',
         icon: Icons.warning_amber,
         iconColor: AppDesign.warning(context),
         content: Column(
@@ -351,7 +360,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             onTap: () => Navigator.pop(context, false),
           ),
           AppButton(
-            label: 'Switch Anyway',
+            label: 'Switch anyway',
             onTap: () => Navigator.pop(context, true),
           ),
         ],
@@ -421,35 +430,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
   // --- Custom event management ---
 
   Future<void> _addEvent() async {
-    final eventWidget = _AddEventDialog(
-      professorService: _professorService,
-      initialDay: _bitsDayFor(_mobileDayIndex) ?? DayOfWeek.M,
-      selectedTimetable: _selectedTimetable,
-      existingEvents: _customEvents,
+    final result = await AppDialog.open<CalendarEvent>(
+      context: context,
+      builder:
+          (_) => _AddEventDialog(
+            professorService: _professorService,
+            initialDay: _bitsDayFor(_mobileDayIndex) ?? DayOfWeek.M,
+            selectedTimetable: _selectedTimetable,
+            existingEvents: _customEvents,
+          ),
     );
-    final CalendarEvent? result;
-    if (ResponsiveService.isMobile(context)) {
-      result = await showModalBottomSheet<CalendarEvent>(
-        context: context,
-        isScrollControlled: true,
-        builder:
-            (ctx) => DraggableScrollableSheet(
-              initialChildSize: 0.85,
-              minChildSize: 0.5,
-              maxChildSize: 0.95,
-              expand: false,
-              builder: (ctx, scrollController) => eventWidget,
-            ),
-      );
-    } else {
-      result = await showDialog<CalendarEvent>(
-        context: context,
-        builder: (ctx) => eventWidget,
-      );
-    }
 
     if (result != null) {
-      setState(() => _customEvents.add(result!));
+      setState(() => _customEvents.add(result));
       _savePrefs();
     }
   }
@@ -577,9 +570,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   /// (index 6), which the enum has no value for. The week runs Mon(0)…Sun(6).
   static DayOfWeek? _bitsDayFor(int index) => calendarDayForIndex(index);
 
-  /// Day-column items for [day]. [day] is null for Sunday, which has no
-  /// [DayOfWeek] and therefore no classes or custom events — only the
-  /// date-based exam items during exam weeks.
+  /// Day-column items for [day]. Null means Sunday, which only has exams.
   List<_CalendarItem> _itemsForDay(DayOfWeek? day, {DateTime? date}) {
     final items = <_CalendarItem>[];
     if (_selectedTimetable == null) {
@@ -707,7 +698,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
       final exam = isMidsem ? course.midSemExam : course.endSemExam;
       if (exam == null) continue;
 
-      // Check if exam falls on this date
       if (exam.date.year != date.year ||
           exam.date.month != date.month ||
           exam.date.day != date.day) {
@@ -761,7 +751,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   : Theme.of(context).colorScheme.error,
           slotKey: 'exam-${sel.courseCode}-${date.day}',
           scrapped: false,
-          examDate: '${date.day}/${date.month}/${date.year}',
+          examDate: formatDayMonthYear(date),
         ),
       );
     }
@@ -784,7 +774,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return _CalendarItem(
       type: _ItemType.classSlot,
       title: group.courseCode,
-      subtitle: '${group.sectionId} • ${group.room}',
+      courseCode: group.courseCode,
+      subtitle: '${group.sectionId}  ·  ${roomLabel(group.room)}',
       hour: startHour,
       spanHours: span,
       color: group.color,
@@ -794,9 +785,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  /// Best-effort load of the selected timetable's campus academic calendar
-  /// (holidays, deadlines, exam windows). A failure just leaves the overlay
-  /// empty rather than disturbing the rest of the calendar.
+  /// Loads the campus's academic calendar. On failure the overlay stays empty.
   Future<void> _loadAcademicCalendar(Timetable? timetable) async {
     if (timetable == null) return;
     final campusId = timetable.campus.code;
@@ -810,8 +799,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   /// The whole semester's holidays, deadlines and exam windows in one list.
-  /// The week grid only shows the week in view, so this is the only way to see
-  /// what is coming without paging through it.
   void _showAcademicCalendar() {
     showAcademicCalendarSheet(
       context,
@@ -840,32 +827,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
       );
     }
 
-    // Exam seating
-    for (final entry in _examSeatingData) {
-      if (!_examsMatchTimetable) break;
-      final codes =
-          _selectedTimetable!.selectedSections.map((s) => s.courseCode).toSet();
-      if (!codes.contains(entry.courseCode)) continue;
-
-      final examDate = _parseExamDate(entry.examDate);
-      if (examDate != null && _sameDay(examDate, date)) {
-        final room = _examRooms[entry.courseCode];
-        items.add(
-          _CalendarItem(
-            type: _ItemType.exam,
-            title: '${entry.courseCode} Exam',
-            subtitle: room != null ? 'Room ${room.roomNo}' : 'No room found',
-            hour: 0,
-            color: Theme.of(context).colorScheme.error,
-            examDate: entry.examDate,
-            courseCode: entry.courseCode,
-            slotKey: 'exam-${entry.courseCode}',
-          ),
-        );
-      }
-    }
-
-    // Announcements
     for (final ann in _announcements) {
       if (_sameDay(ann.eventDate, date)) {
         items.add(
@@ -885,33 +846,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return items;
   }
 
-  DateTime? _parseExamDate(String dateStr) {
-    if (dateStr.isEmpty) return null;
-    try {
-      return DateTime.parse(dateStr);
-    } catch (_) {
-      final parts = dateStr.split('/');
-      if (parts.length == 3) {
-        try {
-          return DateTime(
-            int.parse(parts[2]),
-            int.parse(parts[1]),
-            int.parse(parts[0]),
-          );
-        } catch (_) {}
-      }
-      return null;
-    }
-  }
-
   bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  Color _courseColor(String code) {
-    final colors = AppDesign.timetableColors(context);
-    final hash = code.hashCode;
-    return colors[hash.abs() % colors.length];
-  }
+  Color _courseColor(String code) => CoursePalette.forSections(
+    context,
+    _selectedTimetable?.selectedSections ?? const [],
+  ).colorFor(code);
 
   String _dayLabel(DayOfWeek d) => getDayName(d, abbreviated: true);
 
@@ -1181,9 +1122,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
         ),
       );
     }
-    return DropdownButtonFormField<String>(
-      borderRadius: AppDesign.cardBorderRadius(context),
-      initialValue: _selectedTimetable?.id,
+    return AppDropdown<String>(
+      value: _selectedTimetable?.id,
       isExpanded: true,
       decoration: AppDesign.inputDecoration(
         context,
@@ -1214,38 +1154,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   Future<void> _showTimetablePicker() async {
     if (_timetables.isEmpty) return;
-    final selected = await showModalBottomSheet<Timetable>(
+    final selected = await AppDialog.adaptive<Timetable>(
       context: context,
-      showDragHandle: true,
-      builder:
-          (sheetContext) => SafeArea(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-                  child: Text(
-                    'Show timetable',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                for (final timetable in _timetables)
-                  ListTile(
-                    leading: Icon(
-                      timetable.id == _selectedTimetable?.id
-                          ? Icons.check_circle_rounded
-                          : Icons.calendar_view_week_outlined,
-                    ),
-                    title: Text(timetable.name),
-                    selected: timetable.id == _selectedTimetable?.id,
-                    onTap: () => Navigator.pop(sheetContext, timetable),
-                  ),
-              ],
+      title: 'Show timetable',
+      icon: Icons.calendar_view_week_outlined,
+      content: Column(
+        children: [
+          for (final t in _timetables)
+            AppDialogOption(
+              title: t.name,
+              selected: t.id == _selectedTimetable?.id,
+              onTap: () => Navigator.pop(context, t),
             ),
-          ),
+        ],
+      ),
     );
     if (selected != null) _onTimetableChanged(selected);
   }
@@ -1364,78 +1286,81 @@ class _CalendarScreenState extends State<CalendarScreen> {
         borderRadius: AppDesign.borderRadiusLg,
         border: Border.all(color: scheme.outlineVariant.withValues(alpha: .65)),
       ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
-                  borderRadius: AppDesign.borderRadiusMd,
-                ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: _previousWeek,
-                      icon: const Icon(Icons.chevron_left_rounded),
-                      tooltip: 'Previous week',
-                    ),
-                    SizedBox(
-                      width: 270,
-                      child: Text(
-                        _weekLabel(),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.4,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: AppDesign.borderRadiusMd,
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: _previousWeek,
+                        icon: const Icon(Icons.chevron_left_rounded),
+                        tooltip: 'Previous week',
+                      ),
+                      SizedBox(
+                        width: 270,
+                        child: Text(
+                          _weekLabel(),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.4,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      onPressed: _nextWeek,
-                      icon: const Icon(Icons.chevron_right_rounded),
-                      tooltip: 'Next week',
-                    ),
-                  ],
+                      IconButton(
+                        onPressed: _nextWeek,
+                        icon: const Icon(Icons.chevron_right_rounded),
+                        tooltip: 'Next week',
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (!isToday) ...[
+                if (!isToday) ...[
+                  const SizedBox(width: 8),
+                  TextButton(onPressed: _goToToday, child: const Text('Today')),
+                ],
+                const Spacer(),
+                OutlinedButton.icon(
+                  onPressed: _showAcademicCalendar,
+                  icon: const Icon(Icons.event_note_outlined, size: 18),
+                  label: const Text('Academic dates'),
+                ),
                 const SizedBox(width: 8),
-                TextButton(onPressed: _goToToday, child: const Text('Today')),
-              ],
-              const Spacer(),
-              OutlinedButton.icon(
-                onPressed: _showAcademicCalendar,
-                icon: const Icon(Icons.event_note_outlined, size: 18),
-                label: const Text('Academic dates'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: _addEvent,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add event'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              SizedBox(width: 300, child: _buildTimetableSelector(theme)),
-              const SizedBox(width: 12),
-              TextButton.icon(
-                onPressed: _editStudentId,
-                icon: const Icon(Icons.badge_outlined, size: 18),
-                label: Text(
-                  _studentId != null && _studentId!.isNotEmpty
-                      ? _studentId!
-                      : 'Set student ID',
+                FilledButton.icon(
+                  onPressed: _addEvent,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add event'),
                 ),
-              ),
-              const Spacer(),
-              _buildWeekMenu(),
-            ],
-          ),
-        ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                SizedBox(width: 300, child: _buildTimetableSelector(theme)),
+                const SizedBox(width: 12),
+                TextButton.icon(
+                  onPressed: _editStudentId,
+                  icon: const Icon(Icons.badge_outlined, size: 18),
+                  label: Text(
+                    _studentId != null && _studentId!.isNotEmpty
+                        ? _studentId!
+                        : 'Set student ID',
+                  ),
+                ),
+                const Spacer(),
+                _buildWeekMenu(),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1450,52 +1375,55 @@ class _CalendarScreenState extends State<CalendarScreen> {
         borderRadius: AppDesign.borderRadiusLg,
         border: Border.all(color: scheme.outlineVariant.withValues(alpha: .65)),
       ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: AppDesign.borderRadiusMd,
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        onPressed: _previousWeek,
-                        icon: const Icon(Icons.chevron_left_rounded),
-                        tooltip: 'Previous week',
-                      ),
-                      Expanded(
-                        child: Text(
-                          _weekLabel(compact: true),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -.2,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: AppDesign.borderRadiusMd,
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: _previousWeek,
+                          icon: const Icon(Icons.chevron_left_rounded),
+                          tooltip: 'Previous week',
+                        ),
+                        Expanded(
+                          child: Text(
+                            _weekLabel(compact: true),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -.2,
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        onPressed: _nextWeek,
-                        icon: const Icon(Icons.chevron_right_rounded),
-                        tooltip: 'Next week',
-                      ),
-                    ],
+                        IconButton(
+                          onPressed: _nextWeek,
+                          icon: const Icon(Icons.chevron_right_rounded),
+                          tooltip: 'Next week',
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              IconButton.filled(
-                onPressed: _addEvent,
-                icon: const Icon(Icons.add_rounded, size: 20),
-                tooltip: 'Add event',
-              ),
-              _buildWeekMenu(iconOnly: true, includeUtilities: true),
-            ],
-          ),
-        ],
+                const SizedBox(width: 6),
+                IconButton.filled(
+                  onPressed: _addEvent,
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  tooltip: 'Add event',
+                ),
+                _buildWeekMenu(iconOnly: true, includeUtilities: true),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1633,7 +1561,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   Text(
                     monthDay,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const Spacer(),
@@ -1659,9 +1587,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         Text(
                           'H$hour',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.5,
-                            ),
+                            color: theme.colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -1672,9 +1598,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                               context,
                               9,
                             ),
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.35,
-                            ),
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -1876,7 +1800,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
             ),
 
-            // Banner row
             _buildBannerRow(bannersByDay, dayWidth, timeColWidth, theme),
 
             const Divider(height: 1),
@@ -1912,9 +1835,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                   child: Text(
                                     label,
                                     style: theme.textTheme.labelSmall?.copyWith(
-                                      color: scheme.onSurface.withValues(
-                                        alpha: 0.4,
-                                      ),
+                                      color: scheme.onSurfaceVariant,
                                       fontSize:
                                           ResponsiveService.clampedFontSize(
                                             context,
@@ -1981,7 +1902,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                   color: scheme.outline.withValues(alpha: 0.1),
                                 ),
                               ),
-                              // Items
                               ...dayItems.map((item) {
                                 final top =
                                     (item.effectiveHour - startHour) *
@@ -2048,6 +1968,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   children:
                       banners.map((item) {
                         return AppTappable(
+                          borderRadius: AppDesign.innerBorderRadius(context),
                           onTap: () => _showItemDetail(context, item),
                           child: Container(
                             width: double.infinity,
@@ -2091,258 +2012,159 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   void _showDayMenu(DayOfWeek day) {
-    showModalBottomSheet(
+    AppDialog.adaptive<void>(
       context: context,
-      builder:
-          (ctx) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.event_busy),
-                  title: Text('Cancel everything on ${_dayLabel(day)}'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _scrapAllForDay(day);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.restore),
-                  title: Text('Restore all for ${_dayLabel(day)}'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    setState(() {
-                      _cancelled.removeWhere(
-                        (k) =>
-                            k.startsWith('$_weekKey:') &&
-                            k.contains('-${day.name}-'),
-                      );
-                    });
-                    _savePrefs();
-                  },
-                ),
-              ],
-            ),
+      title: _dayLabel(day),
+      subtitle: 'For this week only',
+      icon: Icons.today_outlined,
+      content: Column(
+        children: [
+          AppDialogOption(
+            icon: Icons.event_busy_outlined,
+            title: 'Cancel everything',
+            onTap: () {
+              Navigator.pop(context);
+              _scrapAllForDay(day);
+            },
           ),
+          AppDialogOption(
+            icon: Icons.restore_rounded,
+            title: 'Restore everything',
+            onTap: () {
+              Navigator.pop(context);
+              setState(() {
+                _cancelled.removeWhere(
+                  (k) =>
+                      k.startsWith('$_weekKey:') && k.contains('-${day.name}-'),
+                );
+              });
+              _savePrefs();
+            },
+          ),
+        ],
+      ),
     );
   }
 
   void _showSlotMenu(_CalendarItem item) {
-    showModalBottomSheet(
+    AppDialog.adaptive<void>(
       context: context,
-      builder:
-          (ctx) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!item.scrapped)
-                  ListTile(
-                    leading: const Icon(Icons.event_busy),
-                    title: const Text('Cancelled this week'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _scrapSlot(item.slotKey);
-                    },
-                  ),
-                if (item.scrapped)
-                  ListTile(
-                    leading: const Icon(Icons.restore),
-                    title: const Text('Restore'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _unscrapSlot(item.slotKey);
-                    },
-                  ),
-                if (item.type == _ItemType.customEvent && item.event != null)
-                  ListTile(
-                    leading: Icon(
-                      Icons.delete,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    title: const Text('Delete event permanently'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _deleteEvent(item.event!);
-                    },
-                  ),
-              ],
-            ),
-          ),
+      title: item.title,
+      subtitle: item.scrapped ? 'Cancelled this week' : null,
+      content: Column(children: _slotActions(item)),
     );
   }
+
+  List<Widget> _slotActions(_CalendarItem item) => [
+    if (item.scrapped)
+      AppDialogOption(
+        icon: Icons.restore_rounded,
+        title: 'Restore',
+        onTap: () {
+          Navigator.pop(context);
+          _unscrapSlot(item.slotKey);
+        },
+      )
+    else ...[
+      AppDialogOption(
+        icon: Icons.event_busy_outlined,
+        title: 'Cancelled this time',
+        onTap: () {
+          Navigator.pop(context);
+          _scrapSlot(item.slotKey);
+        },
+      ),
+      AppDialogOption(
+        icon: Icons.event_busy_rounded,
+        title: 'Cancelled all week',
+        onTap: () {
+          Navigator.pop(context);
+          _scrapCourseForWeek(item);
+        },
+      ),
+    ],
+    if (item.type == _ItemType.customEvent && item.event != null)
+      AppDialogOption(
+        icon: Icons.delete_outline_rounded,
+        color: Theme.of(context).colorScheme.error,
+        title: 'Delete this event',
+        onTap: () {
+          Navigator.pop(context);
+          _deleteEvent(item.event!);
+        },
+      ),
+  ];
 
   void _showItemDetail(BuildContext context, _CalendarItem item) {
     final theme = Theme.of(context);
+    final event = item.event;
+    final about = item.announcement?.description ?? '';
+    final code = item.courseCode;
+    void go(VoidCallback then) {
+      Navigator.pop(context);
+      then();
+    }
 
-    showModalBottomSheet(
+    AppDialog.adaptive<void>(
       context: context,
-      builder:
-          (ctx) => Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: item.color,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        item.title,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    if (item.scrapped)
-                      Chip(
-                        label: const Text(
-                          'Cancelled',
-                          style: TextStyle(fontSize: 11),
-                        ),
-                        backgroundColor: theme.colorScheme.error.withValues(
-                          alpha: 0.1,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (item.subtitle.isNotEmpty)
-                  _detailRow(Icons.info_outline, item.subtitle, theme),
-                if (item.examRoom != null)
-                  _detailRow(
-                    Icons.meeting_room,
-                    'Room ${item.examRoom}',
-                    theme,
-                  ),
-                if (item.instructor != null)
-                  _detailRow(Icons.person, item.instructor!, theme),
-                if (item.type == _ItemType.classSlot)
-                  _detailRow(
-                    Icons.access_time,
-                    TimeSlotInfo.getHourRangeName(
-                      List.generate(item.spanHours, (i) => item.hour + i),
-                    ),
-                    theme,
-                  ),
-                if (item.type == _ItemType.customEvent && item.event != null)
-                  _detailRow(
-                    Icons.access_time,
-                    item.event!.timeRangeLabel,
-                    theme,
-                  ),
-                if (item.type == _ItemType.exam && item.examDate != null)
-                  _detailRow(Icons.event, item.examDate!, theme),
-                if (item.announcement != null &&
-                    item.announcement!.description.isNotEmpty)
-                  _detailRow(
-                    Icons.description,
-                    item.announcement!.description,
-                    theme,
-                  ),
-                const SizedBox(height: AppDesign.spacingMd),
-                Divider(color: theme.colorScheme.outlineVariant),
-                const SizedBox(height: AppDesign.spacingSm),
-                if (item.type == _ItemType.exam &&
-                    item.courseCode != null &&
-                    AppDestinations.of(DrawerScreen.acadDrives).isVisible) ...[
-                  _actionTile(
-                    ctx,
-                    icon: Icons.folder_open_outlined,
-                    label: 'Past papers & notes',
-                    color: theme.colorScheme.primary,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      AppShell.openAcadDrives(item.courseCode!);
-                    },
-                  ),
-                  const SizedBox(height: AppDesign.spacingXs),
-                ],
-                if (item.scrapped)
-                  _actionTile(
-                    ctx,
-                    icon: Icons.restore,
-                    label: 'Restore',
-                    color: theme.colorScheme.primary,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _unscrapSlot(item.slotKey);
-                    },
-                  )
-                else ...[
-                  _actionTile(
-                    ctx,
-                    icon: Icons.event_busy_outlined,
-                    label: 'Cancelled this time',
-                    color: theme.colorScheme.onSurface,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _scrapSlot(item.slotKey);
-                    },
-                  ),
-                  const SizedBox(height: AppDesign.spacingXs),
-                  _actionTile(
-                    ctx,
-                    icon: Icons.event_busy,
-                    label: 'Cancelled all week',
-                    color: theme.colorScheme.onSurface,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _scrapCourseForWeek(item);
-                    },
-                  ),
-                ],
-                if (item.type == _ItemType.customEvent &&
-                    item.event != null) ...[
-                  const SizedBox(height: AppDesign.spacingXs),
-                  _actionTile(
-                    ctx,
-                    icon: Icons.delete_forever,
-                    label: 'Delete event permanently',
-                    color: theme.colorScheme.error,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _deleteEvent(item.event!);
-                    },
-                  ),
-                ],
-                const SizedBox(height: AppDesign.spacingSm),
-              ],
+      title: item.title,
+      subtitle: item.scrapped ? 'Cancelled' : null,
+      icon: switch (item.type) {
+        _ItemType.exam => Icons.edit_note_rounded,
+        _ItemType.announcement => Icons.campaign_outlined,
+        _ItemType.academic => Icons.event_outlined,
+        _ => Icons.schedule_rounded,
+      },
+      iconColor: item.color,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (item.subtitle.isNotEmpty)
+            _detailRow(Icons.info_outline_rounded, item.subtitle, theme),
+          if (item.examRoom != null)
+            _detailRow(
+              Icons.meeting_room_outlined,
+              'Room ${item.examRoom}',
+              theme,
             ),
-          ),
-    );
-  }
-
-  Widget _actionTile(
-    BuildContext ctx, {
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppDesign.borderRadiusSm,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: color),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(color: color),
+          if (item.instructor != null)
+            _detailRow(Icons.person_outline_rounded, item.instructor!, theme),
+          if (item.type == _ItemType.classSlot)
+            _detailRow(
+              Icons.access_time_rounded,
+              TimeSlotInfo.getHourRangeName(
+                List.generate(item.spanHours, (i) => item.hour + i),
+              ),
+              theme,
             ),
+          if (item.type == _ItemType.customEvent && event != null)
+            _detailRow(Icons.access_time_rounded, event.timeRangeLabel, theme),
+          if (item.type == _ItemType.exam && item.examDate != null)
+            _detailRow(Icons.event_outlined, item.examDate!, theme),
+          if (about.isNotEmpty) _detailRow(Icons.notes_rounded, about, theme),
+          const SizedBox(height: 8),
+          if (code != null)
+            AppDialogOption(
+              icon: Icons.menu_book_outlined,
+              title: 'Course details',
+              onTap: () => go(() => CourseScreen.open(context, code)),
+            ),
+          if (item.type == _ItemType.exam) ...[
+            AppDialogOption(
+              icon: Icons.event_seat_outlined,
+              title: 'Open Exam Seating',
+              onTap: () => go(() => AppShell.goTo(DrawerScreen.examSeating)),
+            ),
+            if (code != null &&
+                AppDestinations.of(DrawerScreen.acadDrives).isVisible)
+              AppDialogOption(
+                icon: Icons.folder_open_outlined,
+                title: 'Past papers and notes',
+                onTap: () => go(() => AppShell.openAcadDrives(code)),
+              ),
           ],
-        ),
+          ..._slotActions(item),
+        ],
       ),
     );
   }
@@ -2533,7 +2355,7 @@ class _AddEventDialogState extends State<_AddEventDialog> {
       return;
     }
     final q = query.toLowerCase();
-    final all = widget.professorService.professors;
+    final all = widget.professorService.cachedProfessors;
     setState(() {
       _profResults =
           all.where((p) => p.name.toLowerCase().contains(q)).take(8).toList();
@@ -2553,7 +2375,6 @@ class _AddEventDialogState extends State<_AddEventDialog> {
     final span = slotSpanFromTimes(_startTime, _endTime);
     final hours = List.generate(span, (i) => startSlot + i);
 
-    // Check against timetable
     if (widget.selectedTimetable != null) {
       for (final sel in widget.selectedTimetable!.selectedSections) {
         for (final entry in sel.section.schedule) {
@@ -2568,7 +2389,6 @@ class _AddEventDialogState extends State<_AddEventDialog> {
       }
     }
 
-    // Check against existing custom events
     for (final event in widget.existingEvents) {
       if (event.day == _selectedDay) {
         for (final h in hours) {
@@ -2579,7 +2399,6 @@ class _AddEventDialogState extends State<_AddEventDialog> {
       }
     }
 
-    // Check against professor's schedule (for prof meetings)
     if (_eventType == 'prof_meeting' && _selectedProfessor != null) {
       final profEntries = _profScheduleForDay(
         _selectedProfessor!,
@@ -2602,13 +2421,11 @@ class _AddEventDialogState extends State<_AddEventDialog> {
     final theme = Theme.of(context);
     final clashMsg = _clashReason();
 
-    return AlertDialog(
-      shape: AppDesign.dialogShape(context),
-      title: const Text('Add Event'),
-      content: SizedBox(
-        width: 400,
-        child: SingleChildScrollView(
-          child: Column(
+    return AppDialogFrame(
+      title: 'Add an event',
+      subtitle: 'Repeats every week on your calendar',
+      icon: Icons.event_available_outlined,
+      content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2622,7 +2439,7 @@ class _AddEventDialogState extends State<_AddEventDialog> {
                   ),
                   ButtonSegment(
                     value: 'prof_meeting',
-                    label: Text('Prof Meeting'),
+                    label: Text('Meet a professor'),
                     icon: Icon(Icons.person),
                   ),
                 ],
@@ -2644,46 +2461,30 @@ class _AddEventDialogState extends State<_AddEventDialog> {
                   style: AppDesign.fieldText(context, size: 14),
                   decoration: AppDesign.inputDecoration(
                     context,
-                    label: 'Search professor',
+                    label: 'Search faculty',
                     prefixIcon: const Icon(Icons.search),
                   ),
                   onChanged: _searchProfs,
                 ),
                 if (_profResults.isNotEmpty)
-                  Container(
-                    margin: const EdgeInsets.only(top: 4),
-                    constraints: const BoxConstraints(maxHeight: 150),
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: theme.colorScheme.outline.withValues(alpha: 0.3),
-                      ),
-                      borderRadius: AppDesign.borderRadiusSm,
-                    ),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: _profResults.length,
-                      itemBuilder: (_, i) {
-                        final prof = _profResults[i];
-                        final isSelected = _selectedProfessor?.id == prof.id;
-                        return ListTile(
-                          dense: true,
-                          selected: isSelected,
-                          title: Text(prof.name),
-                          subtitle: Text(
-                            'Chamber: ${prof.chamber}',
-                            style: const TextStyle(fontSize: 11),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      children: [
+                        for (final prof in _profResults.take(4))
+                          AppDialogOption(
+                            title: prof.name,
+                            subtitle: prof.chamber,
+                            onTap:
+                                () => setState(() {
+                                  _selectedProfessor = prof;
+                                  _profSearchController.text = prof.name;
+                                  _profResults = [];
+                                  _titleController.text =
+                                      'Meeting with ${prof.name}';
+                                }),
                           ),
-                          onTap: () {
-                            setState(() {
-                              _selectedProfessor = prof;
-                              _profSearchController.text = prof.name;
-                              _profResults = [];
-                              _titleController.text =
-                                  'Meeting with ${prof.name}';
-                            });
-                          },
-                        );
-                      },
+                      ],
                     ),
                   ),
                 if (_selectedProfessor != null) ...[
@@ -2716,10 +2517,9 @@ class _AddEventDialogState extends State<_AddEventDialog> {
               if (_eventType == 'custom') const SizedBox(height: 12),
 
               // Day picker
-              DropdownButtonFormField<DayOfWeek>(
-                borderRadius: AppDesign.cardBorderRadius(context),
+              AppDropdown<DayOfWeek>(
                 isExpanded: true,
-                initialValue: _selectedDay,
+                value: _selectedDay,
                 decoration: AppDesign.inputDecoration(
                   context,
                   label: 'Day',
@@ -2738,7 +2538,6 @@ class _AddEventDialogState extends State<_AddEventDialog> {
               ),
               const SizedBox(height: 12),
 
-              // Start time + end time
               Row(
                 children: [
                   Expanded(
@@ -2831,18 +2630,14 @@ class _AddEventDialogState extends State<_AddEventDialog> {
               ],
             ],
           ),
-        ),
-      ),
       actions: [
         AppButton(
           label: 'Cancel',
           variant: AppButtonVariant.ghost,
-          compact: true,
           onTap: () => Navigator.pop(context),
         ),
         AppButton(
           label: 'Add',
-          compact: true,
           onTap:
               _titleController.text.trim().isEmpty ||
                       (_endTime.hour * 60 + _endTime.minute <=
@@ -2922,7 +2717,7 @@ class _AddEventDialogState extends State<_AddEventDialog> {
             (entry) => Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
-                '${entry.courseCode} (${entry.sectionId}) — ${entry.hourRangeString}',
+                '${entry.courseCode} (${entry.sectionId}), ${entry.hourRangeString}',
                 style: theme.textTheme.bodySmall,
               ),
             ),

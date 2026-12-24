@@ -18,11 +18,9 @@ class PreferencesService extends ChangeNotifier {
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
     
-    // Load timetable size preference
     final sizeIndex = prefs.getInt(StorageKeys.timetableSize) ?? TimetableSize.medium.index;
     _timetableSize = TimetableSize.values[sizeIndex];
     
-    // Load timetable layout preference
     final layoutIndex = prefs.getInt(StorageKeys.timetableLayout) ?? TimetableLayout.vertical.index;
     _timetableLayout = TimetableLayout.values[layoutIndex];
     

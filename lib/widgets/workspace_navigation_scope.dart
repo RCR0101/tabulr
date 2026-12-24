@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'app_workspaces.dart';
+import '../utils/area_accent.dart';
+import '../utils/design_constants.dart';
 
 /// Supplies workspace navigation to feature app bars without coupling feature
 /// screens to the outer shell.
@@ -202,6 +204,14 @@ class _WorkspaceTabsState extends State<WorkspaceTabs> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final area = AreaAccent.colorFor(
+      context,
+      switch (widget.entries.firstOrNull) {
+        WorkspaceEntry(:final screen?) => AppWorkspaces.forScreen(screen).workspace,
+        WorkspaceEntry(:final tool?) => AppWorkspaces.forTool(tool)?.workspace,
+        _ => null,
+      },
+    );
     return SizedBox(
       height: WorkspaceTabs.preferredHeight,
       child: SingleChildScrollView(
@@ -216,6 +226,7 @@ class _WorkspaceTabsState extends State<WorkspaceTabs> {
                         ? _selectedKey
                         : ValueKey(entry.id),
                 label: entry.label,
+                color: area,
                 selected: entry.id == widget.selectedId,
                 reduceMotion: reduceMotion,
                 onTap: () => widget.onSelected(entry),
@@ -231,12 +242,14 @@ class _WorkspaceTab extends StatelessWidget {
   const _WorkspaceTab({
     super.key,
     required this.label,
+    required this.color,
     required this.selected,
     required this.reduceMotion,
     required this.onTap,
   });
 
   final String label;
+  final Color color;
   final bool selected;
   final bool reduceMotion;
   final VoidCallback onTap;
@@ -256,11 +269,7 @@ class _WorkspaceTab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
-            hoverColor: scheme.primary.withValues(alpha: 0.07),
-            focusColor: scheme.primary.withValues(alpha: 0.10),
-            splashColor: scheme.primary.withValues(alpha: 0.10),
-            highlightColor: scheme.primary.withValues(alpha: 0.08),
+            borderRadius: AppDesign.buttonBorderRadius(context),
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 minHeight: WorkspaceTabs.preferredHeight - 8,
@@ -275,7 +284,7 @@ class _WorkspaceTab extends StatelessWidget {
                       curve: Curves.easeOutCubic,
                       style: Theme.of(context).textTheme.labelLarge!.copyWith(
                         color:
-                            selected ? scheme.primary : scheme.onSurfaceVariant,
+                            selected ? color : scheme.onSurfaceVariant,
                         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                       ),
                       child: Text(label, maxLines: 1),
@@ -289,7 +298,7 @@ class _WorkspaceTab extends StatelessWidget {
                         curve: Curves.easeOutCubic,
                         height: 3,
                         decoration: BoxDecoration(
-                          color: selected ? scheme.primary : Colors.transparent,
+                          color: selected ? color : Colors.transparent,
                           borderRadius: BorderRadius.circular(999),
                         ),
                       ),

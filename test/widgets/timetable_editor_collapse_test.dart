@@ -38,7 +38,15 @@ void main() {
       () => timetableService.getIncompleteSelectionWarnings(any(), any()),
     ).thenReturn([]);
     final timetable = makeTimetable(
-      courses: [course],
+      courses: [
+        course,
+        makeCourse(courseCode: 'AN F311', sections: const []),
+        makeCourse(
+          courseCode: 'CS F266',
+          courseTitle: 'STUDY PROJECT',
+          sections: const [],
+        ),
+      ],
       selectedSections: [
         makeSelectedSection(
           courseCode: course.courseCode,
@@ -60,6 +68,14 @@ void main() {
 
     expect(find.byTooltip('Collapse course browser'), findsOneWidget);
     expect(timetable.selectedSections, hasLength(1));
+
+    // Before any search: not running this term is hidden, a project isn't.
+    final editor =
+        tester.state(find.byType(_EditorLayoutHarness)) as TimetableEditorMixin;
+    expect(editor.coursesInBasis.map((c) => c.courseCode), [
+      course.courseCode,
+      'CS F266',
+    ]);
 
     await tester.tap(find.byTooltip('Collapse course browser'));
     await tester.pump(const Duration(milliseconds: 300));

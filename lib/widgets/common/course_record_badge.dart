@@ -2,12 +2,8 @@ import 'package:flutter/material.dart';
 import '../../models/academic_record.dart';
 import '../../utils/design_constants.dart';
 
-/// Compact "you have already taken this" marker.
-///
-/// Shared by the minors, prerequisites and course-browser screens so the signal
-/// reads identically everywhere. Renders nothing when there is no record for
-/// the course — which is what keeps these lists uncluttered for students who
-/// have never filled in the CGPA calculator.
+/// "You have already taken this" marker. Renders nothing when the student has
+/// no record of the course.
 class CourseRecordBadge extends StatelessWidget {
   final AcademicRecord record;
   final String courseCode;

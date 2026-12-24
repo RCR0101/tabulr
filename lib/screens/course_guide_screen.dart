@@ -13,7 +13,7 @@ class CourseGuideScreen extends StatelessWidget {
           titleWidget: AppDesign.iconTitle(
             context,
             icon: Icons.menu_book_outlined,
-            title: 'Course Guide',
+            title: 'Curriculum',
             subtitle: 'CDCs & electives by branch',
           ),
           actions: [

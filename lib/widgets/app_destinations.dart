@@ -19,11 +19,7 @@ enum DrawerScreen {
   admin,
 }
 
-/// `AuthService().isAuthenticated`, fail-closed.
-///
-/// The auth singletons reach for Firebase on construction, so asking before
-/// Firebase is up throws. Everything gated on this shows the signed-out view in
-/// that window, which is the right answer anyway — nobody is signed in yet.
+/// `AuthService().isAuthenticated`, or false before Firebase is up.
 bool isSignedIn() {
   try {
     return AuthService().isAuthenticated;
@@ -32,13 +28,8 @@ bool isSignedIn() {
   }
 }
 
-/// Who a destination is for.
-///
-/// Kept as data rather than an `if` at each call site so the sidebar and the
-/// command palette can't gate the same screen differently — they used to, and
-/// nobody would notice until a guest saw an entry that led nowhere.
-/// [bits] is for screens built on collections the rules keep to BITS accounts;
-/// a personal Google account is signed in but never sees them.
+/// Who a destination is for. [bits] excludes personal Google accounts, which
+/// the rules keep out of those collections.
 enum DestinationAccess { everyone, signedIn, bits, announcements, admin }
 
 /// One navigable screen, described once.
@@ -56,13 +47,8 @@ class AppDestination {
   final DrawerScreen screen;
   final IconData icon;
 
-  /// The screen's URL path segment, e.g. `cgpa` for `tabulr.net/cgpa`.
-  ///
-  /// Lives here rather than in a separate route table because that table would
-  /// be the fourth list keyed by [DrawerScreen] and the first one nothing
-  /// forces you to update — the sidebar and the palette already drifted apart
-  /// once for exactly that reason. Treat a slug as permanent once shipped: it
-  /// is a public URL, and static pages and pasted links point at it.
+  /// The screen's URL path segment, e.g. `cgpa`. Permanent once shipped: it is
+  /// a public URL.
   final String slug;
 
   /// Shown in the sidebar and as the command palette's title. One name per
@@ -94,21 +80,17 @@ class AppDestination {
   }
 }
 
-/// The single source of truth for the app's navigation surface.
-///
-/// The sidebar and the command palette both render from here. They used to each
-/// keep their own list, which is how Minors and Academic FAQ shipped to the
-/// sidebar but never reached the palette.
+/// The app's navigation entries, used by both the sidebar and the command
+/// palette.
 abstract final class AppDestinations {
-  /// Exhaustive by construction: adding a [DrawerScreen] value stops the build
-  /// until it is described here. That is the point — a test can be forgotten,
-  /// a compile error cannot.
+  /// Exhaustive, so a new [DrawerScreen] doesn't compile until it is described
+  /// here.
   static AppDestination of(DrawerScreen screen) => switch (screen) {
     DrawerScreen.timetables => const AppDestination(
       screen: DrawerScreen.timetables,
       slug: 'timetables',
       icon: Icons.schedule,
-      label: 'Timetables',
+      label: 'My timetables',
       description: 'Build and manage your timetables',
       access: DestinationAccess.everyone,
     ),
@@ -123,14 +105,14 @@ abstract final class AppDestinations {
       screen: DrawerScreen.freeSlotFinder,
       slug: 'free-slots',
       icon: Icons.group,
-      label: 'Free Time Finder',
+      label: 'Free Time',
       description: 'Find common free slots with friends',
     ),
     DrawerScreen.cgpaCalculator => const AppDestination(
       screen: DrawerScreen.cgpaCalculator,
       slug: 'cgpa',
       icon: Icons.calculate,
-      label: 'CGPA',
+      label: 'CGPA Calculator',
       description: 'Calculate, plan and project your CGPA',
     ),
     DrawerScreen.examSeating => const AppDestination(
@@ -152,14 +134,14 @@ abstract final class AppDestinations {
       screen: DrawerScreen.profChambers,
       slug: 'professors',
       icon: Icons.person,
-      label: 'Prof Chambers',
-      description: 'Professor chambers, schedules and contacts',
+      label: 'Faculty',
+      description: 'Faculty chambers, contacts and courses taught',
     ),
     DrawerScreen.announcements => const AppDestination(
       screen: DrawerScreen.announcements,
       slug: 'announcements',
       icon: Icons.campaign,
-      label: 'Announcements',
+      label: 'Updates',
       description: 'Course announcements from your classmates',
       access: DestinationAccess.announcements,
     ),
@@ -175,15 +157,15 @@ abstract final class AppDestinations {
       screen: DrawerScreen.faq,
       slug: 'faq',
       icon: Icons.help_outline,
-      label: 'Academic FAQ',
-      description: 'Rules on grades, attendance, registration and more',
+      label: 'Academic Rules',
+      description: 'FAQ: rules on grades, attendance, registration and more',
       access: DestinationAccess.signedIn,
     ),
     DrawerScreen.bugReport => const AppDestination(
       screen: DrawerScreen.bugReport,
       slug: 'bug-report',
       icon: Icons.bug_report_outlined,
-      label: 'Bug Report',
+      label: 'Report a Problem',
       description: 'File and track bug reports',
       access: DestinationAccess.bits,
     ),

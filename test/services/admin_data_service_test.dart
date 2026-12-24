@@ -4,9 +4,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/services/data/admin_data_service.dart';
 
-/// Covers the courses_master editor's data layer: the catalogue is what every
-/// screen resolves titles and credits through, and its bundle is what clients
-/// actually read, so a write that misses the bundle is invisible-but-wrong.
+/// The courses_master editor's data layer. Clients read the bundle, so a write
+/// that misses it is invisible.
 void main() {
   late FakeFirebaseFirestore db;
   late AdminDataService service;
@@ -156,9 +155,7 @@ void main() {
     });
 
     test('credit hours are stored and reach the bundle', () async {
-      // The catalogue could hold units only, so a course the booklet publishes
-      // in contact hours had nowhere to put its number and read as 0 credits —
-      // which drops it out of the CGPA denominator entirely.
+      // A course published in contact hours must keep its number.
       await seedBundle('hyderabad', [entry('CHEM U101', title: 'Old')]);
 
       await service.saveMasterCourse(
@@ -183,9 +180,7 @@ void main() {
     });
 
     test('an edit that sets only the title keeps the hours', () async {
-      // The editor writes both fields, but the bundle entry is composed from
-      // the upsert — so a save that carried no hours used to blank them there
-      // while the document still had them.
+      // A save that carries no hours must not blank them in the bundle.
       await seedBundle('hyderabad',
           [{...entry('CHEM U101'), 'credit_hours': 7}]);
 
@@ -262,11 +257,7 @@ void main() {
 
   group('deleteMasterCourse', () {
     test('removes a hyphenated code from the bundle', () async {
-      // The regression this exists for: the bundle entry used to be matched by
-      // re-deriving the doc id as [^a-zA-Z0-9] -> _, giving BITS_F101_2 while
-      // the real doc id is BITS_F101-2. They never matched, so deleting a
-      // hyphenated course left it in the bundle and visible across the app.
-      // BITS F101-2 and BITS K101-2 are both real Hyderabad courses.
+      // Hyphenated codes keep their hyphen in the doc id, so match on the code.
       await seedBundle('hyderabad', [entry('BITS F101-2'), entry('CS F211')]);
 
       await service.deleteMasterCourse(

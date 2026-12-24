@@ -7,13 +7,8 @@ import 'package:timetable_maker/widgets/courses_tab_widget.dart';
 import '../helpers/preview_harness.dart';
 import '../helpers/test_data.dart';
 
-/// Renders the two new pieces — the "offered two ways" chooser on a course
-/// card, and the mixed-basis warning above the credits bar — so the design can
-/// be looked at rather than argued about. Not an assertion; the PNG is the
-/// deliverable.
-///
-///   flutter test test/goldens/credit_hours_preview_test.dart
-///   open test/goldens/credit_hours_light.png
+/// Renders the "offered two ways" chooser and the mixed-basis warning to PNGs.
+/// Asserts nothing.
 void main() {
   setUpAll(loadPreviewFont);
 
@@ -70,9 +65,7 @@ void main() {
         ],
       );
 
-      // The state worth showing: a credit-hours timetable, where every card
-      // reports on that basis and the bar drops the /25 it cannot measure
-      // against.
+      // A credit-hours timetable, where every card reports on that basis.
       final selected = [
         SelectedSection(
             courseCode: 'CS F211',

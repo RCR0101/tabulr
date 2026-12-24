@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../mixins/timetable_editor_mixin.dart';
 import '../models/timetable.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/toast_service.dart';
@@ -35,14 +36,14 @@ class TimetableEditorScreen extends StatefulWidget {
 
 class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
   final TimetableService _timetableService = TimetableService();
+  final _editorKey = GlobalKey();
   Timetable? _timetable;
   bool _isLoading = true;
   bool _hasUnsavedChanges = false;
 
-  /// Counts edits. Edits mutate [_timetable] in place, so the identity check
-  /// can't see them, and an edit already saved clears [_hasUnsavedChanges]:
-  /// without this the refresh replaced an edited, saved timetable with the
-  /// copy read before the edit, and the next save wrote that back.
+  /// Counts edits. They mutate [_timetable] in place, so without this a
+  /// background refresh could replace an edited, saved timetable with an older
+  /// copy.
   int _edits = 0;
 
   @override
@@ -108,7 +109,10 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
     } catch (e) {
       if (mounted) {
         Navigator.pop(context);
-        ToastService.showError('Error loading timetable: $e');
+        SecureLogger.error('UI', 'Error loading timetable', e);
+        ToastService.showError(
+          'Couldn\'t open that timetable. Check your connection and try again.',
+        );
       }
     }
   }
@@ -121,14 +125,13 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
   }
 
   Future<bool> _showUnsavedChangesDialog() async {
-    return await AppDialog.confirm(
+    return AppDialog.confirmLeave(
       context: context,
-      title: 'Unsaved Changes',
-      message:
-          'You have unsaved changes that will be lost. Are you sure you want to go back?',
-      confirmLabel: 'Leave',
-      cancelLabel: 'Stay',
-      isDangerous: true,
+      message: 'This timetable has changes you haven\'t saved.',
+      save: () async {
+        final editor = _editorKey.currentState;
+        return editor is TimetableEditorMixin && await editor.saveTimetable();
+      },
     );
   }
 
@@ -166,6 +169,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
         }
       },
       child: HomeScreenWithTimetable(
+        editorKey: _editorKey,
         timetable: _timetable!,
         onUnsavedChangesChanged: _onUnsavedChangesChanged,
       ),

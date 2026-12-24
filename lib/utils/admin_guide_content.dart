@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'guide_content.dart';
 
-/// The admin handbook: what each part of the admin dashboard does, and the
-/// routine that keeps Tabulr's data correct. Rendered by [GuideScreen], the
-/// same screen as the student guide. The repo-side detail (scripts, deploys,
-/// credentials) lives in docs/RUNBOOK.md; keep the two consistent.
+/// The admin handbook, shown by [GuideScreen]. Keep it consistent with
+/// docs/RUNBOOK.md.
 final List<GuideSection> adminGuideSections = [
   const GuideSection(
     title: 'Getting started',

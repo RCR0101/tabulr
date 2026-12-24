@@ -2,12 +2,8 @@ import 'package:flutter/material.dart';
 import '../models/timetable.dart';
 import '../utils/design_constants.dart';
 
-/// Banner listing the clashes in the current timetable.
-///
-/// Collapsed to its one-line summary by default: a timetable carrying an
-/// overridden exam clash still announces itself at a glance — the exam is
-/// months away and easy to forget once the weekly grid looks clean — without
-/// the detail list pushing the grid off screen. Expanding shows every clash.
+/// Banner listing the clashes in the current timetable, collapsed to one line
+/// by default.
 class ClashWarningsWidget extends StatelessWidget {
   final List<ClashWarning> warnings;
 
@@ -51,10 +47,8 @@ class ClashWarningsWidget extends StatelessWidget {
     }
 
     return ExpansionTile(
-      // The tile is the whole banner, not a row in a list: the default shapes
-      // draw dividers above and below once expanded, and the app theme fills
-      // expansion tiles with the data-table row colours. Both put a
-      // square-cornered block inside the rounded card hosting this.
+      // The default shapes draw dividers and square corners inside the rounded
+      // card.
       shape: const Border(),
       collapsedShape: const Border(),
       backgroundColor: Colors.transparent,

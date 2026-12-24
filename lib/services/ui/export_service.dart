@@ -19,10 +19,8 @@ import 'export_service_stub.dart'
 class ExportService {
   /// Current `.tt` format; unknown versions require an explicit migration.
   static const ttFormatVersion = '1.0';
-  /// Saves the timetable as an .ics file. Built by the `exportIcs` function,
-  /// the same generator as the live calendar feed, so the file and the
-  /// subscription agree on which days have class (holidays and "classwork
-  /// suspended" days are left out).
+  /// Saves the timetable as an .ics file, built by the same `exportIcs`
+  /// generator as the live feed.
   static Future<String> exportToICS(
     List<SelectedSection> selectedSections, {
     required String campusId,
@@ -72,7 +70,6 @@ class ExportService {
     String? customPath,
   }) async {
     try {
-      // Create .tt file format with metadata and timetable data
       final ttData = {
         'version': ttFormatVersion,
         'exportedAt': DateTime.now().toIso8601String(),
@@ -150,10 +147,8 @@ class ExportService {
         },
       };
 
-      // Convert to JSON string with pretty printing
       final jsonString = JsonEncoder.withIndent('  ').convert(ttData);
 
-      // Use platform-specific implementation to save .tt file
       return await ExportServiceStub.saveTTContent(jsonString, customPath);
     } catch (e) {
       throw Exception('Failed to export .tt file: $e');
@@ -170,10 +165,8 @@ class ExportService {
 
   static Future<Timetable> importFromTTContent(String ttContent) async {
     try {
-      // Parse JSON
       final ttData = jsonDecode(ttContent);
 
-      // Validate file format
       if (ttData is! Map<String, dynamic> ||
           ttData['version'] == null ||
           ttData['timetable'] is! Map<String, dynamic>) {
@@ -193,14 +186,12 @@ class ExportService {
         );
       }
 
-      // Parse campus
       final campusString = timetableData['campus'] as String?;
       final Campus campus =
           campusString != null
               ? Campus.fromCode(campusString.toLowerCase())
               : Campus.hyderabad;
 
-      // Parse courses
       final courses =
           (timetableData['courses'] as List).map((courseJson) {
             return Course(
@@ -235,7 +226,6 @@ class ExportService {
             );
           }).toList();
 
-      // Parse selected sections
       final selectedSections =
           (timetableData['selectedSections'] as List).map((sectionJson) {
             final sectionData = sectionJson['section'];
@@ -293,7 +283,6 @@ class ExportService {
 
   static Future<Timetable> importFromTT(String filePath) async {
     try {
-      // Read .tt file content
       final ttContent = await ExportServiceStub.readTTFile(filePath);
       return await importFromTTContent(ttContent);
     } catch (e) {
@@ -311,11 +300,8 @@ class ExportService {
     }
   }
 
-  // Cap the exported image so its longest side stays within the WebGL
-  // MAX_TEXTURE_SIZE that CanvasKit relies on. Many mobile/integrated GPUs
-  // limit this to 4096px per side, so a full timetable at a fixed 3x pixel
-  // ratio (~5000px+) makes toImage() fail on those devices while succeeding on
-  // desktop GPUs (16384px). 4000 leaves a small safety margin.
+  // Many mobile GPUs cap textures at 4096px a side, and toImage() fails above
+  // that.
   static const double _maxExportImageDimension = 4000.0;
   static const double _preferredExportPixelRatio = 3.0;
 
@@ -346,7 +332,6 @@ class ExportService {
 
       final Uint8List pngBytes = byteData.buffer.asUint8List();
 
-      // Use platform-specific implementation
       return await ExportServiceStub.savePngBytes(pngBytes, customPath);
     } catch (e) {
       throw Exception('Failed to export PNG: $e');

@@ -2,11 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Autocomplete calls fieldViewBuilder on every keystroke. Setting the
-/// controller's text there resets the cursor and the keyboard's in-progress
-/// word (jumping cursor, doubled letters on Android), and an addListener there
-/// stacks one more listener per keystroke. Five admin forms shipped both.
-/// Sync through the TextField's onChanged and Autocomplete's initialValue.
+/// Autocomplete calls fieldViewBuilder on every keystroke, so setting text or
+/// adding a listener there breaks typing. Use onChanged and initialValue.
 void main() {
   test('no fieldViewBuilder writes text or adds a listener', () {
     final offenders = <String>[];

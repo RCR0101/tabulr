@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 
 /// The three elective pools a student picks from.
-///
-/// Lives here rather than on the electives screen because the same three pools
-/// are a filter on any course list — the screen browses them, the advanced
-/// search narrows to them, and both have to mean the same thing.
 enum ElectivePool {
   discipline('Discipline', 'DEL', Icons.school_outlined),
   humanities('Humanities', 'HUEL', Icons.library_books_outlined),
@@ -16,12 +12,8 @@ enum ElectivePool {
   final String short;
   final IconData icon;
 
-  /// Whether the pool's *contents* depend on the semester.
-  ///
-  /// False for Open Electives — the pool is "everything outside your
-  /// requirements", which does not vary by term. The semester control stays
-  /// live for it regardless, because the clash filter needs to know which CDCs
-  /// you are taking, and those very much depend on the semester.
+  /// Whether the pool's contents depend on the semester. The clash filter still
+  /// needs one for Open Electives.
   bool get membershipVariesBySemester => this != ElectivePool.open;
 
   String get blurb => switch (this) {
@@ -37,12 +29,8 @@ enum ElectivePool {
       };
 }
 
-/// Which pools a degree's courses fall into, resolved once and then asked
-/// cheaply per course.
-///
-/// The pools are set operations on a branch's own requirements, so they are
-/// branch-relative: another discipline's core is a legitimate open elective
-/// for you. Built by [BranchStructureService.electivePoolsFor].
+/// Which pools a degree's courses fall into. Relative to the branch: another
+/// discipline's core is an open elective for you.
 @immutable
 class ElectivePools {
   const ElectivePools({
@@ -61,13 +49,8 @@ class ElectivePools {
   /// has to stay out of the way rather than hide every course.
   bool get isEmpty => cdcs.isEmpty && dels.isEmpty && huels.isEmpty;
 
-  /// Whether [courseCode] belongs to [pool] for this degree.
-  ///
-  /// Open is the strict complement of the three requirement sets, matching
-  /// [OpenElectivesService]. A DEL that also counts as an OPEL once the
-  /// requirement is met is not modelled — the app cannot know what a student
-  /// has already cleared, and guessing would put courses in a pool they may not
-  /// be allowed to take.
+  /// Whether [courseCode] belongs to [pool] for this degree. Open is whatever
+  /// the other sets leave, so a DEL that could count as an OPEL isn't modelled.
   bool contains(ElectivePool pool, String courseCode) => switch (pool) {
         ElectivePool.discipline => dels.contains(courseCode),
         ElectivePool.humanities => huels.contains(courseCode),

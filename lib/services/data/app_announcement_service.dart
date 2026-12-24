@@ -20,7 +20,6 @@ class AppAnnouncementService extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
 
-  /// Fetch the latest announcement from Firebase
   Future<void> fetchAnnouncement() async {
     try {
       _isLoading = true;
@@ -45,10 +44,7 @@ class AppAnnouncementService extends ChangeNotifier {
     }
   }
 
-  /// Check if announcement should be shown to the user
-  /// Returns true if:
-  /// 1. There is an announcement with non-empty topWidget text
-  /// 2. User hasn't dismissed it after the announcement's lastUpdated time
+  /// Whether there is an announcement newer than the user's last dismissal.
   bool shouldShowAnnouncement(DateTime? userDismissedAt) {
     if (_currentAnnouncement == null || _currentAnnouncement!.topWidget.trim().isEmpty) {
       return false;
@@ -58,7 +54,6 @@ class AppAnnouncementService extends ChangeNotifier {
       return true; // User never dismissed any announcement
     }
 
-    // Show if announcement was updated after user dismissed
     return _currentAnnouncement!.lastUpdated.isAfter(userDismissedAt);
   }
 
@@ -85,7 +80,6 @@ class AppAnnouncementService extends ChangeNotifier {
     });
   }
 
-  /// Clear any cached data
   void clearCache() {
     _currentAnnouncement = null;
     _error = null;

@@ -6,11 +6,8 @@ import '../utils/design_constants.dart';
 import 'common/app_dialog.dart';
 import 'common/app_button.dart';
 
-/// Surfaces what a course-data re-upload changed in the student's own timetable.
-///
-/// Shown once per change set (the reconcile persists its result, so a reopened
-/// timetable no longer differs): a toast that names the scale of the change and
-/// a "Show details" action that opens [_dialog] with the field-by-field diff.
+/// Tells the student what a course-data upload changed in their timetable: a
+/// toast, with the full diff behind "Show details".
 class TimetableChangesNotice {
   const TimetableChangesNotice._();
 
@@ -26,13 +23,13 @@ class TimetableChangesNotice {
     final removed = reconciliation.removedCount;
     final String message;
     if (updated > 0 && removed > 0) {
-      message = 'Course data was updated — ${_courses(updated)} changed and '
+      message = 'Course data was updated: ${_courses(updated)} changed and '
           '${_courses(removed)} no longer offered.';
     } else if (removed > 0) {
       message = '${_courses(removed)} in your timetable '
           '${removed == 1 ? 'is' : 'are'} no longer offered.';
     } else {
-      message = 'Course data was updated — ${_courses(updated)} in your '
+      message = 'Course data was updated: ${_courses(updated)} in your '
           'timetable changed.';
     }
 
@@ -52,10 +49,9 @@ class TimetableChangesNotice {
     AppDialog.adaptive(
       context: context,
       title: 'What changed',
-      content: SizedBox(
-        width: 460,
-        child: _ChangesList(reconciliation: reconciliation),
-      ),
+      subtitle: 'Your sections were kept. Details were updated for you.',
+      icon: Icons.sync_rounded,
+      content: _ChangesList(reconciliation: reconciliation),
       actions: [
         AppButton(
           label: 'Got it',
@@ -73,33 +69,12 @@ class _ChangesList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
-          child: Text(
-            'The latest course data differs from what you had saved. Your '
-            'selections were kept; updated details were applied automatically.',
-            style: TextStyle(
-              fontSize: 13,
-              color: scheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-        ),
-        Flexible(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final change in reconciliation.changes)
-                  _ChangeCard(change: change),
-              ],
-            ),
-          ),
-        ),
+        for (final change in reconciliation.changes)
+          _ChangeCard(change: change),
       ],
     );
   }
@@ -156,7 +131,7 @@ class _ChangeCard extends StatelessWidget {
           const SizedBox(height: 8),
           if (change.isRemoved)
             Text(
-              'Kept in your timetable so nothing is lost — you may want to '
+              'Kept in your timetable so nothing is lost. You may want to '
               'remove or replace it.',
               style: TextStyle(fontSize: 12, color: scheme.error),
             )
@@ -196,7 +171,7 @@ class _ChangeCard extends StatelessWidget {
                   before.isEmpty ? '—' : before,
                   style: TextStyle(
                     fontSize: 12,
-                    color: scheme.onSurface.withValues(alpha: 0.5),
+                    color: scheme.onSurfaceVariant,
                     decoration: TextDecoration.lineThrough,
                   ),
                 ),

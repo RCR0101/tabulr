@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dialog.dart';
 import '../screens/guide_screen.dart';
 import 'guide_content.dart';
@@ -18,12 +19,7 @@ class PageInfoHelper {
       context: context,
       title: info.title,
       icon: Icons.info_outline,
-      content: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.58,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
+      content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -104,14 +100,13 @@ class PageInfoHelper {
               ],
             ],
           ),
-        ),
-      ),
       actions: [
         if (anchor != null)
-          TextButton.icon(
-            icon: const Icon(Icons.auto_stories_outlined, size: 18),
-            label: const Text('Read the guide'),
-            onPressed: () {
+          AppButton(
+            label: 'Read the guide',
+            icon: Icons.auto_stories_outlined,
+            variant: AppButtonVariant.ghost,
+            onTap: () {
               Navigator.of(context).pop();
               Navigator.of(context).push(
                 FadeSlidePageRoute<void>(
@@ -121,10 +116,7 @@ class PageInfoHelper {
               );
             },
           ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Got it'),
-        ),
+        AppButton(label: 'Got it', onTap: () => Navigator.of(context).pop()),
       ],
     );
   }
@@ -151,7 +143,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.auto_awesome_mosaic_outlined,
         'Build',
-        'generate a clash-free timetable automatically or choose sections with Add / Swap',
+        'generate a clash-free timetable automatically or choose sections with Add / Replace',
       ),
       FeatureInfo(
         Icons.view_week_outlined,
@@ -189,7 +181,7 @@ class PageInfoHelper {
   static final timetableList = PageInfo(
     title: 'My Timetables',
     purpose:
-        'Compare and manage saved plans with course, credit, and workload summaries before opening the full editor.',
+        'Compare and manage saved plans with course, unit and workload summaries before opening the full editor.',
     features: [
       FeatureInfo(
         Icons.swipe_right,
@@ -275,9 +267,9 @@ class PageInfoHelper {
   );
 
   static final freeSlotFinder = PageInfo(
-    title: 'Free Time Finder',
+    title: 'Free Time',
     purpose:
-        'Compare multiple timetables side-by-side to find common free slots — useful for planning group activities.',
+        'Compare multiple timetables side-by-side to find common free slots, useful for planning group activities.',
     features: [
       FeatureInfo(
         Icons.group,
@@ -310,7 +302,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.add_rounded,
         'Add Course',
-        'manually add a course with credits and grade',
+        'manually add a course with units and grade',
       ),
       FeatureInfo(
         Icons.file_download_outlined,
@@ -328,14 +320,9 @@ class PageInfoHelper {
         'auto-load compulsory courses for your branch',
       ),
       FeatureInfo(
-        Icons.calculate_outlined,
-        'Grade Planner',
-        'plan what grades you need to reach a target CG',
-      ),
-      FeatureInfo(
-        Icons.bolt_outlined,
-        'CG Booster',
-        'compare retake combinations for a target CGPA and credit budget',
+        Icons.flag_outlined,
+        'Reach a target',
+        'the grades, SGPA or retakes it takes to get the CGPA you want',
       ),
       FeatureInfo(
         Icons.schedule_outlined,
@@ -391,7 +378,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.search,
         'Search',
-        'search across course codes, titles, bookmarked files, and course resources; on phones, search and sort scroll with the active list',
+        'find a course by code or title; inside a course, search also finds files by the words in them, except scans',
       ),
       FeatureInfo(
         Icons.star_outline_rounded,
@@ -411,61 +398,27 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.download_rounded,
         'Open and Download',
-        'open source Drives, download files, or download folders as ZIP on web',
+        'open source Drives, download files or folders, or save all the papers for your next exam as one ZIP on web',
       ),
     ],
   );
 
   static final profChambers = PageInfo(
-    title: 'Prof Chambers',
-    purpose: 'Find professor cabin locations and contact details.',
+    title: 'Faculty',
+    purpose:
+        'Find a professor\'s chamber and contact details, and see what they have taught.',
     features: [
       FeatureInfo(
         Icons.search,
         'Search',
-        'search professors by name or chamber; on phones, the controls scroll with the results',
+        'by name, chamber, or a course they teach',
+      ),
+      FeatureInfo(
+        Icons.history_rounded,
+        'Courses taught',
+        'open anyone to see what they teach now and taught before; a class listed under several codes counts once',
       ),
       FeatureInfo(Icons.refresh, 'Refresh', 'reload the latest data'),
-    ],
-  );
-
-  static final courseHistory = PageInfo(
-    title: 'Course History',
-    purpose:
-        'Every semester on record for this campus — which courses ran, who '
-        'taught them, and how long it has been since one was last offered.',
-    features: [
-      FeatureInfo(
-        Icons.menu_book_outlined,
-        'Courses',
-        'see the semesters a course ran in and who taught each one',
-      ),
-      FeatureInfo(
-        Icons.person_search_outlined,
-        'Professors',
-        'see what a professor has taught, semester by semester',
-      ),
-      FeatureInfo(
-        Icons.school_outlined,
-        'DELs, HUELs, OPELs',
-        'pick your branch to see every course that counts as one, including '
-            'those not running this semester',
-      ),
-      FeatureInfo(
-        Icons.workspace_premium_outlined,
-        'IC badge',
-        'marks the instructor-in-charge — who ran the course, not just taught a section',
-      ),
-      FeatureInfo(
-        Icons.filter_alt_outlined,
-        'Filter',
-        'narrow to what is offered now, on pause, or new this semester',
-      ),
-      FeatureInfo(
-        Icons.touch_app_outlined,
-        'Cross-link',
-        'tap a name or a course code to jump straight to its record',
-      ),
     ],
   );
 
@@ -492,7 +445,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.tune,
         'Ranking importance',
-        'say which matters more — a free day, light days, or exam spacing',
+        'say which matters more: a free day, light days, or exam spacing',
       ),
       FeatureInfo(
         Icons.compare_arrows,
@@ -513,7 +466,7 @@ class PageInfoHelper {
   );
 
   static final addSwap = PageInfo(
-    title: 'Add / Swap Courses',
+    title: 'Add courses',
     purpose:
         'The full course catalogue for your campus. Search, open a course, and pick the sections you want.',
     features: [
@@ -541,7 +494,7 @@ class PageInfoHelper {
   );
 
   static final quickReplace = PageInfo(
-    title: 'Quick Replace',
+    title: 'Replace a course',
     purpose:
         'For when a section fills up or you want a different course. Pick the course, choose an option, and see the new week before you use it.',
     features: [
@@ -576,7 +529,7 @@ class PageInfoHelper {
   static final trimTimetable = PageInfo(
     title: 'Trim to Fit',
     purpose:
-        'Work out which courses to drop from an overloaded timetable to get back under the credit cap.',
+        'Work out which courses to drop from an overloaded timetable to get back under the unit cap.',
     features: [
       FeatureInfo(
         Icons.push_pin_outlined,
@@ -591,7 +544,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.calculate_outlined,
         'Running total',
-        'see the credit count update as you choose',
+        'see the unit count update as you choose',
       ),
     ],
   );
@@ -632,7 +585,7 @@ class PageInfoHelper {
   static final archivedTimetables = PageInfo(
     title: 'Archived Timetables',
     purpose:
-        'Past semesters, kept out of the way but still readable — and still available to the CGPA calculator.',
+        'Past semesters, kept out of the way but still readable, and still available to the CGPA calculator.',
     features: [
       FeatureInfo(
         Icons.inventory_2_outlined,
@@ -655,13 +608,22 @@ class PageInfoHelper {
   static final timetableComparison = PageInfo(
     title: 'Compare Timetables',
     purpose:
-        'Two plans side by side, so the difference between them stops being abstract.',
+        'Shows only what changes between two of your timetables.',
     features: [
-      FeatureInfo(Icons.compare, 'Side by side', 'both weeks on one screen'),
+      FeatureInfo(
+        Icons.compare,
+        'What differs',
+        'sections, times and instructors that are not the same in both',
+      ),
+      FeatureInfo(
+        Icons.view_week_outlined,
+        'Both weeks',
+        'side by side on a computer, with matching classes faded',
+      ),
       FeatureInfo(
         Icons.insights_outlined,
         'Stats',
-        'contact hours, free days and exam spread for each',
+        'units, class hours, free days and gaps for each',
       ),
     ],
   );
@@ -697,12 +659,17 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.library_books_outlined,
         'Extensive list',
-        'search the complete course catalogue beyond what is running this semester',
+        'search the complete course catalogue by name, code or topic, beyond what is running this semester',
       ),
       FeatureInfo(
         Icons.history_rounded,
         'Last offered',
-        'see the most recent semester and instructors for every course from Course History',
+        'filter to what is running now, not running, or new this semester',
+      ),
+      FeatureInfo(
+        Icons.menu_book_outlined,
+        'Course pages',
+        'open a course for its prerequisites, what it opens up, and who taught it when',
       ),
       FeatureInfo(
         Icons.category_outlined,
@@ -735,33 +702,10 @@ class PageInfoHelper {
     ],
   );
 
-  static final prerequisites = PageInfo(
-    title: 'Prerequisites',
-    purpose:
-        'What a course needs before you can take it, and what taking it opens up.',
-    features: [
-      FeatureInfo(
-        Icons.account_tree,
-        'Chains',
-        'follow a course back to its prerequisites, and forward to what it unlocks',
-      ),
-      FeatureInfo(
-        Icons.rule,
-        'All vs any',
-        'some courses need every prerequisite, some need any one of a set',
-      ),
-      FeatureInfo(
-        Icons.check_circle_outline,
-        'Cleared',
-        'prerequisites you have already passed are marked',
-      ),
-    ],
-  );
-
   static final courseGuide = PageInfo(
-    title: 'Course Guide',
+    title: 'Curriculum',
     purpose:
-        'What your branch is meant to take, semester by semester — the compulsory courses and the electives that count.',
+        'What your branch is meant to take, semester by semester: the compulsory courses and the electives that count.',
     features: [
       FeatureInfo(
         Icons.school_outlined,
@@ -776,43 +720,30 @@ class PageInfoHelper {
     ],
   );
 
-  static final cgBooster = PageInfo(
-    title: 'CG Booster',
+  static final cgpaTarget = PageInfo(
+    title: 'Reach a target',
     purpose:
-        'Find combinations of course retakes that could reach your target CGPA within a chosen credit budget.',
+        'Set the CGPA you want once, then compare the ways to get there.',
     features: [
-      FeatureInfo(
-        Icons.bolt_outlined,
-        'Retake plans',
-        'choose eligible courses, a target and a maximum credit load; compare ranked combinations',
-      ),
-      FeatureInfo(
-        Icons.balance,
-        'Weight',
-        'a heavier course pulls harder than a lighter one',
-      ),
-    ],
-  );
-
-  static final gradePlanner = PageInfo(
-    title: 'Grade Planner',
-    purpose:
-        'Work backwards from a target CGPA to the grades this semester would have to produce.',
-    features: [
-      FeatureInfo(
-        Icons.flag_outlined,
-        'Target',
-        'set the CGPA you are aiming for',
-      ),
       FeatureInfo(
         Icons.calculate_outlined,
-        'Required grades',
-        'what you would need in each course to get there',
+        'This semester',
+        'the grade you would need in each course; tap one to fix it and the rest adjust',
+      ),
+      FeatureInfo(
+        Icons.event_outlined,
+        'Next semester',
+        'the SGPA you would need for the load you plan to take',
+      ),
+      FeatureInfo(
+        Icons.refresh_rounded,
+        'Retakes',
+        'what repeating a course could do to your CGPA, with or without reaching the target. Check with BITS that you are allowed to',
       ),
       FeatureInfo(
         Icons.report_gmailerrorred_outlined,
         'Out of reach',
-        'says so plainly when a target cannot be hit this semester',
+        'says so plainly, and points to a way that can get there',
       ),
     ],
   );
@@ -830,7 +761,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.flag_outlined,
         'Target line',
-        'your goal drawn across the chart',
+        'the target you set in Reach a target, drawn across the chart',
       ),
     ],
   );
@@ -838,7 +769,7 @@ class PageInfoHelper {
   static final profile = PageInfo(
     title: 'Profile',
     purpose:
-        'Your ID number, branch and default semester — filled in once, used everywhere.',
+        'Your ID number, branch and default semester. Filled in once, used everywhere.',
     features: [
       FeatureInfo(
         Icons.badge_outlined,
@@ -859,9 +790,9 @@ class PageInfoHelper {
   );
 
   static final bugReport = PageInfo(
-    title: 'Bug Report',
+    title: 'Report a Problem',
     purpose:
-        'Report anything broken — a screen that misbehaves, or course data that does not match the booklet.',
+        'Report anything broken: a screen that misbehaves, or course data that does not match the booklet.',
     features: [
       FeatureInfo(
         Icons.add,
@@ -877,7 +808,7 @@ class PageInfoHelper {
   );
 
   static final academicFaq = PageInfo(
-    title: 'Academic FAQ',
+    title: 'Academic Rules',
     purpose:
         'Short answers to the academic rules students actually ask about, each citing the clause it comes from.',
     features: [
@@ -900,9 +831,9 @@ class PageInfoHelper {
   );
 
   static final announcements = PageInfo(
-    title: 'Announcements',
+    title: 'Updates',
     purpose:
-        'Course-specific announcements posted by students — schedule changes, extra classes, exam updates.',
+        'Course-specific announcements posted by students: schedule changes, extra classes, exam updates.',
     features: [
       FeatureInfo(Icons.add, 'Post', 'create an announcement for a course'),
       FeatureInfo(
@@ -952,7 +883,6 @@ class PageInfoHelper {
     examSeating,
     acadDrives,
     profChambers,
-    courseHistory,
     announcements,
     generator,
     addSwap,
@@ -964,10 +894,8 @@ class PageInfoHelper {
     electives,
     courseCatalog,
     minors,
-    prerequisites,
     courseGuide,
-    cgBooster,
-    gradePlanner,
+    cgpaTarget,
     cgpaTrajectory,
     profile,
     bugReport,

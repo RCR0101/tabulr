@@ -23,12 +23,8 @@ class ReputationService {
     return UserReputation.fromFirestore(doc);
   }
 
-  /// Batched form of [getReputation] for a list of authors.
-  ///
-  /// The announcements feed needs a tier per author; fetching those one document
-  /// at a time cost one round trip per author. `whereIn` on the document id
-  /// collapses that into ceil(n/30) queries. Missing docs come back as
-  /// [UserReputation.empty] so callers can treat the map as total.
+  /// [getReputation] for a list of authors, 30 per query. Missing ones come
+  /// back as [UserReputation.empty].
   Future<Map<String, UserReputation>> getReputations(Iterable<String> uids) async {
     final unique = uids.where((u) => u.isNotEmpty).toSet().toList();
     if (unique.isEmpty) return {};

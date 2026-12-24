@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../services/ui/responsive_service.dart';
+import '../utils/area_accent.dart';
 import '../utils/design_constants.dart';
 import 'app_sidebar.dart';
 import 'app_workspaces.dart';
@@ -167,7 +168,10 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
                           .take(4)
                           .contains(info.workspace))
                         ListTile(
-                          leading: Icon(info.icon),
+                          leading: Icon(
+                            info.icon,
+                            color: AreaAccent.colorFor(ctx, info.workspace),
+                          ),
                           title: Text(info.label),
                           selected:
                               info.workspace == widget.workspace.workspace,
@@ -198,6 +202,7 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
     final mobile = ResponsiveService.isMobile(context);
     final tablet = ResponsiveService.isTablet(context);
     final scheme = Theme.of(context).colorScheme;
+    final area = AreaAccent.colorFor(context, widget.workspace.workspace);
     final primary =
         widget.workspaces
             .where((w) => AppWorkspaces.primary.take(4).contains(w.workspace))
@@ -240,15 +245,39 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
                                 if (currentChild != null) currentChild,
                               ],
                             ),
-                        child: Text(
-                          widget.workspace.label,
+                        child: Row(
                           key: ValueKey(widget.workspace.workspace),
-                          style: Theme.of(
-                            context,
-                          ).textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -.6,
-                          ),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: area.withValues(alpha: 0.14),
+                                borderRadius: AppDesign.buttonBorderRadius(
+                                  context,
+                                ),
+                              ),
+                              child: Icon(
+                                widget.workspace.icon,
+                                size: 22,
+                                color: area,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: Text(
+                                widget.workspace.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -.6,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -371,9 +400,13 @@ class _WorkspaceDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final items = <(IconData, String)>[
-      for (final info in destinations) (info.icon, info.label),
-      (Icons.grid_view_rounded, 'More'),
+    final items = <(IconData, String, Color)>[
+      for (final info in destinations) (
+          info.icon,
+          info.label,
+          AreaAccent.colorFor(context, info.workspace),
+        ),
+      (Icons.grid_view_rounded, 'More', scheme.primary),
     ];
 
     return Material(
@@ -397,6 +430,7 @@ class _WorkspaceDock extends StatelessWidget {
                     child: _WorkspaceDockItem(
                       icon: items[index].$1,
                       label: items[index].$2,
+                      color: items[index].$3,
                       selected: selectedIndex == index,
                       onTap: () => onSelected(index),
                     ),
@@ -414,12 +448,14 @@ class _WorkspaceDockItem extends StatelessWidget {
   const _WorkspaceDockItem({
     required this.icon,
     required this.label,
+    required this.color,
     required this.selected,
     required this.onTap,
   });
 
   final IconData icon;
   final String label;
+  final Color color;
   final bool selected;
   final VoidCallback onTap;
 
@@ -427,7 +463,7 @@ class _WorkspaceDockItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final foreground = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final foreground = selected ? color : scheme.onSurfaceVariant;
 
     return Semantics(
       container: true,
@@ -438,10 +474,7 @@ class _WorkspaceDockItem extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          hoverColor: scheme.primary.withValues(alpha: 0.07),
-          highlightColor: scheme.primary.withValues(alpha: 0.09),
-          splashColor: scheme.primary.withValues(alpha: 0.10),
+          borderRadius: AppDesign.buttonBorderRadius(context),
           child: ExcludeSemantics(
           child: Stack(
             alignment: Alignment.center,
@@ -456,13 +489,13 @@ class _WorkspaceDockItem extends StatelessWidget {
                   duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
                   height: selected ? 3 : 0,
                   decoration: BoxDecoration(
-                    color: scheme.primary,
+                    color: color,
                     borderRadius: AppDesign.borderRadiusXxs,
                   ),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 9, 4, 5),
+                padding: const EdgeInsets.fromLTRB(0, 9, 0, 5),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -474,13 +507,18 @@ class _WorkspaceDockItem extends StatelessWidget {
                       child: Icon(icon, size: 21, color: foreground),
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: foreground,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    // Shrinks rather than cuts off: a name with no end is hard
+                    // to find again.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: foreground,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],

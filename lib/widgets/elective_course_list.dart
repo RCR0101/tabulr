@@ -6,15 +6,8 @@ import '../services/data/academic_record_service.dart';
 import '../utils/design_constants.dart';
 import 'course_list_widget.dart';
 
-/// Results list shared by the Discipline and Humanities elective browsers.
-///
-/// Without a [selectionLink] this is a read-only catalog view. With one, the
-/// Add/Remove buttons write through to the timetable the user opened the
-/// browser from, and the list rebuilds on every change to that timetable — not
-/// just the ones made here, since an exam-clash Override lands via a toast.
-///
-/// Owns the academic-record fetch so both elective screens get "already
-/// cleared" markers without each wiring it up.
+/// Results list for the elective browsers. With a [selectionLink], Add and
+/// Remove write to the open timetable; without one it is read-only.
 class ElectiveCourseList extends StatefulWidget {
   final List<Course> courses;
 
@@ -24,11 +17,15 @@ class ElectiveCourseList extends StatefulWidget {
 
   final TimetableSelectionLink? selectionLink;
 
+  /// See [CourseListWidget.covers].
+  final Map<String, String> covers;
+
   const ElectiveCourseList({
     super.key,
     required this.courses,
     required this.catalog,
     this.selectionLink,
+    this.covers = const {},
   });
 
   @override
@@ -60,6 +57,7 @@ class _ElectiveCourseListState extends State<ElectiveCourseList> {
         courses: widget.courses,
         catalog: widget.catalog,
         record: _record,
+        covers: widget.covers,
         selectedSections: const [],
         onSectionToggle: (_, __, ___) {},
         selectable: false,
@@ -72,6 +70,7 @@ class _ElectiveCourseListState extends State<ElectiveCourseList> {
         courses: widget.courses,
         catalog: widget.catalog,
         record: _record,
+        covers: widget.covers,
         selectedSections: link.selectedSections,
         onSectionToggle: link.onSectionToggle,
       ),

@@ -25,22 +25,8 @@ extension ConstraintRelaxationLabel on ConstraintRelaxation {
 }
 
 /// Holds everything the generator form collects, and runs the generation.
-///
-/// State lives here rather than in the widget's `State` so the UI can subscribe
-/// at whatever granularity it needs. Collections are handed out as unmodifiable
-/// views and every field is written through a mutator: the widget used to hold
-/// `_ctrl.optionalCourses.remove(code)` inside a `setState`, which changed the
-/// data behind the notifier's back and left correctness depending on whichever
-/// `setState` happened to run next. An unmodifiable view makes that a compile
-/// error instead of a subtle one.
-///
-/// Setters no-op when the value is unchanged, so a rebuild only happens when
-/// something actually moved.
-///
-/// Listeners can subscribe either to the whole controller or to one [slice].
-/// Slices exist because panel-level subscription is still too coarse: the
-/// course search carries a typeahead overlay and its own text controller, and
-/// nothing about it changes when a constraint checkbox moves.
+/// Listen to the whole controller or to one [slice]. Collections are
+/// unmodifiable, so every change goes through a setter.
 class TimetableGeneratorController extends ChangeNotifier {
   /// Narrow subscriptions, so a panel only rebuilds for the state it reads.
   final ChangeNotifier courses = _Slice();
@@ -102,9 +88,7 @@ class TimetableGeneratorController extends ChangeNotifier {
   TimeSlot? _preferredMidsemSlot;
   TimeSlot? _preferredCompreSlot;
 
-  /// "Any N of M electives". Clamped to the number of optionals actually
-  /// selected — removing optionals used to leave a stale target that the widget
-  /// fixed up mid-`build`, mutating state during a paint.
+  /// "Any N of M electives", clamped to the number of optionals selected.
   int? get optionalTarget {
     final t = _optionalTarget;
     if (t == null) return null;
@@ -138,9 +122,8 @@ class TimetableGeneratorController extends ChangeNotifier {
     _changed([constraints]);
   }
 
-  /// Turning lunch protection off also drops its "require" escalation — a hard
-  /// filter on a preference that is no longer expressed would silently return
-  /// nothing.
+  /// Turning lunch protection off also drops its "require", which would
+  /// otherwise still filter.
   bool get protectLunchBreak => _protectLunchBreak;
   set protectLunchBreak(bool value) {
     if (_protectLunchBreak == value) return;
@@ -244,9 +227,8 @@ class TimetableGeneratorController extends ChangeNotifier {
   void setCreditBasis(CreditBasis basis) {
     if (creditBasis == basis) return;
     creditBasis = basis;
-    // Courses of the other basis can no longer be part of this run. Cleared
-    // through the private lists: the getters hand out unmodifiable views, so
-    // clearing those threw and the toggle never actually switched.
+    // Courses of the other basis can't be part of this run. The getters are
+    // unmodifiable, so clear the private lists.
     _mandatoryCourses.clear();
     _optionalCourses.clear();
     _changed([courses, constraints]);
@@ -308,9 +290,8 @@ class TimetableGeneratorController extends ChangeNotifier {
         },
       );
 
-      // Advanced hard constraints filter the feasible set before ranking. If
-      // they leave nothing, hand back an empty result carrying the conflict
-      // diagnosis (reusing the unmetIntents channel) so the UI can explain it.
+      // If the hard constraints leave nothing, return the reasons so the UI can
+      // explain.
       var pool = timetables;
       if (TimetableRanker.hasHardConstraints(constraints)) {
         pool = timetables.where((tt) => TimetableRanker.meetsHardConstraints(tt, constraints)).toList();
@@ -532,9 +513,8 @@ class TimetableGeneratorController extends ChangeNotifier {
     _changed([constraints]);
   }
 
-  /// Converts one measurable strength of [timetable] into a hard constraint for
-  /// the next run. Returns false for axes that cannot be represented honestly as
-  /// a generator constraint (instructor and exam quality remain ranking-only).
+  /// Turns a strength of [timetable] into a hard constraint for the next run.
+  /// False for instructors and exams, which only rank.
   bool protectStrength(RankAxis axis, GeneratedTimetable timetable) {
     switch (axis) {
       case RankAxis.freeDays:
@@ -621,9 +601,7 @@ class TimetableGeneratorController extends ChangeNotifier {
   }
 }
 
-/// A [ChangeNotifier] whose notification is triggered by its owner. Exists so
-/// the controller can hand out narrow subscriptions without exposing a way for
-/// anyone else to fire them.
+/// A [ChangeNotifier] only its owner can fire.
 class _Slice extends ChangeNotifier {
   void fire() => notifyListeners();
 }

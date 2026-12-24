@@ -28,6 +28,8 @@ import '../services/data/courses_master_service.dart';
 import '../utils/page_info_helper.dart';
 import '../utils/download_failure.dart';
 import '../widgets/common/course_picker_sheet.dart';
+import '../widgets/common/app_tappable.dart';
+import '../widgets/common/app_dropdown.dart';
 
 enum CourseSortOption { nameAsc, nameDesc, fileCountAsc, fileCountDesc, pyqDesc }
 
@@ -156,7 +158,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       DrawerScreen.acadDrives,
       () => [
         CommandPaletteEntry(
-          label: 'Submit Drive Link',
+          label: 'Submit Drive link',
           subtitle: 'Submit a new academic resource link',
           icon: Icons.add_link,
           category: CommandCategory.context,
@@ -164,7 +166,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         ),
         if (_selectedCourse != null)
           CommandPaletteEntry(
-            label: 'Back to Courses',
+            label: 'Back to courses',
             subtitle: 'Return to course list',
             icon: Icons.arrow_back,
             category: CommandCategory.context,
@@ -380,7 +382,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         _bookmarkedFiles = [];
         _isLoadingFiles = false;
       });
-      ToastService.showError('Failed to load bookmarks: $e');
+      SecureLogger.error('UI', 'Failed to load bookmarks', e);
+      ToastService.showError(
+        'Couldn\'t load your bookmarks. Check your connection and try again.',
+      );
     }
   }
 
@@ -432,8 +437,33 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     }).toList();
   }
 
+  /// Files the search found by what they say, not their name.
+  Set<String> _inside = const {};
+
+  Future<void> _searchInside() async {
+    final code = _selectedCourse;
+    final query = _searchQuery;
+    if (code == null || code == _unsortedCode || query.trim().length < 3) {
+      if (_inside.isNotEmpty) setState(() => _inside = const {});
+      return;
+    }
+    try {
+      final words = await _drivesService.fetchCourseWords(code);
+      // They typed on, or moved to another course.
+      if (!mounted || code != _selectedCourse || query != _searchQuery) return;
+      setState(() => _inside = words.search(query));
+    } catch (e) {
+      SecureLogger.warning('ACAD_DRIVES', 'Search inside files failed', {'error': e.toString()});
+    }
+  }
+
+  static bool _nameHas(Map<String, dynamic> file, String query) =>
+      (file['name'] ?? '').toString().toLowerCase().contains(query) ||
+      (file['path'] ?? '').toString().toLowerCase().contains(query) ||
+      (file['tags'] as List<dynamic>? ?? []).join(' ').toLowerCase().contains(query);
+
   List<Map<String, dynamic>> get _filteredFiles {
-    final key = (_courseFiles, _searchQuery, _typeFilter, _fileSortOption, _mineOnly);
+    final key = (_courseFiles, _searchQuery, _typeFilter, _fileSortOption, _mineOnly, _inside);
     final mine = _mineOnly ? _myInstructorTokens : const <String>{};
     if (_filesMemo case (final k, final v) when k == key) return v;
     final query = _searchQuery.toLowerCase();
@@ -445,12 +475,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       }
       if (_mineOnly && !acadMentions(file, mine)) return false;
       if (query.isEmpty) return true;
-      return (file['name'] ?? '').toString().toLowerCase().contains(query) ||
-          (file['path'] ?? '').toString().toLowerCase().contains(query) ||
-          (file['tags'] as List<dynamic>? ?? [])
-              .join(' ')
-              .toLowerCase()
-              .contains(query);
+      return _nameHas(file, query) || _inside.contains(file['id']);
     }).toList();
 
     // Keys computed once per file, not once per comparison. Name breaks ties.
@@ -509,10 +534,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       title: '${failures.length} ${failures.length == 1 ? 'file' : 'files'} not in the zip',
       icon: Icons.error_outline_rounded,
       iconColor: AppDesign.warning(context),
-      content: SizedBox(
-        width: 520,
-        child: ListView.separated(
+      content: ListView.separated(
           shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          physics: const NeverScrollableScrollPhysics(),
           itemCount: failures.length,
           separatorBuilder: (_, __) => const Divider(height: 1),
           itemBuilder: (context, i) {
@@ -541,9 +566,32 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             );
           },
         ),
-      ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
     );
+  }
+
+  /// Every recent paper and solution for one exam, in a zip to keep offline.
+  Future<void> _saveExamPack(String code, String exam) async {
+    if (_isDownloading) return;
+    final AcadCourseFiles course;
+    try {
+      course = await _drivesService.fetchCourseFiles(code);
+    } catch (e) {
+      SecureLogger.warning('ACAD_DRIVES', 'Exam pack failed', {'error': e.toString()});
+      ToastService.showError('Could not load the papers for $code. Try again.');
+      return;
+    }
+    if (!mounted) return;
+    final label = acadExamLabel(exam) ?? exam;
+    final pack = acadExamPack(course.files, exam);
+    if (pack.isEmpty) {
+      ToastService.showInfo('No $label papers are marked for $code yet. Open the course to see all its files.');
+      return;
+    }
+    final tree = _FolderTree();
+    for (final f in pack) {
+      tree.addFile([acadTermLabel(f) ?? 'Year not known'], f);
+    }
+    await _downloadAsZip('$code $label papers', tree);
   }
 
   Future<void> _downloadAsZip(String zipName, _FolderTree folderTree) async {
@@ -579,38 +627,34 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     _isDownloading = true;
     _downloadCancelled = false;
     final total = downloadable.length;
-    final progressNotifier = ValueNotifier<String>('Preparing $total files...');
+    final progressNotifier = ValueNotifier<String>('Preparing $total files…');
     final progressValue = ValueNotifier<double>(0);
 
-    showDialog(
+    AppDialog.open<void>(
       context: context,
-      barrierDismissible: false,
+      dismissible: false,
       builder:
           (ctx) => PopScope(
             canPop: false,
-            child: AlertDialog(
-              shape: AppDesign.dialogShape(ctx),
+            child: AppDialogFrame(
+              title: 'Making your zip',
+              subtitle: zipName,
+              icon: Icons.folder_zip_outlined,
               content: Column(
-                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 8),
+                  ValueListenableBuilder<String>(
+                    valueListenable: progressNotifier,
+                    builder: (_, text, _) => Text(text),
+                  ),
+                  const SizedBox(height: 12),
                   ValueListenableBuilder<double>(
                     valueListenable: progressValue,
                     builder:
-                        (_, value, __) => LinearProgressIndicator(
+                        (_, value, _) => LinearProgressIndicator(
                           value: value > 0 ? value : null,
                           minHeight: 6,
-                          borderRadius: AppDesign.innerBorderRadius(context),
-                        ),
-                  ),
-                  const SizedBox(height: 16),
-                  ValueListenableBuilder<String>(
-                    valueListenable: progressNotifier,
-                    builder:
-                        (_, text, __) => Text(
-                          text,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(ctx).textTheme.bodyMedium,
+                          borderRadius: BorderRadius.circular(3),
                         ),
                   ),
                 ],
@@ -619,7 +663,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 AppButton(
                   label: 'Cancel',
                   variant: AppButtonVariant.ghost,
-                  compact: true,
                   onTap: () {
                     _downloadCancelled = true;
                     Navigator.of(ctx).pop();
@@ -671,7 +714,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         }
         progressValue.value = (fetched + failed) / total;
         progressNotifier.value =
-            'Downloading ${fetched + failed}/$total files...';
+            'Downloading ${fetched + failed}/$total files…';
       }
 
       if (_downloadCancelled) {
@@ -688,7 +731,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         return;
       }
 
-      progressNotifier.value = 'Creating zip...';
+      progressNotifier.value = 'Creating zip…';
       progressValue.value = 0;
 
       await Future.delayed(const Duration(milliseconds: 50));
@@ -697,7 +740,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       if (mounted) Navigator.of(context).pop();
 
       if (zipBytes == null) {
-        ToastService.showError('Failed to create zip file');
+        ToastService.showError('Couldn\'t create zip file');
         return;
       }
 
@@ -713,7 +756,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       }
     } catch (e) {
       if (mounted) Navigator.of(context).pop();
-      ToastService.showError('Download failed: $e');
+      SecureLogger.error('UI', 'Download failed', e);
+      ToastService.showError(
+        'The download didn\'t finish. Check your connection and try again.',
+      );
     } finally {
       _isDownloading = false;
       progressNotifier.dispose();
@@ -726,22 +772,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       context: context,
       title: file['name'] ?? 'Unknown File',
       icon: Icons.info_outline,
-      content: SingleChildScrollView(
-        child: Column(
+      content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             _InfoRow('Size', _formatFileSize(file['size'] ?? 0)),
             _InfoRow('Uploaded', _formatDate(file['uploadedAt'])),
-
-            const SizedBox(height: 16),
-            Text(
-              'Metadata',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
 
             if (file['contributor'] != null)
               _InfoRow('Contributor', file['contributor']),
@@ -786,14 +822,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             ],
           ],
         ),
-      ),
-      actions: [
-        AppButton(
-          label: 'Close',
-          variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.of(context).pop(),
-        ),
-      ],
     );
   }
 
@@ -813,28 +841,23 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     }
     var reason = 'wrong_course';
     final note = TextEditingController();
-    final send = await AppDialog.show<bool>(
+    final send = await AppDialog.adaptive<bool>(
       context: context,
       title: 'Report a problem',
+      subtitle: (file['name'] ?? '').toString(),
       icon: Icons.flag_outlined,
       content: StatefulBuilder(
         builder: (context, setLocal) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text((file['name'] ?? '').toString(), style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            RadioGroup<String>(
-              groupValue: reason,
-              onChanged: (v) => setLocal(() => reason = v ?? reason),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final e in _reportReasons.entries)
-                    RadioListTile<String>(value: e.key, title: Text(e.value), dense: true),
-                ],
+            for (final e in _reportReasons.entries)
+              AppDialogOption(
+                title: e.value,
+                selected: e.key == reason,
+                onTap: () => setLocal(() => reason = e.key),
               ),
-            ),
+            const SizedBox(height: 8),
             TextField(
               controller: note,
               maxLength: 500,
@@ -922,21 +945,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     _submitType = null;
     return AppDialog.adaptive(
       context: context,
-      title: 'Submit Academic Resource',
-      icon: Icons.cloud_upload,
-      content: SingleChildScrollView(
-        child: Column(
+      title: 'Share your notes or papers',
+      subtitle: 'Goes live for everyone once it is checked',
+      icon: Icons.cloud_upload_outlined,
+      content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'Share your notes, papers, or other academic materials with the community',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-            const SizedBox(height: 20),
             TextField(
               controller: _driveLinkController,
               decoration: AppDesign.inputDecoration(
@@ -971,7 +985,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                   OutlinedButton.icon(
                     icon: const Icon(Icons.school_outlined, size: 18),
                     label: Text(_submitCourse == null
-                        ? 'Course (optional — leave empty for a multi-course drive)'
+                        ? 'Course (optional, leave empty for a multi-course drive)'
                         : 'Course: $_submitCourse'),
                     onPressed: () async {
                       final picked = await showCoursePicker(context, title: 'Which course is this for?');
@@ -980,10 +994,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<AcadResourceType?>(
-                    borderRadius: AppDesign.cardBorderRadius(context),
+                  AppDropdown<AcadResourceType?>(
                     isExpanded: true,
-                    initialValue: _submitType,
+                    value: _submitType,
                     decoration: AppDesign.inputDecoration(
                       context,
                       label: 'What is it? (optional)',
@@ -1001,7 +1014,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             ),
           ],
         ),
-      ),
       actions: [
         AppButton(
           label: 'Cancel',
@@ -1026,7 +1038,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     });
 
     try {
-      // Get user email from auth service
       final authService = AuthService();
       final userEmail = authService.userEmail;
 
@@ -1051,12 +1062,14 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         Navigator.of(context).pop();
       }
 
-      // Clear form
       _driveLinkController.clear();
       _titleController.clear();
       _contributorController.clear();
     } catch (e) {
-      ToastService.showError('Failed to submit: $e');
+      SecureLogger.error('UI', 'Failed to submit', e);
+      ToastService.showError(
+        'Couldn\'t send that link. Check your connection and try again.',
+      );
     } finally {
       setState(() {
         _isSubmitting = false;
@@ -1122,20 +1135,18 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       context: context,
       title: title,
       icon: Icons.swap_vert_rounded,
-      content: RadioGroup<T>(
-        groupValue: current,
-        onChanged: (value) {
-          if (value == null) return;
-          setState(() => onPick(value));
-          Navigator.pop(context);
-        },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final e in labels.entries)
-              RadioListTile<T>(value: e.key, title: Text(e.value)),
-          ],
-        ),
+      content: Column(
+        children: [
+          for (final e in labels.entries)
+            AppDialogOption(
+              title: e.value,
+              selected: e.key == current,
+              onTap: () {
+                setState(() => onPick(e.key));
+                Navigator.pop(context);
+              },
+            ),
+        ],
       ),
     );
   }
@@ -1171,6 +1182,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
   void _onResourceSearchChanged(String value) {
     setState(() => _searchQuery = value);
+    _searchInside();
   }
 
   void _clearResourceSearch() {
@@ -1205,7 +1217,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         _showingBookmarks
             ? 'Search saved files'
             : _selectedCourse != null
-            ? 'Search files in $_selectedCourse'
+            ? 'Search names and text in $_selectedCourse'
             : 'Search courses, e.g. CS F111 or Chemistry';
     final search = Semantics(
       key: TutorialKeys.acadDrivesSearch,
@@ -1441,6 +1453,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                   ],
                 ),
               ),
+              if (kIsWeb && _pyqLabel(_courseEntryFor(e.code)?['pyq']) != null)
+                IconButton(
+                  onPressed: () => _saveExamPack(e.code, e.exam),
+                  icon: const Icon(Icons.download_rounded, size: 20),
+                  tooltip: 'Save the ${acadExamLabel(e.exam)} papers for offline',
+                ),
               Text('See papers', style: text.labelLarge?.copyWith(color: hue, fontWeight: FontWeight.w700)),
               Icon(Icons.chevron_right_rounded, color: hue),
             ],
@@ -1910,7 +1928,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         title: 'Nothing here matches',
         body:
             _searchQuery.isNotEmpty
-                ? 'No ${_typeFilter?.label.toLowerCase() ?? 'file'} in $code has "$_searchQuery" in its name or folder.'
+                ? 'No ${_typeFilter?.label.toLowerCase() ?? 'file'} in $code mentions "$_searchQuery". Scanned pages can only be found by name.'
                 : 'No files of this type.',
         action: TextButton(
           onPressed: () {
@@ -1999,6 +2017,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       showDrive: showDrive,
       onOpen: (type) => _openFile(file, type),
       onOpenSolution: solution == null ? null : () => _openFile(solution, 'download'),
+      mentions:
+          _searchQuery.isNotEmpty &&
+                  !_showingBookmarks &&
+                  _inside.contains(fileId) &&
+                  !_nameHas(file, _searchQuery.toLowerCase())
+              ? _searchQuery.trim()
+              : null,
       onInfo: () => _showFileInfo(file),
       onReport: () => _reportFile(file),
       onEditTags: _isAdmin && fileId.isNotEmpty ? () => _editTags(file) : null,
@@ -2039,7 +2064,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         final scheme = Theme.of(context).colorScheme;
         final text = Theme.of(context).textTheme;
         final hue = _typeColor(type, context);
-        return InkWell(
+        return AppTappable(
           onTap: () => setState(() {
             if (!_collapsedTypes.remove(type)) _collapsedTypes.add(type);
           }),
@@ -2313,7 +2338,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     final total = drive.tree.totalFileCount;
     final driveLink = _selectedDriveLinks[drive.name];
     final contributor = drive.contributor;
-    return InkWell(
+    return AppTappable(
       onTap: () => setState(() {
         if (!_collapsedDrives.remove(drive.name)) {
           _collapsedDrives.add(drive.name);
@@ -2375,7 +2400,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     final scheme = Theme.of(context).colorScheme;
     final expanded = _expandedFolders.contains(key);
     final muted = scheme.onSurfaceVariant;
-    return InkWell(
+    return AppTappable(
+      borderRadius: AppDesign.cardBorderRadius(context),
       onTap: () => setState(() {
         if (!_expandedFolders.remove(key)) _expandedFolders.add(key);
       }),
@@ -2643,7 +2669,11 @@ class _FileCard extends StatelessWidget {
     this.onOpenSolution,
     this.onReport,
     this.onEditTags,
+    this.mentions,
   });
+
+  /// The search this file answers inside, when its name doesn't show it.
+  final String? mentions;
 
   /// Opens the tag editor; admins only.
   final VoidCallback? onEditTags;
@@ -2687,7 +2717,8 @@ class _FileCard extends StatelessWidget {
     final drive = file['driveName'] as String?;
     final muted = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
 
-    return InkWell(
+    return AppTappable(
+      borderRadius: AppDesign.cardBorderRadius(context),
       onTap: primaryAction == null ? onInfo : () => onOpen(primaryAction),
       child: Container(
         padding: EdgeInsets.fromLTRB(14 + indent, 8, 2, 8),
@@ -2741,6 +2772,11 @@ class _FileCard extends StatelessWidget {
                           ),
                         ),
                       Text(formatFileSize(file['size'] ?? 0), style: muted),
+                      if (mentions != null)
+                        Text(
+                          'Mentions "$mentions"',
+                          style: text.bodySmall?.copyWith(color: scheme.primary),
+                        ),
                       if (onOpenSolution != null)
                         InkWell(
                           onTap: onOpenSolution,
@@ -2879,8 +2915,16 @@ class _FolderTree {
     String prefix = '',
   ]) {
     final result = <({String path, Map<String, dynamic> file})>[];
+    // A zip keeps one file per path, and drives share names like "Midsem.pdf".
+    final used = <String>{};
     for (final file in files) {
-      final name = file['name'] ?? 'unknown';
+      final full = (file['name'] ?? 'unknown').toString();
+      final dot = full.lastIndexOf('.');
+      final at = dot > 0 ? dot : full.length;
+      var name = full;
+      for (var n = 2; !used.add(name.toLowerCase()); n++) {
+        name = '${full.substring(0, at)} ($n)${full.substring(at)}';
+      }
       result.add((path: prefix.isEmpty ? name : '$prefix/$name', file: file));
     }
     for (final entry in subfolders.entries) {
@@ -2891,7 +2935,6 @@ class _FolderTree {
   }
 }
 
-// Info Row Widget
 class _InfoRow extends StatelessWidget {
   final String label;
   final String value;

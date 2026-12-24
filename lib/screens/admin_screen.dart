@@ -37,6 +37,7 @@ import '../services/ui/tutorial_service.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/admin/admin_workspace.dart';
 import '../widgets/common/tabulr_surface.dart';
+import '../widgets/common/app_tappable.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
@@ -77,11 +78,8 @@ class _AdminScreenState extends State<AdminScreen> {
     text: '${defaultExamYear(DateTime.now())}',
   );
 
-  /// Which semester of the booklet is being uploaded. Files the upload under a
-  /// term in the course-history record, and tells the calendar parser which
-  /// semester's dates to keep. Not read off the PDF: across the five real
-  /// Hyderabad booklets the heading is ambiguous or absent in two of them, and
-  /// the resulting term is shown in the confirmation dialog to be checked.
+  /// Which semester the booklet is for. Asked because the PDF heading is often
+  /// ambiguous or missing.
   int _uploadSemester = 1;
 
   @override
@@ -92,14 +90,19 @@ class _AdminScreenState extends State<AdminScreen> {
       DrawerScreen.admin,
       isMounted: () => mounted,
     );
+    _fillNextArchive();
+    ConfigService()
+        .reloadAppConfig()
+        .then((_) {
+          if (mounted) setState(_fillNextArchive);
+        })
+        .catchError((_) {}); // the box can still be filled in by hand
   }
 
   bool _uploadingTimetable = false;
 
-  /// Overrides the backend's "this upload would drop most of the collection"
-  /// refusal. Off by default and reset after every upload: that guard exists
-  /// because a big drop is usually a wrong page range, and a sticky override
-  /// would quietly disarm it for every future upload.
+  /// Overrides the backend's refusal of an upload that would drop most of the
+  /// collection. Reset after every upload.
   bool _forceTimetableUpload = false;
   bool _uploadingExam = false;
   bool _rebuildingProfs = false;
@@ -124,6 +127,17 @@ class _AdminScreenState extends State<AdminScreen> {
   };
   bool _savingDates = false;
   String? _datesResult;
+
+  /// Archiving opens the next semester, so the current one is next in line.
+  void _fillNextArchive() {
+    final term = ConfigService().currentTerm;
+    if (ConfigService.termBefore(term) == null) return;
+    _archiveYearController.text = term.split('_').first;
+    _archiveSemester = term.endsWith('2') ? 2 : 1;
+  }
+
+  static String _termLabel(String term) =>
+      'Semester ${term.split('_sem').last} of ${term.split('_').first}';
 
   @override
   void dispose() {
@@ -179,10 +193,8 @@ class _AdminScreenState extends State<AdminScreen> {
     if (mounted) setState(fn);
   }
 
-  /// Shows what each campus upload would change and asks for confirmation.
-  ///
-  /// Returns true only on an explicit confirm; dismissing counts as cancel, so
-  /// the collection is never replaced by a stray tap.
+  /// Shows what each campus upload would change. True only on an explicit
+  /// confirm.
   Future<bool?> _showTimetableDiff(Map<String, TimetablePreview> previews) {
     final theme = Theme.of(context);
     final blocked = previews.values.any((p) => p.problems.isNotEmpty);
@@ -199,18 +211,15 @@ class _AdminScreenState extends State<AdminScreen> {
       );
     }
 
-    return showDialog<bool>(
+    return AppDialog.open<bool>(
       context: context,
+      maxWidth: 560,
       builder:
-          (ctx) => AlertDialog(
-            shape: AppDesign.dialogShape(ctx),
-            title: Text(
-              blocked ? 'Parse looks wrong' : 'Confirm timetable upload',
-            ),
-            content: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Column(
+          (ctx) => AppDialogFrame(
+            title: blocked ? 'Parse looks wrong' : 'Confirm timetable upload',
+            icon: blocked ? Icons.warning_amber_rounded : Icons.upload_file_outlined,
+            iconColor: blocked ? theme.colorScheme.error : null,
+            content: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -226,9 +235,8 @@ class _AdminScreenState extends State<AdminScreen> {
                                 '· ${e.value.unchanged} unchanged',
                         style: theme.textTheme.bodySmall,
                       ),
-                      // Derived from the exam year and the semester dropdown, not
-                      // from the PDF, so it is confirmed here — filing a booklet
-                      // under the wrong term mislabels a semester of history.
+                      // Derived from the exam year and semester dropdown, so it
+                      // is confirmed here.
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
@@ -296,19 +304,15 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                   ],
                 ),
-              ),
-            ),
             actions: [
               AppButton(
                 label: 'Cancel',
                 variant: AppButtonVariant.ghost,
-                compact: true,
                 onTap: () => Navigator.pop(ctx, false),
               ),
               AppButton(
                 label: blocked ? 'Upload anyway' : 'Upload',
                 variant: blocked ? AppButtonVariant.danger : AppButtonVariant.primary,
-                compact: true,
                 onTap: () => Navigator.pop(ctx, true),
               ),
             ],
@@ -334,10 +338,8 @@ class _AdminScreenState extends State<AdminScreen> {
     final total = toUpload.length;
     var done = 0;
     try {
-      // Dry run first: parse and diff against live without writing, so the
-      // upload is confirmed against the actual change rather than a total.
-      // A column shift keeps the count healthy and rewrites every row.
-      // Keep the uploaded PDFs so commit reuses them instead of uploading twice.
+      // Dry run first, so the upload is confirmed against the actual changes.
+      // The uploaded PDFs are kept for the commit to reuse.
       final previews = <String, TimetablePreview>{};
       for (final entry in toUpload.entries) {
         final campus = entry.key;
@@ -543,6 +545,16 @@ class _AdminScreenState extends State<AdminScreen> {
       ToastService.showError('Enter academic year in YYYY-YYYY format');
       return;
     }
+    final label = _termLabel('${year}_sem$_archiveSemester');
+    final sure = await AppDialog.confirm(
+      context: context,
+      title: 'Archive $label?',
+      message:
+          "This moves every student's timetables from that semester into "
+          'their archive, where they can only be read.',
+      confirmLabel: 'Archive',
+    );
+    if (!sure || !mounted) return;
     _setStateIfMounted(() {
       _archiving = true;
       _archiveResult = null;
@@ -561,6 +573,7 @@ class _AdminScreenState extends State<AdminScreen> {
       // in the old one — surface it so the effect is never a surprise.
       await ConfigService().reloadAppConfig();
       _setStateIfMounted(() {
+        _fillNextArchive();
         _archiveResult =
             'Archived $total timetables from $processed users ($skipped skipped)'
             '${newTerm != null ? '\nCurrent term is now $newTerm — timetables from earlier terms are now read-only.' : ''}';
@@ -667,79 +680,82 @@ class _AdminScreenState extends State<AdminScreen> {
                   : scheme.outline.withValues(alpha: 0.15),
         ),
       ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 80,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: scheme.onSurface.withValues(
-                  alpha: AppDesign.opacityHigh,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 80,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: scheme.onSurface.withValues(
+                    alpha: AppDesign.opacityHigh,
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: AppDesign.spacingSm),
-          Expanded(
-            child: InkWell(
-              onTap:
-                  () => _pickFile(
-                    extensions: extensions,
-                    onPicked: (f) => onChanged(f),
-                  ),
-              borderRadius: AppDesign.buttonBorderRadius(context),
-              child: Row(
-                children: [
-                  Icon(
-                    file != null
-                        ? Icons.check_circle_rounded
-                        : Icons.upload_file_rounded,
-                    size: 18,
-                    color:
-                        file != null
-                            ? scheme.primary
-                            : scheme.onSurface.withValues(
-                              alpha: AppDesign.opacityMedium,
-                            ),
-                  ),
-                  const SizedBox(width: AppDesign.spacingSm),
-                  Expanded(
-                    child: Text(
-                      file?.name ?? 'No file selected',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color:
-                            file != null
-                                ? scheme.onSurface
-                                : scheme.onSurface.withValues(
-                                  alpha: AppDesign.opacityLow,
-                                ),
+            const SizedBox(width: AppDesign.spacingSm),
+            Expanded(
+              child: InkWell(
+                onTap:
+                    () => _pickFile(
+                      extensions: extensions,
+                      onPicked: (f) => onChanged(f),
+                    ),
+                borderRadius: AppDesign.buttonBorderRadius(context),
+                child: Row(
+                  children: [
+                    Icon(
+                      file != null
+                          ? Icons.check_circle_rounded
+                          : Icons.upload_file_rounded,
+                      size: 18,
+                      color:
+                          file != null
+                              ? scheme.primary
+                              : scheme.onSurface.withValues(
+                                alpha: AppDesign.opacityMedium,
+                              ),
+                    ),
+                    const SizedBox(width: AppDesign.spacingSm),
+                    Expanded(
+                      child: Text(
+                        file?.name ?? 'No file selected',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color:
+                              file != null
+                                  ? scheme.onSurface
+                                  : scheme.onSurface.withValues(
+                                    alpha: AppDesign.opacityLow,
+                                  ),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (file != null)
-            IconButton(
-              icon: Icon(
-                Icons.close_rounded,
-                size: 16,
-                color: scheme.onSurface.withValues(
-                  alpha: AppDesign.opacityMedium,
+                  ],
                 ),
               ),
-              onPressed: () => onChanged(null),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              splashRadius: 14,
             ),
-        ],
+            if (file != null)
+              IconButton(
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: scheme.onSurface.withValues(
+                    alpha: AppDesign.opacityMedium,
+                  ),
+                ),
+                onPressed: () => onChanged(null),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                splashRadius: 14,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1139,13 +1155,9 @@ class _AdminScreenState extends State<AdminScreen> {
     Widget? badge,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
+    return TabulrSurface(
       key: key,
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: AppDesign.innerBorderRadius(context),
-        onTap: onTap,
-        child: TabulrSurface(
+      onTap: onTap,
           level: TabulrSurfaceLevel.panel,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Row(
@@ -1194,9 +1206,7 @@ class _AdminScreenState extends State<AdminScreen> {
               ),
             ],
           ),
-        ),
-      ),
-    );
+        );
   }
 
   List<Widget> _managementCards() {
@@ -1380,9 +1390,7 @@ class _AdminScreenState extends State<AdminScreen> {
         ],
         const SizedBox(height: AppDesign.spacingSm),
         _buildExamYearField(),
-        // Only offered once an upload has been refused: the guard's whole point
-        // is that a large drop is usually a wrong page range, so this must read
-        // as a deliberate override rather than a routine toggle.
+        // Only offered after a refusal, so it reads as a deliberate override.
         if (_timetableResult != null && _timetableResult!.contains('refusing'))
           CheckboxListTile(
             value: _forceTimetableUpload,
@@ -1522,6 +1530,16 @@ class _AdminScreenState extends State<AdminScreen> {
       subtitle: 'Move saved timetables into each student\'s archive and open the next term',
       icon: Icons.archive_rounded,
       children: [
+        Text(
+          switch (ConfigService().lastArchivedTerm) {
+            final term? => 'Last archived: ${_termLabel(term)}',
+            null => 'Nothing archived yet',
+          },
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppDesign.spacingSm),
         TextField(
           controller: _archiveYearController,
           style: AppDesign.fieldText(context, size: 13),
@@ -1533,10 +1551,9 @@ class _AdminScreenState extends State<AdminScreen> {
           ),
         ),
         const SizedBox(height: AppDesign.spacingSm),
-        DropdownButtonFormField<int>(
-          borderRadius: AppDesign.cardBorderRadius(context),
+        AppDropdown<int>(
           isExpanded: true,
-          initialValue: _archiveSemester,
+          value: _archiveSemester,
           decoration: AppDesign.inputDecoration(
             context,
             label: 'Semester',
@@ -1566,9 +1583,8 @@ class _AdminScreenState extends State<AdminScreen> {
   /// Titles of the [_switchSection]s being saved.
   final Set<String> _savingSwitches = {};
 
-  /// Switches every live calendar (webcal) link off at once, e.g. if links
-  /// are being shared around or the feed misbehaves. Feeds then serve an empty
-  /// calendar, which clears the events from subscribers' calendars.
+  /// Switches every live calendar link off at once. Feeds then serve an empty
+  /// calendar, which clears subscribers' events.
   Widget _calendarLinksSection() => _switchSection(
         title: 'Live Calendar Links',
         icon: Icons.event_repeat_rounded,
@@ -1675,8 +1691,8 @@ class _AdminScreenState extends State<AdminScreen> {
         for (final key in ConfigService.dateKeys)
           Padding(
             padding: const EdgeInsets.only(bottom: AppDesign.spacingXs + 2),
-            child: InkWell(
-              borderRadius: AppDesign.buttonBorderRadius(context),
+            child: AppTappable(
+              borderRadius: AppDesign.cardBorderRadius(context),
               onTap: _savingDates ? null : () => _pickSemesterDate(key),
               child: Container(
                 padding: const EdgeInsets.symmetric(

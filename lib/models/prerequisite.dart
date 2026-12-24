@@ -1,7 +1,5 @@
-/// One acceptable course for a requirement, with its relationship type.
-///
-/// `type` comes from the source data: `pre` (must precede), `co/pre` (may be
-/// taken alongside), `nan` (unclear).
+/// One acceptable course for a requirement. `type` is `pre` (must precede),
+/// `co/pre` (may be taken alongside) or `nan` (unclear).
 class Prerequisite {
   final String courseCode;
   final String type;
@@ -18,10 +16,8 @@ class Prerequisite {
     );
   }
 
-  /// The app understands exactly `pre` / `co/pre` / `nan`. Source data uses
-  /// several other spellings for co-requisites ("co", "co-req", "pre/co"); fold
-  /// them onto the canonical set at the boundary so no consumer ever has to
-  /// cope with an alias, whatever path the data arrived by.
+  /// Folds the source's other spellings ("co", "co-req", "pre/co") onto `pre`,
+  /// `co/pre` and `nan`.
   static String canonicalType(dynamic raw) {
     switch (raw?.toString().trim().toLowerCase()) {
       case 'pre':
@@ -47,11 +43,8 @@ class Prerequisite {
   }
 }
 
-/// A single requirement. Satisfied if **any one** of its [options] is cleared —
-/// the options are cross-listed equivalents (e.g. the same course offered as
-/// `ECE F211` / `EEE F211` / `INSTR F211`) or genuine alternatives. Usually a
-/// group has just one option. A course's requirements are the AND of all its
-/// groups; the OR lives inside each group.
+/// One requirement, satisfied by any one of its [options]. A course needs all
+/// of its groups.
 class PrerequisiteGroup {
   final List<Prerequisite> options;
 
@@ -105,8 +98,6 @@ class CoursePrerequisites {
   });
 
   /// The ERP's version of this course, or null when the two sources agree.
-  /// Compared rather than trusted, so an admin edit that brings [groups] into
-  /// line with the ERP clears the disagreement by itself.
   CoursePrerequisites? get erpVariant {
     if (erpGroups.isEmpty || _signature(erpGroups) == _signature(groups)) {
       return null;

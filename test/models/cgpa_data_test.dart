@@ -89,9 +89,8 @@ void main() {
 
   group('credit hours', () {
     test('an hours course weights the grade, instead of vanishing', () {
-      // The leak this closes: courses_master has no unit count for these, so
-      // the entry arrived with 0 credits — which does not merely display
-      // wrong, it drops the course out of the CGPA denominator entirely.
+      // courses_master has no unit count for these, and 0 would drop them out
+      // of the CGPA.
       final sem = SemesterData(semesterName: 'Sem 1', courses: [
         CourseEntry(
           courseCode: 'CHEM U101',
@@ -279,10 +278,8 @@ void main() {
           _entry('CS F222', 3, 'NC'),
         ],
       );
-      // NC is a report, not a letter grade, so it contributes neither points
-      // nor units (Academic Regulations 4.21) — only the 4-unit A counts.
-      // This previously evaluated to 5.714 because the NC's units landed in the
-      // denominator, which understated every affected student's SGPA and CGPA.
+      // Only the 4-unit A counts: NC adds neither points nor units (regulation
+      // 4.21).
       expect(sem.sgpa, 10.0);
     });
 
@@ -444,10 +441,7 @@ void main() {
     });
 
     test('cgpa dedup orders canonical semesters chronologically, not by map order', () {
-      // Firestore returns documents sorted lexicographically by ID, which puts
-      // 'ST 1' after '3-1' even though the summer term comes first. Build the
-      // map in that (real) order and confirm the chronologically latest attempt
-      // still wins.
+      // Firestore's order, which puts 'ST 1' after '3-1'.
       final data = CGPAData(semesters: {
         '3-1': SemesterData(
           semesterName: '3-1',
@@ -463,9 +457,7 @@ void main() {
       expect(data.uniqueCourseCount, 1);
     });
 
-    // Academic Regulations 4.21: the CGPA covers courses "in which He/she is
-    // awarded letter grades", and where "merely a report emerges, this event by
-    // itself will not alter the CGPA". NC is a report, not a letter grade.
+    // Regulation 4.21: a report never alters the CGPA.
     group('NC is a report, not a grade (clause 4.21)', () {
       test('an NC contributes neither grade points nor units', () {
         final sem = SemesterData(semesterName: '1-1', courses: [
@@ -510,11 +502,8 @@ void main() {
         expect(data.latestAttempts()['CS F111']!.semester, '1-1');
       });
 
-      // Clause 4.17 (W) and 4.18-4.19 (RC): the report "will be ignored; this
-      // means one should go backward to the previous performance, if any, which
-      // takes over and this process must be repeated until one reaches a
-      // performance which cannot be ignored". I and GA are transient (4.13,
-      // 4.15) and behave the same until a real grade replaces them.
+      // Clauses 4.17-4.19: ignore the report and go back to the previous grade.
+      // I and GA behave the same until replaced.
       for (final report in GradeConstants.reports) {
         test('a later $report falls back to the previous letter grade', () {
           final data = CGPAData(semesters: {
@@ -779,12 +768,8 @@ void main() {
     });
   });
 
-  // ── Property / metamorphic stress ────────────────────────────────────
-  //
-  // The cases above pin specific inputs to specific outputs. These fuzz
-  // hundreds of randomised inputs and assert the same rules hold as
-  // *invariants*, checked against an independent oracle. Each property
-  // re-derives its cases from a fixed seed, so a failure is reproducible.
+  // -- Property tests -- Random inputs from a fixed seed, checked against an
+  // independent oracle.
 
   final results = <Map<String, dynamic>>[];
   void record(String name, bool passed, int ms, [String? error]) {

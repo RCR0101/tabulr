@@ -9,9 +9,7 @@ import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// Renders a week that carries clashes, so the side-by-side cell split and the
-/// collapsed clash banner can be looked at. Writing the PNG is the point;
-/// there is nothing asserted here.
+/// Renders a week with clashes to a PNG. Asserts nothing.
 void main() {
   setUpAll(loadPreviewFont);
 

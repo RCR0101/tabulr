@@ -16,6 +16,7 @@ import '../services/ui/responsive_service.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
+import '../widgets/timetable/course_palette.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/tabulr_surface.dart';
@@ -25,6 +26,7 @@ import '../widgets/command_palette.dart';
 import '../widgets/common/app_button.dart';
 import '../utils/page_info_helper.dart';
 import '../services/ui/tutorial_service.dart';
+import '../widgets/common/app_dropdown.dart';
 
 class CourseAnnouncementsScreen extends StatefulWidget {
   const CourseAnnouncementsScreen({super.key});
@@ -83,7 +85,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
       () => [
         if (_selectedTimetable != null)
           CommandPaletteEntry(
-            label: 'Post Announcement',
+            label: 'Post announcement',
             subtitle: 'Share a class update or quiz change',
             icon: Icons.campaign_outlined,
             category: CommandCategory.context,
@@ -157,15 +159,16 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
       });
       return;
     }
+    final starting = await startingTimetable(
+      timetables,
+      otherwise:
+          timetables.where((t) => t.id == _selectedTimetable?.id).firstOrNull,
+    );
     if (!mounted) return;
     setState(() {
       _timetables = timetables;
       if (timetables.isNotEmpty) {
-        _selectedTimetable =
-            timetables
-                .where((t) => t.id == _selectedTimetable?.id)
-                .firstOrNull ??
-            defaultTimetable(timetables);
+        _selectedTimetable = starting;
         _subscribeToAnnouncements();
       } else {
         _isLoading = false;
@@ -195,9 +198,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
       return;
     }
 
-    // Campus comes from the timetable itself, not CampusService: picking a
-    // timetable here does not switch the app's campus, and course codes repeat
-    // across campuses.
+    // The timetable's campus, which may not be the app's.
     final stream =
         CourseAnnouncementsScreen.announcementsStreamForTest?.call(
           courseCodes,
@@ -219,7 +220,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
           },
           onError: (e) {
             setState(() => _isLoading = false);
-            ToastService.showError('Failed to load announcements');
+            ToastService.showError('Couldn\'t load announcements');
           },
         );
   }
@@ -309,10 +310,9 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
       ToastService.showError('You are temporarily suspended from posting');
       return;
     }
-    AppDialog.adaptive(
+    AppDialog.open<void>(
       context: context,
-      title: 'Post Announcement',
-      content: _PostAnnouncementDialog(
+      builder: (_) => _PostAnnouncementDialog(
         courseSections: courseSections,
         onPost: (
           title,
@@ -342,7 +342,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
             );
             ToastService.showSuccess('Announcement posted');
           } catch (e) {
-            ToastService.showError('Failed to post announcement');
+            ToastService.showError('Couldn\'t post announcement');
           }
         },
       ),
@@ -354,10 +354,9 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
       ToastService.showError('You are temporarily suspended');
       return;
     }
-    AppDialog.adaptive(
+    AppDialog.open<void>(
       context: context,
-      title: 'Flag as Incorrect',
-      content: _FlagDialog(
+      builder: (_) => _FlagDialog(
         onSubmit: (reason, counterSourceUrl, confidence) async {
           Navigator.pop(context);
           final prev =
@@ -385,7 +384,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
             ToastService.showSuccess('Flag submitted');
           } catch (e) {
             if (mounted) setState(() => _userStates[announcement.id] = prev);
-            ToastService.showError('Failed to submit flag');
+            ToastService.showError('Couldn\'t submit flag');
           }
         },
       ),
@@ -393,10 +392,9 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   }
 
   void _showAcceptCorrectionDialog(CourseAnnouncement announcement) {
-    AppDialog.adaptive(
+    AppDialog.open<void>(
       context: context,
-      title: 'Accept & Correct',
-      content: _AcceptCorrectionDialog(
+      builder: (_) => _AcceptCorrectionDialog(
         onSubmit: (correctionText, correctionSource) async {
           Navigator.pop(context);
           try {
@@ -407,7 +405,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
             );
             ToastService.showSuccess('Correction accepted');
           } catch (e) {
-            ToastService.showError('Failed to accept correction');
+            ToastService.showError('Couldn\'t accept correction');
           }
         },
       ),
@@ -423,7 +421,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     }
     final confirmed = await AppDialog.confirm(
       context: context,
-      title: 'Delete Announcement',
+      title: 'Delete announcement',
       message: warning,
       confirmLabel: 'Delete',
       isDangerous: true,
@@ -433,7 +431,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
         await _announcementService.deleteAnnouncement(announcement.id);
         ToastService.showSuccess('Announcement deleted');
       } catch (e) {
-        ToastService.showError('Failed to delete announcement');
+        ToastService.showError('Couldn\'t delete announcement');
       }
     }
   }
@@ -450,7 +448,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
     if (diff.inHours < 24) return '${diff.inHours}h ago';
     if (diff.inDays < 7) return '${diff.inDays}d ago';
-    return '${dt.day}/${dt.month}/${dt.year}';
+    return formatDayMonthYear(dt);
   }
 
   String _formatEventDate(DateTime dt) =>
@@ -478,7 +476,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Announcements',
+        title: 'Updates',
         actions: [
           PageInfoHelper.infoButton(
             context,
@@ -520,9 +518,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     final rep = _currentUserRep!;
     final tier = rep.tier;
     final color = _tierColor(context, tier);
-    // Center instead of fixed vertical padding: desktop AppBars can use a
-    // compact 44 px toolbarHeight, where symmetric(vertical: 12) crushes the
-    // pill to 20 px and clips the text.
+    // Center, since fixed padding clips the pill in a compact app bar.
     return Center(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -586,43 +582,46 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
             ),
           ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.calendar_view_week_outlined,
-              size: 18,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                selected.name.isNotEmpty ? selected.name : 'Selected timetable',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Row(
+            children: [
+              Icon(
+                Icons.calendar_view_week_outlined,
+                size: 18,
+                color: theme.colorScheme.primary,
               ),
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'Switch timetable',
-              icon: const Icon(Icons.unfold_more_rounded),
-              onSelected: (id) {
-                final timetable = _timetables.firstWhere((t) => t.id == id);
-                _onTimetableChanged(timetable);
-              },
-              itemBuilder:
-                  (context) => [
-                    for (final timetable in _timetables)
-                      PopupMenuItem(
-                        value: timetable.id,
-                        child: Text(
-                          timetable.name.isNotEmpty
-                              ? timetable.name
-                              : 'Timetable ${timetable.id}',
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  selected.name.isNotEmpty ? selected.name : 'Selected timetable',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Switch timetable',
+                icon: const Icon(Icons.unfold_more_rounded),
+                onSelected: (id) {
+                  final timetable = _timetables.firstWhere((t) => t.id == id);
+                  _onTimetableChanged(timetable);
+                },
+                itemBuilder:
+                    (context) => [
+                      for (final timetable in _timetables)
+                        PopupMenuItem(
+                          value: timetable.id,
+                          child: Text(
+                            timetable.name.isNotEmpty
+                                ? timetable.name
+                                : 'Timetable ${timetable.id}',
+                          ),
                         ),
-                      ),
-                  ],
-            ),
-          ],
+                    ],
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -639,30 +638,32 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
           ),
         ),
       ),
-      child: DropdownButtonFormField<String>(
-        borderRadius: AppDesign.cardBorderRadius(context),
-        isExpanded: true,
-        initialValue: _selectedTimetable?.id,
-        decoration: AppDesign.inputDecoration(
-          context,
-          label: 'Select Timetable',
-        ),
-        items:
-            _timetables
-                .map(
-                  (t) => DropdownMenuItem(
-                    value: t.id,
-                    child: Text(
-                      t.name.isNotEmpty ? t.name : 'Timetable ${t.id}',
-                      overflow: TextOverflow.ellipsis,
+      child: Material(
+        type: MaterialType.transparency,
+        child: AppDropdown<String>(
+          isExpanded: true,
+          value: _selectedTimetable?.id,
+          decoration: AppDesign.inputDecoration(
+            context,
+            label: 'Select timetable',
+          ),
+          items:
+              _timetables
+                  .map(
+                    (t) => DropdownMenuItem(
+                      value: t.id,
+                      child: Text(
+                        t.name.isNotEmpty ? t.name : 'Timetable ${t.id}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                )
-                .toList(),
-        onChanged: (id) {
-          final timetable = _timetables.firstWhere((t) => t.id == id);
-          _onTimetableChanged(timetable);
-        },
+                  )
+                  .toList(),
+          onChanged: (id) {
+            final timetable = _timetables.firstWhere((t) => t.id == id);
+            _onTimetableChanged(timetable);
+          },
+        ),
       ),
     );
   }
@@ -794,7 +795,10 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
                             announcement.sectionId,
                         ].join(' · '),
                         style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.primary,
+                          color: CoursePalette.forSections(
+                            context,
+                            _selectedTimetable?.selectedSections ?? const [],
+                          ).colorFor(announcement.courseCode),
                         ),
                       ),
                     ),
@@ -950,6 +954,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
           if (announcement.correctionSource != null) ...[
             const SizedBox(height: 4),
             InkWell(
+              borderRadius: AppDesign.borderRadiusSm,
               onTap: () => web_utils.openUrl(announcement.correctionSource!),
               child: Text(
                 'Source: ${announcement.correctionSource}',
@@ -1190,9 +1195,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// Private widgets
-// ══════════════════════════════════════════════════════════════════════════
+// -- Private widgets --
 
 class _ReactionButton extends StatelessWidget {
   final IconData icon;
@@ -1235,9 +1238,7 @@ class _ReactionButton extends StatelessWidget {
   }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// Post announcement dialog
-// ══════════════════════════════════════════════════════════════════════════
+// -- Post announcement dialog --
 
 class _PostAnnouncementDialog extends StatefulWidget {
   final Map<String, List<String>> courseSections;
@@ -1387,17 +1388,17 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
     final theme = Theme.of(context);
     final courses = widget.courseSections.keys.toList()..sort();
 
-    return Flexible(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+    return AppDialogFrame(
+      title: 'Post an update',
+      subtitle: 'For everyone taking this course',
+      icon: Icons.campaign_outlined,
+      content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DropdownButtonFormField<String>(
-              borderRadius: AppDesign.cardBorderRadius(context),
+            AppDropdown<String>(
               isExpanded: true,
-              initialValue: _selectedCourse,
+              value: _selectedCourse,
               decoration: AppDesign.inputDecoration(context, label: 'Course *'),
               items:
                   courses
@@ -1412,10 +1413,9 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
             if (_selectedCourse != null &&
                 widget.courseSections[_selectedCourse]!.isNotEmpty) ...[
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                borderRadius: AppDesign.cardBorderRadius(context),
+              AppDropdown<String>(
                 isExpanded: true,
-                initialValue:
+                value:
                     _selectedSection.isEmpty ? null : _selectedSection,
                 decoration: AppDesign.inputDecoration(
                   context,
@@ -1462,7 +1462,7 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
               icon: const Icon(Icons.calendar_today, size: 18),
               label: Text(
                 _selectedDate != null
-                    ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
+                    ? formatDayMonthYear(_selectedDate!)
                     : 'Pick event date *',
               ),
               style: OutlinedButton.styleFrom(
@@ -1519,22 +1519,17 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
                   ),
               ],
             ),
-            const SizedBox(height: 16),
-            Divider(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 24),
             Text(
-              'Source & Confidence',
+              'Where did you hear this?',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<SourceType>(
-              borderRadius: AppDesign.cardBorderRadius(context),
+            AppDropdown<SourceType>(
               isExpanded: true,
-              initialValue: _selectedSourceType,
+              value: _selectedSourceType,
               decoration: AppDesign.inputDecoration(
                 context,
                 label: 'Source (optional)',
@@ -1570,10 +1565,9 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
               ),
             ],
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              borderRadius: AppDesign.cardBorderRadius(context),
+            AppDropdown<String>(
               isExpanded: true,
-              initialValue: _confidence,
+              value: _confidence,
               decoration: AppDesign.inputDecoration(
                 context,
                 label: 'How sure are you?',
@@ -1592,35 +1586,25 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
               onChanged:
                   (v) => setState(() => _confidence = v ?? 'fairly_sure'),
             ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
+          ],
+        ),
+      actions: [
                 AppButton(
                   label: 'Cancel',
                   variant: AppButtonVariant.ghost,
-                  compact: true,
                   onTap: () => Navigator.pop(context),
                 ),
-                const SizedBox(width: 12),
                 AppButton(
                   label: 'Post',
-                  compact: true,
                   isLoading: _isPosting,
                   onTap: _canPost ? _post : null,
                 ),
               ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// Flag dialog
-// ══════════════════════════════════════════════════════════════════════════
+// -- Flag dialog --
 
 class _FlagDialog extends StatefulWidget {
   final Future<void> Function(
@@ -1668,27 +1652,22 @@ class _FlagDialogState extends State<_FlagDialog> {
     final theme = Theme.of(context);
     final charCount = _reasonController.text.trim().length;
 
-    return Flexible(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+    return AppDialogFrame(
+      title: 'Report a mistake',
+      subtitle: 'Say what is wrong, and be specific',
+      icon: Icons.flag_outlined,
+      iconColor: theme.colorScheme.error,
+      content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Explain why this announcement is incorrect. Be specific.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(height: 16),
             TextField(
               controller: _reasonController,
               style: AppDesign.fieldText(context, size: 14),
               decoration: AppDesign.inputDecoration(
                 context,
                 label: 'Reason *',
-                hint: 'Describe what is incorrect and why...',
+                hint: 'Describe what is incorrect and why…',
               ).copyWith(
                 helperText:
                     charCount < 20
@@ -1709,16 +1688,15 @@ class _FlagDialogState extends State<_FlagDialog> {
               decoration: AppDesign.inputDecoration(
                 context,
                 label: 'Counter-source URL (optional)',
-                hint: 'Link to correct information...',
+                hint: 'Link to correct information…',
               ).copyWith(counterText: ''),
               maxLength: 500,
               keyboardType: TextInputType.url,
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              borderRadius: AppDesign.cardBorderRadius(context),
+            AppDropdown<String>(
               isExpanded: true,
-              initialValue: _confidence,
+              value: _confidence,
               decoration: AppDesign.inputDecoration(
                 context,
                 label: 'How sure are you?',
@@ -1733,36 +1711,26 @@ class _FlagDialogState extends State<_FlagDialog> {
               onChanged:
                   (v) => setState(() => _confidence = v ?? 'fairly_sure'),
             ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
+          ],
+        ),
+      actions: [
                 AppButton(
                   label: 'Cancel',
                   variant: AppButtonVariant.ghost,
-                  compact: true,
                   onTap: () => Navigator.pop(context),
                 ),
-                const SizedBox(width: 12),
                 AppButton(
-                  label: 'Submit Flag',
+                  label: 'Send report',
                   variant: AppButtonVariant.danger,
-                  compact: true,
                   isLoading: _isSubmitting,
                   onTap: _canSubmit ? _submit : null,
                 ),
               ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-// Accept correction dialog
-// ══════════════════════════════════════════════════════════════════════════
+// -- Accept correction dialog --
 
 class _AcceptCorrectionDialog extends StatefulWidget {
   final Future<void> Function(String correctionText, String? correctionSource)
@@ -1803,20 +1771,14 @@ class _AcceptCorrectionDialogState extends State<_AcceptCorrectionDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Flexible(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+    return AppDialogFrame(
+      title: 'Correct this post',
+      subtitle: 'The right information shows next to the original',
+      icon: Icons.edit_note_rounded,
+      content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Provide the correct information. This will be displayed alongside the original post.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
@@ -1849,33 +1811,25 @@ class _AcceptCorrectionDialogState extends State<_AcceptCorrectionDialog> {
               decoration: AppDesign.inputDecoration(
                 context,
                 label: 'Source URL (optional)',
-                hint: 'Link to correct source...',
+                hint: 'Link to correct source…',
               ).copyWith(counterText: ''),
               maxLength: 500,
               keyboardType: TextInputType.url,
             ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
+          ],
+        ),
+      actions: [
                 AppButton(
                   label: 'Cancel',
                   variant: AppButtonVariant.ghost,
-                  compact: true,
                   onTap: () => Navigator.pop(context),
                 ),
-                const SizedBox(width: 12),
                 AppButton(
-                  label: 'Accept Correction',
-                  compact: true,
+                  label: 'Save correction',
                   isLoading: _isSubmitting,
                   onTap: _canSubmit ? _submit : null,
                 ),
               ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

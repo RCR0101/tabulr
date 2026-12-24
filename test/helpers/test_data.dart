@@ -53,9 +53,8 @@ SelectedSection makeSelectedSection({
   );
 }
 
-/// A timetable over [courses]. With no [selectedSections] it picks the first
-/// section of every course, which is what most suites want — six of them each
-/// declared their own near-identical builder before this existed.
+/// A timetable over [courses], with the first section of each unless
+/// [selectedSections] is given.
 Timetable makeTimetable({
   List<Course> courses = const [],
   List<SelectedSection>? selectedSections,

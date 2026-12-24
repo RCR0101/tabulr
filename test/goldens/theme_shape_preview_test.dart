@@ -10,9 +10,7 @@ import 'package:timetable_maker/widgets/common/inline_error_card.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// The same components under the sharpest and roundest theme presets, so the
-/// per-theme geometry can be seen to reach every corner. Writing the PNG is
-/// the point; there is nothing asserted here.
+/// Renders the same components under the sharpest and roundest themes.
 void main() {
   setUpAll(loadPreviewFont);
 

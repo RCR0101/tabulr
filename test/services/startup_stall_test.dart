@@ -10,15 +10,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 
-/// Startup-stall regression for [CoursesMasterService].
-///
-/// The loading fix wrapped every startup Firestore read in
-/// `.timeout(AppDurations.startupReadTimeout)` so a request that *stalls*
-/// without erroring (observed on privacy-hardened browsers) can't block the
-/// first frame. Here a Firestore whose reads never complete is injected, and
-/// virtual time is advanced past the timeout: the load must resolve (throw a
-/// TimeoutException) rather than hang, and the in-flight slot must clear so a
-/// later attempt can still run.
+/// A Firestore read that never completes must time out and free the in-flight
+/// slot, not hang startup.
 class _MockFirestore extends Mock implements FirebaseFirestore {}
 
 class _MockCollection extends Mock

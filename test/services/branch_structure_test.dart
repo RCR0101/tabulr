@@ -2,10 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/services/data/branch_structure_service.dart';
 import 'package:timetable_maker/services/data/student_batch.dart';
 
-/// The two readings of a branch's CDC list have to disagree on purpose: a
-/// choice is *one* course to the student and *both* courses to anything asking
-/// "is this core?" — an elective pool must not offer either alternative, and a
-/// clash filter cannot know which one gets taken.
+/// A choice is one course to the student, but both count as core to elective
+/// pools and clash filters.
 void main() {
   final structure = BranchStructure.fromMap({
     'branch_code': 'A7',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'admin/bug_attention_badge.dart';
 import '../services/ui/tutorial_service.dart';
+import '../utils/area_accent.dart';
 import '../utils/design_constants.dart';
 import 'app_workspaces.dart';
 
@@ -117,7 +118,7 @@ class AppSidebar extends StatelessWidget {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                fontSize: 10,
+                                                fontSize: 11,
                                                 fontWeight: FontWeight.w600,
                                                 letterSpacing: .6,
                                                 color: scheme.onSurfaceVariant,
@@ -226,6 +227,7 @@ class AppSidebar extends StatelessWidget {
     info.icon,
     info.label,
     () => onWorkspaceSelected(info.workspace),
+    color: AreaAccent.colorFor(context, info.workspace),
     selected: currentWorkspace == info.workspace,
     // Only admins ever see this workspace, so only they open the stream.
     badge: info.workspace == AppWorkspace.admin
@@ -238,12 +240,14 @@ class AppSidebar extends StatelessWidget {
     IconData icon,
     String label,
     VoidCallback onTap, {
+    Color? color,
     bool selected = false,
     bool outlined = false,
     bool shortcut = false,
     Widget? badge,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final accent = color ?? scheme.primary;
     final motion =
         MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
@@ -274,14 +278,14 @@ class AppSidebar extends StatelessWidget {
                       child: Container(
                         width: 3 * emphasis,
                         decoration: BoxDecoration(
-                          color: scheme.primary,
+                          color: accent,
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ),
                     ),
                     Material(
                       color: Color.alphaBlend(
-                        scheme.primary.withValues(alpha: .10 * emphasis),
+                        accent.withValues(alpha: .10 * emphasis),
                         Colors.transparent,
                       ),
                       shape: RoundedRectangleBorder(
@@ -289,7 +293,7 @@ class AppSidebar extends StatelessWidget {
                         side:
                             selected
                                 ? BorderSide(
-                                  color: scheme.primary.withValues(alpha: 0.18),
+                                  color: accent.withValues(alpha: 0.18),
                                 )
                                 : outlined
                                 ? BorderSide(
@@ -301,9 +305,6 @@ class AppSidebar extends StatelessWidget {
                       child: InkWell(
                         onTap: onTap,
                         borderRadius: AppDesign.cardBorderRadius(context),
-                        hoverColor: scheme.primary.withValues(alpha: 0.065),
-                        highlightColor: scheme.primary.withValues(alpha: 0.09),
-                        splashColor: scheme.primary.withValues(alpha: 0.09),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 48),
                           child: Padding(
@@ -324,8 +325,8 @@ class AppSidebar extends StatelessWidget {
                                       icon,
                                       size: 20,
                                       color: Color.lerp(
-                                        scheme.onSurface,
-                                        scheme.primary,
+                                        color ?? scheme.onSurface,
+                                        accent,
                                         emphasis,
                                       ),
                                     ),
@@ -346,7 +347,7 @@ class AppSidebar extends StatelessWidget {
                                                 : FontWeight.w500,
                                         color: Color.lerp(
                                           scheme.onSurface,
-                                          scheme.primary,
+                                          accent,
                                           emphasis,
                                         ),
                                       ),
@@ -374,7 +375,7 @@ class AppSidebar extends StatelessWidget {
                                       child: Icon(
                                         Icons.arrow_forward_rounded,
                                         size: 14,
-                                        color: scheme.primary.withValues(
+                                        color: accent.withValues(
                                           alpha: emphasis,
                                         ),
                                       ),

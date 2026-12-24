@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/course_type.dart';
-import 'package:timetable_maker/screens/cg_booster_screen.dart';
+import 'package:timetable_maker/screens/cgpa_target_screen.dart';
 import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// Renders the CG Booster with a course at the repeat limit, one repeated once
-/// and the grade cap set, so the retake rules can be looked at. Also pins the
-/// two rules: a capped search never plans above the cap, and a course at the
-/// limit cannot be ticked.
+/// Renders the CG Booster to PNGs, and pins two rules: plans stay under the
+/// grade cap, and a course at the repeat limit can't be ticked.
 void main() {
   setUpAll(loadPreviewFont);
+  setUp(() => SharedPreferences.setMockInitialValues({'cgpa_target_main': 8.4}));
 
   CourseEntry e(String code, String title, String grade) => CourseEntry(
     courseCode: code,
@@ -65,7 +65,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: previewTheme(brightness),
-          home: CGBoosterScreen(cgpaData: data),
+          home: CgpaTargetScreen(
+            cgpaData: data,
+            initialTab: CgpaTargetTab.retakes,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -76,8 +79,6 @@ void main() {
       expect(find.textContaining('no more retakes allowed'), findsOneWidget);
       expect(find.textContaining('Repeated once (2-1)'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).first, '8.4');
-      await tester.pumpAndSettle();
       await tester.tap(find.byType(AppDropdown<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('A-').last);

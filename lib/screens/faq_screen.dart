@@ -6,13 +6,7 @@ import '../widgets/common/app_tappable.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../utils/page_info_helper.dart';
 
-/// Answers to the academic questions students actually ask, distilled from the
-/// Academic Regulations and the Bulletin.
-///
-/// Content lives in [faqCategories]; this screen only presents it. Search runs
-/// across questions, answers, bullets and hidden keywords, and a match inside a
-/// collapsed answer still surfaces the card — so a term like "compre" finds the
-/// evaluation entry even though the word is only in its keywords.
+/// Presents [faqCategories]. Search also covers hidden keywords.
 class FaqScreen extends StatefulWidget {
   /// Opens with one category already selected — used when another screen sends
   /// the student here for a specific topic. Must match a [FaqCategory.title].
@@ -87,7 +81,7 @@ class _FaqScreenState extends State<FaqScreen> {
         titleWidget: AppDesign.iconTitle(
           context,
           icon: Icons.help_outline,
-          title: 'Academic FAQ',
+          title: 'Academic Rules',
           subtitle: 'Straight answers from the regulations',
         ),
         actions: [
@@ -267,6 +261,7 @@ class _FaqScreenState extends State<FaqScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AppTappable(
+            borderRadius: BorderRadius.zero,
             behavior: HitTestBehavior.opaque,
             onTap:
                 () => setState(() {
@@ -428,11 +423,11 @@ class _FaqScreenState extends State<FaqScreen> {
       padding: const EdgeInsets.only(top: AppDesign.spacingLg),
       child: Text(
         'Summarised from the BITS Pilani Academic Regulations and the Bulletin '
-        '2025-26. These are short answers — where a decision matters, check the '
+        '2025-26. These are short answers. Where a decision matters, check the '
         'cited clause in the official document, which always takes precedence.',
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: scheme.onSurface.withValues(alpha: 0.45),
+          color: scheme.onSurfaceVariant,
           height: 1.5,
         ),
       ),

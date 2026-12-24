@@ -100,6 +100,7 @@ void main() {
             onUndo: () {},
             revision: ValueNotifier(0),
             allowSectionClash: () => false,
+            onReplace: (_) => true,
           ),
         ),
       );
@@ -116,6 +117,19 @@ void main() {
     expect(find.text('BIO F111'), findsNothing);
   });
 
+  testWidgets('Replace starts from the week as it is now', (tester) async {
+    usePreviewSurface(tester, const Size(2600, 4000));
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Replace one'));
+    await tester.pumpAndSettle();
+    expect(find.text('Which course needs changing?'), findsOneWidget);
+    expect(find.text('Principles of Economics'), findsWidgets);
+    await tester.tap(find.text('Add courses'));
+    await tester.pumpAndSettle();
+    expect(find.text('BIO F111'), findsOneWidget);
+  });
+
   for (final (name, brightness) in previewBrightnesses) {
     for (final (kind, size) in [
       ('desktop', const Size(2600, 1700)),
@@ -130,6 +144,9 @@ void main() {
         await tester.tap(find.text('MATH F211'));
         await tester.pumpAndSettle();
         await capturePreview(tester, 'add_swap_${kind}_$name');
+        await tester.tap(find.text('Replace one'));
+        await tester.pumpAndSettle();
+        await capturePreview(tester, 'add_replace_${kind}_$name');
       });
     }
   }

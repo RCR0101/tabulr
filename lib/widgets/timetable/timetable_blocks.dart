@@ -3,12 +3,6 @@ import '../../models/course.dart';
 import '../../models/timetable.dart';
 
 /// A run of consecutive hours taught by one section on one day.
-///
-/// [TimetableSlot] already carries `hours: [2, 3]` for a two-hour lab — the old
-/// grid discarded that and painted one full cell per hour, so a three-hour lab
-/// rendered as three stacked boxes each repeating the code, title, instructor
-/// and room. Collapsing the run into a single block is what lets the grid read
-/// like a calendar instead of a spreadsheet.
 class CourseBlock {
   const CourseBlock({
     required this.day,
@@ -38,10 +32,8 @@ class CourseBlock {
   );
 }
 
-/// A block and the share of its cell it should occupy, so two sections meeting
-/// at the same hour render as two narrower cards rather than one hiding the
-/// other. [lane] is the 0-based position across the cell, [laneCount] how many
-/// ways the cell is split.
+/// A block and its share of the cell: [lane] is its position, [laneCount] how
+/// many ways the cell is split.
 class LaidOutBlock {
   const LaidOutBlock({
     required this.block,
@@ -80,10 +72,8 @@ class TimetableBlockMap {
   static const int lastHour = 12;
 
   factory TimetableBlockMap.fromSlots(List<TimetableSlot> slots) {
-    // Hours are collected per section, not per cell. The grid used to keep one
-    // slot per cell (last write wins), which silently erased one of two
-    // sections sharing an hour — with the editor's section-clash bypass that is
-    // a normal state, and both courses have to stay on the grid.
+    // Collected per section, not per cell, so two sections sharing an hour both
+    // stay on the grid.
     final byDaySection = <DayOfWeek, Map<String, _SectionHours>>{};
     for (final slot in slots) {
       final sections = byDaySection.putIfAbsent(slot.day, () => {});
@@ -134,12 +124,8 @@ class TimetableBlockMap {
     return TimetableBlockMap._(byDay, occupiedHours, occupiedDays);
   }
 
-  /// Assigns each of a day's blocks a side-by-side lane, so overlapping
-  /// sections split their cell instead of one hiding the other.
-  ///
-  /// Blocks that overlap — directly or through a chain of overlaps — share a
-  /// lane count, which keeps a cluster's cards the same width and their edges
-  /// aligned. Blocks that overlap nothing stay full width.
+  /// Gives overlapping blocks side-by-side lanes. Blocks linked by overlaps
+  /// share a lane count, so their widths match.
   static List<LaidOutBlock> layOut(List<CourseBlock> dayBlocks) {
     final sorted = [...dayBlocks]
       ..sort((a, b) => a.startHour.compareTo(b.startHour));
@@ -187,9 +173,7 @@ class TimetableBlockMap {
 
   List<CourseBlock> blocksFor(DayOfWeek day) => _byDay[day] ?? const [];
 
-  /// [blocksFor], each block carrying the lane it should occupy. Computed once
-  /// per day and kept, since the grid asks for it on every build and the
-  /// geometry pass asks for [maxLaneCount] on top of that.
+  /// [blocksFor] with lanes assigned, kept per day.
   List<LaidOutBlock> laidOutFor(DayOfWeek day) =>
       _laidOut[day] ??= layOut(blocksFor(day));
 
@@ -223,13 +207,7 @@ class TimetableBlockMap {
     return seen;
   }
 
-  /// Hours to draw: hour 1 through the last hour anyone actually has a class.
-  ///
-  /// The start is fixed at 8:00 AM so the grid keeps a stable top anchor —
-  /// cropping the start would slide every class down the moment an early
-  /// lecture is added. The tail follows the real timetable, so a student whose
-  /// week ends at 2 PM gets a seven-row grid instead of twelve rows of mostly
-  /// nothing. `showAll` restores the full 8 AM–7:50 PM day.
+  /// Hours to draw: 8 AM through the last class. `showAll` gives the full day.
   List<int> visibleHours({required bool showAll}) {
     if (showAll || occupiedHours.isEmpty) {
       return [for (int h = firstHour; h <= lastHour; h++) h];
@@ -238,16 +216,8 @@ class TimetableBlockMap {
     return [for (int h = firstHour; h <= last; h++) h];
   }
 
-  /// Days to draw: Monday through the last day holding a class.
-  ///
-  /// Only the tail is trimmed. Dropping a mid-week empty day would put Monday
-  /// next to Wednesday, which reads as a missing column rather than as a free
-  /// day, so an unused Tuesday keeps its place while an unused Saturday — or
-  /// Friday and Saturday together — goes. That still buys back most of the
-  /// width, since the empty days are usually at the end.
-  ///
-  /// An empty timetable falls back to Monday–Friday so there is a week-shaped
-  /// thing to drop courses into.
+  /// Days to draw: Monday through the last day with a class, or Friday when
+  /// empty. Free days in between keep their column.
   List<DayOfWeek> visibleDays({required bool showAll}) {
     if (showAll) return DayOfWeek.values;
     if (occupiedDays.isEmpty) {

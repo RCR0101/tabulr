@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/utils/area_accent.dart';
 import 'package:timetable_maker/utils/app_routes.dart';
 import 'package:timetable_maker/widgets/app_destinations.dart';
 import 'package:timetable_maker/widgets/app_tools.dart';
@@ -17,7 +18,7 @@ void main() {
     final route = AppRoutes.onGenerateRoute(
       const RouteSettings(name: '/guide#degree-audit'),
     ) as FadeSlidePageRoute<void>;
-    expect((route.page as GuideScreen).initialAnchor, 'degree-audit');
+    expect(((route.page as AreaAccent).child as GuideScreen).initialAnchor, 'degree-audit');
   });
 
   group('AppRoutes.screenIn', () {
@@ -34,10 +35,7 @@ void main() {
     });
 
     test('ignores a destination the current user cannot reach', () {
-      // No Firebase in a unit test, so `isVisible` fails closed and every
-      // signed-in-only destination is unreachable. That is the same path a
-      // guest following a stale /cgpa link takes: land on the default screen,
-      // not on an empty one.
+      // Without Firebase every signed-in screen is unreachable, as for a guest.
       expect(AppRoutes.screenIn(Uri.parse('/cgpa')), isNull);
       expect(AppRoutes.screenIn(Uri.parse('/admin')), isNull);
     });
@@ -99,9 +97,7 @@ void main() {
     });
 
     test('a dialog over a screen does not change the URL', () {
-      // The trap in reporting only the topmost route: a menu, sheet or dialog
-      // is pushed without settings, and answering `/` for it would rewrite the
-      // address bar the moment the user opened one.
+      // A menu or dialog has no route name and must not change the address bar.
       final credits = route('/credits');
       final dialog = route(null);
       history.didPush(credits, shell);
@@ -135,9 +131,7 @@ void main() {
   });
 
   group('AppRoutes pushed-screen routes', () {
-    // No Firebase in a unit test, so `isSignedIn()` fails closed and every
-    // signedInOnly screen is unreachable — the same path a signed-out visitor
-    // following a stale link takes.
+    // Without Firebase every signed-in screen is unreachable, as for a guest.
     test('a signed-out visitor cannot reach a signed-in-only screen', () {
       expect(AppTools.of(AppTool.profile).signedInOnly, isTrue);
       expect(AppRoutes.pageIn(Uri.parse('/profile')), isNull);
@@ -148,7 +142,7 @@ void main() {
             'to the app instead of showing an empty profile form',
       );
       // The tools reached from the timetable list are gated the same way.
-      for (final tool in [AppTool.prerequisites, AppTool.courseHistory]) {
+      for (final tool in [AppTool.courseCatalog, AppTool.degreeAudit]) {
         expect(AppRoutes.pathForTool(tool), isNotNull, reason: tool.name);
         expect(
           AppRoutes.pageIn(Uri.parse(AppRoutes.pathForTool(tool)!)),
@@ -167,14 +161,21 @@ void main() {
     test('builds the expected absolute paths', () {
       expect(AppRoutes.pathForTool(AppTool.profile), '/profile');
       expect(AppRoutes.pathForTool(AppTool.electives), '/electives');
-      expect(AppRoutes.pathForTool(AppTool.prerequisites), '/prerequisites');
+      expect(AppRoutes.pathForTool(AppTool.courseCatalog), '/catalog');
       expect(AppRoutes.pathForTool(AppTool.courseGuide), '/course-guide');
     });
 
+    test('links to pages that were merged open the page that took over', () {
+      for (final old in ['/prerequisites', '/course-history']) {
+        expect(
+          AppTools.currentPath(old),
+          AppRoutes.pathForTool(AppTool.courseCatalog),
+        );
+      }
+    });
+
     test('a tool that is already a shell tab gets no second URL', () {
-      // Minors and Prof Chambers are destinations too. Two URLs for one screen
-      // splits its own search ranking and makes "which link do I send?" a
-      // question nobody should have to answer.
+      // These are destinations too, and one screen should have one URL.
       for (final tool in [AppTool.minors, AppTool.profChambers]) {
         final info = AppTools.of(tool);
         expect(info.screen, isNotNull, reason: tool.name);
@@ -198,9 +199,8 @@ void main() {
     });
 
     test('the generated route keeps its name, so Back can identify it', () {
-      // AppRoutes.applyUrl tells "a registered screen is open" from "the editor
-      // is open" by this name alone, and pops the second one only through its
-      // guard.
+      // AppRoutes.applyUrl tells a registered screen from the editor by this
+      // name alone.
       final route = AppRoutes.onGenerateRoute(
         const RouteSettings(name: '/credits'),
       );
@@ -209,9 +209,7 @@ void main() {
     });
 
     test('segments never collide with a tab slug or each other', () {
-      // Two registries, one URL space: a destination slugged `electives` would
-      // silently shadow the pushed screen, or the other way round, and only
-      // ever show up as a link that opens the wrong thing.
+      // Both registries share one URL space, so slugs must not collide.
       final slugs = AppDestinations.all.map((d) => d.slug).toSet();
       final segments = [
         for (final info in AppTools.all)
@@ -235,9 +233,7 @@ void main() {
     });
 
     test('does not re-open one Flutter already stacked', () {
-      // A public screen is generated from the browser path before the shell
-      // exists. Pushing it again put two copies on the stack and the user had
-      // to close it twice.
+      // Already on the stack, so pushing it again would open it twice.
       expect(
         AppRoutes.launchPageToOpen(Uri.parse('/credits'), '/credits'),
         isNull,
@@ -270,9 +266,8 @@ void main() {
     });
 
     test('an addressable path stays addressable when its gate closes', () {
-      // isAddressable answers "did this route own an address", not "may this
-      // user open it" — a signed-out session must still recognise /profile on
-      // the way out, or the URL is never corrected.
+      // Asks whether the route had an address, not whether this user may open
+      // it.
       expect(AppRouteHistory.isAddressable('/profile'), isTrue);
       expect(AppRoutes.pageIn(Uri.parse('/profile')), isNull);
     });
@@ -300,9 +295,7 @@ void main() {
     });
   });
 
-  // A launch path this app generates no route for must leave the user on the
-  // shell rather than on nothing. Covers a signed-out `/profile` and every tab
-  // URL (`/cgpa`) alike, since tabs are not routes at all.
+  // A launch path with no route must leave the user on the shell.
   testWidgets('an unopenable launch path lands on the shell', (tester) async {
     await tester.pumpWidget(
       MaterialApp.router(

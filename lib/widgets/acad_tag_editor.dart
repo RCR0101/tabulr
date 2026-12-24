@@ -5,11 +5,11 @@ import '../utils/design_constants.dart';
 import 'common/app_button.dart';
 import 'common/app_dialog.dart';
 import 'common/course_picker_sheet.dart';
+import 'common/app_dropdown.dart';
 
-/// Edits what one shared file is tagged as, starting from its current tags.
-/// [course] is the course it was opened under, which the file leaves out when
-/// that is its only one. Resolves to the fields firestore.rules accepts for
-/// `acad_drives_overrides`, or null if cancelled.
+/// Edits a shared file's tags. [course] is the one it was opened under.
+/// Resolves to the fields firestore.rules accepts for `acad_drives_overrides`,
+/// or null if cancelled.
 Future<Map<String, dynamic>?> showAcadTagEditor(
   BuildContext context,
   Map<String, dynamic> file, {
@@ -33,12 +33,10 @@ Future<Map<String, dynamic>?> showAcadTagEditor(
     ],
     'tags': [for (final t in file['tags'] as List? ?? const []) '$t'],
   };
-  return AppDialog.adaptive<Map<String, dynamic>>(
+  return AppDialog.open<Map<String, dynamic>>(
     context: context,
-    title: 'Edit tags',
-    icon: Icons.sell_outlined,
     maxWidth: 560,
-    content: _TagEditor(name: (file['name'] ?? '').toString(), tags: tags),
+    builder: (_) => _TagEditor(name: (file['name'] ?? '').toString(), tags: tags),
   );
 }
 
@@ -81,10 +79,9 @@ class _TagEditorState extends State<_TagEditor> {
   }
 
   Widget _choice<T>(String label, String key, Map<T?, String> options) =>
-      DropdownButtonFormField<T?>(
-        initialValue: _tags[key] as T?,
+      AppDropdown<T?>(
+        value: _tags[key] as T?,
         isExpanded: true,
-        borderRadius: AppDesign.cardBorderRadius(context),
         decoration: AppDesign.inputDecoration(context, label: label, dense: true),
         items: [
           for (final e in {
@@ -109,12 +106,14 @@ class _TagEditorState extends State<_TagEditor> {
             Expanded(child: b),
           ],
         );
-    return Column(
+    return AppDialogFrame(
+      title: 'Edit tags',
+      subtitle: widget.name,
+      icon: Icons.sell_outlined,
+      content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.name, style: text.titleSmall),
-        const SizedBox(height: AppDesign.spacingMd),
         pair(
           _choice<String>('Type', 'resource_type', {
             for (final t in AcadResourceType.values) t.key: t.label,
@@ -191,16 +190,14 @@ class _TagEditorState extends State<_TagEditor> {
           ).copyWith(counterText: ''),
           onSubmitted: (_) => _addTag(),
         ),
-        const SizedBox(height: AppDesign.spacingMd),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
+      ],
+    ),
+      actions: [
             AppButton(
               label: 'Cancel',
               variant: AppButtonVariant.ghost,
               onTap: () => Navigator.pop(context),
             ),
-            const SizedBox(width: AppDesign.spacingSm),
             AppButton(
               label: 'Save tags',
               // A file has to belong somewhere, or no one can find it.
@@ -212,8 +209,6 @@ class _TagEditorState extends State<_TagEditor> {
                     },
             ),
           ],
-        ),
-      ],
     );
   }
 }

@@ -30,15 +30,9 @@ class CGPAService {
     return token;
   }
 
-  /// One round trip to the encryption worker, retried once on a transport
-  /// failure. Encrypt/decrypt have no side effects, so a retry is safe; an
-  /// HTTP error from the worker is not retried (it would just fail again).
-  ///
-  /// Why: the first save after a while spent editing could fail with no request
-  /// ever reaching the worker (2026-11-30: worker logged only 200s, Firestore no
-  /// denies, yet "Failed to save semester" on the first click and the re-click
-  /// worked). An idle connection can go stale, and a browser does not resend a
-  /// POST that dies on one.
+  /// One round trip to the encryption worker. Retried once on a transport
+  /// failure, since browsers don't resend a POST that dies on a stale
+  /// connection.
   Future<Map<String, dynamic>> _callWorker(Map<String, dynamic> body) async {
     final response = await sendWithOneRetry(
       () async {
@@ -88,12 +82,8 @@ class CGPAService {
     }).toList();
   }
 
-  /// Decrypts several blobs in one request, rather than one round trip per
-  /// semester before the CGPA screen can render. The worker keys on the
-  /// caller's own id, so a batch can only hold the caller's own data.
-  ///
-  /// Aligned positionally with [blobs]; null where that blob failed, so one
-  /// unreadable semester doesn't lose the rest.
+  /// Decrypts several blobs in one request, in the order of [blobs]. Null where
+  /// one failed.
   Future<List<String?>> _decryptBatch(List<String> blobs) async {
     if (blobs.isEmpty) return const [];
     final results =
@@ -188,7 +178,6 @@ class CGPAService {
     }
   }
 
-  // Save semester data to Firestore (encrypted)
   Future<bool> saveSemesterData(
     String semesterName,
     SemesterData semesterData, {
@@ -202,10 +191,8 @@ class CGPAService {
         return false;
       }
 
-      // Convert semester data to JSON
       final jsonData = jsonEncode(semesterData.toJson());
 
-      // Encrypt the data
       final encryptedData = await _encryptData(jsonData);
 
       final docRef =
@@ -260,7 +247,6 @@ class CGPAService {
     }
   }
 
-  // Load semester data from Firestore (decrypted)
   Future<SemesterData?> loadSemesterData(String semesterName) async {
     try {
       final user = _authService.currentUser;
@@ -288,12 +274,10 @@ class CGPAService {
         return null;
       }
 
-      // Decrypt the data
       final decryptedData = await _decryptData(
         data['encryptedData'] as String,
       );
 
-      // Parse JSON
       final jsonData = jsonDecode(decryptedData) as Map<String, dynamic>;
 
       return SemesterData.fromJson(jsonData);
@@ -332,12 +316,9 @@ class CGPAService {
     }
   }
 
-  /// Loads the main record, or [profileId]'s. Only the main record is cached:
-  /// it is what AcademicRecordService reads on every screen.
-  ///
-  /// Throws when the record can't be read, so a failure is never mistaken for
-  /// an empty record and saved over. Semesters that fail on their own are
-  /// listed in [CGPAData.unreadable].
+  /// Loads the main record, or [profileId]'s; only the main one is cached.
+  /// Throws when it can't be read, so a failure is never saved over as empty.
+  /// Semesters that fail are in [CGPAData.unreadable].
   Future<CGPAData> loadAllCGPAData({String? profileId}) async {
     final uid = _authService.userDocId;
     if (uid == null) {
@@ -426,7 +407,6 @@ class CGPAService {
     }
   }
 
-  // Delete semester data
   Future<bool> deleteSemesterData(
     String semesterName, {
     String? profileId,
@@ -451,7 +431,6 @@ class CGPAService {
     }
   }
 
-  // Delete all CGPA data for the user
   Future<bool> deleteAllCGPAData() async {
     try {
       final user = _authService.currentUser;
@@ -482,9 +461,8 @@ class CGPAService {
   }
 }
 
-/// Runs [send] and, if it throws (the request never got a response), runs it
-/// once more. A response of any status is returned as is: only transport
-/// failures are retried. Only for requests that are safe to repeat.
+/// Runs [send], and once more if it throws. Only for requests that are safe to
+/// repeat.
 @visibleForTesting
 Future<http.Response> sendWithOneRetry(
   Future<http.Response> Function() send, {

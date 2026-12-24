@@ -1,7 +1,4 @@
-/// Centralized constants for the Tabulr app.
-///
-/// Organized by category so changes to collection names, keys, limits, etc.
-/// propagate everywhere automatically.
+/// Collection names, storage keys and limits shared across the app.
 library;
 
 // ── Firestore collection / document paths ──────────────────────────────
@@ -135,12 +132,8 @@ abstract final class GradeConstants {
     'I': 'Incomplete', 'GA': 'Grade Awaited',
   };
 
-  /// Reports, not grades (Academic Regulations clause 4.12).
-  ///
-  /// None of these carry grade points or units, and none displaces an earlier
-  /// letter grade on a repeat — clauses 4.17 (W) and 4.18–4.19 (RC) spell out
-  /// the same "go backward to the previous performance" rule that 4.21 gives
-  /// for NC. `I` and `GA` are transient placeholders awaiting a real grade.
+  /// Reports, not grades (Academic Regulations 4.12): no grade points or units,
+  /// and none displaces an earlier letter grade on a repeat (4.17-4.19, 4.21).
   static const List<String> reports = ['NC', 'W', 'RC', 'I', 'GA'];
 
   /// The one letter grade that is a fail (clause 5.02: a first degree tolerates
@@ -170,14 +163,8 @@ abstract final class GradeConstants {
 
   static double pointsFor(String grade) => gradePoints[grade] ?? 0.0;
 
-  /// Whether [grade] is a *letter grade* (A…E) as opposed to a *report*
-  /// (NC, W, I, GA, RC, …).
-  ///
-  /// Academic Regulations clause 4.21: the CGPA covers "all courses in which
-  /// He/she is awarded letter grades", and "if through this process merely a
-  /// report emerges, this event by itself will not alter the CGPA". So a report
-  /// contributes neither grade points nor units, and never displaces an earlier
-  /// letter grade on a repeat.
+  /// Whether [grade] is a letter grade (A to E) and not a report such as NC or
+  /// W. Only letter grades count toward the CGPA (regulation 4.21).
   static bool isLetterGrade(String? grade) =>
       grade != null && gradePoints.containsKey(grade);
   static String descriptionFor(String grade) => descriptions[grade] ?? '';
@@ -350,9 +337,8 @@ abstract final class AppLimits {
 
   static const int maxUndoStackSize = 50;
   static const int combinationCap = 10000;
-  /// Sized to exceed a campus catalogue (~400 courses) so CourseDataService's
-  /// cold scan completes in one round trip. Cursor pagination is serial, so a
-  /// smaller page only adds latency — the read count is per document regardless.
+  /// Larger than a campus catalogue (~400 courses), so a cold scan is one round
+  /// trip.
   static const int coursePageSize = 1000;
   static const int perfFlushThreshold = 50;
   static const int logFlushThreshold = 50;

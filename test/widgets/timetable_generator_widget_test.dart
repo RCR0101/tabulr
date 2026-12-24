@@ -35,9 +35,7 @@ Future<void> _searchAndPick(WidgetTester tester, String query,
 }
 
 void main() {
-  // A wide surface so the desktop layout applies: configuration and results sit
-  // side by side, which keeps both reachable without driving the mobile TabBar.
-  // The config column is a third of the width, and its rows need real room.
+  // Wide enough for the desktop layout, with both panels visible.
   late final TestWidgetsFlutterBinding binding =
       TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -236,7 +234,7 @@ void main() {
       await generate(tester);
 
       expect(find.text('Less packed'), findsOneWidget);
-      expect(find.text('Less packed — on'), findsNothing);
+      expect(find.text('Less packed, on'), findsNothing);
     });
 
     testWidgets('tapping applies the change and marks the chip on',
@@ -249,7 +247,7 @@ void main() {
       await tester.tap(find.text('Less packed'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Less packed — on'), findsOneWidget);
+      expect(find.text('Less packed, on'), findsOneWidget);
       expect(currentMaxHours(tester), before - 1);
     });
 
@@ -262,13 +260,13 @@ void main() {
 
       await tester.tap(find.text('Less packed'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Less packed — on'));
+      await tester.tap(find.text('Less packed, on'));
       await tester.pumpAndSettle();
 
       expect(currentMaxHours(tester), before,
           reason: 'the second tap must restore the original value');
       expect(find.text('Less packed'), findsOneWidget);
-      expect(find.text('Less packed — on'), findsNothing);
+      expect(find.text('Less packed, on'), findsNothing);
     });
 
     testWidgets('editing the same setting by hand releases the chip',
@@ -279,7 +277,7 @@ void main() {
 
       await tester.tap(find.text('Less packed'));
       await tester.pumpAndSettle();
-      expect(find.text('Less packed — on'), findsOneWidget);
+      expect(find.text('Less packed, on'), findsOneWidget);
 
       // Change max hours/day directly; the chip no longer set this value, so
       // it must stop claiming it did.
@@ -288,7 +286,7 @@ void main() {
       await tester.tap(find.text('9').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('Less packed — on'), findsNothing);
+      expect(find.text('Less packed, on'), findsNothing);
       expect(find.text('Less packed'), findsOneWidget);
     });
   });

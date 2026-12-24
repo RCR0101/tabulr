@@ -6,22 +6,15 @@ import 'package:flutter/foundation.dart' show SynchronousFuture, kIsWeb;
 import '../widgets/app_destinations.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/app_tools.dart';
+import '../widgets/app_workspaces.dart';
+import 'area_accent.dart';
 import '../screens/guide_screen.dart';
 import 'page_transitions.dart';
 
-/// Maps between browser URLs and what the app is showing.
-///
-/// The shell is one `MaterialApp(home:)` over an `IndexedStack`, so its tabs
-/// are not Navigator routes and cannot be named by `routes:`/`onGenerateRoute`
-/// — pushing a route per tab would stack the shell on top of itself. Tab URLs
-/// are therefore a projection of [DrawerScreen], written with
-/// [SystemNavigator.routeInformationUpdated]; the pushed screens registered in
-/// [AppTools] with a `segment` are ordinary named routes.
-///
-/// Anything else pushed over the shell stays deliberately unaddressable. The
-/// timetable editor is the reason: it is guarded against leaving with unsaved
-/// changes, so a URL that could push or pop it would be a way around that
-/// guard, and it needs a timetable id a path does not carry.
+/// Maps between browser URLs and what the app is showing. Shell tabs are
+/// projected from [DrawerScreen]; screens in [AppTools] with a `segment` are
+/// named routes. The editor has no URL on purpose, since one could bypass its
+/// unsaved-changes guard.
 abstract final class AppRoutes {
   /// `tabulr.net/s/<code>` — a shared timetable, or the picks themselves in a
   /// link from the MCP server (TimetableSharingService.sharedFromPicks).
@@ -41,10 +34,8 @@ abstract final class AppRoutes {
   /// profile page is open" from "the editor is open" when reconciling a URL.
   static final AppRouteHistory history = AppRouteHistory();
 
-  /// Set when the app was opened on a `/s/<code>` link, cleared by whoever
-  /// acts on it. A static rather than a constructor argument because the shell
-  /// is built by [AuthWrapper] several layers below `main`, and only after the
-  /// auth state resolves — which may be long after the URL was read.
+  /// Set when the app was opened on a `/s/<code>` link, cleared by whoever acts
+  /// on it. Static because the shell is built long after the URL is read.
   static String? pendingShareCode;
 
   static String pathFor(DrawerScreen screen) =>
@@ -60,13 +51,9 @@ abstract final class AppRoutes {
       ? AppTools.byPath('/${uri.pathSegments.first}')
       : null;
 
-  /// The pushed screen a launch URL names and that is not already open, or
-  /// null when there is nothing to do.
-  ///
-  /// Split out from the shell because both halves are easy to get wrong. A
-  /// public screen is already on the stack by now — Flutter generated it from
-  /// the browser path — and pushing it again stacks two copies. A gated one is
-  /// not, because its gate was read before Firebase Auth restored the session.
+  /// The pushed screen a launch URL names and that isn't open yet, or null.
+  /// Public screens are already on the stack; gated ones aren't, as auth hadn't
+  /// been restored.
   static String? launchPageToOpen(Uri uri, String? topRouteName) {
     final path = pagePathIn(uri);
     return path == null || path == topRouteName ? null : path;
@@ -90,11 +77,14 @@ abstract final class AppRoutes {
     // No selection link: a path cannot carry one, so these always open in their
     // standalone mode.
     return FadeSlidePageRoute<void>(
-      page: info.tool == AppTool.guide
-          ? GuideScreen(
-              initialAnchor: uri!.fragment.isEmpty ? null : uri.fragment,
-            )
-          : info.build(null),
+      page: AreaAccent(
+        workspace: AppWorkspaces.forTool(info.tool)?.workspace,
+        child: info.tool == AppTool.guide
+            ? GuideScreen(
+                initialAnchor: uri!.fragment.isEmpty ? null : uri.fragment,
+              )
+            : info.build(null),
+      ),
       settings: settings,
     );
   }
@@ -104,10 +94,8 @@ abstract final class AppRoutes {
   /// Absolute, because this is meant to be pasted into a chat.
   static String shareUrl(String code) => '$origin/$shareSegment/$code';
 
-  /// The screen [uri] names, or null if it names something else.
-  ///
-  /// Returns null for a destination the current user cannot reach, so a stale
-  /// `/admin` link lands on the default screen rather than an empty one.
+  /// The screen [uri] names, or null if there is none or the user can't reach
+  /// it.
   static DrawerScreen? screenIn(Uri uri) {
     final screen = screenNamedIn(uri);
     if (screen == null) return null;
@@ -146,12 +134,8 @@ abstract final class AppRoutes {
     return code.isEmpty ? null : code;
   }
 
-  /// The share code in whatever a user pasted — a full link, a bare code, or
-  /// either with stray whitespace. Null if there is nothing usable.
-  ///
-  /// Now that sharing hands out links, "paste the code" is the *unusual* case:
-  /// a field that only accepted a bare code would reject the very thing the app
-  /// told the sender to copy.
+  /// The share code in whatever a user pasted, a full link or a bare code, or
+  /// null.
   static String? shareCodeInText(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return null;
@@ -160,13 +144,9 @@ abstract final class AppRoutes {
     return trimmed;
   }
 
-  /// What the address bar should say right now.
-  ///
-  /// A pushed screen wins over the tab underneath it, because that is what the
-  /// user is looking at. Falling back to the live URL — rather than to `/` —
-  /// matters before a shell exists: a visitor who followed `/exam-seating`
-  /// spends the whole sign-in wall with no shell mounted, and reporting `/`
-  /// would erase the link they arrived on.
+  /// What the address bar should say: the pushed screen, else the tab under it.
+  /// Before a shell exists it is the live URL, so signing in doesn't lose the
+  /// link.
   static Uri get currentUri {
     final page = history.addressablePath;
     if (page != null) return Uri.parse(page);
@@ -193,13 +173,8 @@ abstract final class AppRoutes {
 
   static bool _refreshScheduled = false;
 
-  /// Tells the Router the app has moved, so it re-reads [currentUri] and writes
-  /// the address bar.
-  ///
-  /// Deferred to a microtask because the callers are `NavigatorObserver`
-  /// hooks and `setState`, which run mid-frame; [Router] answers by calling
-  /// `setState` on itself, which is illegal during a build. Coalesced because
-  /// one gesture can move several things at once.
+  /// Tells the Router to re-read [currentUri]. In a microtask because callers
+  /// run mid-frame, and coalesced because one gesture can move several things.
   static void refresh() {
     if (_refreshScheduled || _delegate == null) return;
     _refreshScheduled = true;
@@ -209,9 +184,8 @@ abstract final class AppRoutes {
     });
   }
 
-  /// Makes the app match [uri]. Called when the *browser* moved — a back or
-  /// forward press — so it must never write the URL back; the entry it would
-  /// push is the one just navigated to.
+  /// Makes the app match [uri] after a back or forward press. Must not write
+  /// the URL back.
   static Future<void> applyUrl(Uri uri) async {
     final navigator = navigatorKey.currentState;
     final page = pageIn(uri);
@@ -219,20 +193,13 @@ abstract final class AppRoutes {
     if (navigator != null &&
         navigator.canPop() &&
         history.topRouteName != pagePathIn(uri)) {
-      // Something is stacked over the shell and the URL has stopped naming it,
-      // so this Back is about closing that — never also about switching the tab
-      // underneath. Doing both made one Back press do two navigations: the
-      // Electives screen closed *and* the shell jumped to whatever tab the
-      // consumed history entry happened to name.
+      // A pushed screen is open, so Back only closes that and leaves the tab
+      // alone.
       if (history.isShowingPage) {
         navigator.pop();
       } else if (!await navigator.maybePop()) {
-        // maybePop, so a `PopScope` — the editor's unsaved-changes prompt —
-        // still gets to ask and refuse. A plain pop here would be a
-        // back-button-shaped hole in that guard.
-        //
-        // Refused: the browser has already moved, so the address bar is now
-        // naming a screen the user was not allowed to leave for. Put it back.
+        // maybePop, so the unsaved-changes prompt can refuse. If it does, put
+        // the address bar back.
         refresh();
       }
       return;
@@ -256,9 +223,7 @@ abstract final class AppRoutes {
       return;
     }
 
-    // Falls back rather than doing nothing: an unrecognised path means Back has
-    // landed on `/` or on a share link. Ignoring it would leave the address bar
-    // saying `/` while the CGPA screen is still showing.
+    // An unrecognised path means Back reached `/` or a share link.
     AppShell.goTo(screenIn(uri) ?? defaultScreen);
   }
 }
@@ -277,22 +242,10 @@ class AppRouteInformationParser extends RouteInformationParser<Uri> {
       RouteInformation(uri: configuration);
 }
 
-/// Owns the app's Navigator and reports where it is to the browser.
-///
-/// The reason for using [Router] at all is the browser's back button. A plain
-/// `MaterialApp(home:)` builds its Navigator with `reportsRouteUpdateToEngine`,
-/// which puts the web engine in single-entry history mode: every URL update
-/// *replaces* the current entry, so Back leaves the site instead of walking
-/// back through the app. Selecting multi-entry mode later does not fix it — it
-/// tears down the sentinel entry single-entry mode already pushed, with a
-/// `go(-1)` and a `replaceState`, and a page cold-loaded at `/credits` lands on
-/// `/` a second later. [Router] is the only way in: its
-/// [PlatformRouteInformationProvider] selects multi-entry with every report,
-/// and no Navigator ever asks for single-entry.
-///
-/// The Navigator below stays imperative — one page, everything else pushed.
-/// A page list would have to enumerate the timetable editor, which is guarded
-/// against leaving with unsaved changes and needs an id no path carries.
+/// Owns the Navigator and reports where it is to the browser. A plain
+/// `MaterialApp(home:)` keeps a single history entry, so Back would leave the
+/// site; [Router] is the only way to get several. Screens are still pushed
+/// imperatively.
 class AppRouterDelegate extends RouterDelegate<Uri>
     with ChangeNotifier, PopNavigatorRouterDelegateMixin<Uri> {
   AppRouterDelegate({required this.home});
@@ -335,19 +288,14 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   }
 }
 
-/// Watches the Navigator so the rest of the routing code knows what is on top.
-///
-/// Keeps the whole stack rather than just its top, because the two questions
-/// asked of it have different answers. "Can Back close this without asking?" is
-/// about the topmost route. "What should the address bar say?" is about the
-/// topmost route that *owns* an address — a dialog opened over Electives is on
-/// top, and the URL must go on saying `/electives` while it is.
+/// Tracks the Navigator's whole stack: Back concerns the top route, but the
+/// address bar needs the top route that has an address, which may be under a
+/// dialog.
 class AppRouteHistory extends NavigatorObserver {
   final List<Route<dynamic>> _stack = [];
 
-  /// The topmost route's name: a registered screen's path when one is open,
-  /// `'/'` for the shell, and null for a route pushed without settings — the
-  /// timetable editor, and every dialog, menu and bottom sheet.
+  /// The topmost route's name: a screen's path, `'/'` for the shell, or null
+  /// for the editor, dialogs and menus.
   String? get topRouteName => _stack.isEmpty ? null : _stack.last.settings.name;
 
   /// The path of the nearest route to the top that has one, or null when only
@@ -360,10 +308,8 @@ class AppRouteHistory extends NavigatorObserver {
     return null;
   }
 
-  /// Whether [name] belongs to a route this app gave a URL to.
-  ///
-  /// Access is deliberately not consulted: this answers "did that route own an
-  /// address", which stays true for a screen whose gate closed mid-session.
+  /// Whether [name] belongs to a route this app gave a URL to, whoever can open
+  /// it.
   static bool isAddressable(String? name) =>
       name != null &&
       AppTools.all.any(

@@ -19,15 +19,9 @@ import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/admin/admin_workspace.dart';
 
-/// Edits `courses_master` — the curated catalogue of every course that exists,
-/// offered this semester or not.
-///
-/// Separate from [CourseManagementScreen] on purpose. That screen edits the
-/// *timetable*: it lists documents from `campuses/{id}/timetable` and writes a
-/// master row alongside each one, so it can only reach the ~420 courses running
-/// this semester, and saving through it would invent a timetable document for a
-/// catalogue-only course. 2,429 of the 2,852 catalogue rows are unreachable
-/// there. This screen touches the catalogue and nothing else.
+/// Edits `courses_master`, the catalogue of every course, offered or not.
+/// [CourseManagementScreen] edits this semester's timetable and can't reach the
+/// rest.
 class CoursesMasterManagementScreen extends StatefulWidget {
   const CoursesMasterManagementScreen({super.key});
 
@@ -203,6 +197,7 @@ class _CoursesMasterManagementScreenState
     final type = row['type'] as String? ?? 'Normal';
 
     return AppTappable(
+      borderRadius: BorderRadius.zero,
       onTap: () => _openEditor(row),
       behavior: HitTestBehavior.opaque,
       child: Container(
@@ -298,10 +293,8 @@ class _CoursesMasterManagementScreenState
     );
   }
 
-  /// [row] null means add. On an existing row the code is fixed: it is the
-  /// document id, so changing it would create a second document rather than
-  /// rename one, and silently orphan every prerequisite and minor pointing at
-  /// the old code.
+  /// A null [row] means add. The code of an existing row is fixed: it is the
+  /// document id that prerequisites and minors point at.
   Future<void> _openEditor(Map<String, dynamic>? row) async {
     final isNew = row == null;
     final codeController = TextEditingController(
@@ -370,9 +363,8 @@ class _CoursesMasterManagementScreenState
                         ),
                       ),
                       const SizedBox(width: AppDesign.spacingSm),
-                      // Contact hours, for the courses the booklet publishes no
-                      // unit count for. Its own number: CHEM U101 is 3 units and 7
-                      // credit hours, so this is never units x 3.
+                      // Contact hours, not units x 3: CHEM U101 is 3 units and
+                      // 7 credit hours.
                       SizedBox(
                         width: 110,
                         child: TextField(
@@ -404,9 +396,8 @@ class _CoursesMasterManagementScreenState
                     ],
                   ),
                   const SizedBox(height: AppDesign.spacingSm),
-                  // The catalogue is stored per campus and has drifted: 21 rows
-                  // differ between Hyderabad and Pilani, some of it deliberate.
-                  // Off by default so an edit cannot quietly flatten that.
+                  // Campuses differ on purpose in places, so this is off by
+                  // default.
                   CheckboxListTile(
                     value: allCampuses,
                     onChanged: (v) => setInner(() => allCampuses = v ?? false),
@@ -498,9 +489,7 @@ class _CoursesMasterManagementScreenState
     }
   }
 
-  /// Deleting a catalogue row leaves anything pointing at the code behind, so
-  /// the confirmation names what it is about to orphan rather than asking
-  /// "are you sure".
+  /// Names what still points at the code before deleting it.
   Future<void> _confirmDelete(String courseCode, List<String> targets) async {
     List<String> references = const [];
     try {

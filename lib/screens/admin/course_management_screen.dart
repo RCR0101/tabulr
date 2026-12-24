@@ -13,6 +13,7 @@ import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/app_search_field.dart';
 import '../../widgets/common/shimmer_loading.dart';
+import '../../widgets/common/app_dropdown.dart';
 
 class CourseManagementScreen extends StatefulWidget {
   const CourseManagementScreen({super.key});
@@ -70,9 +71,8 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
     _loadCourses();
   }
 
-  /// Campus switches and searches overlap; a slower earlier load landing
-  /// last would list one campus's rows under another, and editing one would
-  /// then write it into the wrong campus.
+  /// Only the newest load may land, or one campus's rows could be edited under
+  /// another.
   int _loadSeq = 0;
 
   Future<void> _loadCourses({bool force = false}) async {
@@ -99,7 +99,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
       final profService = ProfessorService();
       await profService.loadProfessors();
       _professorNames =
-          profService.professors.map((p) => p.name).toSet().toList()..sort();
+          profService.cachedProfessors.map((p) => p.name).toSet().toList()..sort();
     } catch (e) {
       SecureLogger.warning('COURSE_ADMIN', 'Failed to load professor names', {
         'error': e.toString(),
@@ -150,6 +150,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
               ),
               const Spacer(),
               InkWell(
+              borderRadius: AppDesign.borderRadiusSm,
                 onTap:
                     () => setDialogState(
                       () =>
@@ -183,14 +184,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
   }
 
   /// The ways a course is on offer, when the booklet prints more than one.
-  ///
-  /// Pilani's 2026-27 booklet lists some courses twice: the ordinary row in
-  /// units, and a second under a com cod >= 5000 in contact hours. Same
-  /// sections either way — only the registration and the number differ.
-  ///
-  /// Editing a variant rewrites the two totals above rather than letting them
-  /// drift: whichever variant is in units sets Total, whichever is in hours
-  /// sets CH, which is exactly what the uploader derives them from.
+  /// Editing a variant rewrites the matching total above.
   Widget _variantEditor(
     BuildContext context,
     StateSetter setDialogState,
@@ -361,121 +355,124 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.15),
         borderRadius: AppDesign.buttonBorderRadius(context),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              for (var di = 0; di < _dayLabels.length; di++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 2),
-                  child: InkWell(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                for (var di = 0; di < _dayLabels.length; di++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: InkWell(
+                      borderRadius: AppDesign.buttonBorderRadius(context),
+                      onTap:
+                          () => setDialogState(() {
+                            final dv = _dayValues[di];
+                            if (days.contains(dv)) {
+                              days.remove(dv);
+                            } else {
+                              days.add(dv);
+                            }
+                            entry['days'] = days;
+                          }),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color:
+                              days.contains(_dayValues[di])
+                                  ? scheme.primary.withValues(alpha: 0.15)
+                                  : Colors.transparent,
+                          borderRadius: AppDesign.buttonBorderRadius(context),
+                          border: Border.all(
+                            color:
+                                days.contains(_dayValues[di])
+                                    ? scheme.primary.withValues(alpha: 0.5)
+                                    : scheme.outline.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Text(
+                          _dayLabels[di],
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color:
+                                days.contains(_dayValues[di])
+                                    ? scheme.primary
+                                    : AppDesign.muted(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                InkWell(
+                  onTap: () => setDialogState(() => schedule.removeAt(ei)),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 14,
+                    color: scheme.error.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 3,
+              runSpacing: 3,
+              children: [
+                for (final h in _hourLabels.keys)
+                  InkWell(
                     borderRadius: AppDesign.buttonBorderRadius(context),
                     onTap:
                         () => setDialogState(() {
-                          final dv = _dayValues[di];
-                          if (days.contains(dv)) {
-                            days.remove(dv);
+                          if (hours.contains(h)) {
+                            hours.remove(h);
                           } else {
-                            days.add(dv);
+                            hours.add(h);
+                            hours.sort();
                           }
-                          entry['days'] = days;
+                          entry['hours'] = hours;
                         }),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 3,
+                        horizontal: 5,
+                        vertical: 2,
                       ),
                       decoration: BoxDecoration(
                         color:
-                            days.contains(_dayValues[di])
-                                ? scheme.primary.withValues(alpha: 0.15)
+                            hours.contains(h)
+                                ? scheme.secondary.withValues(alpha: 0.15)
                                 : Colors.transparent,
                         borderRadius: AppDesign.buttonBorderRadius(context),
                         border: Border.all(
                           color:
-                              days.contains(_dayValues[di])
-                                  ? scheme.primary.withValues(alpha: 0.5)
-                                  : scheme.outline.withValues(alpha: 0.2),
+                              hours.contains(h)
+                                  ? scheme.secondary.withValues(alpha: 0.5)
+                                  : scheme.outline.withValues(alpha: 0.15),
                         ),
                       ),
                       child: Text(
-                        _dayLabels[di],
+                        _hourLabels[h]!,
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
                           color:
-                              days.contains(_dayValues[di])
-                                  ? scheme.primary
+                              hours.contains(h)
+                                  ? scheme.secondary
                                   : AppDesign.muted(context),
                         ),
                       ),
                     ),
                   ),
-                ),
-              const Spacer(),
-              InkWell(
-                onTap: () => setDialogState(() => schedule.removeAt(ei)),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 14,
-                  color: scheme.error.withValues(alpha: 0.7),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 3,
-            runSpacing: 3,
-            children: [
-              for (final h in _hourLabels.keys)
-                InkWell(
-                  borderRadius: AppDesign.buttonBorderRadius(context),
-                  onTap:
-                      () => setDialogState(() {
-                        if (hours.contains(h)) {
-                          hours.remove(h);
-                        } else {
-                          hours.add(h);
-                          hours.sort();
-                        }
-                        entry['hours'] = hours;
-                      }),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color:
-                          hours.contains(h)
-                              ? scheme.secondary.withValues(alpha: 0.15)
-                              : Colors.transparent,
-                      borderRadius: AppDesign.buttonBorderRadius(context),
-                      border: Border.all(
-                        color:
-                            hours.contains(h)
-                                ? scheme.secondary.withValues(alpha: 0.5)
-                                : scheme.outline.withValues(alpha: 0.15),
-                      ),
-                    ),
-                    child: Text(
-                      _hourLabels[h]!,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color:
-                            hours.contains(h)
-                                ? scheme.secondary
-                                : AppDesign.muted(context),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -563,11 +560,9 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
 
     bool saving = false;
 
-    await AppDialog.adaptive<void>(
+    await AppDialog.open<void>(
       context: context,
-      title: isNew ? 'Add Course' : 'Edit Course',
-      icon: isNew ? Icons.add_rounded : Icons.edit_rounded,
-      content: StatefulBuilder(
+      builder: (_) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final scheme = Theme.of(ctx).colorScheme;
           final accent = scheme.primary;
@@ -593,16 +588,15 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         .take(5);
                   },
                   onSelected: (v) => ctrl.text = v,
-                  // Runs on every keystroke (Autocomplete rebuilds to refresh
-                  // its options), so it must not write the text or add a
-                  // listener: either reset the cursor and the keyboard's
-                  // in-progress word, and listeners piled up per keystroke.
+                  // Runs on every keystroke, so don't write the text or add a
+                  // listener here: that resets the cursor and piles up
+                  // listeners.
                   fieldViewBuilder: (_, textCtrl, focusNode, onSubmit) {
                     return TextField(
                       controller: textCtrl,
                       focusNode: focusNode,
                       onChanged: (v) => ctrl.text = v,
-                      style: AppDesign.fieldText(context, size: 13),
+                      style: AppDesign.fieldText(context, size: 14),
                       decoration: AppDesign.inputDecoration(
                         ctx,
                         label: label,
@@ -620,7 +614,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                 readOnly: readOnly,
                 keyboardType: keyboardType,
                 onChanged: onChanged,
-                style: AppDesign.fieldText(context, size: 13),
+                style: AppDesign.fieldText(context, size: 14),
                 decoration: AppDesign.inputDecoration(
                   ctx,
                   label: label,
@@ -678,6 +672,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                     children: [
                       Expanded(
                         child: InkWell(
+              borderRadius: AppDesign.borderRadiusSm,
                           onTap: () async {
                             final picked = await showDatePicker(
                               context: ctx,
@@ -728,14 +723,9 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      DropdownButton<TimeSlot>(
-                        borderRadius: AppDesign.cardBorderRadius(context),
-                        // A square highlight inside a rounded box reads as a stray
-                        // grey block; the box border is the focus affordance.
-                        focusColor: Colors.transparent,
+                      AppDropdown<TimeSlot>(
                         value: exam?.timeSlot ?? slots.first,
-                        underline: const SizedBox(),
-                        style: TextStyle(fontSize: 13, color: scheme.onSurface),
+                        textStyle: TextStyle(fontSize: 13, color: scheme.onSurface),
                         items:
                             slots
                                 .map(
@@ -802,120 +792,115 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                   ),
                 ),
               ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 60,
-                        child: TextField(
-                          controller: idCtrl,
-                          style: AppDesign.fieldText(
-                            context,
-                            weight: FontWeight.w600,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 60,
+                          child: TextField(
+                            controller: idCtrl,
+                            style: AppDesign.fieldText(
+                              context,
+                              weight: FontWeight.w600,
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: 'L1',
+                              isDense: true,
+                              border: InputBorder.none,
+                            ),
+                            onChanged: (v) => s['sectionId'] = v,
                           ),
-                          decoration: const InputDecoration(
-                            hintText: 'L1',
-                            isDense: true,
-                            border: InputBorder.none,
-                          ),
-                          onChanged: (v) => s['sectionId'] = v,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      DropdownButton<String>(
-                        borderRadius: AppDesign.cardBorderRadius(context),
-                        // A square highlight inside a rounded box reads as a stray
-                        // grey block; the box border is the focus affordance.
-                        focusColor: Colors.transparent,
-                        value: typeStr,
-                        underline: const SizedBox(),
-                        style: TextStyle(fontSize: 12, color: scheme.onSurface),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'SectionType.L',
-                            child: Text('Lecture'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'SectionType.P',
-                            child: Text('Practical'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'SectionType.T',
-                            child: Text('Tutorial'),
-                          ),
-                        ],
-                        onChanged: (v) => setDialogState(() => s['type'] = v),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        icon: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                          color: scheme.error,
+                        const SizedBox(width: 8),
+                        AppDropdown<String>(
+                          value: typeStr,
+                          textStyle: TextStyle(fontSize: 12, color: scheme.onSurface),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'SectionType.L',
+                              child: Text('Lecture'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'SectionType.P',
+                              child: Text('Practical'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'SectionType.T',
+                              child: Text('Tutorial'),
+                            ),
+                          ],
+                          onChanged: (v) => setDialogState(() => s['type'] = v),
                         ),
-                        onPressed:
-                            () => setDialogState(() => sections.removeAt(idx)),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 28,
-                          minHeight: 28,
+                        const Spacer(),
+                        IconButton(
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: scheme.error,
+                          ),
+                          onPressed:
+                              () => setDialogState(() => sections.removeAt(idx)),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Autocomplete<String>(
-                    initialValue: TextEditingValue(
-                      text: s['instructor']?.toString() ?? '',
+                      ],
                     ),
-                    optionsBuilder: (v) {
-                      if (v.text.isEmpty) return const [];
-                      final q = v.text.toLowerCase();
-                      return _professorNames
-                          .where((n) => n.toLowerCase().contains(q))
-                          .take(5);
-                    },
-                    onSelected: (v) => s['instructor'] = v,
-                    // No writes or listeners here: see the note in field().
-                    fieldViewBuilder: (_, tc, fn, __) {
-                      return TextField(
-                        controller: tc,
-                        focusNode: fn,
-                        onChanged: (v) => s['instructor'] = v,
-                        style: AppDesign.fieldText(context, size: 13),
-                        decoration: AppDesign.inputDecoration(
-                          ctx,
-                          hint: 'Instructor',
-                          dense: true,
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: roomCtrl,
-                    style: AppDesign.fieldText(context, size: 13),
-                    decoration: AppDesign.inputDecoration(
-                      ctx,
-                      hint: 'Room',
-                      dense: true,
+                    const SizedBox(height: 4),
+                    Autocomplete<String>(
+                      initialValue: TextEditingValue(
+                        text: s['instructor']?.toString() ?? '',
+                      ),
+                      optionsBuilder: (v) {
+                        if (v.text.isEmpty) return const [];
+                        final q = v.text.toLowerCase();
+                        return _professorNames
+                            .where((n) => n.toLowerCase().contains(q))
+                            .take(5);
+                      },
+                      onSelected: (v) => s['instructor'] = v,
+                      // No writes or listeners here: see the note in field().
+                      fieldViewBuilder: (_, tc, fn, __) {
+                        return TextField(
+                          controller: tc,
+                          focusNode: fn,
+                          onChanged: (v) => s['instructor'] = v,
+                          style: AppDesign.fieldText(context, size: 14),
+                          decoration: AppDesign.inputDecoration(
+                            ctx,
+                            hint: 'Instructor',
+                            dense: true,
+                          ),
+                        );
+                      },
                     ),
-                    onChanged: (v) => s['room'] = v,
-                  ),
-                  _scheduleEditor(s, setDialogState),
-                ],
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: roomCtrl,
+                      style: AppDesign.fieldText(context, size: 14),
+                      decoration: AppDesign.inputDecoration(
+                        ctx,
+                        hint: 'Room',
+                        dense: true,
+                      ),
+                      onChanged: (v) => s['room'] = v,
+                    ),
+                    _scheduleEditor(s, setDialogState),
+                  ],
+                ),
               ),
             );
           }
 
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+          return AppDialogFrame(
+            title: isNew ? 'Add Course' : 'Edit Course',
+            icon: isNew ? Icons.add_rounded : Icons.edit_rounded,
+            content: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       field('Course Code', codeCtrl, readOnly: !isNew),
@@ -970,9 +955,8 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          // Contact hours, and a separate number from
-                          // units — never units x 3. 0 where the booklet
-                          // publishes none, which is most courses.
+                          // Contact hours, not units x 3. 0 where the booklet
+                          // publishes none.
                           Expanded(
                             child: field(
                               'CH',
@@ -1037,12 +1021,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                       for (var i = 0; i < sections.length; i++) sectionCard(i),
                     ],
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
+            actions: [
                     if (!isNew)
                       AppButton(
                         label: 'Delete',
@@ -1078,13 +1057,11 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                                   }
                                 },
                       ),
-                    const Spacer(),
                     AppButton(
                       label: 'Cancel',
                       variant: AppButtonVariant.ghost,
                       onTap: saving ? null : () => Navigator.pop(ctx),
                     ),
-                    const SizedBox(width: 8),
                     AppButton(
                       label: 'Save',
                       icon: Icons.check_rounded,
@@ -1128,10 +1105,8 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                                       'total_credits': _unitsValue(total),
                                       'total_credit_hours': _unitsValue(hours),
                                       'com_codes': comCodes,
-                                      // Absent rather than empty for the
-                                      // ordinary case, matching the uploader:
-                                      // the client synthesises the single
-                                      // variant from the totals above.
+                                      // Left out for ordinary courses, matching
+                                      // the uploader.
                                       if (variants.isNotEmpty)
                                         'variants': variants,
                                       if (ic.isNotEmpty)
@@ -1160,9 +1135,6 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                               },
                     ),
                   ],
-                ),
-              ),
-            ],
           );
         },
       ),

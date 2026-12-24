@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
-/// A standardized modal loading overlay.
-///
-/// Shows a non-dismissible centered spinner (with an optional [message]) on top
-/// of the current route. Dismiss it with [hide], or any `Navigator.pop` on the
-/// same context. Use instead of ad-hoc `showDialog(... CircularProgressIndicator)`
-/// overlays so loading states look consistent app-wide.
+/// A modal spinner over the current route, with an optional [message]. Dismiss
+/// it with [hide].
 class AppLoadingOverlay {
   AppLoadingOverlay._();
 
@@ -18,16 +14,20 @@ class AppLoadingOverlay {
       builder: (ctx) => PopScope(
         canPop: false,
         child: Center(
-          child: Card(
+          child: Dialog(
+            constraints: const BoxConstraints(maxWidth: 320),
             child: Padding(
               padding: const EdgeInsets.all(AppDesign.spacingLg),
-              child: Column(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const CircularProgressIndicator(),
+                  const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  ),
                   if (message != null) ...[
-                    const SizedBox(height: AppDesign.spacingMd),
-                    Text(message, textAlign: TextAlign.center),
+                    const SizedBox(width: 20),
+                    Flexible(child: Text(message)),
                   ],
                 ],
               ),

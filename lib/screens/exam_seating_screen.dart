@@ -3,8 +3,12 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_typeahead/flutter_typeahead.dart';
 import '../constants/app_constants.dart';
 import '../services/data/exam_seating_service.dart';
+import '../services/data/campus_service.dart';
+import '../services/data/config_service.dart';
 import '../services/data/courses_master_service.dart';
+import '../services/ui/secure_logger.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/app_dialog.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/responsive_service.dart';
@@ -17,17 +21,13 @@ import '../utils/design_constants.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../widgets/app_shell.dart';
+import 'course_screen.dart';
 import '../services/ui/tutorial_service.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/common/app_dropdown.dart';
 
-/// Whether an exam-seating entry covers [courseCode].
-///
-/// Combined exams are stored under one hyphen-joined code: the official seating
-/// sheet writes "CS F211/MAC F242" and the parser turns the slash into a dash
-/// for the document id (the code lives only in the id), so the client sees
-/// "CS F211-MAC F242". A timetable course therefore matches when its code equals
-/// the whole entry *or* any of the hyphen-separated parts — otherwise a student
-/// in only one of a combined pair could never import their seating.
+/// Whether an exam-seating entry covers [courseCode]. Combined exams are stored
+/// under one hyphen-joined code ("CS F211-MAC F242"), so any part matches.
 bool examCoversCourse(String examCourseCode, String courseCode) {
   final target = normalizeCourseCode(courseCode);
   if (target.isEmpty) return false;
@@ -35,12 +35,17 @@ bool examCoversCourse(String examCourseCode, String courseCode) {
       examCourseCodes(examCourseCode).any((c) => normalizeCourseCode(c) == target);
 }
 
-/// Course code as it should read to a human. A combined exam is *stored* with a
-/// hyphen — the parser turns the seating sheet's slash into a dash for the
-/// document id — so restore the slash for display only:
-/// "CS F211-MAC F242" → "CS F211 / MAC F242". The stored value keeps its dash,
-/// so identity and [examCoversCourse] matching are unaffected.
+/// A combined exam's code with its slash restored for display. The stored id
+/// uses a hyphen.
 String displayExamCode(String code) => code.replaceAll('-', ' / ');
+
+/// The courses to look up when the page opens. A saved list from an earlier
+/// semester shares nothing with the timetable, and is dropped. Otherwise both
+/// count: a missing exam is worse than an extra one.
+Set<String> examPlanCodes(Iterable<String> timetable, Iterable<String> saved) {
+  final current = saved.any((s) => timetable.any((t) => examCoversCourse(s, t)));
+  return {...timetable, if (timetable.isEmpty || current) ...saved};
+}
 
 class ExamSeatingScreen extends StatefulWidget {
   const ExamSeatingScreen({
@@ -76,9 +81,15 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   /// The ID [_searchResults] were looked up for. Rooms belong to that ID only.
   String? _searchedId;
   bool _isLoading = true;
-  bool _isSearching = false;
   bool _isSaving = false;
   bool _idListenerAttached = false;
+  List<String> _savedCodes = const [];
+
+  /// The timetable the plan came from.
+  String? _planFrom;
+
+  /// [TimetableService.listStamp] when the plan was filled in.
+  String? _filledStamp;
 
   @override
   void initState() {
@@ -96,14 +107,14 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       DrawerScreen.examSeating,
       () => [
         CommandPaletteEntry(
-          label: 'Import from Timetable',
+          label: 'Import from timetable',
           subtitle: 'Load exam courses from a saved timetable',
           icon: Icons.file_download,
           category: CommandCategory.context,
           onSelect: _importCoursesFromTimetable,
         ),
         CommandPaletteEntry(
-          label: 'Search Room',
+          label: 'Search room',
           subtitle: 'Find your seat by ID number',
           icon: Icons.search,
           category: CommandCategory.context,
@@ -122,9 +133,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     super.dispose();
   }
 
-  /// Selected courses and the ID are only persisted via the Save button, so
-  /// flag them for the web unload prompt as soon as they diverge from what was
-  /// last loaded/saved.
+  /// The selection and ID are only saved by the Save button, so warn before
+  /// leaving.
   void _markDirty() {
     _edits++;
     PageLeaveWarningService().setUnsaved('examSeating', true);
@@ -166,7 +176,6 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     // Titles resolve from the catalogue on read; make sure it's there.
     await CoursesMasterService().loadForCampus().catchError((_) {});
 
-    // Load saved user data + profile defaults
     final savedData = firstLoad ? await _examService.loadUserData() : null;
     final profile = await ProfileService().load();
 
@@ -182,27 +191,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
         if (fresh != null) _selectedCourses[i] = fresh;
       }
 
-      // Restore saved courses and student ID
       if (savedData != null) {
         _idController.text = savedData.studentId;
-
-        // Find matching exams for saved course codes
-        for (final courseCode in savedData.selectedCourseCodes) {
-          final exam = exams.firstWhere(
-            (e) => examCoversCourse(e.courseCode, courseCode),
-            orElse:
-                () => ExamSeating(
-                  courseCode: courseCode,
-                  courseTitle: '',
-                  examDate: '',
-                  rooms: [],
-                ),
-          );
-          if (exam.rooms.isNotEmpty &&
-              !_selectedCourses.any((c) => c.courseCode == exam.courseCode)) {
-            _selectedCourses.add(exam);
-          }
-        }
+        _savedCodes = savedData.selectedCourseCodes;
       }
 
       // Fall back to the profile's default ID when nothing was saved.
@@ -214,6 +205,65 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     // Attach only after restoring saved state so the initial fill doesn't
     // register as an unsaved edit.
     _attachIdListener();
+    if (firstLoad) await _fillFromTimetable();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs when the tab is shown again: the shell turns tickers off behind it.
+    if (TickerMode.valuesOf(context).enabled &&
+        _edits == 0 &&
+        _filledStamp != null &&
+        _filledStamp != TimetableService.listStamp) {
+      _fillFromTimetable();
+    }
+  }
+
+  /// Fills the plan from the default timetable and finds the rooms, unless the
+  /// student has started changing it.
+  Future<void> _fillFromTimetable() async {
+    _filledStamp = TimetableService.listStamp;
+    Timetable? timetable;
+    try {
+      timetable = await startingTimetable(await _timetables.getAllTimetables());
+    } catch (e) {
+      SecureLogger.warning('EXAM_SEATING', 'No timetable to fill from', {
+        'error': e.toString(),
+      });
+    }
+    // Rooms are only published for this semester and the current campus.
+    if (timetable != null &&
+        (timetable.campus != CampusService.currentCampus ||
+            ConfigService().isPastTerm(timetable.term))) {
+      timetable = null;
+    }
+    if (!mounted || _edits > 0) return;
+    final codes = examPlanCodes({
+      ...?timetable?.selectedSections.map((s) => s.courseCode),
+    }, _savedCodes);
+    setState(() {
+      _selectedCourses
+        ..clear()
+        ..addAll(
+          _allExams.where(
+            (e) =>
+                e.rooms.isNotEmpty &&
+                codes.any((c) => examCoversCourse(e.courseCode, c)),
+          ),
+        );
+      _planFrom = timetable?.name;
+      if (_idController.text.trim().isNotEmpty) _findRooms();
+    });
+  }
+
+  void _findRooms() {
+    final studentId = _idController.text.trim();
+    _searchResults = {
+      for (final c in _selectedCourses)
+        c.courseCode: c.findRoomForStudent(studentId),
+    };
+    _searchedId = studentId;
   }
 
   Future<void> _importCoursesFromTimetable() async {
@@ -229,7 +279,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
       if (!mounted) return;
 
-      final selectedCourses = await showDialog<List<String>>(
+      final selectedCourses = await AppDialog.open<List<String>>(
         context: context,
         builder:
             (context) => _TimetableCourseSelectionDialog(
@@ -242,7 +292,6 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
         return;
       }
 
-      // Find exam seating data for selected courses
       final coursesToAdd = <ExamSeating>[];
       for (final courseCode in selectedCourses) {
         final exam = _allExams.firstWhere(
@@ -274,10 +323,13 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       _markDirty();
 
       ToastService.showSuccess(
-        'Added ${coursesToAdd.length} course${coursesToAdd.length != 1 ? 's' : ''}!',
+        'Added ${coursesToAdd.length} course${coursesToAdd.length != 1 ? 's' : ''}',
       );
     } catch (e) {
-      ToastService.showError('Error importing courses: $e');
+      SecureLogger.error('UI', 'Error importing courses', e);
+      ToastService.showError(
+        'Couldn\'t import those courses. Check your connection and try again.',
+      );
     }
   }
 
@@ -314,18 +366,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       return;
     }
 
-    setState(() => _isSearching = true);
-
-    final results = <String, ExamRoom?>{};
-    for (final course in _selectedCourses) {
-      results[course.courseCode] = course.findRoomForStudent(studentId);
-    }
-
-    setState(() {
-      _searchResults = results;
-      _searchedId = studentId;
-      _isSearching = false;
-    });
+    setState(_findRooms);
   }
 
   Future<void> _saveUserData() async {
@@ -346,8 +387,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     setState(() => _isSaving = false);
 
     if (success) {
+      _savedCodes = [for (final c in _selectedCourses) c.courseCode];
       if (edits == _edits) PageLeaveWarningService().clear('examSeating');
-      ToastService.showSuccess('Saved successfully!');
+      ToastService.showSuccess('Saved');
     } else {
       ToastService.showError('Please sign in to save your data');
     }
@@ -411,7 +453,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                             value: 'import',
                             child: ListTile(
                               leading: Icon(Icons.file_download_outlined),
-                              title: Text('Import from Timetable'),
+                              title: Text('Import from timetable'),
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
@@ -419,7 +461,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                             value: 'reload',
                             child: ListTile(
                               leading: Icon(Icons.refresh),
-                              title: Text('Reload Data'),
+                              title: Text('Reload data'),
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
@@ -427,7 +469,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                             value: 'info',
                             child: ListTile(
                               leading: Icon(Icons.info_outline),
-                              title: Text('About This Page'),
+                              title: Text('About this page'),
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
@@ -442,13 +484,13 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.file_download_outlined),
-                    tooltip: 'Import Courses from Timetable',
+                    tooltip: 'Import courses from timetable',
                     onPressed: _importCoursesFromTimetable,
                   ),
                   saveButton,
                   IconButton(
                     icon: const Icon(Icons.refresh),
-                    tooltip: 'Reload Data',
+                    tooltip: 'Reload data',
                     onPressed: _reloadExamData,
                   ),
                 ],
@@ -557,160 +599,157 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
         borderRadius: AppDesign.cardBorderRadius(context),
         border: Border.all(color: scheme.primary.withValues(alpha: 0.14)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  borderRadius: AppDesign.innerBorderRadius(context),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: AppDesign.innerBorderRadius(context),
+                  ),
+                  child: Icon(Icons.event_seat_rounded, color: scheme.onPrimary),
                 ),
-                child: Icon(Icons.event_seat_rounded, color: scheme.onPrimary),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Find your seat',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'Add courses, then look up every room at once.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          TypeAheadField<ExamSeating>(
-            controller: _searchController,
-            suggestionsCallback: (pattern) async {
-              if (pattern.isEmpty) return [];
-              return _allExams
-                  .where(
-                    (exam) =>
-                        exam.courseCode.toUpperCase().contains(
-                          pattern.toUpperCase(),
-                        ) ||
-                        exam.courseTitle.toUpperCase().contains(
-                          pattern.toUpperCase(),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Find your seat',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                  )
-                  .take(10)
-                  .toList();
-            },
-            builder:
-                (context, controller, focusNode) => Semantics(
-                  label: 'Search Exam Seating',
-                  textField: true,
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    style: AppDesign.fieldText(context, size: 14),
-                    decoration: AppDesign.inputDecoration(
-                      context,
-                      label: 'Course',
-                      hint: 'Search code or title',
-                      prefixIcon: const Icon(Icons.search_rounded),
+                      ),
+                      Text(
+                        'Add courses, then look up every room at once.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            TypeAheadField<ExamSeating>(
+              controller: _searchController,
+              suggestionsCallback: (pattern) async {
+                if (pattern.isEmpty) return [];
+                return _allExams
+                    .where(
+                      (exam) =>
+                          exam.courseCode.toUpperCase().contains(
+                            pattern.toUpperCase(),
+                          ) ||
+                          exam.courseTitle.toUpperCase().contains(
+                            pattern.toUpperCase(),
+                          ),
+                    )
+                    .take(10)
+                    .toList();
+              },
+              builder:
+                  (context, controller, focusNode) => Semantics(
+                    label: 'Search Exam Seating',
+                    textField: true,
+                    child: TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      style: AppDesign.fieldText(context, size: 14),
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Course',
+                        hint: 'Search code or title',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                      ),
                     ),
                   ),
-                ),
-            itemBuilder:
-                (context, exam) => ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
-                  title: Text(
-                    displayExamCode(exam.courseCode),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
+              itemBuilder:
+                  (context, exam) => ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
                     ),
+                    title: Text(
+                      displayExamCode(exam.courseCode),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: Text(
+                      exam.courseTitle.isNotEmpty
+                          ? exam.courseTitle
+                          : 'No title available',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing:
+                        exam.examDate.isNotEmpty
+                            ? Text(
+                              _examDayLabel(exam.examDate) ?? exam.examDate,
+                              style: TextStyle(
+                                color: scheme.primary,
+                                fontSize: 12,
+                              ),
+                            )
+                            : null,
                   ),
-                  subtitle: Text(
-                    exam.courseTitle.isNotEmpty
-                        ? exam.courseTitle
-                        : 'No title available',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              onSelected: _addCourse,
+              emptyBuilder:
+                  (context) => const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('No courses found'),
                   ),
-                  trailing:
-                      exam.examDate.isNotEmpty
-                          ? Text(
-                            _examDayLabel(exam.examDate) ?? exam.examDate,
-                            style: TextStyle(
-                              color: scheme.primary,
-                              fontSize: 12,
-                            ),
-                          )
-                          : null,
-                ),
-            onSelected: _addCourse,
-            emptyBuilder:
-                (context) => const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('No courses found'),
-                ),
-          ),
-          const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 430;
-              final idField = TextField(
-                controller: _idController,
-                style: AppDesign.fieldText(context, size: 14),
-                decoration: AppDesign.inputDecoration(
-                  context,
-                  label: 'Student ID',
-                  hint: '2022A7PS0001H',
-                  prefixIcon: const Icon(Icons.badge_outlined),
-                ),
-                textCapitalization: TextCapitalization.characters,
-                onSubmitted: (_) => _searchForRoom(),
-              );
-              final button = Semantics(
-                label: 'Find Room',
-                button: true,
-                child: FilledButton.icon(
-                  onPressed: _isSearching ? null : _searchForRoom,
-                  icon:
-                      _isSearching
-                          ? const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                          : const Icon(Icons.arrow_forward_rounded),
-                  label: const Text('Find rooms'),
-                ),
-              );
-              if (compact) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [idField, const SizedBox(height: 10), button],
+            ),
+            const SizedBox(height: 14),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 430;
+                final idField = TextField(
+                  controller: _idController,
+                  style: AppDesign.fieldText(context, size: 14),
+                  decoration: AppDesign.inputDecoration(
+                    context,
+                    label: 'Student ID',
+                    hint: '2022A7PS0001H',
+                    prefixIcon: const Icon(Icons.badge_outlined),
+                  ),
+                  textCapitalization: TextCapitalization.characters,
+                  onSubmitted: (_) => _searchForRoom(),
                 );
-              }
-              return Row(
-                children: [
-                  Expanded(child: idField),
-                  const SizedBox(width: 12),
-                  button,
-                ],
-              );
-            },
-          ),
-        ],
+                final button = Semantics(
+                  label: 'Find room',
+                  button: true,
+                  child: FilledButton.icon(
+                    onPressed: _searchForRoom,
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    label: const Text('Find rooms'),
+                  ),
+                );
+                if (compact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [idField, const SizedBox(height: 10), button],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: idField),
+                    const SizedBox(width: 12),
+                    button,
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -800,11 +839,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     }
   }
 
-  /// Parse exam date string to DateTime for comparison
-  /// Handles formats like:
-  /// - "03/12/2024 AN", "03/12/2024 FN", "3/12/2024"
-  /// - "09 March 26 - 04:00 PM to 05:30 PM"
-  /// - "09 March 26 - 09:30 AM to 11:00 AM"
+  /// Parses "03/12/2024 AN", "3/12/2024" and "09 March 26 - 04:00 PM to 05:30
+  /// PM".
   DateTime? _parseExamDateTime(String dateStr) {
     try {
       final normalized = dateStr.trim();
@@ -861,7 +897,6 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
           if (year < 100) {
             year += 2000;
           }
-          // Convert to 24-hour format
           if (ampm == 'PM' && hour != 12) {
             hour += 12;
           } else if (ampm == 'AM' && hour == 12) {
@@ -875,7 +910,6 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       final upperNormalized = normalized.toUpperCase();
       final isAfternoon = upperNormalized.contains('FN');
 
-      // Extract date part (remove AN/FN)
       final datePart =
           upperNormalized
               .replaceAll('AN', '')
@@ -884,7 +918,6 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
               .replaceAll(')', '')
               .trim();
 
-      // Try DD/MM/YYYY format
       final parts = datePart.split('/');
       if (parts.length >= 3) {
         final day = int.tryParse(parts[0]);
@@ -1061,7 +1094,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                 Text(
                   _selectedCourses.isEmpty
                       ? 'Build a focused list of the exams that matter to you.'
-                      : 'Sorted chronologically. Pull down to refresh seating data.',
+                      : _planFrom == null
+                      ? 'Earliest first. Pull down to refresh seating data.'
+                      : 'From "$_planFrom", earliest first.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -1124,7 +1159,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Search above, or bring in every relevant course from a saved timetable.',
+            'Courses from your default timetable appear here once their seating is published. You can also search above.',
             textAlign: TextAlign.center,
             style: Theme.of(
               context,
@@ -1149,6 +1184,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     final dayLabel = _examDayLabel(course.examDate);
     final session = _sessionLabel(course.examDate);
     final countdown = _countdown(course.examDate);
+    // One paper can be shared by several course codes.
+    final codes = examCourseCodes(course.courseCode).toList();
 
     return Container(
       key: ValueKey(course.courseCode),
@@ -1249,18 +1286,28 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                 ),
               ],
             ),
-            if (AppDestinations.of(DrawerScreen.acadDrives).isVisible)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: TextButton.icon(
-                  onPressed:
-                      () => AppShell.openAcadDrives(
-                        examCourseCodes(course.courseCode).first,
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  if (AppDestinations.of(DrawerScreen.acadDrives).isVisible)
+                    TextButton.icon(
+                      onPressed: () => AppShell.openAcadDrives(codes.first),
+                      icon: const Icon(Icons.folder_open_outlined, size: 18),
+                      label: const Text('Past papers & notes'),
+                    ),
+                  for (final code in codes)
+                    TextButton.icon(
+                      onPressed: () => CourseScreen.open(context, code),
+                      icon: const Icon(Icons.info_outline_rounded, size: 18),
+                      label: Text(
+                        codes.length == 1 ? 'Course details' : '$code details',
                       ),
-                  icon: const Icon(Icons.folder_open_outlined, size: 18),
-                  label: const Text('Past papers & notes'),
-                ),
+                    ),
+                ],
               ),
+            ),
             AnimatedSize(
               duration: duration,
               curve: Curves.easeOutCubic,
@@ -1281,7 +1328,11 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                                     color: AppDesign.success(context),
                                     title: 'Room ${room.roomNo}',
                                     subtitle:
-                                        'Seats ${room.idFrom} - ${room.idTo}',
+                                        switch ((room.idFrom, room.idTo)) {
+                                          (final from?, final to?) =>
+                                            'IDs $from to $to',
+                                          _ => 'Everyone taking this course',
+                                        },
                                   )
                                   : _resultBox(
                                     icon: Icons.warning_amber_rounded,
@@ -1325,7 +1376,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
             style: TextStyle(
               color: scheme.onPrimary.withValues(alpha: 0.82),
               fontWeight: FontWeight.w700,
-              fontSize: 10,
+              fontSize: 12,
               letterSpacing: 0.7,
             ),
           ),
@@ -1335,7 +1386,6 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   }
 }
 
-/// Dialog for selecting courses from timetables
 class _TimetableCourseSelectionDialog extends StatefulWidget {
   final List<Timetable> timetables;
   final List<ExamSeating> allExams;
@@ -1370,7 +1420,6 @@ class _TimetableCourseSelectionDialogState
       courseCodes.add(selectedSection.courseCode);
     }
 
-    // Filter to only courses that have exam seating data
     return courseCodes.where((code) {
       return widget.allExams.any(
         (exam) => examCoversCourse(exam.courseCode, code),
@@ -1380,90 +1429,60 @@ class _TimetableCourseSelectionDialogState
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: AppDesign.dialogShape(context),
-      title: const Text('Import Courses'),
-      content: SizedBox(
-        width:
-            ResponsiveService.isMobile(context)
-                ? MediaQuery.sizeOf(context).width * 0.85
-                : 400,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Timetable selector
-            DropdownButtonFormField<Timetable>(
-              borderRadius: AppDesign.cardBorderRadius(context),
-              isExpanded: true,
-              initialValue: _selectedTimetable,
-              decoration: AppDesign.inputDecoration(
-                context,
-                label: 'Select Timetable',
-              ),
-              items:
-                  widget.timetables
-                      .map(
-                        (tt) =>
-                            DropdownMenuItem(value: tt, child: Text(tt.name)),
-                      )
-                      .toList(),
-              onChanged: (value) {
-                setState(() {
+    final courses = _availableCourses;
+    return AppDialogFrame(
+      title: 'Add from a timetable',
+      subtitle: 'Only courses with a room listed can be added',
+      icon: Icons.playlist_add_rounded,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppDropdown<Timetable>(
+            isExpanded: true,
+            value: _selectedTimetable,
+            decoration: AppDesign.inputDecoration(context, label: 'Timetable'),
+            items: [
+              for (final t in widget.timetables)
+                DropdownMenuItem(value: t, child: Text(t.name)),
+            ],
+            onChanged:
+                (value) => setState(() {
                   _selectedTimetable = value;
                   _selectedCourses.clear();
-                });
-              },
+                }),
+          ),
+          const SizedBox(height: 16),
+          if (courses.isEmpty)
+            const Text('No rooms are listed yet for the courses in this one.')
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final code in courses)
+                  FilterChip(
+                    label: Text(code),
+                    selected: _selectedCourses.contains(code),
+                    onSelected:
+                        (on) => setState(
+                          () =>
+                              on
+                                  ? _selectedCourses.add(code)
+                                  : _selectedCourses.remove(code),
+                        ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 16),
-
-            // Course list
-            if (_availableCourses.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'No courses with exam seating data found in this timetable.',
-                  textAlign: TextAlign.center,
-                ),
-              )
-            else
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: _availableCourses.length,
-                  itemBuilder: (context, index) {
-                    final courseCode = _availableCourses[index];
-                    final isSelected = _selectedCourses.contains(courseCode);
-
-                    return CheckboxListTile(
-                      title: Text(courseCode),
-                      value: isSelected,
-                      onChanged: (value) {
-                        setState(() {
-                          if (value == true) {
-                            _selectedCourses.add(courseCode);
-                          } else {
-                            _selectedCourses.remove(courseCode);
-                          }
-                        });
-                      },
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
       actions: [
         AppButton(
           label: 'Cancel',
           variant: AppButtonVariant.ghost,
-          compact: true,
           onTap: () => Navigator.pop(context),
         ),
         AppButton(
-          label: 'Import',
-          compact: true,
+          label: 'Add',
           onTap:
               _selectedCourses.isEmpty
                   ? null

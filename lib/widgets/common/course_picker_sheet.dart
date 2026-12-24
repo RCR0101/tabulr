@@ -7,17 +7,8 @@ import 'app_search_field.dart';
 import 'empty_state_widget.dart';
 import 'shimmer_loading.dart';
 
-/// Multi-select picker over the campus course catalogue.
-///
-/// Exists so admin screens never have to hand-type a code, title and unit
-/// count the catalogue already holds. Typos there reach students directly, and
-/// a mistyped code silently matches nothing at all.
-///
-/// Multi-select rather than one-at-a-time because the callers build *groups* —
-/// a minor's Core list is five to a dozen courses, and reopening a dialog per
-/// course is what made the old text box preferable.
-///
-/// Resolves to the chosen entries, or null if dismissed.
+/// Multi-select picker over the course catalogue. Resolves to the chosen
+/// entries, or null if dismissed.
 Future<List<CourseMasterEntry>?> showCoursePicker(
   BuildContext context, {
   /// Codes already in the list being edited. Shown greyed and unselectable so
@@ -161,9 +152,7 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
                             return CheckboxListTile(
                               dense: true,
                               value: existing || selected,
-                              // Already-added courses stay ticked but locked,
-                              // which reads better than hiding them — the
-                              // admin can see the group already covers it.
+                              // Already-added courses stay ticked but locked.
                               onChanged:
                                   existing ? null : (_) => _toggle(course),
                               title: Text(
@@ -184,8 +173,7 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
                                 '${course.isInCreditHours ? 'ch' : 'u'}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: scheme.onSurface
-                                      .withValues(alpha: 0.55),
+                                  color: scheme.onSurfaceVariant,
                                 ),
                               ),
                             );

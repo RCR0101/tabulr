@@ -43,9 +43,8 @@ void main() async {
     enabled: !kDebugMode,
     apiKey: loggerKey,
   );
-  // Ship app logs + admin audit trail to the logger worker -> R2 logs bucket.
-  // Release-only (debug builds already log to the console) and warning+ to keep
-  // worker invocations / R2 writes minimal in healthy operation.
+  // Ship app and audit logs to the logger worker. Release-only and warning+, to
+  // keep its writes low.
   RemoteLogSink().initialize(
     enabled: !kDebugMode,
     minLevelIndex: 2,
@@ -68,10 +67,8 @@ void main() async {
     ),
   );
 
-  // On web, web/index.html configures multi-tab IndexedDB persistence via
-  // persistentMultipleTabManager(). Setting persistenceEnabled: true from Dart
-  // overwrites it with single-tab exclusive persistence in cloud_firestore_web,
-  // triggering FIRESTORE INTERNAL ASSERTION FAILED (ID: b815) across multiple tabs.
+  // web/index.html already sets up multi-tab persistence. Setting it here too
+  // switches Firestore to single-tab and crashes other tabs (assertion b815).
   if (!kIsWeb) {
     FirebaseFirestore.instance.settings = const Settings(
       persistenceEnabled: true,
@@ -138,6 +135,7 @@ class _TimetableMakerAppState extends State<TimetableMakerApp> {
     final combined = '$bg|$fg|$accent';
     if (combined == _lastBootColors) return;
     _lastBootColors = combined;
+    web_utils.setThemeColor(bg);
     web_utils.setLocalStorageItem('tabulr_boot_bg', bg);
     web_utils.setLocalStorageItem('tabulr_boot_fg', fg);
     web_utils.setLocalStorageItem('tabulr_boot_accent', accent);
@@ -158,9 +156,8 @@ class _TimetableMakerAppState extends State<TimetableMakerApp> {
             MediaQuery.platformBrightnessOf(context) == Brightness.dark,
         };
         _persistBootColors(isDark ? dark : light);
-        // .router, not the plain constructor: it is what puts the web engine in
-        // multi-entry history mode, without which the back button leaves the
-        // site instead of walking back through the app. See [AppRouterDelegate].
+        // .router puts the web engine in multi-entry history, so Back works.
+        // See [AppRouterDelegate].
         return MaterialApp.router(
           title: 'Tabulr',
           theme: light,
@@ -178,11 +175,8 @@ class _TimetableMakerAppState extends State<TimetableMakerApp> {
   }
 }
 
-/// Root kill-switch gate. If `reference/app_config.maintenance` is true (read
-/// at startup by [ConfigService] at no extra read cost), shows the
-/// [MaintenanceScreen] instead of the app. The "Try again" action re-fetches the
-/// config so users can recover without a manual reload. Server-side enforcement
-/// is handled independently by firestore.rules.
+/// Shows the [MaintenanceScreen] while `reference/app_config.maintenance` is
+/// true. firestore.rules enforces it separately on the server.
 class MaintenanceGate extends StatefulWidget {
   final Widget child;
   const MaintenanceGate({super.key, required this.child});
@@ -235,9 +229,8 @@ class _AuthWrapperState extends State<AuthWrapper> {
   Timer? _authRestoreTimer;
   bool _authReady = false;
 
-  /// Whose settings are currently loaded. Per-uid rather than a one-shot bool:
-  /// signing out and back in as someone else re-emits with a different uid, and
-  /// that account has its own theme and its own completed tutorials to load.
+  /// Whose settings are loaded. Another account has its own theme and
+  /// tutorials.
   String? _syncedUid;
   bool _wasPreviouslyAuthenticated = false;
 
@@ -271,9 +264,8 @@ class _AuthWrapperState extends State<AuthWrapper> {
         _authReady = true;
         if (mounted) setState(() {});
       } else {
-        // Give web persistence a short restoration window, but never wait for
-        // a second null event: Firebase may emit only once for an expired or
-        // revoked session, which previously left the skeleton up forever.
+        // Give web persistence a moment to restore, but don't wait for a second
+        // null event: an expired session may only emit once.
         _wasPreviouslyAuthenticated = false;
         _authRestoreTimer?.cancel();
         _authRestoreTimer = Timer(const Duration(seconds: 1), () {

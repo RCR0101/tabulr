@@ -1,11 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Platform-aware keyboard shortcut labels so macOS/iOS users see `⌘` symbols
-/// and Windows/Linux/Android users see `Ctrl+...`.
-///
-/// Uses [ThemeData.platform] when a [BuildContext] is available so widget tests
-/// can override `platform`, falling back to [defaultTargetPlatform].
+/// Shortcut labels: `⌘` on macOS and iOS, `Ctrl+...` elsewhere. Pass a
+/// [BuildContext] so tests can override the platform.
 abstract final class PlatformShortcuts {
   static bool isApple([BuildContext? context]) {
     final platform =

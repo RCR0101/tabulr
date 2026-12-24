@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/design_constants.dart';
+import '../../utils/area_accent.dart';
 import 'app_button.dart';
 
 class EmptyStateWidget extends StatelessWidget {
@@ -73,6 +74,7 @@ class _TimetableEmptyVisual extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final area = AreaAccent.of(context);
     return Semantics(
       excludeSemantics: true,
       child: SizedBox(
@@ -118,10 +120,10 @@ class _TimetableEmptyVisual extends StatelessWidget {
                 width: 56,
                 height: 24,
                 decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
+                  color: area.withValues(alpha: 0.2),
                   borderRadius: AppDesign.borderRadiusSm,
                 ),
-                child: Icon(icon, size: 17, color: scheme.onPrimaryContainer),
+                child: Icon(icon, size: 17, color: area),
               ),
             ),
           ],

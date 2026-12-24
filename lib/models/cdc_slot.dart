@@ -1,11 +1,6 @@
-/// One CDC requirement: normally a single course, sometimes a choice between
-/// alternatives of which the student takes exactly one.
-///
-/// Stored inside the existing `cdcs` string arrays as `CS F211|CS F213`.
-/// Firestore cannot nest an array inside an array, so the alternative was
-/// reshaping every branch document into maps — a migration every reader would
-/// have to learn. A plain course code parses as a one-option slot, so documents
-/// written before choices existed keep working untouched.
+/// One CDC requirement: a single course, or a choice the student takes one of.
+/// Stored in the `cdcs` arrays as `CS F211|CS F213`, since Firestore can't nest
+/// arrays.
 class CdcSlot {
   const CdcSlot(this.options);
 
@@ -35,20 +30,13 @@ class CdcSlot {
     return slots;
   }
 
-  /// Every course named by [raw], choices flattened.
-  ///
-  /// This is what the "is this course a core course?" callers want — an
-  /// elective pool must not offer either half of a choice, and a clash filter
-  /// has no way to know which half the student will take.
+  /// Every course named by [raw], with choices flattened to all their
+  /// alternatives.
   static List<String> expandAll(Iterable<String> raw) =>
       [for (final slot in parseAll(raw)) ...slot.options];
 
-  /// The courses the student actually takes, given the picks they made for the
-  /// choice slots. A choice nobody picked is left out rather than guessed at.
-  ///
-  /// A pick is consumed once it has answered a slot, so two choices that share
-  /// an alternative each get the course the student picked for them instead of
-  /// the shared one answering both.
+  /// The courses the student actually takes, given their picks. A choice nobody
+  /// picked is left out, and each pick answers only one slot.
   static List<String> resolveAll(Iterable<String> raw, Set<String> chosen) =>
       resolveSlots(parseAll(raw), chosen);
 

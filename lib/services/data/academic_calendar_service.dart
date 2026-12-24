@@ -5,10 +5,8 @@ import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
 
-/// Reads a campus's academic calendar (holidays, deadlines, exam windows)
-/// written by the `upload_timetable` Cloud Function and curated in the admin
-/// review screen. Loads are cached per campus so the calendar overlay and the
-/// ICS export can read synchronously after a one-time fetch.
+/// Reads a campus's academic calendar. Cached per campus so the calendar
+/// overlay can read it synchronously.
 class AcademicCalendarService {
   static final AcademicCalendarService _instance =
       AcademicCalendarService._internal();
@@ -39,9 +37,8 @@ class AcademicCalendarService {
   bool isLoaded([String? campusId]) =>
       _byCampus.containsKey(campusId ?? CampusService.campusId);
 
-  /// Load the calendar for [campusId] (defaults to the current campus),
-  /// checking the persistent cache against `admin_metadata/calendar_<campus>`
-  /// first so cold reloads don't refetch unchanged calendars.
+  /// Loads the calendar for [campusId] (default: current), through the
+  /// persistent cache.
   Future<List<AcademicCalendarEvent>> load({
     String? campusId,
     bool force = false,

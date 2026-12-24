@@ -121,4 +121,51 @@ void main() {
     expect(_builtFileCards(), 0);
     }, () => _client);
   });
+
+  test('words inside files match from their start, and all must be there', () {
+    final words = AcadCourseWords.fromJson({
+      'files': ['a', 'b', 'c', 'd'],
+      'words': {
+        'heap': [0, 2],
+        'heaps': [3],
+        'sorting': [2, 1],
+      },
+    });
+    expect(words.search('heap'), {'a', 'c', 'd'});
+    expect(words.search('heap sort'), {'c', 'd'});
+    expect(words.search('heap laplace'), isEmpty);
+    expect(words.search('of'), isEmpty);
+  });
+
+  testWidgets('searching a course finds files by what they say', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var asked = 0;
+    final client = MockClient((req) async {
+      if (!req.url.path.endsWith('/words/CS_F111.json')) {
+        return http.Response.fromStream(await _client.send(http.Request(req.method, req.url)));
+      }
+      asked++;
+      return http.Response(jsonEncode({
+        'files': ['d2-7', 'd2-8'],
+        'words': {'laplace': [0], 'transform': [0, 1]},
+      }), 200);
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const MaterialApp(home: AcadDrivesScreen(initialCourse: 'CS F111')));
+      await _settle(tester);
+      expect(asked, 0); // nothing is fetched until someone searches
+      await tester.enterText(find.byType(TextField).first, 'laplace trans');
+      await _settle(tester);
+      expect(find.text('q7.pdf'), findsOneWidget);
+      expect(find.text('q8.pdf'), findsNothing);
+      expect(find.text('Mentions "laplace trans"'), findsOneWidget);
+      expect(asked, 1);
+      // The tutorial keeps retrying for a few seconds.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    }, () => client);
+  });
 }

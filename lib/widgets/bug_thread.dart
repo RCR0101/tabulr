@@ -5,12 +5,9 @@ import '../services/data/bug_report_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 
-/// The back-and-forth conversation on a bug report, plus a composer.
-///
-/// Shared by the reporter's own list and the admin Bug Tracker — the only
-/// difference is [asAdmin], which decides how messages are attributed and what
-/// role the reply is posted under. Mount it only when the thread is actually
-/// visible: it holds an open Firestore listener for as long as it lives.
+/// The conversation on a bug report, plus a composer. [asAdmin] sets the role
+/// replies are posted under. Holds an open listener, so mount it only while
+/// visible.
 class BugThread extends StatefulWidget {
   const BugThread({
     super.key,
@@ -80,7 +77,7 @@ class _BugThreadState extends State<BugThread> {
               return _hint(
                 context,
                 widget.asAdmin
-                    ? 'No replies yet — send the first one below.'
+                    ? 'No replies yet. Send the first one below.'
                     : 'No replies yet. The team will respond here.',
               );
             }
@@ -106,7 +103,7 @@ class _BugThreadState extends State<BugThread> {
       child: Text(
         text,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.55),
+              color: scheme.onSurfaceVariant,
             ),
       ),
     );
@@ -157,7 +154,7 @@ class _BugThreadState extends State<BugThread> {
               _formatDateTime(m.createdAt),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontSize: 11,
-                    color: scheme.onSurface.withValues(alpha: 0.45),
+                    color: scheme.onSurfaceVariant,
                   ),
             ),
           ],

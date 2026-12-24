@@ -17,6 +17,7 @@ import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../services/ui/tutorial_service.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/common/app_tappable.dart';
 
 class FreeSlotFinderScreen extends StatefulWidget {
   const FreeSlotFinderScreen({super.key});
@@ -74,7 +75,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   void _registerPaletteActions() {
     CommandPaletteActions.register(DrawerScreen.freeSlotFinder, () => [
       CommandPaletteEntry(
-        label: 'Add from Code',
+        label: 'Add from code',
         subtitle: "Import a friend's timetable via share code",
         icon: Icons.download,
         category: CommandCategory.context,
@@ -82,7 +83,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
       ),
       if (_selDayIdx != null)
         CommandPaletteEntry(
-          label: 'Create Event',
+          label: 'Create event',
           subtitle: 'Create calendar event from selected slots',
           icon: Icons.event,
           category: CommandCategory.context,
@@ -90,7 +91,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
         ),
       if (_selDayIdx != null)
         CommandPaletteEntry(
-          label: 'Clear Selection',
+          label: 'Clear selection',
           subtitle: 'Deselect all slots',
           icon: Icons.clear,
           category: CommandCategory.context,
@@ -203,7 +204,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
         final hi = _selStartHour! > hour ? _selStartHour! : hour;
         for (int h = lo; h <= hi; h++) {
           if (!_isSlotFree(busyMap, dayIdx, h)) {
-            ToastService.showWarning('Busy slot in range — pick a different endpoint');
+            ToastService.showWarning('Busy slot in range. Pick a different endpoint');
             return;
           }
         }
@@ -241,7 +242,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     if (_selDayIdx == null || _selStartHour == null) return '';
     final day = _dayLabels[_selDayIdx!];
     if (_selEndHour == null) {
-      return '$day ${_hourStartTime(_selStartHour!)} — tap another slot to extend';
+      return '$day ${_hourStartTime(_selStartHour!)}. Tap another slot to extend';
     }
     final lo = _rangeStart;
     final hi = _rangeEnd;
@@ -337,7 +338,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
         _clearSelection();
       }
     } catch (e) {
-      if (mounted) ToastService.showError('Failed to add event');
+      if (mounted) ToastService.showError('Couldn\'t add event');
     }
   }
 
@@ -378,7 +379,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Free Time Finder',
+        title: 'Free Time',
         actions: [PageInfoHelper.infoButton(context, PageInfoHelper.freeSlotFinder, key: TutorialKeys.infoFreeSlot)],
       ),
       body: _isLoading
@@ -471,7 +472,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
         _legendItem(
           AppDesign.success(context).withValues(alpha: 0.2),
           AppDesign.success(context).withValues(alpha: 0.5),
-          'Free — tap to select',
+          'Free, tap to select',
           scheme,
         ),
         _legendItem(
@@ -538,12 +539,12 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
           ),
           if (hasRange)
             Semantics(
-              label: 'Create Event',
+              label: 'Create event',
               button: true,
               child: FilledButton.icon(
                 onPressed: _createEventFromSelection,
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('Create Event'),
+                label: const Text('Create event'),
               ),
             ),
         ],
@@ -611,7 +612,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                       child: Text(
                         _hourStartTime(hour),
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: scheme.onSurface,
                         ),
@@ -723,11 +724,10 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
       cellColor = scheme.error.withValues(alpha: 0.08);
     }
 
-    return GestureDetector(
+    return AppTappable(
       onTap: isFree ? () => _onSlotTap(dayIdx, hour, busyMap) : null,
-      child: MouseRegion(
-        cursor: isFree ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: AnimatedContainer(
+      borderRadius: BorderRadius.zero,
+      child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           width: width,
           height: height,
@@ -761,7 +761,6 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                       ),
           ),
         ),
-      ),
     );
   }
 
@@ -775,7 +774,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
           const SizedBox(height: 12),
           Text(
             'Add at least 2 timetables to find common free slots',
-            style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.5)),
+            style: TextStyle(color: scheme.onSurfaceVariant),
             textAlign: TextAlign.center,
           ),
         ],

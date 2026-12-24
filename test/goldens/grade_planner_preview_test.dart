@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/course_type.dart';
-import 'package:timetable_maker/screens/grade_planner_screen.dart';
+import 'package:timetable_maker/screens/cgpa_target_screen.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
 
 import '../helpers/preview_harness.dart';
@@ -41,7 +41,7 @@ void main() {
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: theme,
-      home: GradePlannerScreen(cgpaData: data),
+      home: CgpaTargetScreen(cgpaData: data),
     ),
   );
 

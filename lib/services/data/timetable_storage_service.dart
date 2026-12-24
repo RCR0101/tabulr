@@ -24,7 +24,6 @@ class TimetableStorageService {
         return false;
       }
 
-      // Save individual timetable as a subcollection document
       final docRef = _firestore
           .collection(FirestoreCollections.users)
           .doc(_userDocId!)

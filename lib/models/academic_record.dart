@@ -2,12 +2,8 @@ import '../constants/app_constants.dart';
 import '../utils/course_code.dart';
 import 'cgpa_data.dart';
 
-/// What the student has already completed, derived from their CGPA record.
-///
-/// The CGPA calculator is the only part of the app that knows this, and its
-/// data is encrypted per-user — so every consumer has to cope with an empty
-/// record: never filled in, signed out, or decryption failed. [isEmpty] is the
-/// signal to hide progress UI outright rather than render a row of zeros.
+/// What the student has already completed, from their CGPA record. Often empty
+/// (never filled in, signed out, unreadable); hide progress UI on [isEmpty].
 class AcademicRecord {
   /// The attempt that decides each course's standing, letter-graded or not,
   /// keyed by [normalizeCode]. See [CGPAData.completionAttempts].
@@ -21,9 +17,8 @@ class AcademicRecord {
   bool get isEmpty => attempts.isEmpty;
   bool get isNotEmpty => attempts.isNotEmpty;
 
-  /// Course codes are spaced inconsistently across sources, so every lookup
-  /// goes through this rather than comparing raw strings. See
-  /// [normalizeCourseCode], which admin course matching shares.
+  /// Sources space course codes differently, so every lookup goes through this.
+  /// See [normalizeCourseCode].
   static String normalizeCode(String code) => normalizeCourseCode(code);
 
   CourseAttempt? attemptFor(String code) => attempts[normalizeCode(code)];
@@ -41,11 +36,8 @@ class AcademicRecord {
         GradeConstants.failingReports.contains(grade);
   }
 
-  /// CGPA across just [codes] — the figure clause 5.02(iv) sets a 4.50 floor on
-  /// for a minor, which is not the same as the overall CGPA.
-  ///
-  /// Returns null when none of them have been graded yet, so callers can tell
-  /// "no data" apart from a genuine 0.0.
+  /// CGPA across just [codes], for a minor's 4.50 floor (clause 5.02(iv)). Null
+  /// when none of them has been graded.
   double? cgpaAcross(Iterable<String> codes) {
     double points = 0;
     double credits = 0;

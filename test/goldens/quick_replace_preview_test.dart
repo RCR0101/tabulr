@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
-import 'package:timetable_maker/screens/quick_replace_screen.dart';
+import 'package:timetable_maker/widgets/quick_replace_view.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
 
 import '../helpers/preview_harness.dart';
@@ -63,14 +63,14 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: theme,
-          home: QuickReplaceScreen(
+          home: Material(child: QuickReplaceView(
             availableCourses: courses,
             selectedSections: selected,
             onApply: (s) {
               applied = s;
               return accept;
             },
-          ),
+          )),
         ),
       ));
       await tester.pumpAndSettle();
@@ -83,14 +83,14 @@ void main() {
     usePreviewSurface(tester, const Size(2600, 3000));
     List<SelectedSection>? applied;
     await tester.pumpWidget(MaterialApp(
-      home: QuickReplaceScreen(
+      home: Material(child: QuickReplaceView(
         availableCourses: courses,
         selectedSections: selected,
         onApply: (s) {
           applied = s;
           return false; // the editor refusing must leave the screen open
         },
-      ),
+      )),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Data Structures and Algorithms').first);
@@ -111,7 +111,34 @@ void main() {
     await tester.pumpAndSettle();
     expect({for (final s in applied!) '${s.courseCode} ${s.sectionId}'},
         {'CS F211 L1', 'CS F211 T3', 'PHY F213 L2'});
-    expect(find.byType(QuickReplaceScreen), findsOneWidget);
+    expect(find.byType(QuickReplaceView), findsOneWidget);
+  });
+
+  testWidgets('courses with no sections are not listed', (tester) async {
+    usePreviewSurface(tester, const Size(2600, 3000));
+    final project = makeCourse(
+      courseCode: 'CS F266',
+      courseTitle: 'Study Project',
+      sections: const [],
+    );
+    final placeholder = project.addableSections.first;
+    await tester.pumpWidget(MaterialApp(
+      home: Material(child: QuickReplaceView(
+        availableCourses: [...courses, project],
+        selectedSections: [
+          ...selected,
+          makeSelectedSection(
+            courseCode: project.courseCode,
+            sectionId: placeholder.sectionId,
+            section: placeholder,
+          ),
+        ],
+        onApply: (_) => true,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Optics'), findsWidgets);
+    expect(find.textContaining('CS F266 ·'), findsNothing);
   });
 
   testWidgets('swapping lists courses that fit before ones that clash',

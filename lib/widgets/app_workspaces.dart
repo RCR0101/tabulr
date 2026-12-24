@@ -2,18 +2,23 @@ import 'package:flutter/material.dart';
 import 'app_destinations.dart';
 import 'app_tools.dart';
 
-enum AppWorkspace { timetables, degree, calendar, explore, exams, help, admin }
+enum AppWorkspace { timetables, degree, calendar, explore, help, admin }
 
 /// Presentation groups only: access and permanent URLs still belong to each
 /// feature. A public catalogue must not inherit a private neighbour's gate.
 @immutable
 class WorkspaceEntry {
-  const WorkspaceEntry.screen(this.screen, this.label) : tool = null;
-  const WorkspaceEntry.tool(this.tool, this.label) : screen = null;
+  const WorkspaceEntry.screen(this.screen) : tool = null;
+  const WorkspaceEntry.tool(this.tool) : screen = null;
 
   final DrawerScreen? screen;
   final AppTool? tool;
-  final String label;
+
+  /// The page's one name, wherever it is listed.
+  String get label =>
+      screen != null
+          ? AppDestinations.of(screen!).label
+          : AppTools.of(tool!).label;
 
   String get id => screen?.name ?? tool!.name;
   bool get isVisible =>
@@ -43,7 +48,6 @@ abstract final class AppWorkspaces {
     AppWorkspace.degree,
     AppWorkspace.calendar,
     AppWorkspace.explore,
-    AppWorkspace.exams,
   ];
 
   static const all = [
@@ -52,53 +56,49 @@ abstract final class AppWorkspaces {
       'Timetables',
       Icons.view_week_outlined,
       [
-        WorkspaceEntry.screen(DrawerScreen.timetables, 'My timetables'),
-        WorkspaceEntry.tool(AppTool.sampleTimetables, 'Samples'),
+        WorkspaceEntry.screen(DrawerScreen.timetables),
+        WorkspaceEntry.tool(AppTool.sampleTimetables),
       ],
     ),
     WorkspaceInfo(AppWorkspace.degree, 'Degree', Icons.school_outlined, [
-      WorkspaceEntry.screen(DrawerScreen.cgpaCalculator, 'Grades & targets'),
-      WorkspaceEntry.tool(AppTool.courseGuide, 'Curriculum'),
-      WorkspaceEntry.tool(AppTool.electives, 'Electives'),
-      WorkspaceEntry.tool(AppTool.courseCatalog, 'Full Catalog'),
-      WorkspaceEntry.screen(DrawerScreen.minors, 'Minors'),
-      WorkspaceEntry.tool(AppTool.degreeAudit, 'Audit'),
+      WorkspaceEntry.screen(DrawerScreen.cgpaCalculator),
+      WorkspaceEntry.tool(AppTool.courseGuide),
+      WorkspaceEntry.tool(AppTool.electives),
+      WorkspaceEntry.screen(DrawerScreen.minors),
+      WorkspaceEntry.tool(AppTool.degreeAudit),
     ]),
     WorkspaceInfo(
       AppWorkspace.calendar,
-      'Calendar',
+      'Week & Exams',
       Icons.calendar_today_outlined,
       [
-        WorkspaceEntry.screen(DrawerScreen.calendar, 'My week'),
-        WorkspaceEntry.screen(DrawerScreen.freeSlotFinder, 'Availability'),
-        WorkspaceEntry.screen(DrawerScreen.announcements, 'Updates'),
+        WorkspaceEntry.screen(DrawerScreen.examSeating),
+        WorkspaceEntry.screen(DrawerScreen.calendar),
+        WorkspaceEntry.screen(DrawerScreen.freeSlotFinder),
+        WorkspaceEntry.screen(DrawerScreen.announcements),
       ],
     ),
     WorkspaceInfo(AppWorkspace.explore, 'Explore', Icons.explore_outlined, [
-      WorkspaceEntry.screen(DrawerScreen.acadDrives, 'Acad Drives'),
-      WorkspaceEntry.tool(AppTool.prerequisites, 'Prerequisites'),
-      WorkspaceEntry.screen(DrawerScreen.profChambers, 'Faculty'),
-      WorkspaceEntry.tool(AppTool.courseHistory, 'Course History'),
-    ]),
-    WorkspaceInfo(AppWorkspace.exams, 'Exams', Icons.event_seat_outlined, [
-      WorkspaceEntry.screen(DrawerScreen.examSeating, 'Exam seating'),
+      WorkspaceEntry.screen(DrawerScreen.acadDrives),
+      WorkspaceEntry.tool(AppTool.courseCatalog),
+      WorkspaceEntry.screen(DrawerScreen.profChambers),
     ]),
     WorkspaceInfo(
       AppWorkspace.help,
       'Help & support',
       Icons.help_outline_rounded,
       [
-        WorkspaceEntry.tool(AppTool.guide, 'Using Tabulr'),
-        WorkspaceEntry.screen(DrawerScreen.faq, 'Academic rules'),
-        WorkspaceEntry.screen(DrawerScreen.bugReport, 'Report a problem'),
-        WorkspaceEntry.tool(AppTool.credits, 'About'),
+        WorkspaceEntry.tool(AppTool.guide),
+        WorkspaceEntry.screen(DrawerScreen.faq),
+        WorkspaceEntry.screen(DrawerScreen.bugReport),
+        WorkspaceEntry.tool(AppTool.credits),
       ],
     ),
     WorkspaceInfo(
       AppWorkspace.admin,
       'Admin',
       Icons.admin_panel_settings_outlined,
-      [WorkspaceEntry.screen(DrawerScreen.admin, 'Administration')],
+      [WorkspaceEntry.screen(DrawerScreen.admin)],
     ),
   ];
 
@@ -121,7 +121,7 @@ abstract final class AppWorkspaces {
   static String contextForScreen(DrawerScreen screen) {
     final info = forScreen(screen);
     final entry = info.entries.firstWhere((entry) => entry.screen == screen);
-    return [info.label, entry.label].join(' / ');
+    return {info.label, entry.label}.join(' / ');
   }
 
   static String? contextForTool(AppTool tool) {
@@ -130,7 +130,7 @@ abstract final class AppWorkspaces {
     final info = forTool(tool);
     if (info == null) return null;
     final entry = info.entries.firstWhere((entry) => entry.tool == tool);
-    return [info.label, entry.label].join(' / ');
+    return {info.label, entry.label}.join(' / ');
   }
 
   static List<WorkspaceInfo> get visible =>

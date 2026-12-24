@@ -103,10 +103,7 @@ void main() {
     });
 
     testWidgets('a phone-width card still names the course', (tester) async {
-      // The failing case: on a phone the day columns are narrow enough that the
-      // title was dropped from most cards, so whether a course showed its name
-      // depended on how wide its column happened to be. The code alone is what
-      // a first-year cannot decode.
+      // On a phone the title must stay on narrow cards.
       await tester.pumpWidget(harness(
         fullWeek(),
         panel: const Size(400, 700),
@@ -360,9 +357,7 @@ void main() {
   });
 
   group('export', () {
-    /// Reproduces exportToPNG's overlay entry: an off-screen Positioned with
-    /// only left/top, so both axes are unbounded and the tree must size to
-    /// content.
+    /// Unbounded on both axes, as in exportToPNG.
     Future<void> pumpExport(
       WidgetTester tester,
       List<TimetableSlot> slots, {
@@ -702,9 +697,7 @@ void main() {
 
   testWidgets('fit mode lays out without overflowing at any panel height',
       (tester) async {
-    // The content plan admits a line if it fits with zero to spare, but a
-    // line's painted height is the font's metrics rounded up — which used to
-    // overflow the card by a quarter-pixel and throw here.
+    // A painted line is slightly taller than its nominal height.
     final week = [
       slot(day: DayOfWeek.M, hours: [2], code: 'MATH F211', section: 'L1'),
       slot(day: DayOfWeek.M, hours: [3], code: 'CS F211', section: 'L1'),

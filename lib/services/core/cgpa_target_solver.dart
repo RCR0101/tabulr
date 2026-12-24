@@ -2,10 +2,8 @@ import 'dart:math';
 
 import '../../constants/app_constants.dart';
 
-/// A grade assignment across a semester's courses and the CGPA it yields.
-///
-/// [totalGradePoints] is the "effort" — summed grade points — so the *easiest*
-/// way to hit a target sorts first.
+/// Grades for a semester's courses and the CGPA they give. [totalGradePoints]
+/// is the effort, so the easiest sorts first.
 typedef GradeAssignment = ({
   Map<String, String> grades, // courseCode -> letter grade
   double resultingCgpa,
@@ -24,10 +22,8 @@ class CgpaTargetSolution {
   /// Whether the target is reachable at all this semester.
   final bool feasible;
 
-  /// Grade assignments to show, ranked. When [feasible], the easiest ways to hit
-  /// the target (least total grade points) come first; when not, the closest we
-  /// can get (highest CGPA) come first. Every option respects the priority order
-  /// (a higher-priority course is never graded below a lower-priority one).
+  /// Ranked options: the easiest first when [feasible], otherwise the closest
+  /// to the target. A higher-priority course is never graded below a lower one.
   final List<GradeAssignment> options;
 
   const CgpaTargetSolution({
@@ -38,16 +34,9 @@ class CgpaTargetSolution {
   });
 }
 
-/// Solves "what grades do I need this semester to reach a target CGPA".
-///
-/// Replaces the Grade Planner's old split — exact brute force for <=6 courses,
-/// a biased hand-picked heuristic for 7+ that could miss the real answer and
-/// present a worse one as "best". Grades are enumerated over the priority order
-/// as a non-increasing run (a higher-priority course never gets a worse grade
-/// than a lower-priority one): that is both what makes the ranking mean
-/// something and what shrinks the space from gradesⁿ to C(n+g-1, g-1) — a few
-/// thousand for a real semester — small enough to enumerate in full on the UI
-/// thread. So the result is always optimal, never a sampled sliver.
+/// Solves "what grades do I need this semester to reach a target CGPA". Grades
+/// never rise down the priority order, which leaves few enough combinations to
+/// try them all.
 class CgpaTargetSolver {
   const CgpaTargetSolver._();
 
@@ -103,9 +92,8 @@ class CgpaTargetSolver {
 
     if (n > 0) rec(0, 0);
 
-    // Spread between the best and worst grade in an assignment. Among equally
-    // cheap options, the tighter one ("all B" over "an A and a C") is the more
-    // realistic ask, so it sorts first.
+    // Spread between the best and worst grade. Among equally cheap options the
+    // tighter one is more realistic, so it sorts first.
     double spread(GradeAssignment a) {
       final vals = a.grades.values.map(GradeConstants.pointsFor);
       return vals.reduce(max) - vals.reduce(min);

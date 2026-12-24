@@ -9,23 +9,13 @@ import 'package:timetable_maker/services/core/clash_detector.dart';
 import 'package:timetable_maker/widgets/elective_course_list.dart';
 import '../helpers/test_data.dart';
 
-/// Shape of the merged electives browser.
-///
-/// It replaced three screens that each asked for the same branch and semester
-/// before showing anything, and each rendered the branch differently. These
-/// pin the parts that made the merge worth doing: one selection shared across
-/// three tabs, and a semester control that stays put but goes inert on the one
-/// pool that does not use it.
-///
-/// The screen loads its catalogue from Firestore-backed services, which are
-/// unreachable here, so these assert on the pool metadata and the chrome that
-/// renders before any data arrives.
+/// One branch and semester shared across three tabs. Firestore isn't available
+/// here, so these check the pools and the header.
 void main() {
   group('ElectivePool', () {
     test('only Open Electives has semester-independent membership', () {
-      // Which courses are IN the open pool does not vary by term. The semester
-      // control stays live for it anyway, because the clash filter needs to
-      // know which CDCs you are taking — and those do vary.
+      // The open pool doesn't vary by term, but the clash filter still needs
+      // the semester.
       expect(ElectivePool.discipline.membershipVariesBySemester, isTrue);
       expect(ElectivePool.humanities.membershipVariesBySemester, isTrue);
       expect(ElectivePool.open.membershipVariesBySemester, isFalse);
@@ -88,10 +78,7 @@ void main() {
   });
 
   group('selector layout', () {
-    // The first version used a Wrap with fixed-width dropdowns. Fixed widths
-    // cannot shrink, so on a phone the three fields overflowed their row.
-    // These pump the header at real device widths and fail on any overflow —
-    // Flutter reports one as an exception, which the tester surfaces.
+    // The header must not overflow at real device widths.
     Future<void> pumpAt(WidgetTester tester, Size size) async {
       final view = tester.view;
       view.physicalSize = size;
@@ -151,11 +138,8 @@ void main() {
     });
 
     test('every pool is subject to the core-course clash check', () {
-      // A HUEL or an OPEL sits alongside the same CDCs a DEL does, so it
-      // clashes with them the same way. The old split — core-clash filtering
-      // built into the discipline service and nowhere else — reflected where
-      // the code lived, not the domain. Semester is therefore meaningful for
-      // every pool, even the one whose membership ignores it.
+      // Every pool can clash with core courses, so the semester matters for all
+      // of them.
       for (final pool in ElectivePool.values) {
         expect(pool.short, isNotEmpty);
       }
@@ -163,21 +147,11 @@ void main() {
     });
   });
 
-  // ── Clash filtering ──────────────────────────────────────────────────
-  //
-  // "Hide clashing courses" and the greyed-out rows were answering different
-  // questions. The discipline service's filter asks "does this fit the CDCs my
-  // branch requires this semester" — comparing only like section types, so an
-  // elective lecture landing on a core practical slipped through — and knows
-  // nothing about the timetable actually open. The grey-out asks "does this
-  // clash with what I have selected right now". The screen now filters against
-  // the open timetable using the same ClashDetector primitives the rows use.
+  // -- Clash filtering -- Hides what the open timetable's rows would grey out.
 
   group('the clash primitives the filter and the rows share', () {
     test('sectionsConflict is type-agnostic', () {
-      // The core-course filter compares lectures only against lectures, so this
-      // case — an elective lecture on top of a core practical — was invisible
-      // to it while the rows greyed it out.
+      // An elective lecture on top of a core practical is a clash too.
       final lecture =
           at(id: 'L1', type: SectionType.L, days: [DayOfWeek.M], hours: [3]);
       final practical =
@@ -268,12 +242,7 @@ void main() {
   });
 
   group('core-course clashes are not a discipline-only concern', () {
-    // The original split filtered DELs against the CDCs and left HUELs and
-    // OPELs unchecked — not because those pools cannot clash with core
-    // courses (they obviously can; they are taken in the same week) but
-    // because the filter happened to live in the discipline service. getCoreCourseCodes is on
-    // BranchStructureService and is branch+semester in, CDC codes out, with
-    // nothing pool-specific about it.
+    // HUELs and OPELs clash with core courses just as DELs do.
 
     test('a core lecture blocks any elective sharing its slot', () {
       final coreLecture =
@@ -310,18 +279,9 @@ void main() {
   });
 
   group('a CDC section is chosen, not fixed', () {
-    // The distinction that makes "clash with a CDC" mean something specific.
-    //
-    // A section already on the timetable is FIXED — the student picked it, so
-    // any collision with it is real. A CDC's section is NOT yet picked: the
-    // student must take the course, but chooses among its sections. Colliding
-    // with one lecture of a course offering three is not a clash; they take
-    // one of the other two.
-    //
-    // Flattening every CDC section into a hard blocker over-blocks, hiding
-    // electives that are perfectly takeable. These pin the rule the filter
-    // applies: a CDC component blocks only when EVERY one of its sections
-    // collides.
+    // A section on the timetable is fixed, so any collision counts. A core
+    // course's section isn't chosen yet, so it blocks only when every section
+    // of a component collides.
 
     /// Mirrors _dropClashes: blocked only if every section of the component
     /// collides with the candidate.

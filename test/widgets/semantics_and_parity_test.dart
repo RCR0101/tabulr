@@ -189,7 +189,7 @@ void main() {
                   canDelete: true,
                   updatedLabel: 'Today',
                   onOpen: (_) {},
-                  onInsights: () {},
+                  onStats: () {},
                   onRename: () {},
                   onDuplicate: () {},
                   onDelete: () {},

@@ -53,7 +53,6 @@ import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
 import '../screens/generator_screen.dart';
 import '../screens/add_swap_screen.dart';
-import '../screens/quick_replace_screen.dart';
 import '../widgets/timetable_stats_panel.dart';
 import '../models/academic_record.dart';
 import '../models/prerequisite_status.dart';
@@ -79,10 +78,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   /// listener may implement this as a no-op.
   void onUnsavedChangesChanged(bool value);
 
-  /// The single place an edit announces it has dirtied (or cleaned) the
-  /// timetable. It arms *both* the host's back-guard prompt and the web
-  /// refresh/close prompt at once, so no mutation path can flip one without the
-  /// other — the cause of a refresh sneaking through with unsaved edits.
+  /// Marks the timetable dirty or clean. Every edit goes through here so the
+  /// back guard and the browser's refresh prompt can't disagree.
   void markUnsaved(bool value) {
     if (value) _editRevision++;
     onUnsavedChangesChanged(value);
@@ -99,24 +96,14 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   /// whether anything changed while it was in flight.
   int _editRevision = 0;
 
-  // -- Undo/Redo --
   final UndoRedoService undoRedoService = UndoRedoService();
 
-  // Wide-layout only: lets the user fold the left course panel away to a slim
-  // rail so the grid can use the full width. Ephemeral (per editor session);
-  // mobile uses tabs instead, so it's ignored there.
+  // Wide layouts only: whether the course panel is folded to a rail. Not saved.
   bool _coursesCollapsed = false;
 
-  // -- Clash / credit bypasses --
-  // Switches from the grid toolbar's settings menu. Each turns on freely;
-  // turning one off is refused while the grid still carries the violation it
-  // allowed, so the menu can never claim "no clashes" over a grid that visibly
-  // has one.
-  //
-  // Only the user's explicit "on" is session state. Whether a bypass *reads* as
-  // on is derived below, because the timetable is the real record: a clash
-  // saved to one is still there after a reload, and a switch that reset itself
-  // to off would claim otherwise — and then refuse the next matching add.
+  // -- Clash / credit bypasses -- Only an explicit "on" is session state.
+  // Whether a bypass reads as on is derived from the timetable below, since a
+  // saved clash outlives a reload.
   bool _allowExamClash = false;
   bool _allowSectionClash = false;
   bool _allowCreditBypass = false;
@@ -160,15 +147,15 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       final String? refusal = switch (bypass) {
         TimetableBypass.examClash =>
           _hasExamClash
-              ? 'An exam clash is still on the grid — remove one of the clashing courses first.'
+              ? 'An exam clash is still on the grid. Remove one of the clashing courses first.'
               : null,
         TimetableBypass.sectionClash =>
           _hasSectionClash
-              ? 'A section clash is still on the grid — remove one of the clashing sections first.'
+              ? 'A section clash is still on the grid. Remove one of the clashing sections first.'
               : null,
         TimetableBypass.creditLimit =>
           _isOverCreditCap
-              ? 'Still over the ${capFor(creditBasis).toInt()} ${creditBasis.label} limit — remove a course first.'
+              ? 'Still over the ${capFor(creditBasis).toInt()} ${creditBasis.label} limit. Remove a course first.'
               : null,
       };
       if (refusal != null) {
@@ -189,12 +176,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     return true;
   }
 
-  // -- Selection broadcast --
-  // Screens pushed on top of the editor (the elective browsers) hold the live
-  // selectedSections list, so they only need a ping to know it changed. While
-  // one of them is on top the only paths that can change the selection are
-  // addSection and removeSection — including the exam-clash Override, which
-  // re-enters addSection from a toast — so bumping there is sufficient.
+  // -- Selection broadcast -- Tells screens pushed over the editor that
+  // selectedSections changed.
   final ValueNotifier<int> _selectionRevision = ValueNotifier(0);
 
   /// Wires a pushed browser screen to the timetable being edited. Null when no
@@ -262,10 +245,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     if (snapshot != null) _applySnapshot(snapshot);
   }
 
-  // -- Academic record --
-  // Drives the "already cleared" markers in the course list and the
-  // prerequisite warning below. Empty until loaded, and stays empty for anyone
-  // who has never filled in the CGPA calculator.
+  // -- Academic record -- Empty until loaded, and for anyone who hasn't used
+  // the CGPA calculator.
   AcademicRecord _academicRecord = AcademicRecord.empty;
   AcademicRecord get academicRecord => _academicRecord;
 
@@ -274,12 +255,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     if (mounted) setState(() => _academicRecord = record);
   }
 
-  /// Flags — after the fact, never blocking — a newly added course whose
-  /// prerequisites the student's record says are outstanding.
-  ///
-  /// Advice only, deliberately: the prerequisite data is incomplete for some
-  /// courses, and a student may well have cleared something they never entered
-  /// into the calculator. Refusing the add on that basis would be wrong.
+  /// Warns when a newly added course has outstanding prerequisites. Never
+  /// blocks: the data is incomplete, and so may be the student's record.
   Future<void> _warnAboutPrerequisites(String courseCode) async {
     try {
       if (_academicRecord.isEmpty) return;
@@ -293,8 +270,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
       ToastService.showWarning(
         '$courseCode normally needs '
-        '${status.outstanding.map((g) => g.label).join(', ')} first — '
-        'check before you register.',
+        '${status.outstanding.map((g) => g.label).join(', ')} first. '
+        'Check before you register.',
       );
     } catch (e) {
       SecureLogger.warning('EDITOR', 'Prerequisite check failed', {
@@ -304,10 +281,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
-  // Cmd/Ctrl+K is handled at the keyboard level rather than via a focused
-  // CallbackShortcuts, so it keeps working even after focus has drifted off the
-  // editor subtree (dialogs, tab switches). The route-is-current guard means
-  // only the topmost editor handles it — a pushed dialog or another route wins.
+  // Handled at the keyboard level so Cmd/Ctrl+K still works once focus has left
+  // the editor. Only the topmost route responds.
   @override
   void initState() {
     super.initState();
@@ -348,29 +323,29 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           onSelect: openGenerator,
         ),
         CommandPaletteEntry(
-          label: 'Add/Swap Courses',
-          subtitle: 'Add a course or swap sections',
+          label: 'Add courses',
+          subtitle: 'Search every course and see it on your week',
           icon: Icons.swap_horiz,
           category: CommandCategory.context,
           onSelect: openAddSwap,
         ),
         CommandPaletteEntry(
-          label: 'Auto-load CDCs',
-          subtitle: 'Add your compulsory disciplinary courses',
+          label: 'Add compulsory courses',
+          subtitle: 'Your branch\'s core courses (CDCs)',
           icon: Icons.school,
           category: CommandCategory.context,
           onSelect: autoLoadCDCs,
         ),
         if ((currentTimetable?.selectedSections.isNotEmpty ?? false)) ...[
           CommandPaletteEntry(
-            label: 'Quick Replace',
+            label: 'Replace a course',
             subtitle: 'A section is full, or a course has to go',
             icon: Icons.find_replace,
             category: CommandCategory.context,
-            onSelect: openQuickReplace,
+            onSelect: () => openAddSwap(replacing: true),
           ),
           CommandPaletteEntry(
-            label: 'Clear Timetable',
+            label: 'Clear timetable',
             subtitle: 'Remove all courses from this timetable',
             icon: Icons.delete_sweep,
             category: CommandCategory.context,
@@ -379,7 +354,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         ],
         if (hasUnsavedChanges && !isSaving)
           CommandPaletteEntry(
-            label: 'Save Timetable',
+            label: 'Save timetable',
             subtitle: 'Save current changes',
             icon: Icons.save,
             category: CommandCategory.context,
@@ -405,14 +380,14 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
             onSelect: redo,
           ),
         CommandPaletteEntry(
-          label: 'Share Timetable',
+          label: 'Share timetable',
           subtitle: 'Share via code',
           icon: Icons.share,
           category: CommandCategory.context,
           onSelect: shareTimetable,
         ),
         CommandPaletteEntry(
-          label: 'Export as Image',
+          label: 'Export as image',
           subtitle: 'Save timetable as PNG',
           icon: Icons.image,
           category: CommandCategory.context,
@@ -426,21 +401,21 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           onSelect: exportToICS,
         ),
         CommandPaletteEntry(
-          label: 'Live Calendar Link',
+          label: 'Live calendar link',
           subtitle: 'Subscribe so your calendar updates itself',
           icon: Icons.event_repeat_rounded,
           category: CommandCategory.context,
           onSelect: subscribeToCalendar,
         ),
         CommandPaletteEntry(
-          label: 'Export Timetable File',
+          label: 'Export timetable file',
           subtitle: 'Save as .tt file',
           icon: Icons.file_upload,
           category: CommandCategory.context,
           onSelect: exportToTTWithFilePicker,
         ),
         CommandPaletteEntry(
-          label: 'Import Timetable File',
+          label: 'Import timetable file',
           subtitle: 'Load from .tt file',
           icon: Icons.file_download,
           category: CommandCategory.context,
@@ -482,26 +457,19 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     );
   }
 
-  // -----------------------------------------------------------------------
-  // Shared methods
-  // -----------------------------------------------------------------------
+  // -- Shared methods --
 
-  /// DEL/HUEL/CDC membership for the student's own branch, resolved once.
-  ///
-  /// The search filter runs synchronously on every keystroke, so the async
-  /// lookup happens here instead of inside it — [BranchStructureService] caches,
-  /// but the filter cannot await regardless.
+  /// The student's elective pools, resolved up front because the search filter
+  /// can't await.
   ElectivePools _electivePools = ElectivePools.empty;
 
-  /// Whether the elective-type chips are worth offering. Reads the profile
-  /// rather than the pools so the chips appear immediately, before the branch
-  /// data has come back.
+  /// Whether to offer the elective-type chips. Reads the profile, so they
+  /// appear before the branch data.
   bool get hasBranchForPools =>
       (ProfileService().cached.primaryBranch ?? '').isNotEmpty;
 
-  /// Loads the pools in the background. Safe to call more than once; a failure
-  /// leaves [ElectivePools.empty], which the filter reads as "classify nothing"
-  /// and passes every course through.
+  /// Loads the pools in the background. On failure they stay empty, which
+  /// filters nothing.
   Future<void> loadElectivePools() async {
     final profile = ProfileService().cached;
     if (!hasBranchForPools || !_electivePools.isEmpty) return;
@@ -529,11 +497,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
       courses = CourseUtils.searchCourses(courses, query);
 
-      // Most courses with no sections are simply not running this term, so they
-      // are hidden unless asked for in the advanced filters. Projects stay.
-      if (filters['includeSectionless'] != true) {
-        courses = CourseUtils.filterOutSectionless(courses);
-      }
+      _includeSectionless = filters['includeSectionless'] == true;
 
       if (filters['courseCode'] != null &&
           filters['courseCode'].toString().isNotEmpty) {
@@ -583,9 +547,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         );
       }
 
-      // Elective type. Skipped entirely when the pools never resolved, so a
-      // branch lookup that failed narrows the list to nothing rather than
-      // hiding the whole catalogue behind a chip the student did press.
+      // Elective type. Skipped when the pools never resolved.
       final pools = filters['electivePools'] as Set<ElectivePool>? ?? const {};
       if (pools.isNotEmpty && !_electivePools.isEmpty) {
         courses =
@@ -602,26 +564,27 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   CreditBasis get creditBasis =>
       currentTimetable?.creditBasis ?? CreditBasis.units;
 
-  /// Only the courses that can be taken on this timetable's basis.
-  ///
-  /// Filtering the list rather than refusing at Add: a credit-hours student
-  /// scrolling past courses they cannot register for is a worse experience
-  /// than a shorter list, and the refusal below only exists for the paths that
-  /// bypass this list (deep links, quick replace, imports).
-  List<Course> get coursesInBasis =>
-      filteredCourses.where((c) => c.offersBasis(creditBasis)).toList();
+  bool _includeSectionless = false;
 
-  /// Switches the whole timetable between units and contact hours.
-  ///
-  /// Refuses while courses of the other basis are still on the grid — silently
-  /// dropping a student's work to satisfy a toggle is not a trade this makes.
+  /// Only the courses that can be taken on this timetable's basis. Most courses
+  /// with no sections aren't running this term, so they are left out unless
+  /// asked for in the advanced filters. Projects stay.
+  List<Course> get coursesInBasis {
+    final courses =
+        filteredCourses.where((c) => c.offersBasis(creditBasis)).toList();
+    return _includeSectionless
+        ? courses
+        : CourseUtils.filterOutSectionless(courses);
+  }
+
+  /// Switches the timetable between units and contact hours. Refuses while
+  /// courses of the other basis are still on it.
   void setCreditBasis(CreditBasis basis) {
     final tt = currentTimetable;
     if (tt == null || tt.creditBasis == basis) return;
 
-    // A course printed both ways just changes which row it is registered under;
-    // one printed only the other way cannot come along, and dropping it
-    // silently to satisfy a toggle is not a trade this makes.
+    // A course printed both ways changes row; one printed only the other way
+    // can't come along.
     final byCode = {for (final c in tt.availableCourses) c.courseCode: c};
     final stranded = <String>{
       for (final s in tt.selectedSections)
@@ -629,7 +592,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     };
     if (stranded.isNotEmpty) {
       ToastService.showError(
-        'Remove ${stranded.length} course${stranded.length == 1 ? '' : 's'} first — '
+        'Remove ${stranded.length} course${stranded.length == 1 ? '' : 's'} first: '
         '${stranded.take(3).join(', ')}${stranded.length > 3 ? '…' : ''} '
         '${stranded.length == 1 ? 'is' : 'are'} not offered in ${basis.label}.',
       );
@@ -646,13 +609,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   }
 
   /// Puts [tt] on [basis] and re-registers every selection under that basis's
-  /// com cod, so the grid, the credits bar and the cap all read the same
-  /// quantity. Leaving the old com cods behind is what makes a timetable report
-  /// one basis while counting in the other.
-  ///
-  /// Assumes the caller has already established that nothing on the grid is
-  /// stranded off [basis] — [setCreditBasis] checks, and the generator apply
-  /// path is replacing the whole selection anyway.
+  /// com cod. The caller checks that everything on the grid is offered on
+  /// [basis].
   void _restateOn(Timetable tt, CreditBasis basis) {
     final byCode = {for (final c in tt.availableCourses) c.courseCode: c};
     tt.creditBasis = basis;
@@ -670,12 +628,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     return CreditMix.of(tt.selectedSections, tt.availableCourses);
   }
 
-  /// The timetable's load on its own basis, which is the only figure its cap
-  /// can be checked against.
-  ///
-  /// Reading units off a credit-hours timetable reports 0 — its courses have no
-  /// unit count — so every check downstream compared 0 to the 70-hour ceiling
-  /// and never refused anything.
+  /// The timetable's load on its own basis. Units would read 0 on a
+  /// credit-hours timetable and never reach the cap.
   double _currentTotalCredits() {
     final tt = currentTimetable;
     if (tt == null) return 0;
@@ -720,13 +674,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     );
   }
 
-  /// Adds a section, explaining any refusal.
-  ///
-  /// When the only obstacle is an exam clash the toast offers an Override,
-  /// which re-runs the add with [overrideExamClash] set for that one add. The
-  /// toolbar's bypass switches ([allowExamClash], [allowSectionClash],
-  /// [allowCreditBypass]) pre-authorize the same obstacles for every add.
-  /// Duplicate section types are never overridable.
+  /// Adds a section, explaining any refusal. When only an exam clash is in the
+  /// way, the toast offers an Override that retries with [overrideExamClash].
   void addSection(
     String courseCode,
     String sectionId, {
@@ -736,9 +685,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     final tt = currentTimetable;
     if (tt == null) return;
 
-    // Read the bypasses once, before the add: they derive partly from the
-    // clashes already on the grid, so re-reading them afterwards would report
-    // this add's own clash as having pre-authorized it.
+    // Read once, before the add: they depend on the clashes on the grid, so
+    // afterwards they would include this one.
     final examClashAllowed = overrideExamClash || allowExamClash;
     final sectionClashAllowed = allowSectionClash;
 
@@ -748,11 +696,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       (c) => c!.courseCode == courseCode,
       orElse: () => null,
     );
-    // A course already on the grid keeps the basis it was added under, so a
-    // second section of it cannot silently switch the course to the other one.
-    // The timetable's basis picks the row to register under, so a course
-    // offered both ways lands on the same footing as everything else on the
-    // grid without the student choosing twice.
+    // A course already on the grid keeps the basis it was added under. A new
+    // one takes the timetable's.
     final basisCode =
         isNewCourse
             ? (comCode ?? course?.variantOn(creditBasis)?.comCode)
@@ -761,21 +706,17 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                 .comCode;
     final variant = course?.variantFor(basisCode);
 
-    // A course the student cannot register for on this timetable's basis is
-    // refused here rather than silently counted as zero. The course list is
-    // already filtered, so this catches the ways in that bypass it: quick
-    // replace, a shared link, an import, a deep link from the professor screen.
+    // The course list is already filtered by basis. This catches quick replace,
+    // imports and deep links, which bypass it.
     if (isNewCourse && course != null && !course.offersBasis(creditBasis)) {
       ToastService.showError(
-        '$courseCode is not offered in ${creditBasis.label} — '
+        '$courseCode is not offered in ${creditBasis.label}; '
         'this timetable counts in ${creditBasis.label}.',
       );
       return;
     }
 
-    // Each basis is checked against its own ceiling: 25 units, or 70 contact
-    // hours for a 2026-batch timetable. Measuring one against the other's cap
-    // either refuses a second course for the whole batch or refuses nothing.
+    // 25 units, or 70 contact hours for a 2026-batch timetable.
     final cap = capFor(creditBasis);
     if (isNewCourse && !allowCreditBypass) {
       final addedCredits = variant?.amount ?? 0;
@@ -787,11 +728,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       }
     }
 
-    // Adding a second L (or T, or P) of a course already on the grid means
-    // switching to it — the course card offers exactly that button. Handled
-    // here rather than in the card so every other way in (the elective
-    // browsers, the command palette) means the same thing instead of being
-    // refused for a duplicate section type.
+    // Adding a second L, T or P of a course already on the grid means switching
+    // to it.
     final incoming = course?.sections.cast<Section?>().firstWhere(
       (s) => s!.sectionId == sectionId,
       orElse: () => null,
@@ -811,10 +749,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       // Snapshot before the attempt, commit to the undo stack only on success —
       // a refused add must not leave a no-op entry for the user to undo.
       final sectionsBefore = List<SelectedSection>.of(tt.selectedSections);
-      // The section being switched out has to go first, or the add is refused
-      // for the duplicate type it is replacing. Restored below if the add is
-      // refused for any other reason, so a rejected switch cannot leave the
-      // student with neither section.
+      // Removed first, or the add is refused as a duplicate type. Restored
+      // below if the add fails for another reason.
       if (replaced != null) {
         timetableService.removeSectionWithoutSaving(
           courseCode,
@@ -836,9 +772,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       }
 
       if (result.isAllowed) {
-        // Stamp the basis onto what was just added. The service builds the
-        // SelectedSection and knows nothing about com cods, so this is the one
-        // place the choice can be recorded without threading it through it.
+        // The service doesn't know about com cods, so record the basis here.
         if (basisCode != null) {
           for (var i = 0; i < tt.selectedSections.length; i++) {
             final s = tt.selectedSections[i];
@@ -915,7 +849,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
-  /// Puts a Quick Replace week on the timetable. False when it was refused.
+  /// Puts a replacement week on the timetable. False when it was refused.
   bool sectionShuffle(List<SelectedSection> newSections) {
     final tt = currentTimetable;
     if (tt == null) return false;
@@ -936,7 +870,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     }
 
     try {
-      _pushUndo('Quick Replace');
+      _pushUndo('Replace');
       // Repair plans already contain catalogue-backed, clash-checked selections.
       // Assign them directly so their com codes survive the apply operation.
       tt.selectedSections
@@ -967,10 +901,9 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
     try {
       final autoLoadService = AutoLoadCDCService();
-      final result = await AppDialog.adaptive<AutoLoadCDCResult>(
+      final result = await AppDialog.open<AutoLoadCDCResult>(
         context: context,
-        title: 'Load Compulsory Courses',
-        content: const AutoLoadCDCDialog(),
+        builder: (_) => const AutoLoadCDCDialog(),
       );
 
       if (!mounted) return;
@@ -988,7 +921,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         if (!mounted) return;
 
         if (selectedSections.isNotEmpty) {
-          _pushUndo('Auto load CDCs');
+          _pushUndo('Add compulsory courses');
           for (final selectedSection in selectedSections) {
             timetableService.addSectionWithoutSaving(
               selectedSection.courseCode,
@@ -1003,16 +936,16 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           markUnsaved(true);
 
           ToastService.showSuccess(
-            'Auto-loaded ${selectedSections.length} CDC courses',
+            'Added ${selectedSections.length} compulsory courses',
           );
         } else {
           ToastService.showInfo(
-            'No CDC courses found for the selected branch and year',
+            'No compulsory courses found for that branch and year',
           );
         }
       }
     } catch (e) {
-      showErrorDialog('Error auto-loading CDCs: $e');
+      showErrorDialog('Error adding compulsory courses: $e');
     }
   }
 
@@ -1022,7 +955,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
     final confirmed = await AppDialog.confirm(
       context: context,
-      title: 'Clear Timetable',
+      title: 'Clear timetable',
       message:
           'Are you sure you want to remove all selected courses from your timetable?',
       confirmLabel: 'Clear All',
@@ -1041,20 +974,24 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         });
         markUnsaved(true);
 
-        ToastService.showSuccess('Timetable cleared successfully');
+        ToastService.showSuccess('Timetable cleared');
       } catch (e) {
         showErrorDialog('Error clearing timetable: $e');
       }
     }
   }
 
-  Future<void> saveTimetable() async {
+  /// True once every change so far is kept, even if only on this device.
+  Future<bool> saveTimetable() async {
     final tt = currentTimetable;
-    if (tt == null || isSaving) return;
+    if (tt == null) return false;
+    if (isSaving) {
+      ToastService.showInfo('Still saving. Try again in a moment.');
+      return false;
+    }
 
-    // Editing stays open during a save, and an edit made meanwhile may not be
-    // in what was written. Clearing the flag regardless hid the Save button and
-    // the leave prompt over an edit only this tab had.
+    // An edit made during the save isn't in what was written, so the flag must
+    // stay set.
     final revision = _editRevision;
     setState(() {
       isSaving = true;
@@ -1062,7 +999,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
     try {
       final outcome = await timetableService.saveTimetable(tt);
-      if (!mounted) return;
+      if (!mounted) return true;
       final cloudPending =
           outcome == TimetableSaveOutcome.savedLocallyAfterCloudFailure;
       final stillUnsaved = cloudPending || _editRevision != revision;
@@ -1080,14 +1017,16 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       } else if (outcome == TimetableSaveOutcome.savedLocally) {
         ToastService.showSuccess('Timetable saved on this device');
       } else {
-        ToastService.showSuccess('Timetable saved successfully!');
+        ToastService.showSuccess('Timetable saved');
       }
+      return _editRevision == revision;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         isSaving = false;
       });
       showErrorDialog('Error saving timetable: $e');
+      return false;
     }
   }
 
@@ -1135,7 +1074,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   Future<bool> showIncompleteWarningDialog() async {
     return await AppDialog.confirm(
       context: context,
-      title: 'Incomplete Course Selections',
+      title: 'Incomplete course selections',
       message:
           'Some courses have incomplete selections (missing lab/tutorial/lecture sections). Do you want to continue exporting anyway?',
       confirmLabel: 'Continue',
@@ -1154,13 +1093,9 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
     // Same conditional-export dialog the PNG export uses, so the calendar file
     // carries only the fields the user wants.
-    final ExportOptions? exportOptions = await showDialog<ExportOptions>(
-      context: context,
-      builder:
-          (context) => const ExportOptionsDialog(
-            showBackgroundOption: false,
-            formatLabel: 'ICS',
-          ),
+    final ExportOptions? exportOptions = await ExportOptionsDialog.show(
+      context,
+      image: false,
     );
     if (exportOptions == null) return; // User cancelled.
     if (!mounted) return;
@@ -1178,7 +1113,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
       AppDialog.adaptive(
         context: context,
-        title: 'Export Successful',
+        title: 'Export successful',
         icon: Icons.check_circle_outline,
         content: Text('Timetable exported to: $filePath'),
         actions: [AppButton(label: 'OK', onTap: () => Navigator.pop(context))],
@@ -1269,7 +1204,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
               ToastService.showSuccess('Link turned off. Calendars using it stop updating.');
               navigator.pop();
             } catch (e) {
-              ToastService.showError('Could not turn the link off: $e');
+              SecureLogger.error('UI', 'Could not turn the link off', e);
+              ToastService.showError(
+                'Couldn\'t turn the link off. Check your connection and try again.',
+              );
             }
           },
         ),
@@ -1287,7 +1225,6 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       return;
     }
 
-    // Check for incomplete course selections
     final warnings = timetableService.getIncompleteSelectionWarnings(
       tt.selectedSections,
       tt.availableCourses,
@@ -1301,10 +1238,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
     if (!mounted) return;
 
-    // Show export options dialog
-    final ExportOptions? exportOptions = await showDialog<ExportOptions>(
-      context: context,
-      builder: (context) => const ExportOptionsDialog(),
+    final ExportOptions? exportOptions = await ExportOptionsDialog.show(
+      context,
     );
 
     if (exportOptions == null) return; // User cancelled
@@ -1332,11 +1267,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
               child: Theme(
                 data: exportTheme,
                 child: Material(
-                  // Both axes are left unbounded so the grid, and the exam schedule
-                  // under it, size to content. A fixed capture width used to be
-                  // needed because the old grid's columns were a fixed size; now
-                  // that columns divide the available width, pinning it to 2000 px
-                  // would stretch a three-day timetable into three 600 px columns.
+                  // Unbounded on both axes so the grid and the exam table size
+                  // to their content.
                   child: UnconstrainedBox(
                     child: TimetableWidget(
                       timetableSlots: timetableService.generateTimetableSlots(
@@ -1379,7 +1311,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
       AppDialog.adaptive(
         context: context,
-        title: 'Export Successful',
+        title: 'Export successful',
         icon: Icons.check_circle_outline,
         content: Text('Timetable downloaded as: $filePath'),
         actions: [AppButton(label: 'OK', onTap: () => Navigator.pop(context))],
@@ -1390,33 +1322,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
-  /// Opens the Quick Replace flow for the current timetable. Mirrors the
-  /// in-grid Quick Replace button so the action is also reachable from the
-  /// command palette.
-  void openQuickReplace() {
-    final tt = currentTimetable;
-    if (tt == null || tt.selectedSections.isEmpty) return;
-    Navigator.push(
-      context,
-      FadeSlidePageRoute(
-        page: QuickReplaceScreen(
-          availableCourses: tt.availableCourses,
-          selectedSections: tt.selectedSections,
-          onApply: sectionShuffle,
-          creditBasis: creditBasis,
-        ),
-      ),
-    );
-  }
-
-  /// Sends the user to one of the shell's drawer screens — Calendar, CGPA
-  /// Calculator and the rest — from inside the editor.
-  ///
-  /// The editor is a pushed route, so those screens live on a sibling route
-  /// rather than below this one; getting to them means leaving the editor
-  /// first. Deferring the switch via [popThen] keeps the unsaved-changes
-  /// prompt honest: back out of it and the shell stays exactly where it was
-  /// rather than having silently moved underneath.
+  /// Opens one of the shell's screens from inside the editor. [popThen] waits
+  /// for the unsaved-changes prompt, so cancelling leaves the shell untouched.
   void navigateToShellScreen(DrawerScreen screen) {
     popThen(context, () => AppShell.goTo(screen));
   }
@@ -1440,10 +1347,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     if (!mounted || result == null || tt == null) return;
     try {
       _pushUndo('Apply generated timetable');
-      // Clear current selections
       tt.selectedSections.clear();
 
-      // Add new selections from generator
       for (final section in result.sections) {
         timetableService.addSectionWithoutSaving(
           section.courseCode,
@@ -1451,23 +1356,22 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           tt,
         );
       }
-      // The run's basis replaces the timetable's, along with everything else
-      // that was on it. The service builds selections without com cods, so
-      // without this a contact-hours run lands as untagged sections that fall
-      // back to their unit variant and get counted against the wrong cap.
+      // The service builds selections without com cods; without this a
+      // contact-hours run would be counted in units.
       _restateOn(tt, result.creditBasis);
       await timetableService.saveTimetable(tt);
 
       if (!mounted) return;
       setState(() {});
 
-      ToastService.showSuccess('Generated timetable applied successfully!');
+      ToastService.showSuccess('Timetable applied');
     } catch (e) {
       showErrorDialog('Error applying generated timetable: $e');
     }
   }
 
-  Future<void> openAddSwap() async {
+  /// [replacing] opens it on replacing a course instead of adding one.
+  Future<void> openAddSwap({bool replacing = false}) async {
     final tt = currentTimetable;
     if (tt == null) return;
 
@@ -1484,6 +1388,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           ],
           record: _academicRecord,
           allowSectionClash: () => allowSectionClash,
+          onReplace: sectionShuffle,
+          replacing: replacing,
           revision: _selectionRevision,
           undoRedo: undoRedoService,
           onUndo: undo,
@@ -1499,9 +1405,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Saved indicator
-  // ---------------------------------------------------------------------------
+  // -- Saved indicator --
   bool _showSavedIndicator = false;
   bool get showSavedIndicator => _showSavedIndicator;
   Timer? _savedIndicatorTimer;
@@ -1518,9 +1422,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     _savedIndicatorTimer?.cancel();
   }
 
-  // ---------------------------------------------------------------------------
-  // Shared helpers
-  // ---------------------------------------------------------------------------
+  // -- Shared helpers --
 
   void initializeUserSettings() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1539,9 +1441,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Shared UI builders
-  // ---------------------------------------------------------------------------
+  // -- Shared UI builders --
 
   /// Wraps [buildCoursesPanel] with a slim header carrying the collapse
   /// control, shown only in the wide two-pane layout.
@@ -1592,11 +1492,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     );
   }
 
-  /// The folded state of the course panel: a narrow rail that restores the full
-  /// panel (tap the label or the chevron) while the grid spans the freed width.
-  /// The two build actions live here too — on wide layouts they only otherwise
-  /// dock under the open panel (buildFABs is null), so folding must not strand
-  /// them.
+  /// The folded course panel: a narrow rail that restores it. Carries the build
+  /// actions too, which otherwise sit under the open panel.
   Widget _buildCollapsedCoursesRail() {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
@@ -1639,7 +1536,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
               const Divider(height: 1, indent: 8, endIndent: 8),
               IconButton(
                 icon: const Icon(Icons.swap_horiz),
-                tooltip: 'Add / Swap',
+                tooltip: 'Add / Replace',
                 visualDensity: VisualDensity.compact,
                 onPressed: openAddSwap,
               ),
@@ -1673,7 +1570,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   Widget buildCoursesPanel({VoidCallback? onPanelChanged}) {
     final tt = currentTimetable!;
     final scheme = Theme.of(context).colorScheme;
-    return ColoredBox(
+    return Material(
       color: scheme.surface,
       child: Column(
         children: [
@@ -1729,14 +1626,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     );
   }
 
-  /// The two "build my timetable" actions, docked under the courses panel on
-  /// wide layouts.
-  ///
-  /// They used to be Scaffold FABs, which put them over the bottom-right of the
-  /// *grid* — and in fit-to-screen the grid fills its panel exactly, so there
-  /// was no scrolling the Friday/Saturday cells out from under them. Docking
-  /// here costs the grid nothing. Compact layouts keep these actions in the bottom dock, where they stay
-  /// reachable while the timetable remains the primary surface.
+  /// The "build my timetable" actions, docked under the courses panel on wide
+  /// layouts so they never cover the grid.
   Widget _buildBuildActionsBar() {
     final scheme = Theme.of(context).colorScheme;
     return Container(
@@ -1754,7 +1645,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
               key: TutorialKeys.addSwapFab,
               onPressed: openAddSwap,
               icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-              label: const Text('Add / Swap'),
+              label: const Text('Add / Replace'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 42),
                 side: BorderSide(color: scheme.outline.withValues(alpha: 0.25)),
@@ -1785,7 +1676,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         ResponsiveService.isMobile(context) ||
         ResponsiveService.isTablet(context);
     final scheme = Theme.of(context).colorScheme;
-    return ColoredBox(
+    return Material(
       color: scheme.surface,
       child: Column(
         children: [
@@ -1842,7 +1733,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                 selectedSections: tt.selectedSections,
                 creditBasis: tt.creditBasis,
                 onCreditBasisChanged: setCreditBasis,
-                onSectionShuffle: sectionShuffle,
+                onReplace: () => openAddSwap(replacing: true),
                 onSwitchSection: addSection,
                 onUndo: isMobile ? undo : null,
                 onRedo: isMobile ? redo : null,
@@ -1858,7 +1749,11 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
             )),
                 // Outside the RepaintBoundary, so exports never include it.
                 if (tt.selectedSections.isEmpty)
-                  Center(child: _buildEmptyTimetableCard()),
+                  Center(
+                    child: SingleChildScrollView(
+                      child: _buildEmptyTimetableCard(),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1867,9 +1762,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     );
   }
 
-  /// What a new student sees on an empty grid: the one step most of them
-  /// need first. Without it a guest landed on a blank week and an unlabelled
-  /// toolbar, and the compulsory-course loader sat in the overflow menu.
+  /// What a new student sees on an empty grid: the step most of them need
+  /// first.
   Widget _buildEmptyTimetableCard() {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -1896,8 +1790,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
               ),
               const SizedBox(height: AppDesign.spacingSm),
               Text(
-                'Choose your branch and semester to add all your compulsory '
-                'courses in one go. You can add electives after.',
+                'Most people add their compulsory courses first, then electives.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1919,6 +1812,22 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                   onTap: () => openTool(AppTool.sampleTimetables),
                 ),
               ],
+              const SizedBox(height: AppDesign.spacingSm),
+              AppButton(
+                label: 'Generate one for me',
+                icon: Icons.auto_awesome_mosaic,
+                variant: AppButtonVariant.secondary,
+                expand: true,
+                onTap: openGenerator,
+              ),
+              const SizedBox(height: AppDesign.spacingSm),
+              AppButton(
+                label: 'Pick courses myself',
+                icon: Icons.search_rounded,
+                variant: AppButtonVariant.secondary,
+                expand: true,
+                onTap: openAddSwap,
+              ),
             ],
           ),
         ),
@@ -1927,89 +1836,15 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   }
 
   void _showStatsSheet(BuildContext context) {
-    final tt = currentTimetable;
-    if (tt == null) return;
-
-    Widget statsContent(BuildContext ctx) => TimetableStatsPanel(timetable: tt);
-
-    final isMobile = ResponsiveService.isMobile(context);
-    if (isMobile) {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder:
-            (ctx) => DraggableScrollableSheet(
-              initialChildSize: 0.7,
-              minChildSize: 0.4,
-              maxChildSize: 0.95,
-              expand: false,
-              builder:
-                  (ctx, scrollController) => Column(
-                    children: [
-                      const SizedBox(height: 8),
-                      Container(
-                        width: 32,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Theme.of(
-                            ctx,
-                          ).colorScheme.onSurface.withValues(alpha: 0.2),
-                          borderRadius: AppDesign.borderRadiusXxs,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          'Timetable Stats',
-                          style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Expanded(child: statsContent(ctx)),
-                    ],
-                  ),
-            ),
-      );
-    } else {
-      showDialog(
-        context: context,
-        builder:
-            (ctx) => Dialog(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 520,
-                  maxHeight: 650,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
-                      child: Row(
-                        children: [
-                          Text(
-                            'Timetable Stats',
-                            style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const Spacer(),
-                          IconButton(
-                            icon: const Icon(Icons.close),
-                            onPressed: () => Navigator.pop(ctx),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Flexible(child: statsContent(ctx)),
-                  ],
-                ),
-              ),
-            ),
-      );
-    }
+    showTimetableStats(
+      context,
+      timetable: () => currentTimetable,
+      revision: _selectionRevision,
+      canSwitch: !ConfigService().isPastTerm(currentTimetable?.term),
+      onSwitch: addSection,
+      onUndo: undo,
+      onReplaceCourse: () => openAddSwap(replacing: true),
+    );
   }
 
   Widget buildEditorTitle({required bool standalone}) {
@@ -2369,7 +2204,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   Widget buildBodyLayout(bool isWideScreen) {
     final scheme = Theme.of(context).colorScheme;
     if (isWideScreen) {
-      return SectionPreviewScope(child: ColoredBox(
+      return SectionPreviewScope(child: Material(
         color: scheme.surface,
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -2587,55 +2422,36 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
   /// Compact-layout chooser for automatic generation or manual section work.
   void _showMobileBuildActions(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    showModalBottomSheet(
+    AppDialog.adaptive<void>(
       context: context,
-      builder:
-          (ctx) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 8),
-                Container(
-                  width: 32,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: scheme.onSurface.withValues(alpha: 0.2),
-                    borderRadius: AppDesign.borderRadiusXxs,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  leading: Icon(
-                    Icons.auto_awesome_mosaic,
-                    color: scheme.primary,
-                  ),
-                  title: const Text('TT Generator'),
-                  subtitle: const Text('Auto-generate a clash-free timetable'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    openGenerator();
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Icons.swap_horiz, color: scheme.secondary),
-                  title: const Text('Add / Swap Courses'),
-                  subtitle: const Text('Add a course or swap sections'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    openAddSwap();
-                  },
-                ),
-                const SizedBox(height: 8),
-              ],
-            ),
+      title: 'Change this timetable',
+      icon: Icons.tune_rounded,
+      content: Column(
+        children: [
+          AppDialogOption(
+            icon: Icons.auto_awesome_mosaic,
+            title: 'TT Generator',
+            subtitle: 'Finds timetables with no clashes',
+            onTap: () {
+              Navigator.pop(context);
+              openGenerator();
+            },
           ),
+          AppDialogOption(
+            icon: Icons.swap_horiz_rounded,
+            title: 'Add / Replace',
+            subtitle: 'Add a course, or change one you have',
+            onTap: () {
+              Navigator.pop(context);
+              openAddSwap();
+            },
+          ),
+        ],
+      ),
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Import / Export
-  // ---------------------------------------------------------------------------
+  // -- Import / Export --
 
   void onCampusChanged(Campus campus);
 
@@ -2647,7 +2463,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
       final shouldReplace = await AppDialog.confirm(
         context: context,
-        title: 'Import Timetable',
+        title: 'Import timetable',
         message:
             'Are you sure you want to import "${importedTimetable.name}"?\n\n'
             'This will replace your current timetable with the imported one.\n\n'
@@ -2685,7 +2501,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
         if (!mounted) return;
         ToastService.showSuccess(
-          'Timetable "${importedTimetable.name}" imported successfully!',
+          'Timetable "${importedTimetable.name}" imported',
         );
       }
     } catch (e) {
@@ -2707,7 +2523,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       if (!mounted) return;
       AppDialog.adaptive(
         context: context,
-        title: 'Export Successful',
+        title: 'Export successful',
         icon: Icons.check_circle_outline,
         content: Text('Timetable exported to: $filePath'),
         actions: [
@@ -2738,14 +2554,11 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   Future<void> logout() async {
     final guest = authService.isGuest;
     if (hasUnsavedChanges) {
-      final leave = await AppDialog.confirm(
+      final leave = await AppDialog.confirmLeave(
         context: context,
-        title: 'Unsaved changes',
-        message:
-            'You have changes that aren\'t saved. '
-            '${guest ? 'Sign in' : 'Sign out'} anyway and lose them?',
-        confirmLabel: guest ? 'Sign in' : 'Sign out',
-        isDangerous: true,
+        message: 'This timetable has changes you haven\'t saved.',
+        verb: guest ? 'sign in' : 'sign out',
+        save: saveTimetable,
       );
       if (!mounted || !leave) return;
     }

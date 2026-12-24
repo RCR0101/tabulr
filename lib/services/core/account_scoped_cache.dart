@@ -1,6 +1,4 @@
-/// A single-entry in-memory cache that can only be read by the owner that
-/// populated it. This prevents process-wide service singletons from returning
-/// one account's data after Firebase switches to another account.
+/// An in-memory cache only the account that filled it can read.
 class AccountScopedCache<T> {
   Object? _owner;
   T? _value;

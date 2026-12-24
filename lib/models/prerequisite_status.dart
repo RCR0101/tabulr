@@ -1,17 +1,8 @@
 import 'academic_record.dart';
 import 'prerequisite.dart';
 
-/// A student's standing against one course's prerequisite groups.
-///
-/// The prerequisite data says what a course needs (a set of AND-ed groups, each
-/// an OR of acceptable courses); the CGPA record says what has been cleared.
-/// Pairing them turns an abstract chain into "you can take this" or "you still
-/// need X".
-///
-/// A group is *cleared* when any one of its options has been passed. Requirement
-/// types come from the source as `pre` (must precede), `co/pre` (may be taken
-/// alongside) and `nan` (unclear); only `pre` can actually block, so the buckets
-/// are kept apart rather than lumped together.
+/// A student's standing against one course's prerequisite groups. A group is
+/// cleared when any option has been passed; only `pre` groups can block.
 class PrerequisiteStatus {
   /// Groups the student has satisfied (at least one option cleared).
   final List<PrerequisiteGroup> cleared;
@@ -53,11 +44,8 @@ class PrerequisiteStatus {
       concurrent.isNotEmpty ||
       unclear.isNotEmpty;
 
-  /// Null when unknowable — no record, or nothing to check.
-  ///
-  /// [unclear] groups deliberately do not make this false: guessing that a
-  /// student is blocked by a requirement the data cannot describe would be worse
-  /// than staying quiet.
+  /// Null when there is no record or nothing to check. [unclear] groups don't
+  /// make this false.
   bool? get isMet {
     if (!hasRecord || !hasAnyRequirement) return null;
     return outstanding.isEmpty;

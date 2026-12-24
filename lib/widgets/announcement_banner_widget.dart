@@ -36,7 +36,6 @@ class _TopAnnouncementWidgetState extends State<TopAnnouncementWidget> {
           return const SizedBox.shrink();
         }
 
-        // Check if we should show the announcement
         final announcementText = _announcementService.getAnnouncementText(
           _userSettingsService.dontShowTopUpdated,
         );

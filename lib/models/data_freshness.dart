@@ -1,7 +1,5 @@
-/// When the data for the term now underway should have been uploaded by.
-///
-/// Odd-semester booklets come out in July and even-semester ones in December,
-/// so anything last touched before then is left over from the previous term.
+/// When this term's data should have been uploaded by: July for odd semesters,
+/// December for even ones.
 DateTime currentTermStart(DateTime now) {
   if (now.month == 12) return DateTime(now.year, 12);
   if (now.month >= 7) return DateTime(now.year, 7);

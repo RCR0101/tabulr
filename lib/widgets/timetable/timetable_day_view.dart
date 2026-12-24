@@ -11,10 +11,7 @@ import 'course_palette.dart';
 import 'timetable_agenda.dart';
 import 'timetable_blocks.dart';
 
-/// One day at a time, opening on today. Swipe or tap a day to move.
-///
-/// What a phone gets by default: the week grid has six columns to fit in the
-/// width of one, and the question asked on a phone is usually "what's next?".
+/// One day at a time, opening on today. The default on phones.
 class TimetableDayView extends StatefulWidget {
   const TimetableDayView({
     super.key,
@@ -116,11 +113,13 @@ class _TimetableDayViewState extends State<TimetableDayView> {
           '${getDayName(day)}${day == today ? ', today' : ''}, ${_count(classes.length)}',
       excludeSemantics: true,
       onTap: () => _goTo(day.index),
-      child: AppTappable(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: AppTappable(
+        borderRadius: AppDesign.chipBorderRadius(context),
         behavior: HitTestBehavior.opaque,
         onTap: () => _goTo(day.index),
         child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 2),
           constraints: const BoxConstraints(minHeight: 48),
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -155,6 +154,7 @@ class _TimetableDayViewState extends State<TimetableDayView> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

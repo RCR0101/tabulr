@@ -4,6 +4,9 @@ import '../../services/parsers/performance_sheet_parser.dart';
 import '../../utils/grade_utils.dart' as grade_utils;
 
 import '../../utils/design_constants.dart';
+import '../common/app_button.dart';
+import '../common/app_dialog.dart';
+
 class PerformanceSheetPreviewDialog extends StatelessWidget {
   final ParsedPerformanceSheet parsed;
   final List<AllCourse> allCourses;
@@ -21,74 +24,42 @@ class PerformanceSheetPreviewDialog extends StatelessWidget {
       courseMap[course.courseCode.toUpperCase()] = course;
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (parsed.studentName != null)
-          Column(
+    final scheme = Theme.of(context).colorScheme;
+    return AppDialogFrame(
+      title: 'Import your performance sheet',
+      subtitle: [
+        if (parsed.studentName != null) parsed.studentName!,
+        '${parsed.totalCourses} course${parsed.totalCourses == 1 ? '' : 's'}',
+        if (parsed.cgpa != null) 'CGPA ${parsed.cgpa!.toStringAsFixed(2)}',
+      ].join('  ·  '),
+      icon: Icons.description_outlined,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                parsed.studentName!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                ),
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 20,
+                color: AppDesign.warning(context),
               ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primaryContainer,
-            borderRadius: AppDesign.buttonBorderRadius(context),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _SummaryItem(label: 'Semesters', value: '${parsed.semesters.length}'),
-              _SummaryItem(label: 'Courses', value: '${parsed.totalCourses}'),
-              if (parsed.cgpa != null)
-                _SummaryItem(label: 'CGPA', value: parsed.cgpa!.toStringAsFixed(2)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.errorContainer,
-            borderRadius: AppDesign.buttonBorderRadius(context),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.warning_amber_outlined, color: Theme.of(context).colorScheme.error, size: 20),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'This will override existing data for the imported semesters.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
+                  'What you have saved for these semesters will be replaced.',
+                  style: TextStyle(color: scheme.onSurface),
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.4,
-          ),
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: parsed.semesters.length,
-            itemBuilder: (context, index) {
-              final semester = parsed.semesters[index];
-              return ExpansionTile(
+          const SizedBox(height: 12),
+          for (final semester in parsed.semesters)
+            ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                shape: const Border(),
                 title: Text(semester.normalizedName),
-                subtitle: Text('${semester.courses.length} courses', style: Theme.of(context).textTheme.bodySmall),
+                subtitle: Text('${semester.courses.length} course${semester.courses.length == 1 ? '' : 's'}', style: Theme.of(context).textTheme.bodySmall),
                 children: semester.courses.map((course) {
                   final lookup = courseMap[course.courseCode.toUpperCase()];
                   final notFound = lookup == null;
@@ -126,19 +97,16 @@ class PerformanceSheetPreviewDialog extends StatelessWidget {
                     ),
                   );
                 }).toList(),
-              );
-            },
-          ),
+              ),
+        ],
+      ),
+      actions: [
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.pop(context, false),
         ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            const SizedBox(width: 8),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Import')),
-          ],
-        ),
+        AppButton(label: 'Import', onTap: () => Navigator.pop(context, true)),
       ],
     );
   }
@@ -146,32 +114,4 @@ class PerformanceSheetPreviewDialog extends StatelessWidget {
   Color _getGradeColor(String? grade, BuildContext context) => grade == null
       ? Theme.of(context).colorScheme.surfaceContainerHighest
       : grade_utils.getGradeColor(grade, scheme: Theme.of(context).colorScheme);
-}
-
-class _SummaryItem extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _SummaryItem({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.onPrimaryContainer,
-          ),
-        ),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onPrimaryContainer.withValues(alpha: 0.7),
-          ),
-        ),
-      ],
-    );
-  }
 }

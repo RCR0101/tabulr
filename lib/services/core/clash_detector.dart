@@ -4,26 +4,7 @@ import '../../models/timetable.dart';
 import '../../utils/datetime_utils.dart';
 import '../data/campus_service.dart';
 
-/// Detects scheduling conflicts between selected course sections.
-///
-/// ## Strategy
-///
-/// **Class clashes** — builds a `Map<"day_hour", List<SelectedSection>>`;
-/// any key with >1 entry is a conflict. O(total scheduled slots).
-///
-/// **Exam clashes** — builds two maps keyed by `"isoDate_timeSlot"`, one for
-/// midsems and one for compres. Two courses sharing a key clash.
-///
-/// ## Hook points
-///
-/// - To add a new clash type, create a `_detectXxxClashes` method and append
-///   its results in [detectClashes].
-/// - [canAddSection] is the UI gatekeeper — it must remain fast (called on
-///   every section tap). It delegates to [detectClashes] after a trial add.
-/// - [checkScheduleConflicts] / [checkExamConflicts] serve the add/swap
-///   screen where conflict info is shown per-section rather than globally.
-/// - [findSafeCombination] does a cartesian search across section types for
-///   one course, returning the first combination with zero conflicts.
+/// Detects class and exam clashes between selected sections.
 class ClashDetector {
   /// Returns all class-time and exam clashes among [selectedSections].
   static List<ClashWarning> detectClashes(List<SelectedSection> selectedSections, List<Course> courses) {
@@ -59,7 +40,6 @@ class ClashDetector {
         var day = dayHour[0];
         var hour = int.parse(dayHour[1]);
 
-        // Create descriptive message with section details
         var sectionDetails = conflictingSections.map((s) => '${s.courseCode}-${s.sectionId}').join(', ');
         var dayEnum = DayOfWeek.values.firstWhere(
           (d) => d.toString() == day,
@@ -79,12 +59,8 @@ class ClashDetector {
     return warnings;
   }
 
-  /// Looks up a course by code, returning null instead of throwing when the
-  /// code is not in [courses] (e.g. stale local data after an admin removal).
-  /// Optional [index] (courseCode -> Course) turns the lookup O(1). Callers
-  /// that check many courses against the same catalog — the "check all" flow
-  /// scans ~2,800 — should build it once and thread it through; everyone else
-  /// passes nothing and keeps the linear scan.
+  /// Looks up a course by code, or null when it is gone. Pass [index] when
+  /// checking many courses.
   static Course? _findCourse(List<Course> courses, String courseCode,
       [Map<String, Course>? index]) {
     if (index != null) return index[courseCode];
@@ -160,27 +136,16 @@ class ClashDetector {
     return warnings;
   }
 
-  /// Whether [newSection] can be added without creating any error-level clash.
-  ///
-  /// Boolean form of [evaluateAdd] — prefer that when the caller wants to tell
-  /// the user *why* the add was refused.
+  /// Whether [newSection] can be added without a clash. [evaluateAdd] also
+  /// gives the reason.
   static bool canAddSection(SelectedSection newSection, List<SelectedSection> currentSections, List<Course> courses) {
     return evaluateAdd(newSection, currentSections, courses).isAllowed;
   }
 
-  /// Validates adding [newSection] and reports the reason when it is refused.
-  ///
-  /// Checks run in descending order of severity so the most actionable reason
-  /// wins: duplicate section type, then class-time clash, then exam clash. The
-  /// ordering matters — a section that clashes on both time *and* exams must be
-  /// reported as a class clash, because only exam clashes are overridable.
-  ///
-  /// Set [allowExamClash] to let the user knowingly keep two courses whose exams
-  /// collide (they may intend to drop one, or sit a makeup).
-  ///
-  /// Set [allowSectionClash] to let the user place two sections in the same
-  /// grid cell (the editor's "allow section clashes" bypass). Duplicate section
-  /// types are never bypassed — one course cannot attend two lectures.
+  /// Checks adding [newSection] and gives the reason when refused: duplicate
+  /// type first, then class clash, then exam clash, as only exam clashes are
+  /// overridable. [allowExamClash] and [allowSectionClash] permit those
+  /// clashes; duplicate types are never allowed.
   static AddSectionCheck evaluateAdd(
     SelectedSection newSection,
     List<SelectedSection> currentSections,
@@ -301,7 +266,6 @@ class ClashDetector {
 
   // ── Add/Swap screen conflict-detection methods ──────────────────────
 
-  /// Check a single section for schedule conflicts against existing timetable sections.
   static List<ConflictInfo> checkScheduleConflicts(
     Section section,
     List<SelectedSection> currentTimetableSections,
@@ -330,7 +294,6 @@ class ClashDetector {
     return conflicts;
   }
 
-  /// Check a course's exams for conflicts against existing timetable sections.
   static List<ConflictInfo> checkExamConflicts(
     Course newCourse,
     List<SelectedSection> currentTimetableSections,
@@ -339,7 +302,6 @@ class ClashDetector {
   ]) {
     final conflicts = <ConflictInfo>[];
 
-    // Check for mid-semester exam conflicts
     if (newCourse.midSemExam != null) {
       for (final currentSelected in currentTimetableSections) {
         final currentCourse = _findCourse(availableCourses, currentSelected.courseCode, courseIndex);
@@ -358,7 +320,6 @@ class ClashDetector {
       }
     }
 
-    // Check for comprehensive exam conflicts
     if (newCourse.endSemExam != null) {
       for (final currentSelected in currentTimetableSections) {
         final currentCourse = _findCourse(availableCourses, currentSelected.courseCode, courseIndex);
@@ -390,7 +351,6 @@ class ClashDetector {
     return false;
   }
 
-  /// Check if two exam time slots overlap.
   static bool examTimeSlotsOverlap(TimeSlot slot1, TimeSlot slot2) {
     if (slot1 == slot2) return true;
 
@@ -414,7 +374,6 @@ class ClashDetector {
     List<Course> availableCourses, [
     Map<String, Course>? courseIndex,
   ]) {
-    // Group sections by type
     final Map<SectionType, List<Section>> sectionsByType = {};
     for (final section in course.sections) {
       sectionsByType.putIfAbsent(section.type, () => []).add(section);
@@ -492,7 +451,6 @@ class ClashDetector {
     List<Course> availableCourses, [
     Map<String, Course>? courseIndex,
   ]) {
-    // Check for conflicts with existing selected sections
     for (final entry in combination.entries) {
       final section = _findSection(course, entry.value);
       if (section == null) return false; // Invalid combination references a missing section
@@ -501,11 +459,9 @@ class ClashDetector {
       if (classConflicts.isNotEmpty) return false;
     }
 
-    // Check exam conflicts with current timetable
     final examConflicts = checkExamConflicts(course, currentTimetableSections, availableCourses, courseIndex);
     if (examConflicts.isNotEmpty) return false;
 
-    // Check for internal conflicts within the combination
     final sectionsInCombination = combination.entries
         .map((entry) => _findSection(course, entry.value))
         .whereType<Section>()
@@ -522,7 +478,6 @@ class ClashDetector {
     return true;
   }
 
-  /// Check whether two sections have any overlapping day+hour.
   static bool sectionsConflict(Section section1, Section section2) {
     for (final schedule1 in section1.schedule) {
       for (final schedule2 in section2.schedule) {
@@ -596,9 +551,8 @@ class AddSectionCheck {
 
   bool get isAllowed => blockedBy == null;
 
-  /// Exam clashes are the only refusal a user may override: the courses still
-  /// fit in the weekly grid, and the collision is months away. A class clash is
-  /// never overridable — two sections cannot occupy one cell.
+  /// Only exam clashes can be overridden: two sections can't share a class
+  /// hour.
   bool get isOverridable => blockedBy == AddBlockReason.examClash;
 }
 

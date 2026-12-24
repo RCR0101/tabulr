@@ -8,25 +8,14 @@ import '../services/data/local_cache_service.dart';
 import '../utils/course_code.dart';
 
 /// Reads the prerequisite catalogue, cached in memory and on disk.
-///
-/// A singleton, like every service around it. It used to be a plain class, and
-/// every call site wrote `PrerequisitesRepository()` — so the generator's prereq
-/// warning and the prereq screen each got a fresh instance with an empty
-/// in-memory cache, and re-read and re-deserialised the whole catalogue from
-/// disk on every open. Sharing one instance makes the in-memory cache do the
-/// job it was written for.
 class PrerequisitesRepository {
   static final PrerequisitesRepository _instance =
       PrerequisitesRepository._internal();
   factory PrerequisitesRepository() => _instance;
   PrerequisitesRepository._internal();
 
-  /// Test seam: substitute an in-memory Firestore so the real load paths can be
-  /// exercised without a network. Never set from app code.
-  ///
-  /// Resolved on use rather than held as a field: an eager initializer demands
-  /// Firebase be up the moment anything touches this class, including paths
-  /// that only read the in-memory cache.
+  /// Test seam: an in-memory Firestore. Resolved on use, so touching this class
+  /// doesn't need Firebase up.
   @visibleForTesting
   FirebaseFirestore? firestoreForTest;
 
@@ -39,18 +28,9 @@ class PrerequisitesRepository {
   CollectionReference<Map<String, dynamic>> get _prereqsRef =>
       _firestore.collection(FirestoreCollections.reference).doc(FirestoreCollections.prerequisites).collection(FirestoreCollections.courses);
 
-  /// Freshness marker for the local cache.
-  ///
-  /// Lives on the `reference/prerequisites` document — the parent of the
-  /// `courses` subcollection this repository reads — so it is covered by the
-  /// same rule (`match /reference/prerequisites/{sub=**}`): world-readable,
-  /// admin-writable.
-  ///
-  /// It used to point at a top-level `metadata/prerequisites`, which no rule
-  /// matches. Firestore denied it, `readIfFresh` caught the error and reported
-  /// the cache as stale, and every prereq load fell through to a full scan of
-  /// the collection — hundreds of document reads per load, for every user,
-  /// while the persistent cache was never once used.
+  /// Freshness marker for the local cache. Must stay under
+  /// `reference/prerequisites`: a path no rule matches is denied, which reads
+  /// as a stale cache and rescans the whole collection.
   DocumentReference<Map<String, dynamic>> get _metadataRef =>
       _firestore
           .collection(FirestoreCollections.reference)
@@ -93,11 +73,7 @@ class PrerequisitesRepository {
     _localCache.invalidate(_cacheKey);
   }
 
-  /// Drops the in-memory cache only, leaving the on-disk one intact.
-  ///
-  /// Exists so tests can exercise the persistent tier, which is otherwise
-  /// unreachable once this became a singleton — the previous tests relied on
-  /// constructing a second instance to get an empty in-memory cache.
+  /// Drops the in-memory cache only, so tests can reach the on-disk one.
   @visibleForTesting
   void resetInMemoryCache() => _cache = null;
 
@@ -116,9 +92,7 @@ class PrerequisitesRepository {
     clearCache();
   }
 
-  /// Best-effort freshness bump; the prereq doc write is the source of truth,
-  /// so a failed metadata write must not fail the save. (This is now writable
-  /// by admins — it was silently denied while the marker sat outside the rules.)
+  /// Best-effort: a failed freshness bump must not fail the save.
   Future<void> _bumpMetadata() async {
     try {
       await _metadataRef.set(

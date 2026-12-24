@@ -1,11 +1,7 @@
 import 'academic_record.dart';
 import 'minor_programme.dart';
 
-/// How far one group of a minor is along — "2 of 3 core done".
-///
-/// Split out from the minor-wide total because the two answer different
-/// questions: a student with five electives and no core courses is nowhere
-/// near the minor, however good the overall count looks.
+/// How far along one group of a minor is, such as "2 of 3 core done".
 class MinorGroupProgress {
   const MinorGroupProgress({
     required this.name,
@@ -26,10 +22,6 @@ class MinorGroupProgress {
 }
 
 /// How far a student is through one minor, measured against their CGPA record.
-///
-/// The Bulletin lists a minor's courses; the CGPA record says which have been
-/// cleared. Neither side alone answers "am I close to this?", which is the
-/// question a student browsing minors actually has.
 class MinorProgress {
   /// Courses of this minor cleared with a letter grade other than E.
   final List<MinorCourse> cleared;
@@ -110,9 +102,7 @@ class MinorProgress {
 
     final cleared = <MinorCourse>[];
     final failed = <MinorCourse>[];
-    // The code the student actually cleared, which for an alternative row is
-    // not the one the Bulletin prints first — the CGPA has to be averaged over
-    // what they took.
+    // What the student took, which may be an alternative to the listed code.
     final clearedCodes = <String>[];
     final groups = <MinorGroupProgress>[];
     var units = 0;

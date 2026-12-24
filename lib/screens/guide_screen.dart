@@ -289,7 +289,7 @@ class _GuideScreenState extends State<GuideScreen> {
                     child: Text(
                       section.title.toUpperCase(),
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.6,
                         color: scheme.primary,
@@ -318,6 +318,7 @@ class _GuideScreenState extends State<GuideScreen> {
   Widget _railTile(BuildContext context, GuideTopic topic, bool selected) {
     final scheme = Theme.of(context).colorScheme;
     return AppTappable(
+      borderRadius: BorderRadius.zero,
       onTap: () => _jumpTo(topic.anchor),
       child: Container(
         key: ValueKey('guide-rail-${topic.anchor}'),
@@ -364,7 +365,7 @@ class _GuideScreenState extends State<GuideScreen> {
         children: [
           AppSearchField(
             controller: _search,
-            hint: 'Search — clash, share code, minors, exam seat…',
+            hint: 'Search: clash, share code, minors, exam seat…',
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
           if (!wide) ...[
@@ -520,9 +521,8 @@ class _GuideScreenState extends State<GuideScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 20,
-            height: 20,
-            margin: const EdgeInsets.only(top: 1),
+            width: 24,
+            height: 24,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: scheme.primary.withValues(alpha: 0.12),
@@ -531,7 +531,7 @@ class _GuideScreenState extends State<GuideScreen> {
             child: Text(
               '$number',
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: scheme.primary,
               ),
@@ -627,7 +627,7 @@ class _GuideScreenState extends State<GuideScreen> {
       icon: Icons.search_off,
       title: 'Nothing matches "$_query"',
       subtitle: widget.sections == null
-          ? 'Try a different word — "clash", "share", "minor", "seat".'
+          ? 'Try a different word: "clash", "share", "minor", "seat".'
           : 'Try a different word.',
       actionLabel: 'Clear search',
       actionIcon: Icons.close,
@@ -644,7 +644,7 @@ class _GuideScreenState extends State<GuideScreen> {
       padding: const EdgeInsets.only(top: AppDesign.spacingLg),
       child: Text(
         'Something here out of date, or a feature missing? Report it from the '
-        'Bug Report screen — the guide is part of the app, so it gets fixed the '
+        'Bug Report screen. The guide is part of the app, so it gets fixed the '
         'same way.',
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(

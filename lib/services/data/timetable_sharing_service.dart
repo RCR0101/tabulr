@@ -73,9 +73,7 @@ class TimetableSharingService {
       'ownerId': _authService.bitsDocId,
       'campus': campus,
       'sections': sectionsJson,
-      // Without this the receiver rebuilds a 2026-batch timetable as a units
-      // one: the com cods survive on the sections, but the timetable itself
-      // reopens filtered to the wrong half of the catalogue.
+      // Without this a 2026-batch timetable reopens as a units one.
       'creditBasis': timetable.creditBasis.name,
       if (timetable.term != null && timetable.term!.isNotEmpty)
         'term': timetable.term,
@@ -132,12 +130,9 @@ class TimetableSharingService {
       s.codeUnits.fold(7, (h, c) => (h * 131 + c) % 2147483629).toRadixString(36);
 
   /// The timetable in a link from the MCP server, or null if [code] isn't one.
-  ///
-  /// Such a link holds the picks themselves rather than the id of a stored
-  /// share: `hyderabad-2026-1.CSF212_L1_P1.<check>.~2-1_fewest_gaps`, written
-  /// by openLink in workers/tabulr-mcp/src/tools.js. Throws a
-  /// [FormatException] with a message for the student when the picks can't be
-  /// opened on [campus] with [courses].
+  /// The link holds the picks themselves; openLink in
+  /// workers/tabulr-mcp/src/tools.js writes it. Throws a [FormatException] with
+  /// a message for the student when they can't be opened.
   static Future<SharedTimetableData?> sharedFromPicks(
     String code,
     Campus campus,

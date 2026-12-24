@@ -20,10 +20,12 @@ class TimetableLibraryCard extends StatefulWidget {
     required this.canDelete,
     required this.updatedLabel,
     required this.onOpen,
-    required this.onInsights,
+    required this.onStats,
     required this.onRename,
     required this.onDuplicate,
     required this.onDelete,
+    this.isDefault = false,
+    this.onToggleDefault,
   });
 
   final Timetable timetable;
@@ -37,21 +39,23 @@ class TimetableLibraryCard extends StatefulWidget {
   final bool canDelete;
   final String updatedLabel;
   final ValueChanged<BuildContext> onOpen;
-  final VoidCallback onInsights;
+  final VoidCallback onStats;
   final VoidCallback onRename;
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
+
+  /// The timetable every other page opens on.
+  final bool isDefault;
+
+  /// Null where it can't be one, as for a past semester.
+  final VoidCallback? onToggleDefault;
 
   @override
   State<TimetableLibraryCard> createState() => _TimetableLibraryCardState();
 }
 
 class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
-  bool _hovered = false;
-
-  /// Left edge the title text sits on: the colour dot plus its gap, and the
-  /// drag handle before them when the list is hand-ordered. Everything under
-  /// the title lines up on it instead of guessing a constant.
+  /// Left edge of the title text, which everything under it lines up on.
   double get _titleInset => (widget.isCustomSort ? 32 : 0) + 19;
 
   String _creditsLabel() {
@@ -60,13 +64,12 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
         totalCredits % 1 == 0
             ? totalCredits.toInt().toString()
             : totalCredits.toStringAsFixed(1);
-    return '$value ${widget.creditBasis == CreditBasis.hours ? 'ch' : 'cr'}';
+    return '$value ${widget.creditBasis.label}';
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final metadata = [
       '${widget.courseCodes.length} ${widget.courseCodes.length == 1 ? 'course' : 'courses'}',
       if (widget.totalCredits > 0) _creditsLabel(),
@@ -76,13 +79,9 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
     ].join('  ·  ');
 
     final card = Material(
-      animationDuration: reduceMotion ? Duration.zero : AppDesign.motionFast,
-      color: _hovered ? scheme.surfaceContainerLow : scheme.surface,
+      color: scheme.surface,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onHover: (hovered) {
-          if (_hovered != hovered) setState(() => _hovered = hovered);
-        },
         onTap: () => widget.onOpen(context),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
@@ -129,23 +128,9 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                         const SizedBox(width: 28),
                         SizedBox(width: 210, child: preview),
                         const SizedBox(width: 22),
-                        AnimatedSlide(
-                          offset:
-                              (_hovered && !reduceMotion)
-                                  ? const Offset(0.14, 0)
-                                  : Offset.zero,
-                          duration:
-                              reduceMotion
-                                  ? Duration.zero
-                                  : AppDesign.motionFast,
-                          curve: AppDesign.curveStandard,
-                          child: Icon(
-                            Icons.arrow_forward_rounded,
-                            color:
-                                _hovered
-                                    ? scheme.primary
-                                    : scheme.onSurfaceVariant,
-                          ),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ],
                     ),
@@ -177,10 +162,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             decoration: BoxDecoration(
               borderRadius: radius,
               border: Border.all(
-                color:
-                    _hovered
-                        ? scheme.outline.withValues(alpha: 0.45)
-                        : scheme.outlineVariant.withValues(alpha: .8),
+                color: scheme.outlineVariant.withValues(alpha: .8),
               ),
             ),
             child: ClipRRect(
@@ -267,6 +249,23 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
+        if (widget.isDefault) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              borderRadius: AppDesign.chipBorderRadius(context),
+            ),
+            child: Text(
+              'Default',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: scheme.onPrimaryContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
         if (withMenu) _buildMenu(scheme),
       ],
     );
@@ -277,6 +276,8 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
       tooltip: 'Plan actions',
       onSelected: (value) {
         switch (value) {
+          case 'default':
+            widget.onToggleDefault?.call();
           case 'rename':
             widget.onRename();
           case 'duplicate':
@@ -287,6 +288,13 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
       },
       itemBuilder:
           (context) => [
+            if (widget.onToggleDefault != null)
+              PopupMenuItem(
+                value: 'default',
+                child: Text(
+                  widget.isDefault ? 'Remove as default' : 'Set as default',
+                ),
+              ),
             const PopupMenuItem(value: 'rename', child: Text('Rename')),
             const PopupMenuItem(
               value: 'duplicate',
@@ -332,10 +340,10 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             ),
           ],
           const SizedBox(height: 10),
-          // Looks like what it is, a link to Insights: it read as plain grey
+          // Looks like what it is, a link to the stats: it read as plain grey
           // stats, so nobody found that tapping it opened anything.
           InkWell(
-            onTap: widget.onInsights,
+            onTap: widget.onStats,
             borderRadius: AppDesign.buttonBorderRadius(context),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -346,7 +354,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                   Flexible(
                     child: Text(
                       widget.stats.hasExamClusters
-                          ? 'Clustered exams'
+                          ? widget.stats.tightestExams!.label
                           : widget.stats.summaryLine,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
@@ -355,7 +363,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    'Insights',
+                    'Stats',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: scheme.primary,
                       fontWeight: FontWeight.w600,

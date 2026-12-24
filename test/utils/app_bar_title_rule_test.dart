@@ -76,7 +76,7 @@ void main() {
     await pump(
       tester,
       mobile: true,
-      workspace: AppWorkspace.exams,
+      workspace: AppWorkspace.admin,
       title: 'Exam Seating',
     );
     expect(find.text('Exam Seating'), findsOneWidget);

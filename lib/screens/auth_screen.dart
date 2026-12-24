@@ -74,7 +74,7 @@ class _AuthScreenState extends State<AuthScreen> {
       final message =
           e is AuthFlowException
               ? e.message
-              : 'Failed to sign in with Google. Please try again.';
+              : 'Couldn\'t sign in with Google. Please try again.';
       _showErrorDialog(message, translate: false);
     } finally {
       // On success AuthWrapper navigates away and disposes this screen before
@@ -269,7 +269,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         : const Icon(Icons.login_rounded),
                 label: Text(
                   _activeAction == _AuthAction.google
-                      ? 'Signing in...'
+                      ? 'Signing in…'
                       : 'Sign in with Google',
                   style: const TextStyle(
                     fontSize: 15,
@@ -333,7 +333,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         : const Icon(Icons.person_outline_rounded),
                 label: Text(
                   _activeAction == _AuthAction.guest
-                      ? 'Opening Tabulr...'
+                      ? 'Opening Tabulr…'
                       : 'Continue as Guest',
                   style: const TextStyle(
                     fontSize: 15,
@@ -353,9 +353,8 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  /// Someone opened a `/s/<code>` link. Without this the page reads like any
-  /// other visit, and a guest who skips sign-in loses the link: shared
-  /// timetables only open for BITS accounts (firestore.rules).
+  /// Shown when a `/s/<code>` link was opened: only BITS accounts can read it,
+  /// so skipping sign-in loses it.
   Widget _sharedLinkNotice() {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -439,9 +438,8 @@ class _SchedulePreviewState extends State<_SchedulePreview> {
   late final _WeekLoad _load =
       _WeekLoad.values[_random.nextInt(_WeekLoad.values.length)];
 
-  /// Per day, each class as (left, width) fractions of the track. The track is
-  /// cut into one slot per class and each class sits somewhere in its own
-  /// slot, so classes never overlap however many there are.
+  /// Per day, each class as (left, width) fractions of the track, one slot per
+  /// class so they never overlap.
   late final List<List<(double, double)>> _days = [
     for (var day = 0; day < 5; day++) _day(),
   ];

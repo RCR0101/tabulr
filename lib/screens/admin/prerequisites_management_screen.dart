@@ -6,10 +6,11 @@ import '../../services/data/courses_master_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 import '../../utils/page_transitions.dart';
-import '../../models/app_theme.dart';
+import '../../widgets/common/course_picker.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/shimmer_loading.dart';
+import '../../widgets/common/app_dropdown.dart';
 
 /// Admin CRUD for course prerequisites (`reference/prerequisites/courses`).
 class PrerequisitesManagementScreen extends StatefulWidget {
@@ -373,123 +374,12 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
     });
   }
 
-  Future<String?> _pickCourse(String title) async {
-    final ctrl = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder:
-          (ctx) => Dialog(
-            insetPadding: const EdgeInsets.all(16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400, maxHeight: 240),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Autocomplete<CourseMasterEntry>(
-                      initialValue: TextEditingValue(text: ctrl.text),
-                      optionsBuilder: (v) {
-                        if (v.text.isEmpty) return const [];
-                        final q = v.text.toUpperCase();
-                        return _masterService.allCourses
-                            .where(
-                              (c) =>
-                                  c.courseCode.toUpperCase().contains(q) ||
-                                  c.title.toUpperCase().contains(q),
-                            )
-                            .take(8);
-                      },
-                      displayStringForOption: (c) => c.courseCode,
-                      onSelected: (c) => ctrl.text = c.courseCode,
-                      optionsViewBuilder:
-                          (ctx, onSelected, options) => Align(
-                            alignment: Alignment.topLeft,
-                            child: Material(
-                              elevation: 4,
-                              borderRadius: BorderRadius.circular(
-                                ThemeGeometry.of(ctx).dialogRadius,
-                              ),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxHeight: 200,
-                                  maxWidth: 360,
-                                ),
-                                child: ListView.builder(
-                                  padding: EdgeInsets.zero,
-                                  shrinkWrap: true,
-                                  itemCount: options.length,
-                                  itemBuilder: (_, i) {
-                                    final c = options.elementAt(i);
-                                    return ListTile(
-                                      dense: true,
-                                      title: Text(
-                                        c.courseCode,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        c.title,
-                                        style: const TextStyle(fontSize: 12),
-                                      ),
-                                      onTap: () => onSelected(c),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                          ),
-                      // No writes or listeners: this runs per keystroke.
-                      fieldViewBuilder: (_, textCtrl, focusNode, __) {
-                        return TextField(
-                          controller: textCtrl,
-                          focusNode: focusNode,
-                          onChanged: (v) => ctrl.text = v,
-                          style: AppDesign.fieldText(context, size: 14),
-                          decoration: AppDesign.inputDecoration(
-                            ctx,
-                            label: 'Course Code',
-                            hint: 'e.g. CS F211',
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        AppButton(
-                          label: 'Cancel',
-                          variant: AppButtonVariant.ghost,
-                          onTap: () => Navigator.pop(ctx),
-                        ),
-                        const SizedBox(width: 8),
-                        AppButton(
-                          label: 'Add',
-                          icon: Icons.add_rounded,
-                          onTap: () => Navigator.pop(ctx, ctrl.text.trim()),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-    );
-    ctrl.dispose();
-    return result;
-  }
+  Future<String?> _pickCourse(String title) => pickCourse(
+    context,
+    title: title,
+    allowUnlisted: true,
+    search: (q) => searchCatalog(_masterService.allCourses, q),
+  );
 
   Future<void> _save() async {
     final code = _codeCtrl.text.trim().toUpperCase();
@@ -641,40 +531,24 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
               ),
               const Spacer(),
               // Type applies to the whole requirement.
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  borderRadius: AppDesign.inputBorderRadius(context),
-                  border: Border.all(
-                    color: scheme.outline.withValues(alpha: 0.15),
+              AppDropdown<String>(
+                    value: _types.contains(g.type) ? g.type : 'pre',
+                    textStyle: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                    items:
+                        _types
+                            .map(
+                              (t) => DropdownMenuItem(
+                                value: t,
+                                child: Text(_typeLabels[t] ?? t),
+                              ),
+                            )
+                            .toList(),
+                    onChanged: (v) => setState(() => g.type = v ?? 'pre'),
                   ),
-                ),
-                child: DropdownButton<String>(
-                  // A square highlight inside a rounded box reads as a stray
-                  // grey block; the box border is the focus affordance.
-                  focusColor: Colors.transparent,
-                  value: _types.contains(g.type) ? g.type : 'pre',
-                  underline: const SizedBox.shrink(),
-                  isDense: true,
-                  borderRadius: AppDesign.inputBorderRadius(context),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
-                  ),
-                  items:
-                      _types
-                          .map(
-                            (t) => DropdownMenuItem(
-                              value: t,
-                              child: Text(_typeLabels[t] ?? t),
-                            ),
-                          )
-                          .toList(),
-                  onChanged: (v) => setState(() => g.type = v ?? 'pre'),
-                ),
-              ),
               IconButton(
                 icon: Icon(
                   Icons.delete_outline_rounded,

@@ -70,10 +70,8 @@ void main() {
     });
 
     test('the basis is the run\'s, not inferred from what got picked', () async {
-      // Asking for a credits run with an hours course mandatory must not
-      // quietly become an hours run: the screen's toggle decides, and the
-      // mismatch shows up as the course contributing nothing rather than as a
-      // silently switched timetable.
+      // The screen's toggle decides the basis, even with an hours course
+      // mandatory.
       final generated = await TimetableGenerator.generateTimetables(
         [hoursCourse('CHEM U101', hours: 7, hour: 1)],
         TimetableConstraints(
@@ -125,9 +123,7 @@ void main() {
     });
 
     test('a credit-hours run stops at the credit-hours cap', () async {
-      // The regression this pins: the optional loop skipped its cap check
-      // whenever the basis was not units, so a 2026 run packed a timetable
-      // past 70 contact hours. 20 + six 12s is 92 if nothing stops it.
+      // 20 + six 12s is 92 hours if nothing enforces the cap of 70.
       final courses = [
         hoursCourse('CORE U100', hours: 20, hour: 1),
         for (var i = 0; i < 6; i++)

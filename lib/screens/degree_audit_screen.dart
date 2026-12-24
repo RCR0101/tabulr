@@ -13,13 +13,14 @@ import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/app_tools.dart';
 import '../widgets/command_palette.dart';
+import '../widgets/common/app_tappable.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
+import 'course_screen.dart';
 
-/// P1 graduation audit: the student's transcript diffed against their degree's
-/// core requirements, plus how many electives they've already cleared. See
-/// [DegreeAuditor] for the scope (core-backed; no invented elective targets).
+/// The student's transcript against their degree's core courses, plus electives
+/// cleared. See [DegreeAuditor].
 class DegreeAuditScreen extends StatefulWidget {
   const DegreeAuditScreen({super.key});
 
@@ -164,9 +165,8 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
     }
   }
 
-  /// P2: which remaining cores gate the rest and run in only one semester, plus
-  /// the longest prereq chain still ahead. Best-effort — if the history or
-  /// prereq data can't load, the audit above still renders.
+  /// Which remaining cores hold up the rest. If the data can't load, the audit
+  /// above still shows.
   Future<BottleneckReport?> _analyzeBottlenecks(DegreeAudit audit) async {
     final remaining = <String>{
       for (final r in [
@@ -220,6 +220,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
         ),
         actions: [
           PopupMenuButton<int>(
+            borderRadius: AppDesign.buttonBorderRadius(context),
             tooltip: _batchOverride == null
                 ? 'Curriculum year (from ID)'
                 : 'Curriculum year (override)',
@@ -629,7 +630,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                 text.labelSmall!.copyWith(
                   color: color.withValues(alpha: 0.9),
                   fontWeight: FontWeight.w600,
-                  fontSize: 10.5,
+                  fontSize: 12,
                 ),
               ),
             ),
@@ -724,10 +725,18 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                           Row(
                             children: [
                               Flexible(
-                                child: Text(
-                                  item.courseCode,
-                                  style: text.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
+                                child: AppTappable(
+                                  onTap:
+                                      () => CourseScreen.open(
+                                        context,
+                                        item.courseCode,
+                                      ),
+                                  child: Text(
+                                    item.courseCode,
+                                    style: text.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: scheme.primary,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -746,7 +755,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                                     'from ${item.overflowFrom}',
                                     style: text.labelSmall?.copyWith(
                                       color: scheme.primary,
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -784,7 +793,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                           style: AppDesign.tabular(
                             text.labelSmall!.copyWith(
                               color: scheme.onSurfaceVariant,
-                              fontSize: 10.5,
+                              fontSize: 12,
                             ),
                           ),
                         ),

@@ -1,3 +1,4 @@
+import '../utils/name_utils.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../models/elective_pool.dart';
 import '../services/data/academic_record_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/course_descriptions.dart';
 import '../services/data/course_history_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/profile_service.dart';
@@ -19,22 +21,22 @@ import '../utils/branch_constants.dart';
 import '../utils/debouncer.dart';
 import '../utils/design_constants.dart';
 import '../utils/error_messages.dart';
-import '../utils/name_utils.dart';
 import '../utils/page_info_helper.dart';
-import '../widgets/common/app_button.dart';
-import '../widgets/common/app_dialog.dart';
+import '../widgets/campus_selector_widget.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_search_field.dart';
-import '../widgets/command_palette.dart';
 import '../widgets/common/course_record_badge.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
+import '../widgets/details_panel.dart';
+import 'course_screen.dart';
 
 enum _CatalogOfferingFilter {
   all('All'),
   offeredNow('Offered now'),
   notOfferedNow('Not offered now'),
+  fresh('New this sem'),
   neverRecorded('Never recorded');
 
   const _CatalogOfferingFilter(this.label);
@@ -55,6 +57,7 @@ enum _CatalogPoolFilter {
 enum _CatalogSort {
   code('Course code'),
   recent('Recently offered'),
+  gap('Longest gap'),
   frequency('Most offered'),
   credits('Units');
 
@@ -104,6 +107,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
   CourseHistory _history = CourseHistory.empty;
   Map<String, CourseTimeline> _historyByCode = const {};
   AcademicRecord _record = AcademicRecord.empty;
+  CourseDescriptions _about = CourseDescriptions.empty;
+
+  /// Courses found by what they cover rather than their name, and where.
+  final Map<String, String> _mentions = {};
 
   String? _branch;
   ElectivePools _pools = ElectivePools.empty;
@@ -120,6 +127,17 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
   StreamSubscription<Campus>? _campusSub;
   int _loadSeq = 0;
 
+  /// The course open in the side panel.
+  String? _panel;
+
+  void _open(BuildContext card, String code) {
+    if (DetailsPanel.fits(card)) {
+      setState(() => _panel = code);
+    } else {
+      CourseScreen.open(card, code);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -130,11 +148,6 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       null => _CatalogPoolFilter.all,
     };
     _branch = widget.initialBranch ?? _profileBranch();
-    final pendingQuery = CommandPaletteActions.takePendingCourseQuery();
-    if (pendingQuery != null && pendingQuery.trim().isNotEmpty) {
-      _searchController.text = pendingQuery.trim();
-      _query = pendingQuery.trim().toLowerCase();
-    }
     _searchController.addListener(() {
       _debounce.run(() {
         if (!mounted) return;
@@ -142,6 +155,9 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       });
     });
     _loadAll();
+    CourseDescriptions.load().then((d) {
+      if (mounted) setState(() => _about = d);
+    });
     _campusSub = CampusService.campusChangeStream.listen((_) => _loadAll());
   }
 
@@ -271,12 +287,15 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
 
   List<CourseMasterEntry> _visibleEntries() {
     final currentTerm = _history.currentTerm;
+    _mentions.clear();
     final list =
         _entries.where((entry) {
           if (_query.isNotEmpty &&
               !entry.courseCode.toLowerCase().contains(_query) &&
-              !entry.title.toLowerCase().contains(_query)) {
-            return false;
+              !titleMatches(entry.title, _query)) {
+            final mention = _about.mention(entry.courseCode, _query);
+            if (mention == null) return false;
+            _mentions[entry.courseCode] = mention;
           }
           if (!_matchesPool(entry.courseCode)) return false;
           final timeline = _historyByCode[entry.courseCode];
@@ -286,6 +305,8 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
               currentTerm != null && timeline?.lastOfferedTerm == currentTerm,
             _CatalogOfferingFilter.notOfferedNow =>
               currentTerm == null || timeline?.lastOfferedTerm != currentTerm,
+            _CatalogOfferingFilter.fresh =>
+              timeline?.isNewIn(_history.terms) ?? false,
             _CatalogOfferingFilter.neverRecorded => timeline == null,
           };
         }).toList();
@@ -296,6 +317,13 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
         final ta = _historyByCode[a.courseCode]?.lastOfferedTerm ?? '';
         final tb = _historyByCode[b.courseCode]?.lastOfferedTerm ?? '';
         final byTerm = tb.compareTo(ta);
+        return byTerm != 0 ? byTerm : a.courseCode.compareTo(b.courseCode);
+      },
+      // Never recorded goes last: there is no gap to measure.
+      _CatalogSort.gap => (a, b) {
+        final ta = _historyByCode[a.courseCode]?.lastOfferedTerm ?? '~';
+        final tb = _historyByCode[b.courseCode]?.lastOfferedTerm ?? '~';
+        final byTerm = ta.compareTo(tb);
         return byTerm != 0 ? byTerm : a.courseCode.compareTo(b.courseCode);
       },
       _CatalogSort.frequency => (a, b) {
@@ -309,7 +337,11 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
         return byCr != 0 ? byCr : a.courseCode.compareTo(b.courseCode);
       },
     });
-    return list;
+    // Named for it first, then the ones that only cover it.
+    return [
+      ...list.where((e) => !_mentions.containsKey(e.courseCode)),
+      ...list.where((e) => _mentions.containsKey(e.courseCode)),
+    ];
   }
 
   static String _creditsLabel(CourseMasterEntry entry) {
@@ -317,124 +349,6 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     if (val <= 0) return '—';
     final numStr = val % 1 == 0 ? val.toInt().toString() : val.toString();
     return '$numStr${entry.isInCreditHours ? 'CH' : 'U'}';
-  }
-
-  void _showCourseDetail(CourseMasterEntry entry, CourseTimeline? timeline) {
-    final scheme = Theme.of(context).colorScheme;
-    final pool = _poolLabelFor(entry.courseCode);
-
-    AppDialog.adaptive<void>(
-      context: context,
-      title: entry.courseCode,
-      icon: Icons.menu_book_outlined,
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 380),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                entry.title.isEmpty ? entry.courseCode : entry.title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _pill(context, _creditsLabel(entry), scheme.primary),
-                  if (pool != null) _pill(context, pool, scheme.secondary),
-                  CourseRecordBadge(record: _record, courseCode: entry.courseCode),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Offering History',
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              if (timeline == null || timeline.offerings.isEmpty)
-                Text(
-                  _history.isEmpty
-                      ? 'Course history is not available for this campus yet.'
-                      : 'Not recorded in the ${_history.terms.length} tracked semester${_history.terms.length == 1 ? '' : 's'}.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                )
-              else
-                for (final offering in timeline.offerings.reversed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerLow,
-                        borderRadius: AppDesign.cardBorderRadius(context),
-                        border: Border.all(
-                          color: scheme.outlineVariant.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  Terms.label(offering.term),
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              if (offering.sections > 0)
-                                Text(
-                                  '${offering.sections} section${offering.sections == 1 ? '' : 's'}',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          if (offering.instructors.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              offering.instructors
-                                  .map((n) => titleCaseName(n))
-                                  .join(', '),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        AppButton(
-          label: 'Close',
-          compact: true,
-          onTap: () => Navigator.of(context).pop(),
-        ),
-      ],
-    );
   }
 
   Widget _pill(BuildContext context, String label, Color color) {
@@ -464,29 +378,38 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
           context,
           icon: Icons.library_books_outlined,
           title: 'Course Catalog',
-          subtitle: 'All courses & past offerings',
+          subtitle: 'Every course, and when it last ran',
         ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.courseCatalog),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1000),
-          child:
-              _loading
-                  ? const GenericListSkeleton(count: 6)
-                  : _error != null && _entries.isEmpty
-                  ? EmptyStateWidget(
-                    icon: Icons.wifi_off_rounded,
-                    title: 'Could not load course catalog',
-                    subtitle: _error!,
-                    actionLabel: 'Retry',
-                    actionIcon: Icons.refresh_rounded,
-                    onAction: _loadAll,
-                  )
-                  : _buildLoadedBody(context),
+      body: DetailsPanel.beside(
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1000),
+            child:
+                _loading
+                    ? const GenericListSkeleton(count: 6)
+                    : _error != null && _entries.isEmpty
+                    ? EmptyStateWidget(
+                      icon: Icons.wifi_off_rounded,
+                      title: 'Could not load course catalog',
+                      subtitle: _error!,
+                      actionLabel: 'Retry',
+                      actionIcon: Icons.refresh_rounded,
+                      onAction: _loadAll,
+                    )
+                    : _buildLoadedBody(context),
+          ),
         ),
+        _panel == null
+            ? null
+            : DetailsPanel.course(
+              _panel!,
+              key: ValueKey(_panel),
+              onClose: () => setState(() => _panel = null),
+            ),
       ),
     );
   }
@@ -545,7 +468,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     final search = AppSearchField(
       controller: _searchController,
       focusNode: _searchFocusNode,
-      hint: 'Search ${_entries.length} courses by code or name…',
+      hint:
+          isMobile
+              ? 'Name, code or topic'
+              : 'Search ${_entries.length} courses by name, code or topic…',
       onSubmitted: (_) => _searchFocusNode.unfocus(),
       onClear: () {
         _searchController.clear();
@@ -673,9 +599,19 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            '$count course${count == 1 ? '' : 's'} · ignores active timetable',
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$count course${count == 1 ? '' : 's'}, running or not',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const CampusSelectorWidget(),
+            ],
           ),
         ],
       ),
@@ -725,8 +661,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: TabulrSurface(
         clipBehavior: Clip.antiAlias,
+        borderColor:
+            _panel == entry.courseCode ? scheme.primary : null,
         child: InkWell(
-          onTap: () => _showCourseDetail(entry, timeline),
+          onTap: () => _open(context, entry.courseCode),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -764,6 +702,18 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                     style: TextStyle(
                       fontSize: 13.5,
                       color: scheme.onSurface.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ],
+                if (_mentions[entry.courseCode] case final mention?) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    'Covers: $mention',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],

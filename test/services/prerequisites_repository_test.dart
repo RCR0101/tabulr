@@ -9,31 +9,15 @@ import 'package:timetable_maker/services/data/local_cache_service.dart';
 
 import '../helpers/fake_path_provider.dart';
 
-/// The prerequisites load path, and specifically whether its cache works.
-///
-/// This test could not exist before the repository had a Firestore seam, and
-/// that absence is why the cache stayed broken: the freshness marker pointed at
-/// a top-level `metadata/prerequisites`, which no security rule matches.
-/// Firestore denied the read, LocalCacheService.readIfFresh caught the error and
-/// reported "stale", and every load fell through to a full collection scan —
-/// hundreds of reads per user, the persistent cache never once used, nothing
-/// raising.
-///
-/// The cache assertions delete the collection between loads. Asserting only on
-/// the returned data would pass whether or not the cache was used; a load that
-/// still succeeds against an empty collection can only have come from cache.
-///
-/// The repository is a singleton, so resetInMemoryCache() is what forces a read
-/// through to the persistent tier — constructing a second instance no longer
-/// gives an empty in-memory cache.
+/// The prerequisites load path and its cache. The collection is deleted between
+/// loads, so only the cache can answer the second one. resetInMemoryCache()
+/// forces the read through to disk.
 
 void main() {
   late Directory tempDir;
 
-  // One directory for the whole file, not one per test: LocalCacheService is a
-  // singleton that memoizes its cache directory on first use, so re-pointing
-  // path_provider per test left it writing into an already-deleted path and
-  // every cache read silently missed.
+  // One directory for the whole file: LocalCacheService remembers it on first
+  // use.
   setUpAll(() async {
     tempDir = await Directory.systemTemp.createTemp('prereq_cache_test');
     PathProviderPlatform.instance = FakePathProvider(tempDir.path);
@@ -53,9 +37,7 @@ void main() {
       db.collection('reference').doc('prerequisites').collection('courses');
 
   Future<void> addCourse(FakeFirebaseFirestore db, String code) async {
-    // Matches CoursePrerequisites.toMap(): groups is a list of MAPS, each with
-    // an `options` list. Firestore forbids nested arrays, so the AND-of-ORs
-    // shape has to be carried by that intermediate map rather than [[...]].
+    // Firestore forbids nested arrays, so groups is a list of maps.
     await coursesOf(db).doc(code.replaceAll(' ', '_')).set({
       'course_code': code,
       'has_prerequisites': true,
@@ -87,9 +69,8 @@ void main() {
 
   test('the freshness marker lives on the parent of the courses collection',
       () async {
-    // Not a top-level `metadata` collection: firestore.rules covers
-    // `reference/prerequisites/**` and has no rule for `metadata`, so a marker
-    // there is unreadable in production even though a fake accepts it.
+    // firestore.rules has no rule for a top-level `metadata`, though a fake
+    // accepts it.
     final db = await seed(courses: 3);
     final marker = await db.collection('reference').doc('prerequisites').get();
 

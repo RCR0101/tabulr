@@ -38,10 +38,8 @@ class SecureLogger {
     'refreshtoken', 'refresh_token', 'sessionid', 'session_id'
   };
   
-  /// Check if running in debug mode
   static bool get _isDebugMode => kDebugMode;
 
-  /// Check if a log level should be processed
   static bool _shouldLog(LogLevel level) {
     return level.index >= LogConfig.minLevel.index;
   }
@@ -92,9 +90,7 @@ class SecureLogger {
           })
           // Replace UIDs with consistent placeholder
           .replaceAllMapped(_uidPattern, (match) => '***UID***')
-          // Replace phone numbers
           .replaceAllMapped(_phonePattern, (match) => '***-***-****')
-          // Replace display names
           .replaceAllMapped(_displayNamePattern, (match) => 'displayName: "***"')
           // Replace user references
           .replaceAllMapped(_userIdPattern, (match) => 'userId: ***@***.***')
@@ -116,13 +112,11 @@ class SecureLogger {
       context.forEach((key, value) {
         final lowerKey = key.toLowerCase();
         
-        // Skip sensitive fields entirely
         if (_sensitiveFields.contains(lowerKey)) {
           sanitizedContext[key] = '[REDACTED]';
           return;
         }
         
-        // Sanitize string values
         if (value is String) {
           sanitizedContext[key] = _sanitizePII(value);
         } else if (value is Map) {
@@ -141,14 +135,12 @@ class SecureLogger {
         }
       });
     } catch (e) {
-      // If context sanitization fails, return empty context
       return {'context_error': 'Failed to sanitize context'};
     }
     
     return sanitizedContext;
   }
   
-  /// Format structured log message with enhanced metadata
   static String _formatMessage(LogLevel level, String category, String message, Map<String, dynamic>? context) {
     try {
       final timestamp = DateTime.now().toUtc().toIso8601String();
@@ -177,9 +169,7 @@ class SecureLogger {
     try {
       final formatted = _formatMessage(level, category, message, context);
 
-      // Console output only in local dev — never in profile/release, so the
-      // deployed web app and on-device release builds stay quiet. The remote
-      // sink below is the durable destination for non-debug builds.
+      // Console only in debug builds.
       if (kDebugMode) {
         debugPrint(formatted);
       }
@@ -213,17 +203,14 @@ class SecureLogger {
     }
   }
   
-  /// Log informational messages
   static void info(String category, String message, [Map<String, dynamic>? context]) {
     _log(LogLevel.info, category, message, context);
   }
   
-  /// Log warning messages
   static void warning(String category, String message, [Map<String, dynamic>? context]) {
     _log(LogLevel.warning, category, message, context);
   }
   
-  /// Log error messages with enhanced error handling
   static void error(String category, String message, [Object? error, StackTrace? stackTrace, Map<String, dynamic>? context]) {
     final errorContext = Map<String, dynamic>.from(context ?? {});
     
@@ -252,7 +239,6 @@ class SecureLogger {
     _log(LogLevel.error, category, message, errorContext);
   }
   
-  /// Log critical messages (always logged regardless of level)
   static void critical(String category, String message, [Object? errorObj, StackTrace? stackTrace, Map<String, dynamic>? context]) {
     final originalMinLevel = LogConfig.minLevel;
     LogConfig.minLevel = LogLevel.critical; // Ensure critical logs always pass
@@ -264,7 +250,6 @@ class SecureLogger {
     }
   }
   
-  /// Log authentication events with extra security
   static void authEvent(String event, [Map<String, dynamic>? context]) {
     final sanitizedContext = <String, dynamic>{};
     
@@ -288,7 +273,6 @@ class SecureLogger {
     info('AUTH', event, sanitizedContext);
   }
   
-  /// Log data operations with comprehensive tracking
   static void dataOperation(String operation, String dataType, bool success, [Map<String, dynamic>? context]) {
     final operationContext = Map<String, dynamic>.from(context ?? {});
     operationContext['operation'] = operation;
@@ -303,7 +287,6 @@ class SecureLogger {
     }
   }
   
-  /// Log performance metrics with statistical context
   static void performance(String operation, Duration duration, [Map<String, dynamic>? context]) {
     if (!LogConfig.enablePerformanceLogging) return;
     
@@ -313,7 +296,6 @@ class SecureLogger {
     perfContext['duration_seconds'] = duration.inMilliseconds / 1000.0;
     perfContext['timestamp'] = DateTime.now().toUtc().toIso8601String();
     
-    // Add performance classification
     if (duration.inMilliseconds > 5000) {
       perfContext['performance'] = 'slow';
       warning('PERFORMANCE', '$operation took ${duration.inMilliseconds}ms (slow)', perfContext);
@@ -335,7 +317,6 @@ class SecureLogger {
     );
   }
   
-  /// Log user actions with privacy protection
   static void userAction(String action, [Map<String, dynamic>? context]) {
     final actionContext = Map<String, dynamic>.from(context ?? {});
     actionContext['action'] = action;

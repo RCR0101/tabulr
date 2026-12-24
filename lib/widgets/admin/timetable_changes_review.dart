@@ -8,13 +8,9 @@ import '../../constants/app_constants.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 
-/// The edits a "Timetable changes-N" PDF proposes, judged against the live
-/// timetable (functions-python/changes.py), with a tick per row. Rows whose
-/// live data still matches the PDF's "existing" start ticked; rows to check
-/// start unticked; rows already in, or that need adding by hand, can't be
-/// ticked. Applying re-judges on the server, so nothing stale is written.
-/// Every row can show its snippet of the PDF, open by default where a human
-/// has to decide (check, add by hand, not found).
+/// The edits a "Timetable changes-N" PDF proposes, checked against the live
+/// timetable, with a tick per row. Rows needing a human start unticked with
+/// their PDF snippet open. The server checks again when applying.
 class TimetableChangesReview extends StatefulWidget {
   const TimetableChangesReview({super.key, required this.noticeId, this.preview});
 
@@ -86,9 +82,8 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
     }
   }
 
-  /// What went wrong, in words. A bare "internal" with no message is what a web
-  /// client gets when the callable is not deployed (the missing endpoint fails
-  /// CORS), which is how preview_changes_notice first broke.
+  /// What went wrong, in words. A bare "internal" usually means the callable
+  /// isn't deployed.
   static String _describe(Object e) {
     if (e is! FirebaseFunctionsException) return '$e';
     final message = e.message ?? '';

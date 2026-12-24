@@ -481,9 +481,8 @@ void main() {
   });
 
   group('missing course/section resilience', () {
-    // Regression: selected sections can reference courses/sections that are no
-    // longer in the catalog (e.g. stale local data after an admin removal).
-    // These paths must skip gracefully instead of throwing.
+    // Selected sections may no longer be in the catalogue; skip them instead of
+    // throwing.
 
     test('detectClashes ignores a section whose course is not in the list', () {
       final sections = [
@@ -615,13 +614,8 @@ void main() {
     });
   });
 
-  // ── Property / metamorphic stress ────────────────────────────────────
-  //
-  // The groups above pin specific inputs to specific outputs. These run
-  // hundreds of randomised timetables and assert *invariants* that must hold
-  // for every one of them, checked against an independent brute-force oracle.
-  // Each property re-derives its cases from a fixed seed, so a failure is
-  // reproducible: the seed and the offending selection are printed.
+  // -- Property tests -- Random timetables from a fixed seed, checked against a
+  // brute-force oracle.
 
   // Runs [body] over [trials] random selections and records timing; rethrows
   // (with the seed already embedded by the body) so the test fails loudly.
@@ -715,9 +709,8 @@ void main() {
 
     property('checkScheduleConflicts flags exactly a shared slot with the set',
         (trial, r) {
-      // The incremental gatekeeper must report a class conflict iff the new
-      // section shares a grid cell with any already-selected section — whether
-      // or not that cell was already over-booked by others.
+      // A class conflict is reported only when the new section shares a cell
+      // with a selected one.
       final catalog = _randomCatalog(r);
       final selection = _randomSelection(r, catalog);
 

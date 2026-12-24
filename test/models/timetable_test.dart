@@ -164,9 +164,7 @@ void main() {
 
   group('toFirestoreJson', () {
     test('neither serialized form embeds the catalog', () {
-      // The catalog is identical for every timetable and re-hydrated on load,
-      // so embedding it per timetable only bloats storage. Both forms now omit
-      // it (the local form used to embed it and blew the localStorage quota).
+      // Neither form stores the catalogue.
       final course = makeCourse(courseCode: 'CS F111');
       final timetable = Timetable(
         id: 'tt1',

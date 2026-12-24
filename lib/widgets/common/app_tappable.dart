@@ -2,19 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_constants.dart';
 
-/// A tap target that shows the pointer (hand) cursor on web/desktop.
-///
-/// A raw [GestureDetector] does **not** change the mouse cursor on Flutter web,
-/// so clickable elements built with one look non-interactive (they keep the
-/// default arrow) while [InkWell]s and buttons show a hand. Use [AppTappable]
-/// for clickable regions that aren't Material ink surfaces so hover affordances
-/// stay consistent across the app.
-///
-/// Reachable by Tab and pressed with Enter or Space, like a button.
-///
-/// The constructor mirrors [GestureDetector]'s common parameters — including the
-/// same default [HitTestBehavior.deferToChild] — so swapping a plain
-/// `GestureDetector` for an `AppTappable` is behavior-preserving.
+/// A tap target with the app's hover tint and a hand cursor, reachable by Tab
+/// and pressed with Enter or Space. The tint is drawn over [child], so it shows
+/// even where an [InkWell] would be hidden behind the child's own colour.
 class AppTappable extends StatefulWidget {
   const AppTappable({
     super.key,
@@ -24,6 +14,8 @@ class AppTappable extends StatefulWidget {
     this.onLongPress,
     this.behavior = HitTestBehavior.deferToChild,
     this.cursor = SystemMouseCursors.click,
+    this.borderRadius,
+    this.onColor,
   });
 
   final Widget child;
@@ -36,12 +28,20 @@ class AppTappable extends StatefulWidget {
   /// ambient cursor when there is nothing to tap.
   final MouseCursor cursor;
 
+  /// Match the child's corners, so the tint stays inside it.
+  final BorderRadius? borderRadius;
+
+  /// The icon or text colour of a solid [child], whose own fill would swallow
+  /// the usual tint.
+  final Color? onColor;
+
   @override
   State<AppTappable> createState() => _AppTappableState();
 }
 
 class _AppTappableState extends State<AppTappable> {
   bool _focused = false;
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -59,24 +59,34 @@ class _AppTappableState extends State<AppTappable> {
           onInvoke: (_) => widget.onTap?.call(),
         ),
       },
-      child: GestureDetector(
-        behavior: widget.behavior,
-        onTap: onTap,
-        onDoubleTap: widget.onDoubleTap,
-        onLongPress: widget.onLongPress,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            borderRadius: AppDesign.borderRadiusSm,
-            border:
-                _focused
-                    ? Border.all(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: 2,
-                    )
-                    : null,
+      // Not onShowHoverHighlight, which stays off after any touch.
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: widget.behavior,
+          onTap: onTap,
+          onDoubleTap: widget.onDoubleTap,
+          onLongPress: widget.onLongPress,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              color:
+                  _hovered && onTap != null
+                      ? widget.onColor?.withValues(alpha: 0.2) ??
+                          Theme.of(context).hoverColor
+                      : null,
+              borderRadius: widget.borderRadius ?? AppDesign.borderRadiusSm,
+              border:
+                  _focused
+                      ? Border.all(
+                        color: Theme.of(context).colorScheme.primary,
+                        width: 2,
+                      )
+                      : null,
+            ),
+            child: widget.child,
           ),
-          child: widget.child,
         ),
       ),
     );

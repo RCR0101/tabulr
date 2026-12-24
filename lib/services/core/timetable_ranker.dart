@@ -5,15 +5,9 @@ import '../../models/course.dart';
 import '../../models/timetable_constraints.dart';
 import '../../utils/datetime_utils.dart';
 
-/// The intent dimensions a timetable is judged on. Kept deliberately small (6)
-/// so Pareto tiering stays meaningful — with many objectives almost everything
-/// becomes non-dominated ("many-objective" collapse).
-///
-/// [coursesFitted] is not a shape preference like the others: the student asked
-/// for those electives. Without it every other axis rewards *dropping* one — a
-/// course you don't take can't crowd a day, sit in a gap, or clash with an exam
-/// — so the emptiest week won by construction. It reads as a constant and drops
-/// out of the ranking entirely when no optionals were requested.
+/// What a timetable is judged on. Kept to six, since with more almost nothing
+/// dominates anything. [coursesFitted] stops the ranking favouring weeks that
+/// drop electives.
 enum RankAxis { freeDays, lightLoad, timeFit, instructors, examComfort, coursesFitted }
 
 /// How much a given axis matters to the user — the ranker-native replacement
@@ -71,10 +65,9 @@ extension RankAxisLabel on RankAxis {
   }
 }
 
-/// One candidate after ranking: its Pareto [tier] (1 = a best trade-off),
-/// TOPSIS [closeness] (0–1, relative to the pool), how well it satisfied each
-/// active axis, and the axes where it fell notably short of what the pool could
-/// achieve — the raw material for "this option relaxes X".
+/// One candidate after ranking: its Pareto [tier] (1 is best), TOPSIS
+/// [closeness] within the pool, and where it fell short of what the pool could
+/// reach.
 class RankedTimetable {
   final GeneratedTimetable timetable;
   final int tier;
@@ -108,15 +101,9 @@ class RankingResult {
   });
 }
 
-/// Ranks already-feasible timetables (clash/exam-free — the hard, system-level
-/// constraints are enforced upstream by the generator) purely on how well they
-/// serve the user's *soft* intent.
-///
-/// Pipeline: measure each candidate on up to 5 axes → drop axes with no
-/// variance across the pool (an intent the data can't distinguish, e.g. no
-/// instructor preference set) → min-max normalise the rest to a 0–1 benefit
-/// scale (no magic caps) → Pareto non-dominated sort into tiers → break ties
-/// within the ordering by TOPSIS closeness to the ideal point.
+/// Ranks clash-free timetables by how well they match the student's
+/// preferences: a Pareto sort into tiers, then TOPSIS closeness within each.
+/// Axes that don't vary across the pool are ignored.
 class TimetableRanker {
   static const _weekdays = {DayOfWeek.M, DayOfWeek.T, DayOfWeek.W, DayOfWeek.Th, DayOfWeek.F};
 
@@ -214,11 +201,8 @@ class TimetableRanker {
     );
   }
 
-  /// TOPSIS closeness of every candidate (0–1, higher is better), measured
-  /// exactly as [rank] measures — without [rank]'s Pareto sort, which compares
-  /// every pair and is too slow for the thousands of options the generator
-  /// shortlists from. Never lower for an option that dominates another, so the
-  /// best by closeness are never dominated by the rest of the pool.
+  /// TOPSIS closeness of every candidate (0-1), measured as [rank] does but
+  /// without its slow Pareto sort.
   static List<double> closeness(
     List<GeneratedTimetable> candidates,
     TimetableConstraints c,
@@ -344,9 +328,8 @@ class TimetableRanker {
     return true;
   }
 
-  /// When required constraints leave no candidate, explain *why*: which single
-  /// requirement is impossible on its own, or that they only conflict jointly —
-  /// so the user knows exactly what to relax.
+  /// Explains why the required constraints leave nothing: which one is
+  /// impossible alone, or that they conflict together.
   static List<String> hardConflictDiagnosis(List<GeneratedTimetable> candidates, TimetableConstraints c) {
     final reqs = <(String, bool Function(GeneratedTimetable))>[
       if (_hardWindow(c)) ('your class-hours window', (tt) => _meetsWindow(tt, c)),
@@ -360,7 +343,7 @@ class TimetableRanker {
     var anyImpossibleAlone = false;
     for (final (label, pred) in reqs) {
       if (!candidates.any(pred)) {
-        notes.add('No clash-free timetable can give you $label — try making it a preference instead.');
+        notes.add('No clash-free timetable can give you $label. Try making it a preference instead.');
         anyImpossibleAlone = true;
       }
     }
@@ -484,7 +467,7 @@ class TimetableRanker {
     if ((c.earliestStartSlot != null || c.latestEndSlot != null ||
             c.timeOfDayPreference != TimeOfDayPreference.none || c.protectLunchBreak) &&
         raw[RankAxis.timeFit]!.reduce(min) > 0) {
-      notes.add('No option fully fits your preferred hours — the closest ones still schedule some classes outside it.');
+      notes.add('No option fully fits your preferred hours. The closest ones still schedule some classes outside it.');
     }
 
     // A specific day the user wanted free that no option can keep free.
@@ -499,9 +482,7 @@ class TimetableRanker {
       if (!everPresent) notes.add('$instr isn\'t available in any clash-free option.');
     }
 
-    // Electives the student asked for that nothing could fit. Named
-    // individually, because "which one is the problem" is exactly what they
-    // need to decide what to swap.
+    // Named one by one, so the student knows what to swap.
     if (c.optionalCourses.isNotEmpty) {
       final wanted = c.optionalTarget ?? c.optionalCourses.length;
       final bestFitted =
@@ -513,7 +494,7 @@ class TimetableRanker {
               code,
         ];
         notes.add(neverFitted.isEmpty
-            ? 'No option fits all $wanted of your electives — the best manages $bestFitted.'
+            ? 'No option fits all $wanted of your electives. The best manages $bestFitted.'
             : '${neverFitted.join(', ')} ${neverFitted.length == 1 ? "doesn't" : "don't"} fit alongside your core courses in any clash-free option.');
       }
     }

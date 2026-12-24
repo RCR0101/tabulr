@@ -1,12 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course_history.dart';
 
-/// One term entry in the shape `record_term_offerings` writes.
-///
-/// No title and no credits: courses_master is the only source of both, and the
-/// client resolves them at load. See the note on [CourseTimeline.offerings].
-///
-/// `ic` is the capitalised subset — whoever ran the course that term.
+/// One term entry as `record_term_offerings` writes it. `ic` is whoever ran the
+/// course.
 Map<String, dynamic> term(
   String id,
   Map<String, ({List<String> profs, int sections, List<String> ic})> courses,
@@ -25,6 +21,20 @@ Map<String, dynamic> term(
 }
 
 void main() {
+  test('a name still to be announced is not a person', () {
+    final history = CourseHistory.fromBundle([
+      term('2026-27-1', {
+        'CS_F211': (
+          profs: ['TO BE ANNOUNCED', 'TO BE ANNOUNCED BY MECH..', 'T. B. ANAND'],
+          sections: 2,
+          ic: ['TO BE ANNOUNCED'],
+        ),
+      }),
+    ]);
+    expect(history.instructors.map((i) => i.name), ['T. B. ANAND']);
+    expect(history.courses.single.offerings.single.inCharge, isEmpty);
+  });
+
   group('Terms', () {
     test('labels a term id the way a student reads it', () {
       expect(Terms.label('2026-27-1'), 'Sem 1 · 2026-27');

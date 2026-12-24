@@ -10,6 +10,9 @@ import '../services/ui/responsive_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../utils/branch_constants.dart' as constants;
 import '../utils/design_constants.dart';
+import 'common/app_button.dart';
+import 'common/app_dialog.dart';
+import 'common/app_dropdown.dart';
 
 class AutoLoadCDCResult {
   final String primaryBranch;
@@ -36,6 +39,7 @@ class AutoLoadCDCSelector extends StatefulWidget {
     this.initialValue,
     this.onCancel,
     this.actionLabel = 'Load CDCs',
+    this.dialogTitle,
   });
 
   final List<String>? semesters;
@@ -43,6 +47,9 @@ class AutoLoadCDCSelector extends StatefulWidget {
   final ValueChanged<AutoLoadCDCResult> onSelected;
   final VoidCallback? onCancel;
   final String actionLabel;
+
+  /// Set when it is the inside of a pop-up rather than part of a page.
+  final String? dialogTitle;
 
   @override
   State<AutoLoadCDCSelector> createState() => _AutoLoadCDCSelectorState();
@@ -182,11 +189,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AnimatedSwitcher(
+    final steps = AnimatedSwitcher(
           duration: reduceMotion ? Duration.zero : AppDesign.animDurationNormal,
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
@@ -211,7 +214,33 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
           child: _choices == null
               ? _degreeStep(key: const ValueKey('degree-step'))
               : _choiceStep(key: const ValueKey('choice-step')),
-        ),
+        );
+    if (widget.dialogTitle case final title?) {
+      return AppDialogFrame(
+        title: title,
+        subtitle:
+            _choices == null ? 'The ones for your degree and semester' : null,
+        icon: Icons.playlist_add_check_rounded,
+        content: steps,
+        actions: [
+          AppButton(
+            label: _choices == null ? 'Cancel' : 'Back',
+            variant: AppButtonVariant.ghost,
+            onTap: _back,
+          ),
+          AppButton(
+            label: _choices == null ? 'Add courses' : 'Use choices',
+            isLoading: _resolving,
+            onTap: _canAdvance ? _advance : null,
+          ),
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        steps,
         const SizedBox(height: 20),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -265,9 +294,8 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       final wide = constraints.maxWidth >= 620;
       final branch = _field(
         label: 'Branch',
-        child: DropdownButtonFormField<String>(
-          borderRadius: AppDesign.cardBorderRadius(context),
-          initialValue: _selectedBranch,
+        child: AppDropdown<String>(
+          value: _selectedBranch,
           decoration: AppDesign.inputDecoration(
             context,
             hint: 'Select your branch',
@@ -298,9 +326,8 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       );
       final semester = _field(
         label: 'Semester',
-        child: DropdownButtonFormField<String>(
-          borderRadius: AppDesign.cardBorderRadius(context),
-          initialValue: _selectedSemester,
+        child: AppDropdown<String>(
+          value: _selectedSemester,
           decoration: AppDesign.inputDecoration(
             context,
             hint: 'Select semester',
@@ -326,9 +353,8 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
 
       final secondary = _field(
         label: 'Second branch (optional)',
-        child: DropdownButtonFormField<String?>(
-          borderRadius: AppDesign.cardBorderRadius(context),
-          initialValue: _selectedSecondaryBranch,
+        child: AppDropdown<String?>(
+          value: _selectedSecondaryBranch,
           decoration: AppDesign.inputDecoration(
             context,
             prefixIcon: const Icon(Icons.call_split_rounded),
@@ -364,9 +390,8 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
           : 'Joining year (optional)';
       final batch = _field(
         label: yearLabel,
-        child: DropdownButtonFormField<int?>(
-          borderRadius: AppDesign.cardBorderRadius(context),
-          initialValue: _selectedBatch,
+        child: AppDropdown<int?>(
+          value: _selectedBatch,
           decoration: AppDesign.inputDecoration(
             context,
             hint: 'Auto / default',
@@ -398,6 +423,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.dialogTitle == null) ...[
           Text(
             'Select your degree and semester. Tabulr will resolve the published Core Discipline Course package for you.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -405,6 +431,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
             ),
           ),
           const SizedBox(height: 20),
+          ],
           if (wide) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -480,27 +507,30 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
                     : scheme.outlineVariant,
               ),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final option in choices[index].options)
-                  RadioListTile<String>(
-                    value: option,
-                    // ignore: deprecated_member_use
-                    groupValue: _picks[index],
-                    // ignore: deprecated_member_use
-                    onChanged: (value) {
-                      ResponsiveService.triggerSelectionFeedback(context);
-                      setState(() => _picks[index] = value!);
-                    },
-                    dense: true,
-                    title: Text(
-                      option,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final option in choices[index].options)
+                    RadioListTile<String>(
+                      value: option,
+                      // ignore: deprecated_member_use
+                      groupValue: _picks[index],
+                      // ignore: deprecated_member_use
+                      onChanged: (value) {
+                        ResponsiveService.triggerSelectionFeedback(context);
+                        setState(() => _picks[index] = value!);
+                      },
+                      dense: true,
+                      title: Text(
+                        option,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(master.getTitle(option)),
                     ),
-                    subtitle: Text(master.getTitle(option)),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
       ],
@@ -509,29 +539,23 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
 }
 
 class AutoLoadCDCDialog extends StatelessWidget {
-  const AutoLoadCDCDialog({super.key, this.semesters, this.initialValue});
+  const AutoLoadCDCDialog({
+    super.key,
+    this.title = 'Add compulsory courses',
+    this.semesters,
+    this.initialValue,
+  });
 
+  final String title;
   final List<String>? semesters;
   final AutoLoadCDCResult? initialValue;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.6,
-        ),
-        child: SingleChildScrollView(
-          child: AutoLoadCDCSelector(
-            semesters: semesters,
-            initialValue: initialValue,
-            onCancel: () => Navigator.pop(context),
-            onSelected: (result) => Navigator.pop(context, result),
-          ),
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => AutoLoadCDCSelector(
+    dialogTitle: title,
+    semesters: semesters,
+    initialValue: initialValue,
+    onCancel: () => Navigator.pop(context),
+    onSelected: (result) => Navigator.pop(context, result),
   );
 }

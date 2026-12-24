@@ -5,18 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/services/ui/tutorial_service.dart';
 
-/// The sidebar step spotlights a target that is both full height and flush
-/// against the window origin, and tutorial_coach_mark mishandles each of those:
-/// the content halo scales with the target's height, which threw the card off
-/// the top of the viewport, and its painter skips drawing entirely for a target
-/// at exactly `Offset.zero`, so the backdrop never dimmed. Together the page
-/// looked untouched but only the sidebar responded to a tap — the reported
-/// freeze, which "fixed itself" the moment the user clicked there.
-///
-/// Nothing dismisses the tour at the end: every exit path persists a flag
-/// through the Firebase-backed settings service, which isn't available here.
-/// The one test in this file finishes with the tree, and the singleton's
-/// `_isShowing` dies with the process.
+/// The sidebar step's target is full height and at the window's origin, where
+/// tutorial_coach_mark threw the card off screen and drew no backdrop.
 void main() {
   testWidgets('sidebar tour card lands inside the viewport', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
@@ -49,9 +39,7 @@ void main() {
     ));
 
     TutorialService().showTimetableListTutorial(screenContext, force: true);
-    // Stepped by hand rather than pumpAndSettle: the overlay goes in on a
-    // post-frame timer, and the card only renders once the focus animation has
-    // ticked to completion and rebuilt.
+    // Stepped by hand: the overlay goes in on a timer after the frame.
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
@@ -68,9 +56,7 @@ void main() {
     // Beside the spotlighted sidebar, not on top of it.
     expect(card.left, greaterThanOrEqualTo(280));
 
-    // And the backdrop is actually dimmed. The package's painter bails out on a
-    // target at exactly Offset.zero, which left the page looking untouched
-    // while the tour's overlay still swallowed every tap — the reported freeze.
+    // The backdrop must dim even for a target at Offset.zero.
     await tester.runAsync(() async {
       final boundary = tester.firstRenderObject<RenderRepaintBoundary>(
         find.byType(RepaintBoundary),

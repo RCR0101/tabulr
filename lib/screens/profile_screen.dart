@@ -9,6 +9,7 @@ import '../widgets/common/app_button.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/common/app_dropdown.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -159,9 +160,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: AppDesign.spacingMd),
-          DropdownButtonFormField<String>(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            initialValue: _primaryBranch,
+          AppDropdown<String>(
+            value: _primaryBranch,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
               context,
@@ -171,9 +171,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onChanged: (v) => setState(() => _primaryBranch = v),
           ),
           const SizedBox(height: AppDesign.spacingMd),
-          DropdownButtonFormField<String?>(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            initialValue: _secondaryBranch,
+          AppDropdown<String?>(
+            value: _secondaryBranch,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
               context,
@@ -186,9 +185,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onChanged: (v) => setState(() => _secondaryBranch = v),
           ),
           const SizedBox(height: AppDesign.spacingMd),
-          DropdownButtonFormField<String>(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            initialValue: _semester,
+          AppDropdown<String>(
+            value: _semester,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
               context,
@@ -225,7 +223,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final name = branch_constants.branchCodeToName[code] ?? code;
       return DropdownMenuItem<String>(
         value: code,
-        child: Text('$code — $name', overflow: TextOverflow.ellipsis),
+        child: Text('$code · $name', overflow: TextOverflow.ellipsis),
       );
     }).toList();
   }

@@ -34,6 +34,11 @@ void removeBeforeUnloadListener() {
   _beforeUnloadListener = null;
 }
 
+/// The phone's status bar around the installed app.
+void setThemeColor(String hex) => web.document
+    .querySelector('meta[name=theme-color]')
+    ?.setAttribute('content', hex);
+
 void setLocalStorageItem(String key, String value) {
   try {
     web.window.localStorage.setItem(key, value);

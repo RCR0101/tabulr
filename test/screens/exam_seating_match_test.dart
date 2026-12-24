@@ -2,9 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/screens/exam_seating_screen.dart';
 import 'package:timetable_maker/utils/course_code.dart';
 
-/// Combined exams are stored under one hyphen-joined code (a slash on the
-/// seating sheet becomes a dash in the doc id). [examCoversCourse] must let a
-/// student in either constituent course match the combined entry.
+/// Combined exams are stored under one hyphen-joined code; a student in either
+/// course must match.
 void main() {
   group('examCoversCourse', () {
     test('matches a plain single-course entry', () {

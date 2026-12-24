@@ -1,10 +1,7 @@
 import 'dart:async';
 
-/// Why one file in an Acad Drives zip download failed, in words a student can
-/// act on. Exactly one of [status] (the HTTP status the file host answered
-/// with) or [error] (what the request threw) is given; neither means the file
-/// had no usable link to begin with. [daily]: the Acad Drives worker said the
-/// day's limit is used up (`X-Limit: day`), so waiting a minute won't help.
+/// Why a file in an Acad Drives download failed, in plain words, from its HTTP
+/// [status] or the [error] thrown. [daily] means the day's limit is used up.
 String downloadFailureReason({
   int? status,
   Object? error,

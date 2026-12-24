@@ -4,13 +4,8 @@ import '../models/course.dart';
 import '../services/data/user_settings_service.dart';
 import '../utils/design_constants.dart';
 
-/// Which basis to count in, asked once per place the choice is made.
-///
-/// The toggle it points at defaults to credits, so a 2026-batch student who
-/// never finds it builds a whole timetable in the wrong currency and only
-/// learns at registration. Shown until dismissed; dismissal is keyed by
-/// [noticeId] because the choice is made per timetable — and once more in the
-/// generator, which builds a timetable before there is one to key on.
+/// Asks which basis to count in, shown until dismissed. Dismissal is remembered
+/// per [noticeId].
 class CreditBasisNotice extends StatefulWidget {
   const CreditBasisNotice({
     super.key,
@@ -23,10 +18,7 @@ class CreditBasisNotice extends StatefulWidget {
   /// Dismissal key: a timetable id, or a fixed name for a screen.
   final String noticeId;
 
-  /// Hidden where none of these is offered in hours. Every campus publishes
-  /// some — Pilani as a second row under a com cod ≥5000, Goa in its own CREDIT
-  /// HOUR column, Hyderabad in the separate 2026-27 first-year booklet — so
-  /// this is a per-catalogue test, not a per-campus one.
+  /// Hidden where none of these is offered in hours.
   final List<Course> courses;
 
   /// Where the reader will find the toggle, in their words.
@@ -85,7 +77,7 @@ class _CreditBasisNoticeState extends State<CreditBasisNotice> {
                 const SizedBox(height: 3),
                 Text(
                   '2026 batch onwards registers in credit hours. 2025 batch and '
-                  'earlier registers in units. ${widget.toggleHint} — a '
+                  'earlier registers in units. ${widget.toggleHint}. A '
                   'timetable counts one way or the other.',
                   style: TextStyle(
                       fontSize: 12,

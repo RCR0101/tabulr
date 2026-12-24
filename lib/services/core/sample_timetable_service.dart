@@ -6,22 +6,15 @@ import 'timetable_generator.dart';
 import 'timetable_ranker.dart';
 import 'timetable_service.dart';
 
-/// Ready-made timetables for a branch's core package: the generator run over
-/// nothing but the CDCs of one semester.
-///
-/// It is what a student would get by opening the generator, auto-adding their
-/// CDCs and pressing Generate — worth having as one tap, because that sequence
-/// is most of what a first-year does on their first visit and none of it is
-/// obvious the first time.
-/// What a sample run found, kept apart so "this branch has no package for
-/// that semester" and "the package cannot be timetabled" stay two different
-/// answers — they were both an empty list, and the screen had to guess.
+/// What a sample run found. Keeps "no core courses for that semester" apart
+/// from "they can't be timetabled".
 class SampleTimetables {
   const SampleTimetables({
     required this.codes,
     required this.samples,
     this.basis = CreditBasis.units,
     this.blocking,
+    this.leftOut = const [],
   });
 
   /// The CDC course codes the package asked for. Empty when the branch has
@@ -38,14 +31,15 @@ class SampleTimetables {
   /// that is why [samples] is empty. Null when nothing so specific was found.
   final (String, String)? blocking;
 
+  /// Core courses with no class times, which no week can place.
+  final List<String> leftOut;
+
   bool get hasPackage => codes.isNotEmpty;
 }
 
 abstract final class SampleTimetableService {
-  /// The best few arrangements of [semester]'s CDCs.
-  ///
-  /// Throws whatever [TimetableGenerator.generateTimetables] throws — an
-  /// impossible package is a real answer, and the screen shows the reason.
+  /// The best few arrangements of [semester]'s CDCs. Throws what
+  /// [TimetableGenerator.generateTimetables] throws.
   static Future<SampleTimetables> build({
     required String primaryBranch,
     String? secondaryBranch,
@@ -55,7 +49,7 @@ abstract final class SampleTimetableService {
     int? batch,
     int limit = 20,
   }) async {
-    final codes = await AutoLoadCDCService().loadCDCCodesForDegree(
+    final package = await AutoLoadCDCService().loadCDCCodesForDegree(
       primaryBranch: primaryBranch,
       secondaryBranch: secondaryBranch,
       semester: semester,
@@ -63,8 +57,18 @@ abstract final class SampleTimetableService {
       chosen: chosen,
       batch: batch,
     );
+    final untimed = {
+      for (final c in availableCourses)
+        if (c.isUnscheduled) c.courseCode,
+    };
+    final codes = package.where((c) => !untimed.contains(c)).toList();
+    final leftOut = package.where(untimed.contains).toList();
     if (codes.isEmpty) {
-      return const SampleTimetables(codes: [], samples: []);
+      return SampleTimetables(
+        codes: const [],
+        samples: const [],
+        leftOut: leftOut,
+      );
     }
 
     final basis = _basisFor(codes, availableCourses);
@@ -85,6 +89,7 @@ abstract final class SampleTimetableService {
     return SampleTimetables(
       codes: codes,
       samples: ranked,
+      leftOut: leftOut,
       basis: basis,
       // Only worth the second search when there is nothing to show: it re-runs
       // the combination builder over every pair of courses.
@@ -94,9 +99,7 @@ abstract final class SampleTimetableService {
     );
   }
 
-  /// What the package is counted in. A 2026 first-year package is stated in
-  /// contact hours and carries 0 units, so running it on the default basis
-  /// would measure the whole semester as weightless.
+  /// What the package is counted in. A 2026 first-year package has 0 units.
   static CreditBasis _basisFor(List<String> codes, List<Course> catalog) {
     final wanted = codes.toSet();
     final courses = [
@@ -108,12 +111,8 @@ abstract final class SampleTimetableService {
     return hoursOnly ? CreditBasis.hours : CreditBasis.units;
   }
 
-  /// Saves [sections] as a timetable of their own, leaving anything already
-  /// open untouched. Returns the new timetable.
-  ///
-  /// [basis] is what the run counted in, and has to be stamped on the new
-  /// timetable: the sections carry their com cods, but a timetable left on the
-  /// default basis reopens filtered to the wrong half of the catalogue.
+  /// Saves [sections] as a new timetable and returns it. [basis] is what the
+  /// run counted in.
   static Future<Timetable> saveAsNew(
     List<SelectedSection> sections,
     String name, {
@@ -131,17 +130,8 @@ abstract final class SampleTimetableService {
     return tt;
   }
 
-  /// Replaces everything on [target] with [sections].
-  ///
-  /// [catalog] is the course list the sections were generated from, and becomes
-  /// the timetable's own: a timetable built in an earlier term carries a
-  /// catalog that need not contain these courses at all, and the add below
-  /// resolves each section against it.
-  ///
-  /// Sections are added through the service rather than assigned, so the
-  /// timetable's clash warnings are rebuilt exactly as they are for a manual
-  /// add — an overwritten timetable that reports no clashes because nothing
-  /// recomputed them would be worse than no feature.
+  /// Replaces everything on [target] with [sections]. [catalog] is the course
+  /// list they came from and becomes the timetable's own.
   static Future<void> overwrite(
     Timetable target,
     List<SelectedSection> sections,

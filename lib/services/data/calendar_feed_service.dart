@@ -2,10 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../constants/app_constants.dart';
 
-/// A timetable's live calendar link: `webcal://tabulr.net/cal/<token>.ics`,
-/// served by the `calendarFeed` function. The token is the Firestore doc id
-/// of `calendar_feeds/<token>`, so it is unguessable; turning the link off
-/// deletes the doc and the URL stops working.
+/// A timetable's live calendar link, `webcal://tabulr.net/cal/<token>.ics`. The
+/// token is the `calendar_feeds` doc id; deleting the doc turns the link off.
 class CalendarFeedService {
   static const _host = 'tabulr.net/cal';
 
@@ -36,9 +34,8 @@ class CalendarFeedService {
     return ref.id;
   }
 
-  /// Deletes every link for this timetable, not just the one on screen:
-  /// [tokenFor] checks then creates, so two quick taps can mint two live
-  /// links, and deleting one left the other serving the timetable.
+  /// Deletes every link for this timetable, since two quick taps can create
+  /// two.
   Future<void> turnOff({required String owner, required String timetableId}) async {
     final links = await _col
         .where('owner', isEqualTo: owner)

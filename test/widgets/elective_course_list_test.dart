@@ -57,9 +57,7 @@ Future<void> pumpList(
 void main() {
   group('ElectiveCourseList', () {
     testWidgets('without a link there is nothing to press', (tester) async {
-      // Superseded the old "the Add buttons do nothing" expectation: a button
-      // that renders live and silently no-ops is worse than no button. The
-      // course list stays browsable; only the action is withheld.
+      // With no timetable open the list stays browsable, without buttons.
       final courses = twoCourseNoClash();
       await pumpList(tester, courses: courses);
 
@@ -221,10 +219,7 @@ void main() {
   });
 
   group('read-only when no timetable is open', () {
-    // The browsers are reachable two ways: from inside the editor (a timetable
-    // is open, so Add writes to it) and from the timetable LIST (none is open).
-    // In the second case the Add button used to render anyway, wired to a
-    // no-op, so it looked live and silently did nothing.
+    // With no timetable open, Add would do nothing, so it isn't shown.
     testWidgets('no Add button without a selection link', (tester) async {
       final course = makeCourse(courseCode: 'CS F211');
       await pumpList(tester, courses: [course]);
@@ -252,10 +247,7 @@ void main() {
   });
 
   group('the card distinguishes its two kinds of unavailable', () {
-    // Previously a clash and "you already picked this component" rendered as
-    // the same muted grey, so the card said "unavailable" without saying why.
-    // They mean completely different things: one is a collision you cannot
-    // resolve, the other is a choice you can simply change.
+    // A clash and "you already picked this component" must look different.
 
     testWidgets('a real clash names the course it collides with',
         (tester) async {

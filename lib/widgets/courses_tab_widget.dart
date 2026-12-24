@@ -6,6 +6,7 @@ import '../models/timetable.dart';
 import 'course_list_widget.dart';
 import 'exam_dates_widget.dart';
 import '../utils/design_constants.dart';
+import 'common/app_tab_bar.dart';
 
 class CoursesTabWidget extends StatefulWidget {
   final List<Course> courses;
@@ -68,13 +69,8 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
     super.dispose();
   }
 
-  /// The warning that a timetable holds both units and credit hours, with the
-  /// two ways out of it.
-  ///
-  /// Not a refusal: the editor cannot know which half is the mistake, and a
-  /// student who has just switched batches would lose work to a rule that
-  /// simply blocked the second add. It states the problem in the student's
-  /// terms and offers to drop either side.
+  /// The warning that a timetable mixes units and credit hours, offering to
+  /// drop either side.
   Widget _buildMixWarning(CreditMix mix) {
     final scheme = Theme.of(context).colorScheme;
     final unitCount = mix.coursesFor(CreditBasis.units).length;
@@ -240,9 +236,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
                                 '  (${selectedCoursesCodes.length} course${selectedCoursesCodes.length != 1 ? 's' : ''})',
                             style: TextStyle(
                               fontSize: 11,
-                              color: scheme.onSurface.withValues(
-                                alpha: AppDesign.opacityLow,
-                              ),
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
                       ],
@@ -379,7 +373,6 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
   @override
   Widget build(BuildContext context) {
     final mix = CreditMix.of(widget.selectedSections, widget.courses);
-    final scheme = Theme.of(context).colorScheme;
     final selectedCount =
         widget.selectedSections.map((s) => s.courseCode).toSet().length;
 
@@ -387,39 +380,13 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
       children: [
         if (mix.isMixed) _buildMixWarning(mix),
         _buildStickyCreditsBar(mix),
-        Padding(
+        AppTabBar(
+          controller: _tabController,
           padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-          child: Container(
-            height: 42,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-              borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(color: scheme.outline.withValues(alpha: 0.12)),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              labelColor: scheme.onSurface,
-              unselectedLabelColor: scheme.onSurfaceVariant,
-              dividerColor: Colors.transparent,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicator: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: AppDesign.cardBorderRadius(context),
-                border: Border.all(
-                  color: scheme.outline.withValues(alpha: 0.12),
-                ),
-              ),
-              labelStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-              tabs: [
-                Tab(text: 'Catalog  ${widget.courses.length}'),
-                Tab(text: 'My Plan  $selectedCount'),
-              ],
-            ),
-          ),
+          tabs: [
+            Tab(text: 'Catalog  ${widget.courses.length}'),
+            Tab(text: 'My Plan  $selectedCount'),
+          ],
         ),
         Expanded(
           child: TabBarView(

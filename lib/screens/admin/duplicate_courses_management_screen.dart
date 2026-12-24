@@ -5,7 +5,7 @@ import '../../services/data/duplicate_courses_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../services/ui/page_leave_warning_service.dart';
 import '../../utils/design_constants.dart';
-import '../../models/app_theme.dart';
+import '../../widgets/common/course_picker.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/app_search_field.dart';
@@ -13,10 +13,8 @@ import '../../widgets/admin/admin_workspace.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
 
-/// Admin editor for course-equivalence (duplicate) mappings.
-///
-/// Each card is an equivalence group — a set of course codes treated as the
-/// same course. Edits are serialized back to `reference/duplicate_courses`.
+/// Admin editor for groups of course codes treated as the same course, stored
+/// in `reference/duplicate_courses`.
 class DuplicateCoursesManagementScreen extends StatefulWidget {
   const DuplicateCoursesManagementScreen({super.key});
 
@@ -62,20 +60,19 @@ class _DuplicateCoursesManagementScreenState
     PageLeaveWarningService().setUnsaved(_leaveSource, value);
   }
 
-  /// Counts edits. Editing stays open while a save is in flight, and an edit
-  /// made then isn't in what was written, so the save only clears the dirty
-  /// flag when this hasn't moved.
+  /// Counts edits, so a save only clears the dirty flag when nothing changed
+  /// while it ran.
   int _edits = 0;
 
-  Future<bool> _confirmDiscard() => AppDialog.confirm(
-    context: context,
-    title: 'Unsaved Changes',
-    message:
-        'You have unsaved mapping changes that will be lost. Leave anyway?',
-    confirmLabel: 'Leave',
-    cancelLabel: 'Stay',
-    isDangerous: true,
-  );
+  Future<bool> _confirmDiscard() =>
+      AppDialog.confirmLeave(
+        context: context,
+        message: 'These mappings have changes you haven\'t saved.',
+        save: () async {
+          await _save();
+          return !_dirty;
+        },
+      );
 
   bool _matches(List<String> group) {
     if (_search.isEmpty) return true;
@@ -144,123 +141,13 @@ class _DuplicateCoursesManagementScreenState
     _setDirty(true);
   }
 
-  Future<String?> _pickCourse() async {
-    final ctrl = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder:
-          (ctx) => Dialog(
-            insetPadding: const EdgeInsets.all(16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400, maxHeight: 240),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Add course to group',
-                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Autocomplete<CourseMasterEntry>(
-                      initialValue: TextEditingValue(text: ctrl.text),
-                      optionsBuilder: (v) {
-                        if (v.text.isEmpty) return const [];
-                        final q = v.text.toUpperCase();
-                        return _masterService.allCourses
-                            .where(
-                              (c) =>
-                                  c.courseCode.toUpperCase().contains(q) ||
-                                  c.title.toUpperCase().contains(q),
-                            )
-                            .take(8);
-                      },
-                      displayStringForOption: (c) => c.courseCode,
-                      onSelected: (c) => ctrl.text = c.courseCode,
-                      optionsViewBuilder:
-                          (ctx, onSelected, options) => Align(
-                            alignment: Alignment.topLeft,
-                            child: Material(
-                              elevation: 4,
-                              borderRadius: BorderRadius.circular(
-                                ThemeGeometry.of(ctx).dialogRadius,
-                              ),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxHeight: 200,
-                                  maxWidth: 360,
-                                ),
-                                child: ListView.builder(
-                                  padding: EdgeInsets.zero,
-                                  shrinkWrap: true,
-                                  itemCount: options.length,
-                                  itemBuilder: (_, i) {
-                                    final c = options.elementAt(i);
-                                    return ListTile(
-                                      dense: true,
-                                      title: Text(
-                                        c.courseCode,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        c.title,
-                                        style: const TextStyle(fontSize: 12),
-                                      ),
-                                      onTap: () => onSelected(c),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                          ),
-                      // No writes or listeners: this runs per keystroke.
-                      fieldViewBuilder: (_, textCtrl, focusNode, __) {
-                        return TextField(
-                          controller: textCtrl,
-                          focusNode: focusNode,
-                          onChanged: (v) => ctrl.text = v,
-                          style: AppDesign.fieldText(context, size: 14),
-                          decoration: AppDesign.inputDecoration(
-                            ctx,
-                            label: 'Course Code',
-                            hint: 'e.g. CS F211',
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        AppButton(
-                          label: 'Cancel',
-                          variant: AppButtonVariant.ghost,
-                          onTap: () => Navigator.pop(ctx),
-                        ),
-                        const SizedBox(width: 8),
-                        AppButton(
-                          label: 'Add',
-                          icon: Icons.add_rounded,
-                          onTap: () => Navigator.pop(ctx, ctrl.text.trim()),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-    );
-    ctrl.dispose();
-    return result;
-  }
+  Future<String?> _pickCourse() => pickCourse(
+    context,
+    title: 'Add a course',
+    subtitle: 'Another code for the same course',
+    allowUnlisted: true,
+    search: (q) => searchCatalog(_masterService.allCourses, q),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -440,30 +327,33 @@ class _DuplicateCoursesManagementScreenState
                     : scheme.outline.withValues(alpha: 0.18),
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              code,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
-            InkWell(
-              borderRadius: AppDesign.chipBorderRadius(context),
-              onTap: () => _removeCode(groupIndex, code),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 3),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 13,
-                  color: scheme.error.withValues(alpha: 0.7),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                code,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
                 ),
               ),
-            ),
-          ],
+              InkWell(
+                borderRadius: AppDesign.chipBorderRadius(context),
+                onTap: () => _removeCode(groupIndex, code),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 13,
+                    color: scheme.error.withValues(alpha: 0.7),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

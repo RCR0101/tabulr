@@ -1,3 +1,4 @@
+import '../utils/name_utils.dart';
 import 'package:flutter/material.dart';
 
 import '../models/academic_record.dart';
@@ -9,19 +10,17 @@ import '../services/core/timetable_service.dart';
 import '../services/core/undo_redo_service.dart';
 import '../utils/course_utils.dart';
 import '../utils/design_constants.dart';
+import '../widgets/common/app_tab_bar.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/course_list_widget.dart';
+import '../widgets/quick_replace_view.dart';
 import '../widgets/section_preview.dart';
 import '../widgets/timetable_widget.dart';
 
-/// Browse the catalogue beside the week it has to fit into.
-///
-/// Every tap goes through the editor's own add and remove ([onSectionToggle]),
-/// so the credit cap, clash overrides, prerequisites and undo behave as they do
-/// there. The week redraws as it happens, which is why there is nothing to
-/// validate or confirm.
+/// Every way to change which courses are on a timetable: add from the catalogue
+/// beside the week it has to fit into, or replace one that no longer works.
 class AddSwapScreen extends StatefulWidget {
   const AddSwapScreen({
     super.key,
@@ -32,6 +31,8 @@ class AddSwapScreen extends StatefulWidget {
     required this.onUndo,
     required this.revision,
     required this.allowSectionClash,
+    required this.onReplace,
+    this.replacing = false,
     this.record = AcademicRecord.empty,
   });
 
@@ -49,6 +50,12 @@ class AddSwapScreen extends StatefulWidget {
   /// long after the tap.
   final Listenable revision;
   final bool Function() allowSectionClash;
+
+  /// Puts a whole new week on the timetable. False when the editor refused it.
+  final bool Function(List<SelectedSection> newSections) onReplace;
+
+  /// Opens on Replace.
+  final bool replacing;
   final AcademicRecord record;
 
   @override
@@ -58,6 +65,7 @@ class AddSwapScreen extends StatefulWidget {
 class _AddSwapScreenState extends State<AddSwapScreen> {
   final _search = TextEditingController();
   bool _onlyFitting = false;
+  late bool _replacing = widget.replacing;
 
   /// Codes that fit the week as it stands, or null while they are worked out.
   Set<String>? _fitting;
@@ -109,7 +117,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
       }
       return q.isEmpty ||
           c.courseCode.toLowerCase().contains(q) ||
-          c.courseTitle.toLowerCase().contains(q);
+          titleMatches(c.courseTitle, q);
     }).toList();
   }
 
@@ -118,10 +126,54 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Add or swap courses',
-        actions: [PageInfoHelper.infoButton(context, PageInfoHelper.addSwap)],
+        title: 'Add or replace',
+        actions: [
+          PageInfoHelper.infoButton(
+            context,
+            _replacing ? PageInfoHelper.quickReplace : PageInfoHelper.addSwap,
+          ),
+        ],
       ),
-      body: LayoutBuilder(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.add_rounded, size: 18),
+                  label: Text('Add courses'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.swap_horiz_rounded, size: 18),
+                  label: Text('Replace one'),
+                ),
+              ],
+              selected: {_replacing},
+              onSelectionChanged:
+                  (s) => setState(() => _replacing = s.first),
+            ),
+          ),
+          Expanded(
+            child:
+                _replacing
+                    ? QuickReplaceView(
+                      availableCourses: _tt.availableCourses,
+                      selectedSections: _tt.selectedSections,
+                      onApply: widget.onReplace,
+                      creditBasis: _tt.creditBasis,
+                    )
+                    : _buildAdd(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAdd() => LayoutBuilder(
         builder: (context, box) {
           if (box.maxWidth >= 900) {
             return SectionPreviewScope(
@@ -141,7 +193,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
             length: 2,
             child: Column(
               children: [
-                TabBar(
+                AppTabBar(
                   tabs: [
                     const Tab(text: 'Courses'),
                     Tab(text: 'My week · $_courseCount'),
@@ -154,9 +206,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
             ),
           );
         },
-      ),
-    );
-  }
+      );
 
   int get _courseCount =>
       {for (final s in _tt.selectedSections) s.courseCode}.length;

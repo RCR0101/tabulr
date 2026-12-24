@@ -1,75 +1,53 @@
 import 'package:flutter/material.dart';
-import '../models/cgpa_data.dart';
-import '../utils/design_constants.dart';
-import '../constants/app_constants.dart';
-import '../utils/page_info_helper.dart';
-import '../widgets/common/app_dropdown.dart';
-import '../widgets/common/empty_state_widget.dart';
-import '../widgets/common/tabulr_surface.dart';
-import '../utils/grade_utils.dart' as grade_utils;
+import '../../models/cgpa_data.dart';
+import '../../utils/design_constants.dart';
+import '../../constants/app_constants.dart';
+import '../common/app_dropdown.dart';
+import '../common/empty_state_widget.dart';
+import '../common/tabulr_surface.dart';
+import '../../utils/grade_utils.dart' as grade_utils;
 
-class CGBoosterScreen extends StatefulWidget {
+/// Which cleared courses could be repeated to reach [target].
+class RetakesTab extends StatefulWidget {
+  const RetakesTab({
+    super.key,
+    required this.cgpaData,
+    required this.target,
+    this.elsewhere,
+  });
+
   final CGPAData cgpaData;
+  final double target;
 
-  const CGBoosterScreen({super.key, required this.cgpaData});
+  /// Shown when the target is out of reach here.
+  final Widget? elsewhere;
 
-  @override
-  State<CGBoosterScreen> createState() => _CGBoosterScreenState();
-}
-
-class _CGBoosterScreenState extends State<CGBoosterScreen> {
-  final TextEditingController _targetController = TextEditingController();
-  final TextEditingController _maxCreditsController = TextEditingController();
-  List<_RepeatCandidate> _candidates = [];
-  List<_BoostResult> _results = [];
-
-  /// Why there are no results yet, shown where the results would be.
-  String? _status = 'Enter a target CG to see which retakes get you there.';
-
-  /// The best grade the student expects in a retake. Combinations never plan
-  /// above it, so "repeat it and get an A" stops being the only answer.
-  String _bestGrade = 'A';
-  int get _capIdx => _grades.indexOf(_bestGrade);
-
-  static final _grades = GradeConstants.normal;
-  static final _gradePoints = GradeConstants.points;
-
-  double get _currentCGPA => widget.cgpaData.cgpa;
-  double get _totalCredits => widget.cgpaData.effectiveTotalCredits;
-  double get _totalGradePoints => widget.cgpaData.effectiveTotalGradePoints;
-
-  Color _gradeColor(String grade) =>
-      grade_utils.getGradeColor(grade, scheme: Theme.of(context).colorScheme);
-
-  @override
-  void initState() {
-    super.initState();
-    _buildCandidates();
+  /// The CGPA with an A in every retake a plan can use.
+  static double bestPossible(CGPAData data) {
+    final credits = data.effectiveTotalCredits;
+    if (credits <= 0) return 0;
+    final gain = _candidatesIn(data)
+        .where((c) => c.selected)
+        .take(_maxCourses)
+        .fold(0.0, (sum, c) => sum + c.credits * (10 - c.currentGradePoints));
+    return (data.effectiveTotalGradePoints + gain) / credits;
   }
 
-  @override
-  void dispose() {
-    _targetController.dispose();
-    _maxCreditsController.dispose();
-    super.dispose();
-  }
+  /// More would mean too many combinations to try.
+  static const _maxCourses = 8;
 
-  void _buildCandidates() {
-    // Shared with the CGPA and Grade Planner so all three agree on which
-    // attempt of a repeated course is the current one — iterating the semester
-    // map directly would order by Firestore's lexicographic doc IDs, which puts
-    // summer terms after final year.
+  static List<_RepeatCandidate> _candidatesIn(CGPAData data) {
+    // Same attempt rule as the CGPA itself.
     final latest = {
-      for (final a in widget.cgpaData.latestAttempts().values)
+      for (final a in data.latestAttempts().values)
         a.entry.courseCode: _CandidateInfo(
           entry: a.entry,
           semester: a.semester,
         ),
     };
 
-    final history = widget.cgpaData.attemptHistory();
-    _candidates =
-        latest.values
+    final history = data.attemptHistory();
+    return latest.values
             .where(
               (c) => c.entry.gradePoints < 10.0 && c.entry.gradePoints > 0.0,
             )
@@ -92,22 +70,73 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
           );
   }
 
+  @override
+  State<RetakesTab> createState() => _RetakesTabState();
+}
+
+class _RetakesTabState extends State<RetakesTab>
+    with AutomaticKeepAliveClientMixin {
+  final TextEditingController _maxCreditsController = TextEditingController();
+  late final List<_RepeatCandidate> _candidates = RetakesTab._candidatesIn(
+    widget.cgpaData,
+  );
+  List<_BoostResult> _results = [];
+
+  /// Why there are no results yet, shown where the results would be.
+  String? _status;
+  bool _outOfReach = false;
+
+  /// The best grade the student expects in a retake. Combinations never plan
+  /// above it, so "repeat it and get an A" stops being the only answer.
+  String _bestGrade = 'A';
+  int get _capIdx => _grades.indexOf(_bestGrade);
+
+  static final _grades = GradeConstants.normal;
+  static final _gradePoints = GradeConstants.points;
+
+  double get _currentCGPA => widget.cgpaData.cgpa;
+  double get _totalCredits => widget.cgpaData.effectiveTotalCredits;
+  double get _totalGradePoints => widget.cgpaData.effectiveTotalGradePoints;
+
+  Color _gradeColor(String grade) =>
+      grade_utils.getGradeColor(grade, scheme: Theme.of(context).colorScheme);
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void didUpdateWidget(RetakesTab old) {
+    super.didUpdateWidget(old);
+    if (old.target != widget.target) _search();
+  }
+
+  @override
+  void dispose() {
+    _maxCreditsController.dispose();
+    super.dispose();
+  }
+
   /// Re-runs the search on every input change. At most 2^8 subsets, so this
   /// is instant and the page needs no "calculate" button.
-  void _recalculate() {
-    final targetText = _targetController.text.trim();
-    final targetCG = double.tryParse(targetText);
+  void _recalculate() => setState(_search);
+
+  void _search() {
+    final targetCG = widget.target;
+    final targetText = targetCG.toStringAsFixed(2);
     final maxCredits =
         double.tryParse(_maxCreditsController.text.trim()) ?? double.infinity;
     final selected = _candidates.where((c) => c.selected).toList();
 
     String? status;
     var results = <_BoostResult>[];
-    if (targetText.isEmpty) {
-      status = 'Enter a target CG to see which retakes get you there.';
-    } else if (targetCG == null || targetCG <= 0 || targetCG > 10) {
-      status = 'Target CG must be between 0 and 10.';
-    } else if (targetCG <= _currentCGPA) {
+    var outOfReach = false;
+    if (targetCG <= _currentCGPA) {
       status = 'You are already at ${_currentCGPA.toStringAsFixed(2)}.';
     } else if (selected.isEmpty) {
       status = 'Tick at least one course to consider.';
@@ -118,16 +147,45 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
         candidates: selected,
       );
       if (results.isEmpty) {
+        outOfReach = true;
         status =
             _bestGrade == 'A'
                 ? 'No mix of the ticked courses reaches $targetText.'
                 : 'No mix reaches $targetText with grades up to $_bestGrade.';
       }
     }
-    setState(() {
-      _results = results;
-      _status = status;
-    });
+    _results = results;
+    _status = status;
+    _outOfReach = outOfReach;
+  }
+
+  /// Each ticked course retaken on its own at the best grade expected, for when
+  /// there is no plan to show. Biggest change first.
+  List<_BoostResult> get _oneByOne {
+    final maxCredits =
+        double.tryParse(_maxCreditsController.text.trim()) ?? double.infinity;
+    final best = _gradeToPoints(_bestGrade);
+    return [
+      for (final c in _candidates)
+        if (c.selected &&
+            c.credits <= maxCredits &&
+            c.currentGradePoints < best)
+          _BoostResult(
+            changes: [
+              _CourseChange(
+                courseCode: c.courseCode,
+                courseTitle: c.courseTitle,
+                credits: c.credits,
+                oldGrade: c.currentGrade,
+                newGrade: _bestGrade,
+              ),
+            ],
+            resultingCG:
+                (_totalGradePoints + c.credits * (best - c.currentGradePoints)) /
+                _totalCredits,
+            totalRepeatCredits: c.credits,
+          ),
+    ]..sort((a, b) => b.resultingCG.compareTo(a.resultingCG));
   }
 
   List<_BoostResult> _findRepeatCombinations({
@@ -142,7 +200,7 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
     final requiredTotalGP = targetCG * _totalCredits;
 
     // Generate subsets up to size 8 to keep it tractable
-    final maxSubsetSize = n.clamp(0, 8);
+    final maxSubsetSize = n.clamp(0, RetakesTab._maxCourses);
 
     for (int mask = 1; mask < (1 << maxSubsetSize); mask++) {
       final subset = <_RepeatCandidate>[];
@@ -155,7 +213,6 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
       }
       if (subsetCredits > maxCredits) continue;
 
-      // Calculate the grade points freed up by removing old grades
       double oldGP = 0;
       for (final c in subset) {
         oldGP += c.credits * c.currentGradePoints;
@@ -238,9 +295,8 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
     return unique;
   }
 
-  // Assign minimum grades to each course in subset to reach the target.
-  // Strategy: give each course the lowest grade that still improves, then
-  // bump from worst-graded upward until target is met.
+  // Gives each course the lowest grade that still improves, then raises the
+  // worst until the target is met.
   List<String>? _assignMinGrades({
     required List<_RepeatCandidate> subset,
     required double baseGP,
@@ -300,25 +356,15 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      appBar: AppDesign.appBar(
-        context,
-        titleWidget: AppDesign.iconTitle(
-          context,
-          icon: Icons.trending_up_rounded,
-          title: 'CG Booster',
-          subtitle: 'Find retakes to hit a target CGPA',
-        ),
-        actions: [PageInfoHelper.infoButton(context, PageInfoHelper.cgBooster)],
-      ),
-      body:
-          _candidates.isEmpty
-              ? const EmptyStateWidget(
-                icon: Icons.school_outlined,
-                title: 'No graded courses yet',
-                subtitle: 'Add your grades in the CGPA calculator first.',
-              )
-              : LayoutBuilder(
+    super.build(context);
+    if (_candidates.isEmpty) {
+      return const EmptyStateWidget(
+        icon: Icons.school_outlined,
+        title: 'No courses to retake',
+        subtitle: 'Grades below A in your CGPA calculator show up here.',
+      );
+    }
+    return LayoutBuilder(
                 builder: (context, constraints) {
                   // Same cards as Grade Planner and Trends. Wide screens put
                   // the answer beside the inputs so a change shows at once.
@@ -327,9 +373,8 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
                     height: AppDesign.spacingMd,
                     width: AppDesign.spacingMd,
                   );
-                  final header = _headerCard(scheme);
                   final target = _card(
-                    title: 'Where do you want to get?',
+                    title: 'Your limits',
                     child: _targetInputs(scheme),
                   );
                   final results = _resultsCard(scheme);
@@ -347,8 +392,6 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
                                     Expanded(
                                       child: Column(
                                         children: [
-                                          header,
-                                          gap,
                                           target,
                                           gap,
                                           courses,
@@ -362,8 +405,6 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
                                 : Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    header,
-                                    gap,
                                     target,
                                     gap,
                                     results,
@@ -375,54 +416,7 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
                     ),
                   );
                 },
-              ),
-    );
-  }
-
-  /// The stat card Trends opens with, so the CG screens read as one set.
-  Widget _headerCard(ColorScheme scheme) {
-    final text = Theme.of(context).textTheme;
-    return TabulrSurface(
-      level: TabulrSurfaceLevel.raised,
-      padding: const EdgeInsets.all(AppDesign.spacingLg),
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          spacing: AppDesign.spacingMd,
-          runSpacing: AppDesign.spacingXs,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.end,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Current CGPA',
-                  style: text.labelMedium?.copyWith(
-                    color: scheme.onSurface.withValues(
-                      alpha: AppDesign.opacityMedium,
-                    ),
-                  ),
-                ),
-                Text(
-                  _currentCGPA.toStringAsFixed(2),
-                  style: text.displaySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              'over ${_totalCredits.toStringAsFixed(0)} $_unit',
-              style: text.labelMedium?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+              );
   }
 
   /// A titled panel, as `_card` in the trajectory screen.
@@ -432,18 +426,22 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppDesign.spacingSm,
+              children: [
+                Text(
                   title,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-              if (trailing != null) trailing,
-            ],
+                if (trailing != null) trailing,
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           child,
@@ -461,21 +459,6 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
           children: [
             Expanded(
               child: TextField(
-                controller: _targetController,
-                onChanged: (_) => _recalculate(),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: AppDesign.inputDecoration(
-                  context,
-                  label: 'Target CGPA',
-                  hint: 'e.g. 8.0',
-                ),
-              ),
-            ),
-            const SizedBox(width: AppDesign.spacingSm),
-            Expanded(
-              child: TextField(
                 controller: _maxCreditsController,
                 onChanged: (_) => _recalculate(),
                 keyboardType: const TextInputType.numberWithOptions(
@@ -483,7 +466,7 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
                 ),
                 decoration: AppDesign.inputDecoration(
                   context,
-                  label: 'Max $_unit',
+                  label: 'Most $_unit you would retake',
                   hint: 'No limit',
                 ),
               ),
@@ -607,7 +590,8 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
           fontWeight: FontWeight.w700,
-          color: color,
+          // The grade colour on its own tint is too faint to read.
+          color: Theme.of(context).colorScheme.onSurface,
         ),
       ),
     );
@@ -696,13 +680,25 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
     final text = Theme.of(context).textTheme;
     final status = _status;
     if (status != null) {
+      final single = _oneByOne;
       return _card(
-        title: 'Ways to get there',
-        child: Text(
-          status,
-          style: text.bodyMedium?.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.7),
-          ),
+        title: single.isEmpty ? 'Ways to get there' : 'What each retake could do',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              status,
+              style: text.bodyMedium?.copyWith(
+                color: scheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+            if (_outOfReach)
+              if (widget.elsewhere case final other?) other,
+            for (final r in single) ...[
+              Divider(height: 24, color: AppDesign.dividerColor(context)),
+              _resultRow(null, r, scheme),
+            ],
+          ],
         ),
       );
     }
@@ -725,29 +721,28 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
     );
   }
 
-  Widget _resultRow(int index, _BoostResult result, ColorScheme scheme) {
+  Widget _resultRow(int? index, _BoostResult result, ColorScheme scheme) {
     final text = Theme.of(context).textTheme;
     final success = AppDesign.success(context);
     final delta = result.resultingCG - _currentCGPA;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        // Wraps with large text instead of running off the card.
+        Wrap(
+          spacing: AppDesign.spacingSm,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(
+            if (index != null) Text(
               'Option ${index + 1}',
               style: text.labelMedium?.copyWith(
                 color: scheme.onSurface.withValues(alpha: 0.7),
               ),
             ),
-            const SizedBox(width: AppDesign.spacingSm),
             Text(
               'CGPA ${result.resultingCG.toStringAsFixed(2)}',
               style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(width: AppDesign.spacingXs),
-            Icon(Icons.trending_up, size: 16, color: success),
-            const SizedBox(width: AppDesign.spacingXxs),
             Text(
               '+${delta.toStringAsFixed(2)}',
               style: text.labelMedium?.copyWith(
@@ -755,7 +750,6 @@ class _CGBoosterScreenState extends State<CGBoosterScreen> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const Spacer(),
             Text(
               '${result.totalRepeatCredits.toStringAsFixed(0)} $_unit',
               style: text.labelMedium?.copyWith(

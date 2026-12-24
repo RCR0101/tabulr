@@ -44,9 +44,8 @@ class UndoRedoService extends ChangeNotifier {
         creditBasis: timetable.creditBasis,
       );
 
-  /// Pushes an explicitly supplied section list. Use when the state to restore
-  /// was captured before a mutation that has already been applied — e.g. an add
-  /// that is only committed to the undo stack once it is known to have succeeded.
+  /// Pushes a given section list, for a state captured before a change that has
+  /// since succeeded.
   void pushSections(
     List<SelectedSection> sections,
     String description, {

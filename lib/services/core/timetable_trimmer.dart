@@ -1,4 +1,7 @@
+import 'dart:math' show max;
+
 import '../../models/course.dart';
+import '../../models/credit_mix.dart';
 import '../../models/timetable.dart';
 import '../../models/timetable_constraints.dart';
 import 'timetable_generator.dart';
@@ -14,9 +17,7 @@ class TrimOption {
 
   final RankedTimetable ranked;
 
-  /// Course codes this option keeps, and the ones it gives up. Both are stated
-  /// because what a student is really choosing between is the dropped lists —
-  /// two options that keep six courses each are only comparable by which six.
+  /// Course codes this option keeps, and the ones it gives up.
   final List<String> kept;
   final List<String> dropped;
 
@@ -37,39 +38,20 @@ class TrimResult {
   /// Every course code the run had to work with, pinned ones included.
   final List<String> considered;
 
-  /// Which *required* preferences could not all hold at once, when that is why
-  /// there are no options. A required intent is the student's own hard rule, so
-  /// the honest answer is which rule to relax — not "nothing fits".
+  /// Required preferences that couldn't all hold, when that is why there are no
+  /// options.
   final List<String> unmetIntents;
 
-  /// Pinned courses that cannot sit together whatever else is dropped. When
-  /// this is non-empty [options] is empty, and the answer is not "no timetable
-  /// exists" but "these two can never both be kept".
+  /// Pinned courses that can't be kept together. When set, [options] is empty.
   final List<String> impossible;
 }
 
-/// Cuts an overloaded, clashing timetable down to valid ones, ranked.
-///
-/// Students build a wishlist with clash bypass on and then have to work out by
-/// hand which courses to give up. That is a subset-selection problem the
-/// generator already solves: everything the student picked becomes an
-/// *optional*, nothing is compulsory unless they pin it, and the greedy
-/// insertion pass drops whatever cannot fit. [TimetableRanker] then orders the
-/// survivors on the same axes the generator screen uses, so "which six" is
-/// answered by exam gaps and dead hours rather than by hand.
-///
-/// Deliberately not a new solver: a second scorer would drift from the ranker
-/// and give two different answers to the same question.
+/// Cuts a clashing timetable down to valid ones. Runs the generator with every
+/// course optional unless pinned, and ranks the results the same way.
 abstract final class TimetableTrimmer {
-  /// [pinned] must survive every option — a course the student will not give
-  /// up. [keepAtMost] caps how many of the rest come along; null fits as many
-  /// as clashes and the credit cap allow.
-  ///
-  /// [preferences] carries the student's own tuning — gaps, free days, time of
-  /// day, exam slots. Its course lists are ignored and replaced with the
-  /// timetable's own, since what to trim is the whole question; everything else
-  /// is passed through to the generator and the ranker untouched. Null means
-  /// the defaults, which is what "assumed good" looks like.
+  /// [pinned] courses are in every option, and [keepAtMost] caps how many of
+  /// the rest come along. [preferences] is the student's tuning; its course
+  /// lists are ignored.
   static Future<TrimResult> trim(
     Timetable source, {
     Set<String> pinned = const {},
@@ -78,8 +60,20 @@ abstract final class TimetableTrimmer {
     Map<RankAxis, AxisImportance>? importance,
     int limit = 20,
   }) async {
+    final byCode = {for (final c in source.availableCourses) c.courseCode: c};
+    // One with no class times can't clash, so it stays and only its load counts.
+    final untimed = <String>{
+      for (final s in source.selectedSections)
+        if (byCode[s.courseCode]?.isUnscheduled ?? false) s.courseCode,
+    };
+    final untimedLoad = untimed.fold(
+      0.0,
+      (sum, c) =>
+          sum + (byCode[c]!.variantOn(source.creditBasis)?.amount ?? 0),
+    );
     final codes = <String>{
-      for (final s in source.selectedSections) s.courseCode,
+      for (final s in source.selectedSections)
+        if (!untimed.contains(s.courseCode)) s.courseCode,
     }.toList();
 
     final pinnedInPlay = codes.where(pinned.contains).toList();
@@ -97,7 +91,10 @@ abstract final class TimetableTrimmer {
       // The timetable's own basis wins over anything the preference panel is
       // holding: this is that timetable being trimmed, not a fresh run.
       creditBasis: source.creditBasis,
-      maxCredits: base.maxCredits,
+      maxCredits: max(
+        0,
+        (base.maxCredits ?? capFor(source.creditBasis)) - untimedLoad,
+      ),
       avoidTimes: base.avoidTimes,
       avoidLabs: base.avoidLabs,
       maxHoursPerDay: base.maxHoursPerDay,
@@ -124,9 +121,7 @@ abstract final class TimetableTrimmer {
       maxTimetables: limit * 3,
     );
 
-    // Required intents are hard: a week violating one is excluded outright
-    // rather than ranked low. Same rule the generator screen applies, so the
-    // two do not disagree about what "required" means.
+    // Required preferences exclude a week outright, as on the generator screen.
     if (TimetableRanker.hasHardConstraints(constraints)) {
       final feasible = generated
           .where((tt) => TimetableRanker.meetsHardConstraints(tt, constraints))
@@ -146,9 +141,7 @@ abstract final class TimetableTrimmer {
       return TrimResult(
         options: const [],
         considered: codes,
-        // Only pinned courses can make a trim impossible: anything else is
-        // droppable by definition, so an empty result with nothing pinned means
-        // the catalogue could not place a single course.
+        // Only pinned courses can make a trim impossible.
         impossible: pinnedInPlay.length > 1
             ? _blockingPinned(source.availableCourses, constraints)
             : const [],
@@ -173,12 +166,7 @@ abstract final class TimetableTrimmer {
       candidates.add((r, kept));
     }
 
-    // Drop any option that keeps a strict subset of another's courses. The
-    // generator's leave-one-out orderings exist to vary *which* electives get
-    // fitted, and they happily produce a week that gives up a course clashing
-    // with nothing — a real answer when picking electives, never the answer to
-    // "what do I have to give up", where it is strictly worse than the option
-    // that keeps that course too.
+    // Drop any option that keeps a strict subset of another's courses.
     final options = <TrimOption>[];
     for (final (r, kept) in candidates) {
       final dominated = candidates.any((other) =>
@@ -203,10 +191,7 @@ abstract final class TimetableTrimmer {
     return pair == null ? const [] : [pair.$1, pair.$2];
   }
 
-  /// Replaces [target]'s sections with the option's, in place.
-  ///
-  /// Goes through the caller's own add path rather than assigning, so clash
-  /// warnings are rebuilt exactly as a manual edit would rebuild them.
+  /// The option's sections, to be added through the caller's own add path.
   static List<SelectedSection> sectionsOf(TrimOption option) => [
         for (final s in option.timetable.sections)
           SelectedSection(

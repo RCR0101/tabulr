@@ -4,7 +4,12 @@ import 'package:timetable_maker/models/academic_record.dart';
 import 'package:timetable_maker/models/course_history.dart';
 import 'package:timetable_maker/models/elective_pool.dart';
 import 'package:timetable_maker/screens/course_catalog_screen.dart';
+import 'package:timetable_maker/screens/course_screen.dart';
+import 'package:timetable_maker/services/data/course_descriptions.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
+
+import '../helpers/preview_harness.dart';
 
 void main() {
   tearDown(() {
@@ -79,7 +84,7 @@ void main() {
       expect(find.text('CS F211'), findsOneWidget);
       expect(find.text('CS F320'), findsOneWidget);
       expect(find.text('BITS F499'), findsOneWidget);
-      expect(find.text('3 courses · ignores active timetable'), findsOneWidget);
+      expect(find.text('3 courses, running or not'), findsOneWidget);
 
       // History badges show current vs past vs never recorded.
       expect(find.textContaining('Offered this sem'), findsOneWidget);
@@ -93,13 +98,13 @@ void main() {
       expect(find.text('CS F211'), findsNothing);
       expect(find.text('BITS F499'), findsNothing);
 
-      // Tapping a course opens its offering history detail sheet/dialog.
+      // Tapping a course opens its page.
+      CourseScreen.offeredForTest = const [];
+      addTearDown(() => CourseScreen.offeredForTest = null);
       await tester.tap(find.text('CS F320'));
       await tester.pumpAndSettle();
-      expect(find.text('Offering History'), findsOneWidget);
-      expect(find.text('Sem 2 · 2025-26'), findsOneWidget);
-
-      await tester.tap(find.text('Close'));
+      expect(find.byType(CourseScreen), findsOneWidget);
+      await tester.pageBack();
       await tester.pumpAndSettle();
 
       // Reset to All pool and filter by "Never recorded".
@@ -112,4 +117,115 @@ void main() {
       expect(find.text('CS F320'), findsNothing);
     },
   );
+
+  testWidgets('a course opens beside the list, and stays there', (
+    tester,
+  ) async {
+    await loadPreviewFont();
+    usePreviewSurface(tester, const Size(2600, 1600));
+    CoursesMasterService().seedForTest([
+      for (var i = 1; i < 9; i++)
+        CourseMasterEntry(
+          courseCode: 'CS F21$i',
+          title: 'Course number $i',
+          credits: 4,
+          type: 'Normal',
+        ),
+    ]);
+    CourseCatalogScreen.historyForTest = CourseHistory.empty;
+    CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+    CourseScreen.offeredForTest = const [];
+    CourseScreen.signedInForTest = false;
+    addTearDown(() {
+      CourseScreen.offeredForTest = null;
+      CourseScreen.signedInForTest = null;
+    });
+    await tester.pumpWidget(
+      RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeService().getLightThemeData(AppTheme.githubDark),
+          home: const CourseCatalogScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CS F212'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CourseScreen), findsOneWidget);
+    expect(find.text('CS F213'), findsOneWidget);
+    await capturePreview(tester, 'catalog_panel');
+
+    await tester.tap(find.text('CS F213'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CourseScreen>(find.byType(CourseScreen)).code,
+      'CS F213',
+    );
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CourseScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('searching a topic finds courses that cover it, after named ones', (
+    tester,
+  ) async {
+    await loadPreviewFont();
+    usePreviewSurface(tester, const Size(2600, 1600));
+    CourseDescriptions.forTest = {
+      'BITS F464': 'Supervised and unsupervised models, neural networks.',
+      'CS F320':
+          'Vector spaces, matrices, probability and statistics for working with '
+          'data; machine learning basics, regression and clustering.',
+      'CS F211': 'Lists, trees, graphs, hashing and heaps.',
+    };
+    addTearDown(() {
+      CourseDescriptions.forTest = null;
+      CourseScreen.offeredForTest = null;
+      CourseScreen.signedInForTest = null;
+    });
+    CoursesMasterService().seedForTest([
+      for (final (code, title) in [
+        ('CS F211', 'Data Structures & Algorithms'),
+        ('CS F320', 'Foundations of Data Science'),
+        ('ZZ F464', 'Machine Learning'),
+      ])
+        CourseMasterEntry(
+          courseCode: code,
+          title: title,
+          credits: 3,
+          type: 'Normal',
+        ),
+    ]);
+    CourseCatalogScreen.historyForTest = CourseHistory.empty;
+    CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+    CourseScreen.offeredForTest = const [];
+    CourseScreen.signedInForTest = false;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeService().getLightThemeData(AppTheme.githubDark),
+          home: const CourseCatalogScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'machine learning');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('CS F211'), findsNothing);
+    expect(find.textContaining('Covers: …machine learning basics'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('ZZ F464')).dy,
+      lessThan(tester.getTopLeft(find.text('CS F320')).dy),
+    );
+
+    await tester.tap(find.text('CS F320'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not running this semester.'), findsOneWidget);
+    await capturePreview(tester, 'catalog_topic_search');
+    expect(tester.takeException(), isNull);
+  });
 }

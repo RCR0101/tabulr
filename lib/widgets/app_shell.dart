@@ -25,6 +25,7 @@ import '../screens/free_slot_finder_screen.dart'
     deferred as free_slot_finder_screen;
 import '../services/data/admin_service.dart';
 import '../utils/app_routes.dart';
+import '../utils/area_accent.dart';
 import 'common/deferred_screen.dart';
 import 'common/shimmer_loading.dart';
 import 'account_button.dart';
@@ -40,24 +41,15 @@ class AppShell extends StatefulWidget {
 
   const AppShell({super.key, this.initialScreen = AppRoutes.defaultScreen});
 
-  /// The mounted shell, if there is one.
-  ///
-  /// Routes pushed on top of the shell (the timetable editor) can't reach it
-  /// through the widget tree — a pushed route is the Navigator's sibling of the
-  /// shell, not its descendant — so [goTo] goes through here instead.
+  /// The mounted shell, if any. Routes pushed over it can't reach it through
+  /// the widget tree.
   static _AppShellState? _active;
 
-  /// Switches the screen the shell is showing. Does nothing when no shell is
-  /// mounted, which is the case in widget tests and on the auth route.
-  ///
-  /// This only changes what sits *underneath* the current route; callers on a
-  /// pushed route are responsible for leaving it themselves.
-  ///
-  /// Safe to call when the browser is the one that moved: the URL the Router
-  /// then writes is the one it just read, so it replaces rather than stacks.
+  /// Switches the screen the shell is showing, under whatever is pushed over
+  /// it. Does nothing when no shell is mounted.
   static void goTo(DrawerScreen screen) => _active?._onScreenSelected(screen);
 
-  /// Shows Acad Drives on [code], from another page (Course History, …).
+  /// Shows Acad Drives on [code], from another page.
   static void openAcadDrives(String code) {
     final shell = _active;
     if (shell == null) return;
@@ -109,9 +101,8 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    // A deep link picks the opening tab. [Uri.base] rather than a value
-    // captured at startup: it tracks the live URL on web, so a shell rebuilt
-    // later — a sign-out and back in — reopens wherever the user actually is.
+    // [Uri.base] tracks the live URL, so a rebuilt shell reopens where the user
+    // is.
     _currentScreen = AppRoutes.screenIn(Uri.base) ?? widget.initialScreen;
     // Read once: the refresh below rewrites the address bar to `/acad-drives`.
     _launchCourse = AppRoutes.acadDrivesCourseIn(Uri.base);
@@ -138,9 +129,7 @@ class _AppShellState extends State<AppShell> {
     // either way it should now say what this shell actually opened.
     AppRoutes.refresh();
     _openLaunchUrlPage();
-    // Handle Cmd/Ctrl+K at the keyboard level so it works regardless of where
-    // focus currently sits — a focused CallbackShortcuts stops firing once focus
-    // drifts off its subtree (tab switches, closed dialogs).
+    // Handled at the keyboard level so it works wherever focus is.
     HardwareKeyboard.instance.addHandler(_handleGlobalCommandPaletteKey);
     if (AuthService().isAuthenticated) {
       Future.delayed(const Duration(seconds: 2), () {
@@ -152,20 +141,8 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  /// Opens the pushed screen the launch URL names, if it is not already open.
-  ///
-  /// [AppRouterDelegate.setInitialRoutePath] already tried, after the first
-  /// frame, so a *public* screen like `/credits` is stacked over this shell by
-  /// the time we get here — pushing it again put two copies on the stack and
-  /// made the user close it twice. Hence the check rather than an unconditional
-  /// push.
-  ///
-  /// The rest need this. Their routes are gated on being signed in, and that
-  /// first attempt runs before Firebase Auth has restored the persisted web
-  /// session, so `currentUser` is still null and the route is refused.
-  /// Cold-loading `/prerequisites` landed on the default tab even for a
-  /// signed-in user. This shell only exists once auth has resolved, which makes
-  /// it the first honest place to ask.
+  /// Opens the screen the launch URL names, if it isn't open yet. Gated screens
+  /// need this: the first attempt runs before the web session is restored.
   void _openLaunchUrlPage() {
     final path = AppRoutes.launchPageToOpen(
       Uri.base,
@@ -394,7 +371,10 @@ class _AppShellState extends State<AppShell> {
               AppDestinations.of(screen).isVisible)
             TickerMode(
               enabled: _currentTool == null && screen == _currentScreen,
-              child: _screenFor(screen),
+              child: AreaAccent(
+                workspace: AppWorkspaces.forScreen(screen).workspace,
+                child: _screenFor(screen),
+              ),
             )
           else
             const SizedBox.shrink(),
@@ -404,13 +384,16 @@ class _AppShellState extends State<AppShell> {
               (tool != AppTool.degreeAudit || tool == _currentTool))
             TickerMode(
               enabled: tool == _currentTool,
-              child: tool == AppTool.guide
-                  ? GuideScreen(
-                      key: ValueKey(_guideAnchor),
-                      embedded: true,
-                      initialAnchor: _guideAnchor,
-                    )
-                  : AppTools.of(tool).build(null),
+              child: AreaAccent(
+                workspace: AppWorkspaces.forTool(tool)?.workspace,
+                child: tool == AppTool.guide
+                    ? GuideScreen(
+                        key: ValueKey(_guideAnchor),
+                        embedded: true,
+                        initialAnchor: _guideAnchor,
+                      )
+                    : AppTools.of(tool).build(null),
+              ),
             )
           else
             const SizedBox.shrink(),

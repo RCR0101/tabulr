@@ -6,13 +6,9 @@ import '../../utils/datetime_utils.dart';
 import '../../utils/design_constants.dart';
 import 'course_palette.dart';
 import 'timetable_blocks.dart';
+import '../common/app_tappable.dart';
 
 /// A chronological list of classes grouped by day.
-///
-/// This replaces the hours-as-columns grid on phones. That layout asks for
-/// twelve columns in ~390 px of width, which no amount of density tuning
-/// rescues; every mobile calendar solves the same problem with an agenda, and
-/// it is the only view here that needs no horizontal scrolling at all.
 class TimetableAgenda extends StatelessWidget {
   const TimetableAgenda({
     super.key,
@@ -43,9 +39,9 @@ class TimetableAgenda extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'No classes yet — add a section to see your week here.',
+            'No classes yet. Add a section to see your week here.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.55)),
+            style: TextStyle(color: scheme.onSurfaceVariant),
           ),
         ),
       );
@@ -140,7 +136,7 @@ class _DaySection extends StatelessWidget {
                 blocks.length == 1 ? '1 class' : '${blocks.length} classes',
                 style: TextStyle(
                   fontSize: 11.5,
-                  color: scheme.onSurface.withValues(alpha: 0.5),
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -194,11 +190,12 @@ class AgendaRow extends StatelessWidget {
       label:
           '${tag == null ? '' : '$tag: '}${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
       button: true,
-      child: InkWell(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: AppTappable(
         onTap: onTap,
         borderRadius: AppDesign.cardBorderRadius(context),
         child: Container(
-          margin: const EdgeInsets.only(bottom: 6),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: accent.withValues(alpha: isDark ? 0.13 : 0.08),
@@ -275,7 +272,7 @@ class AgendaRow extends StatelessWidget {
                     Text(
                       [
                         block.timeRangeLabel,
-                        if (slot.room.isNotEmpty) slot.room,
+                        roomLabel(slot.room),
                         if (slot.instructor.isNotEmpty) slot.instructor,
                       ].join('  ·  '),
                       style: TextStyle(
@@ -300,6 +297,7 @@ class AgendaRow extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -321,7 +319,7 @@ class _Tag extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           color: scheme.primary,
         ),

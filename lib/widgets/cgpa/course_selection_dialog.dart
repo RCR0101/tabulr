@@ -4,6 +4,10 @@ import '../../models/course.dart';
 import '../../models/timetable.dart';
 
 import '../../utils/design_constants.dart';
+import '../common/app_button.dart';
+import '../common/app_dialog.dart';
+import '../common/app_dropdown.dart';
+
 class CourseSelectionDialog extends StatefulWidget {
   final List<Timetable> timetables;
   final List<String> semesters;
@@ -23,146 +27,85 @@ class _CourseSelectionDialogState extends State<CourseSelectionDialog> {
   String? _selectedSemester;
   final Set<String> _selectedCourses = {};
 
+  static String _nameOf(Timetable t, int index) =>
+      t.name.isNotEmpty && t.name != 'Untitled Timetable'
+          ? t.name
+          : 'Timetable ${index + 1}';
+
+  /// Courses, not sections: a course can hold a lecture, a tutorial and a lab.
+  static String _courseCount(Timetable t) {
+    final n = {for (final s in t.selectedSections) s.courseCode}.length;
+    return '$n ${n == 1 ? 'course' : 'courses'}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            child: Column(
+    final n = _selectedCourses.length;
+    return AppDialogFrame(
+      title: 'Import from a timetable',
+      subtitle: 'Pick which courses to add to a semester',
+      icon: Icons.playlist_add_rounded,
+      content: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Select Timetable', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Theme.of(context).colorScheme.outline),
-                    borderRadius: AppDesign.buttonBorderRadius(context),
+                AppDropdown<Timetable>(
+                  value: _selectedTimetable,
+                  decoration: AppDesign.inputDecoration(
+                    context,
+                    label: 'Timetable',
+                    hint: 'Pick a timetable',
                   ),
-                  child: DropdownButton<Timetable>(
-                    borderRadius: AppDesign.cardBorderRadius(context),
-                    // A square highlight inside a rounded box reads as a stray
-                    // grey block; the box border is the focus affordance.
-                    focusColor: Colors.transparent,
-                    value: _selectedTimetable,
-                    isExpanded: true,
-                    underline: Container(),
-                    hint: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('Choose a timetable'),
-                    ),
-                    onChanged: (timetable) {
-                      setState(() {
-                        _selectedTimetable = timetable;
-                        _selectedCourses.clear();
-                        _selectedSemester = null;
-                      });
-                    },
-                    items: widget.timetables.asMap().entries.map((entry) {
-                      final index = entry.key;
-                      final timetable = entry.value;
-                      String displayName = timetable.name.isNotEmpty && timetable.name != 'Untitled Timetable'
-                          ? timetable.name
-                          : 'Timetable ${index + 1}';
-                      final courseCount = timetable.selectedSections.length;
-
-                      return DropdownMenuItem<Timetable>(
-                        value: timetable,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Row(
-                            children: [
-                              Expanded(child: Text(displayName)),
-                              Text(
-                                '$courseCount course${courseCount != 1 ? 's' : ''}',
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                                ),
-                              ),
-                            ],
-                          ),
+                  onChanged: (timetable) {
+                    setState(() {
+                      _selectedTimetable = timetable;
+                      _selectedCourses.clear();
+                      _selectedSemester = null;
+                    });
+                  },
+                  items: [
+                    for (final (i, t) in widget.timetables.indexed)
+                      DropdownMenuItem(
+                        value: t,
+                        child: Text(
+                          '${_nameOf(t, i)}  ·  ${_courseCount(t)}',
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      );
-                    }).toList(),
-                  ),
+                      ),
+                  ],
                 ),
                 if (_selectedTimetable != null) ...[
-                  const SizedBox(height: 24),
-                  Text('Select Semester', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Theme.of(context).colorScheme.outline),
-                      borderRadius: AppDesign.buttonBorderRadius(context),
+                  const SizedBox(height: 16),
+                  AppDropdown<String>(
+                    value: _selectedSemester,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'Add to semester',
+                      hint: 'Pick a semester',
                     ),
-                    child: DropdownButton<String>(
-                      borderRadius: AppDesign.cardBorderRadius(context),
-                      // A square highlight inside a rounded box reads as a stray
-                      // grey block; the box border is the focus affordance.
-                      focusColor: Colors.transparent,
-                      value: _selectedSemester,
-                      isExpanded: true,
-                      underline: Container(),
-                      hint: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: Text('Choose a semester for all courses'),
-                      ),
-                      onChanged: (semester) {
-                        setState(() => _selectedSemester = semester);
-                      },
-                      items: widget.semesters.map((semester) {
-                        return DropdownMenuItem<String>(
-                          value: semester,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Text(semester),
-                          ),
-                        );
-                      }).toList(),
-                    ),
+                    onChanged:
+                        (semester) =>
+                            setState(() => _selectedSemester = semester),
+                    items: [
+                      for (final semester in widget.semesters)
+                        DropdownMenuItem(value: semester, child: Text(semester)),
+                    ],
                   ),
                   if (_selectedSemester != null) ...[
-                    const SizedBox(height: 24),
-                    Text('Select Courses', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
-                    Text(
-                      'All selected courses will be added to $_selectedSemester',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     ..._buildCourseList(),
                   ],
                 ],
               ],
             ),
-          ),
+      actions: [
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.pop(context),
         ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              '${_selectedCourses.length} selected',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _selectedCourses.isEmpty ? null : _importCourses,
-                  child: const Text('Import'),
-                ),
-              ],
-            ),
-          ],
+        AppButton(
+          label: n == 0 ? 'Import' : 'Import $n',
+          onTap: n == 0 ? null : _importCourses,
         ),
       ],
     );
@@ -204,78 +147,21 @@ class _CourseSelectionDialogState extends State<CourseSelectionDialog> {
       ];
     }
 
-    return uniqueCourses.entries.map((entry) {
-      final courseCode = entry.key;
-      final course = entry.value;
-      final isSelected = _selectedCourses.contains(courseCode);
-
-      return Card(
-        margin: const EdgeInsets.only(bottom: 12),
-        elevation: isSelected ? 2 : 0,
-        color: isSelected
-            ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3)
-            : Theme.of(context).colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppDesign.buttonBorderRadius(context),
-          side: BorderSide(
-            color: isSelected
-                ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-          ),
+    return [
+      for (final MapEntry(key: code, value: course) in uniqueCourses.entries)
+        AppDialogOption(
+          title: code,
+          subtitle: course.courseTitle,
+          selected: _selectedCourses.contains(code),
+          onTap:
+              () => setState(
+                () =>
+                    _selectedCourses.contains(code)
+                        ? _selectedCourses.remove(code)
+                        : _selectedCourses.add(code),
+              ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Checkbox(
-                value: isSelected,
-                onChanged: (value) {
-                  setState(() {
-                    if (value == true) {
-                      _selectedCourses.add(courseCode);
-                    } else {
-                      _selectedCourses.remove(courseCode);
-                    }
-                  });
-                },
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(courseCode, style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(
-                      course.courseTitle,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                ),
-                child: Text(
-                  '${course.totalCredits}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSecondaryContainer,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }).toList();
+    ];
   }
 
   void _importCourses() {

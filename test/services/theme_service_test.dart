@@ -14,12 +14,8 @@ void main() {
     return SharedPreferences.getInstance();
   }
 
-  // Migration idempotency / robustness for initialize(). The theme used to be
-  // persisted as an enum *index*; it is now a stable enum *name*. initialize()
-  // migrates the old integer to the new name key, drops the old key, and —
-  // crucially — must be a no-op on every subsequent launch and must never throw
-  // on an out-of-range or unknown stored value: run-once, run-again-safe, and
-  // junk-tolerant.
+  // The theme used to be saved as an index and is now a name. Migration must
+  // run once and tolerate junk.
   test(
     'old integer index migrates to the new name key and drops the old key',
     () async {
@@ -230,6 +226,27 @@ void main() {
                 reason: '${appTheme.name} ${brightness.name} $role',
               );
             }
+
+            final areas = theme.extension<TimetableTheme>()!.areas!;
+            final areaColors = [
+              scheme.primary,
+              areas.degree,
+              areas.calendar,
+              areas.explore,
+            ];
+            expect(areaColors.toSet(), hasLength(4));
+            for (final color in areaColors.skip(1)) {
+              expect(
+                ratio(color, theme.scaffoldBackgroundColor),
+                greaterThanOrEqualTo(4.5),
+                reason: '${appTheme.name} ${brightness.name} area colour',
+              );
+            }
+            expect(
+              ratio(scheme.onSurfaceVariant, scheme.surface),
+              greaterThanOrEqualTo(4.5),
+              reason: '${appTheme.name} ${brightness.name} muted text',
+            );
 
             // Switch thumb vs track contrast (both on and off states).
             final sw = theme.switchTheme;

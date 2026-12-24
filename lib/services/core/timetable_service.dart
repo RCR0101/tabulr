@@ -12,6 +12,7 @@ import '../data/auth_service.dart';
 import '../data/timetable_storage_service.dart';
 import '../data/course_data_service.dart';
 import '../data/campus_service.dart';
+import '../data/user_settings_service.dart';
 import '../data/config_service.dart';
 import 'course_catalog_service.dart';
 import '../ui/secure_logger.dart';
@@ -40,9 +41,8 @@ List<Timetable> mergeTimetableCopies(
   return result;
 }
 
-/// The timetable to open on when the student has not picked one: this term's,
-/// on the campus the app is set to, edited most recently. The list is in
-/// creation order, so its first entry was often two semesters old.
+/// The timetable to open when none is picked: this term's, on the current
+/// campus, edited most recently.
 Timetable? defaultTimetable(List<Timetable> timetables) {
   int rank(Timetable t) =>
       (ConfigService().isPastTerm(t.term) ? 0 : 2) +
@@ -58,19 +58,39 @@ Timetable? defaultTimetable(List<Timetable> timetables) {
   return best;
 }
 
+/// The timetable the student set as default, or null if they haven't. One from
+/// a past semester no longer counts.
+Timetable? chosenTimetable(List<Timetable> timetables, String chosenId) =>
+    timetables
+        .where((t) => t.id == chosenId && !ConfigService().isPastTerm(t.term))
+        .firstOrNull;
+
+/// The timetable a page opens on: the student's default, else Tabulr's pick.
+Future<Timetable?> startingTimetable(
+  List<Timetable> timetables, {
+  Timetable? otherwise,
+}) async {
+  String chosen;
+  try {
+    await UserSettingsService().initializeSettings();
+    chosen = UserSettingsService().defaultTimetableId;
+  } catch (_) {
+    chosen = '';
+  }
+  return chosenTimetable(timetables, chosen) ??
+      otherwise ??
+      defaultTimetable(timetables);
+}
+
 Timetable? newestTimetableCopy(Timetable? cloud, Timetable? local) {
   if (cloud == null) return local;
   if (local == null) return cloud;
   return local.updatedAt.isAfter(cloud.updatedAt) ? local : cloud;
 }
 
-/// Copies guest timetables into the signed-in account and drops each local
-/// guest copy once the account holds it, so it is neither offered again nor
-/// left to drift from the account copy. The id is kept, so a repeated run
-/// writes the same document instead of a duplicate, and an id the account
-/// already has is never re-uploaded: that copy may have been edited since.
-/// A failed upload keeps its local copy. Returns how many of [guest] the
-/// account now holds.
+/// Copies guest timetables into the signed-in account and drops each local copy
+/// once it is there. Ones the account already has are never re-uploaded.
+/// Returns how many of [guest] the account now holds.
 Future<int> copyGuestTimetables(
   List<Timetable> guest, {
   required Set<String> accountIds,
@@ -125,15 +145,22 @@ class TimetableService {
   String get _localTimetableListKey => _localListKeyFor(false);
   String _localTimetableKey(String id) => _localKeyFor(id, false);
 
-  /// Bumped by every invalidation. A list read only caches its result if no
-  /// write invalidated the list while it was reading: a read overlapping a
-  /// save used to cache the pre-save list until the next save or reload.
+  /// Bumped by every invalidation, so a read overlapping a save can't cache the
+  /// older list.
   static int _listGeneration = 0;
 
-  /// Changes whenever a saved timetable or the campus does. Tabs stay alive
+  /// Changes whenever a saved timetable, the default or the campus does. Tabs stay alive
   /// while hidden, so they compare this on return to know if they are stale.
   static String get listStamp =>
-      '$_listGeneration|${CampusService.campusId}';
+      '$_listGeneration|${CampusService.campusId}|$_defaultId';
+
+  static String get _defaultId {
+    try {
+      return UserSettingsService().defaultTimetableId;
+    } catch (_) {
+      return '';
+    }
+  }
 
   void invalidateCache() {
     _listGeneration++;
@@ -198,7 +225,6 @@ class TimetableService {
     try {
       Timetable? timetable;
       
-      // If user is authenticated, try to load from Firestore
       if (_authService.isAuthenticated) {
         timetable = await _firestoreService.loadTimetable();
         timetable ??= await _loadFromLocalStorage();
@@ -207,7 +233,6 @@ class TimetableService {
         timetable = await _loadFromLocalStorage();
       }
 
-      // If no timetable found, create a new one
       if (timetable == null) {
         final now = DateTime.now();
         timetable = Timetable(
@@ -222,7 +247,6 @@ class TimetableService {
         );
       }
       
-      // Set the campus to match the timetable's campus
       if (CampusService.currentCampus != timetable.campus) {
         await CampusService.setCampus(timetable.campus);
       }
@@ -250,10 +274,6 @@ class TimetableService {
   }
 
   /// The most recently edited timetable in local storage.
-  ///
-  /// This used to read only the pre-multi-timetable `user_timetable_data` key,
-  /// which nothing writes any more, so every guest visit opened a fresh empty
-  /// "My Timetable" and the saved one sat unlisted in storage.
   Future<Timetable?> _loadFromLocalStorage() async {
     final listed = await _getAllTimetablesFromLocalStorage();
     if (listed.isNotEmpty) {
@@ -295,18 +315,9 @@ class TimetableService {
     }
   }
 
-  /// Reconciles [timetable] with the current academic term, and refreshes its
-  /// clash warnings when it still belongs to that term.
-  ///
-  /// A timetable from a past term is left exactly as saved. Its sections were
-  /// chosen from a catalog that no longer applies — the student is taking
-  /// different courses now — so recomputing clashes would mix this semester's
-  /// exam dates into last semester's grid and report conflicts that do not
-  /// exist. Such timetables are historical records; [ConfigService.isPastTerm]
-  /// keeps them out of the live list.
-  ///
-  /// Unstamped timetables adopt the current term, so introducing term tracking
-  /// never retroactively archives anything.
+  /// Stamps [timetable] with the current term if it has none, and refreshes its
+  /// clash warnings. A past-term timetable is left as saved: today's exam dates
+  /// don't apply to it.
   void applyCurrentTerm(Timetable timetable) {
     final config = ConfigService();
 
@@ -322,9 +333,7 @@ class TimetableService {
       timetable.term = config.currentTerm;
     }
 
-    // Recompute against the catalog just loaded rather than trusting the stored
-    // warnings: exam dates can move within a term, so a timetable that started
-    // clean may have become clashing while closed.
+    // Recomputed because exam dates can move within a term.
     timetable.clashWarnings
       ..clear()
       ..addAll(ClashDetector.detectClashes(
@@ -333,11 +342,8 @@ class TimetableService {
       ));
   }
 
-  /// Compares each saved selection against the freshly loaded catalogue,
-  /// rewriting the embedded section in place when its details moved and flagging
-  /// selections whose section (or course) is gone. Nothing is dropped — a
-  /// removed section stays selected so the student never silently loses a course
-  /// — the returned report just records what to surface.
+  /// Updates saved sections that changed in the catalogue and flags the ones
+  /// that are gone. Nothing is dropped.
   @visibleForTesting
   static TimetableReconciliation reconcileSelections(Timetable timetable) {
     final byCode = <String, Course>{
@@ -405,9 +411,8 @@ class TimetableService {
     return fields;
   }
 
-  /// Order-insensitive comparison of when two sections meet, by their set of
-  /// (day, hour) slots — schedule entries can be split or reordered on re-parse
-  /// without the actual timing having changed.
+  /// Whether two sections meet at the same hours, however their entries are
+  /// split.
   static bool _sameTiming(Section a, Section b) {
     Set<String> slots(Section s) => {
           for (final e in s.schedule)
@@ -428,13 +433,10 @@ class TimetableService {
         throw Exception('No course data found in Firestore. Please ensure the upload script has been run successfully.');
       }
 
-      // Clear existing courses before adding new ones
       timetable.availableCourses.clear();
       timetable.availableCourses.addAll(courses);
 
-      // Refresh saved selections against the catalogue just loaded. A past-term
-      // timetable is a historical record built from a catalogue that no longer
-      // applies, so it is never reconciled — its saved sections stay frozen.
+      // Past-term timetables stay as saved.
       final reconciliation = ConfigService().isPastTerm(timetable.term)
           ? null
           : reconcileSelections(timetable);
@@ -442,15 +444,9 @@ class TimetableService {
 
       applyCurrentTerm(timetable);
 
-      // Hydrating availableCourses only touches derived, in-memory state, and
-      // neither storage form embeds the catalog now, so a signed-in write-back
-      // would normally persist nothing new while costing a document write on
-      // every open. The exception is a reconcile that actually rewrote embedded
-      // section data: persisting it once (preserving updatedAt, so the list
-      // doesn't reorder) is what makes the "what changed" notice fire exactly
-      // once rather than on every open. The guest save is kept unconditionally
-      // because it is cheap (slim JSON) and also migrates old catalog-embedded
-      // saves down to the slim format on first open.
+      // Signed in, only write back when reconciling changed something, so the
+      // "what changed" notice shows once. Guests always save, which also slims
+      // down old saves.
       if (!_authService.isAuthenticated) {
         await saveTimetableToStorage(timetable);
         // Listed, or the next visit can't find it (see _loadFromLocalStorage).
@@ -462,7 +458,6 @@ class TimetableService {
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error loading courses from Firestore: $e');
       
-      // Show a more user-friendly error message
       String userMessage = 'Failed to load course data.';
       if (e.toString().contains('Permission denied')) {
         userMessage = 'Access denied to course data. Please check your internet connection and try again.';
@@ -643,7 +638,6 @@ class TimetableService {
     final List<TimetableSlot> slots = [];
 
     for (var selectedSection in selectedSections) {
-      // Find the course title with improved fallback
       final course = courseIndex[selectedSection.courseCode];
       final String courseTitle;
       if (course != null) {
@@ -683,28 +677,22 @@ class TimetableService {
     };
     final List<String> warnings = [];
 
-    // Group selected sections by course code
     final Map<String, List<SelectedSection>> courseSelections = {};
     for (var selection in selectedSections) {
       (courseSelections[selection.courseCode] ??= []).add(selection);
     }
 
-    // Check each course for missing section types
     for (var entry in courseSelections.entries) {
       final courseCode = entry.key;
       final selections = entry.value;
 
-      // Find the course to see what sections are available
       final course = courseIndex[courseCode];
       if (course == null || course.sections.isEmpty) continue;
 
-      // Check what section types are available for this course
       final availableSectionTypes = course.sections.map((s) => s.type).toSet();
 
-      // Check what section types are selected
       final selectedSectionTypes = selections.map((s) => s.section.type).toSet();
 
-      // Find missing section types
       final missingSectionTypes = availableSectionTypes.difference(selectedSectionTypes);
 
       for (var missingType in missingSectionTypes) {
@@ -726,9 +714,8 @@ class TimetableService {
     try {
       List<Timetable> timetables = [];
 
-      // Started before the timetable fetch so the two network loads overlap.
-      // Errors are held in the future and surface in _hydrateCourses, so an
-      // early throw below cannot leave this one unhandled.
+      // Started first so the two loads overlap. Errors surface in
+      // _hydrateCourses.
       final coursesFuture = _courseDataService.fetchCourses();
       coursesFuture.ignore();
 
@@ -752,15 +739,11 @@ class TimetableService {
         timetables = await _getAllTimetablesFromLocalStorage();
       }
 
-      // Always hydrate: neither the Firestore form (toFirestoreJson) nor the
-      // local form (toJson) embeds the catalog any more, so list entries load
-      // with an empty availableCourses and need it filled from CourseDataService
-      // before clash counts or the course panel can render.
+      // Saved timetables don't include the catalogue.
       await _hydrateCourses(timetables, coursesFuture);
 
       // If no timetables exist, try to migrate from old format or create a default one
       if (timetables.isEmpty) {
-        // Try to migrate from old timetable format
         final oldTimetable = _authService.isAuthenticated
             ? null
             : await _migrateFromOldFormat();
@@ -814,11 +797,8 @@ class TimetableService {
     }
   }
 
-  /// [creditBasis] is what the new timetable counts in. Passed by every caller
-  /// that already knows — a generator run, a sample, an imported share — because
-  /// defaulting to units silently restates a 2026-batch timetable as a
-  /// 2025-batch one, and the editor then refuses to add any more hours courses
-  /// to it.
+  /// [creditBasis] is what the new timetable counts in. Pass it whenever it is
+  /// known; the default is units.
   Future<Timetable> createNewTimetable(
     String name, {
     CreditBasis creditBasis = CreditBasis.units,
@@ -827,7 +807,6 @@ class TimetableService {
     final now = DateTime.now();
     final id = now.millisecondsSinceEpoch.toString();
     
-    // Load available courses
     List<Course> courses = [];
     try {
       courses = await _courseDataService.fetchCourses();
@@ -906,10 +885,8 @@ class TimetableService {
       }
     }
 
-  /// A signed-in user's local copy is a cloud save that failed, and nothing
-  /// else retries it: the editor reopened it looking saved while other devices
-  /// kept the older cloud copy. Each time one is read back as the newest copy,
-  /// try the upload again, and drop the local copy once the cloud has it.
+  /// A signed-in user's local copy is a cloud save that failed. Retry the
+  /// upload, then drop it.
   void _retryPendingUploads(Iterable<Timetable> pending) {
     for (final timetable in pending) {
       unawaited(() async {
@@ -943,9 +920,8 @@ class TimetableService {
       }
     }
 
-  /// Timetables made as a guest on this device that a signed-in user has not
-  /// yet been asked about. Empty ones are skipped: every guest visit makes an
-  /// empty "My Timetable", which is not work worth offering.
+  /// Guest timetables on this device not yet offered to the signed-in user.
+  /// Empty ones are skipped.
   Future<List<Timetable>> guestTimetablesToImport() async {
     if (!_authService.isAuthenticated) return [];
     final prefs = await SharedPreferences.getInstance();
@@ -1097,12 +1073,10 @@ class TimetableService {
       if (oldData != null) {
         final jsonData = jsonDecode(oldData);
         
-        // Check if this is old format (missing id, name, etc.)
         if (jsonData['id'] == null) {
           final now = DateTime.now();
           final id = now.millisecondsSinceEpoch.toString();
           
-          // Create new timetable with old data
           final migratedTimetable = Timetable(
             id: id,
             name: 'My Timetable',
@@ -1120,11 +1094,9 @@ class TimetableService {
                 .toList(),
           );
           
-          // Save to new format
           await saveTimetableToStorage(migratedTimetable);
           await _addTimetableToList(id);
           
-          // Remove old format
           await prefs.remove(StorageKeys.userTimetableData);
 
           return migratedTimetable;

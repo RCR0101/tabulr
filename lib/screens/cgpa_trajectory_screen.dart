@@ -2,52 +2,37 @@ import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import '../models/cgpa_data.dart';
 import '../utils/design_constants.dart';
+import '../widgets/app_workspaces.dart';
 import '../widgets/charts/cgpa_trajectory_chart.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../utils/page_info_helper.dart';
+import 'cgpa_target_screen.dart';
 
-/// Visualises the CGPA data the student already entered: SGPA-per-semester bars
-/// with the cumulative CGPA line, a target "what SGPA do I need next" readout,
-/// and a distribution of the grades held.
+/// SGPA per semester, the CGPA line and the spread of grades.
 class CgpaTrajectoryScreen extends StatefulWidget {
-  const CgpaTrajectoryScreen({super.key, required this.cgpaData});
+  const CgpaTrajectoryScreen({
+    super.key,
+    required this.cgpaData,
+    this.profileId,
+  });
 
   final CGPAData cgpaData;
+  final String? profileId;
 
   @override
   State<CgpaTrajectoryScreen> createState() => _CgpaTrajectoryScreenState();
 }
 
 class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
-  String get _unit =>
-      widget.cgpaData.isInCreditHours == true ? 'credit hours' : 'units';
-
-  final _targetCtrl = TextEditingController();
-  final _creditsCtrl = TextEditingController();
-
+  /// Set on "Reach a target"; only drawn here.
   double? _target;
 
   @override
   void initState() {
     super.initState();
-    // Seed the next-semester credit load with the most recent semester's, or a
-    // sensible default, so the readout means something before the user edits.
-    final points = widget.cgpaData.trajectory();
-    final seed =
-        points.isNotEmpty
-            ? points.last.credits
-            : widget.cgpaData.isInCreditHours == true
-            ? 57.0
-            : 20.0;
-    _creditsCtrl.text =
-        seed % 1 == 0 ? seed.toInt().toString() : seed.toString();
-  }
-
-  @override
-  void dispose() {
-    _targetCtrl.dispose();
-    _creditsCtrl.dispose();
-    super.dispose();
+    CgpaTargetScreen.savedTarget(widget.profileId).then((t) {
+      if (mounted && t != null) setState(() => _target = t);
+    });
   }
 
   @override
@@ -61,9 +46,10 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
         context,
         titleWidget: AppDesign.iconTitle(
           context,
+          area: AppWorkspace.degree,
           icon: Icons.show_chart_rounded,
           title: 'CGPA Trajectory',
-          subtitle: 'SGPA trend & what-if solver',
+          subtitle: 'Your SGPA and CGPA so far',
         ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.cgpaTrajectory),
@@ -95,12 +81,6 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
                     _legend(context, scheme),
                   ],
                 ),
-              ),
-              const SizedBox(height: AppDesign.spacingMd),
-              _card(
-                context,
-                title: 'What do I need?',
-                child: _whatIf(context, scheme),
               ),
               const SizedBox(height: AppDesign.spacingMd),
               _card(
@@ -174,111 +154,12 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
     );
   }
 
-  Widget _whatIf(BuildContext context, ColorScheme scheme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _targetCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: AppDesign.inputDecoration(
-                  context,
-                  hint: 'Target CGPA',
-                ),
-                onChanged:
-                    (_) => setState(
-                      () => _target = double.tryParse(_targetCtrl.text.trim()),
-                    ),
-              ),
-            ),
-            const SizedBox(width: AppDesign.spacingSm),
-            SizedBox(
-              width: 110,
-              child: TextField(
-                controller: _creditsCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: AppDesign.inputDecoration(context, hint: widget.cgpaData.isInCreditHours == true ? 'Hours' : 'Units'),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _requiredReadout(context, scheme),
-      ],
-    );
-  }
-
-  Widget _requiredReadout(BuildContext context, ColorScheme scheme) {
-    final target = double.tryParse(_targetCtrl.text.trim());
-    final credits = double.tryParse(_creditsCtrl.text.trim()) ?? 0;
-    if (target == null || target <= 0 || credits <= 0) {
-      return Text(
-        'Enter a target CGPA and next-semester $_unit to see the SGPA you\'d need.',
-        style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.6)),
-      );
-    }
-    final needed = widget.cgpaData.requiredSgpa(
-      targetCgpa: target,
-      nextCredits: credits,
-    );
-
-    final (String msg, Color color, IconData icon) =
-        needed <= 0
-            ? (
-              'You\'re already at or above ${target.toStringAsFixed(2)} — any passing semester keeps it.',
-              scheme.primary,
-              Icons.check_circle_outline,
-            )
-            : needed > 10
-            ? (
-              'Out of reach in one semester — a perfect 10.0 over $credits $_unit still falls short of ${target.toStringAsFixed(2)}.',
-              scheme.error,
-              Icons.error_outline,
-            )
-            : (
-              'Score ${needed.toStringAsFixed(2)} SGPA over $credits $_unit to reach ${target.toStringAsFixed(2)}.',
-              scheme.secondary,
-              Icons.flag_outlined,
-            );
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: AppDesign.cardBorderRadius(context),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              msg,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _distribution(BuildContext context, ColorScheme scheme) {
     final dist = widget.cgpaData.gradeDistribution();
     if (dist.isEmpty) {
       return Text(
         'No letter grades entered yet.',
-        style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.5)),
+        style: TextStyle(color: scheme.onSurfaceVariant),
       );
     }
     final grades =

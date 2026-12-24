@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
-/// A standardized search text field: a leading search icon, the app's standard
-/// input decoration, and an optional clear button when [controller] has text.
-///
-/// Use instead of hand-rolled search `TextField`s so search inputs look and
-/// behave consistently across screens.
+/// The app's search field, with a clear button when [controller] has text.
 class AppSearchField extends StatelessWidget {
   final TextEditingController controller;
   final String hint;
@@ -19,16 +15,18 @@ class AppSearchField extends StatelessWidget {
 
   /// Compact variant (smaller radius/padding) for toolbars and inline forms.
   final bool dense;
+  final bool autofocus;
 
   const AppSearchField({
     super.key,
     required this.controller,
-    this.hint = 'Search...',
+    this.hint = 'Search…',
     this.onChanged,
     this.onSubmitted,
     this.focusNode,
     this.onClear,
     this.dense = false,
+    this.autofocus = false,
   });
 
   void _clear() {
@@ -47,6 +45,7 @@ class AppSearchField extends StatelessWidget {
       builder: (context, value, _) {
         return TextField(
           controller: controller,
+          autofocus: autofocus,
           focusNode: focusNode,
           onChanged: onChanged,
           onSubmitted: onSubmitted,

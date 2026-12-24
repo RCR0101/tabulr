@@ -104,11 +104,9 @@ class TimetableRepairPlan {
   }
 }
 
-/// Finds bounded, minimum-disruption repairs for an existing timetable.
-///
-/// The requested course/section change is fixed first. A breadth-first search
-/// then changes at most [TimetableRepairPreferences.maxAdditionalChanges]
-/// sections from other, unprotected courses to remove resulting clashes.
+/// Finds the least disruptive repairs for a timetable. Makes the requested
+/// change, then moves at most [TimetableRepairPreferences.maxAdditionalChanges]
+/// other sections to clear the clashes.
 abstract final class TimetableRepairService {
   static const int _candidateCombinationLimit = 200;
   static const int _visitedStateLimit = 1200;

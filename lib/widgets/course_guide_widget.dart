@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../screens/course_screen.dart';
+import 'common/app_tappable.dart';
 import '../constants/app_constants.dart';
 import 'common/empty_state_widget.dart';
 import 'common/shimmer_loading.dart';
@@ -13,6 +15,7 @@ import '../services/ui/secure_logger.dart';
 import '../utils/branch_constants.dart' as constants;
 import '../utils/design_constants.dart';
 import '../utils/error_messages.dart';
+import 'common/app_dropdown.dart';
 
 class CourseGuideWidget extends StatefulWidget {
   const CourseGuideWidget({super.key});
@@ -40,9 +43,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
     2024: '2024 and earlier',
   };
 
-  /// Whether the second-branch picker is on screen. Hidden by default because
-  /// most students are single degree, and a dropdown they must ignore is one
-  /// more thing between them and their courses.
+  /// Whether the second-branch picker is shown. Most students have one degree.
   bool _dualDegree = false;
   bool _filtersExpanded = false;
 
@@ -226,105 +227,25 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
     return Container(
       padding: const EdgeInsets.all(AppDesign.spacingMd),
       decoration: AppDesign.cardDecoration(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DropdownButtonFormField<String>(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            initialValue: _selectedPrimaryBranch,
-            isExpanded: true,
-            decoration: AppDesign.inputDecoration(
-              context,
-              label: 'Your branch',
-              hint: 'Select a branch',
-              prefixIcon: const Icon(
-                Icons.school_rounded,
-                size: AppDesign.iconSizeMd,
-              ),
-            ),
-            items:
-                _availableBranches
-                    .map(
-                      (code) => DropdownMenuItem(
-                        value: code,
-                        child: Text(
-                          '$code · ${constants.branchCodeToName[code] ?? code}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-            onChanged: (v) {
-              setState(() {
-                _selectedPrimaryBranch = v;
-                _filtersExpanded = false;
-                if (_selectedSecondaryBranch == v) {
-                  _selectedSecondaryBranch = null;
-                }
-              });
-              _loadCDCs();
-            },
-          ),
-          const SizedBox(height: AppDesign.spacingSm + 4),
-          DropdownButtonFormField<int>(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            initialValue: _batch,
-            isExpanded: true,
-            decoration: AppDesign.inputDecoration(
-              context,
-              label: 'Year you joined',
-              prefixIcon: const Icon(
-                Icons.event_outlined,
-                size: AppDesign.iconSizeMd,
-              ),
-            ),
-            items: [
-              for (final e in _batchLabels.entries)
-                DropdownMenuItem(value: e.key, child: Text(e.value)),
-            ],
-            onChanged: (v) {
-              if (v == null) return;
-              setState(() {
-                _batch = v;
-                _filtersExpanded = false;
-              });
-              _loadCDCs();
-            },
-          ),
-          if (_dualDegree) ...[
-            const SizedBox(height: AppDesign.spacingSm + 4),
-            DropdownButtonFormField<String>(
-              borderRadius: AppDesign.cardBorderRadius(context),
-              initialValue: _selectedSecondaryBranch,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppDropdown<String>(
+              value: _selectedPrimaryBranch,
               isExpanded: true,
               decoration: AppDesign.inputDecoration(
                 context,
-                label: 'Second branch',
+                label: 'Your branch',
                 hint: 'Select a branch',
                 prefixIcon: const Icon(
-                  Icons.school_outlined,
+                  Icons.school_rounded,
                   size: AppDesign.iconSizeMd,
-                ),
-                suffixIcon: IconButton(
-                  tooltip: 'Not a dual degree',
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    size: AppDesign.iconSizeSm,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _dualDegree = false;
-                      _selectedSecondaryBranch = null;
-                      _filtersExpanded = false;
-                      _validationError = null;
-                    });
-                    _loadCDCs();
-                  },
                 ),
               ),
               items:
                   _availableBranches
-                      .where((c) => c != _selectedPrimaryBranch)
                       .map(
                         (code) => DropdownMenuItem(
                           value: code,
@@ -337,53 +258,133 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
                       .toList(),
               onChanged: (v) {
                 setState(() {
-                  _selectedSecondaryBranch = v;
+                  _selectedPrimaryBranch = v;
+                  _filtersExpanded = false;
+                  if (_selectedSecondaryBranch == v) {
+                    _selectedSecondaryBranch = null;
+                  }
+                });
+                _loadCDCs();
+              },
+            ),
+            const SizedBox(height: AppDesign.spacingSm + 4),
+            AppDropdown<int>(
+              value: _batch,
+              isExpanded: true,
+              decoration: AppDesign.inputDecoration(
+                context,
+                label: 'Year you joined',
+                prefixIcon: const Icon(
+                  Icons.event_outlined,
+                  size: AppDesign.iconSizeMd,
+                ),
+              ),
+              items: [
+                for (final e in _batchLabels.entries)
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+              ],
+              onChanged: (v) {
+                if (v == null) return;
+                setState(() {
+                  _batch = v;
                   _filtersExpanded = false;
                 });
                 _loadCDCs();
               },
             ),
-          ] else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => setState(() => _dualDegree = true),
-                icon: const Icon(Icons.add_rounded, size: AppDesign.iconSizeSm),
-                label: const Text('I have a second branch (dual degree)'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDesign.spacingSm,
+            if (_dualDegree) ...[
+              const SizedBox(height: AppDesign.spacingSm + 4),
+              AppDropdown<String>(
+                value: _selectedSecondaryBranch,
+                isExpanded: true,
+                decoration: AppDesign.inputDecoration(
+                  context,
+                  label: 'Second branch',
+                  hint: 'Select a branch',
+                  prefixIcon: const Icon(
+                    Icons.school_outlined,
+                    size: AppDesign.iconSizeMd,
                   ),
-                  minimumSize: Size(
-                    0,
-                    ResponsiveService.getTouchTargetSize(context),
+                  suffixIcon: IconButton(
+                    tooltip: 'Not a dual degree',
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: AppDesign.iconSizeSm,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _dualDegree = false;
+                        _selectedSecondaryBranch = null;
+                        _filtersExpanded = false;
+                        _validationError = null;
+                      });
+                      _loadCDCs();
+                    },
+                  ),
+                ),
+                items:
+                    _availableBranches
+                        .where((c) => c != _selectedPrimaryBranch)
+                        .map(
+                          (code) => DropdownMenuItem(
+                            value: code,
+                            child: Text(
+                              '$code · ${constants.branchCodeToName[code] ?? code}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                onChanged: (v) {
+                  setState(() {
+                    _selectedSecondaryBranch = v;
+                    _filtersExpanded = false;
+                  });
+                  _loadCDCs();
+                },
+              ),
+            ] else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _dualDegree = true),
+                  icon: const Icon(Icons.add_rounded, size: AppDesign.iconSizeSm),
+                  label: const Text('I have a second branch (dual degree)'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDesign.spacingSm,
+                    ),
+                    minimumSize: Size(
+                      0,
+                      ResponsiveService.getTouchTargetSize(context),
+                    ),
                   ),
                 ),
               ),
-            ),
-          if (_validationError != null) ...[
-            const SizedBox(height: AppDesign.spacingSm),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.error_outline_rounded,
-                  size: AppDesign.iconSizeSm,
-                  color: scheme.error,
-                ),
-                const SizedBox(width: AppDesign.spacingSm),
-                Expanded(
-                  child: Text(
-                    _validationError!,
-                    style: TextStyle(color: scheme.error, fontSize: 13),
+            if (_validationError != null) ...[
+              const SizedBox(height: AppDesign.spacingSm),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.error_outline_rounded,
+                    size: AppDesign.iconSizeSm,
+                    color: scheme.error,
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: AppDesign.spacingSm),
+                  Expanded(
+                    child: Text(
+                      _validationError!,
+                      style: TextStyle(color: scheme.error, fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: AppDesign.spacingSm + 4),
+            _buildSemesterChips(),
           ],
-          const SizedBox(height: AppDesign.spacingSm + 4),
-          _buildSemesterChips(),
-        ],
+        ),
       ),
     );
   }
@@ -580,11 +581,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
   }
 }
 
-/// One year-semester of the guide: a header that summarises the term, and its
-/// courses.
-///
-/// Split out from [CourseGuideWidget] so the layout can be rendered from a
-/// preview test without Firestore — see `test/goldens/course_guide_preview_test.dart`.
+/// One semester of the guide: a header that sums it up, and its courses.
 class CourseGuideSemesterCard extends StatelessWidget {
   const CourseGuideSemesterCard({
     super.key,
@@ -612,9 +609,7 @@ class CourseGuideSemesterCard extends StatelessWidget {
       child: Theme(
         // The tile's own divider draws a second line over the header border.
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        // ExpansionTile's header is a ListTile, which paints its ink splash on
-        // the nearest Material — without this the card's own decoration is that
-        // ancestor and swallows the tap feedback (Flutter asserts on it).
+        // Without a Material here the card's decoration hides the tap ripple.
         child: Material(
           type: MaterialType.transparency,
           child: ExpansionTile(
@@ -676,9 +671,7 @@ class CourseGuideSemesterCard extends StatelessWidget {
     ].join(' + ');
   }
 
-  /// Total units for the term. A choice contributes the one course the student
-  /// will take — usually a fixed number, but shown as a range when the
-  /// alternatives don't carry the same credit.
+  /// Total units for the term, as a range when a choice's courses differ.
   static String _unitsLabel(List<CourseGuideSlot> slots) {
     var low = 0.0;
     var high = 0.0;
@@ -694,9 +687,8 @@ class CourseGuideSemesterCard extends StatelessWidget {
       value % 1 == 0 ? value.toInt().toString() : value.toString();
 }
 
-/// One requirement. A plain course is a single line; a choice is the same line
-/// repeated under a "take one of these" banner, so the block can never be read
-/// as "take both".
+/// One requirement: a single line, or a choice under a "take one of these"
+/// banner.
 class _SlotRow extends StatelessWidget {
   const _SlotRow({
     required this.slot,
@@ -714,9 +706,7 @@ class _SlotRow extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        // Choices get a hue of their own, not just a lighter grey — the
-        // difference has to survive both themes and colour blindness, and the
-        // banner carries the actual meaning.
+        // A hue of its own, so choices stand out in both themes.
         color:
             slot.isChoice
                 ? scheme.tertiary.withValues(alpha: 0.11)
@@ -781,8 +771,10 @@ class _SlotRow extends StatelessWidget {
         entry.name.isNotEmpty
             ? entry.name
             : CoursesMasterService().getTitle(entry.code);
+    // Some lines are a slot to fill, such as an elective, with no page.
+    final opens = RegExp(r'^[A-Z]{2,5} [A-Z]\d{3}').hasMatch(entry.code);
 
-    return Row(
+    final line = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
@@ -828,7 +820,32 @@ class _SlotRow extends StatelessWidget {
             ),
           ),
         ),
+        // Says the line opens something, and keeps the credits lined up where
+        // it doesn't.
+        SizedBox(
+          width: 22,
+          child:
+              opens
+                  ? Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  )
+                  : null,
+        ),
       ],
+    );
+    if (!opens) return line;
+    return Semantics(
+      button: true,
+      child: AppTappable(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => CourseScreen.open(context, entry.code),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: line,
+        ),
+      ),
     );
   }
 }

@@ -7,9 +7,8 @@ import 'package:timetable_maker/widgets/admin/timetable_changes_review.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// Renders the timetable-changes review with a row in every status, taken
-/// from the real "Timetable changes-4/5" PDFs judged against live data. The
-/// two snippets are changes.snippets() output for those rows.
+/// Renders the timetable-changes review with a row in every status, from real
+/// PDFs.
 void main() {
   setUpAll(loadPreviewFont);
 

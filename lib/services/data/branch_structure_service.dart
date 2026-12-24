@@ -12,9 +12,8 @@ import 'student_batch.dart';
 class BranchStructure {
   final String branchCode;
 
-  /// Raw per-semester entries. An entry may be a single course code or an
-  /// encoded [CdcSlot] choice, so read it through [slotsForSemester] or
-  /// [cdcsForSemester] rather than treating elements as course codes.
+  /// Raw entries, which may be an encoded [CdcSlot] choice. Read them through
+  /// [slotsForSemester] or [cdcsForSemester].
   final Map<String, List<String>> cdcs;
   final List<String> dels;
   final List<String> huels;
@@ -74,9 +73,7 @@ class BranchStructure {
     for (final semesters in byBatch.values) ...semesters.values.expand((v) => v),
   ]);
 
-  /// Every course code required at [semester], with any choice flattened to all
-  /// of its alternatives — the right answer for "is this a core course?", which
-  /// is what every caller of this asks.
+  /// Every core course at [semester], including all alternatives of a choice.
   List<String> cdcsForSemester(String semester) =>
       CdcSlot.expandAll(cdcs[semester] ?? const []);
 
@@ -201,16 +198,8 @@ class BranchStructureService {
     return data.huels;
   }
 
-  /// The DEL / HUEL / CDC code sets for a degree, in one pass.
-  ///
-  /// The same three lookups [OpenElectivesService] makes, kept together so a
-  /// caller that wants to ask "which pool is this course in?" for a whole
-  /// catalogue resolves them once instead of per course. All CDC semesters are
-  /// included: none of your cores is an open elective, whichever term it falls
-  /// in.
-  ///
-  /// Returns [ElectivePools.empty] when no branch is known — a filter that
-  /// cannot classify has to pass everything rather than hide the catalogue.
+  /// The DEL, HUEL and CDC codes for a degree, across all semesters.
+  /// [ElectivePools.empty] when no branch is known.
   Future<ElectivePools> electivePoolsFor(List<String?> branchCodes) async {
     final codes = branchCodes.whereType<String>().where((b) => b.isNotEmpty);
     if (codes.isEmpty) return ElectivePools.empty;
@@ -263,12 +252,8 @@ class BranchStructureService {
     return merged;
   }
 
-  /// Every course that counts as core for this degree at these semesters.
-  ///
-  /// A choice contributes *all* of its alternatives: the callers are elective
-  /// pools and clash filters, which must not offer — or ignore — a course just
-  /// because the student might end up taking the other half of the choice. Use
-  /// [getCoreCourseSlots] where the choice itself matters.
+  /// Every core course for this degree at these semesters, including all
+  /// alternatives of a choice. Use [getCoreCourseSlots] to keep choices intact.
   Future<Set<String>> getCoreCourseCodes(
     String primarySemester,
     String primaryBranch,
@@ -321,10 +306,8 @@ class BranchStructureService {
     ];
   }
 
-  /// Every core requirement of a degree, choices intact, grouped by semester in
-  /// academic order. Merges a dual degree's two halves the way the editor does.
-  /// Foundation for the degree audit (P1) — one place that knows the full core
-  /// map, so the auditor stays a pure diff.
+  /// Every core requirement of a degree by semester, choices intact, with a
+  /// dual degree's halves merged.
   Future<Map<String, List<CdcSlot>>> coreSlotsBySemester(
     String primaryBranch, {
     String? secondaryBranch,

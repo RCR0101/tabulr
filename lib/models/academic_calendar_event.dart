@@ -142,10 +142,8 @@ Color academicCategoryColor(BuildContext context, AcademicEventCategory c) {
   };
 }
 
-// ── Which days have class ────────────────────────────────────────────────
-// Mirrors noClassDates / classWindow in functions/ics.js, which builds the
-// .ics export and the live calendar feed. Change both together; the tests on
-// each side use the same booklet rows.
+// -- Which days have class -- Mirrors noClassDates / classWindow in
+// functions/ics.js. Change both together.
 
 final _noClassLabel = RegExp(
   r'class\s*work\s+suspended|classes?\s+suspended|no\s+class|recess|vacation',

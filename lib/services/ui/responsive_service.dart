@@ -369,7 +369,6 @@ class ResponsiveService {
     required Widget child,
     bool forceRepaintBoundary = false,
   }) {
-    // Use RepaintBoundary on mobile devices or when forced
     final shouldUseRepaintBoundary = forceRepaintBoundary || isMobile(context);
 
     if (shouldUseRepaintBoundary) {
@@ -378,12 +377,7 @@ class ResponsiveService {
     return child;
   }
 
-  /// Get appropriate scroll physics for the platform.
-  ///
-  /// Defaults to momentum-based [BouncingScrollPhysics] on every platform to
-  /// match the app-wide `AppScrollBehavior`, so lists feel fluid instead of
-  /// hard-clamping on desktop/web. Pass `bouncing: false` for the rare case
-  /// where a clamped scroll is desired.
+  /// Scroll physics for the platform. Pass `bouncing: false` to clamp.
   static ScrollPhysics getScrollPhysics(
     BuildContext context, {
     bool bouncing = true,

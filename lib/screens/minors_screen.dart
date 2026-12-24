@@ -7,6 +7,7 @@ import '../models/timetable_selection_link.dart';
 import '../services/data/academic_record_service.dart';
 import '../services/data/minor_service.dart';
 import '../services/ui/responsive_service.dart';
+import '../utils/course_utils.dart';
 import '../utils/design_constants.dart';
 import '../utils/page_transitions.dart';
 import 'faq_screen.dart';
@@ -17,21 +18,13 @@ import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/elective_course_list.dart';
 import '../utils/page_info_helper.dart';
+import 'course_screen.dart';
 
-/// Browsable catalogue of minor programmes.
-///
-/// Search covers minor names, descriptions and the course lists, so "CS F320"
-/// answers "which minors can this course count toward?" — the question a
-/// student planning electives actually has.
-///
-/// When the student has filled in the CGPA calculator this doubles as a
-/// tracker: cleared courses are ticked and each minor shows how far along it
-/// is. All of that stays hidden for an empty record, so the catalogue reads the
-/// same as before for everyone else.
+/// Browsable catalogue of minors, searchable by course. With a CGPA record it
+/// also shows progress.
 class MinorsScreen extends StatefulWidget {
-  /// Set when opened from the editor. Courses the open timetable can actually
-  /// offer this semester then gain an add button; without it the catalogue
-  /// stays a pure reference, which is what the drawer entry wants.
+  /// Set when opened from the editor, which gives courses running this semester
+  /// an add button.
   final TimetableSelectionLink? selectionLink;
 
   const MinorsScreen({super.key, this.selectionLink});
@@ -55,7 +48,9 @@ class _MinorsScreenState extends State<MinorsScreen> {
   /// Codes the open timetable can offer, normalized for lookup. Comes free from
   /// the link's embedded catalogue — no extra fetch.
   late final Map<String, Course> _offered = {
-    for (final course in widget.selectionLink?.availableCourses ?? const [])
+    for (final course in CourseUtils.filterOutSectionless(
+      widget.selectionLink?.availableCourses ?? const [],
+    ))
       AcademicRecord.normalizeCode(course.courseCode): course,
   };
 
@@ -71,9 +66,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
     if (mounted) setState(() => _record = record);
   }
 
-  /// Sections for one course, in a sheet. Reuses the elective results list so
-  /// clash detection, the credit cap and the Add/Remove behaviour are the same
-  /// here as everywhere else.
+  /// Sections for one course, in a sheet.
   void _openSections(Course course) {
     final link = widget.selectionLink!;
     showModalBottomSheet<void>(
@@ -217,10 +210,9 @@ class _MinorsScreenState extends State<MinorsScreen> {
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
           const SizedBox(height: AppDesign.spacingSm),
-          // Tappable: the banner only has room for the three rules students
-          // trip over first, and the rest (fees, the overlap cap, planning
-          // around prerequisites) is already written up in the FAQ.
+          // The rest of the rules are in the FAQ.
           AppTappable(
+            borderRadius: AppDesign.cardBorderRadius(context),
             onTap:
                 () => Navigator.of(context).push(
                   FadeSlidePageRoute<void>(
@@ -277,6 +269,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AppTappable(
+            borderRadius: BorderRadius.zero,
             behavior: HitTestBehavior.opaque,
             onTap:
                 () => setState(() {
@@ -298,10 +291,8 @@ class _MinorsScreenState extends State<MinorsScreen> {
                         const SizedBox(height: 3),
                         Text(
                           [
-                            // The split is the thing students choose on: a
-                            // minor that is 3 fixed courses plus 2 you pick is
-                            // a different commitment from one that is 5 fixed,
-                            // and "5 courses min" hides that entirely.
+                            // How many courses are fixed and how many you
+                            // choose.
                             if (minor.electiveCourses != null)
                               '${minor.mandatoryCourses} core + '
                                   '${minor.electiveCourses} electives'
@@ -314,7 +305,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
                           style: Theme.of(
                             context,
                           ).textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.55),
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -407,9 +398,8 @@ class _MinorsScreenState extends State<MinorsScreen> {
     );
   }
 
-  /// Progress summary shown inside the expansion, where there is room for the
-  /// detail the pill compresses — including the clause 5.02(iv) CGPA floor,
-  /// which is measured across the minor's courses, not your overall CGPA.
+  /// Progress inside the expansion, including the 4.50 CGPA floor across the
+  /// minor's courses (clause 5.02(iv)).
   Widget _progressSummary(BuildContext context, MinorProgress progress) {
     final scheme = Theme.of(context).colorScheme;
     final meetsCgpa = progress.meetsCgpa;
@@ -445,7 +435,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
           if (progress.meetsCourseCount && !progress.meetsGroups) ...[
             const SizedBox(height: 3),
             Text(
-              'Enough courses, but a required group is still short — see the '
+              'Enough courses, but a required group is still short. See the '
               'counts below.',
               style: Theme.of(
                 context,
@@ -455,8 +445,8 @@ class _MinorsScreenState extends State<MinorsScreen> {
           if (progress.cgpaInMinor != null) ...[
             const SizedBox(height: 3),
             Text(
-              'CGPA ${progress.cgpaInMinor!.toStringAsFixed(2)} across these '
-              '— ${meetsCgpa == true ? 'above' : 'below'} the '
+              'CGPA ${progress.cgpaInMinor!.toStringAsFixed(2)} across these, '
+              '${meetsCgpa == true ? 'above' : 'below'} the '
               '${MinorProgress.minimumCgpa.toStringAsFixed(2)} a minor needs.',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color:
@@ -514,7 +504,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
             'From the BITS Bulletin. Confirm against the current Bulletin before '
             'planning around it.',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.4),
+              color: scheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -522,11 +512,8 @@ class _MinorsScreenState extends State<MinorsScreen> {
     );
   }
 
-  /// Group label plus what it demands — "all 3 required" reads very differently
-  /// from "pick 2 of 14", and that is the choice the student is making.
-  ///
-  /// [done] is null when the student has no record, which keeps the counts off
-  /// the screen entirely rather than showing 0s.
+  /// Group label plus what it demands. [done] is null when the student has no
+  /// record, which hides the counts.
   Widget _groupHeader(
     BuildContext context,
     MinorCourseGroup group,
@@ -535,11 +522,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
     final scheme = Theme.of(context).colorScheme;
     final required = group.required;
 
-    // Never blank: a group with no stated minimum used to render nothing on the
-    // right, which reads exactly like a group whose minimum happens to be met.
-    // English Studies really has no per-pool minimum (one total across both);
-    // elsewhere it means the Bulletin split is still unconfirmed. Either way the
-    // student needs to know the number is missing, not absent-because-zero.
+    // Never blank: a missing minimum would look like one that is already met.
     final demand = switch (required) {
       null => 'no stated minimum',
       _ when group.isMandatory => 'all $required required',
@@ -571,7 +554,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
             color:
                 done?.isSatisfied == true
                     ? AppDesign.success(context)
-                    : scheme.onSurface.withValues(alpha: 0.5),
+                    : scheme.onSurfaceVariant,
             fontWeight:
                 done?.isSatisfied == true ? FontWeight.w600 : FontWeight.w400,
           ),
@@ -580,27 +563,25 @@ class _MinorsScreenState extends State<MinorsScreen> {
     );
   }
 
-  // Trailing columns are fixed-width so they line up down the whole list. With
-  // intrinsic widths the units drifted left and right row to row, depending on
-  // whether that course happened to carry a grade badge.
+  // Fixed widths so the columns line up.
   static const double _badgeSlot = 44;
   static const double _unitsSlot = 30;
   static const double _actionSlot = 32;
 
-  /// One course line.
-  ///
-  /// Wide layouts get a single row that reads as a table. Narrow ones move the
-  /// title to its own line rather than squeezing it into the ~100px left after
-  /// the code and the trailing columns.
+  /// One course line: a table row when wide, title on its own line when narrow.
   Widget _courseRow(BuildContext context, MinorCourse course) {
     final scheme = Theme.of(context).colorScheme;
     final narrow = ResponsiveService.isMobile(context);
 
-    final code = Text(
-      course.code,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        fontWeight: FontWeight.w600,
-        color: scheme.onSurface.withValues(alpha: 0.85),
+    final code = AppTappable(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => CourseScreen.open(context, course.code),
+      child: Text(
+        course.code,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: scheme.primary,
+        ),
       ),
     );
 
@@ -636,7 +617,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
           course.units == null ? '' : '${course.units}u',
           textAlign: TextAlign.right,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.45),
+            color: scheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -670,16 +651,14 @@ class _MinorsScreenState extends State<MinorsScreen> {
     );
   }
 
-  /// Only for courses the open timetable can actually offer this semester —
-  /// most of a minor's catalogue isn't running, and a disabled button on every
-  /// row would be pure noise. The slot stays reserved either way so the column
-  /// doesn't jump.
+  /// Only for courses running this semester. The slot stays reserved so the
+  /// column doesn't jump.
   Widget _addAction(BuildContext context, MinorCourse course) {
     final offered = _offered[AcademicRecord.normalizeCode(course.code)];
     if (offered == null) return const SizedBox.shrink();
 
     return Tooltip(
-      message: 'Offered this semester — pick a section',
+      message: 'Offered this semester. Pick a section',
       child: AppTappable(
         behavior: HitTestBehavior.opaque,
         onTap: () => _openSections(offered),

@@ -298,7 +298,6 @@ class _BottomDisclaimerWidgetState extends State<BottomDisclaimerWidget> {
   }
 }
 
-/// A specialized widget for guest mode disclaimers
 class GuestModeDisclaimerWidget extends StatelessWidget {
   final String? customText;
   final TextAlign textAlign;

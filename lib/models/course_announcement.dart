@@ -9,9 +9,8 @@ class CourseAnnouncement {
   final String courseCode;
   final String sectionId;
 
-  /// Campus code (`hyderabad`/`pilani`/`goa`) of the timetable this was posted
-  /// from. Course codes repeat across campuses — CS F211 at Goa is a different
-  /// class from CS F211 at Hyderabad — so the feed filters on this too.
+  /// Campus code of the timetable this was posted from. Course codes repeat
+  /// across campuses, so the feed filters on this too.
   final String campus;
   final DateTime eventDate;
   final TimeOfDay? startTime;

@@ -8,8 +8,6 @@ import '../utils/guide_content.dart';
 import 'academic_calendar_list.dart';
 import 'bug_status_chip.dart';
 import 'charts/cgpa_trajectory_chart.dart';
-import 'charts/exam_timeline_chart.dart';
-import 'charts/weekly_load_chart.dart';
 import 'clash_warnings_widget.dart';
 import 'course_list_widget.dart';
 import 'courses_tab_widget.dart';
@@ -19,6 +17,7 @@ import 'generator/ranking_importance_panel.dart';
 import 'timetable/course_palette.dart';
 import 'timetable/timetable_agenda.dart';
 import 'timetable/timetable_grid.dart';
+import 'exam_spread.dart';
 import 'timetable_stats_panel.dart';
 
 class GuideVisualFrame extends StatelessWidget {
@@ -45,7 +44,6 @@ class GuideVisualFrame extends StatelessWidget {
         GuideVisual.agenda ||
         GuideVisual.courseCards =>
           const EdgeInsets.all(AppDesign.spacingSm),
-        GuideVisual.weeklyLoad ||
         GuideVisual.examTimeline ||
         GuideVisual.rankingImportance ||
         GuideVisual.cgpaTrajectory ||
@@ -57,13 +55,12 @@ class GuideVisualFrame extends StatelessWidget {
         GuideVisual.weekGrid => 'The week grid, vertical layout',
         GuideVisual.agenda => 'The same week as an agenda',
         GuideVisual.courseCards => 'Course cards, with their sections',
-        GuideVisual.coursesTab => 'The editor\'s course list and credit bar',
+        GuideVisual.coursesTab => 'The editor\'s course list and unit bar',
         GuideVisual.clashes => 'A clash banner, class and exam',
-        GuideVisual.stats => 'TT Stats for this timetable',
-        GuideVisual.weeklyLoad => 'Contact hours per day',
+        GuideVisual.stats => 'Stats for this timetable',
         GuideVisual.generatorResult => 'One generated option, ranked',
         GuideVisual.rankingImportance => 'Telling the generator what matters',
-        GuideVisual.examTimeline => 'Midsem and compre windows',
+        GuideVisual.examTimeline => 'Exams, with the free days before each',
         GuideVisual.examDates => 'The exam table, sortable',
         GuideVisual.academicCalendar => 'The semester calendar',
         GuideVisual.cgpaTrajectory => 'Four graded semesters',
@@ -131,9 +128,7 @@ class GuideVisualFrame extends StatelessWidget {
           ],
         ),
       GuideVisual.stats => TimetableStatsPanel(timetable: DemoData.timetable),
-      GuideVisual.weeklyLoad =>
-        const WeeklyLoadChart(hoursPerDay: DemoData.hoursPerDay),
-      GuideVisual.examTimeline => ExamTimelineChart(
+      GuideVisual.examTimeline => ExamSpread(
           exams: DemoData.exams,
           clusters: DemoData.examClusters,
         ),
@@ -194,7 +189,7 @@ class GuideVisualFrame extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '${captionOf(visual)} — this is the live component, with sample data',
+                  '${captionOf(visual)}. This is the live component, with sample data',
                   style: TextStyle(
                     fontSize: 11,
                     color: AppDesign.muted(context),

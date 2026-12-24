@@ -20,11 +20,11 @@ void main() {
   test('search context includes the visible workspace and section labels', () {
     expect(
       AppWorkspaces.contextForScreen(DrawerScreen.cgpaCalculator),
-      'Degree / Grades & targets',
+      'Degree / CGPA Calculator',
     );
     expect(
       AppWorkspaces.contextForScreen(DrawerScreen.freeSlotFinder),
-      'Calendar / Availability',
+      'Week & Exams / Free Time',
     );
     expect(
       AppWorkspaces.contextForTool(AppTool.guide),
@@ -39,7 +39,7 @@ void main() {
       expect(entries.where((e) => e.screen == screen), hasLength(1));
     }
     expect(entries.map((e) => e.id).toSet(), hasLength(entries.length));
-    expect(AppWorkspaces.primary, hasLength(5));
+    expect(AppWorkspaces.primary, hasLength(4));
   });
 
   test('guests retain public features without inheriting private access', () {
@@ -123,9 +123,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.text('Grades & targets'));
+      await tester.ensureVisible(find.text('CGPA Calculator'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Grades & targets'));
+      await tester.tap(find.text('CGPA Calculator'));
       expect(selected?.screen, DrawerScreen.cgpaCalculator);
       await tester.tap(find.byTooltip('Search anything').last);
       expect(searches, 1);
@@ -167,7 +167,7 @@ void main() {
     tester.view.physicalSize = const Size(320, 640);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final workspace = AppWorkspaces.of(AppWorkspace.exams);
+    final workspace = AppWorkspaces.of(AppWorkspace.admin);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -175,7 +175,7 @@ void main() {
           workspace: workspace,
           workspaces: AppWorkspaces.all,
           entries: workspace.entries,
-          selectedId: 'examSeating',
+          selectedId: 'admin',
           onWorkspaceSelected: (_) {},
           onEntrySelected: (_) {},
           onSearch: () {},
@@ -260,8 +260,8 @@ void main() {
       WorkspaceTabs.preferredHeight,
     );
     expect(find.byType(TextButton), findsNothing);
-    await tester.tap(find.text('Samples'));
-    expect(selected?.label, 'Samples');
+    await tester.tap(find.text('Sample Timetables'));
+    expect(selected?.label, 'Sample Timetables');
     expect(tester.takeException(), isNull);
   });
 

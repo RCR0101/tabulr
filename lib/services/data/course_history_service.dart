@@ -11,13 +11,8 @@ import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
 
-/// Reads a campus's course-offering history: which courses ran in which term,
-/// and who taught them.
-///
-/// One document per campus (`campuses/{id}/catalog/course_history`), so a cold
-/// load is a single read, and it rides the campus metadata marker that timetable
-/// uploads already bump — the same upload that adds a term is what invalidates
-/// this cache.
+/// Reads a campus's course history, one document at
+/// `campuses/{id}/catalog/course_history`. Timetable uploads refresh it.
 class CourseHistoryService extends ChangeNotifier {
   static final CourseHistoryService _instance = CourseHistoryService._();
   factory CourseHistoryService() => _instance;
@@ -88,9 +83,7 @@ class CourseHistoryService extends ChangeNotifier {
         }
       }
 
-      // A campus switch starts its own load; committing a slower load for the
-      // campus the user just left would overwrite the newer one's data under the
-      // wrong key. Same guard CoursesMasterService needs, same reason.
+      // The campus changed while this was loading.
       if (campusId != CampusService.campusId) return;
 
       _history = entries == null
@@ -120,9 +113,7 @@ class CourseHistoryService extends ChangeNotifier {
     }
   }
 
-  /// Null when no history has been recorded for this campus yet — the bundle is
-  /// written by timetable uploads, so a campus uploaded before this feature
-  /// existed simply has none until its next upload.
+  /// Null when no history has been recorded for this campus yet.
   Future<List<Map<String, dynamic>>?> _readBundle(String campusId) async {
     final doc = await _bundleRef(campusId)
         .get()

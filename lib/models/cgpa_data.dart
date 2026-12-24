@@ -1,3 +1,4 @@
+import '../utils/name_utils.dart';
 import '../constants/app_constants.dart';
 import '../utils/course_code.dart';
 import 'course_type.dart';
@@ -10,8 +11,7 @@ class CourseEntry {
   /// publishes no units. [isInCreditHours] says which.
   final double credits;
 
-  /// Whether [credits] is contact hours. Persisted so a record does not change
-  /// meaning when the catalogue does, and false on everything saved before
+  /// Whether [credits] is contact hours. False on everything saved before
   /// 2026-27.
   final bool isInCreditHours;
   final CourseType courseType;
@@ -31,11 +31,8 @@ class CourseEntry {
     return GradeConstants.pointsFor(grade ?? '');
   }
 
-  /// Whether this attempt counts toward SGPA/CGPA.
-  ///
-  /// Only graded (non-ATC) courses carrying a *letter* grade do. An NC — like
-  /// any other report — is excluded from both the grade points and the units
-  /// (Academic Regulations 4.21).
+  /// Whether this attempt counts toward SGPA/CGPA: a non-ATC course with a
+  /// letter grade (regulation 4.21).
   bool get countsTowardCgpa =>
       courseType == CourseType.normal && GradeConstants.isLetterGrade(grade);
 
@@ -55,7 +52,7 @@ class CourseEntry {
   factory CourseEntry.fromJson(Map<String, dynamic> json) {
     return CourseEntry(
       courseCode: json['courseCode'] as String,
-      courseTitle: json['courseTitle'] as String,
+      courseTitle: readableTitle(json['courseTitle'] as String),
       credits: (json['credits'] as num).toDouble(),
       isInCreditHours: json['isInCreditHours'] as bool? ?? false,
       courseType: CourseType.fromJson(json['courseType'] as String),
@@ -95,7 +92,6 @@ class SemesterData {
   Iterable<CourseEntry> get _gradedCourses =>
       courses.where((c) => c.countsTowardCgpa);
 
-  // Calculate SGPA for this semester
   double get sgpa {
     final graded = _gradedCourses;
     if (graded.isEmpty) return 0.0;
@@ -103,7 +99,6 @@ class SemesterData {
     return credits > 0 ? totalGradePoints / credits : 0.0;
   }
 
-  // Get total credits for this semester (only Normal courses)
   double get totalCredits =>
       _gradedCourses.fold<double>(0.0, (sum, course) => sum + course.credits);
 
@@ -111,14 +106,8 @@ class SemesterData {
   double get totalGradePoints => _gradedCourses.fold<double>(
       0.0, (sum, course) => sum + course.totalGradePoints);
 
-  /// True when this semester weights some grades by units and others by contact
-  /// hours.
-  ///
-  /// SGPA is a weighted average, so the two weights have to be the same
-  /// quantity for it to mean anything: a 3-unit course and a 9-hour one are
-  /// comparable loads that would count 1:3 against each other. Nothing here
-  /// refuses the mix — a student may legitimately be mid-transition — but the
-  /// screen has to say the number is unreliable rather than print it plainly.
+  /// Whether this semester weights some grades by units and others by contact
+  /// hours, which makes its SGPA unreliable.
   bool get mixesCreditBasis {
     final graded = _gradedCourses.toList();
     if (graded.length < 2) return false;
@@ -183,12 +172,8 @@ class CGPAData {
   }) : semesters = semesters ?? {},
       lastUpdated = lastUpdated ?? DateTime.now();
 
-  /// What this whole record is counted in, or null while it is empty.
-  ///
-  /// A student is in one batch and registers one way, so a record is units or
-  /// contact hours throughout — never both. Read from the first entry found;
-  /// [SemesterData.mixesCreditBasis] is what catches a record that predates the
-  /// check and already holds both.
+  /// What this record is counted in, or null while it is empty. Read from the
+  /// first entry; [SemesterData.mixesCreditBasis] catches mixed ones.
   bool? get isInCreditHours {
     for (final semester in semesters.values) {
       if (semester.courses.isNotEmpty) {
@@ -208,9 +193,8 @@ class CGPAData {
   Iterable<CourseEntry> get _allEntries =>
       semesters.values.expand((s) => s.courses);
 
-  /// The courses counted the other way from most of the record. Always empty
-  /// for a record built since every import was checked; older ones may hold some,
-  /// and their CGPA averages two different quantities until these are removed.
+  /// Courses counted the other way from most of the record. Only older records
+  /// have any.
   List<String> get oddlyCounted {
     final hours = [for (final c in _allEntries) if (c.isInCreditHours) c.courseCode];
     final units = [for (final c in _allEntries) if (!c.isInCreditHours) c.courseCode];
@@ -268,14 +252,8 @@ class CGPAData {
     return totalCredits > 0 ? totalGradePoints / totalCredits : 0.0;
   }
 
-  /// Semesters in chronological order, paired with their name.
-  ///
-  /// The backing map's iteration order cannot be trusted: it comes from
-  /// Firestore, which returns documents sorted lexicographically by ID, so
-  /// 'ST 1' lands after '5-2' rather than after '2-2'. Ordering by
-  /// [SemesterConstants.all] (the same list the calculator screen uses) is what
-  /// makes "latest attempt" actually mean latest. Semesters with names outside
-  /// that list keep their map order and sort last.
+  /// Semesters in chronological order. Firestore returns them sorted by id,
+  /// which puts 'ST 1' after '5-2'. Unknown names sort last.
   Iterable<MapEntry<String, SemesterData>> get _chronologicalSemesters {
     final known = SemesterConstants.all.toSet();
     return [
@@ -286,16 +264,9 @@ class CGPAData {
     ];
   }
 
-  /// The most recent *letter-graded* attempt of every course, keyed by code.
-  ///
-  /// Academic Regulations 4.21: a new grade "will replace the earlier one in
-  /// the calculation of CGPA", but where "merely a report emerges, this event
-  /// by itself will not alter the CGPA". So a later NC does not displace an
-  /// earlier letter grade — it is skipped, and the earlier grade stands.
-  ///
-  /// Shared by CGPA, Grade Planner and CG Booster so all three agree on which
-  /// attempt is current. Pass [excludingSemester] to get the standing *before*
-  /// a semester, which is what the planner projects from.
+  /// The latest letter-graded attempt of every course, keyed by code. A later
+  /// NC doesn't replace an earlier grade (regulation 4.21). Pass
+  /// [excludingSemester] for the standing before that semester.
   Map<String, CourseAttempt> latestAttempts({String? excludingSemester}) {
     final latest = <String, CourseAttempt>{};
     for (final entry in _chronologicalSemesters) {
@@ -369,12 +340,9 @@ class CGPAData {
   List<CourseEntry> _deduplicatedCourses() =>
       latestAttempts().values.map((a) => a.entry).toList();
 
-  /// Credits + grade points already standing, for projecting a future semester.
-  ///
-  /// Excludes [semester] (the one being planned) and any course in
-  /// [replacedCodes] — a course you plan to retake supersedes its earlier
-  /// attempt (Reg 4.21), so counting the old grade *and* the projected one would
-  /// double-count its credits. Foundation for the Grade Planner and P3.
+  /// Credits and grade points already standing, for projecting [semester].
+  /// Leaves out that semester and any course in [replacedCodes], whose retake
+  /// supersedes the earlier attempt.
   ({double credits, double gradePoints}) standingBefore({
     String? semester,
     Set<String> replacedCodes = const {},
@@ -403,10 +371,7 @@ class CGPAData {
   List<MapEntry<String, SemesterData>> get orderedSemesters =>
       _chronologicalSemesters.toList();
 
-  /// Per-semester SGPA paired with the running CGPA *after* that semester, in
-  /// chronological order. Semesters with no graded course are skipped (they add
-  /// no point) but still contribute nothing to the running total. This is the
-  /// series behind the trajectory chart.
+  /// Each graded semester's SGPA with the running CGPA after it, in order.
   List<CgpaTrajectoryPoint> trajectory() {
     final points = <CgpaTrajectoryPoint>[];
     final running = <String, SemesterData>{};
@@ -437,10 +402,9 @@ class CGPAData {
     return dist;
   }
 
-  /// The SGPA a future semester of [nextCredits] credits must average to lift the
-  /// CGPA to [targetCgpa], given the current standing. May exceed 10 (target
-  /// unreachable in one semester) or go negative (already past target) — callers
-  /// present those cases rather than clamping silently.
+  /// The SGPA the next [nextCredits] credits must average to reach
+  /// [targetCgpa]. Can be above 10 (out of reach) or negative (already past
+  /// it).
   double requiredSgpa({required double targetCgpa, required double nextCredits}) {
     if (nextCredits <= 0) return 0.0;
     final curCredits = effectiveTotalCredits;

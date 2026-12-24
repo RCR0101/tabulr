@@ -55,13 +55,8 @@ class _CreditsScreenState extends State<CreditsScreen> {
     subtitle: 'Creator & Maintainer',
   );
 
-  // ── Caching ───────────────────────────────────────────────────────────────
-  //
-  // Two tiers: a process-wide in-memory cache (survives re-opening the screen
-  // within a session, and covers web where the on-disk cache is a no-op) plus
-  // [LocalCacheService] (persists across sessions with a 72h TTL on
-  // desktop/mobile). Either hit avoids the GitHub call and the billed
-  // getAdmins function invocation.
+  // -- Caching -- In memory for the session, then [LocalCacheService]. Either
+  // saves the GitHub call and the getAdmins function.
 
   static List<_Person>? _memContributors;
   static List<_Person>? _memAdmins;
@@ -74,7 +69,6 @@ class _CreditsScreenState extends State<CreditsScreen> {
 
   final LocalCacheService _localCache = LocalCacheService();
 
-  // ──────────────────────────────────────────────────────────────────────────
 
   List<_Person> _contributors = const [];
   bool _loadingContributors = true;
@@ -328,12 +322,8 @@ class _CreditsScreenState extends State<CreditsScreen> {
 
   Widget _guideCard(ColorScheme scheme) {
     final info = AppTools.of(AppTool.guide);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: AppDesign.buttonBorderRadius(context),
-        onTap: () => info.pushOn(Navigator.of(context)),
-        child: TabulrSurface(
+    return TabulrSurface(
+      onTap: () => info.pushOn(Navigator.of(context)),
           level: TabulrSurfaceLevel.panel,
           padding: const EdgeInsets.all(AppDesign.spacingMd),
           child: Row(
@@ -380,9 +370,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
               ),
             ],
           ),
-        ),
-      ),
-    );
+        );
   }
 
   Widget _section(String title, List<Widget> children) {

@@ -1,12 +1,8 @@
 import 'course.dart';
 
-/// One selected section whose live catalogue entry no longer matches what the
-/// student saved — either its details moved, or it is gone from the catalogue.
-///
-/// Produced by the load-time reconcile (see [TimetableService]) after an admin
-/// re-uploads course data. A [newSection] of null means the section (or its
-/// whole course) is no longer offered; the selection is kept regardless, only
-/// flagged, so nothing is ever silently lost.
+/// A selected section that no longer matches the live catalogue. A null
+/// [newSection] means it is no longer offered; the selection is kept and
+/// flagged.
 class SectionChange {
   SectionChange({
     required this.courseCode,

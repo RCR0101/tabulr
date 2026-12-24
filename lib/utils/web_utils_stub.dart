@@ -6,6 +6,8 @@ void addBeforeUnloadListener(bool Function() shouldWarn) {}
 
 void removeBeforeUnloadListener() {}
 
+void setThemeColor(String hex) {}
+
 void setLocalStorageItem(String key, String value) {}
 
 void usePathUrlStrategy() {}

@@ -8,12 +8,8 @@ import 'package:timetable_maker/services/data/admin_data_service.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// Renders the courses-master admin screen so the design can be looked at.
-/// Writing the PNG is the point; there is nothing asserted here.
-///
-/// The fixture carries the rows this screen exists to fix — a missing title, a
-/// zero-credit row, a hyphenated code and a non-Normal type — because a list of
-/// tidy rows would not show whether those are legible.
+/// Renders the courses-master admin screen to PNGs, with the kinds of rows it
+/// exists to fix.
 void main() {
   setUpAll(loadPreviewFont);
 

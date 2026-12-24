@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/datetime_utils.dart';
 import '../utils/debouncer.dart';
 import 'common/app_search_field.dart';
 import '../models/course.dart';
@@ -6,13 +7,13 @@ import '../models/elective_pool.dart';
 import '../services/data/config_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../utils/design_constants.dart';
+import 'common/app_tappable.dart';
 
 class SearchFilterWidget extends StatefulWidget {
   final Function(String query, Map<String, dynamic> filters) onSearchChanged;
 
-  /// Whether the elective-type chips have anything to filter against. The pools
-  /// are derived from the student's branch, so a consumer that cannot resolve
-  /// one leaves them out rather than showing chips that select nothing.
+  /// Whether the elective-type chips can filter, which needs the student's
+  /// branch.
   final bool hasBranch;
 
   const SearchFilterWidget({
@@ -43,13 +44,9 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
   final Set<ElectivePool> _selectedPools = {};
   bool _showAdvancedFilters = false;
 
-  /// Whether to include courses the timetable lists with no sections at all.
-  ///
-  /// Off by default: most are noise in a list whose purpose is picking
-  /// sections (projects are always listed). They exist because the booklet prints a course in both semester tables and the copy
-  /// for the term it is not offered in carries no rows — see dedupe_by_doc_id
-  /// in functions-python/main.py. Kept behind a switch rather than dropped
-  /// outright, because "is this course running at all?" is a real question.
+  /// Whether to include courses with no sections. Off by default; most are
+  /// listed under the wrong semester (see dedupe_by_doc_id in
+  /// functions-python/main.py).
   bool _includeSectionless = false;
   final _debounce = Debouncer(duration: const Duration(milliseconds: 250));
 
@@ -74,13 +71,8 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
     widget.onSearchChanged(_searchController.text, filters);
   }
 
-  /// Picks a mid-sem or compre date, restricted to that exam window.
-  ///
-  /// No exam is scheduled outside its window, so opening on the whole calendar
-  /// year meant paging past ten empty months to reach the one week that can
-  /// match. Cancelling still clears the filter, which is how it has always
-  /// worked. [ConfigService] dates are admin-set, so this follows a rescheduled
-  /// exam week without a release.
+  /// Picks an exam date within that exam's window. Cancelling clears the
+  /// filter.
   Future<void> _pickExamDate({required bool midSem}) async {
     final config = ConfigService();
     final first = midSem ? config.midsemStart : config.endsemStart;
@@ -219,7 +211,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
         '$count',
         style: AppDesign.tabular(
           TextStyle(
-            fontSize: 10.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: scheme.onPrimary,
             height: 1.3,
@@ -261,7 +253,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final active = value != null;
-    final text = active ? '$label: ${value.day}/${value.month}' : label;
+    final text = active ? '$label: ${formatDayMonth(value)}' : label;
     return OutlinedButton.icon(
       onPressed: () => _pickExamDate(midSem: midSem),
       style: OutlinedButton.styleFrom(
@@ -299,7 +291,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
             const SizedBox(width: 4),
             Tooltip(
               message: 'Clear $label',
-              child: GestureDetector(
+              child: AppTappable(
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
                   setState(() {
@@ -447,10 +439,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       ),
       child: SingleChildScrollView(
       child: Container(
-      // Flat on a phone. The caller already pads this into a column, so the
-      // floating card put a shadowed edge across the screen a few pixels under
-      // the buttons — a box inside a box, reading as a rendering artefact
-      // rather than as structure.
+      // Flat on a phone, where the caller already pads it.
       margin: isMobile ? EdgeInsets.zero : const EdgeInsets.all(8),
       padding: isMobile ? EdgeInsets.zero : const EdgeInsets.all(14),
       clipBehavior: Clip.antiAlias,
@@ -482,11 +471,11 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
               mobile: Column(
                 children: [
                   Semantics(
-                    label: 'Search Courses',
+                    label: 'Search courses',
                     textField: true,
                     child: AppSearchField(
                       controller: _searchController,
-                      hint: 'Search courses, instructors...',
+                      hint: 'Search courses, instructors…',
                       onChanged: (_) => _updateSearchDebounced(),
                       onClear: () {
                         _searchController.clear();
@@ -543,11 +532,11 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
               children: [
                 Expanded(
                   child: Semantics(
-                    label: 'Search Courses',
+                    label: 'Search courses',
                     textField: true,
                     child: AppSearchField(
                       controller: _searchController,
-                      hint: 'Search courses, instructors...',
+                      hint: 'Search courses, instructors…',
                       onChanged: (_) => _updateSearchDebounced(),
                       onClear: () {
                         _searchController.clear();
@@ -598,7 +587,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                   IconButton(
                     icon: const Icon(Icons.clear_all_rounded, size: 20),
                     onPressed: _clearFilters,
-                    tooltip: 'Clear Filters',
+                    tooltip: 'Clear filters',
                     visualDensity: VisualDensity.compact,
                   ),
                 ],
@@ -628,9 +617,8 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                   ),
                   child: Material(
                     color: Colors.transparent,
-                    // By the panel's own width, not the screen's: the editor's
-                    // side panel is phone-narrow on a desktop, and four fields
-                    // across it left no room for their placeholders.
+                    // By the panel's own width: the editor's side panel is
+                    // narrow on a desktop.
                     child: LayoutBuilder(builder: (context, box) {
                     final narrow = box.maxWidth < 520;
                     return Column(
@@ -668,7 +656,6 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                       const Divider(height: 1),
                       const SizedBox(height: 12),
 
-                      // Course Code & Instructor
                       _sectionLabel('Course & Instructor'),
                       if (narrow) ...[
                         courseCodeField,

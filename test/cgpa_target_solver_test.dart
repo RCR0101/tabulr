@@ -56,9 +56,7 @@ void main() {
       }
     });
 
-    // The whole point of the rewrite: the old >6-course path sampled a sliver and
-    // could miss the real answer. Prove optimality by brute-forcing the FULL
-    // grades^n space independently and matching the solver's top result.
+    // Checks the solver against a brute force of every grade combination.
     test('returns the true min-effort optimum (vs full brute force)', () {
       final courses = const [
         (code: 'A', credits: 4.0),

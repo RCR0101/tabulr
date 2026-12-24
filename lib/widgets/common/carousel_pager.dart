@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
-/// Position in a horizontally swiped list: `‹ 3/20 ›`.
-///
-/// A count rather than a dot per page — twenty dots is a smear that tells you
-/// neither where you are nor how many are left, and the two screens using this
-/// both went past the handful of options dots were drawn for.
+/// Position in a swiped list: `‹ 3/20 ›`.
 class CarouselPager extends StatelessWidget {
   const CarouselPager({
     super.key,

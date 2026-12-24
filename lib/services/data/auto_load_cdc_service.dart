@@ -16,24 +16,9 @@ class AutoLoadCDCService {
   @visibleForTesting
   static const printedAs = {'BITS U103': 'ME U103'};
 
-  /// Picks a non-conflicting lecture section for each CDC of the student's
-  /// degree at [semester].
-  ///
-  /// [secondaryBranch] makes this dual-degree aware: the combination's own CDC
-  /// list is used rather than the union of the two branches, which would be
-  /// wrong for both content and year (BE courses shift two years later).
-  ///
-  /// [chosen] answers the optional CDCs — the slots offering a choice of course
-  /// (see [CdcSlot]). An unanswered choice loads nothing, because loading one
-  /// alternative on the student's behalf puts a course they may not be taking
-  /// on their timetable.
-  /// The CDC course codes for this degree at [semester] that the campus
-  /// actually offers.
-  ///
-  /// Codes rather than sections, because the generator picks sections itself:
-  /// a course whose every section clashes with one already placed here is
-  /// still a course the student has to take, and dropping it silently
-  /// shortened the package it was asked to load.
+  /// The CDC codes for this degree at [semester] that the campus offers. Codes,
+  /// not sections: the generator picks those. [chosen] answers the optional
+  /// CDCs; unanswered ones load nothing.
   Future<List<String>> loadCDCCodesForDegree({
     required String primaryBranch,
     String? secondaryBranch,
@@ -59,11 +44,8 @@ class AutoLoadCDCService {
     ];
   }
 
-  /// The component to place for [course]: its lectures, or — for a lab-only
-  /// course like PHY U110 or CHEM U110 — whatever component it does have.
-  ///
-  /// Looking only at [SectionType.L] left every lab-only CDC out of the load,
-  /// which is most of what a first-year credit-hours package is short of.
+  /// The component to place for [course]: its lectures, or whatever a lab-only
+  /// course has.
   List<Section> _primarySections(Course course) {
     for (final type in SectionType.values) {
       final sections = course.sections.where((s) => s.type == type).toList();

@@ -7,8 +7,6 @@ import '../services/data/timetable_sharing_service.dart';
 import '../utils/app_routes.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
-import '../models/app_theme.dart';
-import '../services/ui/responsive_service.dart';
 import 'common/app_button.dart';
 import 'common/app_dialog.dart';
 
@@ -17,53 +15,11 @@ class ShareTimetableDialog extends StatefulWidget {
 
   const ShareTimetableDialog({super.key, required this.timetable});
 
-  static Future<String?> show(BuildContext context, Timetable timetable) {
-    if (ResponsiveService.isMobile(context)) {
-      return showModalBottomSheet<String>(
+  static Future<String?> show(BuildContext context, Timetable timetable) =>
+      AppDialog.open<String>(
         context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) {
-          final scheme = Theme.of(ctx).colorScheme;
-          return ClipRRect(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(ThemeGeometry.of(ctx).dialogRadius),
-            ),
-            child: Container(
-              color: scheme.surface,
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 16,
-                bottom: MediaQuery.viewInsetsOf(ctx).bottom + 16,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 32,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: scheme.onSurface.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  ShareTimetableDialog(timetable: timetable),
-                ],
-              ),
-            ),
-          );
-        },
+        builder: (_) => ShareTimetableDialog(timetable: timetable),
       );
-    }
-    return showDialog<String>(
-      context: context,
-      builder: (_) => ShareTimetableDialog(timetable: timetable),
-    );
-  }
 
   @override
   State<ShareTimetableDialog> createState() => _ShareTimetableDialogState();
@@ -71,7 +27,6 @@ class ShareTimetableDialog extends StatefulWidget {
 
 class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
   String? _code;
-  final bool _isLoading = false;
   bool _isRevoking = false;
   String? _error;
 
@@ -89,7 +44,7 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Failed to upload share';
+          _error = 'Could not share this timetable. Try again.';
         });
       }
     }
@@ -98,10 +53,10 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
   Future<void> _revoke() async {
     final confirmed = await AppDialog.confirm(
       context: context,
-      title: 'Revoke share link?',
+      title: 'Make a new link?',
       message:
-          'The current link will stop working. A new one will be generated.',
-      confirmLabel: 'Revoke',
+          'The current link will stop working for everyone who has it.',
+      confirmLabel: 'Make a new link',
       isDangerous: true,
     );
     if (!confirmed || !mounted) return;
@@ -120,168 +75,102 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
           _isRevoking = false;
         });
         ToastService.showSuccess(
-          'Share link revoked. A new one has been generated.',
+          'New link ready. The old one no longer works.',
         );
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Failed to revoke';
+          _error = 'Could not make a new link. Try again.';
           _isRevoking = false;
         });
       }
     }
   }
 
-  Widget _buildContent(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final alreadyShared = widget.timetable.shareId != null;
-
-    if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (_error != null) {
-      return Text(_error!, style: TextStyle(color: scheme.error));
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          alreadyShared
-              ? 'Your timetable is shared at the link below.'
-              : 'Send this link to friends — it opens Tabulr with your timetable ready to import.',
-          style: TextStyle(
-            fontSize: 13,
-            color: scheme.onSurface.withValues(alpha: 0.7),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer.withValues(alpha: 0.3),
-            borderRadius: AppDesign.cardBorderRadius(context),
-            border: Border.all(color: scheme.primary.withValues(alpha: 0.3)),
-          ),
-          // The link, not the raw code: a code has to be explained, pasted into
-          // the right dialog and typed correctly, while a link is one tap in
-          // the WhatsApp group it arrived in. The code is still what's stored,
-          // and the import dialog still accepts one.
-          child: SelectableText(
-            _code == null ? '' : AppRoutes.shareUrl(_code!),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              fontFamily: 'monospace',
-              color: scheme.primary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (_code != null)
-          TextButton.icon(
-            onPressed: _isRevoking ? null : _revoke,
-            icon:
-                _isRevoking
-                    ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                    : Icon(Icons.link_off, size: 16, color: scheme.error),
-            label: Text(
-              'Revoke & generate new link',
-              style: TextStyle(fontSize: 12, color: scheme.error),
-            ),
-          ),
-      ],
-    );
-  }
-
-  List<Widget> _buildActions(BuildContext context) {
-    return [
-      AppButton(
-        label: 'Close',
-        variant: AppButtonVariant.ghost,
-        compact: true,
-        onTap: () => Navigator.pop(context, _code),
-      ),
-      if (_code != null)
-        AppButton(
-          label: 'Copy Link',
-          icon: Icons.copy,
-          compact: true,
-          onTap: () {
-            Clipboard.setData(ClipboardData(text: AppRoutes.shareUrl(_code!)));
-            ToastService.showSuccess('Link copied to clipboard');
-          },
-        ),
-    ];
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: AppRoutes.shareUrl(_code!)));
+    ToastService.showSuccess('Link copied');
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isMobile = ResponsiveService.isMobile(context);
-
-    if (isMobile) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.share, color: scheme.primary),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Share Timetable',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                ),
+    final code = _code;
+    return AppDialogFrame(
+      title: 'Share timetable',
+      subtitle: 'Anyone at BITS with the link can add a copy of it',
+      icon: Icons.ios_share_rounded,
+      content:
+          _error != null
+              ? Text(_error!, style: TextStyle(color: scheme.error))
+              : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (code != null)
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: AppDesign.buttonBorderRadius(context),
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: SelectableText(AppRoutes.shareUrl(code)),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.copy_rounded, size: 20),
+                            tooltip: 'Copy',
+                            onPressed: _copy,
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Shared with someone by mistake? A new link stops this one '
+                    'from working.',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                  TextButton.icon(
+                    onPressed: code == null || _isRevoking ? null : _revoke,
+                    style: TextButton.styleFrom(
+                      foregroundColor: scheme.error,
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon:
+                        _isRevoking
+                            ? const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                            : const Icon(Icons.link_off_rounded, size: 18),
+                    label: const Text('Make a new link'),
+                  ),
+                ],
               ),
-              IconButton(
-                onPressed: () => Navigator.pop(context, _code),
-                icon: const Icon(Icons.close, size: 20),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
+      actions: [
+        AppButton(
+          label: 'Close',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.pop(context, code),
+        ),
+        if (code != null)
+          AppButton(
+            label: 'Copy link',
+            icon: Icons.copy_rounded,
+            onTap: _copy,
           ),
-          const SizedBox(height: 16),
-          _buildContent(context),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: _buildActions(context),
-          ),
-        ],
-      );
-    }
-
-    return AlertDialog(
-      shape: AppDesign.dialogShape(context),
-      backgroundColor: scheme.surface,
-      title: Row(
-        children: [
-          Icon(Icons.share, color: scheme.primary),
-          const SizedBox(width: 8),
-          const Text('Share Timetable'),
-        ],
-      ),
-      content: SizedBox(width: 360, child: _buildContent(context)),
-      actions: _buildActions(context),
+      ],
     );
   }
 }
 
 class ImportTimetableDialog extends StatefulWidget {
-  /// Pre-fills the field and looks it up straight away. Set when the app was
-  /// opened on a `/s/<code>` link, so arriving from a friend's message costs
-  /// no typing at all.
+  /// Fills in the code and looks it up, when the app was opened on a
+  /// `/s/<code>` link.
   final String? initialCode;
 
   const ImportTimetableDialog({super.key, this.initialCode});
@@ -295,7 +184,7 @@ class ImportTimetableDialog extends StatefulWidget {
       ToastService.showInfo('Sign in with your BITS email to open shared timetables.');
       return null;
     }
-    return showDialog<SharedTimetableData>(
+    return AppDialog.open<SharedTimetableData>(
       context: context,
       builder: (_) => ImportTimetableDialog(initialCode: initialCode),
     );
@@ -379,111 +268,60 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return AlertDialog(
-      shape: AppDesign.dialogShape(context),
-      title: Row(
+    final preview = _preview;
+    return AppDialogFrame(
+      title: 'Add a shared timetable',
+      subtitle: 'Paste the link a friend sent you',
+      icon: Icons.download_rounded,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.download, color: scheme.primary),
-          const SizedBox(width: 8),
-          const Text('Import Timetable'),
-        ],
-      ),
-      content: SizedBox(
-        width: 400,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Paste a share link (or code) from a friend to view their timetable.',
-              style: TextStyle(
-                fontSize: 13,
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
+          TextField(
+            controller: _controller,
+            decoration: AppDesign.inputDecoration(
+              context,
+              label: 'Link or code',
             ),
-            const SizedBox(height: 16),
+            onChanged: (_) => setState(() => _preview = null),
+            onSubmitted: (_) => _lookup(),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: TextStyle(color: scheme.error)),
+          ],
+          if (preview != null) ...[
+            const SizedBox(height: 20),
+            Text(
+              'From ${preview.ownerName}, ${preview.campus}  ·  '
+              '${preview.sections.length} sections',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
             TextField(
-              controller: _controller,
+              controller: _name,
+              maxLength: 60,
               decoration: AppDesign.inputDecoration(
                 context,
-                label: 'Share Link',
-                hint: 'Paste link here',
-                suffixIcon: IconButton(
-                  icon:
-                      _isLoading
-                          ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                          : const Icon(Icons.search),
-                  onPressed: _isLoading ? null : _lookup,
-                ),
-              ),
-              onSubmitted: (_) => _lookup(),
+                label: 'Save it as',
+              ).copyWith(counterText: ''),
+              onSubmitted: (_) => _import(),
             ),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: TextStyle(color: scheme.error, fontSize: 13),
-              ),
-            ],
-            if (_preview != null) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: _name,
-                      maxLength: 60,
-                      decoration: AppDesign.inputDecoration(
-                        context,
-                        label: 'Name',
-                      ).copyWith(counterText: ''),
-                      onSubmitted: (_) => _import(),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'By ${_preview!.ownerName} · ${_preview!.campus}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: scheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${_preview!.sections.length} sections',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: scheme.onSurface.withValues(alpha: 0.5),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
       actions: [
         AppButton(
           label: 'Cancel',
           variant: AppButtonVariant.ghost,
-          compact: true,
           onTap: () => Navigator.pop(context),
         ),
-        if (_preview != null)
+        if (preview != null)
+          AppButton(label: 'Add timetable', onTap: _import)
+        else
           AppButton(
-            label: 'Import',
-            compact: true,
-            onTap: _import,
+            label: 'Find it',
+            isLoading: _isLoading,
+            onTap: _controller.text.trim().isEmpty ? null : _lookup,
           ),
       ],
     );

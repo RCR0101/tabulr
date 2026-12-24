@@ -34,10 +34,7 @@ class AuthService {
   factory AuthService() => _instance;
   AuthService._internal();
 
-  /// Resolved per use, not in a field. This singleton gets constructed by
-  /// whatever touches it first — including a widget mid-build — and
-  /// `FirebaseAuth.instance` throws when no app is initialised, taking that
-  /// widget down with it.
+  /// Resolved on use: `FirebaseAuth.instance` throws before Firebase is up.
   FirebaseAuth get _firebaseAuth => FirebaseAuth.instance;
   late final GoogleSignIn _googleSignIn;
 
@@ -97,12 +94,10 @@ class AuthService {
       }
 
       if (kIsWeb) {
-        // Check for redirect result on web
         try {
           final redirectResult = await _firebaseAuth.getRedirectResult();
           if (redirectResult.user != null) {
             SecureLogger.authEvent('Google Sign-In redirect successful');
-            // Store auth preference
             final prefs = await SharedPreferences.getInstance();
             await prefs.setBool(StorageKeys.isAuthenticated, true);
             await prefs.remove(StorageKeys.isGuest);
@@ -131,16 +126,11 @@ class AuthService {
           'AUTH',
           'No current user found during initialization',
         );
-        // Don't clear is_authenticated here — on web, Firebase restores the
-        // persisted session asynchronously, so currentUser can be null for a
-        // moment after startup. The pref is only cleared on explicit sign-out.
-        // (This previously blamed App Check, which was never activated.)
+        // Don't clear is_authenticated here: on web the session is restored
+        // after startup, so currentUser can be null for a moment.
       }
 
-      // Keep the remote log sink's user id in lockstep with auth state, so every
-      // shipped log carries the app-specific id (e.g. "f20220123H"). Fires on
-      // login, logout, and persistence restore. Uses the app id, never the
-      // Firebase UID.
+      // Stamps shipped logs with the app's user id, never the Firebase UID.
       RemoteLogSink().setUserId(userDocId);
       await _authSub?.cancel();
       _authSub = authStateChanges.listen((user) {
@@ -188,12 +178,9 @@ class AuthService {
         googleProvider.addScope('profile');
         googleProvider.setCustomParameters({'prompt': 'select_account'});
 
-        // Redirect only survives Chrome's storage partitioning when the auth
-        // domain is this page's own host (tabulr.net). Elsewhere (localhost
-        // under `flutter run`, *.web.app) the handler on firebaseapp.com can't
-        // hand the result back and getRedirectResult() comes up empty, so use
-        // a popup. A cross-origin-isolated page (`flutter run --wasm`) severs
-        // the popup's opener too; run local wasm with --no-cross-origin-isolation.
+        // Redirect sign-in only works when the auth domain is this page's host,
+        // so use a popup elsewhere. Run local wasm with
+        // --no-cross-origin-isolation or the popup breaks too.
         if (!webAuthUsesRedirect(
           _firebaseAuth.app.options.authDomain,
           Uri.base.host,
@@ -232,7 +219,6 @@ class AuthService {
           credential,
         );
 
-        // Store auth preference
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool(StorageKeys.isAuthenticated, true);
         await prefs.remove(StorageKeys.isGuest);
@@ -257,7 +243,6 @@ class AuthService {
       // Set session-only guest mode (not persisted across app restarts)
       _isCurrentlyGuest = true;
 
-      // Clear any existing auth preferences
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(StorageKeys.isAuthenticated);
       await prefs.remove(StorageKeys.isGuest);
@@ -302,10 +287,7 @@ class AuthService {
       await prefs.remove(StorageKeys.isAuthenticated);
       await prefs.remove(StorageKeys.isGuest);
 
-      // Everything keyed to the account that just left. Both are process-wide
-      // singletons, so anything left behind is read as the *next* account's —
-      // an in-progress tour keeps running over the login screen, and the new
-      // user inherits the old one's completed-tutorial and theme settings.
+      // These singletons would otherwise carry over to the next account.
       TutorialService().reset();
       CommandPaletteActions.setSavedTimetables(const []);
       await UserSettingsService().clearSettings();
@@ -322,7 +304,6 @@ class AuthService {
   }
 
   Future<bool> isGuestMode() async {
-    // Return the current session guest mode status
     return _isCurrentlyGuest;
   }
 
@@ -343,10 +324,9 @@ class AuthService {
     return _cachedPhotoImage;
   }
 
-  /// The users/{id} document for the signed-in account: the BITS id
-  /// ("f20220123H") or, for any other Google account, `ext_<firebase uid>`.
-  /// Mirrors userDocId()/isOwner() in firestore.rules. Use [bitsDocId] for
-  /// features the rules keep to BITS accounts.
+  /// The users/{id} document for the signed-in account: the BITS id, or
+  /// `ext_<firebase uid>`. Mirrors userDocId() in firestore.rules. Use
+  /// [bitsDocId] for BITS-only features.
   String? get userDocId => docIdFor(currentUser);
 
   /// The BITS id, or null for a non-BITS account: shared, campus-wide
@@ -373,7 +353,6 @@ class AuthService {
     return null;
   }
 
-  // Check if user has valid authentication state
   Future<bool> isValidAuthState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -386,7 +365,6 @@ class AuthService {
     }
   }
 
-  // Clear all auth data
   Future<void> clearAuthData() async {
     try {
       final prefs = await SharedPreferences.getInstance();

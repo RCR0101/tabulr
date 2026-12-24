@@ -2,14 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// App-wide scroll behavior applied via [MaterialApp.scrollBehavior].
-///
-/// Two things it standardizes across every scrollable in the app:
-///  * **Platform-appropriate momentum** — clamped on web for precise wheel and
-///    trackpad input, with touch-style bounce retained by native builds.
-///  * **Drag-to-scroll with any pointer** — enables mouse/trackpad/stylus
-///    drag in addition to the default touch + wheel, which the Material
-///    default omits on desktop and web.
+/// Scrolling for the whole app: clamped on web, bouncing on native, and
+/// draggable with any pointer.
 class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
 

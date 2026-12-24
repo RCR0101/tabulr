@@ -12,14 +12,8 @@ typedef LogPoster = Future<void> Function(
   String body,
 );
 
-/// Buffers structured log records and flushes them to the Cloudflare logger
-/// worker, which persists each batch as a JSON object in the R2 logs bucket
-/// (`/log` endpoint -> `logs/<date>/log-*.json`).
-///
-/// This is the single remote transport for both [SecureLogger] (every app log
-/// at or above [minLevel]) and the admin audit trail. It must never call back
-/// into SecureLogger on failure — doing so would recurse into this sink — so
-/// errors fall back to [debugPrint].
+/// Buffers logs and sends them to the Cloudflare logger worker, which stores
+/// them in R2. Must never call SecureLogger on failure: that would recurse.
 class RemoteLogSink {
   static final RemoteLogSink _instance = RemoteLogSink._();
   factory RemoteLogSink() => _instance;
@@ -32,12 +26,8 @@ class RemoteLogSink {
   String _workerUrl = AppUrls.perfLoggerWorker;
   String? _apiKey;
 
-  /// App-specific user id (e.g. "f20220123H" — see
-  /// AuthService.deriveUserDocId), stamped onto every buffered record so log
-  /// entries in R2 are attributable to a session. This is the *app* id, never
-  /// the Firebase UID. Null for guests / signed-out users. Set by AuthService
-  /// on auth-state changes; a plain setter keeps this sink free of any Firebase
-  /// dependency.
+  /// The app's user id (e.g. "f20220123H"), never the Firebase UID. Null when
+  /// signed out. Set by AuthService.
   String? _userId;
   void setUserId(String? userId) => _userId = userId;
 

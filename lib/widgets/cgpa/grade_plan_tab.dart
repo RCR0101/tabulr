@@ -1,29 +1,36 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_constants.dart';
-import '../models/cgpa_data.dart';
-import '../models/course_type.dart';
-import '../services/core/cgpa_target_solver.dart';
-import '../utils/design_constants.dart';
-import '../utils/grade_utils.dart' as grade_utils;
-import '../utils/page_info_helper.dart';
-import '../widgets/common/empty_state_widget.dart';
-import '../widgets/common/tabulr_surface.dart';
+import '../../constants/app_constants.dart';
+import '../../models/cgpa_data.dart';
+import '../../models/course_type.dart';
+import '../../services/core/cgpa_target_solver.dart';
+import '../../utils/design_constants.dart';
+import '../../utils/grade_utils.dart' as grade_utils;
+import '../common/empty_state_widget.dart';
+import '../common/tabulr_surface.dart';
+import '../common/app_dropdown.dart';
 
 /// Works back from a target CGPA to the grades one semester has to produce.
-///
-/// Opens on the semester still waiting for grades with an answer already on
-/// screen; the target, the order and any fixed grade redraw it as they change.
-class GradePlannerScreen extends StatefulWidget {
-  final CGPAData cgpaData;
+class GradePlanTab extends StatefulWidget {
+  const GradePlanTab({
+    super.key,
+    required this.cgpaData,
+    required this.target,
+    this.elsewhere,
+  });
 
-  const GradePlannerScreen({super.key, required this.cgpaData});
+  final CGPAData cgpaData;
+  final double target;
+
+  /// Shown when the target is out of reach here.
+  final Widget? elsewhere;
 
   @override
-  State<GradePlannerScreen> createState() => _GradePlannerScreenState();
+  State<GradePlanTab> createState() => _GradePlanTabState();
 }
 
-class _GradePlannerScreenState extends State<GradePlannerScreen> {
+class _GradePlanTabState extends State<GradePlanTab>
+    with AutomaticKeepAliveClientMixin {
   String? _semester;
 
   /// Courses being planned, the one the student is surest of first.
@@ -31,7 +38,6 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
 
   /// Grades the plan has to work around: already out, or chosen by the student.
   final Map<String, String> _fixed = {};
-  double _target = 0;
   int _option = 0;
   late CgpaTargetSolution _solution;
 
@@ -63,6 +69,15 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
     _load(open.key);
   }
 
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void didUpdateWidget(GradePlanTab old) {
+    super.didUpdateWidget(old);
+    if (old.target != widget.target && _semesters.isNotEmpty) _solve();
+  }
+
   void _load(String semester) {
     _semester = semester;
     _courses = _plannable(widget.cgpaData.semesters[semester]!);
@@ -74,9 +89,6 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
         if (!_awaiting(c)) _fixed[c.courseCode] = c.grade!;
       }
     }
-    final now = _standing;
-    final cgpa = now.credits > 0 ? now.gradePoints / now.credits : 7.9;
-    _target = (cgpa * 10).floor() / 10 + 0.1;
     _solve();
   }
 
@@ -106,14 +118,15 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
   }
 
   /// What this semester can still produce, rounded inwards to the two decimals
-  /// a CGPA is quoted in, so both ends of the slider can really be reached.
+  /// a CGPA is quoted in, so both ends can really be reached.
   double get _lowest =>
       (_cgpaAt(GradeConstants.points.last) * 100 - 1e-6).ceil() / 100;
   double get _highest =>
       (_cgpaAt(GradeConstants.points.first) * 100 + 1e-6).floor() / 100;
 
+  bool get _outOfReach => widget.target > _highest + 1e-6;
+
   void _solve() {
-    _target = _highest > _lowest ? _target.clamp(_lowest, _highest) : _highest;
     _option = 0;
     final standing = _standing;
     var credits = standing.credits, points = standing.gradePoints;
@@ -129,7 +142,8 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
       courses: [
         for (final c in _open) (code: c.courseCode, credits: c.credits),
       ],
-      targetCgpa: _target,
+      // Past its best, the plan shows that best.
+      targetCgpa: _outOfReach ? _highest : widget.target,
     );
   }
 
@@ -143,28 +157,16 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppDesign.appBar(
-        context,
-        titleWidget: AppDesign.iconTitle(
-          context,
-          icon: Icons.flag_outlined,
-          title: 'Grade Planner',
-          subtitle: 'The grades it takes to reach your target',
-        ),
-        actions: [
-          PageInfoHelper.infoButton(context, PageInfoHelper.gradePlanner),
-        ],
-      ),
-      body:
-          _semesters.isEmpty
-              ? const EmptyStateWidget(
-                icon: Icons.school_outlined,
-                title: 'No courses to plan yet',
-                subtitle:
-                    'Add this semester\'s courses in the CGPA calculator, then come back.',
-              )
-              : LayoutBuilder(
+    super.build(context);
+    if (_semesters.isEmpty) {
+      return const EmptyStateWidget(
+        icon: Icons.school_outlined,
+        title: 'No courses to plan yet',
+        subtitle:
+            'Add this semester\'s courses in the CGPA calculator, then come back.',
+      );
+    }
+    return LayoutBuilder(
                 builder: (context, box) {
                   final wide = box.maxWidth >= 900;
                   final courses = _buildCourses();
@@ -199,8 +201,7 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
                     ),
                   );
                 },
-              ),
-    );
+              );
   }
 
   Widget _buildTarget() {
@@ -210,12 +211,15 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
     );
     final standing = _standing;
     final open = _open;
-    final low = _lowest, high = _highest;
-    final adjustable = open.isNotEmpty && high > low;
+    final low = _lowest.toStringAsFixed(2), high = _highest.toStringAsFixed(2);
 
     final String verdict;
     if (open.isEmpty) {
-      verdict = 'Every grade is fixed, so this is where you would land.';
+      verdict = 'Every grade is fixed, so you would land on $high.';
+    } else if (_outOfReach) {
+      verdict =
+          'Not possible this semester alone. All A grades would get you '
+          'to $high.';
     } else {
       final average = _solution.requiredSemesterAvg;
       final courses =
@@ -236,18 +240,15 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
             runSpacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
+              AppDropdown<String>(
                   value: _semester,
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                  style: theme.textTheme.titleMedium,
+                  textStyle: theme.textTheme.titleMedium,
                   items: [
                     for (final e in _semesters)
                       DropdownMenuItem(value: e.key, child: Text(e.key)),
                   ],
                   onChanged: (s) => setState(() => _load(s!)),
                 ),
-              ),
               Text(
                 standing.credits > 0
                     ? 'CGPA without it: ${(standing.gradePoints / standing.credits).toStringAsFixed(2)}'
@@ -256,44 +257,13 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Text(adjustable ? 'Target CGPA' : 'CGPA', style: muted),
-          Text(
-            _target.toStringAsFixed(2),
-            style: theme.textTheme.displaySmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 12),
           Text(verdict, style: theme.textTheme.bodyLarge),
-          if (adjustable) ...[
+          if (_outOfReach)
+            if (widget.elsewhere case final other?) other,
+          if (open.isNotEmpty && !_outOfReach) ...[
             const SizedBox(height: 8),
-            Slider(
-              value: _target.clamp(low, high),
-              min: low,
-              max: high,
-              divisions: ((high - low) * 100).round(),
-              label: _target.toStringAsFixed(2),
-              semanticFormatterCallback:
-                  (v) => 'Target CGPA ${v.toStringAsFixed(2)}',
-              onChanged: (v) {
-                final next = (v * 100).round() / 100;
-                if (next == _target) return;
-                setState(() {
-                  _target = next;
-                  _solve();
-                });
-              },
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text('${low.toStringAsFixed(2)} with all E', style: muted),
-                ),
-                Text('${high.toStringAsFixed(2)} with all A', style: muted),
-              ],
-            ),
+            Text('From $low with all E to $high with all A.', style: muted),
           ],
         ],
       ),
@@ -375,6 +345,7 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
     final fixed = _fixed.containsKey(c.courseCode);
     final grade = _gradeOf(c);
     return PopupMenuButton<String>(
+      borderRadius: AppDesign.inputBorderRadius(context),
       tooltip: fixed ? 'Fixed at $grade' : 'Fix the ${c.courseCode} grade',
       onSelected:
           (g) => setState(() {
@@ -435,8 +406,14 @@ class _GradePlannerScreenState extends State<GradePlannerScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _heading(
-            options.length == 1 ? 'The only way there' : 'Ways to get there',
-            'Easiest first. Pick one to see it against your courses.',
+            _outOfReach
+                ? 'The most you can get'
+                : options.length == 1
+                ? 'The only way there'
+                : 'Ways to get there',
+            options.length == 1
+                ? 'Shown against your courses.'
+                : 'Easiest first. Pick one to see it against your courses.',
           ),
           for (final (i, o) in options.indexed)
             ListTile(

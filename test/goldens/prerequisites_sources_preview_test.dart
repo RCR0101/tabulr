@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:timetable_maker/repositories/prerequisites_repository.dart';
-import 'package:timetable_maker/screens/prerequisites_screen.dart';
+import 'package:timetable_maker/screens/course_screen.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 
 import '../helpers/fake_path_provider.dart';
@@ -15,6 +15,15 @@ import '../helpers/preview_harness.dart';
 /// both are on screen, and writes a PNG of it.
 void main() {
   late Directory tempDir;
+
+  setUp(() {
+    CourseScreen.signedInForTest = true;
+    CourseScreen.offeredForTest = const [];
+  });
+  tearDown(() {
+    CourseScreen.signedInForTest = null;
+    CourseScreen.offeredForTest = null;
+  });
 
   setUpAll(() async {
     await loadPreviewFont();
@@ -103,15 +112,18 @@ void main() {
 
         await tester.pumpWidget(MaterialApp(
           theme: previewTheme(brightness),
-          home: const PrerequisitesScreen(),
+          home: const CourseScreen(code: 'CE F420'),
         ));
         await tester.pumpAndSettle();
+        // Narrow pages keep these in a tab.
+        Future<void> openTab() async {
+          final tab = find.text('Prerequisites');
+          if (tab.evaluate().isEmpty) return;
+          await tester.tap(tab.first);
+          await tester.pumpAndSettle();
+        }
 
-        // Only the course that disagrees is flagged in the list.
-        expect(find.textContaining('ERP lists different ones'), findsOneWidget);
-        await tester.tap(find.text('CE F420').first);
-        await tester.pumpAndSettle();
-
+        await openTab();
         expect(find.text('Published list'), findsOneWidget);
         expect(find.text('ERP'), findsOneWidget);
         expect(find.text('CE F343'), findsOneWidget);
@@ -125,9 +137,10 @@ void main() {
 
         await tester.tap(find.text('CE F243'));
         await tester.pumpAndSettle();
+        await openTab();
         expect(find.text('What it opens up'), findsOneWidget);
         expect(find.textContaining('CE F313'), findsOneWidget);
-        await tester.tap(find.text('Back to CE F420'));
+        await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.text('Published list'), findsOneWidget);
       });

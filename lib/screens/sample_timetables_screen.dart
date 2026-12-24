@@ -20,11 +20,7 @@ import '../widgets/error_dialog.dart';
 import '../widgets/sample_timetable_card.dart';
 import '../utils/page_info_helper.dart';
 
-/// Ready-made timetables for a branch's core package.
-///
-/// The generator can already produce these, but only after a student knows it
-/// exists, finds Auto-add CDCs and presses Generate. This screen is that
-/// sequence in one step, for the semester they pick.
+/// Ready-made timetables for a branch's core courses in one semester.
 class SampleTimetablesScreen extends StatefulWidget {
   const SampleTimetablesScreen({
     super.key,
@@ -100,10 +96,10 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
   }
 
   Future<void> _changePick() async {
-    final result = await AppDialog.adaptive<AutoLoadCDCResult>(
+    final result = await AppDialog.open<AutoLoadCDCResult>(
       context: context,
-      title: 'Pick a Sample',
-      content: AutoLoadCDCDialog(
+      builder: (_) => AutoLoadCDCDialog(
+        title: 'Pick a sample',
         // Only the first semester of each year has a package published to
         // build a sample from.
         semesters: SemesterConstants.firstSemesters,
@@ -188,11 +184,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final s in sections)
-            Text(
-              '• ${s.courseCode} — ${s.sectionId}',
-              style: const TextStyle(fontSize: 12),
-            ),
+          for (final s in sections) Text('${s.courseCode}  ·  ${s.sectionId}'),
         ],
       ),
       actions: [
@@ -233,9 +225,8 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
     );
   }
 
-  /// Adds through the editor's own add, one section at a time, so a section
-  /// that clashes with something already there is refused and explained rather
-  /// than silently overwriting the student's work.
+  /// Adds one section at a time through the editor, so clashes are refused and
+  /// explained.
   void _addToOpenTimetable(
     TimetableSelectionLink link,
     List<tt.SelectedSection> sections,
@@ -291,19 +282,16 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       context: context,
       title: 'Overwrite which timetable?',
       icon: Icons.swap_horiz_rounded,
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 320),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final t in timetables)
-              ListTile(
-                title: Text(t.name),
-                subtitle: Text('${t.selectedSections.length} sections'),
-                onTap: () => Navigator.pop(context, t),
-              ),
-          ],
-        ),
+      content: Column(
+        children: [
+          for (final t in timetables)
+            AppDialogOption(
+              icon: Icons.view_week_outlined,
+              title: t.name,
+              subtitle: '${t.selectedSections.length} sections',
+              onTap: () => Navigator.pop(context, t),
+            ),
+        ],
       ),
       actions: [
         AppButton(
@@ -394,31 +382,34 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
           color: scheme.outlineVariant.withValues(alpha: 0.65),
         ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(
-                  'Semester ${pick.semester}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurface.withValues(
-                      alpha: AppDesign.opacityMedium,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(
+                    'Semester ${pick.semester}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurface.withValues(
+                        alpha: AppDesign.opacityMedium,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          TextButton.icon(
-            onPressed: _generating ? null : _changePick,
-            icon: const Icon(Icons.edit, size: 16),
-            label: const Text('Change'),
-          ),
-        ],
+            TextButton.icon(
+              onPressed: _generating ? null : _changePick,
+              icon: const Icon(Icons.edit, size: 16),
+              label: const Text('Change'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -439,51 +430,54 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
                 color: scheme.outlineVariant.withValues(alpha: 0.65),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        borderRadius: AppDesign.innerBorderRadius(context),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: scheme.primary,
+                          borderRadius: AppDesign.innerBorderRadius(context),
+                        ),
+                        child: Icon(
+                          Icons.calendar_view_week_rounded,
+                          color: scheme.onPrimary,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.calendar_view_week_rounded,
-                        color: scheme.onPrimary,
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Start with your core package',
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Choose your branch and semester once. Tabulr will build and rank clash-free sample timetables from the published CDCs.',
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Start with your core package',
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Choose your branch and semester once. Tabulr will build and rank clash-free sample timetables from the published CDCs.',
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 28),
-                AutoLoadCDCSelector(
-                  semesters: SemesterConstants.firstSemesters,
-                  actionLabel: 'Generate samples',
-                  onSelected: _selectInitial,
-                ),
-              ],
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  AutoLoadCDCSelector(
+                    semesters: SemesterConstants.firstSemesters,
+                    actionLabel: 'Generate samples',
+                    onSelected: _selectInitial,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -513,10 +507,13 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       final pick = _picked!;
       return _explain(
         Icons.inbox_outlined,
-        'No core courses are published for '
-        '${branch_constants.branchLabel(pick.primaryBranch)} in '
-        '${pick.semester} on this campus, so there is nothing to build a '
-        'sample from.',
+        result.leftOut.isNotEmpty
+            ? 'The core courses for this semester have no class times yet: '
+                '${result.leftOut.join(', ')}.'
+            : 'No core courses are published for '
+                '${branch_constants.branchLabel(pick.primaryBranch)} in '
+                '${pick.semester} on this campus, so there is nothing to build '
+                'a sample from.',
       );
     }
     if (result.samples.isEmpty) {
@@ -525,11 +522,11 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
         Icons.warning_amber,
         blocking == null
             ? 'The ${result.codes.length} core courses for this semester cannot '
-                'all fit in one week — no clash-free arrangement of their '
+                'all fit in one week: no clash-free arrangement of their '
                 'sections exists.\n\n${result.codes.join(', ')}'
             : '${blocking.$1} and ${blocking.$2} clash in every combination of '
                 'their sections, so no timetable can hold both.\n\nThis is the '
-                'published package, not a limit of the generator — worth '
+                'published package, not a limit of the generator, so it is worth '
                 'raising with your department.',
         isError: true,
       );
@@ -538,6 +535,14 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
     final samples = result.samples;
     return Column(
       children: [
+        if (result.leftOut.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Not included: ${result.leftOut.join(', ')}. No class times yet.',
+              textAlign: TextAlign.center,
+            ),
+          ),
         Expanded(
           child: PageView.builder(
             controller: _pageController,

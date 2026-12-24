@@ -1,17 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../models/cgpa_data.dart';
 
-/// SGPA-per-semester bars with the cumulative CGPA drawn as a line on top, on a
-/// shared 0–10 grade scale (one axis: both are grade averages). An optional
-/// [targetCgpa] adds a dashed goal line.
-///
-/// No number is printed on the plot: with eight-plus semesters on a phone the
-/// per-point labels collided with each other and the target. Instead one
-/// readout line above the plot gives the selected semester's figures; it
-/// starts on the latest semester, and tapping or hovering a semester moves it.
-///
-/// Self-contained CustomPaint (no charting dependency). Colours come from
-/// [barColorOf] etc. so the screen's legend uses exactly the same ones.
+/// SGPA bars with the CGPA as a line, on one 0-10 scale. [targetCgpa] adds a
+/// dashed goal line. The figures sit above the plot; tap or hover a semester to
+/// change them.
 class CgpaTrajectoryChart extends StatefulWidget {
   const CgpaTrajectoryChart({
     super.key,

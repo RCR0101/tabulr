@@ -13,9 +13,7 @@ import 'course_catalog_service.dart';
 /// save from "there was nothing to persist" so the UI can give honest feedback.
 enum SemesterSaveResult { saved, nothingToSave, failed, unreadable }
 
-/// Outcome of [CGPACalculatorController.addCourseToSemester]. A bool could not
-/// say WHY an add was refused, and "already added" and "wrong credit basis"
-/// need different things from the student.
+/// Outcome of [CGPACalculatorController.addCourseToSemester].
 enum AddCourseResult { added, duplicate, basisMismatch }
 
 class CGPACalculatorController extends ChangeNotifier {
@@ -35,14 +33,10 @@ class CGPACalculatorController extends ChangeNotifier {
   bool _isLoading = true;
   bool _isSaving = false;
 
-  /// Semesters with in-memory edits that haven't been persisted yet. Tracked
-  /// per semester because saving is per-semester — saving one must not clear
-  /// the unsaved flag for others.
+  /// Semesters with unsaved edits. Saving one must not clear the others.
   final Set<String> _dirtySemesters = {};
 
-  /// Edits per semester. A save compares it before and after: the semester is
-  /// serialised when the save starts and grades stay editable meanwhile, so an
-  /// edit made during the save isn't in it and must stay flagged unsaved.
+  /// Edits per semester, so one made during a save stays flagged unsaved.
   final Map<String, int> _edits = {};
 
   void _markDirty(String semesterName) {
@@ -131,6 +125,14 @@ class CGPACalculatorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Saves every semester with changes. False if any is left unsaved.
+  Future<bool> saveAll() async {
+    for (final semester in _dirtySemesters.toList()) {
+      await saveSemester(semester);
+    }
+    return !hasUnsavedChanges;
+  }
+
   Future<SemesterSaveResult> saveSemester(String semesterName) async {
     if (_isSaving) return SemesterSaveResult.failed;
 
@@ -164,13 +166,8 @@ class CGPACalculatorController extends ChangeNotifier {
     return 0;
   }
 
-  /// The one way a course joins the record, whatever screen it came from, so
-  /// the record is counted in units or credit hours throughout.
-  ///
-  /// A student registers as one batch. A record holding both a 4-unit course
-  /// and a 12-hour one is not a load anyone can have, and its CGPA would weigh
-  /// them 1:3 against each other by accident. A course published both ways is
-  /// added the way the record already counts.
+  /// Adds a course to the record, from whichever screen, in the units or credit
+  /// hours the record already counts in.
   AddCourseResult addCourseToSemester(String semesterName, AllCourse course) {
     if (_cgpaData.semesters[semesterName]?.courses.any(
           (c) => c.courseCode == course.courseCode,
@@ -282,13 +279,8 @@ class CGPACalculatorController extends ChangeNotifier {
     return ok;
   }
 
-  /// The regular semester to offer next: the first **gap** in the progression,
-  /// not one past the highest.
-  ///
-  /// Semesters run a fixed sequence (1-1, 1-2, 2-1, …), so a missing one is
-  /// always unambiguous. Offering max + 1 meant deleting 1-2 from a year-3
-  /// record left it permanently unreachable — the dialog just kept offering
-  /// 4-1. Now the deleted one is exactly what comes back.
+  /// The regular semester to offer next: the first gap in the sequence, so a
+  /// deleted one can come back.
   String nextNormalSemester() {
     for (final s in SemesterConstants.regular) {
       if (!_semesters.contains(s)) return s;
@@ -298,9 +290,7 @@ class CGPACalculatorController extends ChangeNotifier {
     return '${int.parse(last[0]) + 1}-1';
   }
 
-  /// Likewise for summer terms. ST *n* presupposes ST *n−1*, so they always
-  /// form a run from 1 — the first missing number both continues the run and
-  /// repairs it when a middle term was deleted.
+  /// Summer terms run from 1 without gaps, so offer the first missing one.
   String nextSummerTerm() {
     var n = 1;
     while (_semesters.contains('ST $n')) {
@@ -316,14 +306,8 @@ class CGPACalculatorController extends ChangeNotifier {
     return true;
   }
 
-  /// Puts [name] at its place in the progression instead of at the end.
-  ///
-  /// [loadData] orders the list by [SemesterConstants.all], but every later
-  /// append ignored that — so a semester added after load (re-adding a deleted
-  /// one, a performance-sheet import, a timetable import) landed last whatever
-  /// its name. That reordered the tabs and, worse, made [cumulativeCgpa] treat
-  /// it as the newest semester. Names outside the catalogue still sort last,
-  /// matching the load rule.
+  /// Puts [name] at its place in the sequence, since [cumulativeCgpa] treats
+  /// the last as the newest. Unknown names sort last.
   void _insertSemester(String name) {
     final order = SemesterConstants.all.indexOf(name);
     if (order < 0) {
@@ -353,9 +337,8 @@ class CGPACalculatorController extends ChangeNotifier {
     return partial.cgpa;
   }
 
-  /// The later semester whose grade for [courseCode] now counts instead of
-  /// this one, or null if this attempt still stands. When a course was
-  /// repeated more than once, every earlier attempt points at the latest.
+  /// The later semester whose grade for [courseCode] counts instead, or null if
+  /// this attempt stands.
   String? supersededBy(String semesterName, String courseCode) {
     final currentIdx = _semesters.indexOf(semesterName);
     if (currentIdx == -1) return null;
@@ -469,13 +452,9 @@ class CGPACalculatorController extends ChangeNotifier {
     );
   }
 
-  /// Imports the CDCs of [primaryBranch] (plus [secondaryBranch] for a dual
-  /// degree) at [semester] into [targetSemester]. Returns how many were added,
-  /// and which the record's units or credit hours ruled out.
-  /// [chosen] answers the optional CDCs — slots offering a choice of course.
-  /// An unanswered choice is skipped rather than imported as one of its
-  /// alternatives, which would put a course the student may not be taking into
-  /// their grade sheet.
+  /// Imports a degree's CDCs at [semester] into [targetSemester]. Returns how
+  /// many were added and which the record's units or credit hours ruled out.
+  /// [chosen] answers the optional CDCs; unanswered ones are skipped.
   Future<({int added, List<String> leftOut})> loadCDCs({
     required String primaryBranch,
     String? secondaryBranch,

@@ -6,11 +6,8 @@ import 'courses_master_service.dart';
 import 'local_cache_service.dart';
 import '../ui/secure_logger.dart';
 
-/// Reads and writes the `minors` collection.
-///
-/// The catalogue is small (about two dozen documents) and changes only when the
-/// Bulletin is reissued, so it is fetched once and cached for the session
-/// rather than streamed. Writes are admin-only, enforced in firestore.rules.
+/// Reads and writes the `minors` collection, cached for the session. Writes are
+/// admin-only.
 class MinorService {
   static final MinorService _instance = MinorService._internal();
   factory MinorService() => _instance;
@@ -84,14 +81,8 @@ class MinorService {
     }
   }
 
-  /// Fills each course's title from the course master.
-  ///
-  /// Done here rather than at render so everything downstream — the cards, the
-  /// admin editor, and `MinorProgramme.matches`, which searches titles — sees a
-  /// fully populated model and needs no resolver threaded through it.
-  ///
-  /// A failure leaves whatever the document held, which for older records is
-  /// the title the Bulletin import wrote.
+  /// Fills each course's title from the course master. On failure the
+  /// document's own titles stay.
   Future<List<MinorProgramme>> _withCourseTitles(
       List<MinorProgramme> minors) async {
     try {

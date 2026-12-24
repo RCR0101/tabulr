@@ -13,12 +13,8 @@ class CampusSelectorWidget extends StatefulWidget {
     this.confirmSwitch,
   });
 
-  /// The switcher as an entry in an overflow menu, for the phone layouts whose
-  /// app bar has no room for it — in portrait it was dropped altogether, which
-  /// left no way to change campus at all.
-  ///
-  /// The entry is disabled so that tapping it selects nothing on the menu that
-  /// holds it; the switcher inside stays live and closes that menu itself.
+  /// The switcher as an entry in an overflow menu, for phones. Disabled so the
+  /// tap reaches the switcher inside.
   static PopupMenuItem<T> menuEntry<T>(
     BuildContext context, {
     Future<bool> Function()? confirmSwitch,
@@ -82,8 +78,9 @@ class _CampusSelectorWidgetState extends State<CampusSelectorWidget> {
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<Campus>(
+      borderRadius: AppDesign.chipBorderRadius(context),
       initialValue: CampusService.currentCampus,
-      tooltip: 'Select Campus',
+      tooltip: 'Select campus',
       onSelected: (Campus campus) async {
         if (campus != CampusService.currentCampus) {
           if (widget.confirmSwitch != null) {
@@ -132,7 +129,8 @@ class _CampusSelectorWidgetState extends State<CampusSelectorWidget> {
           );
         }).toList();
       },
-      child: Container(
+      // Ink, so the hover tint shows over the fill.
+      child: Ink(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           border: Border.all(

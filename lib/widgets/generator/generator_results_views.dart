@@ -24,7 +24,7 @@ class GenerateButton extends StatelessWidget {
         : theme.colorScheme.onSurface.withValues(alpha: 0.7);
 
     return Semantics(
-      label: 'Generate Timetables',
+      label: 'Generate timetables',
       button: true,
       child: Container(
         width: double.infinity,
@@ -66,7 +66,7 @@ class GenerateButton extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      'Generating...',
+                      'Generating…',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
@@ -226,7 +226,7 @@ class EmptyResults extends StatelessWidget {
           const SizedBox(height: 20),
           Text(
             isGenerating
-                ? 'Generating timetables...'
+                ? 'Generating timetables…'
                 : 'No timetables generated yet',
             style: TextStyle(
               color: scheme.onSurface,
@@ -240,7 +240,7 @@ class EmptyResults extends StatelessWidget {
                 ? 'This may take a few moments'
                 : 'Select courses and click Generate to see results',
             style: TextStyle(
-              color: scheme.onSurface.withValues(alpha: 0.5),
+              color: scheme.onSurfaceVariant,
               fontSize: 14,
             ),
           ),
