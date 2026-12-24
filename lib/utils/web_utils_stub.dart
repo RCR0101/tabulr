@@ -14,4 +14,6 @@ void usePathUrlStrategy() {}
 
 double msSinceNavigationStart() => 0;
 
+String? get userAgent => null;
+
 void downloadBlob(List<int> bytes, String filename) {}

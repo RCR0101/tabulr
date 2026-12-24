@@ -105,12 +105,10 @@
         const app = m.firebase_core.initializeApp(options);
         try {
           const fs = m.firebase_firestore;
-          fs.initializeFirestore(app, {
-            localCache: fs.persistentLocalCache({
-              tabManager: fs.persistentMultipleTabManager(),
-              cacheSizeBytes: 40 * 1024 * 1024,
-            }),
-          });
+          // Never the persistent multi-tab cache: tabs then share one
+          // connection, and a signed-out tab left open gets every read of a
+          // tab that signs in refused.
+          fs.initializeFirestore(app, { localCache: fs.memoryLocalCache() });
         } catch (_) {}
         const a = m.firebase_auth;
         a.initializeAuth(app, {
@@ -523,6 +521,20 @@
     })();
   </script>
   <script>
+    // A tab left in the background gets the new version when it is opened again.
+    // The app's own beforeunload guard says whether there is unsaved work.
+    var hiddenAt = 0;
+    document.addEventListener('visibilitychange', async function () {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (!hiddenAt || Date.now() - hiddenAt < 30 * 60 * 1000) return;
+      try {
+        var live = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).version;
+        if (!live || live === localStorage.getItem('app_version')) return;
+        var ask = new Event('beforeunload', { cancelable: true });
+        if (window.dispatchEvent(ask)) window.location.reload();
+      } catch (e) {}
+    });
+
     window.addEventListener('flutter-first-frame', function () {
       // Boot reached first frame — clear the watchdog's failure counter.
       try { localStorage.removeItem(BOOT_FAIL_KEY); } catch (e) {}

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../constants/app_constants.dart';
+import '../../utils/web_utils.dart' as web_utils;
 
 /// Signature for the network call that ships a batch of log entries. Injectable
 /// so tests can capture payloads without hitting the network.
@@ -104,6 +105,9 @@ class RemoteLogSink {
           'metadata': {
             'platform': defaultTargetPlatform.name,
             'isWeb': kIsWeb,
+            // Chromium gets the Wasm build, every other browser the JS one.
+            if (kIsWeb) 'build': kIsWasm ? 'wasm' : 'js',
+            if (web_utils.userAgent case final ua?) 'userAgent': ua,
             'debugMode': kDebugMode,
           },
         }),

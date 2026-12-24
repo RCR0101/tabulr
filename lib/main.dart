@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
+import 'package:flutter/foundation.dart'
+    show PlatformDispatcher, kDebugMode, kIsWeb;
 import 'utils/web_utils.dart' as web_utils;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -26,6 +27,7 @@ import 'services/ui/remote_log_sink.dart';
 import 'utils/app_routes.dart';
 import 'utils/app_scroll_behavior.dart';
 import 'utils/design_constants.dart';
+import 'utils/e2e_backend.dart';
 
 void main() async {
   // Download, compile and engine boot before any Dart runs, which
@@ -40,16 +42,17 @@ void main() async {
   final loggerKey = loggerApiKey.isEmpty ? null : loggerApiKey;
 
   PerformanceMonitor().initialize(
-    enabled: !kDebugMode,
+    enabled: !kDebugMode && !kE2e,
     apiKey: loggerKey,
   );
   // Ship app and audit logs to the logger worker. Release-only and warning+, to
   // keep its writes low.
   RemoteLogSink().initialize(
-    enabled: !kDebugMode,
+    enabled: !kDebugMode && !kE2e,
     minLevelIndex: 2,
     apiKey: loggerKey,
   );
+  _logCrashes();
   if (kIsWeb) {
     SecureLogger.performance(
       'boot_to_main',
@@ -59,16 +62,20 @@ void main() async {
 
   await SecureLogger.measureAsync(
     'firebase_init',
-    () => Firebase.initializeApp(
-      options: resolveFirebaseOptions(
+    () {
+      final options = resolveFirebaseOptions(
         DefaultFirebaseOptions.currentPlatform,
         isWeb: kIsWeb,
-      ),
-    ),
+      );
+      return Firebase.initializeApp(
+        options: kE2e ? options.copyWith(projectId: e2eProjectId) : options,
+      );
+    },
   );
+  if (kE2e) await connectE2eBackend();
 
-  // web/index.html already sets up multi-tab persistence. Setting it here too
-  // switches Firestore to single-tab and crashes other tabs (assertion b815).
+  // Web keeps Firestore's cache in memory (see web/index.html): a cache shared
+  // between tabs breaks sign-in and crashes other tabs (assertion b815).
   if (!kIsWeb) {
     FirebaseFirestore.instance.settings = const Settings(
       persistenceEnabled: true,
@@ -109,6 +116,25 @@ void main() async {
   SecureLogger.performance('total_startup', totalStopwatch.elapsed);
 
   runApp(const TimetableMakerApp());
+}
+
+/// Crashes in release builds only reach the browser console otherwise. A few per
+/// visit, since a broken widget throws on every frame.
+void _logCrashes() {
+  var left = 5;
+  void log(Object error, StackTrace? stack) {
+    if (left-- > 0) SecureLogger.error('CRASH', 'Uncaught error', error, stack);
+  }
+
+  final present = FlutterError.onError;
+  FlutterError.onError = (details) {
+    present?.call(details);
+    log(details.exception, details.stack);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    log(error, stack);
+    return false;
+  };
 }
 
 class TimetableMakerApp extends StatefulWidget {

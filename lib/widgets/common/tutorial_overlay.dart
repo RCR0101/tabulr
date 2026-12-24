@@ -130,10 +130,16 @@ class TutorialOverlayState extends State<TutorialOverlay>
     final ctx = step.targetKey.currentContext;
     if (ctx != null) {
       final render = ctx.findRenderObject();
+      // debugNeedsLayout throws in release builds, so only read it in an assert.
+      var needsLayout = false;
+      assert(() {
+        needsLayout = render?.debugNeedsLayout ?? false;
+        return true;
+      }());
       if (render is RenderBox &&
           render.attached &&
           render.hasSize &&
-          !render.debugNeedsLayout) {
+          !needsLayout) {
         final origin = render.localToGlobal(Offset.zero);
         return origin & render.size;
       }

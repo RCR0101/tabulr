@@ -52,6 +52,8 @@ void usePathUrlStrategy() {
 /// Milliseconds since the browser started navigating to the page.
 double msSinceNavigationStart() => web.window.performance.now();
 
+String? get userAgent => web.window.navigator.userAgent;
+
 void downloadBlob(List<int> bytes, String filename) {
   final blob = web.Blob(<web.BlobPart>[Uint8List.fromList(bytes).toJS].toJS);
   final url = web.URL.createObjectURL(blob);

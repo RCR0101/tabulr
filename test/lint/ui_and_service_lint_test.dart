@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -65,13 +66,38 @@ void main() {
     );
   });
 
-  test('web multi-tab Firestore persistence guard remains intact', () {
+  test('debugNeedsLayout and debugNeedsPaint are only read inside an assert', () {
+    // They throw in release builds: this blanked the app for new students.
+    final offenders = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        if (!RegExp(r'\.debugNeeds(Layout|Paint)\b').hasMatch(lines[i])) continue;
+        if (!lines.sublist(i < 2 ? 0 : i - 2, i).any((l) => l.contains('assert('))) {
+          offenders.add('${f.path}:${i + 1}');
+        }
+      }
+    }
+    expect(offenders, isEmpty);
+  });
+
+  test('pages are never served from a stale browser cache', () {
+    final hosting =
+        (jsonDecode(File('firebase.json').readAsStringSync()) as Map)['hosting'] as Map;
+    final first = (hosting['headers'] as List).first as Map;
+    expect(first['source'], '**');
+    expect(first['headers'], contains(equals({'key': 'Cache-Control', 'value': 'no-cache'})));
+  });
+
+  test('web tabs never share a Firestore cache', () {
     final mainSrc = File('lib/main.dart').readAsStringSync();
     expect(mainSrc, contains('if (!kIsWeb)'));
     expect(mainSrc, contains('persistenceEnabled: true'));
 
     final htmlSrc = File('web/index.html').readAsStringSync();
-    expect(htmlSrc, contains('persistentMultipleTabManager'));
+    expect(htmlSrc, contains('fs.memoryLocalCache()'));
+    expect(htmlSrc, isNot(contains('persistentLocalCache')));
   });
 
   test('PerformanceMonitor stays gated out of debug builds and context is sanitized', () {
