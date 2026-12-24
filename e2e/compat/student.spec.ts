@@ -81,7 +81,8 @@ for (const path of ['timetables', 'catalog', 'electives', 'cgpa', 'calendar', 'p
     await expect.poll(async () => {
       const now = await labels(page);
       const retry = now.find((l) => /^(Retry|Try again)$/i.test(l));
-      if (retry) await tap(page, new RegExp(`^${retry}$`));
+      // It may recover by itself just before the tap.
+      if (retry) await tap(page, new RegExp(`^${retry}$`)).catch(() => {});
       return !retry && !now.some((l) => FAILED.test(l)) && new Set(now).size > 9;
     }, { timeout: 30_000, intervals: [2000] }).toBe(true);
     if (path === 'timetables') await seen(page, /^Plan A/);

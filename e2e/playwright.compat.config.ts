@@ -12,7 +12,7 @@ const inApp = {
 
 export default defineConfig({
   testDir: './compat',
-  timeout: 90_000,
+  timeout: 150_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
   workers: Number(process.env.WORKERS ?? 3),

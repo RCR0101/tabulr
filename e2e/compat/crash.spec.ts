@@ -15,7 +15,7 @@ base('a crash is reported with the version and the line it came from', async ({ 
     .find((e) => e.category === 'CRASH' && /crash on purpose/.test(e.context.error_message));
   await expect.poll(() => !!crash(), { timeout: 60_000 }).toBe(true);
 
-  const { version } = JSON.parse(readFileSync('../web/version.json', 'utf8'));
+  const { version } = JSON.parse(readFileSync('../build/web-e2e/version.json', 'utf8'));
   expect(crash().metadata.version).toBe(version.split('+')[0]);
   expect(crash().metadata.commit).toBeTruthy();
   expect(crash().context.page).toBe('/faq');

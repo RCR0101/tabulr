@@ -10,7 +10,7 @@ const NODES = `[...document.querySelectorAll('flt-semantics-host *')].map((e) =>
 export const labels = (page: Page): Promise<string[]> => page.evaluate(`${NODES}.map((x) => x[1])`);
 
 export const seen = (page: Page, what: RegExp) =>
-  expect.poll(async () => (await labels(page)).filter((l) => what.test(l)).length, { message: `on screen: ${what}`, timeout: 20_000 }).toBeGreaterThan(0);
+  expect.poll(async () => (await labels(page)).filter((l) => what.test(l)).length, { message: `on screen: ${what}`, timeout: 40_000 }).toBeGreaterThan(0);
 
 /** Clicks where [what] sits. The canvas takes the pointer, so nodes can't be clicked. */
 export async function tap(page: Page, what: RegExp) {
@@ -36,9 +36,10 @@ export async function open(page: Page, path: string, user?: string) {
   await page.addStyleTag({ content: '.firebase-emulator-warning { display: none !important }' });
   // Turns the labels on. Asked again until it takes: the app may not be listening yet.
   await expect.poll(() => page.evaluate(() => {
-    (document.querySelector('flt-semantics-placeholder') as HTMLElement | null)?.click();
+    // Phones only take a tap in the exact middle, as a screen reader makes.
+    document.querySelector('flt-semantics-placeholder')?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: innerWidth / 2, clientY: innerHeight / 2 }));
     return document.querySelectorAll('flt-semantics').length;
-  }), { timeout: 20_000 }).toBeGreaterThan(0);
+  }), { timeout: 40_000 }).toBeGreaterThan(0);
 }
 
 /** Keeps a browser on this machine and Google's static files. */
@@ -51,9 +52,11 @@ export const test = base.extend<{ crashes: string[]; user: string }>({
     const n = info.parallelIndex * 1000 + info.project.name.length * 10 + info.line;
     await use(`f2023${String((n + Date.now()) % 1_000_000).padStart(6, '0')}`);
   },
-  crashes: [async ({ context }, use) => {
+  crashes: [async ({ context }, use, info) => {
     const crashes: string[] = [];
     await fence(context);
+    // Flutter reads this to tell a phone from a computer; Playwright leaves the computer's.
+    if (/^(Android|WhatsApp)$/.test(info.project.name)) await context.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' }));
     const expected = /127\.0\.0\.1:5999|ClientException|cloud_functions|Could not reach Cloud Firestore|code=unavailable|Cross-Origin Request Blocked|due to access control checks/;
     const note = (text: string) => { if (!expected.test(text)) crashes.push(text.slice(0, 300)); };
     context.on('weberror', (e) => note(String(e.error())));

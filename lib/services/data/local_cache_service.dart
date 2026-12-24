@@ -24,9 +24,10 @@ class LocalCacheService {
   Future<String> get _dir async {
     if (_cacheDir != null) return _cacheDir!;
     final appDir = await getApplicationSupportDirectory();
-    _cacheDir = '${appDir.path}/firestore_cache';
-    await Directory(_cacheDir!).create(recursive: true);
-    return _cacheDir!;
+    final dir = '${appDir.path}/firestore_cache';
+    // Remembered only once it exists, or a second caller writes too early.
+    await Directory(dir).create(recursive: true);
+    return _cacheDir = dir;
   }
 
   String _fileName(String key) => key.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
