@@ -13,6 +13,8 @@ const { promisify } = require('util');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { classifyResource } = require('./classify');
 const { CourseMatcher, crossValidate } = require('./match');
+const { review } = require('./review');
+const { reviewer } = require('./enrich/store');
 
 const execFileAsync = promisify(execFile);
 
@@ -1371,6 +1373,26 @@ class AcadDriveMaster {
     const pct = k => `${res[k]} (${(100 * res[k] / n).toFixed(1)}%)`;
     console.log(`\n${n} files name their code. With every code hidden, and phrases learned only from the other half of the drives:`);
     console.log(`  right ${pct('right')} · wrong ${pct('wrong')} · unclassified ${pct('unclassified')}`);
+    console.log('\nBy rule, most mistakes first:');
+    for (const [rule, r] of [...res.rules].sort((a, b) => b[1].wrong - a[1].wrong)) {
+      console.log(`  ${rule.padEnd(22)} ${(100 * r.right / (r.right + r.wrong)).toFixed(1).padStart(5)}% right of ${r.right + r.wrong}, ${r.wrong} wrong`);
+    }
+    console.log('\nMost common mistakes (fix in nicknames.json or renumbered.json):');
+    for (const [what, k] of [...res.mistakes].sort((a, b) => b[1] - a[1]).slice(0, 20)) console.log(`  ${String(k).padStart(4)}  ${what}`);
+  }
+
+  // Lists files whose course looks doubtful, from the records alone. Read-only. See review.js.
+  async reviewCourses(file) {
+    const snapshot = await this.db.collection('acad_drives_files')
+      .select('name', 'size', 'driveName', 'path', 'course_codes', 'duplicateOf').get();
+    const files = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    this.matcher.learn(files);
+    const rows = review(files, this.matcher, f => this.assign(f.driveName || '', f.path || f.name || ''));
+    const out = reviewer(file);
+    for (const r of rows) out([r.why, r.now, r.says, r.via, r.drive, r.path, r.id]);
+    const n = why => rows.filter(r => r.why === why).length;
+    console.log(`\n${rows.length} to review: ${n('copy')} where the same file is filed under another course, ${n('guess')} guessed from a file name`);
+    if (rows.length) console.log(file);
   }
 
   _loadDriveLinkMap() {
@@ -1779,6 +1801,10 @@ async function main() {
       break;
     }
 
+    case 'review-courses':
+      await master.reviewCourses(path.join(__dirname, `enrich-review-courses-${Date.now()}.csv`));
+      break;
+
     case 'eval-matcher':
       await master.evalMatcher();
       break;
@@ -1816,7 +1842,9 @@ Commands:
   rescore           Re-run course matching on every stored file; lists every change
   pin <drive> <folder> <CODE|none>
                     Put everything under a folder in one course, for good
-  eval-matcher      Accuracy of the matching rules on files that name their code (read-only)
+  eval-matcher      Accuracy of the matching rules, and of each rule, on files that name their code (read-only)
+  review-courses    List files whose course looks doubtful in a CSV: a copy filed elsewhere, or only a
+                    short form in the file's name (read-only)
   build-index       Rebuild the R2 course index and per-course file shards
                     (runs by itself after any other command that writes)
   dedup             Find and remove duplicate files in R2 (by content hash)

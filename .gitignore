@@ -69,6 +69,9 @@ functions-python/parser_version.py
 **/serviceAccountKey.json
 **/gdrive-token.json
 scripts/acad-drives/downloads/
+scripts/acad-drives/enrich-*.jsonl
+scripts/acad-drives/enrich-review-*.csv
+scripts/acad-drives/enrich-words/
 scripts/acad-drives/node_modules/
 .wrangler/
 workers/**/.wrangler/

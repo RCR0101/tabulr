@@ -55,7 +55,7 @@ jobs:
         working-directory: scripts/acad-drives
         run: |
           npm ci --silent
-          node --test match.test.js enrich.test.js verify-duplicates.test.js
+          node --test library.test.js privacy.test.js match.test.js review.test.js enrich.test.js verify-duplicates.test.js
 
       - name: Check Python syntax & self-checks
         run: |

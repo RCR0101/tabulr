@@ -25,6 +25,7 @@ cd scripts && npm ci
 | `upload-branch-structure.js` | Rebuilding every branch chart from scratch. **Deletes them all first**, batch charts included; for anything less, use the admin screens. Dry run unless `--commit`. |
 | `upload-duplicate-courses.js` | Cross-listed course groups change. Replaces the whole map. Dry run unless `--commit`. |
 | `upload-prerequisites.js` | AUGSD publishes a new requisite CSV. Details below. |
+| `extract-bulletin-descriptions.py` | A new Bulletin. Writes what each course is about to `assets/course_descriptions.json`, which the app and the MCP Worker both ship. |
 | `extract-bulletin-prereqs.py` → `apply-bulletin-prereqs.mjs` | A new Bulletin. Fills prerequisite gaps from its course descriptions. Details below. |
 | `fetch-prerequisites.mjs` | Read-only dump of the live prerequisite collection. |
 | `generate-static-pages.js` | Runs in CI. Builds the crawlable course pages. |

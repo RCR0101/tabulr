@@ -1,0 +1,15 @@
+{
+  "2026": {
+    "BIO F111": "BIO U101",
+    "BITS F110": "BITS U103",
+    "CHEM F110": "CHEM U110",
+    "CHEM F111": "CHEM U101",
+    "CS F111": "CS U111",
+    "EEE F111": "EEE U111",
+    "MATH F111": "MATH U101",
+    "MATH F112": "MATH U102",
+    "MATH F113": "MATH U113",
+    "PHY F110": "PHY U110",
+    "PHY F111": "PHY U101"
+  }
+}

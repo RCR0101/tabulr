@@ -92,11 +92,47 @@ test('a pin beats everything; the drive speaks only when the path is silent', ()
   assert.deepStrictEqual(m.match('2nd Year Bio Acad Drive', 'misc/x.pdf').codes, []);
 });
 
-test('a contradicted alias or nickname stays in use and is reported', () => {
+test('a short form in a file name is a guess, not a filing', () => {
+  const m = make();
+  const r = m.match('D', 'misc/FM fluid tut.pdf');
+  assert.deepStrictEqual([r.codes, r.guess.codes], [[], ['ME F212']]);
+  assert.strictEqual(m.match('D', 'FM fluid/tut.pdf').guess, undefined);
+});
+
+test('everyday words and book editions are not courses', () => {
+  const m = new CourseMatcher({
+    courses: [['EEE F214', 'ELECTRONIC DEVICES'], ['CE G553', 'THEORY OF PLATES'], ['CS F342', 'COMP ARCH TECH']].map(([code, name]) => ({ code, name })),
+    nicknames: { ed: 'EEE F214' },
+  });
+  for (const p of ['Top 12/a.pdf', 'Hull 9th Ed/a.pdf', 'Commodities, 2nd Ed - A B.mobi']) {
+    const r = m.match('D', p);
+    assert.deepStrictEqual([r.codes, r.guess ?? null], [[], null], p);
+  }
+  assert.strictEqual(codeOf(m, 'D', 'ED/a.pdf'), 'EEE F214');
+  assert.strictEqual(codeOf(m, 'D', 'CAT/a.pdf'), 'CS F342');
+});
+
+test('names mean the 2026 batch\'s codes only where the path or drive says so', () => {
+  const list = [['MATH F112', 'MATHEMATICS-II'], ['MATH U102', 'LINEAR ALGEBRA'], ['MATH F211', 'MATHEMATICS-III']].map(([code, name]) => ({ code, name }));
+  const m = new CourseMatcher({ courses: list, nicknames: { m2: 'MATH F112' } });
+  assert.strictEqual(codeOf(m, '1-2 (2026-27)', 'M2/a.pdf'), 'MATH U102');
+  assert.strictEqual(codeOf(m, 'First year 26 batch', 'M2/2023-24/a.pdf'), 'MATH U102'); // old papers, their course
+  assert.strictEqual(codeOf(m, 'First year', 'M2/a.pdf'), 'MATH F112');
+  assert.strictEqual(codeOf(m, 'Acad Drive (2026)', 'M2/a.pdf'), 'MATH F112'); // could be 2025-26
+  assert.strictEqual(codeOf(m, 'Mech (24 batch)', 'M2/a.pdf'), 'MATH F112');
+  assert.strictEqual(codeOf(m, 'D', '2026-27/MATH F112/a.pdf'), 'MATH F112'); // printed codes stand
+  m.learn(['a', 'b', 'c'].map(x => ({ driveName: 'Hub', path: `${x}/MATH U102/x.pdf` })));
+  assert.strictEqual(codeOf(m, 'Hub', 'M2/a.pdf'), 'MATH U102');
+});
+
+test('a contradicted nickname stays in use and is reported; an alias is dropped', () => {
   const m = make({ nicknames: { gt: 'BITS F314' } });
   m.learn(['A', 'B', 'C'].map(d => ({ driveName: d, path: `MATH F242/GT/${d}.pdf` })));
   assert.strictEqual(codeOf(m, 'Z', 'GT/x.pdf'), 'BITS F314');
   assert.deepStrictEqual(m.dropped.find(x => x.key === 'GT')?.kept, true);
+  const a = make({ aliases: { gt: ['BITS F314'] } });
+  a.learn(['A', 'B', 'C'].map(d => ({ driveName: d, path: `MATH F242/GT/${d}.pdf` })));
+  assert.strictEqual(codeOf(a, 'Z', 'GT/x.pdf'), undefined);
 });
 
 test('students drop "Introduction to"; department codes can still be names', () => {
@@ -171,4 +207,47 @@ test('a short form is placed by the semester folder above it, only when one CDC 
   assert.deepStrictEqual(m.match('ENI', '3-2/PE.pdf').codes, []);
   assert.deepStrictEqual(m.match('Bio', '2-1/CMS/a.pdf').codes, []);
   assert.deepStrictEqual(m.match('CS', '2-1/OA/a.pdf').codes, []);
+});
+
+test('codes run together by CMS exports are split', () => {
+  const m = new CourseMatcher({ courses: ['ECE F243', 'EEE F243', 'INSTR F243', 'CS F376', 'CS F377', 'ME F376'].map((code) => ({ code, name: 'X' })) });
+  assert.deepStrictEqual(m.codesIn('ECEEEEINSTR F243 SIGNALS'), ['ECE F243', 'EEE F243', 'INSTR F243']);
+  assert.deepStrictEqual(m.codesIn('CS F376377 DESIGN'), ['CS F376', 'CS F377']);
+  assert.deepStrictEqual(m.codesIn('CS F37677'), ['CS F376', 'CS F377']);
+  assert.deepStrictEqual(m.codesIn('ME LAB F376'), ['ME F376']);
+  assert.deepStrictEqual(m.codesIn('CS & ME LAB F376'), []); // two labs
+  assert.deepStrictEqual(m.codesIn('XYZEEE F243'), []); // not all departments
+  assert.deepStrictEqual(m.codesIn('CS F376123'), []); // not a pair
+  assert.strictEqual(m.stripCodes('ECEEEEINSTR F243 SIGNALS').trim(), 'SIGNALS');
+});
+
+const BRANCHED = () => new CourseMatcher({
+  courses: [['CS F303', 'COMPUTER NETWORKS'], ['ECE F343', 'COMMUNICATION NETWORKS'], ['ME F315', 'ADVANCED MANUFACTURING PROCESSES'], ['ME F212', 'FLUID MECHANICS'], ['BIO F241', 'ECOLOGY & ENVIRON SCI'],
+    ['MATH F244', 'MEASURE & INTEGRATION'], ['ECON F211', 'PRINCIPLES OF ECONOMICS'], ['MATH F211', 'MATHEMATICS III'], ['BITS F232', 'FOUNDATIONS OF DATA STRUCTURES']].map(([code, name]) => ({ code, name })),
+  nicknames: { cn: 'CS F303', poe: 'ECON F211', networks: 'CS F303' },
+  branches: [{ branch_code: 'AA', cdcs: { '3-2': ['ECE F343'] } }, { branch_code: 'A7', cdcs: { '3-1': ['CS F303'] } }, { branch_code: 'A4', cdcs: { '2-1': ['ME F212'], '3-1': ['ME F315'] } },
+    { branch_code: 'B1', cdcs: { '2-2': ['BIO F241'] } }, { branch_code: 'B4', cdcs: { '2-2': ['MATH F244'] } }],
+});
+const filed = (drive, path, opts) => BRANCHED().match(drive, path, opts).codes[0] || null;
+
+test("a short form means what the drive's branch means by it", () => {
+  assert.strictEqual(filed('ECE 3-2', 'CN 25-26/notes.pdf'), 'ECE F343');
+  assert.strictEqual(filed('CS 3rd Year', 'CN/notes.pdf'), 'CS F303');
+  assert.strictEqual(filed('Mech Drive', '3-1/AMP/notes.pdf'), 'ME F315');
+  assert.strictEqual(filed('2nd Year Bio Drive', '2-2/ecology/a.pdf'), 'BIO F241');
+  assert.strictEqual(filed('ECE 3-2', 'Computer Networks/a.pdf'), 'CS F303'); // a full name wins
+  assert.notStrictEqual(BRANCHED().match('Mech Drive', 'Finance Minor/FM/a.pdf').via, 'branch'); // not its branch there
+});
+
+test("a bare number takes the drive's department, only at the start of a folder", () => {
+  assert.strictEqual(filed('MSc Math Drive', '2nd year/F244 MnI/a.pdf'), 'MATH F244');
+  assert.strictEqual(filed('Maths Drive', '2-1/POE F211/a.pdf'), 'ECON F211');
+  assert.strictEqual(filed('Maths Drive', 'misc/F211_marks.pdf'), null);
+});
+
+test('a one-course drive beats a guess from a file name', () => {
+  assert.strictEqual(filed('Phoenix - FDSA', 'slides/networks-L1.pdf', { driveCode: 'BITS F232' }), 'BITS F232');
+  assert.strictEqual(filed('Phoenix - FDSA', 'CS F303/L1.pdf', { driveCode: 'BITS F232' }), 'CS F303');
+  // A full name in a file name still files it.
+  assert.strictEqual(filed('Random', 'slides/computer networks L1.pdf'), 'CS F303');
 });

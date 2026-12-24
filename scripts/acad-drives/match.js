@@ -8,20 +8,36 @@
 //   phrase  a course name: master title, Firestore alias, nicknames.json entry,
 //           title initials, or a name the corpus pairs with a code ("CS F211 -
 //           Data Structures and Algorithms" teaches that name for CS F211)
+//           Short forms mean what the drive's branch means: "CN" in an ECE drive
+//           is COMMUNICATION NETWORKS, and "F244 MnI" in a Maths one MATH F244
 //   context a short form ("PE", "VnC", "Micro bio") that abbreviates exactly one
 //           course among those the path allows: the CDCs of a semester folder
 //           ("3-2", "2nd year"), or every DEL/HUEL under a "DELs"/"HUELs" folder
-//   drive   the drive's pinned courseCode, else a code or phrase in the drive name
+//   drive   the drive's pinned courseCode, else a code or phrase in the drive name;
+//           for a one-course drive this beats a phrase in a file name
 // Within a tier the shallowest folder that names exactly one course wins.
 // learn() drops any phrase that names the wrong course in folders carrying a
 // code. There is no fuzzy matching: it was right 45–60% of the time.
+// Short forms in a file's own name ("DSA-L24.pdf") are right only 7 times in 10, so
+// they come back as `guess`, for review, and never file anything.
+// Names mean the 2026 batch's new codes ("M2" is MATH U102) where the path or drive
+// says it is theirs; see renumbered.json. Printed codes and pins are never changed.
 // `node acad-drive-master.js eval-matcher` measures any change to these rules.
 
 const crypto = require('crypto');
+const RENUMBERED = require('./renumbered.json'); // batch -> { old code: new code }
+const OLD_CODE = Object.fromEntries(Object.values(RENUMBERED).flatMap(m => Object.entries(m).map(([a, b]) => [b, a])));
 
 // Old and new codes ("BIO C321"), any spacing or case: dept, series letter,
 // number. "+" and "." too: OPAC file names are URL-encoded ("CHE+C431+-+TEST").
 const CODE_RE = /(?<![A-Z])([A-Z]{2,5})[\s_.+-]*([A-Z])[\s_.+-]*(\d{3,4})(?!\d)/g;
+
+// CMS exports run cross-listed codes together: "ECEEEEINSTR F243", "CS F376377",
+// "BIO F37677". Counts only if the letters split into departments with that course.
+const GLUED_RE = /(?<![A-Z])([A-Z]{2,20})[\s_.+-]*([A-Z])[\s_.+-]*(\d{3})(\d{2,3})?(?!\d)/g;
+
+// "PHY LAB F110", but not "Phy & Chem LAB F110", which holds two labs.
+const LAB_RE = /(?<![A-Z]|&\s*)([A-Z]{2,5})\s+LAB\s+([FG])\s?(\d{3})(?!\d)/g;
 
 // Connectives, dropped on both sides so "Data Structures and Algorithms"
 // meets "DATA STRUCTURES & ALGO" and "Discrete Structures in CS" meets "...FOR...".
@@ -41,6 +57,12 @@ const NOISE = new Set(`
   PRE POST PART UNIT CHAPTER CH MODULE WEEK
 `.trim().split(/\s+/));
 
+// Title initials that are everyday words: "WhatsApp Image", "Rich Dad, Poor Dad", "Top 12".
+const EVERYDAY = new Set(`
+  ACE ADS AID AIM APE APP APT CAMP CONE DAD DOB ERA FACT GIT ICE LAP MAD MISS ORE PAD PAN
+  PILOT RAM RASP SPAM SPAT TAP TEA TED TIC TIE TOP
+`.trim().split(/\s+/));
+
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 // Abbreviations that break prefix matching ("ENGG" does not start "ENGINEERING").
 const SPELL_OUT = { ENGG: 'ENGINEERING', MGMT: 'MANAGEMENT', MGT: 'MANAGEMENT' };
@@ -52,8 +74,10 @@ const MIN_PRECISION = 0.5;  // ...and be wrong at least as often as right
 // master title and a folder name meet in the same form.
 function words(text) {
   return text
+    .replace(/\d(st|nd|rd|th)[\s_]*(ed|edn|edition)(?![a-z])/gi, ' ') // "2nd Ed" is not Electronic Devices
     .replace(/([a-z]{2,})([A-Z])/g, '$1 $2') // "LogicIn": yes; "DiSCo", "PoE": no
     .replace(/([A-Z]{2,})([a-z]{3,})/g, '$1 $2')
+    .replace(/(\d)([A-Z][a-z]{2,})/g, '$1 $2') // "M3DiffEquations"
     .toUpperCase()
     .split(/[^A-Z0-9]+/)
     .filter(w => w && !STOP.has(w))
@@ -73,6 +97,29 @@ function prefixes(word) {
 // "3-2", "2 - 1", but not the "24-25" of a session or the "2-2" inside "2-21".
 const SEM_RE = /(?<![\d-])([1-4])\s*-\s*([12])(?![\d-])/g;
 const YEAR_RE = /\b([1-4])(?:ST|ND|RD|TH)\s*YEAR\b|\bYEAR\s*([1-4])\b/g;
+// "F244 MnI" in a Maths drive is MATH F244.
+// First word only: "POE F211" there is not MATH F211.
+const BARE_RE = /^\W*([FG])\s?(\d{3})(?!\d|\s?[FG]\d)/g;
+// "CN 25-26", "M3[2025-26Sem1]": when a folder is from, not what it is.
+const SESSION_RE = /\[[^\]]*\]|\([^)]*\)|\b(20)?\d\d\s*-\s*(20)?\d\d\b|\b20\d\d\b/g;
+
+// Words that say whose drive or folder it is: branch codes, then departments.
+// Phoenix is the electrical branches' association.
+const ELECTRICAL = [['A3', 'AA', 'A8'], ['EEE', 'ECE', 'INSTR']];
+const BRANCH_WORDS = {
+  MECH: [['A4'], ['ME']], MECHANICAL: [['A4'], ['ME']], CIVIL: [['A2'], ['CE']], PHARMA: [['A5'], ['PHA']],
+  EEE: [['A3'], ['EEE']], ECE: [['AA'], ['ECE']], ENI: [['A8'], ['INSTR']], INSTR: [['A8'], ['INSTR']],
+  PHOENIX: ELECTRICAL, PHENIX: ELECTRICAL, CS: [['A7'], ['CS']], CSE: [['A7'], ['CS']],
+  CHEMICAL: [['A1'], ['CHE']], BIO: [['B1'], ['BIO']], BIOLOGY: [['B1'], ['BIO']], CHEM: [['B2'], ['CHEM']], CHEMISTRY: [['B2'], ['CHEM']],
+  ECO: [['B3'], ['ECON']], ECON: [['B3'], ['ECON']], ECONOMIC: [['B3'], ['ECON']],
+  MATH: [['B4'], ['MATH']], PHYSIC: [['B5'], ['PHY']], PHY: [['B5'], ['PHY']],
+};
+
+// "2026-27", "26-27", "26 batch", "batch of 2026". Never a bare "2026": in January that is still 2025-26.
+const BATCH_RE = /(?<![A-Z\d])(?:20)?(\d\d)\s*-\s*(?:20)?(\d\d)(?!\d)|(?<!\d)(?:20)?(\d\d)\s*BATCH|BATCH\s*(?:OF\s*)?(?:20)?(\d\d)(?!\d)/g;
+// Sources too weak to file something by its own name.
+const WEAK = new Set(['nickname', 'initials', 'alias']);
+
 const POOL_RE = /\b(DEL|HUEL)S?\b/g;
 
 // Whether `short` abbreviates `title`: split into one piece per title word, each
@@ -113,6 +160,13 @@ function abbreviates(short, title) {
   return go(0, 0);
 }
 
+// "ecology" for ECOLOGY & ENVIRONMENTAL SCI: safe only within one branch.
+function startsTitle(short, title) {
+  const s = words(short).filter(w => !NOISE.has(w));
+  const t = words(title);
+  return s.join('').length >= 5 && s.length < t.length && s.every((w, i) => w === t[i]);
+}
+
 class CourseMatcher {
   // bulletin: [[title, code]] from the Bulletin's course descriptions.
   // branches: reference/branches/data docs ({ cdcs: { "3-2": [...] }, dels, huels }).
@@ -122,6 +176,7 @@ class CourseMatcher {
     // CDCs only makes a short form less likely to be unique, never wrong.
     this.inSem = new Map();
     this.inPool = { DEL: new Set(), HUEL: new Set() };
+    this.branches = new Map(branches.map(b => [b.branch_code, b]));
     for (const b of branches) {
       for (const [sem, list] of Object.entries(b.cdcs || {})) {
         if (!this.inSem.has(sem)) this.inSem.set(sem, new Set());
@@ -136,6 +191,7 @@ class CourseMatcher {
     this.phrases = new Map();         // "DATA STRUCTURE ALGO" -> { codes:Set, source }
     this.contextual = new Map();      // ambiguous nickname -> [{ course, context }]
     this.prior = new Map();           // code -> folders whose name carries that code
+    this.batchOf = new Map();         // drive -> the batch whose new codes its folders print
     this.dropped = [];                // phrases learn() found misleading (see learn())
     this.listing = new Map();         // code -> "F303|COMPUTER NETWORK" (see same())
     // A current department's name ("BIO", "ECON") alone is never a course.
@@ -178,7 +234,7 @@ class CourseMatcher {
       for (const ws of [all, all.filter(w => !STOP.has(w))]) {
         const key = ws.map(w => w[0]).join('');
         if (key.length < 3 || (this.phrases.has(key) && this.phrases.get(key).source !== 'initials')) continue;
-        if (this.contextual.has(key)) continue;
+        if (this.contextual.has(key) || EVERYDAY.has(key)) continue;
         this._addPhrase(key, code.trim().toUpperCase(), 'initials');
       }
     }
@@ -230,7 +286,9 @@ class CourseMatcher {
       // A one-word exam or resource label ("MSE", "LAB") is never a course
       // name, nor, unless a person said so, a department's.
       if (!key.includes(' ') && (NOISE.has(key) || (!curated && this.depts.has(key)))) continue;
-      const entry = this.phrases.get(key) || { codes: new Set(), source };
+      // A nickname replaces a title or alias of the same words, so learn() keeps it.
+      const old = this.phrases.get(key);
+      const entry = old && (source !== 'nickname' || old.source === source) ? old : { codes: new Set(), source };
       entry.codes.add(code);
       this.phrases.set(key, entry);
     }
@@ -262,20 +320,48 @@ class CourseMatcher {
   }
 
   codesIn(text) {
-    const found = [];
-    for (const [, dept, series, num] of text.toUpperCase().matchAll(CODE_RE)) {
-      const code = this.codes.get(dept + series + num);
-      if (code && !found.includes(code)) found.push(code);
+    return [...new Set(this._codeSpans(text).flatMap(s => s.codes))];
+  }
+
+  // [{ codes, index, length }] for each code written in the text.
+  _codeSpans(text) {
+    const up = text.toUpperCase();
+    const spans = [];
+    for (const m of [...up.matchAll(CODE_RE), ...up.matchAll(LAB_RE)]) {
+      const code = this.codes.get(m[1] + m[2] + m[3]);
+      if (code) spans.push({ codes: [code], index: m.index, length: m[0].length });
     }
-    return found;
+    for (const m of up.matchAll(GLUED_RE)) {
+      if (spans.some(s => s.index === m.index)) continue;
+      const codes = this._unglue(m[1], m[2], m[3], m[4]);
+      if (codes) spans.push({ codes, index: m.index, length: m[0].length });
+    }
+    return spans.sort((a, b) => a.index - b.index);
+  }
+
+  _unglue(letters, series, num, tail) {
+    const nums = [num];
+    if (tail) {
+      const next = tail.length === 3 ? tail : num[0] + tail;
+      if (+next !== +num + 1) return null;
+      nums.push(next);
+    }
+    const split = (rest) => {
+      if (!rest) return [];
+      for (let n = Math.min(5, rest.length); n >= 2; n--) {
+        const codes = nums.map(x => this.codes.get(rest.slice(0, n) + series + x)).filter(Boolean);
+        const more = codes.length ? split(rest.slice(n)) : null;
+        if (more) return [...codes, ...more];
+      }
+      return null;
+    };
+    return split(letters);
   }
 
   // Blanks real codes, keeping case so camelCase still splits.
   stripCodes(text) {
     const out = [...text];
-    for (const m of text.toUpperCase().matchAll(CODE_RE)) {
-      if (this.codes.has(m[1] + m[2] + m[3])) out.fill(' ', m.index, m.index + m[0].length);
-    }
+    for (const s of this._codeSpans(text)) out.fill(' ', s.index, s.index + s.length);
     return out.join('');
   }
 
@@ -354,7 +440,9 @@ class CourseMatcher {
       codes = this._pick(codes);
       if (!codes.length) continue;
       const source = this.contextual.has(keys[0]) ? 'nickname' : this.phrases.get(keys[0]).source;
-      hits.push({ keys, codes, source });
+      // Drive names are sentences: "GENOMICS, BIO PROCESS" is not "gen bio".
+      if (loose && !initials && source === 'nickname') continue;
+      hits.push({ keys, codes, source, exact: !loose && (source === 'title' || source === 'bulletin') });
     }
     return hits;
   }
@@ -397,45 +485,135 @@ class CourseMatcher {
       codes: this._distinct(hits.flatMap(h => h.codes)),
       tier: 'phrase',
       via: hits.map(h => `${h.source}:${h.keys[0]}`).join(', '),
+      exact: hits.some(h => h.exact),
+      source: hits.length === 1 ? hits[0].source : 'several names',
+      weak: hits.every(h => WEAK.has(h.source)),
     };
+  }
+
+  _sems(up) {
+    const sems = [...up.matchAll(SEM_RE)].map(m => `${m[1]}-${m[2]}`);
+    for (const m of up.matchAll(YEAR_RE)) sems.push(`${m[1] || m[2]}-1`, `${m[1] || m[2]}-2`);
+    return sems;
   }
 
   // The courses a path's folders allow: CDCs of each semester it names, and
   // every DEL/HUEL if a folder says so. Empty when the path says neither.
   allowedBy(text) {
     const up = text.toUpperCase();
-    const sems = [...up.matchAll(SEM_RE)].map(m => `${m[1]}-${m[2]}`);
-    for (const m of up.matchAll(YEAR_RE)) sems.push(`${m[1] || m[2]}-1`, `${m[1] || m[2]}-2`);
     const out = new Set();
-    for (const s of sems) for (const c of this.inSem.get(s) || []) out.add(c);
+    for (const s of this._sems(up)) for (const c of this.inSem.get(s) || []) out.add(c);
     for (const m of up.matchAll(POOL_RE)) for (const c of this.inPool[m[1]]) out.add(c);
     return out;
   }
 
+  // The branches the nearest folder, else the drive, names: { codes, depts }.
+  branchOf(driveName, folders) {
+    for (const text of [...folders].reverse().concat(driveName)) {
+      const hits = words(this.stripCodes(text)).map(w => BRANCH_WORDS[w]).filter(Boolean);
+      if (hits.length) return { codes: [...new Set(hits.flatMap(h => h[0]))], depts: [...new Set(hits.flatMap(h => h[1]))] };
+    }
+    return null;
+  }
+
+  // A folder read as its branch's students mean it: "CN" in an ECE drive is
+  // COMMUNICATION NETWORKS. The semester's courses first, then the branch's.
+  byBranch(text, branch, above) {
+    const up = above.toUpperCase();
+    text = text.replace(SESSION_RE, ' ');
+    if (/\b(HUELS?|MINORS?)\b/.test(up) || this.depts.has(words(text).join(' '))) return null;
+    const own = branch.codes.map(b => this.branches.get(b)).filter(Boolean);
+    const list = (entries) => new Set(entries.flatMap(e => e.split('|').map(c => c.trim())));
+    // Folders only: "ENI+DELS" is a drive with both.
+    if (/\bDELS?\b/.test(up.slice(up.indexOf('/') + 1))) return this.byContext(text, list(own.flatMap(b => b.dels || [])));
+    // First-year folders are every branch's; the shared rules know those courses.
+    const folders = this._sems(up.slice(up.indexOf('/') + 1));
+    const sems = folders.length ? folders : this._sems(up);
+    if (sems.length && sems.every(s => s[0] === '1')) return null;
+    return this.byContext(text, list(own.flatMap(b => sems.flatMap(s => b.cdcs?.[s] || []))), true)
+      || this.byContext(text, list(own.flatMap(b => Object.entries(b.cdcs || {}).filter(([s]) => s[0] !== '1').flatMap(([, l]) => l))), true);
+  }
+
   // The one allowed course `text` abbreviates, or null.
-  byContext(text, allowed) {
+  byContext(text, allowed, leading = false) {
     if (!allowed.size || this.codesIn(text).length) return null;
     const hits = [...allowed].filter(c => this.titles.has(c)
-      && (abbreviates(text, this.titles.get(c)) || (this.fullTitles.has(c) && abbreviates(text, this.fullTitles.get(c)))));
+      && (abbreviates(text, this.titles.get(c)) || (this.fullTitles.has(c) && abbreviates(text, this.fullTitles.get(c)))
+        || (leading && startsTitle(text, this.titles.get(c)))));
     const codes = this._distinct(hits);
     return codes.length === 1 ? codes : null;
   }
 
   // pins: { "<path prefix>": "CODE" } set by an admin. driveCode: the
   // source's courseCode, used only when the path itself says nothing.
-  // Returns { codes, tier, via }; codes is [] when nothing decides.
-  match(driveName, filePath, { driveCode = null, pins = {} } = {}) {
+  // Returns { codes, tier, via, rule, guess? }; codes is [] when nothing decides.
+  match(driveName, filePath, opts = {}) {
+    const { at = 0, ...r } = this._match(driveName, filePath, opts);
+    const segs = [driveName || '', ...(filePath || '').split('/').filter(Boolean)];
+    // Branch charts already list new codes, so a semester folder's "ES" starts from the old one.
+    if (r.tier === 'context') r.codes = r.codes.map(c => OLD_CODE[c] || c);
+    const recode = (codes, i) => this._recode(codes, segs.slice(0, i + 1));
+    if (['phrase', 'context'].includes(r.tier) || (r.tier === 'drive' && r.via !== 'drive pin')) {
+      if (this.codesIn(r.via).length === 0) r.codes = recode(r.codes, at);
+    }
+    if (r.guess) r.guess.codes = recode(r.guess.codes, segs.length - 1);
+    return r;
+  }
+
+  // A renumbered course's new code, if the nearest folder with a year, else the drive, is
+  // of a batch that takes it. Higher years ("2-1") keep the old one.
+  _recode(codes, segs) {
+    const sems = this._sems(segs.join('/').toUpperCase());
+    if (sems.length && !sems.some(s => s[0] === '1')) return codes;
+    let year = null;
+    for (const s of [...segs].reverse()) {
+      const years = [...s.toUpperCase().matchAll(BATCH_RE)]
+        .filter(m => !m[1] || +m[2] === +m[1] + 1).map(m => 2000 + +(m[1] || m[3] || m[4]));
+      if (years.length) { year = Math.max(...years); break; }
+    }
+    year ??= this.batchOf.get(segs[0]) ?? 0;
+    const map = Object.assign({}, ...Object.keys(RENUMBERED).filter(b => +b <= year).map(b => RENUMBERED[b]));
+    return codes.map(c => (this.titles.has(map[c]) ? map[c] : c));
+  }
+
+  _match(driveName, filePath, { driveCode = null, pins = {} } = {}) {
     const segs = (filePath || '').split('/').filter(Boolean);
     for (let i = segs.length; i >= 1; i--) {
       const prefix = segs.slice(0, i).join('/');
-      if (pins[prefix]) return { codes: [pins[prefix]], tier: 'pin', via: prefix };
+      if (pins[prefix]) return { codes: [pins[prefix]], tier: 'pin', via: prefix, rule: 'pin' };
     }
     const found = segs.map((s, i) => this.segment(s, [segs.slice(0, i + 1).join(' '), driveName]));
+    const last = segs.length - 1;
+    // Given to one course: only a folder's own code or full name says otherwise.
+    const oneCourse = driveCode || this._distinct(this.codesIn(driveName)).length === 1;
+    for (let i = 0; i < last; i++) {
+      if (found[i]?.tier === 'code') continue;
+      const above = segs.slice(0, i);
+      const branch = this.branchOf(driveName, above);
+      if (!branch) continue;
+      const bare = this._distinct([...segs[i].toUpperCase().matchAll(BARE_RE)]
+        .flatMap(m => branch.depts.map(d => this.codes.get(d + m[1] + m[2])).filter(Boolean)));
+      if (bare.length === 1) { found[i] = { codes: bare, tier: 'code', via: '', source: 'bare number' }; continue; }
+      // A course's full name still wins; a short form or part of a name doesn't.
+      if (oneCourse || found[i]?.exact) continue;
+      const codes = this.byBranch(segs[i], branch, `${driveName}/${above.join('/')}`);
+      if (codes) found[i] = { codes, tier: 'phrase', via: 'branch', source: 'branch' };
+    }
+    if (oneCourse && found[last]?.tier === 'phrase') found[last] = null;
+    // Two learned letters in a file name are chance ("TD Learning" is not thermodynamics).
+    if (/^learned:\w\w$/.test(found[last]?.via || '')) found[last] = null;
+    let guess = null;
+    if (found[last]?.tier === 'phrase' && found[last].weak) {
+      if (found[last].codes.length === 1) guess = { codes: found[last].codes, via: `${segs[last]} (${found[last].via})` };
+      found[last] = null;
+    }
     for (const tier of ['code', 'phrase']) {
       // A course folder holds topic folders ("Graph Theory") far more often
       // than the reverse, so the shallowest one-course folder wins. A folder
       // naming several courses decides only if nothing deeper names one.
-      const at = found.map((r, i) => (r?.tier === tier ? { ...r, via: `${segs[i]}${r.via ? ` (${r.via})` : ''}` } : null));
+      const at = found.map((r, i) => (r?.tier === tier ? {
+        codes: r.codes, tier, via: `${segs[i]}${r.via ? ` (${r.via})` : ''}`, rule: `${i === last ? 'file' : 'folder'}: ${r.source || tier}`, at: i + 1,
+      } : null));
       const single = at.find(r => r && r.codes.length === 1);
       if (single) return single;
       if (tier === 'code' && at.some(Boolean)) return at.find(Boolean);
@@ -443,15 +621,15 @@ class CourseMatcher {
     // Folders only: file names ("L13CALF.pdf") abbreviate too much by chance.
     for (let i = 0; i < segs.length - 1; i++) {
       const codes = this.byContext(segs[i], this.allowedBy(`${driveName}/${segs.slice(0, i).join('/')}`));
-      if (codes) return { codes, tier: 'context', via: segs[i] };
+      if (codes) return { codes, tier: 'context', via: segs[i], rule: 'folder: context', at: i + 1, guess };
     }
-    if (driveCode) return { codes: [driveCode], tier: 'drive', via: 'drive pin' };
+    if (driveCode) return { codes: [driveCode], tier: 'drive', via: 'drive pin', rule: 'drive pin' };
     // Drive names are free text ("…Acad Drive MANOJ ESS"): initials there are noise.
     const r = this.segment(driveName, [filePath, driveName], { initials: false });
     if (r && (r.tier === 'code' || r.codes.length === 1)) {
-      return { ...r, tier: 'drive', via: `${driveName}${r.via ? ` (${r.via})` : ''}` };
+      return { codes: r.codes, tier: 'drive', via: `${driveName}${r.via ? ` (${r.via})` : ''}`, rule: `drive: ${r.source || 'code'}`, guess };
     }
-    return { codes: [], tier: null, via: null };
+    return { codes: [], tier: null, via: null, rule: null, guess };
   }
 
   // Learns from the corpus itself. Every folder whose name carries exactly
@@ -459,12 +637,13 @@ class CourseMatcher {
   // only if every such folder agrees, and never over a curated alias or
   // nickname) and counts towards that course's prior. Then every phrase is
   // graded on the paths that also carry a code, and one that names some
-  // other course there ("LABORATORY", "COMP MARK") is dropped. An alias or
-  // nickname is a person's decision, so it stays in use and is only reported
-  // (dropped[].kept) for someone to fix.
+  // other course there ("LABORATORY", "COMP MARK") is dropped. A nickname
+  // is ours, so it stays in use and is only reported (dropped[].kept) to fix;
+  // an alias is the app's search list, and searching is looser than filing.
   learn(files) {
     const learned = new Map(); // key -> Map(code -> Set(folder))
     const prior = new Map();
+    const driveOf = new Map(); // folder -> drive
     const each = (fn) => {
       for (const { driveName = '', path: p = '' } of files) {
         const segs = [driveName, ...p.split('/').slice(0, -1)];
@@ -477,6 +656,7 @@ class CourseMatcher {
         if (codes.length !== 1) continue;
         if (!prior.has(codes[0])) prior.set(codes[0], new Set());
         prior.get(codes[0]).add(folderAt(i));
+        driveOf.set(folderAt(i), segs[0]);
         const key = words(this.stripCodes(segs[i])).filter(w => !NOISE.has(w) && !/\d/.test(w)).join(' ');
         // Two letters is enough ("EG", "ES"): one-word names need two folders anyway.
         if (key.length < 2 || key.split(' ').length > MAX_PHRASE) continue;
@@ -488,6 +668,21 @@ class CourseMatcher {
       }
     });
     this.prior = new Map([...prior].map(([c, s]) => [c, s.size]));
+    // Whose drive it is, where no year says so: mostly new codes means the new batch.
+    this.batchOf = new Map();
+    for (const [batch, map] of Object.entries(RENUMBERED)) {
+      const count = new Map(); // drive -> [new, old] folders
+      const tally = (codes, k) => {
+        for (const c of codes) for (const at of prior.get(c) || []) {
+          const drive = driveOf.get(at);
+          if (!count.has(drive)) count.set(drive, [0, 0]);
+          count.get(drive)[k]++;
+        }
+      };
+      tally(Object.values(map), 0);
+      tally(Object.keys(map), 1);
+      for (const [drive, [now, old]] of count) if (now >= 3 && now > old) this.batchOf.set(drive, +batch);
+    }
     let added = 0;
     for (const [key, byCode] of learned) {
       const existing = this.phrases.get(key);
@@ -527,7 +722,7 @@ class CourseMatcher {
       if (bad.size >= MIN_BAD && ok.size < MIN_PRECISION * (ok.size + bad.size)) {
         const { codes, source } = this.phrases.get(key);
         const instead = [...seen].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
-        const kept = source === 'alias' || source === 'nickname';
+        const kept = source === 'nickname';
         this.dropped.push({ key, codes: [...codes], source, ok: ok.size, bad: bad.size, instead, kept });
         if (!kept) this.phrases.delete(key);
       }
@@ -543,7 +738,7 @@ class CourseMatcher {
 // Splitting by drive keeps a drive from grading its own phrases.
 // make() returns a fresh CourseMatcher.
 function crossValidate(files, make) {
-  const res = { right: 0, wrong: 0, unclassified: 0 };
+  const res = { right: 0, wrong: 0, unclassified: 0, rules: new Map(), mistakes: new Map() };
   const half = d => crypto.createHash('md5').update(d || '').digest()[0] & 1;
   const labeller = make();
   for (const fold of [0, 1]) {
@@ -553,8 +748,16 @@ function crossValidate(files, make) {
       if (half(f.driveName) !== fold) continue;
       const label = labeller.codesIn(`${f.driveName}/${f.path}`);
       if (!label.length) continue;
-      const { codes } = m.match(m.stripCodes(f.driveName || ''), m.stripCodes(f.path || ''));
-      res[!codes.length ? 'unclassified' : codes.some(c => label.some(l => m.same(c, l))) ? 'right' : 'wrong']++;
+      const { codes, rule, via } = m.match(m.stripCodes(f.driveName || ''), m.stripCodes(f.path || ''));
+      const verdict = !codes.length ? 'unclassified' : codes.some(c => label.some(l => m.same(c, l))) ? 'right' : 'wrong';
+      res[verdict]++;
+      if (!rule) continue;
+      if (!res.rules.has(rule)) res.rules.set(rule, { right: 0, wrong: 0 });
+      res.rules.get(rule)[verdict]++;
+      if (verdict !== 'wrong') continue;
+      const name = (/\(([^()]*)\)$/.exec(via) || [])[1] || via.trim();
+      const key = `${name} -> ${codes[0]}, really ${label[0]}`;
+      res.mistakes.set(key, (res.mistakes.get(key) || 0) + 1);
     }
   }
   return res;

@@ -14,18 +14,13 @@ class ConfigService {
   // App Configuration
   String get appName => 'Tabulr';
   // Keep in sync with pubspec.yaml `version:` field.
-  String get appVersion => '2.5.141';
+  String get appVersion => '2.5.142';
 
   // Debug Settings
   bool get debugMode => false;
   bool get enableAnalytics => true;
 
-  // ── Semester dates ──────────────────────────────────────────────────────
-  //
-  // Defaults are the fallback used until the remote config loads (or if it is
-  // unavailable). Admin overrides from Firestore replace them at runtime via
-  // [loadSemesterDates]; the getters stay synchronous so existing callers
-  // (calendar, export) are unchanged.
+  // -- Semester dates -- Defaults until [loadSemesterDates] replaces them.
 
   static final Map<String, DateTime> _defaults = {
     'semesterStart': DateTime(2026, 1, 5),
@@ -58,30 +53,31 @@ class ConfigService {
   final Map<String, DateTime> _overrides = {};
   bool _loaded = false;
 
-  // ── Kill switch ─────────────────────────────────────────────────────────
-  // Driven by `maintenance` / `maintenance_message` on the same
-  // `reference/app_config` doc this service already reads at startup, so the
-  // check costs zero extra Firestore reads. Server-side enforcement lives in
-  // firestore.rules (see appAvailable()).
+  // -- Kill switch -- Read from `reference/app_config`; firestore.rules
+  // enforces it too (appAvailable()).
   bool _maintenance = false;
   String _maintenanceMessage = '';
 
-  // ── Current term ────────────────────────────────────────────────────────
-  // Set by the admin at semester rollover (see archiveTimetables), which writes
-  // `current_term` onto the same `reference/app_config` doc. Timetables are
-  // stamped with the term they were built in, so a stale one can be recognised
-  // rather than silently re-hydrated against next semester's catalog.
-  //
-  // Empty means term tracking has never been configured — in that state
-  // [isPastTerm] is always false and nothing changes behaviour.
+  // -- Current term -- Set by the admin at rollover (archiveTimetables). While
+  // empty, [isPastTerm] is always false.
   String _currentTerm = '';
 
   /// e.g. "2026-2027_sem1". Empty when never configured.
   String get currentTerm => _currentTerm;
 
-  /// Whether [term] belongs to a term other than the current one. False for
-  /// unstamped timetables and whenever term tracking is unconfigured, so this
-  /// can never retroactively archive timetables that predate the feature.
+  /// The semester before [currentTerm], which archiving closed.
+  String? get lastArchivedTerm => termBefore(_currentTerm);
+
+  /// "2026-2027_sem1" to "2025-2026_sem2". Null for anything else.
+  static String? termBefore(String term) {
+    final m = RegExp(r'^(\d{4})-(\d{4})_sem([12])$').firstMatch(term);
+    if (m == null) return null;
+    if (m[3] == '2') return '${m[1]}-${m[2]}_sem1';
+    return '${int.parse(m[1]!) - 1}-${int.parse(m[2]!) - 1}_sem2';
+  }
+
+  /// Whether [term] is a past term. False for unstamped timetables and when no
+  /// term is set.
   bool isPastTerm(String? term) =>
       isTermPast(currentTerm: _currentTerm, term: term);
 
@@ -92,9 +88,8 @@ class ConfigService {
       term.isNotEmpty &&
       term != currentTerm;
 
-  // ── Live calendar links ─────────────────────────────────────────────────
-  // `calendar_feeds_off` on the same doc: an admin's switch that empties every
-  // webcal feed (calendarFeed checks it on each request) and hides the menu.
+  // -- Live calendar links -- `calendar_feeds_off` empties every feed and hides
+  // the menu.
   bool _calendarFeedsOff = false;
   bool get calendarFeedsOff => _calendarFeedsOff;
 
@@ -107,9 +102,8 @@ class ConfigService {
     await _localCache.write(_cacheKey, [_serialize()]);
   }
 
-  // ── AI assistants (MCP) ─────────────────────────────────────────────────
-  // `mcp_off` on the same doc: an admin's switch for workers/tabulr-mcp, which
-  // rereads it every minute. Admins keep access while it is off.
+  // -- AI assistants (MCP) -- `mcp_off` turns workers/tabulr-mcp off for
+  // everyone but admins.
   bool _mcpOff = false;
   bool get mcpOff => _mcpOff;
 

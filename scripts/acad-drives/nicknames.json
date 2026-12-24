@@ -1,5 +1,13 @@
 {
   "disco": "CS F222",
+  "micro economics": "ECON F242",
+  "quantum chemistry": "CHEM C322",
+  "stat mech": "PHY F312",
+  "emfme": "ECE F314",
+  "emo lab": "PHY F214",
+  "fpga lab": "EEE F348",
+  "PrincipalOfEconomics": "ECON F211",
+  "M3DiffEquations": "MATH F211",
   "lics": "CS F214",
   "oops": "CS F213",
   "oop": "CS F213",
@@ -50,7 +58,7 @@
   "mos": "ME F211",
   "fm": [
     { "course": "ME F212", "context": ["mech", "mechanical", "fluid", "hydraulic"] },
-    { "course": "ECON F312", "context": ["finance", "econ", "money", "business", "management"] }
+    { "course": "ECON F315", "context": ["finance", "econ", "money", "business", "management"] }
   ],
   "mse": "ME F213",
   "atd": "ME F214",
@@ -59,6 +67,9 @@
   "cp": "CS F111",
   "ep": "BITS F110",
   "thermo": "BITS F111",
+  "human resource develop": "HSS F328",
+  "object oriented programming": "CS F213",
+  "database management systems": "CS F212",
   "gen chem": "CHEM F111",
   "meow": "PHY F111",
   "gen bio": "BIO F111",

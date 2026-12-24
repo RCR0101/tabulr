@@ -9,7 +9,7 @@ Opening a course is one CDN read; the app never queries `acad_drives_files` exce
 ```bash
 cd scripts/acad-drives && npm ci
 node classify.js                         # resource-type self-check, no network
-node --test build-index.test.js match.test.js   # index builder and course matching, no network
+node --test *.test.js                    # everything offline, no network
 node acad-drive-master.js upload         # dry run: lists every file it would upload (+)
 node acad-drive-master.js upload --apply # sync new files, then rebuild the index
 ```
@@ -47,16 +47,77 @@ Papers and solutions also get the term they were set in, the way the paper print
 "2022-23 · Sem 2" and falls back to the bare `year`. A nearer bare year that falls outside the
 term wins, so an old paper kept in a new drive's term folder is not redated.
 
-`enrich.js` reads page one of a course's papers and proposes exam, term and "is this a paper at
-all" from the printed header, with a local vision model (Ollama) for scans. It is a dry run;
-`enrich-eval/` holds hand labels for CS F211 and a scorer.
+To read what a file's name doesn't say, see [Reading pages](#reading-pages).
 
-After changing it:
+After changing `classify.js`:
 
 ```bash
 node acad-drive-master.js reclassify > /tmp/reclassify.txt   # every change, uncapped
 node acad-drive-master.js reclassify --apply   # rebuilds the index and shards itself
 ```
+
+## Reading pages
+
+`enrich.js` runs on a Mac with Ollama. It reads page one of papers, solutions, "other" files and files
+with no course, and proposes the exam, the term and what the file really is. Printed headers are read
+first; the local vision model gets everything else.
+
+```bash
+node -r dotenv/config enrich.js --all --firestore           # dry run; only files not read before
+node -r dotenv/config enrich.js --all --firestore --apply   # then build-index to publish
+node -r dotenv/config enrich.js --all --firestore --redo --no-model --sample 300   # check the filing, no model
+node -r dotenv/config enrich.js --handouts                  # learn course topics from handouts, no model
+node -r dotenv/config enrich.js --papers                    # and from papers and slides in folders with a code
+node -r dotenv/config enrich.js --unsorted --firestore --pick   # place files with no course
+```
+
+Each part is one file in `enrich/` and can be changed or tested alone:
+
+| File | Job | Needs |
+|---|---|---|
+| `page-rules.js` | exam, term and collection from a page's words | nothing |
+| `course.js` | the course a page names, folder votes, the filing score | nothing |
+| `topics.js` | the courses whose handouts and papers read most like a page | nothing |
+| `decide.js` | what should change on the file | nothing |
+| `model.js` | prompts and what answers mean; `ask` is passed in | Ollama, only in `ask` |
+| `files.js` | R2 downloads, page text and pictures | R2, poppler |
+| `store.js` | saved answers and the review list | disk |
+| `run.js` | the steps in order, with all of the above passed in | nothing |
+
+`node --test enrich.test.js` covers whole runs with made-up pages and answers.
+
+- **Courses are only suggested, never changed.** `enrich-review-<date>.csv` lists files whose page names
+  another course (`renumbered` when it is an old or new code, often the same course), and unsorted files with a suggestion: the page's own code, else what the rest of the
+  folder says, else the five closest courses by topic (one, if `--pick` lets the model choose).
+  The run ends with a `pin` command for each folder whose files agree.
+- **Two scores need no hand labels.** Codes printed on pages show how well files are filed, by
+  department. Hiding those codes shows how often the topic shortlist would have
+  found the course. Half the pages that print a code teach it; only the other half test it.
+- `enrich-answers.jsonl` keeps every page and raw answer, so a stopped run resumes and a rule change
+  replays in seconds. A new prompt or model asks again. `enrich-handouts.jsonl` keeps what handouts say.
+- **Speed.** Files are fetched and read 12 at a time, so runs without the model are limited by the
+  download. With the model, its answers (about 4 s each) are nearly all the time. Tried and
+  dropped on 2026-12-23: sending the instructions as a system message with one field fewer. It was no
+  faster, and it filled in terms the page doesn't print.
+- A file holding papers from several terms is a collection and gets no term.
+- `enrich-eval/` holds hand labels for CS F211 and a scorer. Rerun it after changing the prompt.
+
+## Searching inside files, and private files
+
+`library.js` reads the text of every file up to 10 MB once, into `enrich-library.jsonl` (gitignored: it holds
+students' names). Stop and rerun it freely; it only reads what it hasn't.
+
+```
+node -r dotenv/config library.js                      # read what is new
+node library.js --privacy                             # list files with student IDs, marks or contacts
+node -r dotenv/config library.js --words              # one word list per course, for search in the app
+node -r dotenv/config library.js --publish            # what would be uploaded; add --apply to upload
+```
+
+Files on the privacy list are left out of both uploads. The list only points at files; a person decides
+what to hide. The app reads `tabulr_meta/acad-drives/words/<course>.json` when someone searches inside a
+course, and the MCP Worker's `read_file` reads `tabulr_meta/acad-drives/text/<file id>.txt`. The weekly
+sync doesn't make either, so new files are found by name until this is run again.
 
 ## Corrections from the app
 
@@ -78,21 +139,33 @@ course:
    word prefixes, but only for current F/G courses), `reference/course_aliases`, `nicknames.json`,
    title initials (`DBS`, and with a numeral `PC-IV`, `OC1`), or a name **learned** from the drives:
    a folder called `CS F211 - Data Structures and Algorithms` teaches that name;
+   Short forms mean what the drive's branch means by them (`BRANCH_WORDS`): `CN` is ECE F343 in an ECE
+   drive and CS F303 in a CS one, and `F244 MnI` in a Maths drive is MATH F244. Full names still win;
 4. **a short form in context**: a folder such as `PE`, `VnC` or `Micro bio` that abbreviates exactly
    one course among those its parent folders allow, namely the CDCs of a semester folder (`3-2`, `2nd year`)
    across every branch, or every DEL/HUEL under a `DELs`/`HUELs` folder. Folders only, never file
    names. The branch structures come from `reference/branches/data`;
-5. **the drive**: its `courseCode`, else a code or name in the drive's name.
+5. **the drive**: its `courseCode`, else a code or name in the drive's name. If the drive is given
+   to one course, this beats a guess from a file name.
+
+A short form in a file's own name (`DSA-L24.pdf`) is right about 7 times in 10, so it never files
+anything: `match()` returns it as `guess` and `review-courses` lists it.
+
+**Renumbered courses.** `renumbered.json` maps old codes to a batch's new ones (`MATH F112` is `MATH U102`
+from 2026). A name takes the new code if the nearest folder with a year, else the drive, says 2026-27 or
+later or a 2026 batch, or if the drive's folders mostly print new codes. A bare `2026` doesn't count: it
+may be January of 2025-26. Printed codes and pins are never changed. Add a block when a new batch is renumbered.
 
 Before matching, the matcher grades every name on the folders whose code is known. A title,
-initials or learned name that points to a different course there gets dropped. An alias or
+initials, alias or learned name that points to a different course there gets dropped. A
 nickname stays in use, and `rescore` lists it for you to fix. Two codes count as one course if
 `duplicate_courses` pairs them, or if they share a number and title (CS F303 / IS F303). A
 file is filed under all of them when the index is built, so editing `duplicate_courses` needs
 only `build-index`.
 
 ```bash
-node acad-drive-master.js eval-matcher            # accuracy: right / wrong / unclassified, read-only
+node acad-drive-master.js eval-matcher            # accuracy, by rule, and the commonest mistakes, read-only
+node acad-drive-master.js review-courses          # a CSV of doubtful files: same file elsewhere, or only a guess
 node acad-drive-master.js rescore > rescore.txt   # every course change, then the phrases to fix
 node acad-drive-master.js rescore --apply
 node acad-drive-master.js pin "Mech Drive" "3-1/AMP" "ME F315"           # dry run: what moves
@@ -105,7 +178,18 @@ and after any change to `match.js`. On 2026-11-30 the old score-based matcher go
 and 11.8% wrong, against 60.6% and 3.0% for this one. Of what it left unclassified, 63% was
 folders that name nothing but the code, which can't be recovered without it. On 2026-12-15 the
 context tier raised it to 62.0% right at the same 2.8% wrong, and placed 461 of the 1,558 files
-stored as unclassified (141 without it).
+stored as unclassified (141 without it). On 2026-12-23, over a larger set, splitting run-together
+codes (`ECEEEEINSTR F243`, `CS F37677`) took it from 78.6% to 79.7% right and 2.5% to 2.1% wrong, and
+placed 425 of the 1,560 stored as unclassified.
+
+Hiding codes says little about the 19,000 files whose path has none. For those, codes printed on their
+pages are the test. On 2026-12-23, reading short forms by the drive's branch took 269 unseen pages of
+that kind from 71% to 84% right and 6% to 3% wrong. `rescore --apply` ran that day: 2,481 records moved.
+Later that day, new-batch codes, dropped aliases and file-name guesses took the hidden-code check
+to 80.2% right and 1.4% wrong; those rules have not been applied to stored files.
+
+`enrich.js --papers` added 4,705 pages to the 3,414 handouts. On 374 pages from drives it had not learned from, with
+code and title hidden, the right course came first 52% of the time (44% before) and in the top five 76% (66%).
 
 The usual reason a real file stays unclassified is a short form that no folder anywhere pairs
 with a code ("SnS", "EIIT", "KRD"). Add it to `nicknames.json`, or pin the folder.
