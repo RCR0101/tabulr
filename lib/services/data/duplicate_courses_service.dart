@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../constants/app_constants.dart';
+import 'server_reads.dart';
 
 /// Reads and writes `reference/duplicate_courses`. Stored as a map from each
 /// code to its duplicates; edited here as groups.
@@ -18,7 +19,7 @@ class DuplicateCoursesService {
   /// Load equivalence groups by computing connected components over the
   /// reverse `codeMap`. Each returned group is a sorted list of ≥2 codes.
   Future<List<List<String>>> loadGroups() async {
-    final snap = await _docRef.get();
+    final snap = await _docRef.read();
     final raw = snap.data()?['codeMap'] as Map<String, dynamic>? ?? {};
 
     final adj = <String, Set<String>>{};

@@ -44,7 +44,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
 
-    final title = find.text('Everything lives here');
+    final title = find.text('Find your way around');
     expect(title, findsOneWidget);
 
     final card = tester.getRect(title);

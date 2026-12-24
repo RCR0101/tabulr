@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import '../../models/user_reputation.dart';
 import 'auth_service.dart';
 import '../../constants/app_constants.dart';
+import 'server_reads.dart';
 
 class ReputationService {
   static final ReputationService _instance = ReputationService._internal();
@@ -18,7 +19,7 @@ class ReputationService {
       _firestore.collection(FirestoreCollections.reputation).doc(uid);
 
   Future<UserReputation> getReputation(String uid) async {
-    final doc = await _docRef(uid).get();
+    final doc = await _docRef(uid).read();
     if (!doc.exists) return UserReputation.empty(uid);
     return UserReputation.fromFirestore(doc);
   }
@@ -39,7 +40,7 @@ class ReputationService {
       futures.add(_firestore
           .collection(FirestoreCollections.reputation)
           .where(FieldPath.documentId, whereIn: chunk)
-          .get());
+          .read());
     }
 
     for (final snap in await Future.wait(futures)) {

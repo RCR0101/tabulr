@@ -6,6 +6,7 @@ import '../../utils/error_messages.dart';
 import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
+import 'server_reads.dart';
 
 /// Represents a single schedule entry for a professor's class
 class ProfessorScheduleEntry {
@@ -284,7 +285,7 @@ class ProfessorService extends ChangeNotifier {
       final snapshot = await _firestore
           .collection(FirestoreCollections.reference).doc(FirestoreCollections.professors).collection('$campusId-entries')
           .orderBy('name')
-          .get();
+          .read();
 
       final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
       await _localCache.write(cacheKey, rawDocs, readAt: readAt);

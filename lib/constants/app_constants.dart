@@ -68,6 +68,9 @@ abstract final class StorageKeys {
   static const String userTimetablesList = 'user_timetables_list';
   /// Guest timetable ids the user said "Not now" to copying into an account.
   static const String guestImportDeclined = 'guest_import_declined_ids';
+
+  /// Grades that couldn't be uploaded yet. Removed at sign-out.
+  static const String cgpaDraftPrefix = 'cgpa_draft_';
   static const String normalizedTimetablePrefix = 'normalized_timetable_';
   static const String courseMetadata = 'course_metadata';
   static const String migrationVersion = 'migration_version';
@@ -357,6 +360,9 @@ abstract final class AppDurations {
   static const Duration networkTimeout = Duration(seconds: 20);
   static const Duration shortNetworkTimeout = Duration(seconds: 15);
   static const Duration startupReadTimeout = Duration(seconds: 8);
+
+  /// Offline, a Firestore write waits for the connection instead of failing.
+  static const Duration saveTimeout = Duration(seconds: 8);
   static const Duration startupPrefetchTimeout = Duration(seconds: 12);
 }
 
@@ -395,6 +401,13 @@ abstract final class ComparisonWeights {
 
 abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
+
+  /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
+  static const String version = '2.5.152';
+
+  /// The commit CI built. Names the source maps that decode a crash.
+  static const String commit =
+      String.fromEnvironment('BUILD_COMMIT', defaultValue: 'local');
 }
 
 // ── Tutorial sections ──────────────────────────────────────────────────

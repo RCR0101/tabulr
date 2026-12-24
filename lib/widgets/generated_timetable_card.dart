@@ -294,25 +294,25 @@ class GeneratedTimetableCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             ranked.tier == 1
-                ? 'A best trade-off: no other option beats it on every measure at once.'
-                : 'Another option beats this on all the measures below. It\'s a compromise.',
+                ? 'No other option is better in every way.'
+                : 'Another option does better on everything below. This one is a compromise.',
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
           ),
           const SizedBox(height: 12),
           if (axes.isEmpty)
-            Text('All options were equal on the measures you care about.',
+            Text('All the options are the same on what you asked for.',
                 style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)))
           else
             ...axes.map((a) => _axisBar(context, a, ranked.axisSatisfaction[a]!, ranked.weakAxes.contains(a))),
           const SizedBox(height: 4),
           Text(
-            'Bars are relative to the best option in this batch on each measure.',
+            'Each bar compares this with the best option here.',
             style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           if (onProtectAxis != null && protectableAxes.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(
-              'Protect a strength in the next run',
+              'Keep something you like next time',
               style: Theme.of(context).textTheme.labelLarge,
             ),
             const SizedBox(height: 8),
@@ -333,7 +333,7 @@ class GeneratedTimetableCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'This converts the strength into a required constraint and regenerates.',
+              'Makes this a must-have and looks again.',
               style: TextStyle(
                 fontSize: 11,
                 color: Theme.of(

@@ -87,7 +87,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
       });
       ToastService.showSuccess('Report sent. Thank you');
     } else {
-      ToastService.showError('Could not submit. Are you signed in?');
+      ToastService.showError('Could not send your report. Check that you are signed in.');
     }
   }
 
@@ -134,7 +134,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
             const SizedBox(width: AppDesign.spacingMd),
             Expanded(
               child: Text(
-                'Sign in with your BITS email to file and track bug reports.',
+                'Sign in with your BITS email to report a problem and see replies.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
@@ -198,7 +198,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
             decoration: AppDesign.inputDecoration(
               context,
               label: 'Description',
-              hint: 'What happened? Steps to reproduce, what you expected…',
+              hint: 'What did you do, and what went wrong?',
             ),
           ),
           const SizedBox(height: AppDesign.spacingSm),
@@ -207,7 +207,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Reports are visible to you and the Tabulr team only.',
+                  'Only you and the Tabulr team can see your reports.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -243,7 +243,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
             child: EmptyStateWidget(
               icon: Icons.inbox_outlined,
               title: 'No reports yet',
-              subtitle: 'Your submitted reports will appear here.',
+              subtitle: 'Problems you report will show up here.',
             ),
           );
         }

@@ -3,7 +3,7 @@
 # Bumps the app version by one patch + one build number and writes it to the
 # three places that must stay in lockstep:
 #   - pubspec.yaml              version: MAJOR.MINOR.PATCH+BUILD
-#   - config_service.dart       appVersion => 'MAJOR.MINOR.PATCH'
+#   - app_constants.dart        AppMeta.version = 'MAJOR.MINOR.PATCH'
 #   - web/version.json          {"version": "MAJOR.MINOR.PATCH+BUILD"}
 #
 # Invoked by .githooks/pre-commit, but safe to run by hand too. Pass --stage to
@@ -15,7 +15,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
 PUBSPEC="pubspec.yaml"
-CONFIG="lib/services/data/config_service.dart"
+CONFIG="lib/constants/app_constants.dart"
 WEB_JSON="web/version.json"
 
 for f in "$PUBSPEC" "$CONFIG" "$WEB_JSON"; do
@@ -74,9 +74,9 @@ new_full="${new_semver}+${new_build}"
 # dependency version fields.
 perl -0pi -e "s/^version:[ \t]*\Q$current\E[ \t]*\$/version: $new_full/m" "$PUBSPEC"
 
-# Replace whatever is inside the appVersion string literal, regardless of its
+# Replace whatever is inside the AppMeta.version string literal, regardless of its
 # old value, so the files can't drift.
-perl -0pi -e "s/(appVersion\s*=>\s*')[^']*(')/\${1}$new_semver\${2}/" "$CONFIG"
+perl -0pi -e "s/(static const String version = ')[^']*(')/\${1}$new_semver\${2}/" "$CONFIG"
 
 # Replace the JSON "version" value.
 perl -0pi -e "s/(\"version\"\s*:\s*\")[^\"]*(\")/\${1}$new_full\${2}/" "$WEB_JSON"

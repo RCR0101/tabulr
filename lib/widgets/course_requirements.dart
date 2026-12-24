@@ -142,8 +142,7 @@ class CourseRequirements extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "The published list and the ERP don't match for this course. "
-                  'Check with the academic office (AUGSD) before you register.',
+                  "The published list and ERP don't match for this course. Check with AUGSD before you register.",
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

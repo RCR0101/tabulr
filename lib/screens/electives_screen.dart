@@ -906,7 +906,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       return _placeholder(
         Icons.alt_route_outlined,
         'Pick a branch to begin',
-        'Your electives depend on it. The choice carries across all three tabs.',
+        'Your electives depend on it. You only need to choose it once.',
       );
     }
     if (state.loading) return const CourseListSkeleton();

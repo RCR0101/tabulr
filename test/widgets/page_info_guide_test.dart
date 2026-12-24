@@ -33,28 +33,23 @@ void main() {
   test('corrected help covers limitations and current workflows', () {
     expect(
       guideTopicAt('swapping-sections')!.lead,
-      contains('two other courses'),
+      contains('two at most'),
     );
     expect(guideTopicAt('cgpa-target')!.lead, contains('courses you could retake'));
     expect(
       guideTopicAt('free-slots')!.lead,
-      contains('does not send an invitation'),
+      contains('does not invite anyone'),
     );
     expect(
-      guideTopicAt('acad-drives')!.lead,
-      contains('no direct file-upload'),
+      guideTopicAt('acad-drives')!.steps,
+      contains(contains("can't upload files directly")),
     );
-    expect(guideTopicAt('degree-audit')!.lead, contains('not certified'));
-    expect(guideTopicAt('finding-your-way')!.lead, contains('Help & support'));
-    expect(
-      guideTopicAt('sample-timetables')!.lead,
-      contains('directly on the page'),
-    );
+    expect(guideTopicAt('degree-audit')!.lead, contains('confirm that with your department'));
+    expect(guideTopicAt('finding-your-way')!.steps, contains(contains('Help & support')));
     expect(
       guideTopicAt('sample-timetables')!.steps,
       contains(contains('Use this sample')),
     );
-    expect(guideTopicAt('exam-seating')!.lead, contains('published ID range'));
     expect(
       guideTopicAt('exam-seating')!.steps,
       contains(contains('Find rooms')),

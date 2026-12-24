@@ -3,6 +3,7 @@ import '../../constants/app_constants.dart';
 import '../../models/branch_group.dart';
 import '../../utils/branch_constants.dart' as constants;
 import 'branch_structure_service.dart';
+import 'server_reads.dart';
 
 export '../../models/branch_group.dart';
 
@@ -31,7 +32,7 @@ class BranchGroupService {
   /// Loads the saved groups. If there are none, proposes some by clustering
   /// branches with the same first-year CDCs, unsaved.
   Future<List<BranchGroup>> loadGroups() async {
-    final doc = await _branchesRef.doc(groupsDocId).get();
+    final doc = await _branchesRef.doc(groupsDocId).read();
     final raw = doc.data()?['groups'] as List?;
     if (raw != null && raw.isNotEmpty) {
       final groups = raw
@@ -43,7 +44,7 @@ class BranchGroupService {
   }
 
   Future<List<BranchGroup>> _bootstrapFromSignatures() async {
-    final snap = await _branchesRef.get();
+    final snap = await _branchesRef.read();
     final bySignature = <String, BranchGroup>{};
     var index = 0;
     for (final doc in snap.docs) {

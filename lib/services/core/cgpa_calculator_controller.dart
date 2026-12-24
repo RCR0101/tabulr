@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/app_constants.dart';
 import '../../models/cgpa_data.dart';
 import '../../models/course_type.dart';
@@ -7,6 +10,7 @@ import '../data/cgpa_service.dart';
 import '../data/course_guide_service.dart';
 import '../data/courses_master_service.dart';
 import '../parsers/performance_sheet_parser.dart';
+import '../ui/secure_logger.dart';
 import 'course_catalog_service.dart';
 
 /// Outcome of [CGPACalculatorController.saveSemester]: distinguishes a real
@@ -49,6 +53,70 @@ class CGPACalculatorController extends ChangeNotifier {
     _dirtySemesters.removeWhere(
       (s) => saved.contains(s) && _edits[s] == before[s],
     );
+  }
+
+  /// Each semester as last loaded or saved.
+  Map<String, String> _saved = {};
+
+  String? get _draftKey {
+    final account = _cgpa.accountId;
+    return account == null
+        ? null
+        : '${StorageKeys.cgpaDraftPrefix}${account}_${_profileId ?? 'main'}';
+  }
+
+  /// Keeps the unsaved semesters on this device, or clears the copy when there
+  /// are none.
+  Future<void> _keepDraft() async {
+    final key = _draftKey;
+    if (key == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (_dirtySemesters.isEmpty) {
+      await prefs.remove(key);
+      return;
+    }
+    await prefs.setString(
+      key,
+      jsonEncode({
+        for (final s in _dirtySemesters)
+          if (_cgpaData.semesters[s] != null)
+            s: {'was': _saved[s], 'now': _cgpaData.semesters[s]!.toJson()},
+      }),
+    );
+  }
+
+  /// Whether the last load brought back grades that had not been uploaded.
+  bool get restoredDraft => _restoredDraft;
+  bool _restoredDraft = false;
+
+  /// Puts back semesters that never reached the account, except where the
+  /// account has changed since.
+  Future<void> _restoreDraft() async {
+    _restoredDraft = false;
+    final key = _draftKey;
+    if (key == null) return;
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(key);
+      if (raw == null) return;
+      (jsonDecode(raw) as Map<String, dynamic>).forEach((name, entry) {
+        if (_cgpaData.unreadable.contains(name)) return;
+        if (entry['was'] != _saved[name]) return;
+        _cgpaData = _cgpaData.copyWith(
+          semesters: {
+            ..._cgpaData.semesters,
+            name: SemesterData.fromJson(entry['now']),
+          },
+        );
+        if (!_semesters.contains(name)) _semesters.add(name);
+        _markDirty(name);
+        _restoredDraft = true;
+      });
+      await _keepDraft();
+    } catch (e) {
+      SecureLogger.warning('CGPA', 'Unsaved grades could not be restored', {
+        'error': e.toString(),
+      });
+    }
   }
 
   /// The record being edited: null is the main one, else a profile id.
@@ -121,6 +189,11 @@ class CGPACalculatorController extends ChangeNotifier {
     }
 
     _dirtySemesters.clear();
+    _saved = {
+      for (final s in cgpaData.semesters.entries)
+        s.key: jsonEncode(s.value.toJson()),
+    };
+    await _restoreDraft();
     _isLoading = false;
     notifyListeners();
   }
@@ -143,6 +216,7 @@ class CGPACalculatorController extends ChangeNotifier {
     }
 
     final before = Map.of(_edits);
+    final sent = jsonEncode(semesterData.toJson());
     _isSaving = true;
     notifyListeners();
 
@@ -152,7 +226,11 @@ class CGPACalculatorController extends ChangeNotifier {
       profileId: _profileId,
     );
 
-    if (success) _markSaved([semesterName], before);
+    if (success) {
+      _saved[semesterName] = sent;
+      _markSaved([semesterName], before);
+    }
+    await _keepDraft();
     _isSaving = false;
     notifyListeners();
     return success ? SemesterSaveResult.saved : SemesterSaveResult.failed;
@@ -440,10 +518,20 @@ class CGPACalculatorController extends ChangeNotifier {
       if (data != null) semestersToSave[semName] = data;
     }
     final before = Map.of(_edits);
+    final sent = {
+      for (final s in semestersToSave.entries)
+        s.key: jsonEncode(s.value.toJson()),
+    };
     final success =
         await _cgpa.saveAllSemesters(semestersToSave, profileId: _profileId);
-    // These were just persisted; drop any prior dirty flags for them.
-    if (success) _markSaved(semestersToSave.keys, before);
+    if (success) {
+      _saved.addAll(sent);
+      _markSaved(semestersToSave.keys, before);
+    } else {
+      semestersToSave.keys.forEach(_markDirty);
+      notifyListeners();
+    }
+    await _keepDraft();
 
     return (
       importedCount: parsed.totalCourses - leftOut.length,

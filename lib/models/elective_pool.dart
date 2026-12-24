@@ -18,14 +18,11 @@ enum ElectivePool {
 
   String get blurb => switch (this) {
         ElectivePool.discipline =>
-          'Electives from your own discipline, filtered to what is offered '
-              'this semester and does not clash with your core courses.',
+          "Electives from your own branch that run this semester and don't clash with your core courses.",
         ElectivePool.humanities =>
-          'The HUEL pool for your branch and semester.',
+          'Humanities electives for your branch and semester.',
         ElectivePool.open =>
-          'Every offered course outside the CDC, DEL and HUEL requirements of '
-              'your branch. A DEL counts as an OPEL once your DEL requirement '
-              'is met, and a HUEL once your HUEL requirement is met.',
+          "Courses this semester that aren't a CDC, DEL or HUEL for your branch. Extra DELs and HUELs also count as OPELs once you have enough of them.",
       };
 }
 

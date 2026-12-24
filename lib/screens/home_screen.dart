@@ -236,7 +236,7 @@ class _HomeScreenState extends State<HomeScreen>
       String errorMessage = 'Error loading timetable: $e';
       if (e.toString().contains('No course data available')) {
         errorMessage =
-            'Course data is not available. Please contact the administrator to upload the latest timetable data.';
+            'Courses for this campus have not been added yet. Please check back soon.';
       }
       showErrorDialog(errorMessage);
     }

@@ -6,6 +6,7 @@ import '../models/prerequisite.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/local_cache_service.dart';
 import '../utils/course_code.dart';
+import '../services/data/server_reads.dart';
 
 /// Reads the prerequisite catalogue, cached in memory and on disk.
 class PrerequisitesRepository {
@@ -59,7 +60,7 @@ class PrerequisitesRepository {
     }
 
     final readAt = DateTime.now();
-    final snapshot = await _prereqsRef.get();
+    final snapshot = await _prereqsRef.read();
     final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
     _cache = rawDocs
         .map((m) => CoursePrerequisites.fromMap(m))

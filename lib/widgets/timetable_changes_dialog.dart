@@ -7,7 +7,8 @@ import 'common/app_dialog.dart';
 import 'common/app_button.dart';
 
 /// Tells the student what a course-data upload changed in their timetable: a
-/// toast, with the full diff behind "Show details".
+/// toast, with the full diff behind "Show details". When a course was taken off,
+/// the details open by themselves.
 class TimetableChangesNotice {
   const TimetableChangesNotice._();
 
@@ -19,17 +20,24 @@ class TimetableChangesNotice {
   ) {
     if (reconciliation == null || !reconciliation.hasChanges) return;
 
+    if (reconciliation.droppedCourses.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) _show(context, reconciliation);
+      });
+      return;
+    }
+
     final updated = reconciliation.updatedCount;
     final removed = reconciliation.removedCount;
     final String message;
     if (updated > 0 && removed > 0) {
-      message = 'Course data was updated: ${_courses(updated)} changed and '
-          '${_courses(removed)} no longer offered.';
+      message = 'Course data was updated: ${_sections(updated)} changed and '
+          '${_sections(removed)} no longer offered.';
     } else if (removed > 0) {
-      message = '${_courses(removed)} in your timetable '
+      message = '${_sections(removed)} in your timetable '
           '${removed == 1 ? 'is' : 'are'} no longer offered.';
     } else {
-      message = 'Course data was updated: ${_courses(updated)} in your '
+      message = 'Course data was updated: ${_sections(updated)} in your '
           'timetable changed.';
     }
 
@@ -40,16 +48,23 @@ class TimetableChangesNotice {
     );
   }
 
-  static String _courses(int n) => n == 1 ? '1 course' : '$n courses';
+  static String _sections(int n) => n == 1 ? '1 section' : '$n sections';
 
   static void _show(
     BuildContext context,
     TimetableReconciliation reconciliation,
   ) {
+    final dropped = reconciliation.droppedCourses.length;
     AppDialog.adaptive(
       context: context,
-      title: 'What changed',
-      subtitle: 'Your sections were kept. Details were updated for you.',
+      title: switch (dropped) {
+        0 => 'What changed',
+        1 => '1 course removed',
+        _ => '$dropped courses removed',
+      },
+      subtitle: dropped == 0
+          ? 'Your sections were kept. Details were updated for you.'
+          : 'Not offered this semester, so taken off your timetable.',
       icon: Icons.sync_rounded,
       content: _ChangesList(reconciliation: reconciliation),
       actions: [
@@ -114,7 +129,11 @@ class _ChangeCard extends StatelessWidget {
                 ),
               ),
               if (change.isRemoved)
-                _pill(context, 'No longer offered', scheme.error),
+                _pill(
+                  context,
+                  change.courseDropped ? 'Removed' : 'Section gone',
+                  scheme.error,
+                ),
             ],
           ),
           if (change.courseTitle.isNotEmpty &&
@@ -131,8 +150,11 @@ class _ChangeCard extends StatelessWidget {
           const SizedBox(height: 8),
           if (change.isRemoved)
             Text(
-              'Kept in your timetable so nothing is lost. You may want to '
-              'remove or replace it.',
+              change.courseDropped
+                  ? 'Not in the current timetable. It was at '
+                      '${_oldTiming(change)}.'
+                  : 'The course still runs, but without this section. Pick '
+                      'another one.',
               style: TextStyle(fontSize: 12, color: scheme.error),
             )
           else
@@ -192,6 +214,11 @@ class _ChangeCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static String _oldTiming(SectionChange change) {
+    final timing = TimeSlotInfo.getFormattedSchedule(change.oldSection.schedule);
+    return timing.isEmpty ? 'no set time' : timing;
   }
 
   (String, String) _values(String field, SectionChange change) {

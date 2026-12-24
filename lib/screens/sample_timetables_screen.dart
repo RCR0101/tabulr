@@ -461,7 +461,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Choose your branch and semester once. Tabulr will build and rank clash-free sample timetables from the published CDCs.',
+                              'Choose your branch and semester to see timetables with your compulsory courses and no clashes.',
                               style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(color: scheme.onSurfaceVariant),
                             ),

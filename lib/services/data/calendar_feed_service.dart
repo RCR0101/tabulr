@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../constants/app_constants.dart';
+import 'server_reads.dart';
 
 /// A timetable's live calendar link, `webcal://tabulr.net/cal/<token>.ics`. The
 /// token is the `calendar_feeds` doc id; deleting the doc turns the link off.
@@ -23,7 +24,7 @@ class CalendarFeedService {
         .where('owner', isEqualTo: owner)
         .where('timetableId', isEqualTo: timetableId)
         .limit(1)
-        .get();
+        .read();
     if (existing.docs.isNotEmpty) return existing.docs.first.id;
     final ref = _col.doc();
     await ref.set({
@@ -40,7 +41,7 @@ class CalendarFeedService {
     final links = await _col
         .where('owner', isEqualTo: owner)
         .where('timetableId', isEqualTo: timetableId)
-        .get();
+        .read();
     await Future.wait(links.docs.map((d) => d.reference.delete()));
   }
 }

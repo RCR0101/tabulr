@@ -5,6 +5,7 @@ import '../../constants/app_constants.dart';
 import 'admin_audit_logger.dart';
 import 'auth_service.dart';
 import 'local_cache_service.dart';
+import 'server_reads.dart';
 
 class AcadDrivesService {
   static final AcadDrivesService _instance = AcadDrivesService._();
@@ -197,7 +198,7 @@ class AcadDrivesService {
     if (fileToken == null) await fetchAllCoursesData(refresh: true);
     // One get per id: the rules refuse queries here, which would let anyone
     // page through every file.
-    final docs = await Future.wait([for (final id in fileIds) _filesRef.doc(id).get()]);
+    final docs = await Future.wait([for (final id in fileIds) _filesRef.doc(id).read()]);
     return [
       for (final doc in docs)
         // Marks lists taken out of Acad Drives stay out of bookmarks too.
@@ -218,7 +219,7 @@ class AcadDrivesService {
     final fixes = _fixes ??= {
       for (final d in (await _firestore
               .collection(FirestoreCollections.acadDrivesOverrides)
-              .get())
+              .read())
           .docs)
         d.id: d.data(),
     };
@@ -276,7 +277,7 @@ class AcadDrivesService {
     final sourceRef = _firestore
         .collection(FirestoreCollections.acadDrivesSources)
         .doc(name.replaceAll('/', '-').trim());
-    if ((await sourceRef.get()).exists) return false;
+    if ((await sourceRef.read()).exists) return false;
 
     final data = submission.data();
     final reviewer = AuthService().userEmail;

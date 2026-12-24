@@ -7,6 +7,7 @@ import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
 import '../../constants/app_constants.dart';
+import 'server_reads.dart';
 
 class CourseMasterEntry {
   final String courseCode;
@@ -80,8 +81,7 @@ class CoursesMasterService {
           .doc(campusId)
           .collection(FirestoreCollections.catalog)
           .doc(FirestoreCollections.coursesMasterBundle)
-          .get()
-          .timeout(AppDurations.startupReadTimeout);
+          .read();
       if (!doc.exists) return null;
       final raw = doc.data()?['entriesJson'] as String?;
       if (raw == null || raw.isEmpty) return null;
@@ -89,7 +89,9 @@ class CoursesMasterService {
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
       return entries.isEmpty ? null : entries;
-    } catch (_) {
+    } catch (e) {
+      // The per-document scan would only fail too, thousands of reads later.
+      if (isConnectionFailure(e)) rethrow;
       return null;
     }
   }
@@ -148,8 +150,7 @@ class CoursesMasterService {
           .collection(FirestoreCollections.campuses)
           .doc(campusId)
           .collection(FirestoreCollections.coursesMaster)
-          .get()
-          .timeout(AppDurations.startupReadTimeout);
+          .read();
 
       final docs = snapshot.docs.map((doc) => doc.data()).toList();
       await _commit(campusId, docs, readAt: readAt);

@@ -34,7 +34,7 @@ import '../services/core/timetable_service.dart';
 import '../widgets/cgpa/course_selection_dialog.dart';
 import '../widgets/cgpa/semester_list.dart';
 import '../widgets/cgpa/performance_sheet_preview_dialog.dart';
-import '../widgets/common/app_dropdown.dart';
+import '../widgets/cgpa/grade_picker.dart';
 
 class CGPACalculatorScreen extends StatefulWidget {
   const CGPACalculatorScreen({super.key});
@@ -352,6 +352,12 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     if (_controller.semesters.isNotEmpty) {
       _rebuildTabController();
     }
+    if (_controller.restoredDraft) {
+      ToastService.showInfo(
+        'We brought back grades that hadn\'t been saved to your account. '
+        'Check them, then press Save.',
+      );
+    }
     if (mounted) {
       // Robust auto-start (survives the cold-start auth/layout race); the
       // skipper spotlight is handled internally when the tour is already done.
@@ -372,7 +378,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       case SemesterSaveResult.nothingToSave:
         ToastService.showInfo('Nothing to save');
       case SemesterSaveResult.failed:
-        ToastService.showError('Couldn\'t save semester');
+        ToastService.showWarning(
+          'Couldn\'t reach your account, so these grades are saved on this '
+          'device. Press Save again when you\'re back online.',
+        );
       case SemesterSaveResult.unreadable:
         ToastService.showError(
           "Not saved: what you had in this semester couldn't be loaded, and "
@@ -481,7 +490,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             'Imported ${importResult.importedCount} courses from ${parsed.semesters.length} semesters',
           );
         } else {
-          ToastService.showError('Couldn\'t save imported data');
+          ToastService.showWarning(
+            'Your grades were imported, but we couldn\'t reach your account. '
+            'They are saved on this device. Press Save when you\'re back online.',
+          );
         }
       }
     } catch (e) {
@@ -1232,10 +1244,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           const SizedBox(width: 12),
           SizedBox(
             width: 164,
-            child: _buildGradeSelector(
-              course.grade,
-              normal ? CGPAService.normalGrades : CGPAService.atcGrades,
-              (value) => _controller.updateGrade(semesterName, index, value),
+            child: GradePicker(
+              value: course.grade,
+              grades: normal ? CGPAService.normalGrades : CGPAService.atcGrades,
+              onChanged: (g) => _controller.updateGrade(semesterName, index, g),
             ),
           ),
           IconButton(
@@ -1247,33 +1259,6 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildGradeSelector(
-    String? selectedGrade,
-    List<String> gradeOptions,
-    Function(String?) onChanged,
-  ) {
-    return AppDropdown<String>(
-      value: selectedGrade,
-      isExpanded: true,
-      decoration: AppDesign.inputDecoration(
-        context,
-        hint: 'Grade',
-        dense: true,
-      ),
-      items: [
-        for (final grade in gradeOptions)
-          DropdownMenuItem(
-            value: grade,
-            child: Text(
-              '$grade  ·  ${CGPACalculatorController.getGradeDescription(grade).replaceFirst('Grade Points', 'points')}',
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-      ],
-      onChanged: onChanged,
     );
   }
 

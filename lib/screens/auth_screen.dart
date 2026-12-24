@@ -180,7 +180,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Text(
-            'Timetables, academic progress, exams, and campus resources in one precise workspace.',
+            'Make your timetable, track your CGPA, and find exam rooms and past papers.',
             style: theme.textTheme.bodyLarge?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.55,
@@ -242,7 +242,7 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Sign in to sync your plans, or explore locally as a guest.',
+            'Sign in to save your work, or look around as a guest.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
             ),

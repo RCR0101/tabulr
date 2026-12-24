@@ -425,7 +425,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
         children: [
           if (widget.dialogTitle == null) ...[
           Text(
-            'Select your degree and semester. Tabulr will resolve the published Core Discipline Course package for you.',
+            'Choose your degree and semester to add its compulsory courses.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -488,7 +488,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       children: [
         Text(
           choices.length == 1
-              ? 'One CDC has alternatives. Pick the course you are taking.'
+              ? 'You can choose between courses for one of these. Pick the one you are taking.'
               : '${choices.length} CDCs have alternatives. Pick one course from each group.',
           style: Theme.of(
             context,

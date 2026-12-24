@@ -130,8 +130,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(width: AppDesign.spacingSm),
           Expanded(
             child: Text(
-              'These defaults pre-fill things like your exam-seating ID and '
-              'CDC auto-load, so you don\'t re-enter them everywhere.',
+              'Tabulr uses these to find your exam rooms and add your compulsory courses, so you only type them once.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: scheme.onSurface.withValues(alpha: 0.75),
               ),

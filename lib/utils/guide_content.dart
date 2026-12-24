@@ -122,19 +122,19 @@ final List<GuideSection> guideSections = [
     title: 'Getting started',
     anchor: 'start',
     icon: Icons.play_circle_outline,
-    blurb: 'What Tabulr is, and how to find your way around it.',
+    blurb: 'What Tabulr does and where to find things.',
     topics: [
       const GuideTopic(
         title: 'What Tabulr is',
         anchor: 'what-is-tabulr',
         icon: Icons.calendar_month_rounded,
         lead:
-            "Tabulr is a free, open-source academic companion for BITS Pilani students across Pilani, Goa and Hyderabad. Build a clash-free timetable from the course catalogue, plan your academic record, and find exam rooms, resources and course updates. Some previously loaded data is cached locally; signing in, fresh data, sharing, resources and community features need a connection.",
+            'Tabulr is a free app for BITS Pilani students in Pilani, Goa and Hyderabad. It helps you build a timetable with no clashes, work out your CGPA, choose electives, and find your exam room, past papers and professors.',
         steps: [
-          'Pick your campus, then build a timetable (or auto-generate one) from the course catalogue.',
-          'Tabulr checks every clash for you, including exam dates months out.',
-          'Plan your CGPA, minors and electives, share and export, all from the same data.',
-          'Look up exam rooms, professors, and crowd-sourced notes and announcements for your courses.',
+          'Pick your campus, then build a timetable yourself or let Tabulr make one for you.',
+          'Tabulr checks for clashes as you go, exams included.',
+          'Add your grades to plan your CGPA, minors and electives.',
+          'Look up exam rooms, faculty and course material when you need them.',
         ],
         keywords: ['about', 'what is this', 'intro', 'overview', 'bits'],
       ),
@@ -143,11 +143,11 @@ final List<GuideSection> guideSections = [
         anchor: 'signing-in',
         icon: Icons.login,
         lead:
-            "Public lookups such as Electives, Exam Seating and Academic Rules are available without an account. Sign in with Google to save and sync your timetables and academic record. Guest timetables are saved in this browser only, so clearing browser data or switching devices loses them. Export anything you want to keep. Choose the correct campus before planning.",
+            'Sign in with Google to save your timetables and grades and see them on any device. You can look around without an account, but anything you make as a guest stays in this browser. If you clear your browser or change devices, it is gone.',
         steps: [
-          "Sign in, then choose your campus from the selector on My timetables.",
-          "Set your ID, branch and semester in Profile to prefill planning tools.",
-          "Keep an exported .tt backup of guest work; do not treat the guest editor as cloud storage.",
+          'Sign in, then choose your campus on My timetables.',
+          'Fill in your ID, branch and semester in Profile so other pages can use them.',
+          'Staying a guest? Export a .tt file of anything you want to keep.',
         ],
         keywords: [
           'google',
@@ -165,15 +165,15 @@ final List<GuideSection> guideSections = [
         anchor: 'finding-your-way',
         icon: Icons.explore_outlined,
         lead:
-            "The app is organised into Timetables, Degree, Week & Exams and Explore. The tabs within each workspace keep related tools together, without mixing their data or changing what they do. Help & support lives in the desktop sidebar and the mobile More menu. Search with Ctrl+K or Cmd+K to jump to a feature, action or guide topic.",
+            "Tabulr has four main areas: Timetables, Degree, Week & Exams and Explore. Related pages sit in tabs at the top of each. If you can't find something, press Ctrl+K (Cmd+K on a Mac) and search for it.",
         steps: [
-          "Timetables: your saved and archived weeks, plus generated samples. Compare remains a timetable action.",
-          "Degree: CGPA Calculator, Curriculum, Electives, Minors and Degree Audit.",
-          "Week & Exams: Exam Seating, Calendar, Free Time and, for eligible Hyderabad accounts, Updates.",
-          "Explore: Acad Drives, Course Catalog and Faculty.",
-          "Help & support: Using Tabulr, Academic Rules, Report a Problem and About.",
-          "Search with Ctrl+K or Cmd+K using prefixes (> actions, ? guides, @ saved plans & courses) or tap any filter chip.",
-          "Page info opens a short explanation and a link to its full guide topic. Guided tours are available on selected screens, not every page.",
+          'Timetables: your saved timetables, past semesters and samples.',
+          'Degree: CGPA Calculator, Curriculum, Electives, Minors and Degree Audit.',
+          'Week & Exams: Exam Seating, Calendar, Free Time and, for Hyderabad students, Updates.',
+          'Explore: Acad Drives, Course Catalog and Faculty.',
+          'Help & support: this guide, Academic Rules, Report a Problem and About. On a phone, it is under More.',
+          'In search, start with > for actions, ? for help topics, or @ for your timetables and courses.',
+          'The info button on a page tells you what the page does. Some pages also have a short tour.',
         ],
         keywords: [
           'navigation',
@@ -192,15 +192,21 @@ final List<GuideSection> guideSections = [
     title: 'Building a timetable',
     anchor: 'build',
     icon: Icons.grid_view_rounded,
-    blurb: 'From an empty grid to a clash-free week you can share and export.',
+    blurb: 'Make a timetable with no clashes, then share or export it.',
     topics: [
       GuideTopic(
         title: 'Your timetables',
         anchor: 'your-timetables',
         icon: Icons.schedule,
         lead:
-            "My timetables is your plan library. Each card surfaces its courses, credit load, last update and workload before you open the editor. New, Import and Compare sit beside the list heading; campus and sorting stay in the slim toolbar below. Rename, duplicate or delete from a card menu or swipe shortcut. Choose Custom Order to reveal drag handles. Past-semester plans remain grouped under archives.",
+            'My timetables is where all your timetables live. Each card shows its courses, credits and when you last changed it. You can make as many as you like, so try out different versions of your semester.',
         pageInfo: PageInfoHelper.timetableList,
+        steps: [
+          'Use New to start one, or Import to open one a friend shared.',
+          'Open the menu on a card to rename, duplicate or delete it, or to set it as your default.',
+          'Sort by Custom Order to drag cards into the order you want.',
+          'Timetables from past semesters are kept separately, under archives.',
+        ],
         keywords: [
           'home',
           'list',
@@ -216,14 +222,15 @@ final List<GuideSection> guideSections = [
         anchor: 'the-editor',
         icon: Icons.edit_calendar_outlined,
         lead:
-            'The editor is one scheduling workspace: the course browser sits '
-            'beside the timetable on desktop and opens from the bottom dock on '
-            'mobile. Use Catalog to find sections; My Plan keeps selected '
-            'courses and their exam schedule together. Save state, undo and '
-            'redo live in the editor header, while view controls stay directly '
-            'above the grid. Tabulr asks before leaving with unsaved changes.',
+            'This is where you build a timetable. On a computer, courses are on one side and your week is on the other. On a phone, open the courses from the bar at the bottom.',
         pageInfo: PageInfoHelper.timetableCreator,
         visuals: [GuideVisual.weekGrid],
+        steps: [
+          'Catalog lets you search for courses. My Plan shows the ones you picked, with their exam dates.',
+          'Undo, redo and save are at the top. Options for how the week looks are just above it.',
+          'If you leave with unsaved changes, Tabulr asks first.',
+          'If a course is dropped from the official timetable, Tabulr removes it from yours and tells you which one.',
+        ],
         keywords: ['grid', 'week', 'edit', 'undo', 'redo', 'save'],
       ),
       const GuideTopic(
@@ -231,18 +238,12 @@ final List<GuideSection> guideSections = [
         anchor: 'views',
         icon: Icons.view_week_outlined,
         lead:
-            'The same classes, laid out your way. Week puts hours down the '
-            'side and days across, like the printed timetable. Day rows flips '
-            'it. Agenda lists every class in order. On a phone, Day opens on '
-            'today and you swipe to the next; your choice there does not change '
-            'the layout on your computer. You can also '
-            'set how tall the rows are and which details each block shows, so a '
-            'dense week stays readable.',
+            'You can see the same classes in a few ways. Week looks like the printed timetable, with days across the top. Day rows turns that on its side. Agenda is a simple list in order. On a phone, Day opens on today and you swipe to change days.',
         visuals: [GuideVisual.agenda],
         steps: [
-          'Layout: Week, Day rows or Agenda, and Day on a phone.',
-          'Size: compact through extra large, or "fit" to get the whole week on one screen.',
-          'Fields: hide the room or the instructor when blocks get crowded.',
+          'Choose Week, Day rows or Agenda. Phones also have Day. Your choice on a phone does not change your computer.',
+          'Change the size from compact to extra large, or choose Fit to see the whole week at once.',
+          'If the blocks look crowded, hide the room or the instructor.',
         ],
         keywords: [
           'layout',
@@ -263,17 +264,13 @@ final List<GuideSection> guideSections = [
         anchor: 'adding-courses',
         icon: Icons.add_circle_outline,
         lead:
-            'Add / Replace opens the full course catalogue for your campus. Search '
-            'by code or by name, open a course, and pick the lecture, tutorial '
-            'and practical sections you want. Sections that would clash with '
-            'what you already have are marked before you pick them, so you are '
-            'not fixing a mistake afterwards.',
+            'Add / Replace lets you search every course at your campus. Open a course and pick its lecture, tutorial and practical sections. Any section that clashes is marked before you pick it.',
         steps: [
           'Tap Add / Replace in the editor.',
-          'Search for the course code (CS F211) or part of its title.',
-          'Point at a section to see it on your week before adding it. On a phone, tap the section.',
-          'Pick one section of each type the course requires (L, T, P).',
-          'Anything left half-picked is flagged on the grid until you finish it.',
+          'Search for a course code (CS F211) or part of its name.',
+          'Point at a section to see it on your week first. On a phone, tap the section.',
+          'Pick one section of each type the course has: L for lecture, T for tutorial, P for practical.',
+          'If you still need to pick a section, your timetable shows a reminder.',
         ],
         visuals: [GuideVisual.courseCards],
         pageInfo: PageInfoHelper.addSwap,
@@ -295,15 +292,15 @@ final List<GuideSection> guideSections = [
         anchor: 'swapping-sections',
         icon: Icons.swap_horiz,
         lead:
-            "Replace one helps when a section fills up at registration, or when you want a different course. It lists the options that work, starting with the ones that change least. An option may move sections of up to two other courses; it lists each one and shows the new week before you use it.",
+            'Use Replace one when a section is full, or when you want a different course. Tabulr shows the changes that work, starting with the ones that move the least. Some of them move sections of other courses too, two at most. You always see the new week before you accept it.',
         steps: [
-          "Open Add / Replace, choose Replace one and pick the course.",
-          "Section is full: say which of your sections is full. If an option is full as well, tap Full too.",
-          "Swap the course: search, or pick from electives. Courses that fit your week come first.",
-          "Tap the bookmark on a course to save it as a backup. Backups stay at the top, in the order you saved them.",
-          "Open What should stay the same? to keep free days or instructors, or to stop a course from moving.",
-          "Tap an option to see the new week, then Use this week, then save. Undo works as usual.",
-          "An option moves at most two other sections, so finding none does not prove that no timetable works.",
+          'Open Add / Replace, choose Replace one and pick the course.',
+          'Section is full: say which of your sections is full. If an option turns out to be full as well, tap Full too.',
+          'Swap the course: search for one, or pick an elective. Courses that fit your week come first.',
+          'Tap the bookmark on a course to save it as a backup. Backups stay at the top, in the order you saved them.',
+          'Open What should stay the same? to keep free days or instructors, or to stop a course from moving.',
+          'Tap an option to see the new week, then tap Use this week and save. You can still undo it.',
+          'If nothing is found, a bigger reshuffle might still work. Tabulr only looks at moving up to two other sections.',
         ],
         pageInfo: PageInfoHelper.quickReplace,
         keywords: [
@@ -320,18 +317,12 @@ final List<GuideSection> guideSections = [
         anchor: 'clashes',
         icon: Icons.warning_amber_rounded,
         lead:
-            'Two kinds of collision matter and Tabulr checks both. A class '
-            'clash is two sections in the same hour on the same day; that one '
-            'is obvious the moment you see the grid. An exam clash is two '
-            'papers in the same slot months later, which is the one that '
-            'actually catches people out. Tabulr also stops you picking two '
-            'sections of the same course, and warns when a compre and a class '
-            'collide.',
+            'Two classes at the same time is a class clash, and you can see it on the grid. Two exams at the same time is an exam clash, and that one is easy to miss. Tabulr checks for both. It also stops you from picking two sections of the same type for one course.',
         visuals: [GuideVisual.clashes],
         steps: [
-          'Red: a real conflict; the combination will not work.',
-          'Amber: worth knowing about, but you can proceed.',
-          'The banner stays collapsed to one line so the grid keeps its space; tap it for the detail.',
+          'Red means it will not work. Something has to change.',
+          'Amber means you should know about it, but you can go ahead.',
+          'Tap the message above your timetable to see what is clashing.',
         ],
         keywords: [
           'clash',
@@ -350,13 +341,7 @@ final List<GuideSection> guideSections = [
         anchor: 'credits',
         icon: Icons.schedule_outlined,
         lead:
-            'Which number you count in depends on when you joined. The 2026 '
-            'batch onwards registers in credit hours; the 2025 batch and '
-            'earlier register in units. A timetable counts one way or the '
-            'other, never both, so pick yours with the toggle and Tabulr '
-            'will only offer courses that are on offer that way. It also '
-            'keeps a running total against the semester cap, so you know when '
-            'you are overloaded before registration tells you.',
+            'If you joined in 2026 or later, you register in credit hours. If you joined in 2025 or earlier, you register in units. Choose yours with the switch, and Tabulr will only show courses you can take that way. It adds up your total and tells you if you go over the semester limit.',
         visuals: [GuideVisual.coursesTab],
         keywords: [
           'credits',
@@ -369,22 +354,17 @@ final List<GuideSection> guideSections = [
         ],
       ),
       const GuideTopic(
-        title: 'Reading the week at a glance',
+        title: 'Timetable stats',
         anchor: 'stats',
         icon: Icons.insights_outlined,
         lead:
-            'Stats shows your week as one strip per day, with your classes and '
-            'the gaps between them, and the other sections that fit. '
-            'Tabulr does not decide which week is better: pick what matters to '
-            'you, such as finishing earlier or having more breaks, and the '
-            'closest matches come first. Point at an option, or tap it on a '
-            'phone, to see that week. The Exams tab lists your exams with the '
-            'free days before each one.',
+            "Stats shows each day as a strip, with your classes and the gaps between them. It also shows other sections that fit your week. Tabulr won't tell you which week is better. Pick what matters to you, like finishing early or having more breaks, and the closest matches come first.",
         steps: [
-          'Open Stats from the editor toolbar, or from a timetable card.',
+          'Open Stats from the editor, or from a card on My timetables.',
           'Pick what matters to you. Tabulr remembers it on this device.',
-          'Look at an option on the week, then choose Switch. Undo puts it back.',
-          'Check that the section has seats left before you register.',
+          'Point at an option to see that week, or tap it on a phone. Tap Switch to use it, and Undo to go back.',
+          'The Exams tab lists your exams and the free days before each one.',
+          'Before you register, check that the section still has seats.',
         ],
         visuals: [GuideVisual.stats],
         keywords: [
@@ -402,18 +382,14 @@ final List<GuideSection> guideSections = [
         anchor: 'auto-generate',
         icon: Icons.auto_awesome_mosaic,
         lead:
-            'Tell Tabulr which courses you need and what a good week looks like '
-            'to you, and it builds the options. You can cap hours per day, '
-            'block out mornings or evenings, avoid particular instructors or '
-            'lab slots, and say which of those matter most. Results come back '
-            'ranked, and none of them clash. That part is not negotiable.',
+            'Choose your courses and what you want from your week, and Tabulr builds timetables for you. You can limit hours in a day, keep mornings or evenings free, or avoid an instructor. None of the results have clashes, and the closest to what you asked for come first.',
         steps: [
-          'Pick the courses you must take.',
-          'Set your constraints: max hours a day, slots to avoid, instructors to prefer or avoid.',
-          'Say what matters most: a free day, late starts, short days.',
-          'Generate, then flip through the ranked options and keep one.',
-          'Open Why this rank to inspect the explanation, or Protect strength to preserve an advantage while refining.',
-          'If hard constraints produce no matches, review the offered relaxation actions. The app only relaxes what you choose.',
+          'Pick the courses you have to take.',
+          "Add any limits: most hours in a day, times to avoid, instructors you want or don't want.",
+          'Say what matters most: a free day, late starts or short days.',
+          'Tap Generate, look through the results and keep the one you like.',
+          'Why this rank explains why a result is where it is. Protect strength keeps something you like about it while you change the rest.',
+          'If nothing matches, Tabulr suggests limits you could loosen. It never loosens one without asking.',
         ],
         visuals: [GuideVisual.generatorResult, GuideVisual.rankingImportance],
         pageInfo: PageInfoHelper.generator,
@@ -434,10 +410,7 @@ final List<GuideSection> guideSections = [
         anchor: 'trim',
         icon: Icons.content_cut,
         lead:
-            'For when you have added more than you can register for. Trim to '
-            'Fit takes an overloaded timetable and works out which courses to '
-            'drop to get under the cap, keeping the ones you mark as '
-            'non-negotiable and losing as little as it can.',
+            'Added more than you can register for? Trim to Fit finds which courses to drop so you are back under the limit. Mark the ones you must keep, and it drops as little as possible.',
         pageInfo: PageInfoHelper.trimTimetable,
         keywords: [
           'trim',
@@ -453,13 +426,13 @@ final List<GuideSection> guideSections = [
         anchor: 'sample-timetables',
         icon: Icons.calendar_view_week,
         lead:
-            "Sample Timetables starts with CDC selection directly on the page: choose your branch, semester and optional second branch, then answer any core-course choices. Tabulr generates and ranks clash-free options from the published package; these are generated results, not fixed templates. After generation, Change reopens a prefilled dialog so you can try another package without repeating the setup from memory.",
+            "Not sure where to start? Choose your branch and semester, and Tabulr makes a few timetables with your compulsory courses. They have no clashes and use this semester's real sections.",
         steps: [
-          'Choose the branch and semester in the setup card, then generate samples.',
-          'If a CDC slot offers alternatives, select the course you actually take.',
-          'Swipe through the ranked results and open Use this sample on the one you want.',
-          'Add it to the current editor, save it as a new timetable, or explicitly replace a saved plan.',
-          'Use Change after generation to reopen the current CDC selection in a dialog.',
+          'Choose your branch and semester. Add your second branch if you are a dual degree student.',
+          'If you can choose between two courses, pick the one you are taking.',
+          'Look through the results and tap Use this sample on the one you want.',
+          'Add it to your open timetable, save it as a new one, or replace one you already have.',
+          'Tap Change to try another branch or semester.',
         ],
         pageInfo: PageInfoHelper.sampleTimetables,
         keywords: [
@@ -478,14 +451,11 @@ final List<GuideSection> guideSections = [
         anchor: 'sharing',
         icon: Icons.share,
         lead:
-            'Every timetable can be turned into a short code and a link. Send '
-            'either to a friend and they get a copy of your week in one tap; '
-            'they can edit theirs without touching yours. Pasting a link or a '
-            'bare code both work, so it does not matter which one they sent.',
+            'You can share any timetable with a link or a short code. Your friend gets their own copy, so nothing they change affects yours.',
         steps: [
-          'Share from the editor to get a link like tabulr.net/s/ABC123.',
-          'On the other end, Import and paste the link or the code.',
-          'The copy is theirs. Later edits on either side stay separate.',
+          'Tap Share in the editor to get a link like tabulr.net/s/ABC123.',
+          'Your friend opens the link, or taps Import and pastes the link or the code.',
+          'If you change your timetable later, share it again. Their copy does not update.',
         ],
         keywords: ['share', 'code', 'link', 'import', 'friend', 'send', 'copy'],
       ),
@@ -494,15 +464,11 @@ final List<GuideSection> guideSections = [
         anchor: 'exporting',
         icon: Icons.download,
         lead:
-            'Three ways out. A PNG image of the grid, with your exam dates '
-            'underneath, for sending or printing. An .ics calendar file that '
-            'drops your whole semester into Google Calendar or Outlook, '
-            'repeating weekly, with reminders. And a .tt file, which is a full '
-            'backup you can import back into Tabulr later.',
+            'You can take your timetable out of Tabulr in three ways. Save a picture, add it to your calendar, or keep a backup file.',
         steps: [
-          'PNG: the grid as a picture, exam table included.',
-          'ICS: your classes as real calendar events with reminders.',
-          'TT: a backup file, restorable into any Tabulr account.',
+          'PNG: a picture of your week with your exam dates. Good for printing or sending.',
+          'ICS: adds your classes to Google Calendar or Outlook, repeating every week, with reminders.',
+          'TT: a backup you can import into any Tabulr account.',
         ],
         keywords: [
           'export',
@@ -523,10 +489,7 @@ final List<GuideSection> guideSections = [
         anchor: 'comparing',
         icon: Icons.compare,
         lead:
-            'Pick two timetables to see only what changes between them: '
-            'sections, times and instructors, plus units, free days and gaps. '
-            'On a computer, Both weeks shows them side by side with the '
-            'matching classes faded.',
+            'Pick two timetables to see what is different: sections, times, instructors, units, free days and gaps. On a computer, Both weeks shows them side by side and fades the classes that match.',
         pageInfo: PageInfoHelper.timetableComparison,
         keywords: [
           'compare',
@@ -541,7 +504,7 @@ final List<GuideSection> guideSections = [
         anchor: 'free-slots',
         icon: Icons.group,
         lead:
-            "Availability compares busy slots from saved timetables or imported share codes to find common free time. Choose the relevant sources and a free interval. Saving an event adds it to your own Calendar; it does not send an invitation or create a shared calendar for everyone.",
+            'Find a time when you and your friends are all free. Pick your saved timetables, or paste the codes your friends shared, and Tabulr shows the gaps you have in common. If you save one as an event, it goes on your own calendar. It does not invite anyone.',
         pageInfo: PageInfoHelper.freeSlotFinder,
         keywords: [
           'free slot',
@@ -557,10 +520,7 @@ final List<GuideSection> guideSections = [
         anchor: 'archive',
         icon: Icons.inventory_2_outlined,
         lead:
-            'When a semester ends you do not want its timetables in the way, '
-            'but you probably do not want them gone either. Archiving moves '
-            'them out of the main list and keeps them readable, which also '
-            'means your CGPA record can still pull courses out of them.',
+            'When a semester ends, its timetables move out of the way but are not deleted. You can still open them, and you can still add their courses to your CGPA.',
         pageInfo: PageInfoHelper.archivedTimetables,
         keywords: ['archive', 'old', 'past semester', 'previous', 'read only'],
       ),
@@ -570,19 +530,19 @@ final List<GuideSection> guideSections = [
     title: 'Planning your degree',
     anchor: 'plan',
     icon: Icons.school_outlined,
-    blurb: 'Grades, electives, minors, and what you are allowed to take next.',
+    blurb: 'Your grades, electives, minors and what to take next.',
     topics: [
       GuideTopic(
-        title: 'Degree audit and bottlenecks',
+        title: 'Degree audit',
         anchor: 'degree-audit',
         icon: Icons.fact_check_outlined,
         lead:
-            'Degree Audit compares your saved academic record with the core requirements for your profile branch. It also uses prerequisite and historical offering data to highlight potential bottlenecks. Elective completions are counted, but elective graduation targets are not certified; missing reference data limits the analysis.',
+            "Degree Audit shows which core courses you have finished and which are left for your branch. It also points out courses that may hold you up because of prerequisites or because they don't run often. It counts your electives but does not check them against what you need to graduate, so confirm that with your department.",
         pageInfo: PageInfoHelper.degreeAudit,
         steps: [
-          'Set your branch in Profile and save your grades in Grades & targets.',
-          'Open Degree > Audit to review completed and remaining core requirements.',
-          'Review prerequisite bottlenecks and offering gaps as planning signals, then confirm requirements with your department.',
+          'Set your branch in Profile and add your grades in the CGPA Calculator.',
+          'Open Degree, then Degree Audit, to see what is done and what is left.',
+          'Look at the courses that may hold you up, and plan those first.',
         ],
         keywords: [
           'degree',
@@ -598,13 +558,13 @@ final List<GuideSection> guideSections = [
         anchor: 'cgpa',
         icon: Icons.calculate,
         lead:
-            'Keep every semester\'s courses and grades in one place and Tabulr '
-            'works out your SGPA and CGPA the way the regulations do, '
-            'including what happens when you repeat a course. You do not have '
-            'to type it all in: pull courses from a timetable, load your '
-            'branch\'s compulsory courses automatically, or import a '
-            'performance sheet PDF. On a phone, tap the current semester in the title to switch, add or remove semesters.',
+            "Add your courses and grades, and Tabulr works out your SGPA and CGPA by the BITS rules, including repeated courses. You don't have to type it all. You can import your performance sheet PDF, load your compulsory courses, or bring in a timetable.",
         pageInfo: PageInfoHelper.cgpaCalculator,
+        steps: [
+          'Choose a semester at the top. On a phone, tap its name to switch, add or remove one.',
+          "Add courses, then tap a course's grade to set it.",
+          'Save when you are done. If you are offline, your grades stay on this device and Tabulr reminds you to save them when you come back.',
+        ],
         keywords: [
           'cgpa',
           'sgpa',
@@ -621,15 +581,12 @@ final List<GuideSection> guideSections = [
         anchor: 'cgpa-target',
         icon: Icons.flag_outlined,
         lead:
-            'Set the CGPA you want once, then compare three ways to get there: '
-            'the grades you need this semester, the SGPA you need next '
-            'semester, or courses you could retake. When one of them cannot '
-            'reach it, the page says so and points to one that can.',
+            "Type the CGPA you want and see three ways to get there: the grades you need this semester, the SGPA you need next semester, or courses you could retake. If one of them can't get you there, the page says so and points to one that can.",
         steps: [
           'On the CGPA page, open Reach a target.',
           'Type the CGPA you want. Tabulr remembers it on this device.',
           'Switch between This semester, Next semester and Retakes.',
-          'Before planning on a retake, check with BITS that you can take it.',
+          'Before you plan on a retake, check with BITS that you can take it.',
         ],
         pageInfo: PageInfoHelper.cgpaTarget,
         keywords: [
@@ -651,9 +608,7 @@ final List<GuideSection> guideSections = [
         anchor: 'trajectory',
         icon: Icons.trending_up,
         lead:
-            'Your semester-by-semester standing as a line, with each '
-            'semester\'s SGPA against the cumulative CGPA it produced. If you '
-            'have set a target in Reach a target, it is drawn too.',
+            'A chart of your SGPA and CGPA for every semester. If you set a target in Reach a target, it is on the chart too.',
         visuals: [GuideVisual.cgpaTrajectory],
         pageInfo: PageInfoHelper.cgpaTrajectory,
         keywords: [
@@ -670,10 +625,7 @@ final List<GuideSection> guideSections = [
         anchor: 'course-guide',
         icon: Icons.menu_book,
         lead:
-            'What your branch is supposed to take, semester by semester: the '
-            'compulsory disciplinary courses and the electives that count. '
-            'Useful when you are deciding what to register for and do not want '
-            'to read the bulletin cover to cover. On a phone, the branch form folds into a compact Change summary after selection.',
+            'What your branch takes in each semester: the compulsory courses and the electives that count. Useful when you are deciding what to register for. On a phone, tap Change to pick another branch.',
         pageInfo: PageInfoHelper.courseGuide,
         keywords: [
           'cdc',
@@ -688,15 +640,12 @@ final List<GuideSection> guideSections = [
         anchor: 'course-catalog',
         icon: Icons.library_books_outlined,
         lead:
-            'Browse the complete course catalogue regardless of whether a course '
-            'is on this semester\'s timetable. Filter by branch elective pool '
-            '(CDC, DEL, HUEL or OPEL) and see when each course was last offered '
-            'from recorded semester booklets.',
+            'Every course Tabulr knows about, even ones not running this semester. You can see when each one last ran and, for your branch, whether it is a CDC, DEL, HUEL or OPEL.',
         pageInfo: PageInfoHelper.courseCatalog,
         steps: [
-          'Open Explore > Course Catalog (or tap Course Catalog inside Electives) to browse every recorded course.',
-          'Pick a branch to tag CDC, DEL, HUEL and OPEL pools, then filter by current-semester availability.',
-          'Tap a course to see its past semesters, instructors and prerequisites.',
+          'Open Explore, then Course Catalog.',
+          'Pick a branch to see what each course counts as. You can also show only courses running now.',
+          'Tap a course to see its prerequisites, past semesters and who taught it.',
         ],
         keywords: [
           'catalog',
@@ -713,15 +662,12 @@ final List<GuideSection> guideSections = [
         anchor: 'electives',
         icon: Icons.school,
         lead:
-            'Discipline, humanities and open electives in one browsable list '
-            'instead of three documents. If you have filled in your CGPA '
-            'record, courses you have already taken are marked, so you are not '
-            'shortlisting something you passed last year. On a phone, tap the pool name in the title; the branch form folds into a Change summary after selection.',
+            'All your discipline (DEL), humanities (HUEL) and open (OPEL) electives in one place. If you have added your grades, the ones you have already taken are marked. On a phone, tap the name at the top to switch between the three.',
         steps: [
-          'Find electives that fit: choose how many DELs, HUELs and OPELs you want. You get whole weeks with your core courses and no clashes.',
-          'Tap Free days, Start later or any other wish to put the weeks closest to it first.',
-          'Tap the star on an elective to shortlist it. Compare shortlist shows your saved ones side by side.',
-          'Turn off the clash filter to see the hidden electives and what each one clashes with.',
+          'Find electives that fit: choose how many of each you want, and get whole weeks with your core courses and no clashes.',
+          'Tap Free days, Start later or any other wish to see the weeks closest to it first.',
+          'Tap the star to save an elective, then use Compare shortlist to see your saved ones side by side.',
+          'Electives that clash are hidden. Turn off the clash filter to see them and what they clash with.',
           'Before registration, open Add / Replace, choose Replace one, pick the elective and save a few backups.',
         ],
         pageInfo: PageInfoHelper.electives,
@@ -740,10 +686,7 @@ final List<GuideSection> guideSections = [
         anchor: 'minors',
         icon: Icons.workspace_premium_outlined,
         lead:
-            'Every minor programme on offer, the courses each one requires, '
-            'and how far along you already are. Tabulr reads your completed '
-            'courses out of your CGPA record and shows what is left, so '
-            '"could I finish this one?" has an actual answer.',
+            'Every minor on offer and the courses it needs. If you have added your grades, you can see what you have finished and what is left.',
         pageInfo: PageInfoHelper.minors,
         keywords: ['minor', 'programme', 'program', 'requirements', 'progress'],
       ),
@@ -752,15 +695,12 @@ final List<GuideSection> guideSections = [
         anchor: 'course-page',
         icon: Icons.menu_book_outlined,
         lead:
-            'Tap a course anywhere in Tabulr to open its page. It says what the '
-            'course covers, what you need before taking it, what it opens up, '
-            'and which semesters it ran in. Prerequisites and past semesters '
-            'are here, so there is one place to look.',
+            'Tap a course code to open its page. It shows what you need to take first, what the course lets you take later, and when it ran and who taught it.',
         steps: [
-          'What it needs: some courses want every course in a set, some want any one of several. The ones you have cleared are marked.',
-          'What it opens up: tap a course to follow the chain further.',
-          'Who taught it, and when: tap a name to see everything that person has taught. IC marks who was in charge.',
-          'A course that has not run in three semesters is probably not worth waiting for.',
+          'What it needs: sometimes you need every course in the list, sometimes any one of them. The ones you have done are marked.',
+          'What it opens up: tap a course to keep following the chain.',
+          'Who taught it, and when: tap a name to see everything they have taught. IC means instructor in charge.',
+          "If a course has not run for three semesters, don't count on it coming back soon.",
         ],
         keywords: [
           'prerequisite',
@@ -784,17 +724,14 @@ final List<GuideSection> guideSections = [
     title: 'Around campus',
     anchor: 'campus',
     icon: Icons.location_city_outlined,
-    blurb: 'Exams, calendars, professors, and what your classmates know.',
+    blurb: 'Exam rooms, your calendar, professors and course material.',
     topics: [
       GuideTopic(
         title: 'Calendar',
         anchor: 'calendar',
         icon: Icons.calendar_month,
         lead:
-            'Your week as a real calendar, with your classes, your exams and '
-            'anything else you add. Class cancelled? Mark that slot off for the '
-            'week and it disappears without touching your timetable. The whole '
-            'semester\'s holidays and deadlines are one tap away. On a phone, timetable switching and secondary controls are under Calendar options.',
+            "Your classes, exams and anything else you add, week by week. If a class is cancelled, hide it for that week and your timetable stays as it is. You can also see the semester's holidays and deadlines. On a phone, switch timetables under Calendar options.",
         pageInfo: PageInfoHelper.calendar,
         visuals: [GuideVisual.academicCalendar],
         keywords: [
@@ -812,12 +749,13 @@ final List<GuideSection> guideSections = [
         anchor: 'exam-seating',
         icon: Icons.event_seat,
         lead:
-            'Build a personal exam plan, enter your student ID once, and Tabulr checks every selected course for its assigned room and published ID range. Search for courses or import them from a saved timetable; the plan stays chronological and shows dates, sessions and countdowns. Save the course list and ID for your next visit. Combined-exam codes, where two courses share one paper, are handled.',
+            'See where you sit for each exam. Tabulr takes the courses from your default timetable and your ID from your profile, then finds your rooms. You also get each date, the session and how many days are left.',
         steps: [
-          'Your default timetable fills the list and finds your rooms by itself. Choose it under My timetables: open the menu on a timetable and tap Set as default.',
-          'The student ID comes from your profile. Change it, or search for more courses, then choose Find rooms.',
-          'Read the room and ID range on each exam card; No room found means the ID is absent from that course seating list.',
-          'Save to keep the selected courses and ID, and refresh when a newer seating list is published.',
+          'To choose your default timetable, open the menu on its card in My timetables and tap Set as default.',
+          'You can also search for courses or change the ID, then tap Find rooms.',
+          'No room found means your ID is not in the list for that course. Check with your department.',
+          'Tap Save to keep the list for next time. Refresh when a new seating list comes out.',
+          'If two courses share one paper, Tabulr handles that for you.',
         ],
         pageInfo: PageInfoHelper.examSeating,
         visuals: [GuideVisual.examDates, GuideVisual.examTimeline],
@@ -839,11 +777,7 @@ final List<GuideSection> guideSections = [
         anchor: 'professors',
         icon: Icons.person_search,
         lead:
-            'Where a professor sits, how to reach them, and whether they are '
-            'in class right now. Search by name, chamber, or a course they teach. '
-            'Worth checking before you walk across campus to a closed door. '
-            'Everyone on record as teaching here is listed, with the courses '
-            'they have taught.',
+            'Find where a professor sits, how to reach them, and whether they are in class right now. Search by name, chamber or a course they teach. You can also see the courses they have taught before.',
         pageInfo: PageInfoHelper.profChambers,
         keywords: [
           'professor',
@@ -861,11 +795,11 @@ final List<GuideSection> guideSections = [
         anchor: 'announcements',
         icon: Icons.campaign,
         lead:
-            "Updates is a course-announcement feed shown to eligible signed-in Hyderabad users. Posting and voting have account restrictions, and suspended contributors cannot post. Entries can include sources, confidence and corrections; confirmations and flags help assess them, but an announcement is not automatically an official notice.",
+            'News about your courses, posted by students at Hyderabad: extra classes, changes and exam updates. These are not official notices, so look at the source and whether others have confirmed it.',
         steps: [
-          "Choose the timetable whose courses you want to follow; its campus and course codes determine the feed.",
-          "Read the source and verification information before relying on an update.",
-          "Confirm, deny, flag or propose a correction where the available actions allow it. Posting and community actions require an eligible account.",
+          'Choose the timetable whose courses you want to follow.',
+          'Read the source before you rely on a post.',
+          "If you know something is right or wrong, confirm it, flag it or suggest a correction. Some accounts can't post or vote.",
         ],
         pageInfo: PageInfoHelper.announcements,
         keywords: [
@@ -883,12 +817,12 @@ final List<GuideSection> guideSections = [
         anchor: 'acad-drives',
         icon: Icons.folder_shared,
         lead:
-            "Acad Drives is a searchable resource library for past papers, slides and notes. Star courses, bookmark individual files and use the enrolled-course section to find material related to saved timetables. On desktop, selecting a course keeps the course navigator beside its drives and folders; phones use a focused drill-down view where the compact search and sort shelf scrolls with the active list. Submit a Google Drive link to suggest a resource; there is no direct file-upload form. Downloads and fresh listings require a connection.",
+            'Past papers, slides and notes shared by students, sorted by course. The courses in your timetables are listed first so you can get to them quickly.',
         steps: [
-          "Search by course code or title, then open a course to browse its source drives and folders.",
-          "Star courses and bookmark files to return to them. Enrolled courses are derived from your saved timetables.",
-          "Open or download individual files. Bulk ZIP download is available on web and can be cancelled.",
-          "Submit a Drive link with the appropriate course information when contributing.",
+          'Search for a course by code or name, then open it to see its files.',
+          'Star a course or bookmark a file to find it again.',
+          'Download one file, or several together as a ZIP.',
+          "Have something to share? Submit a Google Drive link. You can't upload files directly.",
         ],
         pageInfo: PageInfoHelper.acadDrives,
         keywords: [
@@ -907,11 +841,7 @@ final List<GuideSection> guideSections = [
         anchor: 'academic-faq',
         icon: Icons.help_outline,
         lead:
-            'Straight answers to the rules students actually ask about: what '
-            'each grade is worth, how CGPA is really calculated, attendance, '
-            'registration, Practice School, what happens if you fail. Every '
-            'answer cites the clause it comes from, so you can check it '
-            'yourself when it matters.',
+            'Simple answers to common questions: what each grade is worth, how CGPA is worked out, attendance, registration, Practice School and what happens if you fail a course. Each answer names the rule it comes from, so you can check it.',
         pageInfo: PageInfoHelper.academicFaq,
         keywords: [
           'faq',
@@ -930,17 +860,14 @@ final List<GuideSection> guideSections = [
     title: 'Your account and the app',
     anchor: 'app',
     icon: Icons.tune,
-    blurb: 'Settings, themes, where it runs, and how to tell us it broke.',
+    blurb: 'Your profile, themes, going offline and reporting problems.',
     topics: [
       GuideTopic(
         title: 'Profile',
         anchor: 'profile',
         icon: Icons.badge_outlined,
         lead:
-            'Your ID number, branch and default semester. Filling these in '
-            'once means exam seating knows who to look up, the CGPA calculator '
-            'knows which compulsory courses to load, and the course guide '
-            'opens on your branch.',
+            'Your ID number, branch and usual semester. Fill these in once and Tabulr uses them to find your exam rooms, load your compulsory courses and open the right branch.',
         pageInfo: PageInfoHelper.profile,
         keywords: [
           'profile',
@@ -956,15 +883,13 @@ final List<GuideSection> guideSections = [
         anchor: 'ai-assistants',
         icon: Icons.smart_toy_outlined,
         lead:
-            'Press Connect AI on the My timetables page, then ask your '
-            'assistant to build a clash-free timetable, check the sections you picked, '
-            'list electives or find past papers. Each timetable comes with a '
-            'link that opens it here, ready to import. It can also tell you '
-            'which courses usually run next semester, what a minor needs, your '
-            'exam rooms and calendar dates. It needs a Hyderabad, Pilani or Goa '
-            'BITS account and can only look things up. It sees your saved '
-            'timetables only if you turn on "Use my saved timetables" in the '
-            'same window, and never your CGPA.',
+            'You can use Tabulr from an AI assistant. Tap Connect AI on My timetables and follow the steps. Then ask it to build a timetable, check your sections, find electives or look for past papers. You need a Hyderabad, Pilani or Goa BITS account.',
+        steps: [
+          'When it makes a timetable, it gives you a link that opens it in Tabulr, ready to import.',
+          'It can also tell you which courses usually run next semester, what a minor needs, your exam rooms and important dates.',
+          'It can only look things up. It cannot change anything in your account.',
+          'It sees your saved timetables only if you turn on "Use my saved timetables". It never sees your CGPA.',
+        ],
         keywords: [
           'ai',
           'claude',
@@ -982,15 +907,11 @@ final List<GuideSection> guideSections = [
         anchor: 'themes',
         icon: Icons.palette_outlined,
         lead:
-            'Eleven themes: GitHub, Dracula, Nord, Tokyo Night, Gruvbox, '
-            'Catppuccin, Solarized, Arctic Frost, a true-black AMOLED, Sunset and Forest, '
-            'each in light, dark, or following your system. Preview cards show '
-            'the real surfaces, timetable colours, inputs and actions before '
-            'you choose; component shape and depth adapt with the palette too.',
+            'There are eleven themes: GitHub, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED (true black), Sunset and Forest. Each one has a light and a dark version, and the preview shows you how it looks before you pick.',
         steps: [
-          'Open Appearance from the sidebar or search Change Theme with Cmd/Ctrl K.',
-          'Choose Light, Dark or System at the top. System follows the current device setting.',
-          'Select a preview card to apply and save that palette to your account.',
+          'Open Appearance from the sidebar, or search for Change Theme.',
+          'Choose Light, Dark or System. System follows your device.',
+          'Tap a preview to use that theme. It is saved to your account.',
         ],
         keywords: [
           'theme',
@@ -1008,7 +929,12 @@ final List<GuideSection> guideSections = [
         anchor: 'offline-and-platforms',
         icon: Icons.devices,
         lead:
-            "Previously loaded timetables and some reference data are cached on your device. This can help on a poor connection, but offline availability depends on what has already been loaded and is not a promise that every feature works offline. Authentication, fresh catalogues, sharing, resource downloads and community updates need network access.",
+            'Tabulr runs in any modern browser, and you can add it to your home screen like an app. If your connection drops, what you have already opened usually still works. Anything you save is kept on this device and sent when you are back online.',
+        steps: [
+          'You need a connection to sign in, share, download files or see the latest courses.',
+          'If a page did not load, it tries again by itself once you are back online.',
+          'Grades you could not save come back the next time you open the CGPA page on the same device. Tap Save to send them.',
+        ],
         keywords: [
           'offline',
           'desktop',
@@ -1022,15 +948,15 @@ final List<GuideSection> guideSections = [
         ],
       ),
       GuideTopic(
-        title: 'Reporting a bug',
+        title: 'Reporting a problem',
         anchor: 'bug-reports',
         icon: Icons.bug_report_outlined,
         lead:
-            "Report broken screens or course data that does not match the booklet from Help & support. Sign in to submit a report and follow its replies and status in the same place. Bug reports do not award contributor reputation.",
+            "Something broken, or a course that doesn't match the official timetable? Tell us in Report a Problem, under Help & support. You need to sign in so we can reply to you there.",
         steps: [
-          "Describe what you did, what happened and what you expected; include the relevant campus and course when reporting data.",
-          "Avoid including passwords or other sensitive account information.",
-          "Return to Report a problem to read replies and status changes.",
+          'Say what you did, what happened and what you expected. For wrong course details, add the campus and course code.',
+          "Don't include passwords or anything private.",
+          'Come back to the same page to read replies and see if it is fixed.',
         ],
         visuals: [GuideVisual.bugStatuses],
         pageInfo: PageInfoHelper.bugReport,
@@ -1049,9 +975,7 @@ final List<GuideSection> guideSections = [
         anchor: 'credits-page',
         icon: Icons.info_outline,
         lead:
-            'Who built and maintains Tabulr, everyone who has contributed on '
-            'GitHub, and the admins who keep the course data current. It is '
-            'open source. The repository is linked from there.',
+            'The people who built Tabulr, everyone who has contributed on GitHub, and the admins who keep the course information up to date. The code is open source, and there is a link to it.',
         keywords: [
           'credits',
           'contributors',
@@ -1067,7 +991,7 @@ final List<GuideSection> guideSections = [
         anchor: 'this-guide',
         icon: Icons.auto_stories_outlined,
         lead:
-            "Using Tabulr now lives in Help & support, beside Academic rules, Report a problem and About. Search its topics, use the section navigation, or open the matching topic from a page info panel. Existing /guide links and topic anchors remain valid, and each topic can still be copied as a link.",
+            'You are reading it. Search for a topic or pick one from the list. The info button on most pages brings you to the right topic, and you can copy a link to any topic to send to a friend.',
         keywords: [
           'guide',
           'help',

@@ -3,6 +3,7 @@ import '../../models/timetable.dart';
 import 'auth_service.dart';
 import '../ui/secure_logger.dart';
 import '../../constants/app_constants.dart';
+import 'server_reads.dart';
 
 class TimetableStorageService {
   static final TimetableStorageService _instance = TimetableStorageService._internal();
@@ -37,7 +38,9 @@ class TimetableStorageService {
         'lastUpdated': FieldValue.serverTimestamp(),
       };
 
-      await docRef.set(timetableData, SetOptions(merge: true));
+      await docRef
+          .set(timetableData, SetOptions(merge: true))
+          .timeout(AppDurations.saveTimeout);
 
       SecureLogger.dataOperation('save', 'timetable', true, {'timetableId': timetable.id});
       return true;
@@ -61,7 +64,7 @@ class TimetableStorageService {
       final doc = await _firestore
           .collection(FirestoreCollections.users)
           .doc(_userDocId!)
-          .get();
+          .read();
 
       if (!doc.exists) {
         SecureLogger.info('FIRESTORE', 'No saved timetable found for user');
@@ -104,7 +107,7 @@ class TimetableStorageService {
           .collection(FirestoreCollections.users)
           .doc(_userDocId!)
           .collection(FirestoreCollections.timetables)
-          .get();
+          .read();
       // Offline, a query answers from an empty cache instead of failing.
       if (querySnapshot.docs.isEmpty && querySnapshot.metadata.isFromCache) {
         throw Exception('Could not reach the server');
@@ -151,7 +154,7 @@ class TimetableStorageService {
           .doc(_userDocId!)
           .collection(FirestoreCollections.timetables)
           .doc(timetableId)
-          .get();
+          .read();
 
       if (!doc.exists) {
         SecureLogger.info('FIRESTORE', 'Timetable not found', {'timetableId': timetableId});
@@ -191,7 +194,8 @@ class TimetableStorageService {
           .doc(_userDocId!)
           .collection(FirestoreCollections.timetables)
           .doc(timetableId)
-          .delete();
+          .delete()
+          .timeout(AppDurations.saveTimeout);
 
       SecureLogger.dataOperation('delete', 'timetable', true, {'timetableId': timetableId});
       return true;
@@ -204,7 +208,7 @@ class TimetableStorageService {
   // Generic document operations for user settings
   Future<DocumentSnapshot<Map<String, dynamic>>?> getDocument(String collection, String documentId) async {
     try {
-      final doc = await _firestore.collection(collection).doc(documentId).get();
+      final doc = await _firestore.collection(collection).doc(documentId).read();
       return doc;
     } catch (e) {
       SecureLogger.error('FIRESTORE', 'Failed to get document', e, null, {'collection': collection, 'documentId': documentId});
@@ -225,7 +229,7 @@ class TimetableStorageService {
           .doc(_userDocId!)
           .collection(FirestoreCollections.archivedTimetables)
           .orderBy('academicYear', descending: true)
-          .get();
+          .read();
 
       return snapshot.docs.map((doc) {
         final data = doc.data();
@@ -253,7 +257,7 @@ class TimetableStorageService {
           .doc(_userDocId!)
           .collection(FirestoreCollections.archivedTimetables)
           .doc(archiveId)
-          .get();
+          .read();
 
       if (!doc.exists) return [];
 

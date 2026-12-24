@@ -102,7 +102,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.calendar_view_week,
       label: 'Sample Timetables',
-      description: 'Generate ranked timetables from your published CDC package',
+      description: 'Ready-made timetables for your branch and semester',
       inEditorMenu: true,
       segment: 'sample-timetables',
       build:
@@ -120,7 +120,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.content_cut,
       label: 'Trim to Fit',
-      description: 'Pick the best courses to keep from an overloaded timetable',
+      description: 'Picked too many courses? See which to drop',
       inEditorMenu: true,
       build:
           (link) => DeferredScreen(
@@ -133,7 +133,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.menu_book,
       label: 'Curriculum',
-      description: 'Course guide: CDCs and electives by branch',
+      description: 'What your branch takes each semester',
       inEditorMenu: false,
       segment: 'course-guide',
       build:
@@ -147,8 +147,7 @@ abstract final class AppTools {
       icon: Icons.library_books_outlined,
       label: 'Course Catalog',
       description:
-          'Every course: what it covers, prerequisites, past semesters and '
-          'course history',
+          'Every course, its prerequisites and when it last ran',
       inEditorMenu: false,
       segment: 'catalog',
       build:
@@ -161,7 +160,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.fact_check_outlined,
       label: 'Degree Audit',
-      description: 'Track your core-course completion against your branch',
+      description: 'See which core courses you have left',
       inEditorMenu: false,
       segment: 'degree-audit',
       build:
@@ -175,7 +174,7 @@ abstract final class AppTools {
       icon: Icons.school,
       label: 'Electives',
       description:
-          'Browse discipline, humanities and open electives in one place',
+          'Discipline, humanities and open electives',
       inEditorMenu: true,
       segment: 'electives',
       // Guests get timetables and electives only; the Firestore rules keep
@@ -192,7 +191,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.workspace_premium_outlined,
       label: 'Minors',
-      description: 'Browse minor programmes and track your progress',
+      description: 'Minors and how far along you are',
       inEditorMenu: true,
       screen: DrawerScreen.minors,
       build:
@@ -205,7 +204,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.person_search,
       label: 'Faculty',
-      description: 'Faculty chambers, contacts and courses taught',
+      description: "Find a professor's chamber, contact and courses",
       inEditorMenu: true,
       screen: DrawerScreen.profChambers,
       build:
@@ -226,7 +225,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.info_outline,
       label: 'About',
-      description: 'About Tabulr and the people behind it',
+      description: 'The people behind Tabulr',
       segment: 'credits',
       signedInOnly: false,
       build:
@@ -240,7 +239,7 @@ abstract final class AppTools {
       icon: Icons.auto_stories_outlined,
       label: 'Using Tabulr',
       description:
-          'How Tabulr works: every feature explained, with the real components on screen',
+          'How to use each part of Tabulr',
       segment: 'guide',
       signedInOnly: false,
       build: (_) => const GuideScreen(),
@@ -249,7 +248,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.badge_outlined,
       label: 'Profile',
-      description: 'Your ID, branch & semester defaults',
+      description: 'Your ID, branch and semester',
       segment: 'profile',
       build:
           (_) => DeferredScreen(

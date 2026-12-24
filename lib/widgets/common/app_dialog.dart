@@ -316,13 +316,21 @@ class AppDialogFrame extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: theme.textTheme.titleLarge),
+                    // Their own nodes, or the web drops them for screen readers.
+                    Semantics(
+                      container: true,
+                      namesRoute: true,
+                      child: Text(title, style: theme.textTheme.titleLarge),
+                    ),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
-                      Text(
-                        subtitle!,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      Semantics(
+                        container: true,
+                        child: Text(
+                          subtitle!,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],

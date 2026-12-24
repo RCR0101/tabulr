@@ -134,7 +134,7 @@ void main() {
       final blurb = ElectivePool.open.blurb;
       expect(blurb, contains('DEL'));
       expect(blurb, contains('HUEL'));
-      expect(blurb.toLowerCase(), contains('outside'));
+      expect(blurb, contains('count as OPELs'));
     });
 
     test('every pool is subject to the core-course clash check', () {

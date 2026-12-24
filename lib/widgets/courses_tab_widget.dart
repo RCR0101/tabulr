@@ -110,9 +110,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
           ),
           const SizedBox(height: 3),
           Text(
-            'Credit hours are how the 2026 batch onwards registers; units are '
-            'how everyone else does. You can only register for one of them, so '
-            'drop the set that is not yours.',
+            "If you joined in 2026 or later you register in credit hours. Everyone else uses units. You can only use one, so remove the courses that aren't yours.",
             style: TextStyle(
               fontSize: 12,
               height: 1.35,

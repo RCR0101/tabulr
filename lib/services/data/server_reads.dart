@@ -1,0 +1,87 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../constants/app_constants.dart';
+
+/// Reads that ride out a short connection drop. Plain `get()` gives up on the
+/// first failure, and for a query it answers "nothing" instead of failing.
+extension ServerQuery<T> on Query<T> {
+  Future<QuerySnapshot<T>> read() => retryRead(() async {
+    final snap = await get();
+    if (snap.docs.isEmpty && snap.metadata.isFromCache) {
+      throw const Unreachable();
+    }
+    return snap;
+  });
+}
+
+extension ServerDocument<T> on DocumentReference<T> {
+  Future<DocumentSnapshot<T>> read() => retryRead(get);
+}
+
+class Unreachable implements Exception {
+  const Unreachable();
+
+  @override
+  String toString() => 'Exception: Could not reach the server';
+}
+
+bool isConnectionFailure(Object e) =>
+    e is Unreachable ||
+    e is TimeoutException ||
+    (e is FirebaseException && e.code == 'unavailable');
+
+@visibleForTesting
+Future<T> retryRead<T>(
+  Future<T> Function() attempt, {
+  List<Duration> waits = const [Duration(seconds: 1), Duration(seconds: 3)],
+}) async {
+  // After the waits below, the error's own stack no longer says who asked.
+  final caller = StackTrace.current;
+  for (var i = 0; ; i++) {
+    try {
+      return await attempt().timeout(AppDurations.startupReadTimeout);
+    } catch (e) {
+      if (!isConnectionFailure(e)) rethrow;
+      if (i == waits.length) {
+        ConnectionWatch.lost();
+        Error.throwWithStackTrace(e, caller);
+      }
+      await Future<void>.delayed(waits[i]);
+    }
+  }
+}
+
+/// After a read has given up, waits for the connection to return and says so,
+/// so the pages that failed can load again without the student reloading.
+abstract final class ConnectionWatch {
+  static final ValueNotifier<int> recovered = ValueNotifier(0);
+  static Timer? _probe;
+
+  static void lost() {
+    // Firestore is absent in widget tests.
+    if (_probe != null) return;
+    _probe = Timer(const Duration(seconds: 4), () async {
+      try {
+        await FirebaseFirestore.instance
+            .collection(FirestoreCollections.reference)
+            .doc('app_config')
+            .get(const GetOptions(source: Source.server))
+            .timeout(AppDurations.startupReadTimeout);
+        _probe = null;
+        recovered.value++;
+      } catch (e) {
+        _probe = null;
+        lost();
+      }
+    });
+  }
+
+  @visibleForTesting
+  static void resetForTest() {
+    _probe?.cancel();
+    _probe = null;
+  }
+}

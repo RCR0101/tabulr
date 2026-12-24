@@ -86,7 +86,7 @@ void main() {
       final expectedTitles = [
         'Search anything (⌘K / Ctrl+K)',
         'Select campus',
-        'Build your plan',
+        'Pick your courses',
         'Build your timetable',
         'Tools & more',
       ];

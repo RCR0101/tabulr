@@ -10,6 +10,7 @@ import '../../utils/error_messages.dart';
 import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
+import 'server_reads.dart';
 
 /// Reads a campus's course history, one document at
 /// `campuses/{id}/catalog/course_history`. Timetable uploads refresh it.
@@ -116,8 +117,7 @@ class CourseHistoryService extends ChangeNotifier {
   /// Null when no history has been recorded for this campus yet.
   Future<List<Map<String, dynamic>>?> _readBundle(String campusId) async {
     final doc = await _bundleRef(campusId)
-        .get()
-        .timeout(AppDurations.startupReadTimeout);
+        .read();
     if (!doc.exists) return null;
     final raw = doc.data()?['entriesJson'] as String?;
     if (raw == null || raw.isEmpty) return null;

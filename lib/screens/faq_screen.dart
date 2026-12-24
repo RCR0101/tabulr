@@ -422,9 +422,7 @@ class _FaqScreenState extends State<FaqScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: AppDesign.spacingLg),
       child: Text(
-        'Summarised from the BITS Pilani Academic Regulations and the Bulletin '
-        '2025-26. These are short answers. Where a decision matters, check the '
-        'cited clause in the official document, which always takes precedence.',
+        'These are short versions of the BITS Pilani Academic Regulations and the Bulletin 2025-26. If you are making a big decision, read the rule named under the answer in the official document. That is the one that counts.',
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
           color: scheme.onSurfaceVariant,

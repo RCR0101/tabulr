@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
 
@@ -129,11 +130,46 @@ void main() {
 
       expect(report.removedCount, 1);
       expect(report.changes.single.isRemoved, isTrue);
-      // The selection is never dropped.
+      // The course still runs, so the student picks another section.
       expect(tt.selectedSections, hasLength(1));
     });
 
-    test('flags a section whose whole course is gone from the catalogue', () {
+    Timetable oneGone() => makeTimetable(
+      courses: [
+        makeCourse(
+          courseCode: 'MATH F111',
+          sections: [makeSection(sectionId: 'L1')],
+        ),
+      ],
+      selectedSections: [
+        makeSelectedSection(
+          courseCode: 'MATH F111',
+          sectionId: 'L1',
+          section: makeSection(sectionId: 'L1'),
+        ),
+        makeSelectedSection(courseCode: 'CS F111', sectionId: 'L1'),
+        makeSelectedSection(courseCode: 'CS F111', sectionId: 'T1'),
+      ],
+    );
+
+    test('takes a course that is not offered off the timetable', () {
+      final tt = oneGone();
+      final report = TimetableService.reconcileSelections(tt);
+      expect(report.droppedCourses, {'CS F111'});
+      expect(report.changes, hasLength(2));
+      expect(tt.selectedSections.single.courseCode, 'MATH F111');
+    });
+
+    test('drops nothing until the current term is known', () {
+      final tt = oneGone();
+      final report =
+          TimetableService.reconcileSelections(tt, dropMissing: false);
+      expect(report.droppedCourses, isEmpty);
+      expect(report.removedCount, 2);
+      expect(tt.selectedSections, hasLength(3));
+    });
+
+    test('never empties a timetable that shares no course with the catalogue', () {
       final tt = makeTimetable(
         courses: [makeCourse(courseCode: 'MATH F111')],
         selectedSections: [
@@ -145,6 +181,7 @@ void main() {
 
       expect(report.removedCount, 1);
       expect(report.changes.single.courseCode, 'CS F111');
+      expect(report.droppedCourses, isEmpty);
       expect(tt.selectedSections, hasLength(1));
     });
   });

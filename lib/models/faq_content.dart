@@ -150,7 +150,7 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What is each grade worth?',
         answer:
-            'Letter grades carry the grade points used in every CGPA calculation.',
+            'Each letter grade is worth this many points. These are used to work out your CGPA.',
         bullets: [
           'A  ·  10  ·  Excellent',
           'A-  ·  9  ·  Very Good',
@@ -167,11 +167,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How is CGPA actually calculated?',
         answer:
-            'It is the credit-weighted average of grade points across every course you have been awarded a letter grade in, since you joined.',
+            'It is the average of your grade points in every course where you got a letter grade, with bigger courses counting for more.',
         bullets: [
           'CGPA = Σ(units × grade points) ÷ Σ(units)',
-          'Only letter grades count. Reports like NC or W are excluded entirely.',
-          'It covers everything from entry up to the latest semester or term.',
+          'Only letter grades count. Reports like NC or W are left out.',
+          'It covers every semester and summer term since you joined.',
           '2026 batch onwards: the same formula, with credit hours in place of units.',
         ],
         source: 'Academic Regulations 4.21',
@@ -180,10 +180,10 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'If I repeat a course, do both grades count?',
         answer:
-            'No. The new grade replaces the earlier one in the CGPA. The old attempt stops counting entirely.',
+            'No. The new grade replaces the old one in your CGPA, and the old one stops counting.',
         bullets: [
-          'This only applies when a real grade emerges from the repeat.',
-          'If the repeat produces just a report (NC, W, RC), your earlier grade stands.',
+          'This only happens if you get a letter grade the second time.',
+          'If you get a report instead (NC, W or RC), your earlier grade stays.',
         ],
         source: 'Academic Regulations 4.21',
         keywords: ['repeat', 'retake', 'again', 'summer'],
@@ -191,11 +191,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What is NC, and does it hurt my CGPA?',
         answer:
-            'NC (Not Cleared) is a report, not a grade. It carries no grade points and its units stay out of your CGPA, so it neither raises nor lowers the number.',
+            'NC (Not Cleared) is a report, not a grade. It has no grade points and is left out of your CGPA, so it neither raises nor lowers it.',
         bullets: [
-          'It is reported when you stayed registered but gave the instructor no real basis to evaluate you.',
-          'For a compulsory course you must register again and earn a valid grade.',
-          'For an elective you may repeat it or choose a different elective instead.',
+          'You get it when you stayed registered but gave the instructor nothing real to grade you on.',
+          'If the course is compulsory, you must register again and get a valid grade.',
+          'If it is an elective, you can repeat it or take a different one.',
         ],
         source: 'Academic Regulations 4.19, 4.20',
         keywords: ['not cleared', 'fail', 'zero'],
@@ -203,13 +203,13 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What do W, RC, I and GA mean?',
         answer:
-            'All four are reports rather than grades, so none of them affects your CGPA.',
+            'All four are reports, not grades, so none of them changes your CGPA.',
         bullets: [
-          'W: Withdrawn from the course.',
-          'RC: Registration Cancelled.',
-          'I: Incomplete; a temporary report pending a real grade.',
-          'GA: Grade Awaited, used when a grade is delayed.',
-          'For W and RC the rule is to fall back to your previous performance in that course, if any.',
+          'W: you withdrew from the course.',
+          'RC: your registration was cancelled.',
+          'I: incomplete. It is temporary until you get a real grade.',
+          'GA: grade awaited. Your grade is delayed.',
+          'With W or RC, your earlier result in that course is used, if you have one.',
         ],
         source: 'Academic Regulations 4.13–4.19',
         keywords: ['withdraw', 'incomplete', 'grade awaited', 'reports'],
@@ -217,17 +217,17 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Do audit courses count toward CGPA?',
         answer:
-            'No. Audited courses are graded Satisfactory or Unsatisfactory, which are non-letter grades and sit outside the CGPA.',
+            'No. Audited courses are marked Satisfactory or Unsatisfactory. Those are not letter grades, so they are not in your CGPA.',
         source: 'Academic Regulations 4.11',
         keywords: ['audit', 'atc', 'satisfactory'],
       ),
       FaqEntry(
         question: 'Is there a separate CGPA for a minor?',
         answer:
-            'Yes. A first-degree student pursuing a minor is awarded an additional CGPA specifically for that minor, alongside the degree CGPA.',
+            'Yes. If you are doing a minor in your first degree, you get a separate CGPA for it as well as your degree CGPA.',
         bullets: [
-          'The minor CGPA does not change how those courses count toward your degree CGPA.',
-          'A minor certificate needs at least 4.50 in the courses applied to it.',
+          'Those courses still count towards your degree CGPA in the usual way.',
+          "You need at least 4.50 in the minor's courses to get the certificate.",
         ],
         source: 'Academic Regulations 4.21, 9.01a',
         keywords: ['minor', 'certificate'],
@@ -241,11 +241,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What are the minimum requirements each semester?',
         answer:
-            'Three standards are checked at the end of every semester. Failing even one is called an "affliction".',
+            'Three things are checked at the end of every semester. Missing even one is called an "affliction".',
         bullets: [
-          'No more than one E grade (integrated first degree); any E counts for a higher degree.',
+          'No more than one E grade in an integrated first degree. In a higher degree, no E grades at all.',
           'CGPA of at least 4.50 (first degree) or 5.50 (higher degree).',
-          'Cleared the courses expected for two-thirds of the semesters you have spent, i.e. never more than 50% extra time.',
+          'You have cleared the courses expected for two-thirds of the semesters you have spent. In other words, you are never taking more than 50% extra time.',
         ],
         source: 'Academic Regulations 5.02',
         keywords: ['minimum', 'affliction', 'requirement', 'standing'],
@@ -253,11 +253,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What is ACB?',
         answer:
-            'The Academic Counselling Board takes charge of students who fall short of the minimum requirements, with the single objective of steering them back out.',
+            'The Academic Counselling Board (ACB) looks after students who miss the minimum requirements and helps them get back on track.',
         bullets: [
-          'While under ACB you lose the usual registration freedoms: course choice, repetition, overloading and amendments.',
-          'ACB sets a specific course package and time frame each semester.',
-          'Meeting clause 5.02 again in a later semester is the minimum condition for release.',
+          "While you are under ACB, you can't freely choose, repeat or change courses, or take extra ones.",
+          'ACB decides which courses you take each semester and by when.',
+          'To be released, you must at least meet the clause 5.02 requirements again in a later semester.',
         ],
         source: 'Academic Regulations 5.03, 5.04',
         keywords: ['acb', 'counselling', 'probation', 'backlog'],
@@ -268,7 +268,7 @@ const List<FaqCategory> faqCategories = [
             'Up to 25 units a semester in a first degree if you joined in 2025 or earlier, and 20 in a higher degree. Deficiency and audit courses don\'t count.',
         bullets: [
           '2026 batch onwards: up to 70 credit hours a semester in a first degree.',
-          'One unit is roughly three hours of total effort per week, including self-study.',
+          'One unit is about three hours of work a week, including your own study.',
           'A higher-degree student may take at most 2 deficiency or audit courses.',
         ],
         source: 'Academic Regulations 1.01, 1.05',
@@ -283,11 +283,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How is a course evaluated?',
         answer:
-            'Every structured course has at least three evaluation components, one of which must be a comprehensive examination covering the whole course, held at the end of the semester.',
+            'Every regular course has at least three graded parts. One of them must be a comprehensive exam (compre) on the whole course at the end of the semester.',
         bullets: [
-          'At least 20% of evaluation must be open book for a first-degree course; 40% for a higher-degree course.',
-          'Components are spread evenly through the semester.',
-          'The instructor announces the full scheme within one week of classes starting.',
+          'At least 20% must be open book in a first-degree course, and 40% in a higher-degree course.',
+          'The tests and assignments are spread evenly through the semester.',
+          'The instructor tells you the full plan within one week of classes starting.',
         ],
         source: 'Academic Regulations 4.05, 4.04',
         keywords: ['compre', 'midsem', 'exam', 'evaluation', 'open book'],
@@ -295,11 +295,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Is there a minimum attendance requirement?',
         answer:
-            'No. The regulations explicitly do not stipulate any minimum attendance percentage before you may sit a test or examination.',
+            'No. The rules do not set any minimum attendance for taking a test or an exam.',
         bullets: [
-          'You are still expected to attend regularly, sit scheduled tests, and complete assigned work.',
-          'The real consequence is different: if you cooperate so little that the instructor cannot award a grade at all, they may report NC.',
-          'Withdrawal, make-ups and feedback exist to absorb genuinely unforeseen situations.',
+          'You are still expected to attend regularly, take your tests and finish your work.',
+          "If you take part so little that the instructor can't grade you at all, they may report NC.",
+          'If something unexpected happens, you can ask for a make-up or withdraw from the course.',
         ],
         source: 'Academic Regulations 1.17',
         keywords: ['attendance', '75', 'percentage', 'minimum', 'bunk', 'absent'],
@@ -307,10 +307,10 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'I missed a test. Can I get a make-up?',
         answer:
-            'Approach the instructor-in-charge immediately. If satisfied it was genuine, they may arrange a make-up as close as possible to the original.',
+            'Talk to the instructor in charge straight away. If they agree the reason is genuine, they may hold a make-up as close as possible to the original date.',
         bullets: [
-          'If you can anticipate the clash, tell the instructor beforehand.',
-          'The instructor-in-charge\'s decision on make-ups is final.',
+          'If you know about it in advance, tell the instructor before the test.',
+          'The instructor in charge has the final say on make-ups.',
         ],
         source: 'Academic Regulations 4.07',
         keywords: ['makeup', 'make-up', 'missed', 'absent'],
@@ -318,7 +318,7 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Do I get to see my evaluated answer scripts?',
         answer:
-            'Yes. Answer scripts must be promptly evaluated, shown to you for clarification and returned wherever practicable, and performance discussed in class.',
+            'Yes. Papers must be checked quickly, shown to you so you can ask questions, and returned where possible. The results should also be discussed in class.',
         source: 'Academic Regulations 4.08',
         keywords: ['answer script', 'paper', 'recheck', 'feedback'],
       ),
@@ -331,13 +331,13 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What can stop me registering for a semester at all?',
         answer:
-            'Four things block registration outright, regardless of your grades.',
+            'Any of these four will stop you, whatever your grades are.',
         bullets: [
-          'Dues outstanding to the Institute, hostel or any recognised body.',
-          'Your grade sheet from the previous semester being withheld.',
-          'An Incomplete (I) report in the immediately preceding semester.',
-          'Being specifically debarred or asked to stay away that semester.',
-          'Registration is in person and is your own responsibility. Without it you may not attend classes or use Institute facilities.',
+          'You owe money to the Institute, your hostel or any recognised body.',
+          'Your grade sheet from the last semester is being withheld.',
+          'You had an Incomplete (I) in the semester just before.',
+          'You have been barred or asked to stay away that semester.',
+          "You must register in person, and it is up to you to do it. Without it you can't attend classes or use Institute facilities.",
         ],
         source: 'Academic Regulations 3.04, 3.09',
         keywords: ['register', 'blocked', 'dues', 'cannot register', 'hold'],
@@ -345,12 +345,12 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How does a backlog restrict what I can register for?',
         answer:
-            'Backlog is the first charge on your registration. You must register for your entire backlog before anything else. The order is strict.',
+            'Your backlog comes first. You must register for all of it before you add anything else.',
         bullets: [
-          'Backlog first, then your prescribed semester courses (PSC), and only then higher-level or repeat courses.',
-          'If you are registered for only part of your backlog, you cannot add anything else that semester.',
-          'Dropping works in reverse: remove higher-level and repeat courses first, then PSC, then backlog.',
-          'Backlog counts courses with no grade, unresolved NC, or a grade too low for a later course\'s prerequisite.',
+          'The order is: backlog, then your prescribed semester courses (PSC), then higher-level or repeat courses.',
+          "If you register for only part of your backlog, you can't add anything else that semester.",
+          'Dropping goes the other way: higher-level and repeat courses first, then PSC, then backlog.',
+          'Your backlog includes courses with no grade, an NC you have not cleared, or a grade too low for the next course that needs it.',
         ],
         source: 'Academic Regulations 3.25 I',
         keywords: ['backlog', 'bl', 'psc', 'order', 'priority', 'first charge'],
@@ -358,11 +358,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What is the difference between a prerequisite and prior preparation?',
         answer:
-            'A prerequisite attaches to a single course. Prior preparation is a package: a whole set of earlier courses you must have cleared before a semester\'s courses or Practice School open up.',
+            "A prerequisite is for one course. Prior preparation is a whole set of earlier courses you must clear before you can take a semester's courses or go for Practice School.",
         bullets: [
-          'PS-I normally needs everything in the semesters before it; PS-II needs all named courses including PS-I.',
-          'If at most two courses of the package are outstanding and they do not bear on Core courses, the DCA may recommend a modified semester pattern.',
-          'Prerequisites still have to be met even under a modified pattern.',
+          'PS-I normally needs everything from the semesters before it. PS-II needs all named courses, including PS-I.',
+          "If you have two or fewer of these left, and they don't affect your Core courses, the DCA may suggest a changed semester plan.",
+          'You still have to meet prerequisites in a changed plan.',
         ],
         source: 'Academic Regulations 3.13, 3.14',
         keywords: ['prerequisite', 'prereq', 'prior preparation', 'dca'],
@@ -370,11 +370,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What are PSC, and can I move ahead of them?',
         answer:
-            'Your prescribed semester courses (PSC) are the courses sitting in your current semester of the programme pattern. Anything earlier is your past region; anything later is a higher-level course.',
+            'Your prescribed semester courses (PSC) are the ones listed for your current semester. Courses from later semesters are called higher-level courses.',
         bullets: [
-          'You may depart from your PSC at your own responsibility where the rules permit.',
-          'With planning you can graduate earlier or later than the Bulletin pattern.',
-          'Anyone going off-pace should make sure they stay clear of the clause 5.02 sanctions, and is advised to plan with a Registration Advisor.',
+          'You can choose differently where the rules allow it, but it is your responsibility.',
+          'If you plan it, you can graduate earlier or later than the Bulletin shows.',
+          'If you go faster or slower than usual, make sure you still meet clause 5.02. A Registration Advisor can help you plan.',
         ],
         source: 'Academic Regulations 3.21–3.23',
         keywords: ['psc', 'higher level', 'early', 'graduate early', 'pace'],
@@ -382,11 +382,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Can I take a course from outside my own discipline?',
         answer:
-            'Yes. The general course pool is open for electives, but two extra conditions apply on top of the usual prerequisites.',
+            'Yes, as an elective. Apart from the usual prerequisites, these rules apply.',
         bullets: [
-          'A Discipline course of another degree needs the prior preparation of your own third year, first semester.',
-          'A higher-degree course in your own discipline needs your first set of Discipline Core courses cleared, normally prescribed in second year.',
-          'You cannot register for a course you are considered over-prepared or under-prepared for.',
+          "For another degree's Discipline course, you need the prior preparation for your own third year, first semester.",
+          'For a higher-degree course in your own discipline, you must have cleared your first set of Discipline Core courses, usually from second year.',
+          "You can't take a course if you are considered over-prepared or under-prepared for it.",
         ],
         source: 'Academic Regulations 3.15, 3.18',
         keywords: ['other discipline', 'outside', 'pool', 'higher degree course'],
@@ -394,10 +394,10 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Does my timetable have to be clash-free to register?',
         answer:
-            'Yes. The regulations require the final semester programme to be free from any timetable conflict.',
+            "Yes. Your final set of courses for the semester can't have any timetable clash.",
         bullets: [
-          'Where a backlog course clashes with a prescribed course, the Dean names which combination you must register in.',
-          'If a course you are required to take is no longer offered, the Dean names an academically similar one carrying the same units.',
+          'If a backlog course clashes with a prescribed one, the Dean decides which ones you take.',
+          'If a course you must take is no longer offered, the Dean picks a similar one with the same units.',
         ],
         source: 'Academic Regulations 3.19, 3.20, 3.25 I(d)',
         keywords: ['clash', 'conflict', 'timetable', 'overlap'],
@@ -405,12 +405,12 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Can I swap or drop a course after registering?',
         answer:
-            'Yes, but the two options have different deadlines and you have to initiate both yourself.',
+            'Yes, but swapping and dropping have different deadlines, and you have to apply for them yourself.',
         bullets: [
-          'Substitution (swap one course for another): within 2 weeks of the semester starting, or 1 week for the summer term.',
-          'Withdrawal (drop it entirely): a formal application within 10 weeks of the semester starting, or 5 weeks for the summer term.',
-          'A withdrawal is reported as W, which does not affect your CGPA.',
-          'In genuinely exceptional circumstances the Dean may allow withdrawal from any or all courses.',
+          'Substitution (swapping one course for another): within 2 weeks of the semester starting, or 1 week in the summer term.',
+          'Withdrawal (dropping it): apply within 10 weeks of the semester starting, or 5 weeks in the summer term.',
+          'A withdrawal shows as W and does not change your CGPA.',
+          'In exceptional cases, the Dean may let you withdraw from any or all of your courses.',
         ],
         source: 'Academic Regulations 3.26',
         keywords: ['drop', 'withdraw', 'substitute', 'swap', 'deadline', 'add drop'],
@@ -418,12 +418,12 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Can I repeat a course I already passed to improve my grade?',
         answer:
-            'Yes. Repeating a cleared course to improve the grade is allowed at your own option, if the Institute has room for it and the course is part of your current prescribed programme.',
+            'Yes, if there is room and the course is part of your current programme.',
         bullets: [
           'The new grade replaces the old one in your CGPA.',
-          'It stops being available once you have completed the graduation requirements, or are just short of them via PS or Thesis/Seminar.',
-          'Practice School, Thesis, Seminar, Internship and project courses cannot be repeated this way.',
-          'You cannot spend a whole semester doing nothing but repeats.',
+          "You can't do this once you have met the graduation requirements, or only have PS or Thesis/Seminar left.",
+          'This does not apply to Practice School, Thesis, Seminar, Internship or project courses.',
+          "You can't fill a whole semester with only repeats.",
         ],
         source: 'Academic Regulations 3.25 II',
         keywords: ['repeat', 'improve', 'grade improvement', 'retake'],
@@ -431,18 +431,18 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Do I have to take electives in the listed semester?',
         answer:
-            'No. You may delay or advance an elective relative to where it appears in the semester-wise pattern, planning your whole elective quota yourself, at your own responsibility.',
+            'No. You can take an elective earlier or later than the semester it is listed in. Planning all of them is up to you.',
         source: 'Academic Regulations 3.25 IV',
         keywords: ['electives', 'order', 'sequence', 'plan'],
       ),
       FaqEntry(
         question: 'How does the summer term work?',
         answer:
-            'Summer term is an accelerated eight-week term, used to catch up or get ahead.',
+            'Summer term is a fast eight-week term. You can use it to catch up or get ahead.',
         bullets: [
           '2025 batch and earlier: at most 3 courses, totalling no more than 10 units.',
           '2026 batch onwards: at most 30 credit hours.',
-          'Some courses (Practice School II, Thesis, Dissertation) cannot be compressed into it.',
+          "Some courses, such as Practice School II, Thesis and Dissertation, can't be done in it.",
         ],
         source: 'Academic Regulations 1.02, 1.03',
         keywords: ['summer', 'st', 'term', 'accelerated'],
@@ -450,9 +450,9 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Is a summer course guaranteed to run?',
         answer:
-            'No. Summer offerings exist mainly for students who can graduate that term. Others may register if there is room, but a course can be cancelled if the students it was opened for withdraw.',
+            'No. Summer courses are mainly for students who can graduate that term. Others can join if there is room, but a course can be cancelled if the students it was opened for withdraw.',
         bullets: [
-          'A higher-level course in summer needs you to have no backlog, or just one you can register for at the same time.',
+          'To take a higher-level course in summer, you need no backlog, or only one course that you can take at the same time.',
         ],
         source: 'Academic Regulations 7.06, 7.07',
         keywords: ['summer', 'cancelled', 'guaranteed'],
@@ -460,13 +460,13 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How many courses and units does my degree need in total?',
         answer:
-            'If you joined in 2025 or earlier, an integrated first degree needs at least 42 courses and 144 units, split across three requirement buckets plus Practice School or Thesis.',
+            'If you joined in 2025 or earlier, an integrated first degree needs at least 42 courses and 144 units, in three groups, plus Practice School or Thesis.',
         bullets: [
           'General Institutional Requirement: 51 to 54 units across 19 to 22 courses.',
           'Discipline requirement (Core + Electives): 57 to 60 units across 15 to 20 courses.',
           'Open Electives: 15 to 27 units across 5 to 9 courses.',
-          'PS-I and PS-II together are 25 units; the Thesis route is 9 to 20 units instead.',
-          'You must clear the minimum in every category, not just the overall total.',
+          'PS-I and PS-II together are 25 units. If you do a Thesis instead, it is 9 to 20 units.',
+          'You need the minimum in every group as well as the overall total.',
           '2026 batch onwards: normally 399 to 450 credit hours for a B.E. See 2026 Batch Onwards.',
         ],
         source: 'Bulletin 2025-26, Part IV',
@@ -475,7 +475,7 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What makes up the General Institutional Requirement?',
         answer:
-            'The GIR is the common foundation every first-degree student takes, whatever their branch.',
+            'The General Institutional Requirement (GIR) is the set of courses every first-degree student takes, whatever their branch.',
         bullets: [
           'Humanities Electives: 8 units, 3 courses',
           'Science Foundation: 9 units, 3 courses',
@@ -483,7 +483,7 @@ const List<FaqCategory> faqCategories = [
           'Engineering Foundation: 6 units, 2 courses',
           'Technical Arts: 10 units, 4 courses',
           'General Awareness / Professional: 6 to 9 units, 3 to 6 courses',
-          'In a dual degree the GIR is shared. You do not repeat it for the second degree.',
+          'In a dual degree, you do the GIR only once.',
           'These are for the 2025 batch and earlier. 2026 batch onwards: 20 courses, at least 170 credit hours, and 30 Points of Experience.',
         ],
         source: 'Bulletin 2025-26, Part IV',
@@ -492,22 +492,22 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How many electives do I need?',
         answer:
-            'If you joined in 2025 or earlier, at least 12 elective courses, chosen across the elective categories.',
+            'If you joined in 2025 or earlier, at least 12 elective courses, spread across these three types.',
         bullets: [
-          'Humanities electives (HUEL), Discipline electives (DEL) and Open electives (OPEL).',
-          'Chosen well, they let you go deeper in your discipline or broaden into another area.',
+          'Humanities electives (HUEL), discipline electives (DEL) and open electives (OPEL).',
+          'You can use them to go deeper into your own subject or to explore another one.',
           '2026 batch onwards, for a B.E.: 4 to 6 discipline electives, 4 to 8 open electives and at least 6 restricted electives.',
         ],
         source: 'Bulletin 2025-26, Part II',
         keywords: ['electives', 'huel', 'del', 'open elective'],
       ),
       FaqEntry(
-        question: 'What does a prerequisite actually stop me doing?',
+        question: 'What happens if I take courses out of order?',
         answer:
-            'Courses are meant to be taken in the sequence given in the Bulletin. Falling out of that order builds a backlog, which the regulations treat as something to correct quickly rather than carry.',
+            'Courses should be taken in the order given in the Bulletin. If you fall behind that order you build up a backlog, which the rules expect you to clear quickly.',
         bullets: [
-          'Left uncorrected, a backlog can create an illusion of progress while costing you time overall.',
-          'A large backlog brings you under ACB.',
+          'If you leave it, you can feel like you are moving ahead while losing time overall.',
+          'A large backlog puts you under ACB.',
         ],
         source: 'Academic Regulations 1.10, 3.25',
         keywords: ['prerequisite', 'prereq', 'backlog', 'sequence'],
@@ -521,11 +521,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What is a minor, and which ones exist?',
         answer:
-            'A minor lets you build focused depth outside your major, certified separately on completion.',
+            'A minor lets you study a second area in depth alongside your degree. You get a separate certificate for it.',
         bullets: [
           'Sixteen exist: Aeronautics, Computational Economics, Computing and Intelligence, Data Science, English Studies, Entrepreneurship, Film and Media, Finance, Management, Materials Science and Engineering, Philosophy Economics and Politics, Physics, Public Policy, Robotics and Automation, Supply Chain Analytics, Water and Sanitation.',
-          'Which ones actually run varies by campus, but a new minor or a rule change applies to all three campuses alike.',
-          'Needs the core courses, the stipulated electives, and at least 4.50 in those courses.',
+          'Which ones run depends on your campus, but new minors and rule changes apply to all three.',
+          'You need its core courses, its electives, and at least 4.50 in them.',
         ],
         source: 'Bulletin 2025-26, Part II · Regulations 9.01a',
         keywords: ['minor', 'specialisation', 'specialization', 'list'],
@@ -535,10 +535,10 @@ const List<FaqCategory> faqCategories = [
         answer:
             'You declare at the end of your 2nd year, pay for it, complete the coursework, then apply for the certificate.',
         bullets: [
-          'Declare a specific minor at the end of the 2nd academic year. That is when the decision is made, so plan for it in your 2nd year.',
-          'A fee is charged for the logistics, in two instalments.',
-          'Once the requirements are met you apply for a minor certificate; it is verified before being awarded.',
-          'The certificate is issued only when you complete your degree. It never arrives ahead of the major.',
+          'Declare your minor at the end of your 2nd year, so think about it during that year.',
+          'There is a fee, paid in two parts.',
+          'When you have finished the courses, apply for the certificate. It is checked before you get it.',
+          'You get the certificate only when you finish your degree, never before.',
         ],
         source: 'Minor Programmes handbook, Students\' Academic Cell',
         keywords: ['declare', 'apply', 'certificate', 'process', 'when'],
@@ -546,13 +546,13 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How many courses and units does a minor need?',
         answer:
-            'The institute-wide floor is 5 courses and 15 units, split between core and electives. Individual minors may demand more.',
+            'At least 5 courses and 15 units, split between core and electives. Some minors need more.',
         bullets: [
           'Minor Core: at most 4 courses, at most 12 units.',
           'Minor Electives: at least 2 courses, at least 6 units.',
           'Total: at least 5 courses and 15 units.',
-          'Several minors set a higher bar: Aeronautics, Computing and Intelligence, Film and Media and PEP each ask for 6 courses and 18 units.',
-          'At most one project or seminar type course may be used toward a minor.',
+          'Aeronautics, Computing and Intelligence, Film and Media, and PEP each need 6 courses and 18 units.',
+          'Only one project or seminar course can count towards a minor.',
         ],
         source: 'Minor Programmes handbook · Bulletin 2025-26, Part IV',
         keywords: ['units', 'how many', 'core', 'electives', '15', 'minimum'],
@@ -560,12 +560,12 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Can courses I already take for my degree count toward a minor?',
         answer:
-            'Some of them, up to a hard cap. The rest of the minor has to be extra coursework.',
+            'Some of them, up to a limit. The rest of the minor has to be extra courses.',
         bullets: [
-          'At most 2 courses and at most 6 units may come from your degree\'s mandatory courses.',
-          'Those may be from the General Institutional Requirement (Humanities excluded) or your discipline Core.',
-          'No course may count toward two different minors.',
-          'No course may count toward two majors and a minor at the same time.',
+          "At most 2 courses and 6 units can come from your degree's compulsory courses.",
+          'They can be from the General Institutional Requirement (not Humanities) or your discipline Core.',
+          "A course can't count towards two minors.",
+          "A course can't count towards two majors and a minor at the same time.",
         ],
         source: 'Minor Programmes handbook',
         keywords: ['overlap', 'double count', 'cdc', 'gir', 'reuse', 'counts'],
@@ -573,11 +573,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What does a minor cost?',
         answer:
-            'A fee on top of your normal semester fees, paid in two halves: one on admission to the minor, one on completion.',
+            'It is paid on top of your semester fees, in two halves: one when you join the minor and one when you finish.',
         bullets: [
-          'The certificate instalment is 6% of the semester tuition fee of the corresponding academic year.',
+          "The part you pay for the certificate is 6% of that year's semester tuition fee.",
           'International students pay 3% at the start and 3% on completion instead.',
-          'For AY 2022-23 the total was ₹26,000, paid as ₹13,000 + ₹13,000. It is revised each year per Institute norms, so treat that as a ballpark.',
+          'In 2022-23 the total was ₹26,000, paid as ₹13,000 + ₹13,000. It changes every year, so treat this as a rough idea.',
         ],
         source: 'Minor Programmes handbook',
         keywords: ['fee', 'cost', 'price', 'money', 'payment', 'rupees'],
@@ -585,11 +585,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Is there a cut-off to get into a minor?',
         answer:
-            'For the popular ones, yes. CG cut-offs exist to stop a department being overwhelmed, not to rank you.',
+            "For the popular ones, yes. The CG cut-off is there so a department doesn't get more students than it can handle.",
         bullets: [
-          'They are applied selectively: a Finance intake took 270 of over 300 applicants.',
-          'Less crowded minors have effectively no barrier.',
-          'If a minor you want is not being offered because too few students signed up, you can approach the head of that department. Programmes have run for very small groups before.',
+          'Even then, many get in: Finance once took 270 of over 300 applicants.',
+          'Less popular minors have almost no cut-off.',
+          "If a minor isn't running because too few students signed up, talk to the head of that department. Some have run for very small groups.",
         ],
         source: 'Minor Programmes handbook, interview with Dean AUGSD',
         keywords: ['cutoff', 'cut-off', 'cg', 'selection', 'admission', 'competitive'],
@@ -597,10 +597,10 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Does being in a minor help me get its courses?',
         answer:
-            'Yes. Students pursuing a minor get priority in registration for the courses that minor requires.',
+            'Yes. You get priority when registering for the courses your minor needs.',
         bullets: [
-          'That matters most for courses which fill up fast, where an ordinary elective registration would miss out.',
-          'It applies to the courses the minor needs, not to your registration generally.',
+          'This helps most with courses that fill up fast.',
+          "It only covers the minor's courses, not the rest of your registration.",
         ],
         source: 'Minor Programmes handbook, student accounts',
         keywords: ['priority', 'registration', 'seats', 'full', 'allotment'],
@@ -608,13 +608,13 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How do I fit minor courses into my schedule?',
         answer:
-            'This is the part that goes wrong. Minor courses are ordinary courses. They run in fixed semesters and carry their own prerequisites, so the sequence has to be planned years ahead.',
+            'Plan early. Minor courses run in fixed semesters and have their own prerequisites, so you may need to plan years ahead.',
         bullets: [
-          'Many courses run only in odd or only in even semesters; a prerequisite chain across them can cost you a whole year if taken in the wrong order.',
-          'Worked example: Statistical Mechanics needs Quantum Mechanics-1, which runs in even semesters. Miss QM-1 in 2-2 and Stat Mech slips to 4-1, colliding with PS-1.',
-          'Dual degree students usually clear minor courses in the summer term, but not every course is offered then.',
-          'Without a summer term you can finish in 5-1 or 5-2 (the semester with no PS), but only with a shorter thesis and at most three more courses, which rules out a double PS.',
-          'On a single degree a minor eats into your Open Elective freedom and adds surplus discipline courses on top of your normal load.',
+          'Many courses run only in odd or only in even semesters. Taking them in the wrong order can cost you a year.',
+          'Example: Statistical Mechanics needs Quantum Mechanics-1, which runs in even semesters. If you miss QM-1 in 2-2, Stat Mech moves to 4-1 and clashes with PS-1.',
+          'Dual degree students usually take minor courses in the summer term, but not every course runs then.',
+          "Without a summer term, you can finish in 5-1 or 5-2 (the semester with no PS). That only works with a shorter thesis and at most three more courses, so you can't do a double PS.",
+          'In a single degree, a minor uses up some of your Open Electives and adds extra courses to your normal load.',
         ],
         source: 'Minor Programmes handbook, student accounts',
         keywords: ['plan', 'planning', 'prerequisite', 'summer', 'clash', 'odd', 'even', 'workload'],
@@ -622,11 +622,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Why take a minor instead of just taking the same courses as open electives?',
         answer:
-            'The coursework can look identical. The difference is that a minor is structured and certified, so it demonstrates a deliberate specialisation rather than a scatter of electives.',
+            'The courses can be the same. The difference is that a minor is planned around one area and you get a certificate that shows it.',
         bullets: [
-          'It is worth something at placements, particularly for reaching roles outside your own branch.',
-          'It does not compensate for weak performance in your own discipline. A good CGPA in the major still comes first.',
-          'Minors are meant to be chosen out of genuine interest; the ones taken for the label tend to become dead weight.',
+          'It can help in placements, mostly for roles outside your own branch.',
+          "It won't make up for a weak CGPA in your own branch.",
+          'Pick one because the subject interests you. It is hard to keep going if you only want the title.',
         ],
         source: 'Minor Programmes handbook, interview with Dean AUGSD',
         keywords: ['opel', 'open elective', 'worth it', 'placement', 'why', 'benefit'],
@@ -640,7 +640,7 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What is Practice School?',
         answer:
-            'Practice School is BITS\'s built-in industry immersion, taken as two courses that put you inside a real professional setting.',
+            'Practice School is where you work at a real company or organisation as part of your degree. It is taken as two courses.',
         bullets: [
           'PS-I: about two months, in the summer following your second year.',
           'PS-II: about five and a half months, during the final year.',
@@ -652,10 +652,10 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How does the dual degree scheme work?',
         answer:
-            'Dual degree students work toward two first degrees at once, typically taking about 5 to 5½ years, roughly 10 to 11 semesters.',
+            'You study for two first degrees at once. It usually takes 5 to 5½ years, or about 10 to 11 semesters.',
         bullets: [
           'A single degree normally runs 8 semesters over 4 years.',
-          'The modular structure means some students finish faster and some slower.',
+          'Some students finish faster and some slower.',
         ],
         source: 'Bulletin 2025-26, Part II',
         keywords: ['dual degree', 'dual', 'second degree'],
@@ -663,12 +663,12 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How long is Practice School, and can I take courses during it?',
         answer:
-            'PS-I runs about 8 weeks and PS-II about 22 weeks. While registered for any PS course you cannot register for any other course at the same time.',
+            "PS-I is about 8 weeks and PS-II about 22 weeks. You can't take any other course while you are on PS.",
         bullets: [
-          'PS-II opens only after every named course, PS-I included, has been cleared.',
-          'A substantial part of the summer term is used to fit these durations alongside semester time.',
-          'You must be available for the exact dates in the academic calendar, or you may be moved out of the PS option.',
-          'At graduation you also receive a Practice School Transcript rating your professional performance.',
+          'You can go for PS-II only after you clear every named course, including PS-I.',
+          'PS also uses a large part of the summer term.',
+          'You must be free on the exact dates in the academic calendar, or you may be moved out of PS.',
+          'When you graduate, you also get a Practice School Transcript that rates your work.',
         ],
         source: 'Academic Regulations 6.04–6.06a',
         keywords: ['ps', 'ps1', 'ps2', 'practice school', 'duration', 'weeks'],
@@ -676,11 +676,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What happens if I ignore my PS station allotment?',
         answer:
-            'You may forfeit the Practice School option entirely, which forces a move to the Thesis or Dissertation route instead.',
+            'You may lose the Practice School option completely and have to do a Thesis or Dissertation instead.',
         bullets: [
-          'Dean PS assigns stations and semesters, and that decision is final even when options are invited.',
-          'Dean PS may advance or delay PS-I by a year, or PS-II by a semester.',
-          'You are free to leave the PS option for Thesis voluntarily, but before allotment.',
+          'Dean PS decides your station and semester. The decision is final, even if you were asked for your choices.',
+          'Dean PS can move PS-I by a year, or PS-II by a semester, earlier or later.',
+          'You can choose to switch from PS to Thesis, but only before stations are allotted.',
         ],
         source: 'Academic Regulations 6.07–6.10',
         keywords: ['ps station', 'allotment', 'forfeit', 'reject', 'refuse'],
@@ -688,12 +688,12 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Thesis instead of PS: 9 units or 16 units?',
         answer:
-            'A first-degree student choosing Thesis picks between two sizes, and the choice changes what else you must take.',
+            'In a first degree you can pick either size, and it changes what else you must take.',
         bullets: [
-          '16-unit Thesis: you cannot be registered for any other course alongside it.',
-          '9-unit Thesis: you may take courses concurrently, but must add at least 2 more electives (6+ units), lifting the Open Electives requirement to at least 7 courses and 21 units.',
-          'Graduation needs either a 16-unit Thesis, or PS-I (5 units) plus PS-II (20 units).',
-          'If you did PS-I and then took a 9-unit Thesis, PS-I can count toward that raised elective requirement.',
+          "16-unit Thesis: you can't take any other course with it.",
+          '9-unit Thesis: you can take other courses with it, but you need at least 2 more electives (6+ units). Your Open Electives then become at least 7 courses and 21 units.',
+          'To graduate you need either a 16-unit Thesis, or PS-I (5 units) plus PS-II (20 units).',
+          'If you did PS-I and then a 9-unit Thesis, PS-I can count towards those extra electives.',
           '2026 batch onwards: PS-II is 60 credit hours, a Thesis is 48, and a Reduced Thesis is 27 with two more electives.',
         ],
         source: 'Academic Regulations 6.16(c), 6.16(d)',
@@ -702,12 +702,12 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How does a dual degree actually work day to day?',
         answer:
-            'Your two programmes are merged into one composite programme with its own semester pattern, not two degrees run side by side.',
+            'Your two degrees are combined into one programme with its own semester plan.',
         bullets: [
-          'Normally one degree carries Practice School and the other carries Thesis.',
-          'Core courses common to both degrees are done only once.',
-          'A Discipline Core of one degree cannot be counted as a Discipline Elective of the other.',
-          'You cannot finish one degree separately. Graduation happens for both together, and both receive the same division.',
+          'Usually you do Practice School for one degree and a Thesis for the other.',
+          'You take Core courses that both degrees share only once.',
+          "A Discipline Core course of one degree can't count as a Discipline Elective of the other.",
+          "You can't finish one degree on its own. You graduate from both together, with the same division.",
         ],
         source: 'Academic Regulations 7.11–7.14',
         keywords: ['dual degree', 'dual', 'composite', 'thesis', 'ps'],
@@ -715,10 +715,10 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Can I leave the dual degree scheme?',
         answer:
-            'Yes. You can apply in writing to Dean AUGS to withdraw, and it is handled as a transfer back to your first degree.',
+            'Yes. Apply in writing to Dean AUGS. It is treated as a transfer back to your first degree.',
         bullets: [
-          'You cannot do the reverse: dropping the first degree and keeping only the second is not allowed.',
-          'Departing from the scheme without permission can get the dual degree cancelled outright.',
+          "You can't drop the first degree and keep only the second.",
+          'If you leave without permission, your dual degree can be cancelled.',
         ],
         source: 'Academic Regulations 7.15, 7.16',
         keywords: ['dual degree', 'drop', 'quit', 'withdraw', 'exit'],
@@ -726,11 +726,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'Can I transfer to a different programme?',
         answer:
-            'Transfers exist between programmes in a tier, between the PS and Thesis options, between dual and single degree, and across tiers, always competitive, and only at the start of a semester.',
+            'Yes, but it is always competitive and happens only at the start of a semester. You can move between programmes in the same tier or another tier, between PS and Thesis, and between dual and single degree.',
         bullets: [
-          'Your entire academic record, including CGPA, carries over to the new programme.',
-          'Courses that cannot be fitted into the new programme become "unaccounted"; those with grades or NC are frozen and can neither be reused nor repeated.',
-          'A transfer is impossible while a sanction from your old situation is unresolved.',
+          'Your whole academic record comes with you, including your CGPA.',
+          'Courses that don\'t fit the new programme become "unaccounted". If they have a grade or an NC, you can\'t use them or repeat them.',
+          "You can't transfer while a penalty from your earlier situation is still open.",
         ],
         source: 'Academic Regulations 7.18–7.21',
         keywords: ['transfer', 'change branch', 'switch', 'branch change'],
@@ -738,11 +738,11 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What does taking a course on audit actually get me?',
         answer:
-            'Audit is for updating your knowledge, not for credit. No degree can be earned through audited courses.',
+            "You learn the subject, but get no credit. Audited courses can't earn you a degree.",
         bullets: [
-          'Even a Satisfactory on audit does not automatically count toward any programme requirement, now or later.',
-          'Practice School, Thesis, Dissertation and certain other courses cannot be audited at all.',
-          'Courses outside your programme can be taken on audit only, and carry an additional fee.',
+          'Even a Satisfactory does not automatically count towards any requirement, now or later.',
+          "You can't audit Practice School, Thesis, Dissertation and some other courses.",
+          'Courses outside your programme can only be taken on audit, and cost extra.',
         ],
         source: 'Academic Regulations 7.32–7.35',
         keywords: ['audit', 'atc', 'casual', 'credit'],
@@ -750,10 +750,10 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What are the three tiers of education at BITS?',
         answer:
-            'Integrated First Degree programmes, Higher Degree programmes, and Doctoral programmes, designed so all three share structural commonality.',
+            'Integrated First Degree, Higher Degree and Doctoral programmes. All three are built on a similar structure.',
         bullets: [
           'First degrees are grouped A (B.E. / B.Pharm.), B (M.Sc. sciences) and C (M.Sc. General Studies).',
-          'Common courses are taught together regardless of the eventual degree.',
+          'Shared courses are taught together, whichever degree you are doing.',
         ],
         source: 'Bulletin 2025-26, Part II',
         keywords: ['tier', 'structure', 'programmes', 'be', 'msc'],
@@ -767,14 +767,14 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'What do I need to graduate?',
         answer:
-            'Six conditions have to be satisfied together for a first or higher degree.',
+            'You need all six of these, for a first or a higher degree.',
         bullets: [
-          'Cleared every course prescribed for your programme.',
-          'Cleared the unit requirements for Thesis, Seminar and Dissertation where applicable.',
+          'You have cleared every course in your programme.',
+          'You have the units for Thesis, Seminar and Dissertation, if they apply to you.',
           'CGPA of at least 4.50 (first degree) or 5.50 (higher degree).',
-          'Remained outside the purview of ACB, or been declared out of it.',
-          'Resolved the consequences of any NC report.',
-          'No pending case of indiscipline or unfair means, and no outstanding dues.',
+          'You are not under ACB, or ACB has released you.',
+          'You have dealt with any NC report.',
+          'You have no open discipline or unfair means case, and no unpaid dues.',
         ],
         source: 'Academic Regulations 9.01, 9.03',
         keywords: ['graduate', 'graduation', 'degree', 'requirements'],
@@ -782,7 +782,7 @@ const List<FaqCategory> faqCategories = [
       FaqEntry(
         question: 'How is Distinction or Division decided?',
         answer:
-            'Integrated first degree programmes are classified purely on final CGPA.',
+            'For integrated first degrees, it depends only on your final CGPA.',
         bullets: [
           'Distinction: CGPA 9.00 or above',
           'First Division: 7.00 up to 9.00',

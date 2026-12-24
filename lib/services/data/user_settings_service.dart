@@ -8,6 +8,7 @@ import 'auth_service.dart';
 import '../ui/theme_service.dart' as theme_service;
 import '../ui/secure_logger.dart';
 import '../../constants/app_constants.dart';
+import 'server_reads.dart';
 
 class UserSettingsService extends ChangeNotifier {
   static final UserSettingsService _instance = UserSettingsService._internal();
@@ -83,7 +84,7 @@ class UserSettingsService extends ChangeNotifier {
 
       final doc = await _firestore
           .collection(FirestoreCollections.users).doc(userId).collection(FirestoreCollections.settings).doc(FirestoreCollections.preferences)
-          .get();
+          .read();
       if (doc.exists && doc.data() != null) {
         // Stamped with this account: one saved during the guest window says
         // 'guest', and [isReady] would never accept it.
@@ -134,7 +135,8 @@ class UserSettingsService extends ChangeNotifier {
 
       await _firestore
           .collection(FirestoreCollections.users).doc(userId).collection(FirestoreCollections.settings).doc(FirestoreCollections.preferences)
-          .set(_userSettings!.toJson());
+          .set(_userSettings!.toJson())
+          .timeout(AppDurations.saveTimeout);
 
     } catch (e) {
       SecureLogger.error('USER_SETTINGS', 'Error saving settings to Firestore', e);

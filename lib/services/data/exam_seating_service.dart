@@ -7,6 +7,7 @@ import 'courses_master_service.dart';
 import 'local_cache_service.dart';
 import '../ui/secure_logger.dart';
 import '../../utils/course_code.dart';
+import 'server_reads.dart';
 
 /// Represents a room with its ID range for exam seating
 class ExamRoom {
@@ -181,7 +182,7 @@ class ExamSeatingService {
 
       final readAt = DateTime.now();
       final querySnapshot =
-          await CampusService.examSeatingRef(_firestore, campusId).get();
+          await CampusService.examSeatingRef(_firestore, campusId).read();
 
       final rawDocs = querySnapshot.docs.map((doc) {
         final data = Map<String, dynamic>.from(doc.data());
@@ -228,7 +229,7 @@ class ExamSeatingService {
   Future<ExamSeating?> getExamByCourseCode(String courseCode) async {
     try {
       final docId = courseCodeToDocId(courseCode);
-      final doc = await _collectionRef.doc(docId).get();
+      final doc = await _collectionRef.doc(docId).read();
 
       if (!doc.exists) return null;
 
@@ -297,7 +298,7 @@ class ExamSeatingService {
         return null;
       }
 
-      final doc = await _userPrefsRef(_authService.userDocId!).get();
+      final doc = await _userPrefsRef(_authService.userDocId!).read();
 
       if (!doc.exists) {
         return null;

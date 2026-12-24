@@ -150,7 +150,7 @@ class AuthService {
           'Network error. Check your connection and try again.',
         ),
         'unauthorized-domain' => const AuthFlowException(
-          'This domain is not authorized for sign-in. Please contact support.',
+          "Sign-in isn't set up for this web address. Open tabulr.net and try again.",
         ),
         'too-many-requests' => const AuthFlowException(
           'Too many sign-in attempts. Wait a moment and try again.',
@@ -286,6 +286,9 @@ class AuthService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(StorageKeys.isAuthenticated);
       await prefs.remove(StorageKeys.isGuest);
+      for (final key in prefs.getKeys().toList()) {
+        if (key.startsWith(StorageKeys.cgpaDraftPrefix)) await prefs.remove(key);
+      }
 
       // These singletons would otherwise carry over to the next account.
       TutorialService().reset();

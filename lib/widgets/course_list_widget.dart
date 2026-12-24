@@ -467,6 +467,7 @@ class _CourseCard extends StatefulWidget {
 
 class _CourseCardState extends State<_CourseCard> {
   bool _builtSections = false;
+  bool _expanded = false;
 
   Course get course => widget.course;
   AcademicRecord get record => widget.record;
@@ -548,17 +549,37 @@ class _CourseCardState extends State<_CourseCard> {
                   reverseCurve: Curves.easeInCubic,
                 ),
                 onExpansionChanged: (expanded) {
-                  if (expanded && !_builtSections) {
-                    setState(() => _builtSections = true);
-                  }
+                  setState(() {
+                    _expanded = expanded;
+                    if (expanded) _builtSections = true;
+                  });
                 },
-                tilePadding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                showTrailingIcon: false,
+                tilePadding: const EdgeInsets.fromLTRB(16, 10, 5, 10),
                 childrenPadding: const EdgeInsets.only(bottom: 10),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
                 title: _header(context),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 9, bottom: 4),
-                  child: _metadata(context),
+                  // The arrow sits under the info button, in one column.
+                  child: Row(
+                    children: [
+                      Expanded(child: _metadata(context)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: AnimatedRotation(
+                          turns: _expanded ? 0.5 : 0,
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : AppDesign.motionStandard,
+                          child: Icon(
+                            Icons.expand_more_rounded,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 children: [
                   // Pointing needs no telling; a tap does.
@@ -691,7 +712,11 @@ class _CourseCardState extends State<_CourseCard> {
           ),
           icon: const Icon(Icons.info_outline_rounded, size: 18),
           tooltip: 'About ${course.courseCode}',
-          visualDensity: VisualDensity.compact,
+          style: IconButton.styleFrom(
+            minimumSize: const Size(40, 32),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
           color: scheme.onSurfaceVariant,
         ),
       ],

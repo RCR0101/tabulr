@@ -83,10 +83,10 @@ void main() {
                 UpstreamNoticeRow(data: d, onClose: (_) {}, onApply: () {}, onReview: () {}),
             ]),
           ),
-          DataFreshnessPanel(rows: [
+          DataFreshnessPanel(rows: Future.value([
             FreshnessRow('Timetable', {'hyderabad': DateTime.now(), 'pilani': DateTime.now(), 'goa': null}, howTo: 'Timetable Upload below'),
             FreshnessRow('Prerequisites', {null: DateTime.now()}, howTo: 'scripts/upload-prerequisites.js'),
-          ]),
+          ])),
         ]),
       );
 

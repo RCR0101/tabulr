@@ -5,6 +5,7 @@ import '../../utils/course_code.dart';
 import 'courses_master_service.dart';
 import 'local_cache_service.dart';
 import '../ui/secure_logger.dart';
+import 'server_reads.dart';
 
 /// Reads and writes the `minors` collection, cached for the session. Writes are
 /// admin-only.
@@ -67,7 +68,7 @@ class MinorService {
         }
       }
       final readAt = DateTime.now();
-      final snap = await _col.orderBy('name').get();
+      final snap = await _col.orderBy('name').read();
       final minors = snap.docs.map(MinorProgramme.fromFirestore).toList();
       final rawDocs = [
         for (final m in minors) {'_id': m.id, ...m.toMap()},

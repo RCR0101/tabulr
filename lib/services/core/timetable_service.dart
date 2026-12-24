@@ -343,13 +343,20 @@ class TimetableService {
   }
 
   /// Updates saved sections that changed in the catalogue and flags the ones
-  /// that are gone. Nothing is dropped.
+  /// that are gone. With [dropMissing], a course that isn't offered at all comes
+  /// off the timetable, unless that is every course: then the catalogue is
+  /// another semester's, and emptying the timetable would lose it.
   @visibleForTesting
-  static TimetableReconciliation reconcileSelections(Timetable timetable) {
+  static TimetableReconciliation reconcileSelections(
+    Timetable timetable, {
+    bool dropMissing = true,
+  }) {
     final byCode = <String, Course>{
       for (final c in timetable.availableCourses) c.courseCode: c,
     };
     final changes = <SectionChange>[];
+    final drop = dropMissing &&
+        timetable.selectedSections.any((s) => byCode.containsKey(s.courseCode));
 
     for (var i = 0; i < timetable.selectedSections.length; i++) {
       final sel = timetable.selectedSections[i];
@@ -372,6 +379,7 @@ class TimetableService {
           changedFields: const [],
           oldSection: sel.section,
           newSection: null,
+          courseDropped: drop && course == null,
         ));
         continue;
       }
@@ -396,7 +404,11 @@ class TimetableService {
       );
     }
 
-    return TimetableReconciliation(changes);
+    final report = TimetableReconciliation(changes);
+    final dropped = report.droppedCourses;
+    timetable.selectedSections
+        .removeWhere((s) => dropped.contains(s.courseCode));
+    return report;
   }
 
   /// Human-readable labels for the fields that differ between a saved section
@@ -430,16 +442,21 @@ class TimetableService {
       final courses = await _courseDataService.fetchCourses();
 
       if (courses.isEmpty) {
-        throw Exception('No course data found in Firestore. Please ensure the upload script has been run successfully.');
+        throw Exception('Courses for this campus have not been added yet. Please check back soon.');
       }
 
       timetable.availableCourses.clear();
       timetable.availableCourses.addAll(courses);
 
-      // Past-term timetables stay as saved.
-      final reconciliation = ConfigService().isPastTerm(timetable.term)
+      // Past-term timetables stay as saved. Until the current term is known,
+      // any timetable might be one, so nothing is taken off it.
+      final config = ConfigService();
+      final reconciliation = config.isPastTerm(timetable.term)
           ? null
-          : reconcileSelections(timetable);
+          : reconcileSelections(
+              timetable,
+              dropMissing: config.currentTerm.isNotEmpty,
+            );
       timetable.reconciliation = reconciliation;
 
       applyCurrentTerm(timetable);
@@ -460,11 +477,11 @@ class TimetableService {
       
       String userMessage = 'Failed to load course data.';
       if (e.toString().contains('Permission denied')) {
-        userMessage = 'Access denied to course data. Please check your internet connection and try again.';
+        userMessage = "Couldn't open the course list. Sign in again, then try once more.";
       } else if (e.toString().contains('Network connection error')) {
-        userMessage = 'Network connection error. Please check your internet connection and try again.';
+        userMessage = "Couldn't connect. Check your internet connection and try again.";
       } else if (e.toString().contains('No course data found')) {
-        userMessage = 'Course data is not available. Please contact the administrator.';
+        userMessage = 'Courses for this campus have not been added yet. Please check back soon.';
       }
       
       throw Exception(userMessage);
@@ -708,6 +725,23 @@ class TimetableService {
     final cacheOwner = _cacheOwner;
     final cached = _cachedTimetables.read(cacheOwner);
     if (cached != null) return cached;
+    // Shared, so that two callers on a first visit don't each create a blank
+    // "My Timetable".
+    final key = '$cacheOwner|$_listGeneration';
+    final running = _listLoads[key];
+    if (running != null) return running;
+    final load = _loadAllTimetables(cacheOwner);
+    _listLoads[key] = load;
+    try {
+      return await load;
+    } finally {
+      _listLoads.remove(key);
+    }
+  }
+
+  final Map<String, Future<List<Timetable>>> _listLoads = {};
+
+  Future<List<Timetable>> _loadAllTimetables(String cacheOwner) async {
     final generation = _listGeneration;
 
     final perfSw = Stopwatch()..start();

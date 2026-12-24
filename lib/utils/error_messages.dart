@@ -5,38 +5,38 @@ String getUserFriendlyError(String rawError) {
     return 'Couldn\'t connect. Check your internet connection and try again.';
   }
   if (lower.contains('permission') || lower.contains('unauthorized') || lower.contains('403')) {
-    return 'You don\'t have permission to perform this action. Please sign in again.';
+    return "You can't do that with this account. Try signing in again.";
   }
   if (lower.contains('not found') || lower.contains('404')) {
-    return 'The requested data could not be found. It may have been moved or deleted.';
+    return 'That could not be found. It may have been moved or deleted.';
   }
   if (lower.contains('timeout') || lower.contains('timed out')) {
-    return 'The request took too long. Please try again later.';
+    return 'That took too long. Try again in a moment.';
   }
   if (lower.contains('quota') || lower.contains('rate limit') || lower.contains('429')) {
-    return 'Too many requests. Please wait a moment and try again.';
+    return 'Too many tries at once. Wait a moment and try again.';
   }
   if (lower.contains('persistence layer') ||
       lower.contains('exclusive access') ||
       lower.contains('b815')) {
-    return 'Another browser tab holds an exclusive local database lock. Close other Tabulr tabs or refresh, then try again.';
+    return 'Another Tabulr tab is in the way. Close your other Tabulr tabs, then try again.';
   }
   if (lower.contains('internal assertion') ||
       lower.contains('firebase') ||
       lower.contains('firestore')) {
-    return 'There was a problem reaching the database. Please try again in a moment.';
+    return "Couldn't reach Tabulr's servers. Try again in a moment.";
   }
   if (lower.contains('parse') || lower.contains('format')) {
-    return 'The data received was in an unexpected format. Please try refreshing.';
+    return "Something didn't load properly. Refresh the page and try again.";
   }
   if (lower.contains('storage') || lower.contains('disk') || lower.contains('space')) {
-    return 'There isn\'t enough storage space available. Please free up some space and try again.';
+    return 'Your device is out of space. Free some up and try again.';
   }
   if (lower.contains('sign in') || lower.contains('login') || lower.contains('auth')) {
-    return 'There was a problem with your sign-in. Please try signing in again.';
+    return "Couldn't sign you in. Please try again.";
   }
   if (lower.contains('saving') || lower.contains('save')) {
-    return 'Your changes could not be saved. Please check your connection and try again.';
+    return "Couldn't save your changes. Check your connection and try again.";
   }
   if (lower.contains('loading') || lower.contains('load') || lower.contains('fetch')) {
     return 'Couldn\'t load that. Check your connection and try again.';

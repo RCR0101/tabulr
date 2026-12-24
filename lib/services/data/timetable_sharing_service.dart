@@ -7,6 +7,7 @@ import 'auth_service.dart';
 import 'campus_service.dart';
 import 'course_data_service.dart';
 import '../../constants/app_constants.dart';
+import 'server_reads.dart';
 
 class SharedTimetableData {
   final String code;
@@ -216,7 +217,7 @@ class TimetableSharingService {
     if (picks != null) return picks;
     final trimmed = _sanitizeCode(code);
     if (trimmed.isEmpty) return null;
-    final doc = await _firestore.collection(FirestoreCollections.sharedTimetables).doc(trimmed).get();
+    final doc = await _firestore.collection(FirestoreCollections.sharedTimetables).doc(trimmed).read();
     if (!doc.exists) return null;
 
     final data = doc.data()!;

@@ -1786,7 +1786,7 @@ class _AcceptCorrectionDialogState extends State<_AcceptCorrectionDialog> {
                 borderRadius: AppDesign.cardBorderRadius(context),
               ),
               child: Text(
-                'Accepting a correction applies a reputation penalty.',
+                'If a correction is accepted, the person who posted loses some reputation.',
                 style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
               ),
             ),

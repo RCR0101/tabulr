@@ -87,7 +87,7 @@ void main() {
     expect(find.text('Why this rank?'), findsWidgets);
     expect(find.text('Free days'), findsOneWidget);
     expect(find.text('Light, compact days'), findsOneWidget);
-    expect(find.textContaining('best trade-off'), findsOneWidget);
+    expect(find.textContaining('better in every way'), findsOneWidget);
   });
 
   testWidgets('can protect a measurable strength from the explanation', (

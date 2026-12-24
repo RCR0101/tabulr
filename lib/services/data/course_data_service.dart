@@ -12,6 +12,7 @@ import 'courses_master_service.dart';
 import 'local_cache_service.dart';
 import '../ui/secure_logger.dart';
 import '../../utils/course_code.dart';
+import 'server_reads.dart';
 
 class CourseDataService {
   static final CourseDataService _instance = CourseDataService._internal();
@@ -86,7 +87,7 @@ class CourseDataService {
         query = query.startAfterDocument(startAfter);
       }
       
-      final QuerySnapshot snapshot = await query.get();
+      final QuerySnapshot snapshot = await query.read();
 
       final courses = <Course>[];
       for (int i = 0; i < snapshot.docs.length; i++) {
@@ -133,6 +134,8 @@ class CourseDataService {
       // Pinned to [currentCampus]: a load that outlives a campus switch must
       // not touch the new campus's in-memory cache.
       final completer = _loadCompleter = Completer<List<Course>>();
+      // Whoever started the load gets the error too. Nobody may be waiting here.
+      completer.future.ignore();
       _loadCampus = currentCampus;
       _loadBatch = batch;
       final campusId = currentCampus.code;
@@ -224,7 +227,7 @@ class CourseDataService {
             query = query.startAfterDocument(lastDocument);
           }
           
-          final snapshot = await query.get();
+          final snapshot = await query.read();
           
           if (snapshot.docs.isEmpty) {
             hasMore = false;
@@ -255,19 +258,19 @@ class CourseDataService {
         unawaited(_publishBundle(currentCampus, version, rawDocs));
 
         return finish(allCourses, version);
-      } catch (e) {
-        if (!completer.isCompleted) completer.completeError(e);
+      } catch (e, stack) {
+        if (!completer.isCompleted) completer.completeError(e, stack);
         release();
         rethrow;
       }
     } catch (e) {
       // If it's a network/connection error, provide a clearer message
       if (e.toString().contains('PERMISSION_DENIED')) {
-        throw Exception('Permission denied. Please check Firestore security rules.');
+        throw Exception("Couldn't open the course list. Sign in again, then try once more.");
       } else if (e.toString().contains('UNAVAILABLE')) {
-        throw Exception('Firestore is currently unavailable. Please try again later.');
+        throw Exception("The course list can't be reached right now. Try again in a few minutes.");
       } else if (e.toString().contains('JSON') || e.toString().contains('token')) {
-        throw Exception('Network connection error. Please check your internet connection.');
+        throw Exception("Couldn't connect. Check your internet connection and try again.");
       }
       
       throw Exception('Failed to fetch courses: $e');
@@ -308,7 +311,7 @@ class CourseDataService {
     }
     final data =
         (await CampusService.curriculumTimetableRef(_firestore, campusId, batch!)
-                .get())
+                .read())
             .data();
     if (data == null) return null;
     final rows = [
@@ -332,7 +335,7 @@ class CourseDataService {
     if (version == null) return null;
     try {
       final data =
-          (await CampusService.timetableBundleRef(_firestore, campusId).get())
+          (await CampusService.timetableBundleRef(_firestore, campusId).read())
               .data();
       if (data == null || data['version'] != version) return null;
       final courses = [
@@ -425,7 +428,7 @@ class CourseDataService {
   Future<Map<String, dynamic>?> _getCurrentMetadata(Campus campus) async {
     try {
       final DocumentSnapshot doc =
-          await CampusService.metadataDocRef(_firestore, campus.code).get();
+          await CampusService.metadataDocRef(_firestore, campus.code).read();
       if (doc.exists) {
         return doc.data() as Map<String, dynamic>;
       }

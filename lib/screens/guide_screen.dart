@@ -34,7 +34,7 @@ class GuideScreen extends StatefulWidget {
     this.embedded = false,
     this.sections,
     this.title = 'Using Tabulr',
-    this.subtitle = 'Practical answers, one topic at a time',
+    this.subtitle = 'How to use each part of Tabulr',
     this.linkable = true,
   });
 
@@ -643,9 +643,7 @@ class _GuideScreenState extends State<GuideScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: AppDesign.spacingLg),
       child: Text(
-        'Something here out of date, or a feature missing? Report it from the '
-        'Bug Report screen. The guide is part of the app, so it gets fixed the '
-        'same way.',
+        'Is something here wrong or missing? Tell us in Report a Problem.',
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
           color: AppDesign.muted(context),

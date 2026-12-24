@@ -409,7 +409,7 @@ class _CommandPaletteState extends State<CommandPalette> {
       nonRecentEntries.add(
         CommandPaletteEntry(
           label: 'Show me around',
-          subtitle: 'Replay the guided tour for this page',
+          subtitle: 'Take the tour of this page again',
           icon: Icons.explore_outlined,
           category: CommandCategory.action,
           onSelect: widget.onReplayTour!,
@@ -1135,7 +1135,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                 ),
                 if (!compact)
                   Text(
-                    'Navigate, run an action, or open a guide.',
+                    'Go to a page, do something, or get help.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -1192,7 +1192,7 @@ class _CommandPaletteState extends State<CommandPalette> {
             filled: false,
             fillColor: Colors.transparent,
             hoverColor: Colors.transparent,
-            hintText: 'Search pages, plans, courses, or > actions / ? guides',
+            hintText: 'Search pages, timetables and courses',
             hintStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: scheme.onSurfaceVariant.withValues(alpha: 0.62),
               fontWeight: FontWeight.w400,
@@ -1291,7 +1291,7 @@ class _CommandPaletteState extends State<CommandPalette> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Try a page name, action, course tool, or guide topic.',
+                'Try the name of a page or a course.',
                 textAlign: TextAlign.center,
                 style: Theme.of(
                   context,

@@ -28,7 +28,7 @@ class DisclaimerWidget extends StatelessWidget {
     
     switch (type) {
       case DisclaimerType.general:
-        return 'Disclaimer: This software may make mistakes or suggest classes you might not be eligible for. Please double-check all course selections with your academic advisor.';
+        return "Tabulr can make mistakes, and may show courses you can't take. Check your choices with your academic advisor.";
       case DisclaimerType.guestMode:
         return 'Guest timetables are saved in this browser only. Sign in to keep them on every device.';
     }
@@ -217,7 +217,7 @@ class _BottomDisclaimerWidgetState extends State<BottomDisclaimerWidget> {
               ),
               Expanded(
                 child: Text(
-                  widget.customText ?? 'Disclaimer: This software may make mistakes or suggest classes you might not be eligible for. Please double-check all course selections with your academic advisor.',
+                  widget.customText ?? "Tabulr can make mistakes, and may show courses you can't take. Check your choices with your academic advisor.",
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
                     fontSize: ResponsiveService.isMobile(context) ? 9 : 11,

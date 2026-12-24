@@ -336,16 +336,13 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
     if (link == null) {
       return _explain(
         Icons.inbox_outlined,
-        'Open this from a timetable. Trimming works on a selection you have '
-        'already made. Build the week you want, clashes and all, then come '
-        'back here to find out what fits.',
+        'Open this from a timetable. Add every course you want first, even ones that clash, then come back to see what fits.',
       );
     }
     if (link.selectedSections.isEmpty) {
       return _explain(
         Icons.inbox_outlined,
-        'This timetable is empty, so there is nothing to trim. Add the courses '
-        'you want, clashes and all, and come back.',
+        'This timetable is empty. Add every course you want first, even ones that clash, then come back.',
       );
     }
 

@@ -129,9 +129,9 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.sidebarNav,
-      title: 'Everything lives here',
+      title: 'Find your way around',
       description:
-          'Choose a workspace: Timetables, Degree, Week & Exams or Explore. Related pages live in its tabs; Help & support stays in the footer.',
+          'The four main areas are Timetables, Degree, Week & Exams and Explore. Help & support is at the bottom.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.right,
     );
@@ -141,7 +141,7 @@ class TutorialService {
       key: TutorialKeys.newTimetableBtn,
       title: 'Create a timetable',
       description:
-          'Tap here to create a new timetable. You can have multiple timetables to compare different course combinations.',
+          'Tap here to start. You can make as many timetables as you like and compare them.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -151,7 +151,7 @@ class TutorialService {
       key: TutorialKeys.importCodeBtn,
       title: 'Import from friends',
       description:
-          'Got a share code from a friend? Import their timetable instantly.',
+          'Did a friend send you a link or code? Add their timetable here.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -161,7 +161,7 @@ class TutorialService {
       key: TutorialKeys.compareBtn,
       title: 'Compare Timetables',
       description:
-          'View two timetables side by side to decide which one works best.',
+          'See what is different between two of your timetables.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -190,7 +190,7 @@ class TutorialService {
       key: TutorialKeys.commandPalette,
       title: 'Search anything (⌘K / Ctrl+K)',
       description:
-          'Press this (or ⌘K / Ctrl+K) to jump to any feature, action, theme or saved timetable from one search box. The fastest way around Tabulr.',
+          'Looking for something? Search for any page, course or timetable from here.',
       shape: TutorialHighlightShape.circle,
       align: TutorialCardAlign.bottom,
     );
@@ -200,7 +200,7 @@ class TutorialService {
       key: TutorialKeys.campusSelector,
       title: 'Select campus',
       description:
-          'Choose your campus: Pilani, Goa, or Hyderabad. This loads the correct course catalog and time slots.',
+          'Choose Pilani, Goa or Hyderabad to see the right courses.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -208,9 +208,9 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.courseBrowser,
-      title: 'Build your plan',
+      title: 'Pick your courses',
       description:
-          'Open the course browser to search the catalog, review My Plan and check exam dates. On desktop it stays beside the timetable; on mobile it opens as a sheet.',
+          'Search for courses, see the ones you picked and check their exam dates. On a phone, this opens from the bottom.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.auto,
     );
@@ -220,7 +220,7 @@ class TutorialService {
       key: TutorialKeys.generatorFab,
       title: 'Build your timetable',
       description:
-          'Generate a clash-free timetable automatically, or use Add / Replace when you want to choose sections yourself.',
+          'Let Tabulr make one with no clashes, or tap Add / Replace to pick sections yourself.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.auto,
     );
@@ -230,7 +230,7 @@ class TutorialService {
       key: TutorialKeys.toolsMenu,
       title: 'Tools & more',
       description:
-          'Use samples, Trim to Fit, electives, minors and faculty sections with this timetable. Global planning lives in Degree and Explore; sharing and export stay with the editor.',
+          'Samples, Trim to Fit, electives, minors and faculty are in here.',
       shape: TutorialHighlightShape.circle,
       align: TutorialCardAlign.bottom,
     );
@@ -247,9 +247,9 @@ class TutorialService {
     _addTarget(
       targets,
       key: key,
-      title: 'Page Guide',
+      title: 'Need help?',
       description:
-          'Tap this anytime to see what you can do on this page: features, shortcuts, and tips.',
+          'Tap this to see what you can do on this page.',
       shape: TutorialHighlightShape.circle,
       align: TutorialCardAlign.bottom,
     );
@@ -269,7 +269,7 @@ class TutorialService {
       key: TutorialKeys.cgpaSummary,
       title: 'Your CGPA',
       description:
-          'Your overall CGPA and total units or credit hours at a glance. Tap to see a semester-by-semester breakdown.',
+          'Your CGPA and total units or credit hours. Tap it to see each semester.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -279,7 +279,7 @@ class TutorialService {
       key: TutorialKeys.semesterTabs,
       title: 'Your semesters',
       description:
-          'Switch between semesters to add courses and grades. You can add or remove a semester here too.',
+          'Pick a semester to add its courses and grades. You can also add or remove semesters here.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -287,9 +287,9 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.cgpaActions,
-      title: 'Quick Actions',
+      title: 'Shortcuts',
       description:
-          'Import grades from your performance sheet PDF, load CDCs automatically, or see what it takes to reach a target CGPA.',
+          'Import your performance sheet PDF, add your compulsory courses, or plan for a target CGPA.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -318,7 +318,7 @@ class TutorialService {
       key: TutorialKeys.acadDrivesYourCourses,
       title: 'Your Courses',
       description:
-          'Courses from your timetable appear here first for quick access to their study materials.',
+          'Courses from your timetables come first, so you can get to their files quickly.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -328,7 +328,7 @@ class TutorialService {
       key: TutorialKeys.acadDrivesSearch,
       title: 'Search resources',
       description:
-          'Search across all courses to find notes, slides, past papers, and assignments.',
+          'Search for a course to find its notes, slides and past papers.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -338,7 +338,7 @@ class TutorialService {
       key: TutorialKeys.acadDrivesSubmit,
       title: 'Contribute',
       description:
-          'Have study materials? Submit a Google Drive link to share resources with everyone.',
+          'Have notes or past papers? Share a Google Drive link.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -365,9 +365,9 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.adminManagement,
-      title: 'Data Management',
+      title: 'Manage data',
       description:
-          'Edit courses, exam seating, professor chambers, and CDC structure. Changes go live immediately.',
+          'Edit courses, exam seating, faculty and compulsory courses. Changes go live straight away.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -377,7 +377,7 @@ class TutorialService {
       key: TutorialKeys.adminTimetableUpload,
       title: 'Timetable Upload',
       description:
-          'Upload timetable PDFs per campus. Set page ranges and header exclusions, then parse and push to Firestore.',
+          'Add the timetable PDF for a campus. Tabulr fills in the pages for you and shows what will change before you upload.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.top,
       maxContentWidth: 320,
@@ -388,7 +388,7 @@ class TutorialService {
       key: TutorialKeys.adminExamUpload,
       title: 'Exam Seating Upload',
       description:
-          'Upload exam seating PDFs to parse room and seat assignments for students.',
+          'Add the seating PDF so students can find their rooms.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.top,
       maxContentWidth: 320,
@@ -542,7 +542,7 @@ class TutorialService {
       key: TutorialKeys.toolsMenu,
       title: 'More tools in here',
       description:
-          'Sample timetables, electives, minors, Faculty, and import/export all live in this menu.',
+          'Samples, electives, minors, faculty, import and export are all in this menu.',
       shape: TutorialHighlightShape.circle,
     );
   }

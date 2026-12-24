@@ -139,7 +139,7 @@ class EmptyResults extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Your required constraints left no options',
+                      'Your must-haves left no options',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -160,8 +160,8 @@ class EmptyResults extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 relaxations.isEmpty
-                    ? 'Loosen one required constraint to return to best-effort ranking.'
-                    : 'Try one change at a time. Your preference stays active for ranking.',
+                    ? 'Turn one must-have into a nice-to-have to see the closest options.'
+                    : 'Try one change at a time. Tabulr still looks for what you wanted.',
                 style: TextStyle(
                     fontSize: 12,
                     color: scheme.onSurface.withValues(alpha: 0.6)),

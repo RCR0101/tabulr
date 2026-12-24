@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../constants/app_constants.dart';
 import '../ui/secure_logger.dart';
 import 'local_cache_service.dart';
+import 'server_reads.dart';
 
 class ConfigService {
   static final ConfigService _instance = ConfigService._internal();
@@ -13,8 +14,7 @@ class ConfigService {
 
   // App Configuration
   String get appName => 'Tabulr';
-  // Keep in sync with pubspec.yaml `version:` field.
-  String get appVersion => '2.5.151';
+  String get appVersion => AppMeta.version;
 
   // Debug Settings
   bool get debugMode => false;
@@ -149,7 +149,7 @@ class ConfigService {
   Future<void> loadSemesterDates({bool force = false}) async {
     if (_loaded && !force) return;
     try {
-      final snap = await _configRef.get().timeout(AppDurations.startupReadTimeout);
+      final snap = await _configRef.read();
       final doc = snap.data();
       if (doc != null) {
         _maintenance = doc['maintenance'] == true;

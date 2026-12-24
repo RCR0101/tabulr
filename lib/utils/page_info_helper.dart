@@ -133,47 +133,47 @@ class PageInfoHelper {
   static final timetableCreator = PageInfo(
     title: 'Timetable Editor',
     purpose:
-        'Build and refine one semester plan in a single workspace. The editor keeps course selection, exams, clash checks and the timetable canvas together.',
+        'Build your timetable for the semester. Your courses, exams and week are all on this page.',
     features: [
       FeatureInfo(
         Icons.library_books_outlined,
         'Course browser',
-        'use Catalog to find sections; My Plan keeps selected courses and their exam schedule together',
+        'Catalog is for finding courses; My Plan shows the ones you picked and their exams',
       ),
       FeatureInfo(
         Icons.auto_awesome_mosaic_outlined,
         'Build',
-        'generate a clash-free timetable automatically or choose sections with Add / Replace',
+        'let Tabulr make a timetable for you, or pick sections yourself with Add / Replace',
       ),
       FeatureInfo(
         Icons.view_week_outlined,
-        'Canvas controls',
-        'switch between week and list layouts (or one day at a time on a phone), fit the week, adjust density and choose visible scheduling rules',
+        'How it looks',
+        'show the week, one day at a time on a phone, or a list, and change the size',
       ),
       FeatureInfo(
         Icons.touch_app_outlined,
         'Section details',
-        'select a timetable block to inspect its instructor, room and meetings without losing your place',
+        'tap a class to see its instructor, room and timings',
       ),
       FeatureInfo(
         Icons.undo_rounded,
         'Save and undo',
-        'the header shows save state on desktop; compact layouts keep Save in the bottom dock',
+        'undo mistakes, and save when you are done; on a phone, Save is at the bottom',
       ),
       FeatureInfo(
         Icons.ios_share_rounded,
         'Share and export',
-        'share by code or use the editor menu for .tt, calendar and image exports',
+        'send a link or code, or save it as a picture, calendar or .tt file',
       ),
       FeatureInfo(
         Icons.keyboard,
         'Ctrl+K / Cmd+K',
-        'search editor actions and jump to any Tabulr feature',
+        'search for anything in Tabulr',
       ),
       FeatureInfo(
         Icons.schedule_outlined,
         'Units vs credit hours',
-        '2026 batch onwards registers in credit hours; 2025 batch and earlier in units. A timetable counts one way or the other, never both',
+        'credit hours if you joined in 2026 or later, units if you joined earlier; a timetable uses only one',
       ),
     ],
   );
@@ -181,7 +181,7 @@ class PageInfoHelper {
   static final timetableList = PageInfo(
     title: 'My Timetables',
     purpose:
-        'Compare and manage saved plans with course, unit and workload summaries before opening the full editor.',
+        'All your saved timetables, with their courses, units and how busy each week is.',
     features: [
       FeatureInfo(
         Icons.swipe_right,
@@ -192,32 +192,32 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.view_week_outlined,
         'Weekly preview',
-        'read each plan’s day-by-day workload before opening the editor',
+        'see how busy each day is without opening the timetable',
       ),
       FeatureInfo(
         Icons.drag_handle,
         'Custom Order',
-        'choose Custom Order, then drag the handles to arrange your plans',
+        'choose Custom Order, then drag timetables into the order you want',
       ),
       FeatureInfo(
         Icons.add,
         'New Timetable',
-        'create a new timetable from scratch',
+        'start with an empty timetable',
       ),
       FeatureInfo(
         Icons.download,
         'Import',
-        'import a shared timetable via code',
+        'add a timetable someone shared with you',
       ),
       FeatureInfo(
         Icons.compare,
         'Compare',
-        'side-by-side timetable comparison',
+        'see what is different between two timetables',
       ),
       FeatureInfo(
         Icons.keyboard,
         'Ctrl+K / Cmd+K',
-        'command palette to quickly jump to any feature',
+        'search for anything in Tabulr',
       ),
     ],
   );
@@ -225,12 +225,12 @@ class PageInfoHelper {
   static final calendar = PageInfo(
     title: 'Calendar',
     purpose:
-        'Plan each week from one calendar toolbar, combining classes, custom events, exams and announcements.',
+        'Your classes, exams, events and class updates, week by week.',
     features: [
       FeatureInfo(
         Icons.event_note,
         'Academic Calendar',
-        'the whole semester\'s holidays, deadlines and exam windows in one list',
+        'all the holidays, deadlines and exam dates for the semester',
       ),
       FeatureInfo(
         Icons.add,
@@ -246,22 +246,22 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.chevron_right,
         'Week Navigation',
-        'browse past and future weeks or return directly to today',
+        'move between weeks, or jump back to today',
       ),
       FeatureInfo(
         Icons.view_week_outlined,
-        'Calendar Toolbar',
-        'switch timetables, set the student ID used for exam rooms, and manage the visible week; on phones these live under Calendar options',
+        'Calendar options',
+        'switch timetables or set the ID used for exam rooms',
       ),
       FeatureInfo(
         Icons.today_outlined,
-        'Desktop day focus',
-        'scan the week and use the side agenda for the corresponding day in the displayed week',
+        'Day list',
+        'on a computer, the side list shows one day of the week in full',
       ),
       FeatureInfo(
         Icons.swipe_rounded,
-        'Mobile Agenda',
-        'choose a date from the compact strip or swipe between daily schedules',
+        'On a phone',
+        'tap a date at the top, or swipe between days',
       ),
     ],
   );
@@ -269,22 +269,22 @@ class PageInfoHelper {
   static final freeSlotFinder = PageInfo(
     title: 'Free Time',
     purpose:
-        'Compare multiple timetables side-by-side to find common free slots, useful for planning group activities.',
+        'Find the times when you and your friends are all free.',
     features: [
       FeatureInfo(
         Icons.group,
         'Add Timetables',
-        'add your own or import a friend\'s timetable via share code',
+        "add your own, or a friend's using their share code",
       ),
       FeatureInfo(
         Icons.download,
         'Import from Code',
-        'import a shared timetable by code',
+        'paste a code someone sent you',
       ),
       FeatureInfo(
         Icons.touch_app,
         'Select & Save',
-        'save selected free slots as an event in your own Calendar',
+        'pick a free slot and save it as an event on your own calendar',
       ),
     ],
   );
@@ -292,32 +292,32 @@ class PageInfoHelper {
   static final cgpaCalculator = PageInfo(
     title: 'CGPA Calculator',
     purpose:
-        'Track grades across semesters and calculate your SGPA/CGPA. Import courses from timetables or performance sheets.',
+        'Add your courses and grades to see your SGPA and CGPA.',
     features: [
       FeatureInfo(
         Icons.calendar_view_month_outlined,
         'Semesters',
-        'switch from the semester strip on larger screens, or tap the current semester in the phone title',
+        'pick a semester at the top; on a phone, tap its name',
       ),
       FeatureInfo(
         Icons.add_rounded,
         'Add Course',
-        'manually add a course with units and grade',
+        'add a course with its units and grade',
       ),
       FeatureInfo(
         Icons.file_download_outlined,
         'Import from Timetable',
-        'pull courses from an existing timetable',
+        'add the courses from one of your timetables',
       ),
       FeatureInfo(
         Icons.picture_as_pdf_outlined,
         'Import Performance Sheet',
-        'import grades from a PDF performance sheet',
+        'read your grades from the PDF',
       ),
       FeatureInfo(
         Icons.school_outlined,
         'Load CDCs',
-        'auto-load compulsory courses for your branch',
+        'add the compulsory courses for your branch',
       ),
       FeatureInfo(
         Icons.flag_outlined,
@@ -327,7 +327,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.schedule_outlined,
         'Units vs credit hours',
-        '2026 batch onwards is graded in credit hours; 2025 batch and earlier in units. A record uses one or the other, so courses of the other kind are not accepted',
+        "credit hours if you joined in 2026 or later, units if you joined earlier; you can't mix the two",
       ),
     ],
   );
@@ -335,32 +335,32 @@ class PageInfoHelper {
   static final examSeating = PageInfo(
     title: 'Exam Seating',
     purpose:
-        'Build your exam plan, then look up the assigned room and ID range for every selected course at once.',
+        'See your room, date and time for every exam.',
     features: [
       FeatureInfo(
         Icons.search_rounded,
         'Add courses',
-        'search by course code or title, or import courses from a saved timetable',
+        'search for a course, or add them from one of your timetables',
       ),
       FeatureInfo(
         Icons.badge_outlined,
         'Find rooms',
-        'enter your student ID once to check every course in your plan',
+        'enter your ID once to check all your courses',
       ),
       FeatureInfo(
         Icons.calendar_month_outlined,
         'Exam plan',
-        'see exams chronologically with dates, sessions and countdowns',
+        'your exams in date order, with the days left',
       ),
       FeatureInfo(
         Icons.save_outlined,
         'Save',
-        'keep your student ID and selected courses for the next visit',
+        'keep your ID and courses for next time',
       ),
       FeatureInfo(
         Icons.refresh_rounded,
         'Refresh',
-        'reload the latest published seating data; pull down on the plan too',
+        'check for a newer seating list; you can also pull down',
       ),
     ],
   );
@@ -368,7 +368,7 @@ class PageInfoHelper {
   static final acadDrives = PageInfo(
     title: 'Academic Drives',
     purpose:
-        'Browse and download past papers, notes, and resources shared by students, organised by course.',
+        'Past papers, notes and slides shared by students, sorted by course.',
     features: [
       FeatureInfo(
         Icons.cloud_upload_outlined,
@@ -383,22 +383,22 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.star_outline_rounded,
         'Star Courses',
-        'keep important and enrolled courses near the top of the library',
+        'keep the courses you use most at the top',
       ),
       FeatureInfo(
         Icons.bookmarks_outlined,
         'Bookmarks',
-        'save individual files and return to them from the resource shelf',
+        'save a file so you can find it again',
       ),
       FeatureInfo(
         Icons.folder_copy_outlined,
-        'Resource Browser',
-        'browse drives and folders; desktop keeps the course navigator visible beside files',
+        'Folders',
+        'open drives and folders like you would on your computer',
       ),
       FeatureInfo(
         Icons.download_rounded,
         'Open and Download',
-        'open source Drives, download files or folders, or save all the papers for your next exam as one ZIP on web',
+        'open the original drive, or download files, folders or all the papers for your next exam as a ZIP',
       ),
     ],
   );
@@ -425,7 +425,7 @@ class PageInfoHelper {
   static final generator = PageInfo(
     title: 'Timetable Generator',
     purpose:
-        'Give it the courses you need and what a good week looks like to you; it returns clash-free options, ranked.',
+        'Choose your courses and what you want from your week. You get timetables with no clashes, best match first.',
     features: [
       FeatureInfo(
         Icons.playlist_add_check,
@@ -435,12 +435,12 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.schedule,
         'Time limits',
-        'cap hours per day and block out mornings, evenings or whole days',
+        'limit the hours in a day, or keep mornings, evenings or whole days free',
       ),
       FeatureInfo(
         Icons.person_off_outlined,
         'Avoid',
-        'rule out instructors, time slots or lab sessions',
+        "leave out instructors, times or labs you don't want",
       ),
       FeatureInfo(
         Icons.tune,
@@ -455,12 +455,12 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.insights_outlined,
         'Why this rank',
-        'inspect ranking explanations and protect a strength when refining results',
+        'see why a result is where it is, and keep what you like about it',
       ),
       FeatureInfo(
         Icons.tune,
         'No matches',
-        'review suggested constraint relaxations; nothing is relaxed without your choice',
+        'see which limits you could loosen; nothing changes unless you choose it',
       ),
     ],
   );
@@ -468,7 +468,7 @@ class PageInfoHelper {
   static final addSwap = PageInfo(
     title: 'Add courses',
     purpose:
-        'The full course catalogue for your campus. Search, open a course, and pick the sections you want.',
+        'Every course at your campus this semester. Open one and pick the sections you want.',
     features: [
       FeatureInfo(
         Icons.search,
@@ -478,12 +478,12 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.filter_alt_outlined,
         'Filter',
-        'narrow to a department, or to what fits your current week',
+        'show one department, or only what fits your week',
       ),
       FeatureInfo(
         Icons.warning_amber_rounded,
         'Clash marks',
-        'sections that would collide are flagged before you pick them',
+        'sections that clash are marked before you pick them',
       ),
       FeatureInfo(
         Icons.layers_outlined,
@@ -521,7 +521,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.undo,
         'Undo',
-        'the swap is undoable like any other edit',
+        'undo the change like any other',
       ),
     ],
   );
@@ -529,7 +529,7 @@ class PageInfoHelper {
   static final trimTimetable = PageInfo(
     title: 'Trim to Fit',
     purpose:
-        'Work out which courses to drop from an overloaded timetable to get back under the unit cap.',
+        'Picked too many courses? See which ones to drop to get back under the limit.',
     features: [
       FeatureInfo(
         Icons.push_pin_outlined,
@@ -539,12 +539,12 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.content_cut,
         'Suggestions',
-        'the smallest set of drops that gets you under the cap',
+        'the fewest courses to drop to get under the limit',
       ),
       FeatureInfo(
         Icons.calculate_outlined,
         'Running total',
-        'see the unit count update as you choose',
+        'see your total change as you choose',
       ),
     ],
   );
@@ -552,32 +552,32 @@ class PageInfoHelper {
   static final sampleTimetables = PageInfo(
     title: 'Sample Timetables',
     purpose:
-        'Build ranked, clash-free starting timetables from the published CDC package for your branch and semester.',
+        'Ready-made timetables with the compulsory courses for your branch and semester, and no clashes.',
     features: [
       FeatureInfo(
         Icons.school_outlined,
-        'Set up inline',
-        'choose your branch, semester and optional second branch on the page',
+        'Your branch',
+        'choose your branch and semester, and a second branch if you have one',
       ),
       FeatureInfo(
         Icons.rule_rounded,
-        'CDC choices',
-        'pick the course you take when a core slot has alternatives',
+        'Choices',
+        'if you can choose between two courses, pick yours',
       ),
       FeatureInfo(
         Icons.swipe_rounded,
-        'Ranked samples',
-        'swipe through generated options ordered by timetable quality',
+        'Samples',
+        'look through the results, best ones first',
       ),
       FeatureInfo(
         Icons.add_task_rounded,
         'Use a sample',
-        'add it to the open timetable, save it as new, or explicitly replace a saved plan',
+        'add it to your open timetable, save it as a new one, or replace an old one',
       ),
       FeatureInfo(
         Icons.edit_outlined,
         'Change selection',
-        'reopen the prefilled CDC dialog after generation to try another package',
+        'try another branch or semester',
       ),
     ],
   );
@@ -585,22 +585,22 @@ class PageInfoHelper {
   static final archivedTimetables = PageInfo(
     title: 'Archived Timetables',
     purpose:
-        'Past semesters, kept out of the way but still readable, and still available to the CGPA calculator.',
+        'Your timetables from past semesters. You can still open them and use them in the CGPA calculator.',
     features: [
       FeatureInfo(
         Icons.inventory_2_outlined,
         'Past semesters',
-        'past-semester timetables are grouped below the current plans',
+        'listed below your current timetables',
       ),
       FeatureInfo(
         Icons.visibility_outlined,
         'Read only',
-        'review a past semester without editing its historical sections',
+        'you can look, but not change anything',
       ),
       FeatureInfo(
         Icons.file_download_outlined,
         'Still importable',
-        'pull courses from an archived semester into your CGPA record',
+        'add their courses to your CGPA',
       ),
     ],
   );
@@ -631,22 +631,22 @@ class PageInfoHelper {
   static final electives = PageInfo(
     title: 'Electives',
     purpose:
-        'Discipline, humanities and open electives in one browsable list instead of three documents.',
+        'All your discipline, humanities and open electives in one place.',
     features: [
       FeatureInfo(
         Icons.category_outlined,
         'Pools',
-        'switch between discipline, humanities and open electives; on phones tap the pool name in the title',
+        'switch between the three kinds; on a phone, tap the name at the top',
       ),
       FeatureInfo(
         Icons.check_circle_outline,
         'Already taken',
-        'courses in your CGPA record are marked so you do not re-pick them',
+        'courses in your CGPA calculator are marked',
       ),
       FeatureInfo(
         Icons.add_circle_outline,
         'Add',
-        'put a section straight onto the timetable you came from',
+        'add a section to the timetable you came from',
       ),
       FeatureInfo(
         Icons.auto_awesome_mosaic_outlined,
@@ -661,7 +661,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.filter_alt_outlined,
         'Clashes',
-        'electives that cannot fit are hidden; turn the filter off to see why',
+        "electives that don't fit are hidden; turn the filter off to see why",
       ),
     ],
   );
@@ -669,27 +669,27 @@ class PageInfoHelper {
   static final courseCatalog = PageInfo(
     title: 'Course Catalog',
     purpose:
-        'Every course on record across the catalogue, independent of the current semester timetable, paired with when it was last offered.',
+        'Every course Tabulr knows about, even ones not running this semester.',
     features: [
       FeatureInfo(
         Icons.library_books_outlined,
-        'Extensive list',
-        'search the complete course catalogue by name, code or topic, beyond what is running this semester',
+        'Search',
+        'find a course by name, code or topic',
       ),
       FeatureInfo(
         Icons.history_rounded,
         'Last offered',
-        'filter to what is running now, not running, or new this semester',
+        'show what is running now, not running, or new this semester',
       ),
       FeatureInfo(
         Icons.menu_book_outlined,
         'Course pages',
-        'open a course for its prerequisites, what it opens up, and who taught it when',
+        "see a course's prerequisites, what it leads to, and who taught it",
       ),
       FeatureInfo(
         Icons.category_outlined,
-        'Degree pools',
-        'filter the full catalogue by CDC, DEL, HUEL or OPEL for your branch',
+        'For your branch',
+        'show only CDCs, DELs, HUELs or OPELs',
       ),
     ],
   );
@@ -697,22 +697,22 @@ class PageInfoHelper {
   static final minors = PageInfo(
     title: 'Minors',
     purpose:
-        'Every minor programme, the courses it requires, and how far along you already are.',
+        'Every minor, the courses it needs, and how far along you are.',
     features: [
       FeatureInfo(
         Icons.workspace_premium_outlined,
         'Programmes',
-        'browse the minors on offer at your campus',
+        'see the minors on offer',
       ),
       FeatureInfo(
         Icons.donut_large,
         'Progress',
-        'requirements met and left, read from your CGPA record',
+        'what you have done and what is left, from your CGPA calculator',
       ),
       FeatureInfo(
         Icons.playlist_add_check,
         'Remaining',
-        'what you would still have to take to finish',
+        'the courses you still need to finish it',
       ),
     ],
   );
@@ -720,17 +720,17 @@ class PageInfoHelper {
   static final courseGuide = PageInfo(
     title: 'Curriculum',
     purpose:
-        'What your branch is meant to take, semester by semester: the compulsory courses and the electives that count.',
+        'What your branch takes each semester: compulsory courses and the electives that count.',
     features: [
       FeatureInfo(
         Icons.school_outlined,
         'Branch',
-        'pick your branch, and a second one if you are dual degree; on phones the form folds into a Change summary after selection',
+        'pick your branch, and a second one if you are dual degree; on a phone, tap Change to edit it',
       ),
       FeatureInfo(
         Icons.view_timeline_outlined,
         'By semester',
-        'the expected load for each semester of the programme',
+        'the courses for each semester',
       ),
     ],
   );
@@ -766,17 +766,17 @@ class PageInfoHelper {
   static final cgpaTrajectory = PageInfo(
     title: 'CGPA Trajectory',
     purpose:
-        'Your standing semester by semester, with each SGPA against the cumulative CGPA it produced.',
+        'Your SGPA and CGPA for every semester, as a chart.',
     features: [
       FeatureInfo(
         Icons.trending_up,
         'Trend',
-        'see whether you are climbing, flat or slipping',
+        'see how your CGPA has moved',
       ),
       FeatureInfo(
         Icons.flag_outlined,
         'Target line',
-        'the target you set in Reach a target, drawn across the chart',
+        'your target from Reach a target, shown on the chart',
       ),
     ],
   );
@@ -784,22 +784,22 @@ class PageInfoHelper {
   static final profile = PageInfo(
     title: 'Profile',
     purpose:
-        'Your ID number, branch and default semester. Filled in once, used everywhere.',
+        'Your ID, branch and usual semester. Fill it in once and Tabulr uses it everywhere.',
     features: [
       FeatureInfo(
         Icons.badge_outlined,
         'ID number',
-        'so exam seating can look you up without asking',
+        'used to find your exam rooms',
       ),
       FeatureInfo(
         Icons.school_outlined,
         'Branch',
-        'so CDCs and the course guide open on the right programme',
+        'used to show your compulsory courses and curriculum',
       ),
       FeatureInfo(
         Icons.calendar_month_outlined,
         'Semester',
-        'save your default semester for planning tools',
+        'the semester you are usually planning for',
       ),
     ],
   );
@@ -807,17 +807,17 @@ class PageInfoHelper {
   static final bugReport = PageInfo(
     title: 'Report a Problem',
     purpose:
-        'Report anything broken: a screen that misbehaves, or course data that does not match the booklet.',
+        "Tell us if something is broken, or if a course doesn't match the official timetable.",
     features: [
       FeatureInfo(
         Icons.add,
         'Report',
-        'describe what you did and what happened instead',
+        'say what you did and what went wrong',
       ),
       FeatureInfo(
         Icons.forum_outlined,
         'Follow up',
-        'read replies and watch the status change',
+        'read our replies and see if it is fixed',
       ),
     ],
   );
@@ -825,12 +825,12 @@ class PageInfoHelper {
   static final academicFaq = PageInfo(
     title: 'Academic Rules',
     purpose:
-        'Short answers to the academic rules students actually ask about, each citing the clause it comes from.',
+        'Simple answers to common questions about BITS rules, each with the rule it comes from.',
     features: [
       FeatureInfo(
         Icons.search,
         'Search',
-        'across every question, answer and synonym',
+        'look for any word, like attendance or repeat',
       ),
       FeatureInfo(
         Icons.category_outlined,
@@ -840,7 +840,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.menu_book_outlined,
         'Sources',
-        'every answer names the regulation it came from',
+        'every answer names the rule it came from',
       ),
     ],
   );
@@ -848,19 +848,19 @@ class PageInfoHelper {
   static final announcements = PageInfo(
     title: 'Updates',
     purpose:
-        'Course-specific announcements posted by students: schedule changes, extra classes, exam updates.',
+        'News about your courses, posted by students: extra classes, changes and exam updates.',
     features: [
-      FeatureInfo(Icons.add, 'Post', 'create an announcement for a course'),
+      FeatureInfo(Icons.add, 'Post', 'share news about a course'),
       FeatureInfo(
         Icons.arrow_upward_rounded,
         'Vote',
-        'upvote or downvote announcements',
+        'vote useful posts up',
       ),
-      FeatureInfo(Icons.flag_outlined, 'Flag', 'report incorrect information'),
+      FeatureInfo(Icons.flag_outlined, 'Flag', 'report something that is wrong'),
       FeatureInfo(
         Icons.check_circle_outline,
         'Verify',
-        'confirm or deny announcements',
+        'say if a post is right or wrong',
       ),
     ],
   );
@@ -868,22 +868,22 @@ class PageInfoHelper {
   static final degreeAudit = PageInfo(
     title: 'Degree Audit',
     purpose:
-        'Compare your recorded core-course completions with your saved branch requirements and identify potential prerequisite bottlenecks.',
+        'See which core courses you have finished, which are left, and what could hold you up.',
     features: [
       FeatureInfo(
         Icons.fact_check_outlined,
         'Core progress',
-        'completed and remaining core requirements, based on your saved academic record',
+        'what is done and what is left, from the grades you have added',
       ),
       FeatureInfo(
         Icons.account_tree_outlined,
-        'Bottlenecks',
-        'remaining prerequisites and historical offering gaps that may need planning',
+        'Could hold you up',
+        "courses that others depend on, or that don't run often",
       ),
       FeatureInfo(
         Icons.info_outline,
-        'Scope',
-        'elective completions are counted, not certified against graduation targets; verify decisions with your department',
+        'Not covered',
+        'electives are counted but not checked against what you need to graduate; confirm with your department',
       ),
     ],
   );

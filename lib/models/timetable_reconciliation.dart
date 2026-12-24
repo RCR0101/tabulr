@@ -1,8 +1,9 @@
 import 'course.dart';
 
 /// A selected section that no longer matches the live catalogue. A null
-/// [newSection] means it is no longer offered; the selection is kept and
-/// flagged.
+/// [newSection] means it is no longer offered: with [courseDropped] the whole
+/// course is, and it has been taken off the timetable; otherwise only this
+/// section is, and the selection is kept and flagged.
 class SectionChange {
   SectionChange({
     required this.courseCode,
@@ -11,6 +12,7 @@ class SectionChange {
     required this.changedFields,
     required this.oldSection,
     required this.newSection,
+    this.courseDropped = false,
   });
 
   final String courseCode;
@@ -27,6 +29,8 @@ class SectionChange {
   /// From the fresh catalogue, or null when it is no longer offered.
   final Section? newSection;
 
+  final bool courseDropped;
+
   bool get isRemoved => newSection == null;
 }
 
@@ -42,4 +46,10 @@ class TimetableReconciliation {
 
   int get updatedCount => changes.where((c) => !c.isRemoved).length;
   int get removedCount => changes.where((c) => c.isRemoved).length;
+
+  /// Codes of the courses taken off the timetable.
+  Set<String> get droppedCourses => {
+    for (final c in changes)
+      if (c.courseDropped) c.courseCode,
+  };
 }

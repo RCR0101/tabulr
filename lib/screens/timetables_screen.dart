@@ -825,7 +825,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Open a plan to edit its courses and weekly schedule.',
+                        'Open a timetable to change its courses.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -999,7 +999,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                     icon: Icons.calendar_view_week_rounded,
                     title: 'No timetables yet',
                     subtitle:
-                        'Create a plan, add courses, and shape your first week.',
+                        'Make a timetable, add your courses and see your week.',
                     actionLabel: 'New timetable',
                     actionIcon: Icons.add_rounded,
                     onAction: _createNewTimetable,

@@ -1013,7 +1013,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
       if (cloudPending) {
         ToastService.showWarning(
-          'Saved on this device only. Cloud sync failed; retry when online.',
+          'Saved on this device. It will sync when you\'re back online.',
         );
       } else if (outcome == TimetableSaveOutcome.savedLocally) {
         ToastService.showSuccess('Timetable saved on this device');

@@ -93,6 +93,8 @@ class _AppShellState extends State<AppShell> {
   final Set<AppTool> _visitedTools = {};
   final Map<AppWorkspace, WorkspaceEntry> _lastEntries = {};
   final AdminService _adminService = AdminService();
+  /// Opened on /admin before the server said whether this is an admin.
+  bool _adminAsked = false;
   bool _sidebarCollapsed = false;
   final Set<DrawerScreen> _visitedScreens = {};
 
@@ -104,6 +106,8 @@ class _AppShellState extends State<AppShell> {
     // [Uri.base] tracks the live URL, so a rebuilt shell reopens where the user
     // is.
     _currentScreen = AppRoutes.screenIn(Uri.base) ?? widget.initialScreen;
+    _adminAsked = _currentScreen != DrawerScreen.admin &&
+        AppRoutes.screenNamedIn(Uri.base) == DrawerScreen.admin;
     // Read once: the refresh below rewrites the address bar to `/acad-drives`.
     _launchCourse = AppRoutes.acadDrivesCourseIn(Uri.base);
     _visitedScreens.add(_currentScreen);
@@ -181,6 +185,11 @@ class _AppShellState extends State<AppShell> {
 
   void _onAccessChanged() {
     if (!mounted) return;
+    if (_adminAsked && _adminService.isAdmin) {
+      _adminAsked = false;
+      _onScreenSelected(DrawerScreen.admin);
+      return;
+    }
     if (!AppDestinations.of(_currentScreen).isVisible && _currentTool == null) {
       _onScreenSelected(AppRoutes.defaultScreen);
     } else {
@@ -195,6 +204,7 @@ class _AppShellState extends State<AppShell> {
   void _onScreenSelected(DrawerScreen screen) {
     if (!AppDestinations.of(screen).isVisible) return;
     if (screen == _currentScreen && _currentTool == null) return;
+    _adminAsked = false; // they went somewhere else meanwhile
     setState(() {
       _currentScreen = screen;
       _currentTool = null;
@@ -208,6 +218,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _onToolSelected(AppTool tool, {String? guideAnchor}) {
+    _adminAsked = false;
     final info = AppTools.of(tool);
     if (info.screen != null) {
       _onScreenSelected(info.screen!);

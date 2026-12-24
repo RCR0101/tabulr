@@ -108,7 +108,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       () => [
         CommandPaletteEntry(
           label: 'Import from timetable',
-          subtitle: 'Load exam courses from a saved timetable',
+          subtitle: 'Add courses from one of your timetables',
           icon: Icons.file_download,
           category: CommandCategory.context,
           onSelect: _importCoursesFromTimetable,
@@ -272,7 +272,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
       if (allTimetables.isEmpty) {
         ToastService.showError(
-          'No timetables found. Please create a timetable first.',
+          'You have no timetables yet. Make one first.',
         );
         return;
       }
@@ -312,7 +312,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
       if (coursesToAdd.isEmpty) {
         ToastService.showInfo(
-          'No exam seating data found for the selected courses.',
+          'No seating has been published for these courses yet.',
         );
         return;
       }
@@ -362,7 +362,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     }
 
     if (_selectedCourses.isEmpty) {
-      ToastService.showError('Please add at least one course');
+      ToastService.showError('Add at least one course first.');
       return;
     }
 
@@ -391,7 +391,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       if (edits == _edits) PageLeaveWarningService().clear('examSeating');
       ToastService.showSuccess('Saved');
     } else {
-      ToastService.showError('Please sign in to save your data');
+      ToastService.showError('Sign in to save your exams.');
     }
   }
 
@@ -626,7 +626,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                         ),
                       ),
                       Text(
-                        'Add courses, then look up every room at once.',
+                        'Add your courses to see all your rooms.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -1093,9 +1093,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                 const SizedBox(height: 3),
                 Text(
                   _selectedCourses.isEmpty
-                      ? 'Build a focused list of the exams that matter to you.'
+                      ? 'Add the exams you have this time.'
                       : _planFrom == null
-                      ? 'Earliest first. Pull down to refresh seating data.'
+                      ? 'Earliest first. Pull down to check for new seating.'
                       : 'From "$_planFrom", earliest first.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,

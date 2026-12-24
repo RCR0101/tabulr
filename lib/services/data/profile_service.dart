@@ -5,6 +5,7 @@ import '../../models/user_profile.dart';
 import '../core/account_scoped_cache.dart';
 import '../ui/secure_logger.dart';
 import 'auth_service.dart';
+import 'server_reads.dart';
 
 /// A user's defaults (ID, branches, semester) at `users/{uid}/profile/data`.
 /// Loaded at startup; read them through [cached].
@@ -40,15 +41,16 @@ class ProfileService extends ChangeNotifier {
     if (cached != null && !force) return cached;
 
     final ref = _docRef(uid);
-    late final UserProfile profile;
+    final UserProfile profile;
     try {
-      final snap = await ref.get();
+      final snap = await ref.read();
       profile = snap.exists && snap.data() != null
           ? UserProfile.fromMap(snap.data()!)
           : UserProfile.empty;
     } catch (e) {
+      // Not cached: the next caller tries again.
       SecureLogger.error('PROFILE', 'Failed to load profile', e);
-      profile = UserProfile.empty;
+      return UserProfile.empty;
     }
     _cache.write(uid, profile);
     notifyListeners();
@@ -70,7 +72,7 @@ class ProfileService extends ChangeNotifier {
       await ref.set({
         ...profile.toMap(),
         'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true)).timeout(AppDurations.saveTimeout);
       // The form doesn't carry aiAccess, and the merge above left it alone.
       _cache.write(uid, profile.copyWith(aiAccess: _cache.read(uid)?.aiAccess));
       notifyListeners();
@@ -90,7 +92,7 @@ class ProfileService extends ChangeNotifier {
       await _docRef(uid).set({
         'aiAccess': on,
         'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true)).timeout(AppDurations.saveTimeout);
       _cache.write(uid, (_cache.read(uid) ?? UserProfile.empty).copyWith(aiAccess: on));
       notifyListeners();
       return true;

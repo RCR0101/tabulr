@@ -8,6 +8,7 @@ import '../../constants/app_constants.dart';
 import '../ui/secure_logger.dart';
 import 'local_cache_service.dart';
 import 'student_batch.dart';
+import 'server_reads.dart';
 
 class BranchStructure {
   final String branchCode;
@@ -128,7 +129,7 @@ class BranchStructureService {
     }
 
     final readAt = DateTime.now();
-    final snapshot = await _branchesRef.get();
+    final snapshot = await _branchesRef.read();
     final rawDocs = <Map<String, dynamic>>[];
     for (final doc in snapshot.docs) {
       final data = Map<String, dynamic>.from(doc.data());

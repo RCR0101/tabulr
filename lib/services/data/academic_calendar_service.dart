@@ -4,6 +4,7 @@ import '../../models/academic_calendar_event.dart';
 import '../ui/secure_logger.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
+import 'server_reads.dart';
 
 /// Reads a campus's academic calendar. Cached per campus so the calendar
 /// overlay can read it synchronously.
@@ -58,7 +59,7 @@ class AcademicCalendarService {
         }
       }
       final readAt = DateTime.now();
-      final snap = await _docRef(id).get();
+      final snap = await _docRef(id).read();
       final data = snap.data();
       final raw = data?['events'];
       if (raw is List) {

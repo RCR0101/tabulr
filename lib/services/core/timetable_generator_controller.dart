@@ -16,11 +16,11 @@ extension ConstraintRelaxationLabel on ConstraintRelaxation {
 
   String get detail => switch (this) {
     ConstraintRelaxation.hoursWindow =>
-      'Keeps your preferred hours as a ranking signal instead of excluding every option outside them.',
+      'Classes outside your hours can appear, but come lower.',
     ConstraintRelaxation.freeDays =>
-      'Still favours those days off, but permits the generator to use them when necessary.',
+      'Tabulr still tries to keep those days free, but can use them if it has to.',
     ConstraintRelaxation.lunchBreak =>
-      'Still prefers a free lunch, but no longer rejects an otherwise valid timetable.',
+      'Tabulr still tries to keep lunch free, but can use it if it has to.',
   };
 }
 

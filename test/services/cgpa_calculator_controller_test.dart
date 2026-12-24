@@ -8,6 +8,8 @@ import 'package:timetable_maker/services/core/course_catalog_service.dart';
 import 'package:timetable_maker/models/all_course.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/campus.dart';
+import 'package:timetable_maker/models/course_type.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MockCGPAService extends Mock implements CGPAService {}
 
@@ -17,7 +19,88 @@ class _NoCourses extends Mock implements CourseCatalogService {
       const [];
 }
 
+/// A record whose uploads can be made to fail.
+class _Account extends Mock implements CGPAService {
+  Map<String, SemesterData> cloud = {};
+  bool online = true;
+
+  @override
+  String? get accountId => 'someone';
+  @override
+  Future<List<CgpaProfile>> listProfiles() async => const [];
+  @override
+  Future<CGPAData> loadAllCGPAData({String? profileId}) async =>
+      CGPAData(
+        semesters: {
+          for (final e in cloud.entries)
+            e.key: SemesterData.fromJson(e.value.toJson()),
+        },
+      );
+  @override
+  Future<bool> saveSemesterData(String name, SemesterData data, {String? profileId}) async {
+    if (online) cloud[name] = SemesterData.fromJson(data.toJson());
+    return online;
+  }
+}
+
+SemesterData _graded(String grade) => SemesterData(
+  semesterName: '1-1',
+  courses: [
+    CourseEntry(
+      courseCode: 'CS F111',
+      courseTitle: 'Computer Programming',
+      credits: 4,
+      courseType: CourseType.normal,
+      grade: grade,
+    ),
+  ],
+);
+
 void main() {
+  group('grades that could not be uploaded', () {
+    late _Account account;
+    CGPACalculatorController open() => CGPACalculatorController(
+      cgpaService: account,
+      coursesService: _NoCourses(),
+    );
+    String? grade(CGPACalculatorController c) =>
+        c.cgpaData.semesters['1-1']!.courses.single.grade;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      account = _Account()..cloud = {'1-1': _graded('B')};
+    });
+
+    Future<void> editOffline() async {
+      final c = open();
+      await c.loadData();
+      c.updateGrade('1-1', 0, 'A');
+      account.online = false;
+      expect(await c.saveSemester('1-1'), SemesterSaveResult.failed);
+    }
+
+    test('come back next time, and are cleared once saved', () async {
+      await editOffline();
+      final c = open();
+      await c.loadData();
+      expect((c.restoredDraft, grade(c), c.hasUnsavedChanges), (true, 'A', true));
+
+      account.online = true;
+      expect(await c.saveSemester('1-1'), SemesterSaveResult.saved);
+      final again = open();
+      await again.loadData();
+      expect((again.restoredDraft, grade(again)), (false, 'A'));
+    });
+
+    test('never replace a newer save from another device', () async {
+      await editOffline();
+      account.cloud = {'1-1': _graded('A-')};
+      final c = open();
+      await c.loadData();
+      expect((c.restoredDraft, grade(c)), (false, 'A-'));
+    });
+  });
+
   group('CGPACalculatorController', () {
     late CGPACalculatorController controller;
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/ui/secure_logger.dart';
 import '../../utils/design_constants.dart';
+import '../../utils/web_utils.dart' as web_utils;
 import 'shimmer_loading.dart';
 
 /// Loads a `deferred as` library before building the screen inside it.
@@ -32,7 +33,16 @@ class _DeferredScreenState extends State<DeferredScreen> {
   void initState() {
     super.initState();
     // In initState, not build: a Future made in build re-fires every rebuild.
-    _future = widget.load();
+    _load();
+  }
+
+  void _load() {
+    _future = widget.load().catchError((Object e, StackTrace stack) {
+      SecureLogger.error('DEFERRED', 'Failed to load deferred screen', e);
+      // After a deploy only the new page code exists, so retrying never works.
+      web_utils.reloadIfUpdated();
+      Error.throwWithStackTrace(e, stack);
+    });
   }
 
   @override
@@ -50,15 +60,10 @@ class _DeferredScreenState extends State<DeferredScreen> {
                 const Scaffold(body: TimetableListSkeleton()),
           );
         } else if (snapshot.hasError) {
-          SecureLogger.error(
-            'DEFERRED',
-            'Failed to load deferred screen',
-            snapshot.error,
-          );
           content = _DeferredLoadFailed(
             key: const ValueKey('deferred-error'),
             onRetry: () {
-              setState(() => _future = widget.load());
+              setState(_load);
             },
           );
         } else {

@@ -76,7 +76,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     CommandPaletteActions.register(DrawerScreen.freeSlotFinder, () => [
       CommandPaletteEntry(
         label: 'Add from code',
-        subtitle: "Import a friend's timetable via share code",
+        subtitle: "Add a friend's timetable using their code",
         icon: Icons.download,
         category: CommandCategory.context,
         onSelect: _addFromCode,
@@ -84,7 +84,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
       if (_selDayIdx != null)
         CommandPaletteEntry(
           label: 'Create event',
-          subtitle: 'Create calendar event from selected slots',
+          subtitle: 'Save this slot to your calendar',
           icon: Icons.event,
           category: CommandCategory.context,
           onSelect: _createEventFromSelection,
@@ -204,7 +204,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
         final hi = _selStartHour! > hour ? _selStartHour! : hour;
         for (int h = lo; h <= hi; h++) {
           if (!_isSlotFree(busyMap, dayIdx, h)) {
-            ToastService.showWarning('Busy slot in range. Pick a different endpoint');
+            ToastService.showWarning('Someone is busy in between. Pick a different end time.');
             return;
           }
         }
@@ -773,7 +773,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
           Icon(Icons.group, size: 48, color: scheme.onSurface.withValues(alpha: 0.2)),
           const SizedBox(height: 12),
           Text(
-            'Add at least 2 timetables to find common free slots',
+            'Add at least 2 timetables to see when everyone is free',
             style: TextStyle(color: scheme.onSurfaceVariant),
             textAlign: TextAlign.center,
           ),

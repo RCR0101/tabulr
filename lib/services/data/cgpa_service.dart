@@ -9,6 +9,7 @@ import 'auth_service.dart';
 import 'courses_master_service.dart';
 import '../ui/secure_logger.dart';
 import '../../constants/app_constants.dart';
+import 'server_reads.dart';
 
 class CGPAService {
   static final CGPAService _instance = CGPAService._internal();
@@ -21,6 +22,9 @@ class CGPAService {
   static const List<String> defaultSemesters = SemesterConstants.all;
   static final List<String> normalGrades = GradeConstants.normalWithReports;
   static const List<String> atcGrades = GradeConstants.atc;
+
+  /// Whose record this is, or null when signed out.
+  String? get accountId => _authService.userDocId;
 
   Future<String> _getIdToken() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -120,7 +124,7 @@ class CGPAService {
     final uid = _authService.userDocId;
     if (uid == null) return const [];
     try {
-      final snap = await _profilesOf(uid).orderBy('createdAt').get();
+      final snap = await _profilesOf(uid).orderBy('createdAt').read();
       return [
         for (final d in snap.docs)
           (id: d.id, name: d.data()['name'] as String? ?? 'Untitled'),
@@ -150,7 +154,7 @@ class CGPAService {
     final uid = _authService.userDocId;
     if (uid == null) return false;
     try {
-      await _profilesOf(uid).doc(profileId).update({'name': name});
+      await _profilesOf(uid).doc(profileId).update({'name': name}).timeout(AppDurations.saveTimeout);
       return true;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to rename CGPA profile', e);
@@ -164,13 +168,13 @@ class CGPAService {
     final uid = _authService.userDocId;
     if (uid == null) return false;
     try {
-      final semesters = await _semestersOf(uid, profileId).get();
+      final semesters = await _semestersOf(uid, profileId).read();
       final batch = _firestore.batch();
       for (final d in semesters.docs) {
         batch.delete(d.reference);
       }
       batch.delete(_profilesOf(uid).doc(profileId));
-      await batch.commit();
+      await batch.commit().timeout(AppDurations.saveTimeout);
       return true;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to delete CGPA profile', e);
@@ -193,7 +197,9 @@ class CGPAService {
 
       final jsonData = jsonEncode(semesterData.toJson());
 
-      final encryptedData = await _encryptData(jsonData);
+      final encryptedData = await _encryptData(
+        jsonData,
+      ).timeout(AppDurations.saveTimeout);
 
       final docRef =
           _semestersOf(_authService.userDocId!, profileId).doc(semesterName);
@@ -202,7 +208,7 @@ class CGPAService {
         'encryptedData': encryptedData,
         'encryptionVersion': 2,
         'lastUpdated': FieldValue.serverTimestamp(),
-      });
+      }).timeout(AppDurations.saveTimeout);
 
       SecureLogger.dataOperation('save', 'semester_data', true, {'semesterName': semesterName});
       return true;
@@ -229,7 +235,7 @@ class CGPAService {
       final entries = semesters.entries.toList();
       final ciphertexts = await _encryptBatch(
         entries.map((e) => jsonEncode(e.value.toJson())).toList(),
-      );
+      ).timeout(AppDurations.saveTimeout);
 
       for (var i = 0; i < entries.length; i++) {
         batch.set(colRef.doc(entries[i].key), {
@@ -239,7 +245,7 @@ class CGPAService {
         });
       }
 
-      await batch.commit();
+      await batch.commit().timeout(AppDurations.saveTimeout);
       return true;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to batch save semesters', e);
@@ -261,7 +267,7 @@ class CGPAService {
           .collection(FirestoreCollections.cgpaSemesters)
           .doc(semesterName);
 
-      final doc = await docRef.get();
+      final doc = await docRef.read();
 
       if (!doc.exists) {
         SecureLogger.info('CGPA', 'No saved data found for semester', {'semesterName': semesterName});
@@ -336,7 +342,7 @@ class CGPAService {
         return CGPAData();
       }
 
-      final snapshot = await _semestersOf(uid, profileId).get();
+      final snapshot = await _semestersOf(uid, profileId).read();
       // Offline, a query answers from an empty cache instead of failing.
       if (snapshot.docs.isEmpty && snapshot.metadata.isFromCache) {
         throw Exception('Could not reach the server');
@@ -421,7 +427,8 @@ class CGPAService {
 
       await _semestersOf(_authService.userDocId!, profileId)
           .doc(semesterName)
-          .delete();
+          .delete()
+          .timeout(AppDurations.saveTimeout);
 
       SecureLogger.dataOperation('delete', 'semester_data', true, {'semesterName': semesterName});
       return true;
@@ -444,14 +451,14 @@ class CGPAService {
               .collection(FirestoreCollections.users)
               .doc(_authService.userDocId!)
               .collection(FirestoreCollections.cgpaSemesters)
-              .get();
+              .read();
 
       final batch = _firestore.batch();
       for (final doc in snapshot.docs) {
         batch.delete(doc.reference);
       }
 
-      await batch.commit();
+      await batch.commit().timeout(AppDurations.saveTimeout);
       SecureLogger.dataOperation('delete', 'all_cgpa_data', true);
       return true;
     } catch (e) {

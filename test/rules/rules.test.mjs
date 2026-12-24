@@ -23,8 +23,6 @@ const env = await initializeTestEnvironment({
   projectId: 'tabulr-rules-test',
   firestore: {
     rules: readFileSync(join(here, '..', '..', 'firestore.rules'), 'utf8'),
-    host: '127.0.0.1',
-    port: 8080,
   },
 });
 
