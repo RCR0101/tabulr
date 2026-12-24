@@ -19,9 +19,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CALENDAR_PAGE = {"hyd": [2, 2], "goa": [2, 2], "pilani": [2, 2]}
 
 
+class Skip(Exception):
+    pass
+
+
 def parse(campus, semester=1, exam_year=2026):
+    path = os.path.join(ROOT, f"timetable-{campus}.pdf")
+    if not os.path.exists(path):
+        raise Skip(f"no timetable-{campus}.pdf")
     return main.parse_academic_calendar(
-        os.path.join(ROOT, f"timetable-{campus}.pdf"), CALENDAR_PAGE[campus],
+        path, CALENDAR_PAGE[campus],
         exam_year, semester=semester)
 
 
@@ -166,8 +173,7 @@ def test_year_assignment_by_semester():
 def test_first_semester_pdf_end_to_end():
     path = os.path.join(ROOT, "Academic calendar I sem 2026 -27.pdf")
     if not os.path.exists(path):
-        print("  (skip: first-sem PDF not present)")
-        return
+        raise Skip("no first-semester calendar PDF")
     # Auto-detects "Semester 1" from the heading; all rows land in H2 2026.
     events = main.parse_academic_calendar(path, [1, 1], 2026)
     assert events, "expected first-semester events"
@@ -187,13 +193,16 @@ def test_first_semester_pdf_end_to_end():
 
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
-    failed = 0
+    failed = skipped = 0
     for t in tests:
         try:
             t()
             print(f"  PASS  {t.__name__}")
+        except Skip as e:
+            skipped += 1
+            print(f"  SKIP  {t.__name__}: {e}")
         except Exception as e:  # noqa: BLE001
             failed += 1
             print(f"  FAIL  {t.__name__}: {e}")
-    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    print(f"\n{len(tests) - failed - skipped} passed, {skipped} skipped, {failed} failed")
     sys.exit(1 if failed else 0)

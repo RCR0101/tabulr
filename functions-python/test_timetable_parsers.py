@@ -6,8 +6,8 @@ Run from the repo root with the functions venv (no pytest dependency):
 
 The fixtures are the real timetable booklets in the repo root, matching
 test_academic_calendar.py. They are gitignored (see .gitignore: source PDFs are
-admin inputs, not shipped assets), so the suite SKIPS when they are absent
-rather than failing — it is a local guard, not a CI gate.
+admin inputs, not shipped assets), so the tests that need one are skipped when it is
+absent. The rest use made-up rows and also run in CI.
 
 Why this exists: parse_timetable_rows_{hyd,pilani,goa} are three hand-written
 state machines over pdfplumber table extraction, and a mis-parse is silent.
@@ -33,11 +33,14 @@ _parsed = {}
 
 
 def pdf_path(campus):
-    return os.path.join(ROOT, f"timetable-{campus}.pdf")
+    path = os.path.join(ROOT, f"timetable-{campus}.pdf")
+    if not os.path.exists(path):
+        raise Skip(f"no timetable-{campus}.pdf")
+    return path
 
 
-def have_pdfs():
-    return all(os.path.exists(pdf_path(c)) for c in CAMPUS_CODES)
+class Skip(Exception):
+    pass
 
 
 def parse(campus):
@@ -373,7 +376,7 @@ def test_hyderabad_reads_the_wider_sem_2_layout():
 def test_hyderabad_sem_2_booklet_loses_nothing():
     path = os.path.join(ROOT, "timetable-hyd-sem2.pdf")
     if not os.path.exists(path):
-        return
+        raise Skip("no timetable-hyd-sem2.pdf")
     rows = main.extract_pdf_tables(path, main.DEFAULT_TIMETABLE_HEADERS["hyderabad"])
     courses = main.parse_timetable_rows(rows, "hyderabad", exam_year=2027)
     sections = [s for c in courses for s in c["sections"]]
@@ -911,21 +914,48 @@ def test_upload_never_leaves_the_catalogue_empty():
     assert [r for op, r, _ in ops if op == "delete"] == ["OLD_101"], ops
 
 
-if __name__ == "__main__":
-    if not have_pdfs():
-        missing = [c for c in CAMPUS_CODES if not os.path.exists(pdf_path(c))]
-        print(f"SKIP  timetable PDFs not present in repo root: {missing}")
-        print("      (they are gitignored admin inputs; place them there to run)")
-        sys.exit(0)
+def test_upload_settings_are_suggested_from_the_booklet():
+    """Finds the pages and the headers, and never a name that repeats."""
+    def row(*cells):
+        return list(cells) + [""] * (13 - len(cells))
 
+    def page(start):
+        rows = [row("REVISED TIMETABLE, 2ND SEMESTER 2030")]
+        for i in range(start, start + 3):
+            rows.append(row(str(i), f"CS F{i}", "TITLE", "3", "0", "3", "L1",
+                            "A Kumar", "F101", "M W F", "2"))
+            rows.append(row("", "", "", "", "", "", "L2", "A Kumar", "F101", "T Th", "3"))
+        # Runs over the page break, after the next page's banner.
+        return rows
+
+    def second_half():
+        return [row("REVISED TIMETABLE, 2ND SEMESTER 2030"),
+                row("", "", "", "", "", "", "", "A Kumar", "F101", "S", "4")] + page(500)[1:]
+
+    projects = [row("9", "CS F491", "SPECIAL PROJECT", "0", "0", "3")]
+    books = [["1", "CS F211", "TITLE", "SOME BOOK"]] * 5
+    tables = [[], [], page(200), page(300), second_half(), projects, books]
+    got = main.suggest_timetable_settings(
+        tables, lambda n: "Class work begins" if n == 2 else "", "hyderabad", 2030)
+    assert got["pageRange"] == [3, 6], got
+    assert got["calendarPageRange"] == [2, 2], got
+    assert got["headers"] == ["REVISED TIMETABLE, 2ND SEMESTER 2030"], got
+    assert main.suggest_timetable_settings([[], []], lambda n: "", "goa") == {
+        "pageRange": None, "calendarPageRange": None, "headers": []}
+
+
+if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
-    failed = 0
+    failed = skipped = 0
     for t in tests:
         try:
             t()
             print(f"  PASS  {t.__name__}")
+        except Skip as e:
+            skipped += 1
+            print(f"  SKIP  {t.__name__}: {e}")
         except Exception as e:  # noqa: BLE001
             failed += 1
             print(f"  FAIL  {t.__name__}: {e}")
-    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    print(f"\n{len(tests) - failed - skipped} passed, {skipped} skipped, {failed} failed")
     sys.exit(1 if failed else 0)

@@ -152,6 +152,93 @@ def _row_matches_header(row, exclude_headers, exact_match_headers=None):
     return False
 
 
+_COLUMN_WORDS_RE = re.compile(
+    r"\b(COM|COMP|COD|CODE|COURSE|TITLE|CREDITS?|SEC|SECTION|STAT|INSTRUCTORS?|"
+    r"ROOM|DAYS?|HOURS?|MIDSEM|COMPRE|DATE|SESSION|TEXT\s*BOOK)\b", re.I)
+_BANNER_RE = re.compile(r"TIME\s?TABLE|SEMESTER|\bSEM\b.*20\d\d|INSTITUTE OF|TEXT\s*BOOK", re.I)
+_DAYS_RE = re.compile(r"^(M|T|W|Th|F|S)(\s+(M|T|W|Th|F|S))*(\s+\d+)*$")
+
+
+def _parsed_size(rows, campus_code, exam_year):
+    courses = parse_timetable_rows(_same_width(rows), campus_code, exam_year=exam_year)
+    sections = [s for c in courses for s in c["sections"]]
+    return ({c["courseCode"] for c in courses}, sum(len(s["schedule"]) for s in sections))
+
+
+def suggest_timetable_settings(tables, page_text, campus_code, exam_year=None):
+    """What an admin would otherwise look up by hand in a new booklet.
+
+    [tables] is each page's rows, first page first; [page_text] gives a page's
+    text by number. A header is only suggested if it reads like a column title or
+    a banner, and leaving it out loses no course and no class time: names and
+    rooms repeat across pages just as headers do.
+    """
+    def cells(row):
+        return [str(c).strip() for c in row if c is not None and str(c).strip()]
+
+    def has_code(row):
+        return any(COURSE_CODE_RE.match(c) for c in cells(row))
+
+    pages = [n for n, rows in enumerate(tables, 1)
+             if sum(any(_DAYS_RE.match(c) for c in cells(r)) for r in rows) >= 3]
+    # The longest stretch, allowing for one odd page inside it.
+    runs = []
+    for n in pages:
+        if runs and n - runs[-1][-1] <= 2:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    run = max(runs, key=len, default=[])
+    if run:
+        # Pages of courses without class times, such as projects, look the same
+        # but for the days. Textbook lists also have codes, in fewer columns.
+        def width(n):
+            return max((len(r) for r in tables[n - 1]), default=0)
+        usual = max(set(map(width, run)), key=[width(n) for n in run].count)
+        for step in (-1, 1):
+            n = run[0 if step < 0 else -1] + step
+            while 1 <= n <= len(tables) and width(n) == usual and any(
+                    has_code(r) for r in tables[n - 1]):
+                run = [n] + run if step < 0 else run + [n]
+                n += step
+    out = {"pageRange": [run[0], run[-1]] if run else None,
+           "calendarPageRange": None, "headers": []}
+    for n in range(1, (run[0] if run else 1)):
+        if re.search(r"class\s*work\s+begins", page_text(n) or "", re.I):
+            out["calendarPageRange"] = [n, n]
+            break
+    if not run:
+        return out
+
+    known = DEFAULT_TIMETABLE_HEADERS.get(campus_code, [])
+    exact = PILANI_EXTRA_HEADERS if campus_code == "pilani" else None
+    rows = [r for n in range(run[0], run[-1] + 1) for r in tables[n - 1]
+            if r and not _row_matches_header(r, known, exact)]
+    size = _parsed_size(rows, campus_code, exam_year)
+    for row in rows:
+        found = cells(row)
+        if has_code(row) or _row_matches_header(row, out["headers"]):
+            continue
+        titles = [c for c in found if len(c) >= 6 and _COLUMN_WORDS_RE.search(c)]
+        banner = [c for c in found if len(found) <= 2 and _BANNER_RE.search(c)]
+        if len(titles) < 2 and not banner:
+            continue
+        # One line of it: the form's boxes hold a single line.
+        text = max(max(banner or titles, key=len).split("\n"), key=len).strip()
+        kept = [r for r in rows if not _row_matches_header(r, out["headers"] + [text])]
+        # A header at a page break cuts a section in two, so class times go up.
+        now = _parsed_size(kept, campus_code, exam_year)
+        if now[0] == size[0] and now[1] >= size[1]:
+            out["headers"].append(text)
+            size = now
+    return out
+
+
+def _same_width(rows):
+    width = max((len(r) for r in rows), default=0)
+    return [[c if c is not None else "" for c in r] + [""] * (width - len(r)) for r in rows]
+
+
 def extract_pdf_tables(pdf_path, exclude_headers, page_range=None, exact_match_headers=None):
     import pdfplumber
 
@@ -2372,6 +2459,15 @@ def upload_timetable(req: https_fn.CallableRequest):
         blob.download_to_filename(tmp_path)
 
     try:
+        # Reads the booklet and suggests how to fill in the upload form.
+        if bool(req.data.get("suggest")):
+            import pdfplumber
+            with pdfplumber.open(tmp_path) as pdf:
+                tables = [page.extract_table() or [] for page in pdf.pages]
+                return {"success": True, "suggestions": suggest_timetable_settings(
+                    tables, lambda n: pdf.pages[n - 1].extract_text(),
+                    campus_code, exam_year)}
+
         exact_headers = PILANI_EXTRA_HEADERS if campus_code == "pilani" else None
         rows = extract_pdf_tables(tmp_path, exclude_headers, page_range, exact_headers)
         courses = parse_timetable_rows(rows, campus_code, exam_year=exam_year)
