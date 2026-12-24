@@ -891,7 +891,9 @@ const escape = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 const AUTH_SECURITY_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'",
+  // No form-action: Chrome and Safari apply it to redirects too, so Allow could
+  // not go on to Google, nor Deny back to the assistant.
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
   'Referrer-Policy': 'no-referrer',
 };
 const page = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">

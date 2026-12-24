@@ -406,3 +406,11 @@ test('asking about a friend\'s branch does not replace the student\'s own', asyn
   await core('A3');
   assert.deepEqual(c.branch(), mine);
 });
+
+test('the consent page may redirect to Google', async () => {
+  // Chrome and Safari apply form-action to redirects: with it, Allow did nothing
+  // and a second press said "not started in this browser".
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src.match(/'Content-Security-Policy': .*/)[0], /form-action/);
+});
