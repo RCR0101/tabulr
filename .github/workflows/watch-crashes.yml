@@ -1,0 +1,34 @@
+name: Watch crashes
+
+# Fails, so GitHub emails the owner, when the newest version crashes for more
+# students than the one before it. Prints counts and code lines, no student ids.
+
+on:
+  schedule:
+    - cron: '20 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Compare the newest version with the last one
+        env:
+          ENV_FILE: ${{ secrets.ACAD_DRIVES_ENV }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm ci --prefix scripts/acad-drives --silent
+          printf '%s' "$ENV_FILE" > "$RUNNER_TEMP/r2.env"
+          node --env-file="$RUNNER_TEMP/r2.env" scripts/crashes.mjs --check

@@ -53,6 +53,26 @@ jobs:
           # Without it index.html silently skips early Firebase Auth.
           test -f build/web/firebase-config.js
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Get the browsers ready
+        working-directory: e2e
+        run: |
+          npm ci --silent
+          npx playwright install --with-deps chromium webkit
+          npm install -g --silent firebase-tools@15.0.0
+
+      # What students have now, to go back to if the new version does not start.
+      - name: Keep the current version
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/key.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" \
+            firebase hosting:clone timetable-maker-3c8e0:live timetable-maker-3c8e0:previous --project timetable-maker-3c8e0
+
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
@@ -60,3 +80,22 @@ jobs:
           projectId: timetable-maker-3c8e0
           channelId: live
           firebaseToolsVersion: latest
+
+      - name: Check the live site
+        id: check
+        working-directory: e2e
+        env:
+          BASE_URL: https://tabulr.net
+          EXPECT_VERSION_FILE: ../build/web/version.json
+        run: npx playwright test tests/smoke.spec.ts --project chromium --project webkit --retries 2
+
+      - name: Put the previous version back
+        if: failure() && steps.check.outcome == 'failure'
+        run: |
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" \
+            firebase hosting:clone timetable-maker-3c8e0:previous timetable-maker-3c8e0:live --project timetable-maker-3c8e0
+          echo "::error::The new version did not start on tabulr.net, so the previous one is back."
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.json"

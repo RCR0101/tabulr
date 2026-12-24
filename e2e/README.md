@@ -9,6 +9,30 @@ loading" reports.
 They are **not** wired into the Dart unit suite and won't run in CI until you set
 this up — they're committed as a ready-to-run harness.
 
+## Compatibility suite (`compat/`)
+
+Opens every student page and the main flows on 9 browser setups (Chrome, Edge,
+Firefox, Safari, iPhone, iPad, Android, WhatsApp, Instagram). It uses fake data
+in local Firebase emulators and never touches the live project.
+
+```sh
+flutter build web --wasm --release --source-maps --dart-define=E2E=true -o build/web-e2e
+cd e2e
+npx playwright test -c playwright.compat.config.ts --project Chrome --project Safari --project Firefox --reporter=./compat/table-reporter.ts
+```
+
+The table of results is written to `compat-results.md`. Stop it with Ctrl+C, or
+the emulators keep running. Never deploy `build/web-e2e`.
+
+`WORKERS=5` runs more at once. `crash.spec.ts` crashes the app on purpose and checks that the report names the
+right Dart file, so that build also needs `--source-maps`. CI runs the suite in
+all 9 setups on every push to `main`.
+
+## Release check (`tests/smoke.spec.ts`)
+
+Starts the real release build and fails on any crash. CI runs it on the files
+that will go live; Deploy Production runs it on tabulr.net.
+
 ## Routing (`routing.spec.ts`)
 
 URL behaviour that only exists in a browser: the path URL strategy, deep links

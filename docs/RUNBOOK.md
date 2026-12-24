@@ -149,8 +149,25 @@ Without these, the app keeps running but cannot be updated.
 
 Deploys:
 
-- **Web:** push to `main` deploys to preview; run "Deploy Production" to promote it.
+- **Web:** push to `main` deploys to preview; run "Deploy Production" to promote it. It refuses
+  unless every CI job passed, including the browser tests. Afterwards it opens tabulr.net in two
+  browsers, and puts the previous version back if the new one does not start.
 - **Functions:** `firebase deploy --only functions:python` or `--only functions:node`.
   The scheduled `poll_upstream` needs the Cloud Scheduler API enabled once.
 - **Workers:** `cd workers/<name> && npx wrangler deploy`.
 - **Rules:** `firebase deploy --only firestore:rules`, after `npm --prefix test/rules test`.
+
+## Crashes
+
+```sh
+node --env-file=<file with the CLOUDFLARE_R2_* keys> scripts/crashes.mjs --days 2
+```
+
+Lists each crash with its version, page, Dart lines and what the student did just before, and the
+share of visits that crashed per version. It needs `gh` signed in: CI keeps the source maps that
+decode a release for 90 days. A build made on your own machine has no maps there.
+
+"Watch crashes" runs the same check every 3 hours and fails when the newest version crashes on
+more than 1% of visits and twice as often as the one before. GitHub emails whoever last edited
+its schedule. GitHub also pauses schedules after 60 days without a commit; turn it back on under
+Actions.

@@ -17,7 +17,8 @@ import http.server
 import os
 import sys
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'web')
+ROOT = os.environ.get('WEB_ROOT') or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'web')
 
 
 class SpaHandler(http.server.SimpleHTTPRequestHandler):
