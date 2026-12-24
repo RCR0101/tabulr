@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../constants/app_constants.dart';
@@ -31,6 +32,19 @@ class RemoteLogSink {
   /// signed out. Set by AuthService.
   String? _userId;
   void setUserId(String? userId) => _userId = userId;
+
+  /// Which build this is and which visit, sent with every batch.
+  static final Map<String, dynamic> metadata = {
+    'version': AppMeta.version,
+    'commit': AppMeta.commit,
+    'session': Random().nextInt(0x7fffffff).toRadixString(36),
+    'platform': defaultTargetPlatform.name,
+    'isWeb': kIsWeb,
+    // Chromium gets the Wasm build, every other browser the JS one.
+    if (kIsWeb) 'build': kIsWasm ? 'wasm' : 'js',
+    if (web_utils.userAgent case final ua?) 'userAgent': ua,
+    'debugMode': kDebugMode,
+  };
 
   /// Records below this level are dropped before buffering. Defaults to info so
   /// debug spam never reaches R2.
@@ -79,7 +93,7 @@ class RemoteLogSink {
 
     _buffer.add(record);
 
-    if (_buffer.length >= AppLimits.logFlushThreshold) {
+    if (_buffer.length % AppLimits.logFlushThreshold == 0) {
       flush();
     }
   }
@@ -102,17 +116,14 @@ class RemoteLogSink {
         jsonEncode({
           'timestamp': DateTime.now().toUtc().toIso8601String(),
           'entries': batch,
-          'metadata': {
-            'platform': defaultTargetPlatform.name,
-            'isWeb': kIsWeb,
-            // Chromium gets the Wasm build, every other browser the JS one.
-            if (kIsWeb) 'build': kIsWasm ? 'wasm' : 'js',
-            if (web_utils.userAgent case final ua?) 'userAgent': ua,
-            'debugMode': kDebugMode,
-          },
+          'metadata': metadata,
         }),
       );
     } catch (e) {
+      // Kept for the next try: errors cluster when the connection is bad.
+      _buffer.insertAll(0, batch);
+      const most = AppLimits.logFlushThreshold * 4;
+      if (_buffer.length > most) _buffer.removeRange(0, _buffer.length - most);
       // Never route through SecureLogger here — it would recurse into enqueue().
       // Console output only in local dev (no device/web release noise).
       if (kDebugMode) {

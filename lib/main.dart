@@ -16,6 +16,9 @@ import 'services/data/firebase_bootstrap_options.dart';
 import 'services/ui/theme_service.dart' as theme_service;
 import 'services/data/campus_service.dart';
 import 'services/data/courses_master_service.dart';
+import 'services/data/profile_service.dart';
+import 'services/data/server_reads.dart';
+import 'services/ui/page_leave_warning_service.dart';
 import 'services/data/preferences_service.dart';
 import 'services/data/config_service.dart';
 import 'services/data/user_settings_service.dart';
@@ -29,7 +32,15 @@ import 'utils/app_scroll_behavior.dart';
 import 'utils/design_constants.dart';
 import 'utils/e2e_backend.dart';
 
-void main() async {
+// On the web, errors in async code never reach PlatformDispatcher.onError. Only
+// a zone around the whole app sees them.
+void main() => runZonedGuarded(_start, (error, stack) {
+      SecureLogger.crash(error, stack);
+      // Still shown in the browser console, which the browser tests watch.
+      Zone.root.handleUncaughtError(error, stack);
+    });
+
+Future<void> _start() async {
   // Download, compile and engine boot before any Dart runs, which
   // total_startup cannot see because it starts here.
   final bootToMain = web_utils.msSinceNavigationStart();
@@ -48,7 +59,8 @@ void main() async {
   // Ship app and audit logs to the logger worker. Release-only and warning+, to
   // keep its writes low.
   RemoteLogSink().initialize(
-    enabled: !kDebugMode && !kE2e,
+    // The test build has no key, so nothing it sends is stored.
+    enabled: !kDebugMode,
     minLevelIndex: 2,
     apiKey: loggerKey,
   );
@@ -118,23 +130,25 @@ void main() async {
   runApp(const TimetableMakerApp());
 }
 
-/// Crashes in release builds only reach the browser console otherwise. A few per
-/// visit, since a broken widget throws on every frame.
+/// Crashes in release builds only reach the browser console otherwise.
 void _logCrashes() {
-  var left = 5;
-  void log(Object error, StackTrace? stack) {
-    if (left-- > 0) SecureLogger.error('CRASH', 'Uncaught error', error, stack);
-  }
-
   final present = FlutterError.onError;
   FlutterError.onError = (details) {
     present?.call(details);
-    log(details.exception, details.stack);
+    // A profile picture that didn't load is not a crash.
+    if (details.library == 'image resource service') return;
+    SecureLogger.crash(details.exception, details.stack);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    log(error, stack);
+    SecureLogger.crash(error, stack);
     return false;
   };
+  // Left by web/index.html when the last visit died before Dart started.
+  final failedBoot = web_utils.takeLocalStorageItem('boot_error');
+  if (failedBoot != null) {
+    SecureLogger.error('BOOT', 'An earlier start failed', null, null,
+        {'boot_error': failedBoot});
+  }
 }
 
 class TimetableMakerApp extends StatefulWidget {
@@ -260,9 +274,26 @@ class _AuthWrapperState extends State<AuthWrapper> {
   String? _syncedUid;
   bool _wasPreviouslyAuthenticated = false;
 
+  /// Changing it rebuilds every page, so ones that failed to load start over.
+  int _epoch = 0;
+
+  Future<void> _onRecovered() async {
+    if (PageLeaveWarningService().hasUnsavedChanges) return;
+    await Future.wait([
+      ConfigService().loadSemesterDates(),
+      CoursesMasterService().loadForCampus().catchError((_) {}),
+      UserSettingsService().initializeSettings(force: true),
+      ProfileService().load(),
+    ]);
+    if (mounted && !PageLeaveWarningService().hasUnsavedChanges) {
+      setState(() => _epoch++);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    ConnectionWatch.recovered.addListener(_onRecovered);
     _initAuth();
     _authMethodSubscription = _authService.authMethodChosenStream.listen((_) {
       if (mounted) setState(() {});
@@ -323,6 +354,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
   @override
   void dispose() {
+    ConnectionWatch.recovered.removeListener(_onRecovered);
     _authRestoreTimer?.cancel();
     _authMethodSubscription.cancel();
     _authSub?.cancel();
@@ -332,11 +364,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
   @override
   Widget build(BuildContext context) {
     if (_authService.isAuthenticated) {
-      return const AppShell();
+      return AppShell(key: ValueKey(_epoch));
     }
 
     if (_authService.isGuest) {
-      return const HomeScreen();
+      return HomeScreen(key: ValueKey(_epoch));
     }
 
     if (!_authReady) {

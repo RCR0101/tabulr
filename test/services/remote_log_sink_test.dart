@@ -97,7 +97,7 @@ void main() {
       sink.enqueue({'message': 'a'}, levelIndex: 1);
 
       await sink.flush(); // must not throw
-      expect(sink.bufferLength, 0); // batch was taken even though POST failed
+      expect(sink.bufferLength, 1); // kept for the next try
     });
 
     test('flush is a no-op with an empty buffer', () async {

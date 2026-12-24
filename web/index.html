@@ -108,7 +108,14 @@
           // Never the persistent multi-tab cache: tabs then share one
           // connection, and a signed-out tab left open gets every read of a
           // tab that signs in refused.
-          fs.initializeFirestore(app, { localCache: fs.memoryLocalCache() });
+          const settings = { localCache: fs.memoryLocalCache() };
+          // Safari (every iPhone browser too) often holds back streamed
+          // replies, which froze pages for 30 seconds or until a reload.
+          const ua = navigator.userAgent;
+          if (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua)) {
+            settings.experimentalForceLongPolling = true;
+          }
+          fs.initializeFirestore(app, settings);
         } catch (_) {}
         const a = m.firebase_auth;
         a.initializeAuth(app, {
@@ -384,6 +391,28 @@
     var BOOT_FAIL_KEY = 'boot_fails';
     var BOOT_FAIL_LIMIT = 2;
 
+    // What went wrong before the app could start. The app sends it on the next
+    // visit that works (_logCrashes in lib/main.dart).
+    var booted = false;
+    function noteBootError(what, stack) {
+      if (booted) return;
+      try {
+        localStorage.setItem('boot_error', JSON.stringify({
+          at: new Date().toISOString(), version: localStorage.getItem('app_version'),
+          what: String(what).slice(0, 300), stack: String(stack || '').slice(0, 1200)
+        }));
+      } catch (e) {}
+    }
+    window.addEventListener('error', function (e) {
+      // A file that didn't load has no message, only the element. Ours only: ad
+      // blockers stop Google Analytics on every visit.
+      if (e.message) noteBootError(e.message, e.error && e.error.stack);
+      else if (e.target && e.target.src && e.target.src.indexOf(location.origin) === 0) noteBootError('did not load: ' + e.target.src.split('?')[0]);
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) {
+      noteBootError(e.reason, e.reason && e.reason.stack);
+    });
+
     async function purgeLocalState() {
       try {
         if ('serviceWorker' in navigator) {
@@ -461,8 +490,13 @@
       var bootFails = 0;
       try { bootFails = parseInt(localStorage.getItem(BOOT_FAIL_KEY) || '0', 10) || 0; } catch (e) {}
       if (bootFails >= BOOT_FAIL_LIMIT) {
+        var bootError = null;
+        try { bootError = localStorage.getItem('boot_error'); } catch (e) {}
         await purgeLocalState();
-        try { localStorage.setItem(BOOT_FAIL_KEY, '0'); } catch (e) {}
+        try {
+          localStorage.setItem(BOOT_FAIL_KEY, '0');
+          localStorage.setItem('boot_error', bootError || '{"what":"two starts never reached the first frame"}');
+        } catch (e) {}
       } else {
         // Provisionally mark this attempt as unconfirmed; first frame clears it.
         try { localStorage.setItem(BOOT_FAIL_KEY, String(bootFails + 1)); } catch (e) {}
@@ -524,20 +558,27 @@
     // A tab left in the background gets the new version when it is opened again.
     // The app's own beforeunload guard says whether there is unsaved work.
     var hiddenAt = 0;
-    document.addEventListener('visibilitychange', async function () {
+    document.addEventListener('visibilitychange', function () {
       if (document.hidden) { hiddenAt = Date.now(); return; }
-      if (!hiddenAt || Date.now() - hiddenAt < 30 * 60 * 1000) return;
+      if (hiddenAt && Date.now() - hiddenAt >= 30 * 60 * 1000) reloadIfUpdated();
+    });
+    // Also called by the app when a page's code no longer matches the deploy.
+    async function reloadIfUpdated() {
       try {
         var live = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).version;
         if (!live || live === localStorage.getItem('app_version')) return;
         var ask = new Event('beforeunload', { cancelable: true });
         if (window.dispatchEvent(ask)) window.location.reload();
       } catch (e) {}
-    });
+    }
 
     window.addEventListener('flutter-first-frame', function () {
+      booted = true;
       // Boot reached first frame — clear the watchdog's failure counter.
-      try { localStorage.removeItem(BOOT_FAIL_KEY); } catch (e) {}
+      try {
+        localStorage.removeItem(BOOT_FAIL_KEY);
+        localStorage.removeItem('boot_error');
+      } catch (e) {}
       var el = document.getElementById('loading');
       if (!el) return;
       // Fade over the freshly-painted app instead of a hard cut, then remove

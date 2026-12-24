@@ -10,7 +10,6 @@ enum LogLevel { debug, info, warning, error, critical }
 /// Logging configuration
 class LogConfig {
   static LogLevel minLevel = kDebugMode ? LogLevel.debug : LogLevel.info;
-  static bool enableStackTraces = kDebugMode;
   static bool enablePerformanceLogging = true;
   static int maxMessageLength = 1000;
   static int maxContextLength = 500;
@@ -31,6 +30,8 @@ class SecureLogger {
   static final RegExp _userIdPattern = RegExp(r'user(?:Id)?[:\s]+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,})', caseSensitive: false);
   static final RegExp _sensitiveKeyPattern = RegExp(r'\b(?:password|token|secret|key|credential|auth|bearer)\b', caseSensitive: false);
   
+  static final RegExp _urlQuery = RegExp(r'\?[^\s:)]*');
+
   // Sensitive field names to exclude from context
   static final Set<String> _sensitiveFields = {
     'password', 'token', 'secret', 'key', 'credential', 'auth', 'bearer',
@@ -117,7 +118,12 @@ class SecureLogger {
           return;
         }
         
-        if (value is String) {
+        if (key == 'stack_trace') {
+          // The other patterns would blank out code addresses.
+          sanitizedContext[key] = '$value'
+              .replaceAll(_emailPattern, '***')
+              .replaceAll(_urlQuery, '');
+        } else if (value is String) {
           sanitizedContext[key] = _sanitizePII(value);
         } else if (value is Map) {
           // Recursively sanitize nested maps
@@ -168,6 +174,11 @@ class SecureLogger {
     
     try {
       final formatted = _formatMessage(level, category, message, context);
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      if (_trail.length >= 20) _trail.removeAt(0);
+      _trail.add('${now.substring(11, 19)} $category '
+          '${_safeToString(_sanitizePII(message), maxLength: 120)}');
 
       // Console only in debug builds.
       if (kDebugMode) {
@@ -224,32 +235,42 @@ class SecureLogger {
       }
     }
     
-    if (stackTrace != null && LogConfig.enableStackTraces) {
-      try {
-        // Limit stack trace length and sanitize
-        final stackString = stackTrace.toString();
-        final lines = stackString.split('\n');
-        final limitedLines = lines.take(20).join('\n'); // Limit to 20 lines
-        errorContext['stack_trace'] = _sanitizePII(limitedLines);
-      } catch (e) {
-        errorContext['stack_trace'] = '[Stack trace unavailable]';
-      }
+    // Most callers catch without a stack. Where it was logged from still says
+    // which code failed.
+    var thrown = stackTrace ?? (error is Error ? error.stackTrace : null);
+    if ('${thrown ?? ''}'.trim().isEmpty) thrown = null;
+    errorContext['stack_trace'] =
+        (thrown ?? StackTrace.current).toString().split('\n').take(25).join('\n');
+    if (thrown == null) errorContext['stack_from'] = 'log call';
+    if (kIsWeb) {
+      // First part only: a share link's code comes after it.
+      errorContext['page'] = '/${Uri.base.pathSegments.firstOrNull ?? ''}';
     }
-    
+
     _log(LogLevel.error, category, message, errorContext);
   }
   
-  static void critical(String category, String message, [Object? errorObj, StackTrace? stackTrace, Map<String, dynamic>? context]) {
-    final originalMinLevel = LogConfig.minLevel;
-    LogConfig.minLevel = LogLevel.critical; // Ensure critical logs always pass
-    
-    try {
-      SecureLogger.error(category, '[CRITICAL] $message', errorObj, stackTrace, context);
-    } finally {
-      LogConfig.minLevel = originalMinLevel; // Restore original level
+  static final List<String> _trail = [];
+  static final Set<String> _crashes = {};
+
+  /// An error nothing caught, with what led up to it. Each distinct crash is
+  /// sent once a visit, and at once: the student may be about to close the tab.
+  static void crash(Object error, StackTrace? stack) {
+    final where = stack?.toString().split('\n').take(3).join();
+    if (_crashes.length >= 10 || !_crashes.add('${error.runtimeType}|$where')) {
+      return;
     }
+    SecureLogger.error('CRASH', 'Uncaught error', error, stack,
+        {'before': List.of(_trail)});
+    RemoteLogSink().flush();
   }
-  
+
+  @visibleForTesting
+  static void resetForTest() {
+    _trail.clear();
+    _crashes.clear();
+  }
+
   static void authEvent(String event, [Map<String, dynamic>? context]) {
     final sanitizedContext = <String, dynamic>{};
     

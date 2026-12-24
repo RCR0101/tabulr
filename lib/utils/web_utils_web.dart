@@ -12,6 +12,16 @@ void openUrl(String url) {
   web.window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+@JS('reloadIfUpdated')
+external JSPromise<JSAny?> _reloadIfUpdated();
+
+/// Reloads the page when a newer version is live and nothing is unsaved.
+void reloadIfUpdated() {
+  try {
+    _reloadIfUpdated();
+  } catch (_) {}
+}
+
 web.EventListener? _beforeUnloadListener;
 
 void addBeforeUnloadListener(bool Function() shouldWarn) {
@@ -43,6 +53,17 @@ void setLocalStorageItem(String key, String value) {
   try {
     web.window.localStorage.setItem(key, value);
   } catch (_) {}
+}
+
+/// Reads and removes an item.
+String? takeLocalStorageItem(String key) {
+  try {
+    final value = web.window.localStorage.getItem(key);
+    web.window.localStorage.removeItem(key);
+    return value;
+  } catch (_) {
+    return null;
+  }
 }
 
 void usePathUrlStrategy() {

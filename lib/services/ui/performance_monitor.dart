@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../constants/app_constants.dart';
-import 'secure_logger.dart';
+import 'remote_log_sink.dart';
 
 class PerformanceMonitor {
   static final PerformanceMonitor _instance = PerformanceMonitor._();
@@ -67,15 +66,11 @@ class PerformanceMonitor {
           'type': 'performance',
           'timestamp': DateTime.now().toUtc().toIso8601String(),
           'metrics': batch,
-          'metadata': {
-            'platform': defaultTargetPlatform.name,
-            'isWeb': kIsWeb,
-            'debugMode': kDebugMode,
-          },
+          'metadata': RemoteLogSink.metadata,
         }),
       );
-    } catch (e) {
-      SecureLogger.error('PerformanceMonitor', 'Flush failed', e);
+    } catch (_) {
+      // Timings are optional. Logging this as an error buried the real ones.
     }
   }
 
