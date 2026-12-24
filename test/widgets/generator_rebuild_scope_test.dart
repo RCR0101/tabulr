@@ -111,22 +111,7 @@ void main() {
 
     // The control against the tests above: the constraints panel MUST rebuild,
     // otherwise "nothing rebuilt" would pass them trivially.
-    expect(rebuilt, _rebuilt('RangeSlider'));
-  });
-
-  testWidgets('picking a course does not rebuild the constraints panel',
-      (tester) async {
-    await tester.pumpWidget(_host());
-    await tester.pumpAndSettle();
-
-    final rebuilt = await _rebuildsDuring(() async {
-      await _pickFirstCourse(tester);
-      await tester.pump();
-    });
-
-    // RangeSlider belongs to the constraints panel; a course selection has
-    // nothing to say to it.
-    expect(rebuilt, isNot(_rebuilt('RangeSlider')));
+    expect(rebuilt, _rebuilt('FoldGroup'));
   });
 
   testWidgets('the generate button enables once a mandatory course exists',

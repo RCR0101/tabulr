@@ -1340,7 +1340,12 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     final tt = currentTimetable;
     final result = await Navigator.push<GeneratorSelection>(
       context,
-      FadeSlidePageRoute(page: const GeneratorScreen()),
+      FadeSlidePageRoute(
+        page: GeneratorScreen(
+          currentCourses: {...?tt?.selectedSections.map((s) => s.courseCode)},
+          creditBasis: tt?.creditBasis ?? CreditBasis.units,
+        ),
+      ),
     );
 
     // Only "apply to current" returns a selection; "save as new" is handled

@@ -56,8 +56,8 @@ void main() {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
 
-      expect(find.text('No mandatory courses'), findsOneWidget);
-      expect(find.text('No optional courses'), findsOneWidget);
+      expect(find.text('No courses yet'), findsOneWidget);
+      expect(find.text('No optional courses yet'), findsOneWidget);
     });
 
     testWidgets('picking a course from search adds it to mandatory',
@@ -67,20 +67,50 @@ void main() {
 
       await _searchAndPick(tester, 'CS F111');
 
-      expect(find.text('No mandatory courses'), findsNothing);
+      expect(find.text('No courses yet'), findsNothing);
       expect(find.text('CS F111'), findsWidgets);
+    });
+
+    testWidgets('picking a course empties the search and wakes the instructor '
+        'choices', (tester) async {
+      await tester.pumpWidget(_host());
+      await tester.pumpAndSettle();
+      expect(find.text('Choose courses first'), findsOneWidget);
+
+      await _searchAndPick(tester, 'CS F111');
+
+      expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, isEmpty);
+      expect(find.text('Choose courses first'), findsNothing);
+    });
+
+    testWidgets('starts from the open timetable in one tap', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TimetableGeneratorWidget(
+            availableCourses: _courses,
+            currentCourses: const {'CS F111', 'PHY F111', 'GONE F999'},
+            onTimetableSelected: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Use my timetable's courses (2)"));
+      await tester.pumpAndSettle();
+      expect(find.text('CS F111'), findsOneWidget);
+      expect(find.text('PHY F111'), findsOneWidget);
+      expect(find.textContaining('Use my timetable'), findsNothing);
     });
 
     testWidgets('credits in the header track the selection', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Mandatory Courses (0.0 units)'),
+      expect(find.text('0.0 units').first,
           findsOneWidget);
 
       await _searchAndPick(tester, 'CS F111');
 
-      expect(find.textContaining('Mandatory Courses (4.0 units)'),
+      expect(find.text('4.0 units').first,
           findsOneWidget);
     });
 
@@ -97,7 +127,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(Chip), findsNothing);
-      expect(find.text('No mandatory courses'), findsOneWidget);
+      expect(find.text('No courses yet'), findsOneWidget);
     });
 
     testWidgets('a course already mandatory is not added again as optional',
@@ -109,7 +139,7 @@ void main() {
       // Second field is the optional-course search.
       await _searchAndPick(tester, 'CS F111', fieldIndex: 1);
 
-      expect(find.text('No optional courses'), findsOneWidget);
+      expect(find.text('No optional courses yet'), findsOneWidget);
     });
   });
 
@@ -134,7 +164,7 @@ void main() {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
 
-      expect(find.text('Require this (hard filter)'), findsNothing);
+      expect(find.text('Must have this'), findsNothing);
 
       await tester.tap(find.ancestor(
         of: find.text('Protect lunch break (12–2 PM)'),
@@ -142,7 +172,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('Require this (hard filter)'), findsOneWidget);
+      expect(find.text('Must have this'), findsOneWidget);
     });
 
     testWidgets('unprotecting lunch hides the require toggle again',
@@ -159,7 +189,7 @@ void main() {
       await tester.tap(tile);
       await tester.pumpAndSettle();
 
-      expect(find.text('Require this (hard filter)'), findsNothing);
+      expect(find.text('Must have this'), findsNothing);
     });
 
     testWidgets('the class-hours window starts unbounded', (tester) async {
@@ -219,6 +249,8 @@ void main() {
       await tester.tap(find.text('CS F111').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Generate Timetables'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Class times'));
       await tester.pumpAndSettle();
     }
 

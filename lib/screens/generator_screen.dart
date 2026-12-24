@@ -6,6 +6,7 @@ import '../models/timetable_constraints.dart';
 import '../models/timetable.dart' as timetable;
 import '../services/data/course_data_service.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/user_settings_service.dart';
 import '../services/core/sample_timetable_service.dart';
 import '../services/ui/toast_service.dart';
 import '../widgets/timetable_generator_widget.dart';
@@ -38,7 +39,15 @@ class GeneratorSelection {
 }
 
 class GeneratorScreen extends StatefulWidget {
-  const GeneratorScreen({super.key});
+  const GeneratorScreen({
+    super.key,
+    this.currentCourses = const {},
+    this.creditBasis = CreditBasis.units,
+  });
+
+  /// What the open timetable holds and counts in, offered as a starting point.
+  final Set<String> currentCourses;
+  final CreditBasis creditBasis;
 
   @override
   State<GeneratorScreen> createState() => _GeneratorScreenState();
@@ -230,6 +239,9 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
                   padding: const EdgeInsets.all(16),
                   child: TimetableGeneratorWidget(
                     availableCourses: _availableCourses,
+                    currentCourses: widget.currentCourses,
+                    creditBasis: widget.creditBasis,
+                    shortlist: UserSettingsService().electiveShortlist,
                     onTimetableSelected: _onTimetableSelected,
                   ),
                 ),

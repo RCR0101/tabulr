@@ -147,8 +147,8 @@ class RequireToggle extends StatelessWidget {
             Expanded(
               child: Text(
                 value
-                    ? 'Required. May return no timetables'
-                    : 'Require this (hard filter)',
+                    ? 'Must have. You may get no timetables'
+                    : 'Must have this',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: value ? FontWeight.w600 : FontWeight.normal,
@@ -236,6 +236,55 @@ class ConstraintGroup extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A group of settings folded to one line that says what is set inside.
+class FoldGroup extends StatelessWidget {
+  const FoldGroup({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.summary,
+    required this.children,
+    this.isSet = false,
+    this.initiallyOpen = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String summary;
+
+  /// Highlights [summary], so a change inside shows while folded.
+  final bool isSet;
+  final bool initiallyOpen;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExpansionTile(
+      leading: Icon(icon, size: 20, color: isSet ? scheme.primary : scheme.onSurfaceVariant),
+      title: Text(title,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+      subtitle: Text(
+        summary,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: isSet ? FontWeight.w600 : FontWeight.normal,
+          color: isSet ? scheme.primary : scheme.onSurfaceVariant,
+        ),
+      ),
+      initiallyExpanded: initiallyOpen,
+      backgroundColor: Colors.transparent,
+      collapsedBackgroundColor: Colors.transparent,
+      shape: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4))),
+      collapsedShape: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4))),
+      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+      childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 }

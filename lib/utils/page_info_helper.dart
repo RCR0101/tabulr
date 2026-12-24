@@ -430,7 +430,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.playlist_add_check,
         'Courses',
-        'mark which courses are required and which are optional',
+        'choose what you must take and what is optional, or start from the courses in your timetable',
       ),
       FeatureInfo(
         Icons.schedule,
@@ -444,7 +444,7 @@ class PageInfoHelper {
       ),
       FeatureInfo(
         Icons.tune,
-        'Ranking importance',
+        'What matters most',
         'say which matters more: a free day, light days, or exam spacing',
       ),
       FeatureInfo(

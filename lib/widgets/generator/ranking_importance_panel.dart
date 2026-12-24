@@ -5,6 +5,8 @@ import '../../services/core/timetable_ranker.dart';
 import '../common/app_tappable.dart';
 
 import '../../utils/design_constants.dart';
+import 'constraint_controls.dart';
+
 /// How much each intent axis counts when ordering results, feeding the ranker's
 /// TOPSIS weights. One Low/Normal/High segmented control per [RankAxis].
 class RankingImportancePanel extends StatelessWidget {
@@ -13,68 +15,40 @@ class RankingImportancePanel extends StatelessWidget {
     required this.importance,
     required this.onChanged,
     required this.onReset,
+    this.folded = false,
   });
 
   final Map<RankAxis, AxisImportance> importance;
   final void Function(RankAxis axis, AxisImportance value) onChanged;
   final VoidCallback onReset;
 
+  /// Starts as one line, for forms where most people leave this alone.
+  final bool folded;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final anyChanged =
         importance.values.any((v) => v != AxisImportance.normal);
 
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow.withValues(alpha: 0.5),
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border:
-            Border.all(color: scheme.outlineVariant.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.tune, size: 18, color: scheme.primary),
-              const SizedBox(width: 8),
-              const Flexible(
-                child: Text('Ranking importance',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-              ),
-              const Spacer(),
-              if (anyChanged)
-                TextButton(
-                  onPressed: onReset,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text('Reset', style: TextStyle(fontSize: 12)),
-                ),
-            ],
+    return FoldGroup(
+      icon: Icons.tune,
+      title: 'What matters most',
+      summary: anyChanged ? 'Changed by you' : 'Everything counts the same',
+      isSet: anyChanged,
+      initiallyOpen: !folded,
+      children: [
+        for (final axis in RankAxis.values)
+          _ImportanceRow(
+            axis: axis,
+            value: importance[axis] ?? AxisImportance.normal,
+            onChanged: (v) => onChanged(axis, v),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'How much each factor matters when ordering the best options',
-            style: TextStyle(
-                fontSize: 11,
-                color: scheme.onSurface.withValues(alpha: 0.6)),
+        if (anyChanged)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(onPressed: onReset, child: const Text('Reset')),
           ),
-          const SizedBox(height: 8),
-          for (final axis in RankAxis.values)
-            _ImportanceRow(
-              axis: axis,
-              value: importance[axis] ?? AxisImportance.normal,
-              onChanged: (v) => onChanged(axis, v),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

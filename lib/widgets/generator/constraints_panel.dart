@@ -23,7 +23,7 @@ class ConstraintsPanel extends StatefulWidget {
     required this.controller,
     required this.availableCourses,
     this.showInstructors = true,
-    this.title = 'Constraints & Preferences',
+    this.title,
   });
 
   final TimetableGeneratorController controller;
@@ -33,7 +33,7 @@ class ConstraintsPanel extends StatefulWidget {
   /// from.
   final bool showInstructors;
 
-  final String title;
+  final String? title;
 
   @override
   State<ConstraintsPanel> createState() => _ConstraintsPanelState();
@@ -45,27 +45,12 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-        const SizedBox(height: 10),
-
-        ConstraintGroup(
-          icon: Icons.schedule,
-          title: 'Schedule',
-          children: [
-            ConstraintRow(
-              label: 'Max hours/day',
-              child: AppDropdown<int>(
-                width: 80,
-                value: widget.controller.maxHoursPerDay,
-                items: List.generate(12, (i) => DropdownMenuItem(
-                  value: i + 1,
-                  child: Text('${i + 1}'),
-                )),
-                onChanged: (value) {
-                  if (value != null) widget.controller.maxHoursPerDay = value;
-                },
-              ),
-            ),
+        if (widget.title case final title?) ...[
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          const SizedBox(height: 10),
+        ],
+        _buildFreeDayRanking(),
+        const SizedBox(height: 8),
             _buildCheckConstraint('Avoid back-to-back classes', widget.controller.avoidBackToBack, (v) => widget.controller.avoidBackToBack = v ?? false),
             _buildCheckConstraint('Minimize gaps between classes', widget.controller.minimizeGaps, (v) => widget.controller.minimizeGaps = v ?? false),
             // Clearing lunch protection also drops requireLunchFree; that
@@ -79,6 +64,27 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
                   onChanged: (v) => widget.controller.requireLunchFree = v,
                 ),
               ),
+        const SizedBox(height: 8),
+        FoldGroup(
+          icon: Icons.schedule,
+          title: 'Class times',
+          summary: _classTimesSummary,
+          isSet: _classTimesSummary != _anyTime,
+          children: [
+            ConstraintRow(
+              label: 'Most hours in a day',
+              child: AppDropdown<int>(
+                width: 80,
+                value: widget.controller.maxHoursPerDay,
+                items: List.generate(12, (i) => DropdownMenuItem(
+                  value: i + 1,
+                  child: Text('${i + 1}'),
+                )),
+                onChanged: (value) {
+                  if (value != null) widget.controller.maxHoursPerDay = value;
+                },
+              ),
+            ),
             ConstraintRow(
               label: 'Prefer classes in',
               child: AppDropdown<TimeOfDayPreference>(
@@ -94,31 +100,28 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
             const SizedBox(height: 8),
             _buildClassHoursWindow(),
             const SizedBox(height: 12),
-            _buildFreeDayRanking(),
-            const SizedBox(height: 12),
             _buildTimeAvoidance(),
             const SizedBox(height: 12),
             _buildLabAvoidance(),
           ],
         ),
-        const SizedBox(height: 10),
-
-        if (widget.showInstructors) ...[
-          ConstraintGroup(
-            icon: Icons.person,
+        if (widget.showInstructors)
+          FoldGroup(
+            icon: Icons.person_outline,
             title: 'Instructors',
+            summary: _instructorSummary,
+            isSet: _instructorsSet > 0,
             children: [
               _buildInstructorAvoidance(),
               const SizedBox(height: 12),
               _buildInstructorRanking(),
             ],
           ),
-          const SizedBox(height: 10),
-        ],
-
-        ConstraintGroup(
-          icon: Icons.event,
-          title: 'Exams',
+        FoldGroup(
+          icon: Icons.event_outlined,
+          title: 'Exam slots',
+          summary: _examsSet == 0 ? 'Any slot' : '$_examsSet set',
+          isSet: _examsSet > 0,
           children: [
             ConstraintRow(
               label: 'Preferred midsem',
@@ -156,6 +159,37 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
     );
   }
 
+  static const _anyTime = 'Any time';
+
+  String get _classTimesSummary {
+    final c = widget.controller;
+    final avoided = c.avoidTimes.length + c.avoidLabs.length;
+    final parts = [
+      if (c.earliestStartSlot != null || c.latestEndSlot != null)
+        '${_slotClockLabel(c.earliestStartSlot ?? 1)} to ${_slotClockLabel(c.latestEndSlot ?? 12)}',
+      if (c.maxHoursPerDay != 8) 'up to ${c.maxHoursPerDay} hours a day',
+      if (c.timeOfDayPreference != TimeOfDayPreference.none)
+        '${c.timeOfDayPreference.name}s',
+      if (avoided > 0) '$avoided avoided',
+    ];
+    return parts.isEmpty ? _anyTime : parts.join(' · ');
+  }
+
+  int get _instructorsSet =>
+      widget.controller.avoidedInstructors.length +
+      widget.controller.instructorRankings.length;
+
+  String get _instructorSummary {
+    if (_instructorsSet > 0) return '$_instructorsSet set';
+    return widget.controller.mandatoryCourses.isEmpty
+        ? 'Choose courses first'
+        : 'Anyone';
+  }
+
+  int get _examsSet =>
+      (widget.controller.preferredMidsemSlot == null ? 0 : 1) +
+      (widget.controller.preferredCompreSlot == null ? 0 : 1);
+
   /// Short clock label for an hour slot (1 = 8 AM … 12 = 7 PM).
   String _slotClockLabel(int slot) {
     final hour24 = slot + 7; // slot 1 → 08:00
@@ -176,7 +210,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
       children: [
         Row(
           children: [
-            const Text('Class hours window', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            const Text('Earliest and latest class', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
             const Spacer(),
             Text(
               isBounded
@@ -211,7 +245,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
           ),
         ),
         Text(
-          'Classes outside this window are penalised, not blocked.',
+          'Classes outside these hours can still appear, but rank lower.',
           style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         if (isBounded)
@@ -253,7 +287,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
           children: [
             Row(
               children: [
-                const Text('Free day preference:', style: TextStyle(fontSize: 14)),
+                const Text('Days you want free', style: TextStyle(fontSize: 14)),
                 const Spacer(),
                 if (widget.controller.freeDayPreference.isNotEmpty)
                   TextButton(
@@ -269,7 +303,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Tap days in order of preference (most wanted free day first)',
+              'Tap the one you want most first',
               style: TextStyle(
                 fontSize: 11,
                 color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
