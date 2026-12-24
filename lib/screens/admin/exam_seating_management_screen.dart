@@ -5,13 +5,13 @@ import '../../services/data/admin_data_service.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/data/campus_service.dart';
 import '../../services/ui/toast_service.dart';
-import '../../constants/app_constants.dart';
+import '../../models/admin_todo.dart' show countOf;
 import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../utils/course_code.dart';
 import '../../widgets/common/shimmer_loading.dart';
-import '../../widgets/common/tabulr_surface.dart';
+import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/admin/admin_workspace.dart';
 
 class ExamSeatingManagementScreen extends StatefulWidget {
@@ -22,26 +22,8 @@ class ExamSeatingManagementScreen extends StatefulWidget {
       _ExamSeatingManagementScreenState();
 }
 
-Widget _examBadge(BuildContext context, String label, Color color) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.1),
-      borderRadius: AppDesign.chipBorderRadius(context),
-      border: Border.all(color: color.withValues(alpha: 0.3)),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
-    ),
-  );
-}
-
 class _ExamSeatingManagementScreenState
     extends State<ExamSeatingManagementScreen> {
-  static const _campusIds = CampusConstants.ids;
-  static const _campusLabels = CampusConstants.labels;
-
   final _crud = AdminDataService();
   final _searchController = TextEditingController();
   final _debounce = Debouncer(duration: const Duration(milliseconds: 400));
@@ -64,9 +46,8 @@ class _ExamSeatingManagementScreenState
     super.dispose();
   }
 
-  void _switchCampus() {
-    final idx = (_campusIds.indexOf(_campusId) + 1) % _campusIds.length;
-    setState(() => _campusId = _campusIds[idx]);
+  void _switchCampus(String id) {
+    setState(() => _campusId = id);
     _load();
   }
 
@@ -143,7 +124,6 @@ class _ExamSeatingManagementScreenState
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHighest.withValues(alpha: 0.2),
                 borderRadius: AppDesign.cardBorderRadius(ctx),
-                border: Border(left: BorderSide(color: accent, width: 3)),
               ),
               child: Column(
                 children: [
@@ -401,138 +381,59 @@ class _ExamSeatingManagementScreenState
       );
     }
 
-    final scheme = Theme.of(context).colorScheme;
-    final accent = scheme.primary;
-
+    final searching = _searchController.text.trim().isNotEmpty;
     return Scaffold(
       appBar: AppDesign.appBar(context, title: 'Exam Seating'),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: accent,
-        foregroundColor: scheme.onPrimary,
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showDialog(),
-        child: const Icon(Icons.add_rounded),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add course'),
       ),
       body: AdminWorkspace(
         padding: EdgeInsets.zero,
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(AppDesign.spacingMd),
-              child: Row(
-                children: [
-                  InkWell(
-                    onTap: _switchCampus,
-                    borderRadius: AppDesign.buttonBorderRadius(context),
-                    child: _examBadge(
-                      context,
-                      _campusLabels[_campusId]!,
-                      accent,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: _onSearchChanged,
-                      style: AppDesign.fieldText(context, size: 14),
-                      decoration: AppDesign.inputDecoration(
-                        context,
-                        label: 'Search',
-                        hint: 'Search by course code...',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            AdminCampusBar(
+              campusId: _campusId,
+              onCampus: _switchCampus,
+              controller: _searchController,
+              onSearch: _onSearchChanged,
+              hint: 'Search by course code',
             ),
-            if (_loading)
-              const Expanded(child: GenericListSkeleton())
-            else if (_entries.isEmpty)
-              Expanded(
-                child: Center(
-                  child: Text(
-                    'No exam seating data',
-                    style: TextStyle(color: AppDesign.muted(context)),
-                  ),
-                ),
-              )
-            else
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDesign.spacingMd,
-                  ),
-                  itemCount: _entries.length,
-                  itemBuilder: (_, i) {
-                    final e = _entries[i];
-                    final docId = e['docId']?.toString() ?? '';
-                    final date = e['exam_date']?.toString() ?? '';
-                    final roomCount = (e['rooms'] as List?)?.length ?? 0;
-
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: TabulrSurface(
-                        child: InkWell(
-                          onTap: () => _showDialog(existing: e),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              border: Border(
-                                left: BorderSide(color: accent, width: 3),
-                              ),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        docIdToCourseCode(docId),
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: scheme.onSurface,
-                                        ),
-                                      ),
-                                      if (date.isNotEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 3,
-                                          ),
-                                          child: Text(
-                                            date,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: AppDesign.muted(context),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                _examBadge(
-                                  context,
-                                  '$roomCount rooms',
-                                  scheme.secondary,
-                                ),
-                              ],
-                            ),
-                          ),
+            Expanded(
+              child: _loading
+                  ? const GenericListSkeleton()
+                  : _entries.isEmpty
+                      ? EmptyStateWidget(
+                          icon: Icons.event_seat_rounded,
+                          title: searching ? 'No course matches' : 'No exam seating yet',
+                          subtitle: searching
+                              ? 'Try the full code, like CS F211.'
+                              : 'Upload the seating PDF from the dashboard, or add a course by hand.',
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(bottom: 88),
+                          itemCount: _entries.length,
+                          itemBuilder: (_, i) => _row(_entries[i]),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _row(Map<String, dynamic> e) {
+    final date = e['exam_date']?.toString() ?? '';
+    final rooms = (e['rooms'] as List?)?.length ?? 0;
+    return AdminListRow(
+      title: docIdToCourseCode(e['docId']?.toString() ?? ''),
+      subtitle: [
+        date.isEmpty ? 'No exam date' : date,
+        rooms == 0 ? 'no rooms' : countOf(rooms, 'room'),
+      ].join(' · '),
+      subtitleIsProblem: date.isEmpty || rooms == 0,
+      onTap: () => _showDialog(existing: e),
     );
   }
 }

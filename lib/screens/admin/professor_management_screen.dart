@@ -6,40 +6,26 @@ import '../../services/data/admin_service.dart';
 import '../../services/data/auth_service.dart';
 import '../../services/data/campus_service.dart';
 import '../../services/ui/toast_service.dart';
-import '../../constants/app_constants.dart';
+import '../../models/admin_todo.dart' show countOf;
 import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
-import '../../widgets/common/app_search_field.dart';
+import '../../widgets/admin/admin_workspace.dart';
+import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/common/shimmer_loading.dart';
 
 class ProfessorManagementScreen extends StatefulWidget {
-  const ProfessorManagementScreen({super.key});
+  const ProfessorManagementScreen({super.key, this.campusId});
+
+  /// The campus to start on; otherwise the admin's own.
+  final String? campusId;
 
   @override
   State<ProfessorManagementScreen> createState() =>
       _ProfessorManagementScreenState();
 }
 
-Widget _profBadge(BuildContext context, String label, Color color) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.1),
-      borderRadius: AppDesign.chipBorderRadius(context),
-      border: Border.all(color: color.withValues(alpha: 0.3)),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
-    ),
-  );
-}
-
 class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
-  static const _campusIds = CampusConstants.ids;
-  static const _campusLabels = CampusConstants.labels;
-
   final _crud = AdminDataService();
   // Kept across rebuilds: a fresh stream per build would resubscribe to
   // Firestore on every search keystroke.
@@ -49,7 +35,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
   final _debounce = Debouncer(duration: const Duration(milliseconds: 400));
   List<Map<String, dynamic>> _profs = [];
   bool _loading = true;
-  String _campusId = CampusService.campusId;
+  late String _campusId = widget.campusId ?? CampusService.campusId;
 
   @override
   void initState() {
@@ -66,9 +52,8 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
     super.dispose();
   }
 
-  void _switchCampus() {
-    final idx = (_campusIds.indexOf(_campusId) + 1) % _campusIds.length;
-    setState(() => _campusId = _campusIds[idx]);
+  void _switchCampus(String id) {
+    setState(() => _campusId = id);
     _load();
   }
 
@@ -314,12 +299,16 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
         return Padding(
           padding: const EdgeInsets.fromLTRB(
               AppDesign.spacingMd, 0, AppDesign.spacingMd, AppDesign.spacingSm),
-          child: Card(
-            child: ExpansionTile(
-              initiallyExpanded: true,
-              leading: Icon(Icons.edit_location_alt_outlined, color: AppDesign.warning(context)),
-              title: Text('${docs.length} chamber report${docs.length == 1 ? '' : 's'} from students'),
-              children: [
+          child: AdminSection(
+            title: 'Corrections from students',
+            subtitle: countOf(docs.length, 'chamber to check', 'chambers to check'),
+            padding: EdgeInsets.zero,
+            // A long queue scrolls on its own, so the list below stays reachable.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
                 for (final d in docs)
                   ListTile(
                     title: Text('${d.data()['professorName']} → ${d.data()['chamber']}'),
@@ -343,7 +332,8 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                       ),
                     ]),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -355,164 +345,67 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
   Widget build(BuildContext context) {
     if (!AdminService().isAdmin) {
       return Scaffold(
-        appBar: AppDesign.appBar(context, title: 'Professor Management'),
+        appBar: AppDesign.appBar(context, title: 'Professor Chambers'),
         body: const Center(child: Text('Admin access required')),
       );
     }
 
-    final scheme = Theme.of(context).colorScheme;
-
+    final searching = _searchController.text.trim().isNotEmpty;
     return Scaffold(
-      appBar: AppDesign.appBar(context, title: 'Professor Management'),
-      floatingActionButton: FloatingActionButton(
-        elevation: 2,
-        focusElevation: 2,
-        hoverElevation: 3,
-        backgroundColor: scheme.primary,
+      appBar: AppDesign.appBar(context, title: 'Professor Chambers'),
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showDialog(),
-        child: Icon(Icons.person_add_rounded, color: scheme.onPrimary),
+        icon: const Icon(Icons.person_add_rounded),
+        label: const Text('Add professor'),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppDesign.spacingMd),
-            child: Row(
-              children: [
-                InkWell(
-                  onTap: _switchCampus,
-                  borderRadius: AppDesign.buttonBorderRadius(context),
-                  child: _profBadge(
-                    context,
-                    _campusLabels[_campusId]!,
-                    scheme.primary,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: AppSearchField(
-                    controller: _searchController,
-                    onChanged: _onSearchChanged,
-                    hint: 'Search by name or chamber...',
-                  ),
-                ),
-              ],
+      body: AdminWorkspace(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            AdminCampusBar(
+              campusId: _campusId,
+              onCampus: _switchCampus,
+              controller: _searchController,
+              onSearch: _onSearchChanged,
+              hint: 'Search by name or chamber',
             ),
-          ),
-          _buildChamberReports(),
-          if (_loading)
-            const Expanded(child: GenericListSkeleton())
-          else if (_profs.isEmpty)
+            _buildChamberReports(),
             Expanded(
-              child: Center(
-                child: Text(
-                  'No professors found',
-                  style: TextStyle(color: AppDesign.muted(context)),
-                ),
-              ),
-            )
-          else
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDesign.spacingMd,
-                ),
-                itemCount: _profs.length,
-                itemBuilder: (_, i) {
-                  final p = _profs[i];
-                  final name = p['name']?.toString() ?? '';
-                  final chamber = p['chamber']?.toString() ?? 'Unavailable';
-                  final email = p['email']?.toString() ?? '';
-                  final schedCount = (p['schedule'] as List?)?.length ?? 0;
-                  final unavailable = chamber == 'Unavailable';
+              child: _loading
+                  ? const GenericListSkeleton()
+                  : _profs.isEmpty
+                      ? EmptyStateWidget(
+                          icon: Icons.person_search_rounded,
+                          title: searching ? 'No professor matches' : 'No professors yet',
+                          subtitle: searching
+                              ? 'Try a surname or a chamber number.'
+                              : 'Add one here, or rebuild schedules from the dashboard.',
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(bottom: 88),
+                          itemCount: _profs.length,
+                          itemBuilder: (_, i) => _row(_profs[i]),
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-                  return Card(
-                    elevation: 0,
-                    surfaceTintColor: Colors.transparent,
-                    margin: const EdgeInsets.only(bottom: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppDesign.cardBorderRadius(context),
-                      side: BorderSide(
-                        color: scheme.outline.withValues(alpha: 0.12),
-                      ),
-                    ),
-                    child: InkWell(
-                      borderRadius: AppDesign.cardBorderRadius(context),
-                      onTap: () => _showDialog(existing: p),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border(
-                            left: BorderSide(
-                              color:
-                                  unavailable
-                                      ? scheme.error
-                                      : AppDesign.success(context),
-                              width: 3,
-                            ),
-                          ),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    name,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: scheme.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    children: [
-                                      _profBadge(
-                                        context,
-                                        chamber,
-                                        unavailable
-                                            ? scheme.error
-                                            : AppDesign.success(context),
-                                      ),
-                                      if (email.isNotEmpty) ...[
-                                        const SizedBox(width: 6),
-                                        Icon(
-                                          Icons.email_outlined,
-                                          size: 14,
-                                          color: AppDesign.muted(context),
-                                        ),
-                                      ],
-                                      if (schedCount > 0) ...[
-                                        const SizedBox(width: 6),
-                                        _profBadge(
-                                          context,
-                                          '$schedCount classes',
-                                          scheme.primary,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: AppDesign.muted(context),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-        ],
-      ),
+  Widget _row(Map<String, dynamic> p) {
+    final chamber = p['chamber']?.toString() ?? 'Unavailable';
+    final missing = chamber == 'Unavailable' || chamber.trim().isEmpty;
+    final classes = (p['schedule'] as List?)?.length ?? 0;
+    return AdminListRow(
+      title: p['name']?.toString() ?? '',
+      subtitle: [
+        missing ? 'No chamber yet' : chamber,
+        if ((p['email']?.toString() ?? '').isEmpty) 'no email',
+        if (classes > 0) countOf(classes, 'class', 'classes'),
+      ].join(' · '),
+      subtitleIsProblem: missing,
+      onTap: () => _showDialog(existing: p),
     );
   }
 }

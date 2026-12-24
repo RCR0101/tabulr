@@ -175,6 +175,38 @@ class AdminService extends ChangeNotifier {
     _storage.ref(storagePath).delete().ignore();
   }
 
+  /// Reads a booklet and suggests its page ranges and the headers to leave out.
+  Future<TimetableSuggestions> suggestTimetableSettings({
+    required String campusCode,
+    required Uint8List fileBytes,
+    required String fileName,
+  }) async {
+    _validatePdf(fileBytes, 'suggest_timetable_settings');
+    final path =
+        await _uploadToStorage(fileBytes, 'timetable/$campusCode', fileName);
+    try {
+      final result = await _functions
+          .httpsCallable(
+            'upload_timetable',
+            options: HttpsCallableOptions(
+              timeout: AppDurations.uploadTimetableTimeout,
+            ),
+          )
+          .call({
+            'campusCode': campusCode,
+            'storagePath': path,
+            'suggest': true,
+            // An older server doesn't know `suggest` and would really upload.
+            'dryRun': true,
+          });
+      return TimetableSuggestions.fromMap(
+        (result.data as Map)['suggestions'] as Map?,
+      );
+    } finally {
+      deleteUploadedPdf(path);
+    }
+  }
+
   /// Reports what an upload would change, writing nothing. [keepUploadedFile]
   /// leaves the PDF in Storage for [uploadTimetable] to reuse; call
   /// [deleteUploadedPdf] if the admin cancels.
@@ -362,4 +394,29 @@ class AdminService extends ChangeNotifier {
       rethrow;
     }
   }
+}
+
+/// What a booklet says about itself, to prefill the upload form.
+class TimetableSuggestions {
+  const TimetableSuggestions({
+    this.pages,
+    this.calendarPages,
+    this.headers = const [],
+  });
+
+  factory TimetableSuggestions.fromMap(Map? map) {
+    List<int>? range(Object? raw) =>
+        raw is List && raw.length == 2
+            ? [for (final n in raw) (n as num).toInt()]
+            : null;
+    return TimetableSuggestions(
+      pages: range(map?['pageRange']),
+      calendarPages: range(map?['calendarPageRange']),
+      headers: [for (final h in map?['headers'] as List? ?? const []) '$h'],
+    );
+  }
+
+  final List<int>? pages;
+  final List<int>? calendarPages;
+  final List<String> headers;
 }

@@ -11,28 +11,24 @@ import '../../models/data_freshness.dart';
 import '../../services/ui/responsive_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
+import '../common/app_tappable.dart';
 import 'admin_workspace.dart';
 
-/// One dataset's last upload, per campus (or once, under `null`, when it is
-/// shared by all three).
-class FreshnessRow {
-  const FreshnessRow(this.label, this.stamps, {this.howTo});
-
-  final String label;
-  final Map<String?, DateTime?> stamps;
-
-  /// Where to refresh it, so whoever inherits the admin screen knows.
-  final String? howTo;
-}
+export '../../models/data_freshness.dart' show FreshnessRow;
 
 /// Shows when each dataset students depend on was last uploaded, and flags
 /// anything not refreshed since this term began. Reads only the markers the
 /// upload paths already write.
 class DataFreshnessPanel extends StatefulWidget {
-  const DataFreshnessPanel({super.key, this.rows});
+  const DataFreshnessPanel({super.key, this.rows, this.onOpen});
 
-  /// Injected by tests and previews; loaded from Firestore otherwise.
-  final List<FreshnessRow>? rows;
+  /// Loaded once by the dashboard, which shares it with the to-do list.
+  final Future<List<FreshnessRow>>? rows;
+
+  /// Opens the place that fixes a row, for the campus tapped.
+  final void Function(AdminPage page, String? campus)? onOpen;
+
+  static Future<List<FreshnessRow>> load() => _DataFreshnessPanelState._load();
 
   @override
   State<DataFreshnessPanel> createState() => _DataFreshnessPanelState();
@@ -53,7 +49,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
       final added = ((r.data as Map)['added'] as List?) ?? const [];
       ToastService.showSuccess(added.isEmpty
           ? 'Nothing new on the LMS or the Bulletin page'
-          : '${added.length} new — see Upstream changes');
+          : '${added.length} new. See Upstream changes');
     } catch (e) {
       ToastService.showError('Check failed: $e');
     } finally {
@@ -61,8 +57,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
     }
   }
 
-  late final Future<List<FreshnessRow>> _rows =
-      widget.rows != null ? Future.value(widget.rows) : _load();
+  late final Future<List<FreshnessRow>> _rows = widget.rows ?? _load();
 
   static DateTime? _cachedDrivesAt;
   static DateTime? _cachedMcpAt;
@@ -136,13 +131,19 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
       mcpHealth().then((t) => {null: t}),
     ]);
     return [
-      FreshnessRow('Timetable', results[0], howTo: 'Timetable Upload below'),
-      FreshnessRow('Academic calendar', results[1], howTo: 'Rides along with the timetable PDF'),
-      FreshnessRow('Exam seating', results[2], howTo: 'Exam Seating below or Upstream changes'),
-      FreshnessRow('Professor schedules', results[3], howTo: 'Professor Schedules → Rebuild Schedules'),
-      FreshnessRow('Prerequisites', results[4], howTo: 'scripts/upload-prerequisites.js'),
-      FreshnessRow('Acad Drives', results[5], howTo: 'Weekly sync, Monday mornings'),
-      FreshnessRow('AI Assistant (MCP)', results[6], howTo: 'Hourly snapshot refresh (:17)'),
+      FreshnessRow('Timetable', results[0],
+          howTo: 'From the booklet PDF', page: AdminPage.timetable),
+      FreshnessRow('Academic calendar', results[1],
+          howTo: 'Comes with the booklet, or edit it by hand', page: AdminPage.calendar),
+      FreshnessRow('Exam seating', results[2],
+          howTo: 'From the seating PDF', page: AdminPage.seating),
+      FreshnessRow('Professor schedules', results[3],
+          howTo: 'Rebuilds when a timetable changes', page: AdminPage.professors),
+      FreshnessRow('Prerequisites', results[4],
+          howTo: 'Changes only with the Bulletin', page: AdminPage.prerequisites),
+      FreshnessRow('Acad Drives', results[5], howTo: 'Syncs every Monday morning'),
+      FreshnessRow('Connect AI', results[6],
+          howTo: 'Refreshes every hour', page: AdminPage.aiAccess),
     ];
   }
 
@@ -150,13 +151,13 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
   Widget build(BuildContext context) {
     return AdminSection(
       title: 'Data freshness',
-      subtitle: 'Green: this term · Amber: last term · Red: never uploaded',
+      subtitle: 'Green is this term, amber is last term, red was never uploaded. Tap one to update it.',
       trailing: TextButton.icon(
         icon: _checking
             ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.sync_rounded, size: 18),
         label: const Text('Check now'),
-        onPressed: _checking || widget.rows != null ? null : _checkNow,
+        onPressed: _checking ? null : _checkNow,
       ),
       child: FutureBuilder<List<FreshnessRow>>(
         future: _rows,
@@ -200,7 +201,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
               runSpacing: 6,
               children: [
                 for (final e in row.stamps.entries)
-                  _chip(context, CampusConstants.labels[e.key], e.value, now),
+                  _chip(context, row, e.key, e.value, now),
               ],
             ),
           ),
@@ -209,7 +210,8 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
     );
   }
 
-  Widget _chip(BuildContext context, String? campus, DateTime? at, DateTime now) {
+  Widget _chip(BuildContext context, FreshnessRow row, String? campusId, DateTime? at, DateTime now) {
+    final campus = CampusConstants.labels[campusId];
     final state = freshnessOf(at, now);
     final color = switch (state) {
       // success() is the theme's secondary, which is grey in some themes.
@@ -225,7 +227,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
       Freshness.stale => 'Last term · $when',
       Freshness.missing => 'Never',
     };
-    return Container(
+    final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
@@ -236,6 +238,14 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
         campus == null ? word : '$campus · $word',
         style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w600),
       ),
+    );
+    final open = widget.onOpen;
+    final page = row.page;
+    if (open == null || page == null) return chip;
+    return AppTappable(
+      borderRadius: AppDesign.cardBorderRadius(context),
+      onTap: () => open(page, campusId),
+      child: chip,
     );
   }
 }

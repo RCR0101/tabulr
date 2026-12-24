@@ -48,7 +48,7 @@ List<CommandPaletteEntry> buildAdminPaletteEntries(NavigatorState nav) {
       onSelect: () => open(admin_bugs.loadLibrary, () => admin_bugs.BugTrackerScreen()),
     ),
     CommandPaletteEntry(
-      label: 'Admin: Drive Submissions & Reports',
+      label: 'Admin: Drive Submissions',
       subtitle: 'Approve drive links and resolve broken-file reports',
       icon: Icons.folder_shared_outlined,
       category: CommandCategory.navigation,
@@ -89,11 +89,11 @@ List<CommandPaletteEntry> buildAdminPaletteEntries(NavigatorState nav) {
       ),
     ),
     CommandPaletteEntry(
-      label: 'Admin: Course Guide',
-      subtitle: 'Edit branch CDC charts and elective lists',
+      label: 'Admin: Curriculum',
+      subtitle: 'Compulsory courses and elective lists by branch',
       icon: Icons.menu_book_outlined,
       category: CommandCategory.navigation,
-      keywords: const ['admin', 'guide', 'cdc', 'branches', 'electives'],
+      keywords: const ['admin', 'curriculum', 'guide', 'cdc', 'branches', 'electives'],
       onSelect: () => open(
         admin_course_guide.loadLibrary,
         () => admin_course_guide.CourseGuideManagementScreen(),

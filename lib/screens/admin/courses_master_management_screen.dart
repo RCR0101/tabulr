@@ -13,7 +13,6 @@ import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/app_dropdown.dart';
-import '../../widgets/common/app_search_field.dart';
 import '../../widgets/common/app_tappable.dart';
 import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/common/shimmer_loading.dart';
@@ -124,47 +123,16 @@ class _CoursesMasterManagementScreenState
     );
   }
 
-  Widget _controls() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppDesign.spacingMd,
-        AppDesign.spacingSm + 4,
-        AppDesign.spacingMd,
-        AppDesign.spacingSm,
-      ),
-      child: Row(
-        children: [
-          AppDropdown<String>(
-            value: _campusId,
-            width: 150,
-            height: 48,
-            isExpanded: true,
-            items: [
-              for (final id in _campusIds)
-                DropdownMenuItem(value: id, child: Text(_campusLabels[id]!)),
-            ],
-            onChanged: (id) {
-              if (id == null || id == _campusId) return;
-              setState(() => _campusId = id);
-              _load();
-            },
-          ),
-          const SizedBox(width: AppDesign.spacingSm + 4),
-          Expanded(
-            child: AppSearchField(
-              controller: _searchController,
-              hint: 'Search by code or title',
-              onChanged: (_) => _debounce.run(_load),
-              onClear: () {
-                _searchController.clear();
-                _load();
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _controls() => AdminCampusBar(
+        campusId: _campusId,
+        onCampus: (id) {
+          setState(() => _campusId = id);
+          _load();
+        },
+        controller: _searchController,
+        onSearch: (_) => _debounce.run(_load),
+        hint: 'Search by code or title',
+      );
 
   Widget _list() {
     if (_loading && _rows.isEmpty) {

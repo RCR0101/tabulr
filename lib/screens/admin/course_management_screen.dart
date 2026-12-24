@@ -12,13 +12,17 @@ import '../../constants/app_constants.dart';
 import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
-import '../../widgets/common/app_search_field.dart';
+import '../../widgets/admin/admin_workspace.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/app_dropdown.dart';
 import '../../widgets/common/empty_state_widget.dart';
 
 class CourseManagementScreen extends StatefulWidget {
-  const CourseManagementScreen({super.key, @visibleForTesting this.isAdminForTest});
+  const CourseManagementScreen({super.key, this.campusId, this.search, @visibleForTesting this.isAdminForTest});
+
+  /// The campus and search to start with, when opened from a to-do.
+  final String? campusId;
+  final String? search;
 
   final bool? isAdminForTest;
 
@@ -42,16 +46,15 @@ Widget _badge(BuildContext context, String label, Color color) {
 }
 
 class _CourseManagementScreenState extends State<CourseManagementScreen> {
-  static const _campusIds = CampusConstants.ids;
   static const _campusLabels = CampusConstants.labels;
 
   final _crud = AdminDataService();
-  final _searchController = TextEditingController();
+  late final _searchController = TextEditingController(text: widget.search);
   final _debounce = Debouncer(duration: const Duration(milliseconds: 400));
   List<Map<String, dynamic>> _courses = [];
   bool _loading = true;
   List<String> _professorNames = [];
-  String _campusId = CampusService.campusId;
+  late String _campusId = widget.campusId ?? CampusService.campusId;
 
   /// Whose timetable is being edited: one curriculum's, or null for the shared
   /// one.
@@ -75,9 +78,8 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
     super.dispose();
   }
 
-  void _switchCampus() {
-    final idx = (_campusIds.indexOf(_campusId) + 1) % _campusIds.length;
-    setState(() => _campusId = _campusIds[idx]);
+  void _switchCampus(String id) {
+    setState(() => _campusId = id);
     _loadCourses();
   }
 
@@ -1223,25 +1225,12 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(AppDesign.spacingMd),
-            child: Row(
-              children: [
-                InkWell(
-                  onTap: _switchCampus,
-                  borderRadius: AppDesign.buttonBorderRadius(context),
-                  child: _badge(context, _campusLabels[_campusId]!, accent),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: AppSearchField(
-                    controller: _searchController,
-                    hint: 'Search courses...',
-                    onChanged: _onSearchChanged,
-                  ),
-                ),
-              ],
-            ),
+          AdminCampusBar(
+            campusId: _campusId,
+            onCampus: _switchCampus,
+            controller: _searchController,
+            onSearch: _onSearchChanged,
+            hint: 'Search courses',
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(

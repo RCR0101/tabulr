@@ -26,12 +26,14 @@ import 'admin/exam_seating_management_screen.dart';
 import 'admin/professor_management_screen.dart';
 import 'admin/bug_tracker_screen.dart';
 import 'admin/drive_submissions_screen.dart';
-import '../widgets/admin/data_freshness_panel.dart';
+import '../widgets/admin/admin_todo_panel.dart';
+import '../widgets/admin/data_freshness_panel.dart' hide FreshnessRow;
 import '../widgets/admin/upstream_notices_panel.dart';
 import '../widgets/admin/bug_attention_badge.dart';
 import '../widgets/common/app_dialog.dart';
 import '../utils/admin_guide_content.dart';
 import 'guide_screen.dart';
+import '../models/admin_todo.dart';
 import '../models/data_freshness.dart';
 import '../services/ui/tutorial_service.dart';
 import '../widgets/common/app_dropdown.dart';
@@ -99,6 +101,104 @@ class _AdminScreenState extends State<AdminScreen> {
         .catchError((_) {}); // the box can still be filled in by hand
   }
 
+  late final Future<List<FreshnessRow>> _freshness = DataFreshnessPanel.load();
+
+  // Where a to-do or a freshness row scrolls to.
+  final _profsKey = GlobalKey();
+  final _datesKey = GlobalKey();
+  final _archiveKey = GlobalKey();
+  final _aiKey = GlobalKey();
+
+  void _scrollTo(GlobalKey key) {
+    final target = key.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+  }
+
+  void _open(AdminPage page, [String? campus]) {
+    void push(Widget screen) => Navigator.push(context, FadeSlidePageRoute<void>(page: screen));
+    switch (page) {
+      case AdminPage.timetable:
+        _scrollTo(TutorialKeys.adminTimetableUpload);
+      case AdminPage.seating:
+        if (campus != null) setState(() => _examCampus = campus);
+        _scrollTo(TutorialKeys.adminExamUpload);
+      case AdminPage.professors:
+        if (campus != null) setState(() => _profsCampus = campus);
+        _scrollTo(_profsKey);
+      case AdminPage.semesterDates:
+        _scrollTo(_datesKey);
+      case AdminPage.archive:
+        _scrollTo(_archiveKey);
+      case AdminPage.aiAccess:
+        _scrollTo(_aiKey);
+      case AdminPage.calendar:
+        push(const AcademicCalendarManagementScreen());
+      case AdminPage.chambers:
+        push(ProfessorManagementScreen(campusId: campus));
+      case AdminPage.prerequisites:
+        push(const PrerequisitesManagementScreen());
+      case AdminPage.courses:
+        push(CourseManagementScreen(campusId: campus));
+      case AdminPage.curriculum:
+        push(const CourseGuideManagementScreen());
+      case AdminPage.bugs:
+        push(const BugTrackerScreen());
+      case AdminPage.drives:
+        push(const DriveSubmissionsScreen());
+    }
+  }
+
+  /// A to-do about particular courses lists them first, so the admin knows
+  /// which to look for.
+  Future<void> _openTodo(AdminTodo todo) async {
+    final page = todo.page!;
+    if (todo.codes.isEmpty) return _open(page, todo.campus);
+    final editable = page == AdminPage.courses;
+    await AppDialog.adaptive<void>(
+      context: context,
+      title: todo.title,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(editable ? '${todo.detail} Tap a course to edit it.' : todo.detail),
+          const SizedBox(height: AppDesign.spacingSm + 4),
+          Wrap(
+            spacing: AppDesign.spacingSm,
+            runSpacing: AppDesign.spacingSm,
+            children: [
+              for (final code in todo.codes)
+                if (editable)
+                  ActionChip(
+                    label: Text(code),
+                    onPressed: () => Navigator.push(
+                      context,
+                      FadeSlidePageRoute<void>(
+                        page: CourseManagementScreen(campusId: todo.campus, search: code),
+                      ),
+                    ),
+                  )
+                else
+                  Chip(label: Text(code)),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        if (!editable)
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _open(page, todo.campus);
+            },
+            child: const Text('Open Curriculum'),
+          ),
+      ],
+    );
+  }
+
   bool _uploadingTimetable = false;
 
   /// Overrides the backend's refusal of an upload that would drop most of the
@@ -164,6 +264,76 @@ class _AdminScreenState extends State<AdminScreen> {
     _examYearController.dispose();
     _archiveYearController.dispose();
     super.dispose();
+  }
+
+  /// What reading each campus's PDF turned up, or that it is being read.
+  final Map<String, String> _suggestionNote = {};
+
+  /// Fills the empty boxes from the PDF. Anything already typed stays.
+  Future<void> _suggestSettings(String campus, PlatformFile? file) async {
+    _setStateIfMounted(() => _suggestionNote.remove(campus));
+    final bytes = file?.bytes;
+    if (file == null || bytes == null) return;
+    _setStateIfMounted(
+      () => _suggestionNote[campus] = 'Reading the PDF to fill in the boxes…',
+    );
+    String note;
+    try {
+      final found = await _adminService.suggestTimetableSettings(
+        campusCode: campus,
+        fileBytes: bytes,
+        fileName: file.name,
+      );
+      if (!mounted || !identical(_timetableFiles[campus], file)) return;
+      void fill(
+        List<int>? pages,
+        TextEditingController from,
+        TextEditingController to,
+      ) {
+        if (pages == null || from.text.isNotEmpty || to.text.isNotEmpty) return;
+        from.text = '${pages.first}';
+        to.text = '${pages.last}';
+      }
+
+      fill(
+        found.pages,
+        _pageFromControllers[campus]!,
+        _pageToControllers[campus]!,
+      );
+      fill(
+        found.calendarPages,
+        _calFromControllers[campus]!,
+        _calToControllers[campus]!,
+      );
+      final boxes = _timetableHeaders[campus]!;
+      final typed = _getHeaders(boxes);
+      for (final header in found.headers.where((h) => !typed.contains(h))) {
+        final blank = boxes.where((c) => c.text.trim().isEmpty).firstOrNull;
+        if (blank != null) {
+          blank.text = header;
+        } else {
+          boxes.add(TextEditingController(text: header));
+        }
+      }
+      final pages = found.pages;
+      final calendar = found.calendarPages;
+      note = pages == null
+          ? 'No timetable pages found. Check that this is the right PDF, or '
+              'fill in the pages yourself.'
+          : [
+              'Timetable: pages ${pages.first} to ${pages.last}.',
+              if (calendar != null) 'Academic calendar: page ${calendar.first}.',
+              found.headers.isEmpty
+                  ? 'No extra headers to leave out.'
+                  : 'Extra headers to leave out: ${found.headers.length}.',
+              'Check these before you upload.',
+            ].join(' ');
+    } catch (e) {
+      note = 'Could not read suggestions from this PDF. Fill in the boxes '
+          'yourself, or leave them empty.';
+    }
+    if (!identical(_timetableFiles[campus], file)) return;
+    _setStateIfMounted(() => _suggestionNote[campus] = note);
   }
 
   List<String> _getHeaders(List<TextEditingController> controllers) {
@@ -1155,6 +1325,7 @@ class _AdminScreenState extends State<AdminScreen> {
     Widget? badge,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final phone = MediaQuery.sizeOf(context).width < 800;
     return TabulrSurface(
       key: key,
       onTap: onTap,
@@ -1164,19 +1335,13 @@ class _AdminScreenState extends State<AdminScreen> {
             children: [
               Icon(icon, size: 19, color: color),
               const SizedBox(width: 11),
-              Container(
-                width: 1,
-                height: 25,
-                color: color.withValues(alpha: 0.3),
-              ),
-              const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      maxLines: phone ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13,
@@ -1184,8 +1349,8 @@ class _AdminScreenState extends State<AdminScreen> {
                         color: scheme.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
+                    if (!phone) const SizedBox(height: 2),
+                    if (!phone) Text(
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1200,7 +1365,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
               ),
               if (badge != null) badge,
-              Icon(
+              if (!phone) Icon(
                 Icons.chevron_right_rounded,
                 color: scheme.onSurface.withValues(alpha: AppDesign.opacityLow),
               ),
@@ -1278,8 +1443,8 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
       _managementCard(
         icon: Icons.auto_stories_rounded,
-        title: 'Course Guide',
-        subtitle: 'CDC structure per branch',
+        title: 'Curriculum',
+        subtitle: 'Compulsory courses per branch',
         color: accent,
         onTap:
             () => Navigator.push(
@@ -1381,9 +1546,20 @@ class _AdminScreenState extends State<AdminScreen> {
             file: _timetableFiles[campus],
             extensions: ['pdf'],
             onChanged:
-                (f) => _setStateIfMounted(() => _timetableFiles[campus] = f),
+                (f) {
+                  _setStateIfMounted(() => _timetableFiles[campus] = f);
+                  _suggestSettings(campus, f);
+                },
           ),
           if (_timetableFiles[campus] != null) ...[
+            if (_suggestionNote[campus] case final note?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+                child: Text(
+                  note,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
             _buildPageRange(campus),
             _buildHeaderExclusions(_timetableHeaders[campus]!),
           ],
@@ -1467,6 +1643,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Widget _profsSection() {
     return _buildSection(
+      key: _profsKey,
       title: 'Professor Schedules',
       subtitle: 'Refresh faculty contacts and rebuild class timings',
       icon: Icons.school_rounded,
@@ -1526,6 +1703,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Widget _archiveSection() {
     return _buildSection(
+      key: _archiveKey,
       title: 'Archive Timetables',
       subtitle: 'Move saved timetables into each student\'s archive and open the next term',
       icon: Icons.archive_rounded,
@@ -1601,7 +1779,8 @@ class _AdminScreenState extends State<AdminScreen> {
   /// Switches the MCP server (workers/tabulr-mcp) off for students, e.g. if it
   /// eats into the Cloudflare account's shared daily requests.
   Widget _aiAccessSection() => _switchSection(
-        title: 'Claude and ChatGPT Access',
+        key: _aiKey,
+        title: 'Connect AI',
         icon: Icons.smart_toy_outlined,
         off: ConfigService().mcpOff,
         onText: 'On: students can connect an AI assistant from the My timetables page.',
@@ -1616,6 +1795,7 @@ class _AdminScreenState extends State<AdminScreen> {
       );
 
   Widget _switchSection({
+    Key? key,
     required String title,
     required IconData icon,
     required bool off,
@@ -1628,6 +1808,7 @@ class _AdminScreenState extends State<AdminScreen> {
   }) {
     final color = off ? AppDesign.danger(context) : AppDesign.success(context);
     return _buildSection(
+      key: key,
       title: title,
       icon: icon,
       children: [
@@ -1676,6 +1857,7 @@ class _AdminScreenState extends State<AdminScreen> {
         '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
     return _buildSection(
+      key: _datesKey,
       title: 'Semester Dates',
       subtitle: 'Start, end, and exam windows used across calendars & exports',
       icon: Icons.date_range_rounded,
@@ -1762,7 +1944,7 @@ class _AdminScreenState extends State<AdminScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Admin Dashboard',
+        title: 'Admin',
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.menu_book_outlined, size: 18),
@@ -1791,21 +1973,24 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
+  /// What needs doing comes first, then the pages, then uploads and settings.
+  List<Widget> _top() => [
+        AdminTodoPanel(freshness: _freshness, onOpen: _openTodo),
+        const SizedBox(height: AppDesign.spacingMd),
+        const UpstreamNoticesPanel(),
+        _managementGrid(),
+        const SizedBox(height: AppDesign.spacingMd),
+        DataFreshnessPanel(rows: _freshness, onOpen: _open),
+        const SizedBox(height: AppDesign.spacingMd),
+      ];
+
   Widget _narrowLayout() {
     return Column(
       children: [
-        ..._managementCards().map(
-          (c) => Padding(
-            padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
-            child: c,
-          ),
-        ),
-        const SizedBox(height: AppDesign.spacingSm),
-        const UpstreamNoticesPanel(),
+        ..._top(),
         Column(
           spacing: AppDesign.spacingMd,
           children: [
-            const DataFreshnessPanel(),
             _timetableUploadSection(),
             _archiveSection(),
             _examUploadSection(),
@@ -1819,11 +2004,11 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
-  /// Lays out the management cards as centered rows of up to 4, with every
-  /// card a uniform width so partial rows stay symmetric.
+  /// Cards of one width, so partial rows stay symmetric.
   Widget _managementGrid() {
-    const perRow = 3;
-    const gap = AppDesign.spacingMd;
+    final phone = MediaQuery.sizeOf(context).width < 800;
+    final perRow = phone ? 2 : 3;
+    final gap = phone ? AppDesign.spacingSm : AppDesign.spacingMd;
     final cards = _managementCards();
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1881,15 +2066,15 @@ class _AdminScreenState extends State<AdminScreen> {
               Theme.of(context).colorScheme.primary,
             ),
             _statusPill(
-              ConfigService().mcpOff ? 'MCP paused' : 'MCP live',
+              ConfigService().mcpOff ? 'Connect AI off' : 'Connect AI on',
               ConfigService().mcpOff
                   ? AppDesign.warning(context)
                   : AppDesign.success(context),
             ),
             _statusPill(
               ConfigService().calendarFeedsOff
-                  ? 'Calendar feeds off'
-                  : 'Calendar feeds live',
+                  ? 'Calendar links off'
+                  : 'Calendar links on',
               ConfigService().calendarFeedsOff
                   ? AppDesign.warning(context)
                   : AppDesign.success(context),
@@ -1897,11 +2082,7 @@ class _AdminScreenState extends State<AdminScreen> {
           ],
         ),
         const SizedBox(height: AppDesign.spacingMd),
-        _managementGrid(),
-        const SizedBox(height: AppDesign.spacingMd),
-        const UpstreamNoticesPanel(),
-        const DataFreshnessPanel(),
-        const SizedBox(height: AppDesign.spacingMd),
+        ..._top(),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -29,12 +29,14 @@ final List<GuideSection> adminGuideSections = [
         anchor: 'admin-layout',
         icon: Icons.dashboard_outlined,
         lead:
-            "The top of the dashboard tells you what needs doing; the cards open editors for each kind of data; the sections below them are the bulk uploads and app-wide switches.",
+            "Start with To do at the top. The cards below it open an editor for each kind of data, and the sections after that are uploads and app-wide switches.",
         steps: [
+          'To do lists what is waiting on you: data still from last term, bug reports, drive links, file reports, chamber corrections, and problems in the current timetable. Tap one to go to the place that fixes it. Amber ones are already wrong for students.',
+          'The timetable checks look for exams outside the semester dates, compulsory courses the booklet leaves out, courses with no class times, and lectures with no compre date. A compulsory course can be missing on purpose, so check the booklet first.',
           'Upstream changes (only shown when there is something new): timetable-change and seating posts from the LMS, new Bulletins, and new faculty on the BITS website. Timetable changes have a Review button; seating and new-faculty notices have an Apply button.',
-          'Data freshness: when each dataset was last uploaded. Green is this term, amber last term, red never.',
-          'Cards: Course Management, Courses Master, Minor Programmes, Exam Seating, Professor Chambers, Course Guide, Branch Groups, Prerequisites, Duplicate Courses, Academic Calendar, Drive Submissions and Bug Tracker.',
-          'Sections: Timetable Upload, Archive Timetables, Exam Seating upload, Professor Schedules, Semester Dates, Live Calendar Links, and Claude and ChatGPT Access.',
+          'Data freshness: when each dataset was last uploaded. Green is this term, amber last term, red never. Tap a campus to update it.',
+          'Cards: Course Management, Courses Master, Minor Programmes, Exam Seating, Professor Chambers, Curriculum, Branch Groups, Prerequisites, Duplicate Courses, Academic Calendar, Drive Submissions and Bug Tracker.',
+          'Sections: Timetable Upload, Archive Timetables, Exam Seating upload, Professor Schedules, Semester Dates, Live Calendar Links, and Connect AI.',
           'An amber number on the sidebar Admin item and on the Bug Tracker card counts bug reports waiting on an admin.',
         ],
         keywords: ['layout', 'overview', 'cards', 'sections', 'badge'],
@@ -55,7 +57,7 @@ final List<GuideSection> adminGuideSections = [
             "Booklets come out in July (odd semester) and December (even semester). Do these in order; Data freshness turns green as you go.",
         steps: [
           'Archive Timetables for the semester that just ended. This also moves the app to the new term.',
-          'Timetable Upload for each campus, with the timetable page range and the academic-calendar page range filled in.',
+          'Timetable Upload for each campus, checking the pages Tabulr fills in from the PDF.',
           'Open Academic Calendar and check each campus: classes begin, last day of classes, holidays and exam weeks. Students\' calendars and the calendar export are built from it.',
           'Check Semester Dates match the new term.',
           'Professor schedules rebuild by themselves after the upload; for new faculty, upload a fresh roster under Professor Schedules.',
@@ -75,7 +77,7 @@ final List<GuideSection> adminGuideSections = [
           "Students' saved timetables pick the change up on their next open, with a 'What changed' notice; live calendar links update at their next refresh; professor schedules rebuild by themselves.",
           'Mark the notice Done. Dismiss anything that needs no action.',
           'Seating posted on the LMS arrives under Upstream changes already read, with a one-line summary (courses, rooms, dates). Check it and press Apply; it replaces Hyderabad\'s seating.',
-          'Work through Bug Tracker and chamber reports (in Professor Chambers) every week or so.',
+          'Clear the To do list every week or so.',
         ],
         keywords: ['timetable changes', 'lms', 'changes pdf', 'weekly'],
       ),
@@ -88,7 +90,7 @@ final List<GuideSection> adminGuideSections = [
         steps: [
           'Prerequisites: re-run the bulletin extraction script (see the runbook), then review with Prerequisites.',
           'Minors: check each programme in Minor Programmes; use the Needs review filter.',
-          'New batch: update Branch Groups and Course Guide for the incoming year.',
+          'New batch: update Branch Groups and Curriculum for the incoming year.',
         ],
         keywords: ['bulletin', 'annual', 'prerequisites', 'minors', 'new batch'],
       ),
@@ -107,8 +109,8 @@ final List<GuideSection> adminGuideSections = [
         lead:
             "Parses a campus's timetable booklet into this semester's courses, sections and exam dates, and optionally its academic calendar. It replaces that campus's timetable.",
         steps: [
-          'Pick the PDF for each campus and set the page range of the course tables. Leaving it empty parses page headers as courses.',
-          'Fill the calendar page range (usually page 2) to update the academic calendar in the same upload.',
+          'Pick the PDF for each campus. Tabulr reads it and fills in the timetable pages, the calendar page and any extra headers to leave out. Check these, and change them if they look wrong.',
+          'If the calendar page is filled in, the academic calendar is updated in the same upload. Clear it to leave the calendar alone.',
           'Check the exam year (the calendar year the exams fall in; it defaults correctly) and the semester.',
           'Read the preview. If it refuses because fewer than 80% of current courses remain, check the page range first; only tick "Upload anyway" if the booklet really is smaller.',
           "Saved student timetables are never lost: they keep their own copy of each section and are flagged if a section disappears.",
@@ -173,7 +175,7 @@ final List<GuideSection> adminGuideSections = [
     blurb: 'Branch curricula, first-year groups and minors.',
     topics: [
       GuideTopic(
-        title: 'Course Guide',
+        title: 'Curriculum',
         anchor: 'admin-course-guide',
         icon: Icons.auto_stories_rounded,
         lead:
@@ -327,7 +329,7 @@ final List<GuideSection> adminGuideSections = [
         keywords: ['webcal', 'ics', 'subscribe', 'calendar link', 'kill switch'],
       ),
       GuideTopic(
-        title: 'Claude and ChatGPT Access',
+        title: 'Connect AI',
         anchor: 'admin-ai-access',
         icon: Icons.smart_toy_outlined,
         lead:

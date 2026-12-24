@@ -405,7 +405,7 @@ value: be,
     if (CourseGuideManagementScreen.firestoreForTest == null &&
         !AdminService().isAdmin) {
       return Scaffold(
-        appBar: AppDesign.appBar(context, title: 'Course Guide'),
+        appBar: AppDesign.appBar(context, title: 'Curriculum'),
         body: const Center(child: Text('Admin access required')),
       );
     }
@@ -456,7 +456,7 @@ value: be,
       child: Scaffold(
         appBar: AppDesign.appBar(
           context,
-          title: 'Course Guide',
+          title: 'Curriculum',
           actions: [
             IconButton(
               icon: const Icon(Icons.add_rounded),

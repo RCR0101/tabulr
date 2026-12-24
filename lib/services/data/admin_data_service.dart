@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../constants/app_constants.dart';
 import '../../utils/course_code.dart';
 import 'campus_service.dart';
+import 'server_reads.dart';
 import 'config_service.dart';
 import 'local_cache_service.dart';
 
@@ -176,7 +177,7 @@ class AdminDataService {
 
   /// Gives [batch] its own timetable, starting as a copy of the shared one.
   Future<void> startOwnTimetable(String campusId, int batch) async {
-    final shared = await _timetableRef(campusId).get();
+    final shared = await _timetableRef(campusId).read();
     final write = _db.batch()
       ..set(CampusService.curriculumTimetableRef(_db, campusId, batch),
           _ownDoc({for (final d in shared.docs) d.id: d.data()}))
@@ -590,10 +591,10 @@ class AdminDataService {
   CollectionReference<Map<String, dynamic>> get _chamberSuggestionsRef =>
       _db.collection(FirestoreCollections.chamberSuggestions);
 
-  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> pendingChamberSuggestions(String campusId) {
-    return _chamberSuggestionsRef
-        .where('status', isEqualTo: 'pending')
-        .where('campus', isEqualTo: campusId)
+  /// For one campus, or all three.
+  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> pendingChamberSuggestions([String? campusId]) {
+    final pending = _chamberSuggestionsRef.where('status', isEqualTo: 'pending');
+    return (campusId == null ? pending : pending.where('campus', isEqualTo: campusId))
         .snapshots()
         .map((s) => s.docs);
   }

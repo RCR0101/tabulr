@@ -30,3 +30,34 @@ DateTime? parseUploadStamp(Object? value) {
     return null;
   }
 }
+
+/// Where an admin goes to deal with something: a page, or a part of the
+/// dashboard. The dashboard decides how to open each.
+enum AdminPage {
+  timetable,
+  calendar,
+  seating,
+  professors,
+  chambers,
+  prerequisites,
+  semesterDates,
+  archive,
+  aiAccess,
+  courses,
+  curriculum,
+  bugs,
+  drives,
+}
+
+/// One dataset's last upload, per campus (or once, under `null`, when it is
+/// shared by all three).
+class FreshnessRow {
+  const FreshnessRow(this.label, this.stamps, {this.howTo, this.page});
+
+  final String label;
+  final Map<String?, DateTime?> stamps;
+
+  /// Where to refresh it, so whoever inherits the admin screen knows.
+  final String? howTo;
+  final AdminPage? page;
+}

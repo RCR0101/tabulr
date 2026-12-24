@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../constants/app_constants.dart';
 import '../../services/ui/responsive_service.dart';
 import '../../utils/design_constants.dart';
+import '../common/app_dropdown.dart';
+import '../common/app_search_field.dart';
 import '../common/tabulr_surface.dart';
 
 /// Centers an admin workspace while preserving edge-to-edge scrolling on
@@ -162,6 +165,110 @@ class AdminSection extends StatelessWidget {
           Divider(height: 1, color: AppDesign.dividerColor(context)),
           Padding(padding: padding, child: child),
         ],
+      ),
+    );
+  }
+}
+
+/// Which campus, and a search within it: the top of every per-campus page.
+class AdminCampusBar extends StatelessWidget {
+  const AdminCampusBar({
+    super.key,
+    required this.campusId,
+    required this.onCampus,
+    required this.controller,
+    required this.onSearch,
+    required this.hint,
+  });
+
+  final String campusId;
+  final ValueChanged<String> onCampus;
+  final TextEditingController controller;
+  final ValueChanged<String> onSearch;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppDesign.spacingMd,
+          AppDesign.spacingSm + 4,
+          AppDesign.spacingMd,
+          AppDesign.spacingSm,
+        ),
+        child: Row(
+          children: [
+            AppDropdown<String>(
+              value: campusId,
+              width: 150,
+              height: 48,
+              isExpanded: true,
+              items: [
+                for (final id in CampusConstants.ids)
+                  DropdownMenuItem(value: id, child: Text(CampusConstants.labels[id]!)),
+              ],
+              onChanged: (id) {
+                if (id != null && id != campusId) onCampus(id);
+              },
+            ),
+            const SizedBox(width: AppDesign.spacingSm + 4),
+            Expanded(
+              child: AppSearchField(controller: controller, hint: hint, onChanged: onSearch),
+            ),
+          ],
+        ),
+      );
+}
+
+/// One record in an admin list. Tapping it opens the editor.
+class AdminListRow extends StatelessWidget {
+  const AdminListRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    this.subtitleIsProblem = false,
+    this.trailing,
+    this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+
+  /// Says what's missing, so it stands out.
+  final bool subtitleIsProblem;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppDesign.spacingMd, 0, AppDesign.spacingMd, AppDesign.spacingSm),
+      child: TabulrSurface(
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingMd, vertical: AppDesign.spacingSm + 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: AppDesign.spacingXxs),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodySmall?.copyWith(
+                      color: subtitleIsProblem ? AppDesign.warning(context) : AppDesign.muted(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: AppDesign.spacingSm), trailing!],
+            if (onTap != null) Icon(Icons.chevron_right_rounded, color: AppDesign.muted(context)),
+          ],
+        ),
       ),
     );
   }

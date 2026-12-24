@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../models/admin_todo.dart' show countOf;
 import '../../models/prerequisite.dart';
 import '../../repositories/prerequisites_repository.dart';
 import '../../services/data/admin_service.dart';
@@ -6,7 +7,10 @@ import '../../services/data/courses_master_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 import '../../utils/page_transitions.dart';
+import '../../widgets/admin/admin_workspace.dart';
+import '../../widgets/common/app_search_field.dart';
 import '../../widgets/common/course_picker.dart';
+import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/shimmer_loading.dart';
@@ -126,182 +130,75 @@ class _PrerequisitesManagementScreenState
         body: const Center(child: Text('Admin access required')),
       );
     }
-    final scheme = Theme.of(context).colorScheme;
-
     return Scaffold(
-      appBar: AppDesign.appBar(
-        context,
-        title: 'Prerequisites',
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_rounded),
-            tooltip: 'Add prerequisites',
-            onPressed: () => _openEditor(null),
-          ),
-        ],
+      appBar: AppDesign.appBar(context, title: 'Prerequisites'),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openEditor(null),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add course'),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppDesign.spacingMd),
-            child: TextField(
-              controller: _searchCtrl,
-              decoration: AppDesign.inputDecoration(
-                context,
-                label: 'Search any course (code or title)',
-                hint: 'e.g. CS F211',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon:
-                    _query.isEmpty
-                        ? null
-                        : IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _query = '');
-                          },
-                        ),
+      body: AdminWorkspace(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppDesign.spacingMd,
+                AppDesign.spacingSm + 4,
+                AppDesign.spacingMd,
+                AppDesign.spacingSm,
               ),
-              onChanged: (v) => setState(() => _query = v.trim()),
+              child: AppSearchField(
+                controller: _searchCtrl,
+                hint: 'Search any course by code or title',
+                onChanged: (v) => setState(() => _query = v.trim()),
+              ),
             ),
-          ),
-          if (_loading)
-            const Expanded(child: GenericListSkeleton())
-          else
-            Expanded(
-              child:
-                  _query.isEmpty ? _managedList(scheme) : _searchList(scheme),
-            ),
-        ],
+            Expanded(child: _loading ? const GenericListSkeleton() : _list()),
+          ],
+        ),
       ),
     );
   }
 
-  /// Default view: only courses that have prerequisites.
-  Widget _managedList(ColorScheme scheme) {
-    if (_withPrereqs.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppDesign.spacingLg),
-          child: Text(
-            'No courses have prerequisites yet.\nSearch a course or tap + to add one.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppDesign.muted(context)),
-          ),
-        ),
+  /// Courses that have prerequisites; a search looks through the whole
+  /// catalogue instead.
+  Widget _list() {
+    final codes = [
+      for (final c in _query.isEmpty ? _withPrereqs : const <CoursePrerequisites>[]) c.courseCode,
+      for (final c in _query.isEmpty ? const <CourseMasterEntry>[] : _masterMatches()) c.courseCode,
+    ];
+    if (codes.isEmpty) {
+      return EmptyStateWidget(
+        icon: Icons.account_tree_rounded,
+        title: _query.isEmpty ? 'No prerequisites yet' : 'No course matches',
+        subtitle: _query.isEmpty
+            ? 'Search for a course to add some.'
+            : 'Nothing in the catalogue matches "$_query".',
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingMd),
-      itemCount: _withPrereqs.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppDesign.spacingXs),
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 88),
+      itemCount: codes.length,
       itemBuilder: (_, i) {
-        final c = _withPrereqs[i];
-        final title = _masterService.getTitle(c.courseCode);
-        return _entryTile(
-          code: c.courseCode,
-          subtitle:
-              title.isEmpty
-                  ? '${c.groups.length} prerequisite(s)'
-                  : '$title · ${c.groups.length} prereq(s)',
-          scheme: scheme,
-          onEdit: () => _openEditor(c),
-          onDelete: () => _delete(c),
+        final code = codes[i];
+        final entry = _prereqByCode[code];
+        final title = _masterService.getTitle(code);
+        return AdminListRow(
+          title: title.isEmpty ? code : '$code · $title',
+          subtitle: entry == null || entry.groups.isEmpty
+              ? 'No prerequisites'
+              : countOf(entry.groups.length, 'requirement'),
+          trailing: entry == null
+              ? null
+              : IconButton(
+                  tooltip: 'Delete',
+                  icon: Icon(Icons.delete_outline_rounded, size: 20, color: Theme.of(context).colorScheme.error),
+                  onPressed: () => _delete(entry),
+                ),
+          onTap: () => _openEditorForCode(code),
         );
       },
-    );
-  }
-
-  /// Search view: matches across the full course master; lets you add prereqs
-  /// to any course, and edit/delete those that already have them.
-  Widget _searchList(ColorScheme scheme) {
-    final matches = _masterMatches();
-    if (matches.isEmpty) {
-      return Center(
-        child: Text(
-          'No courses match "$_query"',
-          style: TextStyle(color: AppDesign.muted(context)),
-        ),
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingMd),
-      itemCount: matches.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppDesign.spacingXs),
-      itemBuilder: (_, i) {
-        final m = matches[i];
-        final existing = _prereqByCode[m.courseCode];
-        return _entryTile(
-          code: m.courseCode,
-          subtitle:
-              existing != null
-                  ? '${m.title} · ${existing.groups.length} prereq(s)'
-                  : m.title,
-          scheme: scheme,
-          hasEntry: existing != null,
-          onTap: () => _openEditorForCode(m.courseCode),
-          onEdit: () => _openEditorForCode(m.courseCode),
-          onDelete: existing != null ? () => _delete(existing) : null,
-        );
-      },
-    );
-  }
-
-  Widget _entryTile({
-    required String code,
-    required String subtitle,
-    required ColorScheme scheme,
-    VoidCallback? onTap,
-    VoidCallback? onEdit,
-    VoidCallback? onDelete,
-    bool hasEntry = true,
-  }) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.65),
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: ListTile(
-          onTap: onTap,
-          title: Text(
-            code,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            subtitle,
-            style: const TextStyle(fontSize: 12),
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: Icon(
-                  hasEntry ? Icons.edit_rounded : Icons.add_rounded,
-                  size: 18,
-                  color: scheme.primary,
-                ),
-                onPressed: onEdit,
-              ),
-              if (onDelete != null)
-                IconButton(
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    size: 18,
-                    color: scheme.error.withValues(alpha: 0.8),
-                  ),
-                  onPressed: onDelete,
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

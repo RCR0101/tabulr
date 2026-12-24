@@ -28,7 +28,7 @@ void main() {
         usePreviewSurface(tester, size);
         await tester.pumpWidget(MaterialApp(
           theme: previewTheme(brightness),
-          home: Scaffold(body: SingleChildScrollView(child: DataFreshnessPanel(rows: rows))),
+          home: Scaffold(body: SingleChildScrollView(child: DataFreshnessPanel(rows: Future.value(rows)))),
         ));
         await tester.pumpAndSettle();
         await capturePreview(tester, 'data_freshness_${device}_$name');
