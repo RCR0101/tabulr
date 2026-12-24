@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { Ask, SETTLED, ToolError, askAsText, normCode, parseBranch, resolveCourses } from '../src/names.js';
 import {
   termOf, validate, coreCourses, forgottenCore, linkIn, checkTerm, searchCourses, getSections, checkTimetable, listElectives, getPrerequisites,
-  findPastPapers, shardId, semesterOf, openLink, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
+  findPastPapers, readFile, shardId, semesterOf, openLink, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
 } from '../src/tools.js';
 
 globalThis.self ??= globalThis;
@@ -335,6 +335,12 @@ test('electives are filtered to what is offered', () => {
   assert.equal(listElectives(snap, ref, { kind: 'DEL' }, { branch: 'A7' }).branch, 'A7');
 });
 
+test('a course printed with no sections is not offered, unless it is a project', () => {
+  const s = { ...snap, titles: { ...snap.titles, 'HSS F901': 'Ghost Course', 'HSS F902': 'Study Project' }, courses: { ...snap.courses, 'HSS F901': { sections: [] }, 'HSS F902': { sections: [] } } };
+  const r = { ...ref, branches: { A7: { cdcs: {}, huels: ['HSS F901', 'HSS F902'] } } };
+  assert.deepEqual(listElectives(s, r, { branch: 'A7', kind: 'HUEL' }).offered_this_semester.map((c) => c.code), ['HSS F902']);
+});
+
 test('compulsory courses keep their choices, and shift for a dual degree', () => {
   const r = coreCourses(snap, ref, { branch: 'A7', year_semester: '2-1' });
   assert.deepEqual(r.compulsory.map((c) => c.code), ['CS F213', 'CS F214', 'CS F215', 'CS F222', 'MATH F211']);
@@ -537,4 +543,25 @@ test('a link from the app\'s Share button counts as this semester\'s', () => {
   const [y, n] = now.split('-').map(Number);
   assert.doesNotThrow(() => checkTerm(snap, `${y}-${y + 1}_sem${n}`));
   assert.throws(() => checkTerm(snap, `${y - 1}-${y}_sem${n}`), /another semester/);
+});
+
+test('a topic finds the courses that cover it, and one course says what it is about', () => {
+  const t = { titles: { 'CS F320': 'FOUNDATIONS OF DATA SCIENCE', 'BITS F464': 'MACHINE LEARNING', 'CS F211': 'DATA STRUCTURES & ALGO' }, courses: { 'CS F211': { sections: [{ sectionId: 'L1' }] } } };
+  const heaps = searchCourses(t, { query: 'heaps' });
+  assert.ok(heaps.also_cover_it.some((c) => c.code === 'CS F211' && c.offered_this_semester));
+  assert.deepEqual(heaps.results, []);
+  const ml = searchCourses(t, { query: 'machine learning' });
+  assert.equal(ml.results[0].code, 'BITS F464');
+  assert.match(ml.results[0].about, /learning/i);
+  err(() => searchCourses(t, { query: 'zzqx' }), /Nothing matches/);
+});
+
+test('a file is read in parts, and a scan says so', () => {
+  const long = 'Q1. Define a heap. '.repeat(1500);
+  const first = readFile(long);
+  assert.equal(first.parts, 2);
+  assert.equal(first.text + readFile(long, 2).text, long);
+  assert.equal(readFile('Q1').parts, undefined);
+  err(() => readFile(long, 3), /has 2 parts/);
+  err(() => readFile(null), /scan/);
 });

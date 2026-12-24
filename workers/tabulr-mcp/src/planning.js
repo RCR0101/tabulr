@@ -4,7 +4,7 @@
 
 import ics from '../../../functions/ics.js';
 import { changesTo } from './changes.js';
-import { Ask, ToolError, campusName, eachCourse, label, normCode, resolveCourses, title } from './names.js';
+import { Ask, ToolError, campusName, eachCourse, label, normCode, resolveCourses, runsNow, title } from './names.js';
 import { ONE_DEGREE, batchName, branchOf, checkTimetable, coreChart, pendingNote, shortTerm, termOf } from './tools.js';
 
 const ist = (now) => new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10);
@@ -93,7 +93,7 @@ export function minorRequirements(minors, snap, extra, { minor }) {
         return {
           course: label(snap, c.code), units,
           ...(c.alternatives?.length ? { or: c.alternatives.map((a) => label(snap, a)) } : {}),
-          offered_this_semester: codes.some((x) => !!snap.courses[x]),
+          offered_this_semester: codes.some((x) => runsNow(snap, x)),
           ...(history ? { ran_in: (codes.map((x) => history(x)).find((h) => h.ran > 0) ?? history(c.code)).ran_in } : {}),
         };
       }),

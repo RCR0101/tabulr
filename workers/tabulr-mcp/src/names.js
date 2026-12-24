@@ -23,6 +23,11 @@ export function normCode(raw) {
 }
 
 export const title = (snap, code) => readable(code, snap?.titles[code]);
+/** Whether [code] runs this semester. One printed with no sections doesn't, unless it is a project (Course.isProject). */
+export const runsNow = (snap, code) => {
+  const doc = snap.courses[code];
+  return !!doc && (!!doc.sections?.length || /\b(PROJECTS?|THESIS|DISSERTATION)\b/i.test(title(snap, code) ?? ''));
+};
 /** A course as a student would recognise it: "Database Systems (CS F212)". */
 export const label = (snap, code) => (title(snap, code) ? `${title(snap, code)} (${code})` : code);
 /** [text] with every bare course code spelled out. */

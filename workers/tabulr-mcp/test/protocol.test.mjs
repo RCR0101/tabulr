@@ -69,7 +69,7 @@ test('an older assistant still gets its handshake, and questions as text', async
   assert.equal(hello.result.protocolVersion, '2025-06-18');
   assert.equal(hello.result.resultType, undefined);
   assert.match(hello.result.instructions, /ask once/);
-  assert.equal((await c.post('tools/list', {})).result.tools.length, 17);
+  assert.equal((await c.post('tools/list', {})).result.tools.length, 18);
   const r = await c.post('tools/call', build);
   assert.equal(r.result.resultType, undefined);
   assert.match(body(r).questions[0].ask, /^Your branch/);

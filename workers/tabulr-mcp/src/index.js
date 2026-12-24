@@ -17,7 +17,7 @@ import { CAMPUSES, getDoc, privateData, refresh as refreshSnapshots } from './sn
 import { Ask, SETTLED, ToolError, answeredBranch, askAsText, campusField, campusName, eachCourse, named, parseBranch, title } from './names.js';
 import {
   validate, campusFor, searchCourses, getSections, checkTimetable, listElectives, coreCourses, forgottenCore, linkIn, checkTerm,
-  getPrerequisites, findPastPapers, shardId, semesterOf, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
+  getPrerequisites, findPastPapers, readFile, shardId, semesterOf, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
 } from './tools.js';
 import { academicCalendar, canJudge, courseHistory, degreeProgress, examSeating, findProfessor, historyOf, minorRequirements, savedTimetables } from './planning.js';
 import { VIEW_HTML, VIEW_MIME, VIEW_URI } from './view.js';
@@ -76,8 +76,8 @@ const TOOLS = [
   {
     name: 'search_courses',
     title: 'Search courses',
-    description: 'Find courses by name, nickname or code ("DBMS", "data structures", "cs f21"), or by who teaches them. The other tools take names too, so use this to browse or when one of them finds nothing. Example: {"query":"data structures"}.',
-    inputSchema: { type: 'object', properties: { query: str('Title words, a nickname, a code or an instructor\'s name.'), campus: str('hyderabad, pilani or goa. Omit for the student\'s own.') }, required: ['query'] },
+    description: 'Find courses by name, nickname, code or topic ("DBMS", "cs f21", "machine learning"), or by who teaches them. One to three matches come with what the course is about, so also use it for "what is DBMS about?". The other tools take names too, so use this to browse or when one of them finds nothing. Example: {"query":"data structures"}.',
+    inputSchema: { type: 'object', properties: { query: str('Title words, a nickname, a code, a topic or an instructor\'s name.'), campus: str('hyderabad, pilani or goa. Omit for the student\'s own.') }, required: ['query'] },
     run: (a, c) => searchCourses(c.snap, a),
   },
   {
@@ -244,7 +244,7 @@ const TOOLS = [
   {
     name: 'find_past_papers',
     title: 'Find past papers & course resources',
-    description: 'Past question papers (with matching solutions), lecture slides, notes, handouts, books or lab sheets from Acad Drives, newest first. Links are personal and last 24 hours. Example: {"courses":["DSA","DBMS"],"exam":"midsem"}.',
+    description: 'Past question papers (with matching solutions), lecture slides, notes, handouts, books or lab sheets from Acad Drives, newest first. Links are personal and last 24 hours. To explain or quiz from a paper, pass its id to read_file. Example: {"courses":["DSA","DBMS"],"exam":"midsem"}.',
     inputSchema: { type: 'object', properties: { courses: courseList(5), type: { type: 'string', enum: ['pyq', 'lectures', 'notes', 'assignments', 'books', 'handout', 'all'], description: 'File kind: "pyq" (past papers, default), "lectures" (slides), "notes", "assignments", "books", "handout", or "all".' }, exam: { type: 'string', enum: ['midsem', 'compre', 'quiz', 'test', 'lab_exam'] }, year: { type: 'integer', minimum: 1980, maximum: 2100, description: 'Calendar year of the exam, e.g. 2024.' } }, required: ['courses'] },
     about: 'nothing',
     run: async (a, c) => {
@@ -281,6 +281,18 @@ const TOOLS = [
         encodeURIComponent(await signFileToken(c.userId, c.env.FILE_SECRET, p))}`;
       await Promise.all(out.flatMap((x) => x.papers ?? x.files ?? []).flatMap((p) => [p, p.solution].filter(Boolean)).map(async (f) => { f.link = await link(f.link); }));
       return { courses: out, note: 'Links work for 24 hours, open only that file, and are tied to your account.' };
+    },
+  },
+  {
+    name: 'read_file',
+    title: 'Read a paper or notes',
+    description: 'The text of one Acad Drives file, to explain a question, check an answer or make a practice quiz. Take id from find_past_papers. Scans have no text. Example: {"id":"1AbC..."}.',
+    inputSchema: { type: 'object', properties: { id: { ...str('The file\'s id from find_past_papers.'), maxLength: 200 }, part: { type: 'integer', minimum: 1, maximum: 20, description: 'Long files come in parts; 1 if omitted.' } }, required: ['id'] },
+    about: 'nothing',
+    run: async (a, c) => {
+      if (!/^[\w.-]+$/.test(a.id)) throw new ToolError('That is not a file id. Take it from find_past_papers.');
+      const obj = await c.env.DRIVES.get(`tabulr_meta/acad-drives/text/${a.id}.txt`);
+      return readFile(obj && await obj.text(), a.part);
     },
   },
   {
