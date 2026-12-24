@@ -218,6 +218,8 @@ jobs:
 
       - run: flutter pub get
       - run: cp lib/firebase_options.dart.sample lib/firebase_options.dart
+      # Not in git. Without it the page asks for it and gets index.html.
+      - run: dart run tool/web_firebase_config.dart --auth-domain tabulr.net
       - run: flutter build web --no-pub --wasm --release --source-maps --dart-define=E2E=true --dart-define=BUILD_COMMIT=${{ github.sha }} -o build/web-e2e
 
       - uses: actions/upload-artifact@v4
