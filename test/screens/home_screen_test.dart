@@ -26,6 +26,7 @@ import 'package:timetable_maker/services/data/user_settings_service.dart';
 import 'package:timetable_maker/services/ui/export_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
 import 'package:timetable_maker/widgets/campus_selector_widget.dart';
+import 'package:timetable_maker/widgets/export_options_dialog.dart';
 import 'package:timetable_maker/widgets/timetable_generator_widget.dart';
 
 import '../helpers/fake_path_provider.dart';
@@ -128,6 +129,60 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
     await settle(tester);
     expect(editor(tester).currentTimetable!.id, now.id);
+  });
+
+  testWidgets('exports ask before they start, and stop when told to', (tester) async {
+    desktop(tester);
+    final said = <String>[];
+    ToastService.presenter =
+        ({required message, required type, actionLabel, onAction}) => said.add(message);
+    await AuthService().signInAsGuest();
+    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await settle(tester);
+    Future<void> export(String what) async {
+      await tester.tap(find.byTooltip('Export & calendar sync'));
+      await settle(tester);
+      await tester.tap(find.text(what));
+      await settle(tester);
+    }
+
+    for (final what in ['Export calendar (.ics)', 'Export image (.png)', 'Export .tt file']) {
+      await export(what);
+      expect(find.byType(Dialog), findsNothing);
+      expect(said.removeLast(), 'Add courses to your timetable before exporting.');
+    }
+
+    // Its tutorial is still missing.
+    editor(tester).currentTimetable!.availableCourses.add(
+      makeCourse(
+        courseCode: 'CS F212',
+        sections: [
+          makeSection(),
+          makeSection(sectionId: 'T1', type: SectionType.T, days: [DayOfWeek.T]),
+        ],
+      ),
+    );
+    editor(tester).addSection('CS F212', 'L1');
+    await settle(tester);
+    said.clear();
+    await export('Export image (.png)');
+    expect(find.text('Incomplete course selections'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(find.byType(Dialog), findsNothing);
+
+    await export('Export image (.png)');
+    await tester.tap(find.text('Continue'));
+    await settle(tester);
+    expect(find.byType(ExportOptionsDialog), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+
+    await export('Export calendar (.ics)');
+    expect(find.byType(ExportOptionsDialog), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(said, isEmpty);
   });
 
   testWidgets('a guest\'s imported file opens on its own campus, with nothing to undo', (tester) async {

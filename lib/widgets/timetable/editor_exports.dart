@@ -1,0 +1,310 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../constants/app_constants.dart';
+import '../../models/export_options.dart';
+import '../../models/timetable.dart';
+import '../../services/core/timetable_service.dart';
+import '../../services/data/auth_service.dart';
+import '../../services/data/calendar_feed_service.dart';
+import '../../services/data/config_service.dart';
+import '../../services/ui/export_service.dart';
+import '../../services/ui/secure_logger.dart';
+import '../../services/ui/theme_service.dart';
+import '../../services/ui/toast_service.dart';
+import '../../utils/web_utils.dart' as web_utils;
+import '../common/app_button.dart';
+import '../common/app_dialog.dart';
+import '../error_dialog.dart';
+import '../export_options_dialog.dart';
+import '../timetable_widget.dart';
+
+Future<bool> _exportIncomplete(BuildContext context) async {
+  return await AppDialog.confirm(
+    context: context,
+    title: 'Incomplete course selections',
+    message:
+        'Some courses have incomplete selections (missing lab/tutorial/lecture sections). Do you want to continue exporting anyway?',
+    confirmLabel: 'Continue',
+    icon: Icons.warning_amber_rounded,
+  );
+}
+
+Future<void> exportTimetableToIcs(BuildContext context, Timetable? tt) async {
+  if (tt == null || tt.selectedSections.isEmpty) {
+    ToastService.showWarning(
+      'Add courses to your timetable before exporting.',
+    );
+    return;
+  }
+
+  // Same conditional-export dialog the PNG export uses, so the calendar file
+  // carries only the fields the user wants.
+  final ExportOptions? exportOptions = await ExportOptionsDialog.show(
+    context,
+    image: false,
+  );
+  if (exportOptions == null) return; // User cancelled.
+  if (!context.mounted) return;
+
+  try {
+    final filePath = await ExportService.exportToICS(
+      tt.selectedSections,
+      timetableId: tt.id,
+      calendarName: tt.name,
+      campusId: tt.campus.code,
+      options: exportOptions,
+    );
+
+    if (!context.mounted) return;
+
+    AppDialog.adaptive(
+      context: context,
+      title: 'Export successful',
+      icon: Icons.check_circle_outline,
+      content: Text('Timetable exported to: $filePath'),
+      actions: [AppButton(label: 'OK', onTap: () => Navigator.pop(context))],
+    );
+  } catch (e) {
+    if (context.mounted) ErrorDialog.show(context, 'Export failed: $e');
+  }
+}
+
+/// A link the student's calendar app subscribes to, so section changes,
+/// holidays and their exam room arrive without re-exporting.
+Future<void> showLiveCalendarLink(BuildContext context, Timetable? tt) async {
+  final auth = AuthService();
+  final owner = auth.userDocId;
+  if (owner == null || !auth.isAuthenticated) {
+    ToastService.showInfo('Sign in with Google to get a live calendar link.');
+    return;
+  }
+  if (ConfigService().calendarFeedsOff) {
+    ToastService.showInfo('Live calendar links are switched off right now.');
+    return;
+  }
+  if (tt == null || tt.selectedSections.isEmpty) {
+    ToastService.showWarning('Add courses to your timetable first.');
+    return;
+  }
+  final String token;
+  try {
+    token = await CalendarFeedService().tokenFor(owner: owner, timetableId: tt.id);
+  } catch (e) {
+    if (context.mounted) ErrorDialog.show(context, 'Could not create the link: $e');
+    return;
+  }
+  if (!context.mounted) return;
+
+  Future<void> open(String url) =>
+      launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+
+  AppDialog.adaptive(
+    context: context,
+    title: 'Live calendar',
+    icon: Icons.event_repeat_rounded,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Subscribe once and your calendar keeps itself up to date: room and '
+          'timing changes, holidays and suspended classwork, and your exam '
+          'room once seating is out. Calendar apps re-check every few hours '
+          '(Google can take up to a day).',
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'It shows this timetable as last saved. Anyone with the link can see it.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
+        AppButton(
+          label: 'Add to Google Calendar',
+          onTap: () => open(CalendarFeedService.googleCalendarUrl(token)),
+        ),
+        const SizedBox(height: 8),
+        AppButton(
+          label: 'Apple Calendar / Outlook',
+          variant: AppButtonVariant.secondary,
+          onTap: () => open(CalendarFeedService.webcalUrl(token)),
+        ),
+        const SizedBox(height: 8),
+        AppButton(
+          label: 'Copy link',
+          variant: AppButtonVariant.ghost,
+          onTap: () => ToastService.copy(CalendarFeedService.httpsUrl(token), 'Link copied'),
+        ),
+      ],
+    ),
+    actions: [
+      AppButton(
+        label: 'Turn off link',
+        variant: AppButtonVariant.ghost,
+        onTap: () async {
+          final navigator = Navigator.of(context);
+          try {
+            await CalendarFeedService().turnOff(owner: owner, timetableId: tt.id);
+            ToastService.showSuccess('Link turned off. Calendars using it stop updating.');
+            navigator.pop();
+          } catch (e) {
+            SecureLogger.error('UI', 'Could not turn the link off', e);
+            ToastService.showError(
+              'Couldn\'t turn the link off. Check your connection and try again.',
+            );
+          }
+        },
+      ),
+      AppButton(label: 'Done', onTap: () => Navigator.pop(context)),
+    ],
+  );
+}
+
+Future<void> exportTimetableToPng(
+  BuildContext context,
+  Timetable? tt,
+  TimetableService timetableService,
+) async {
+  if (tt == null || tt.selectedSections.isEmpty) {
+    ToastService.showWarning(
+      'Add courses to your timetable before exporting.',
+    );
+    return;
+  }
+
+  final warnings = timetableService.getIncompleteSelectionWarnings(
+    tt.selectedSections,
+    tt.availableCourses,
+  );
+  if (warnings.isNotEmpty) {
+    final shouldContinue = await _exportIncomplete(context);
+    if (!shouldContinue) {
+      return;
+    }
+  }
+
+  if (!context.mounted) return;
+
+  final ExportOptions? exportOptions = await ExportOptionsDialog.show(
+    context,
+  );
+
+  if (exportOptions == null) return; // User cancelled
+  if (!context.mounted) return;
+
+  try {
+    GlobalKey tableExportKey = GlobalKey();
+
+    final overlay = Overlay.of(context);
+    late OverlayEntry overlayEntry;
+
+    // The capture follows the option, not the app's current brightness, so a
+    // user in light mode can still export the dark PNG (the default).
+    final themeService = ThemeService();
+    final exportTheme =
+        exportOptions.darkBackground
+            ? themeService.getDarkThemeData(themeService.currentTheme)
+            : themeService.getLightThemeData(themeService.currentTheme);
+
+    overlayEntry = OverlayEntry(
+      builder:
+          (context) => Positioned(
+            left: -10000,
+            top: -10000,
+            child: Theme(
+              data: exportTheme,
+              child: Material(
+                // Unbounded on both axes so the grid and the exam table size
+                // to their content.
+                child: UnconstrainedBox(
+                  child: TimetableWidget(
+                    timetableSlots: timetableService.generateTimetableSlots(
+                      tt.selectedSections,
+                      tt.availableCourses,
+                    ),
+                    incompleteSelectionWarnings: timetableService
+                        .getIncompleteSelectionWarnings(
+                          tt.selectedSections,
+                          tt.availableCourses,
+                        ),
+                    selectedSections: tt.selectedSections,
+                    availableCourses: tt.availableCourses,
+                    size: TimetableSize.extraLarge,
+                    isForExport: true,
+                    tableKey: tableExportKey,
+                    exportOptions: exportOptions,
+                  ),
+                ),
+              ),
+            ),
+          ),
+    );
+
+    overlay.insert(overlayEntry);
+
+    final String filePath;
+    try {
+      // Wait for the offscreen widget to lay out and paint before capturing.
+      await WidgetsBinding.instance.endOfFrame;
+      await WidgetsBinding.instance.endOfFrame;
+      filePath = await ExportService.exportToPNG(tableExportKey);
+    } finally {
+      // Always tear down the offscreen overlay — leaving it inserted on a
+      // failed capture leaks a mounted timetable subtree.
+      overlayEntry.remove();
+    }
+
+    if (!context.mounted) return;
+
+    AppDialog.adaptive(
+      context: context,
+      title: 'Export successful',
+      icon: Icons.check_circle_outline,
+      content: Text('Timetable downloaded as: $filePath'),
+      actions: [AppButton(label: 'OK', onTap: () => Navigator.pop(context))],
+    );
+  } catch (e) {
+    SecureLogger.error('EXPORT', 'PNG export failed', e);
+    if (context.mounted) ErrorDialog.show(context, 'Export failed: $e');
+  }
+}
+
+Future<void> exportTimetableToFile(BuildContext context, Timetable? tt) async {
+  if (tt == null || tt.selectedSections.isEmpty) {
+    ToastService.showWarning(
+      'Add courses to your timetable before exporting.',
+    );
+    return;
+  }
+
+  try {
+    final filePath = await ExportService.exportToTTWithFilePicker(tt);
+    if (!context.mounted) return;
+    AppDialog.adaptive(
+      context: context,
+      title: 'Export successful',
+      icon: Icons.check_circle_outline,
+      content: Text('Timetable exported to: $filePath'),
+      actions: [
+        AppButton(label: 'OK', onTap: () => Navigator.of(context).pop()),
+      ],
+    );
+  } catch (e) {
+    if (context.mounted) ErrorDialog.show(context, 'Export failed: $e');
+  }
+}
+
+Future<void> openGitHub() async {
+  const String githubUrl = AppUrls.githubRepo;
+
+  try {
+    if (kIsWeb) {
+      web_utils.openUrl(githubUrl);
+    } else {
+      await launchUrl(Uri.parse(githubUrl));
+    }
+  } catch (e) {
+    // Silently ignore URL launch errors
+  }
+}
