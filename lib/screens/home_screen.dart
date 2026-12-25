@@ -26,7 +26,16 @@ class HomeScreen extends StatefulWidget {
   final Timetable? timetable;
   final Function(bool)? onUnsavedChangesChanged;
 
-  const HomeScreen({super.key, this.timetable, this.onUnsavedChangesChanged});
+  /// Lets tests decide how a save ends.
+  @visibleForTesting
+  final TimetableService? timetableService;
+
+  const HomeScreen({
+    super.key,
+    this.timetable,
+    this.onUnsavedChangesChanged,
+    this.timetableService,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -34,7 +43,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with TimetableEditorMixin<HomeScreen> {
-  final TimetableService _timetableService = TimetableService();
+  late final TimetableService _timetableService =
+      widget.timetableService ?? TimetableService();
   final AuthService _authService = AuthService();
   final PageLeaveWarningService _pageLeaveWarning = PageLeaveWarningService();
   final UserSettingsService _userSettingsService = UserSettingsService();

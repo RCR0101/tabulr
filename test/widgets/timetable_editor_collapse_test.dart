@@ -1,25 +1,36 @@
+import 'package:firebase_core/firebase_core.dart';
+// Comes with firebase_core; only its test mocks are used.
+// ignore: depend_on_referenced_packages
+import 'package:firebase_core_platform_interface/test.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/mixins/timetable_editor_mixin.dart';
-import 'package:timetable_maker/models/campus.dart';
-import 'package:timetable_maker/models/course.dart';
-import 'package:timetable_maker/models/timetable.dart';
-import 'package:timetable_maker/services/core/timetable_service.dart';
+import 'package:timetable_maker/screens/home_screen.dart';
+
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
-import 'package:timetable_maker/services/ui/page_leave_warning_service.dart';
 
 import '../helpers/mock_services.dart';
 import '../helpers/test_data.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
+  // Some services take FirebaseFirestore.instance as they are created.
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    setupFirebaseCoreMocks();
+    await Firebase.initializeApp();
   });
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    AuthService().authForTest = _Auth();
+    // Keeps the tour from opening over the page.
+    await UserSettingsService().markTutorialCompleted('onboarding_skipped');
+  });
+
+  tearDown(() => AuthService().authForTest = null);
 
   testWidgets('collapsing the course browser preserves unsaved selections', (
     tester,
@@ -58,7 +69,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: _EditorLayoutHarness(
+        home: HomeScreen(
           timetable: timetable,
           timetableService: timetableService,
         ),
@@ -71,7 +82,7 @@ void main() {
 
     // Before any search: not running this term is hidden, a project isn't.
     final editor =
-        tester.state(find.byType(_EditorLayoutHarness)) as TimetableEditorMixin;
+        tester.state(find.byType(HomeScreen)) as TimetableEditorMixin;
     expect(editor.coursesInBasis.map((c) => c.courseCode), [
       course.courseCode,
       'CS F266',
@@ -86,68 +97,4 @@ void main() {
   });
 }
 
-class _EditorLayoutHarness extends StatefulWidget {
-  const _EditorLayoutHarness({
-    required this.timetable,
-    required this.timetableService,
-  });
-
-  final Timetable timetable;
-  final TimetableService timetableService;
-
-  @override
-  State<_EditorLayoutHarness> createState() => _EditorLayoutHarnessState();
-}
-
-class _EditorLayoutHarnessState extends State<_EditorLayoutHarness>
-    with TimetableEditorMixin<_EditorLayoutHarness> {
-  final _timetableKey = GlobalKey();
-  final _authService = AuthService();
-  final _pageLeaveWarning = PageLeaveWarningService();
-  final _userSettingsService = UserSettingsService();
-  late List<Course> _filteredCourses = widget.timetable.availableCourses;
-
-  @override
-  GlobalKey get timetableKey => _timetableKey;
-
-  @override
-  TimetableService get timetableService => widget.timetableService;
-
-  @override
-  AuthService get authService => _authService;
-
-  @override
-  PageLeaveWarningService get pageLeaveWarning => _pageLeaveWarning;
-
-  @override
-  UserSettingsService get userSettingsService => _userSettingsService;
-
-  @override
-  List<Course> get filteredCourses => _filteredCourses;
-
-  @override
-  set filteredCourses(List<Course> value) => _filteredCourses = value;
-
-  @override
-  void onUnsavedChangesChanged(bool value) {}
-
-  @override
-  void onCampusChanged(Campus campus) {}
-
-  @override
-  bool get hasBranchForPools => false;
-
-  @override
-  Future<void> loadElectivePools() async {}
-
-  @override
-  void initState() {
-    super.initState();
-    editor.currentTimetable = widget.timetable;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(body: buildBodyLayout(true));
-  }
-}
+class _Auth extends Mock implements FirebaseAuth {}

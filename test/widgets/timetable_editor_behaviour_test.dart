@@ -1,23 +1,28 @@
 import 'dart:async';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+// Comes with firebase_core; only its test mocks are used.
+// ignore: depend_on_referenced_packages
+import 'package:firebase_core_platform_interface/test.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/mixins/timetable_editor_mixin.dart';
+import 'package:timetable_maker/models/campus.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/screens/generator_screen.dart';
+import 'package:timetable_maker/screens/home_screen.dart';
 import 'package:timetable_maker/services/core/clash_detector.dart';
 import 'package:timetable_maker/services/core/timetable_editor_controller.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
-import 'package:timetable_maker/services/data/auth_service.dart';
-import 'package:timetable_maker/services/data/campus_service.dart';
 import 'package:timetable_maker/services/data/course_data_service.dart';
+import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
-import 'package:timetable_maker/services/ui/page_leave_warning_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
 
 import '../helpers/test_data.dart';
@@ -26,14 +31,26 @@ import '../helpers/test_data.dart';
 void main() {
   late List<({String message, ToastType type, VoidCallback? action})> toasts;
 
-  setUpAll(() => registerFallbackValue(makeTimetable()));
-  setUp(() {
+  setUpAll(() async {
+    registerFallbackValue(makeTimetable());
+    // Some services take FirebaseFirestore.instance as they are created.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    setupFirebaseCoreMocks();
+    await Firebase.initializeApp();
+  });
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    AuthService().authForTest = _Auth();
+    // Keeps the tour from opening over the page.
+    await UserSettingsService().markTutorialCompleted('onboarding_skipped');
     toasts = [];
     ToastService.presenter = ({required message, required type, actionLabel, onAction}) =>
         toasts.add((message: message, type: type, action: onAction));
   });
-  tearDown(() => ToastService.presenter = null);
+  tearDown(() {
+    ToastService.presenter = null;
+    AuthService().authForTest = null;
+  });
 
   // A and B share a class hour, A and C an exam slot. BIG takes 23 units.
   final exam = makeExam(date: DateTime(2026, 3, 10), timeSlot: TimeSlot.MS1);
@@ -47,14 +64,20 @@ void main() {
     makeCourse(courseCode: 'BIG F111', lectureCredits: 23, practicalCredits: 0, sections: [makeSection(days: [DayOfWeek.F], hours: [6])]),
   ];
 
-  Future<({_HostState editor, Timetable tt, _Service service, List<bool> dirty})> open(
+  Future<({TimetableEditorMixin editor, Timetable tt, _Service service, List<bool> dirty})> open(
     WidgetTester tester,
   ) async {
     final tt = makeTimetable(courses: courses(), selectedSections: []);
     final service = _Service();
-    await tester.pumpWidget(MaterialApp(home: _Host(tt, service)));
-    final editor = tester.state<_HostState>(find.byType(_Host));
-    return (editor: editor, tt: tt, service: service, dirty: editor.dirty);
+    final dirty = <bool>[];
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(timetable: tt, timetableService: service, onUnsavedChangesChanged: dirty.add),
+    ));
+    final editor = tester.state(find.byType(HomeScreen)) as TimetableEditorMixin;
+    return (editor: editor, tt: tt, service: service, dirty: dirty);
   }
 
   List<String> on(Timetable tt) => [for (final s in tt.selectedSections) '${s.courseCode} ${s.sectionId}'];
@@ -290,10 +313,10 @@ void main() {
       await tester.pump();
     }
 
-    await tester.enterText(find.byType(TextField), 'biology');
+    await tester.enterText(find.byType(TextField).first, 'biology');
     await undoKeys();
     expect(on(e.tt), ['A F111 L1']);
-    Focus.of(tester.element(find.byType(Scaffold))).requestFocus();
+    Focus.of(tester.element(find.byType(Scaffold).first)).requestFocus();
     await tester.pump();
     await undoKeys();
     expect(on(e.tt), isEmpty);
@@ -340,47 +363,14 @@ class _Service extends Mock implements TimetableService {
   @override
   void removeSectionWithoutSaving(String courseCode, String sectionId, Timetable timetable) =>
       TimetableService().removeSectionWithoutSaving(courseCode, sectionId, timetable);
+
+  @override
+  List<TimetableSlot> generateTimetableSlots(List<SelectedSection> selected, List<Course> courses, {Campus? campus}) =>
+      TimetableService().generateTimetableSlots(selected, courses);
+
+  @override
+  List<String> getIncompleteSelectionWarnings(List<SelectedSection> selected, List<Course> courses) =>
+      TimetableService().getIncompleteSelectionWarnings(selected, courses);
 }
 
-class _Host extends StatefulWidget {
-  const _Host(this.timetable, this.service);
-
-  final Timetable timetable;
-  final TimetableService service;
-
-  @override
-  State<_Host> createState() => _HostState();
-}
-
-class _HostState extends State<_Host> with TimetableEditorMixin<_Host> {
-  final dirty = <bool>[];
-
-  @override
-  late List<Course> filteredCourses = widget.timetable.availableCourses;
-  @override
-  final timetableKey = GlobalKey();
-  @override
-  TimetableService get timetableService => widget.service;
-  @override
-  AuthService get authService => AuthService();
-  @override
-  PageLeaveWarningService get pageLeaveWarning => PageLeaveWarningService();
-  @override
-  UserSettingsService get userSettingsService => UserSettingsService();
-  @override
-  void onUnsavedChangesChanged(bool value) => dirty.add(value);
-  @override
-  void onCampusChanged(Campus campus) {}
-  @override
-  Future<void> loadElectivePools() async {}
-
-  @override
-  void initState() {
-    super.initState();
-    editor.currentTimetable = widget.timetable;
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      wrapWithKeyboardShortcuts(const Scaffold(body: TextField()));
-}
+class _Auth extends Mock implements FirebaseAuth {}
