@@ -28,6 +28,7 @@ import '../widgets/app_destinations.dart';
 import '../widgets/app_shell.dart';
 import 'course_screen.dart';
 import '../widgets/common/app_dropdown.dart';
+import '../widgets/calendar/calendar_day_items.dart';
 import '../widgets/calendar/calendar_item.dart';
 import '../widgets/calendar/calendar_blocks.dart';
 import '../widgets/calendar/add_event_dialog.dart';
@@ -233,245 +234,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
     _ => _calendar.cancelSlot(item.slotKey),
   };
 
-  static String _dedupeInstructor(String raw) {
-    final parts = raw
-        .split(RegExp(r'[,/]'))
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty);
-    final seen = <String>{};
-    final unique = <String>[];
-    for (final p in parts) {
-      if (seen.add(p.toLowerCase())) unique.add(p);
-    }
-    return unique.join(', ');
-  }
-
-  CalendarPeriod _periodForDate(DateTime date) => calendarPeriodForDate(
-    date,
-    midsemStart: _config.midsemStart,
-    midsemEnd: _config.midsemEnd,
-    endsemStart: _config.endsemStart,
-    endsemEnd: _config.endsemEnd,
-  );
-
   /// The [DayOfWeek] for a 0-based week-column index, or null for Sunday
   /// (index 6), which the enum has no value for. The week runs Mon(0)…Sun(6).
   static DayOfWeek? _bitsDayFor(int index) => calendarDayForIndex(index);
-
-  /// Day-column items for [day]. Null means Sunday, which only has exams.
-  List<CalendarItem> _itemsForDay(DayOfWeek? day, {DateTime? date}) {
-    final items = <CalendarItem>[];
-    if (_calendar.selected == null) {
-      _addCustomEvents(items, day);
-      return items;
-    }
-
-    final period = date != null ? _periodForDate(date) : CalendarPeriod.classes;
-
-    // During exam periods, show exams instead of recurring classes
-    if (period == CalendarPeriod.midsem || period == CalendarPeriod.endsem) {
-      if (date != null) {
-        items.addAll(_examItemsForDate(date, period));
-      }
-      // Still show custom events during exam weeks
-      _addCustomEvents(items, day);
-      return items;
-    }
-
-    // No classes on Sunday.
-    if (day == null) return items;
-
-    // Nor on holidays, "classwork suspended" days, recess, or outside the
-    // first-to-last day of classes. Same rule as the .ics export and feed.
-    if (date != null &&
-        !hasClassOn(
-          _calendar.academicEvents,
-          date,
-          semesterStart: _config.semesterStart,
-          semesterEnd: _config.semesterEnd,
-        )) {
-      _addCustomEvents(items, day);
-      return items;
-    }
-
-    // Collect raw per-hour entries grouped by section identity
-    final sectionSlots = <String, RawSlotGroup>{};
-
-    for (final sel in _calendar.selected!.selectedSections) {
-      for (final entry in sel.section.schedule) {
-        if (entry.days.contains(day)) {
-          final groupKey = '${sel.courseCode}|${sel.sectionId}';
-          sectionSlots.putIfAbsent(
-            groupKey,
-            () => RawSlotGroup(
-              courseCode: sel.courseCode,
-              sectionId: sel.sectionId,
-              room: sel.section.room,
-              instructor: _dedupeInstructor(sel.section.instructor),
-              color: _courseColor(sel.courseCode),
-              hours: [],
-            ),
-          );
-          sectionSlots[groupKey]!.hours.addAll(entry.hours);
-        }
-      }
-    }
-
-    // Merge consecutive hours into spans
-    for (final group in sectionSlots.values) {
-      final sorted = group.hours.toList()..sort();
-      int spanStart = sorted.first;
-      int spanEnd = spanStart;
-
-      for (int i = 1; i < sorted.length; i++) {
-        if (sorted[i] == spanEnd + 1) {
-          spanEnd = sorted[i];
-        } else {
-          items.add(_makeClassItem(group, day, spanStart, spanEnd));
-          spanStart = sorted[i];
-          spanEnd = spanStart;
-        }
-      }
-      items.add(_makeClassItem(group, day, spanStart, spanEnd));
-    }
-
-    _addCustomEvents(items, day);
-
-    return items;
-  }
-
-  void _addCustomEvents(List<CalendarItem> items, DayOfWeek? day) {
-    if (day == null) return; // Custom events are Mon–Sat only.
-    for (final event in _calendar.events) {
-      if (event.day == day) {
-        final key = 'event-${event.id}-${event.hour}';
-        final anyScrapped = event.occupiedHours.any(
-          (h) => _calendar.isCancelled('event-${event.id}-$h'),
-        );
-        items.add(
-          CalendarItem(
-            type: CalendarItemType.customEvent,
-            title: event.title,
-            subtitle: event.professorName ?? event.description ?? '',
-            hour: event.hour,
-            spanHours: event.durationHours,
-            color:
-                event.type == 'prof_meeting'
-                    ? _courseColor('_prof_meeting')
-                    : _courseColor('_custom_event'),
-            slotKey: key,
-            scrapped: anyScrapped,
-            event: event,
-          ),
-        );
-      }
-    }
-  }
-
-  List<CalendarItem> _examItemsForDate(DateTime date, CalendarPeriod period) {
-    final items = <CalendarItem>[];
-    if (!_examsMatchTimetable) return items;
-
-    final isMidsem = period == CalendarPeriod.midsem;
-    final examLabel = isMidsem ? 'MidSem' : 'Compre';
-
-    final processedCourses = <String>{};
-    for (final sel in _calendar.selected!.selectedSections) {
-      if (processedCourses.contains(sel.courseCode)) continue;
-      processedCourses.add(sel.courseCode);
-
-      final course = _calendar.courses[sel.courseCode];
-      if (course == null) continue;
-
-      final exam = isMidsem ? course.midSemExam : course.endSemExam;
-      if (exam == null) continue;
-
-      if (exam.date.year != date.year ||
-          exam.date.month != date.month ||
-          exam.date.day != date.day) {
-        continue;
-      }
-
-      // Map TimeSlot to grid hours using campus-specific times
-      final campusCode = _calendar.selected!.campus.code;
-      final examTimes =
-          ExamSlotConstants.campusExamStartTimes[campusCode] ??
-          ExamSlotConstants.campusExamStartTimes['hyderabad']!;
-      final examLabels =
-          ExamSlotConstants.campusTimeSlotNames[campusCode] ??
-          ExamSlotConstants.defaultTimeSlotNames;
-
-      final examStartTime = examTimes[exam.timeSlot]!;
-      final examStartHour = examStartTime[0];
-      final examStartMin = examStartTime[1];
-
-      // Fractional grid position: hour 1.0 = 8:00 AM, 2.5 = 9:30 AM, etc.
-      final fractionalStart = (examStartHour - 8) + 1 + examStartMin / 60.0;
-      // Integer hour for mobile list view (floor to nearest hour row)
-      final gridHour = (examStartHour - 8) + 1;
-
-      final durationMin =
-          isMidsem
-              ? ScheduleConstants.midsemExamDuration.inMinutes
-              : ScheduleConstants.endsemExamDuration.inMinutes;
-      final fractionalDuration = durationMin / 60.0;
-      final intSpan = (durationMin / 60).ceil();
-
-      final timeLabel = examLabels[exam.timeSlot] ?? '';
-
-      // Look up exam room if we have student ID
-      final roomInfo = _calendar.examRooms[sel.courseCode];
-
-      items.add(
-        CalendarItem(
-          type: CalendarItemType.exam,
-          title: '$examLabel: ${sel.courseCode}',
-          subtitle: timeLabel,
-          examRoom: roomInfo?.roomNo,
-          courseCode: sel.courseCode,
-          hour: gridHour,
-          spanHours: intSpan,
-          fractionalHour: fractionalStart,
-          fractionalSpan: fractionalDuration,
-          color:
-              isMidsem
-                  ? Theme.of(context).colorScheme.tertiary
-                  : Theme.of(context).colorScheme.error,
-          slotKey: 'exam-${sel.courseCode}-${date.day}',
-          scrapped: false,
-          examDate: formatDayMonthYear(date),
-        ),
-      );
-    }
-    return items;
-  }
-
-  CalendarItem _makeClassItem(
-    RawSlotGroup group,
-    DayOfWeek day,
-    int startHour,
-    int endHour,
-  ) {
-    final span = endHour - startHour + 1;
-    final key = 'class-${day.name}-$startHour';
-    final anyScrapped = List.generate(
-      span,
-      (i) => startHour + i,
-    ).any((h) => _calendar.isCancelled('class-${day.name}-$h'));
-
-    return CalendarItem(
-      type: CalendarItemType.classSlot,
-      title: group.courseCode,
-      courseCode: group.courseCode,
-      subtitle: '${group.sectionId}  ·  ${roomLabel(group.room)}',
-      hour: startHour,
-      spanHours: span,
-      color: group.color,
-      instructor: group.instructor,
-      slotKey: key,
-      scrapped: anyScrapped,
-    );
-  }
 
   /// The whole semester's holidays, deadlines and exam windows in one list.
   void _showAcademicCalendar() {
@@ -481,45 +246,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  List<CalendarItem> _bannersForDay(DateTime date) {
-    final items = <CalendarItem>[];
-
-    // Academic calendar (holidays, add/drop deadlines, exam windows).
-    for (final ev in _calendar.academicEvents) {
-      if (!ev.coversDay(date)) continue;
-      items.add(
-        CalendarItem(
-          type: CalendarItemType.academic,
-          title: ev.label,
-          subtitle:
-              ev.isRange
-                  ? 'Academic calendar · multi-day'
-                  : 'Academic calendar',
-          hour: 0,
-          color: academicCategoryColor(context, ev.category),
-          slotKey: 'acad-${ev.category.name}-${ev.label}-${date.day}',
-        ),
-      );
-    }
-
-    for (final ann in _calendar.announcements) {
-      if (_sameDay(ann.eventDate, date)) {
-        items.add(
-          CalendarItem(
-            type: CalendarItemType.announcement,
-            title: ann.title,
-            subtitle: ann.courseCode,
-            hour: ann.startTime?.hour ?? 0,
-            color: AppDesign.warning(context),
-            announcement: ann,
-            slotKey: 'ann-${ann.id}',
-          ),
-        );
-      }
-    }
-
-    return items;
-  }
+  CalendarDayItems get _dayItems => CalendarDayItems(
+    calendar: _calendar,
+    config: _config,
+    showExams: _examsMatchTimetable,
+    courseColor: _courseColor,
+    categoryColor: (category) => academicCategoryColor(context, category),
+    announcementColor: AppDesign.warning(context),
+    scheme: Theme.of(context).colorScheme,
+  );
 
   bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -646,9 +381,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final today = DateTime.now();
     final dayIndex = today.weekday - 1;
     final date = _calendar.weekStart.add(Duration(days: dayIndex));
-    final items = _itemsForDay(_bitsDayFor(dayIndex), date: date)
+    final items = _dayItems.forDay(_bitsDayFor(dayIndex), date: date)
       ..sort((a, b) => a.effectiveHour.compareTo(b.effectiveHour));
-    final banners = _bannersForDay(date);
+    final banners = _dayItems.bannersFor(date);
     final scheme = theme.colorScheme;
 
     return Container(
@@ -1191,8 +926,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       'Sunday',
     ];
     final date = _calendar.weekStart.add(Duration(days: dayIndex));
-    final items = _itemsForDay(day, date: date);
-    final banners = _bannersForDay(date);
+    final items = _dayItems.forDay(day, date: date);
+    final banners = _dayItems.bannersFor(date);
 
     const startHour = 1;
     const endHour = 12;
@@ -1350,7 +1085,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final dayLabels = DayConstants.weekDays;
     final today = DateTime.now();
     final bitsDays = [for (var i = 0; i < 7; i++) _bitsDayFor(i)];
-    final bannersByDay = [for (final day in days) _bannersForDay(day)];
+    final bannersByDay = [for (final day in days) _dayItems.bannersFor(day)];
 
     const startHour = 1;
     const endHour = 12;
@@ -1523,7 +1258,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
                       // Day columns
                       ...List.generate(7, (dayIdx) {
-                        final dayItems = _itemsForDay(
+                        final dayItems = _dayItems.forDay(
                           bitsDays[dayIdx],
                           date: days[dayIdx],
                         );
