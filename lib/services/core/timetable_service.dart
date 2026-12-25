@@ -167,8 +167,14 @@ class TimetableService {
     _cachedTimetables.clear();
   }
   
+  /// Counts saves, and which one each timetable was last in, so that opening one
+  /// can tell it was saved since it was read.
+  int _saveSeq = 0;
+  final Map<String, int> _savedIn = {};
+
   // Save timetable using Firestore for authenticated users or local storage for guests.
   Future<TimetableSaveOutcome> saveTimetable(Timetable timetable) async {
+    _savedIn[timetable.id] = ++_saveSeq;
     invalidateCache();
     final perfSw = Stopwatch()..start();
     final updatedTimetable = timetable.copyWith(updatedAt: DateTime.now());
@@ -222,6 +228,7 @@ class TimetableService {
 
   // Load timetable using Firestore for authenticated users or local storage for guests
   Future<Timetable> loadTimetable() async {
+    final readAt = _saveSeq;
     try {
       Timetable? timetable;
       
@@ -252,7 +259,7 @@ class TimetableService {
       }
 
       // Always check for updated courses from Firestore
-      await _loadCoursesFromFirestore(timetable);
+      await _loadCoursesFromFirestore(timetable, readAt: readAt);
 
       return timetable;
     } catch (e) {
@@ -268,7 +275,7 @@ class TimetableService {
         selectedSections: [],
         clashWarnings: [],
       );
-      await _loadCoursesFromFirestore(timetable);
+      await _loadCoursesFromFirestore(timetable, readAt: readAt);
       return timetable;
     }
   }
@@ -436,7 +443,11 @@ class TimetableService {
     return sa.length == sb.length && sa.containsAll(sb);
   }
 
-  Future<void> _loadCoursesFromFirestore(Timetable timetable) async {
+  /// [readAt] is [_saveSeq] from before [timetable] was read.
+  Future<void> _loadCoursesFromFirestore(
+    Timetable timetable, {
+    required int readAt,
+  }) async {
     try {
       // Try to fetch courses directly without checking metadata first
       final courses = await _courseDataService.fetchCourses();
@@ -461,6 +472,9 @@ class TimetableService {
 
       applyCurrentTerm(timetable);
 
+      // Saved while the courses loaded: writing this older copy would undo that.
+      if ((_savedIn[timetable.id] ?? 0) > readAt) return;
+
       // Signed in, only write back when reconciling changed something, so the
       // "what changed" notice shows once. Guests always save, which also slims
       // down old saves.
@@ -472,6 +486,8 @@ class TimetableService {
         // Direct write, not saveTimetable(), so updatedAt is preserved.
         await _firestoreService.saveTimetable(timetable);
       }
+      // Or the list goes on showing the copy from before the changes.
+      if (reconciliation?.hasChanges ?? false) invalidateCache();
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error loading courses from Firestore: $e');
       
@@ -1024,6 +1040,7 @@ class TimetableService {
   /// Opens [id] for editing: the app follows it to its campus and its courses
   /// are loaded. Anything that only needs the saved copy uses [_fetchTimetable].
   Future<Timetable?> getTimetableById(String id) async {
+    final readAt = _saveSeq;
     try {
       final timetable = await _fetchTimetable(id);
       if (timetable == null) return null;
@@ -1031,7 +1048,7 @@ class TimetableService {
       if (CampusService.currentCampus != timetable.campus) {
         await CampusService.setCampus(timetable.campus);
       }
-      await _loadCoursesFromFirestore(timetable);
+      await _loadCoursesFromFirestore(timetable, readAt: readAt);
       return timetable;
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error getting timetable by id: $e');

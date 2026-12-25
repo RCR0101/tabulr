@@ -13,6 +13,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/mixins/timetable_editor_mixin.dart';
 import 'package:timetable_maker/models/course.dart';
+import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/models/timetable_constraints.dart' show ConstraintSelectedSection, GeneratedTimetable;
 import 'package:timetable_maker/screens/generator_screen.dart';
 import 'package:timetable_maker/screens/home_screen.dart';
@@ -99,6 +100,43 @@ void main() {
     await tester.tap(find.text('Clear and switch'));
     await settle(tester);
   }
+
+  /// A saved timetable whose room has since changed in the official one.
+  Future<Timetable> savedWithOldRoom() async {
+    await AuthService().signInAsGuest();
+    final tt = await service.createNewTimetable('Plan');
+    tt.selectedSections.add(SelectedSection(
+      courseCode: 'CS F211', sectionId: 'L1', section: makeSection(room: 'OLD'),
+    ));
+    await service.saveTimetable(tt);
+    return tt;
+  }
+
+  testWidgets('the list shows what opening a timetable updated', (tester) async {
+    await tester.runAsync(() async {
+      final tt = await savedWithOldRoom();
+      Future<String> listed() async => (await service.getAllTimetables())
+          .firstWhere((t) => t.id == tt.id).selectedSections.single.section.room;
+      expect(await listed(), 'OLD');
+      expect((await service.getTimetableById(tt.id))!.reconciliation!.updatedCount, 1);
+      expect(await listed(), makeSection().room);
+    });
+  });
+
+  testWidgets('a save made while a timetable is still opening is kept', (tester) async {
+    await tester.runAsync(() async {
+      final tt = await savedWithOldRoom();
+      CourseDataService().clearCache();
+      final opening = service.getTimetableById(tt.id);
+      tt.selectedSections.clear();
+      // Opening has read the saved copy, and waits for the courses.
+      await Future<void>.delayed(Duration.zero);
+      await service.saveTimetable(tt);
+      await opening;
+      service.invalidateCache();
+      expect((await service.getAllTimetables()).firstWhere((t) => t.id == tt.id).selectedSections, isEmpty);
+    });
+  });
 
   testWidgets('a guest can save, and changing campus starts an empty timetable there', (tester) async {
     desktop(tester);

@@ -46,6 +46,10 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
   /// copy.
   int _edits = 0;
 
+  /// The official changes arrived while there were edits, so they wait for the
+  /// save.
+  bool _refreshAfterSave = false;
+
   @override
   void initState() {
     super.initState();
@@ -81,10 +85,15 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
           )) {
         setState(() => _timetable = fresh);
         TimetableChangesNotice.notify(context, fresh.reconciliation);
-      } else if (fresh != null && mounted && _hasUnsavedChanges) {
+      } else if (fresh != null && mounted) {
+        if (_hasUnsavedChanges) {
+          _refreshAfterSave = true;
+        } else {
+          _refreshCoursesInBackground();
+        }
         SecureLogger.info(
           'TIMETABLES',
-          'Skipped background refresh because the timetable has unsaved changes',
+          'Put off the background refresh because the timetable was edited',
         );
       }
     } catch (e) {
@@ -128,6 +137,10 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
     setState(() {
       _hasUnsavedChanges = hasChanges;
     });
+    if (!hasChanges && _refreshAfterSave) {
+      _refreshAfterSave = false;
+      _refreshCoursesInBackground();
+    }
   }
 
   Future<bool> _showUnsavedChangesDialog() async {
