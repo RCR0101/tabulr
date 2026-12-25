@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../mixins/timetable_editor_mixin.dart';
 import '../models/timetable.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/toast_service.dart';
@@ -36,7 +35,7 @@ class TimetableEditorScreen extends StatefulWidget {
 
 class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
   final TimetableService _timetableService = TimetableService();
-  final _editorKey = GlobalKey();
+  final _editorKey = GlobalKey<HomeScreenState>();
   Timetable? _timetable;
   bool _isLoading = true;
   bool _hasUnsavedChanges = false;
@@ -136,7 +135,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
       message: 'This timetable has changes you haven\'t saved.',
       save: () async {
         final editor = _editorKey.currentState;
-        return editor is TimetableEditorMixin && await editor.saveTimetable();
+        return editor != null && await editor.saveTimetable();
       },
     );
   }

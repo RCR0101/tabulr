@@ -28,14 +28,12 @@ class TimetableEditorController extends ChangeNotifier {
     required this.service,
     required this.onUnsavedChanged,
     required this.onCourseAdded,
-    required this.onSaved,
     required this.onError,
   });
 
   final TimetableService service;
   final ValueChanged<bool> onUnsavedChanged;
   final ValueChanged<String> onCourseAdded;
-  final VoidCallback onSaved;
   final ValueChanged<String> onError;
 
   final UndoRedoService undoRedo = UndoRedoService();
@@ -572,7 +570,6 @@ class TimetableEditorController extends ChangeNotifier {
           outcome == TimetableSaveOutcome.savedLocallyAfterCloudFailure;
       isSaving = false;
       markUnsaved(cloudPending || !everythingKept);
-      if (!cloudPending) onSaved();
 
       if (cloudPending) {
         ToastService.showWarning(

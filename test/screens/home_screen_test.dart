@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timetable_maker/mixins/timetable_editor_mixin.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable_constraints.dart' show ConstraintSelectedSection, GeneratedTimetable;
 import 'package:timetable_maker/screens/generator_screen.dart';
@@ -89,8 +88,8 @@ void main() {
     }
   }
 
-  TimetableEditorMixin editor(WidgetTester tester) =>
-      tester.state(find.byType(HomeScreen)) as TimetableEditorMixin;
+  HomeScreenState editor(WidgetTester tester) =>
+      tester.state<HomeScreenState>(find.byType(HomeScreen));
 
   Future<void> switchTo(WidgetTester tester, Campus campus) async {
     await tester.tap(find.byType(CampusSelectorWidget));

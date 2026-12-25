@@ -11,7 +11,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timetable_maker/mixins/timetable_editor_mixin.dart';
 import 'package:timetable_maker/models/campus.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
@@ -64,7 +63,7 @@ void main() {
     makeCourse(courseCode: 'BIG F111', lectureCredits: 23, practicalCredits: 0, sections: [makeSection(days: [DayOfWeek.F], hours: [6])]),
   ];
 
-  Future<({TimetableEditorMixin editor, Timetable tt, _Service service, List<bool> dirty})> open(
+  Future<({HomeScreenState editor, Timetable tt, _Service service, List<bool> dirty})> open(
     WidgetTester tester,
   ) async {
     final tt = makeTimetable(courses: courses(), selectedSections: []);
@@ -76,7 +75,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: HomeScreen(timetable: tt, timetableService: service, onUnsavedChangesChanged: dirty.add),
     ));
-    final editor = tester.state(find.byType(HomeScreen)) as TimetableEditorMixin;
+    final editor = tester.state<HomeScreenState>(find.byType(HomeScreen));
     return (editor: editor, tt: tt, service: service, dirty: dirty);
   }
 

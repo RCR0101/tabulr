@@ -36,7 +36,6 @@ lib/
   widgets/      — reusable UI components
   repositories/ — persistence abstractions
   utils/        — pure helpers
-  mixins/       — shared widget behavior
 ```
 
 ### Conventions

@@ -15,7 +15,7 @@ const _utilsUsingUi = {
 const _maxLines = 1400;
 
 const _longFiles = {
-  'lib/mixins/timetable_editor_mixin.dart': 1781,
+  'lib/screens/home_screen.dart': 1664,
   'lib/screens/acad_drives_screen.dart': 2025,
   'lib/screens/admin/course_management_screen.dart': 1437,
   'lib/screens/calendar_screen.dart': 1860,
@@ -27,10 +27,10 @@ const _longFiles = {
   'lib/widgets/timetable_widget.dart': 1488,
 };
 
-const _ui = ['lib/screens', 'lib/widgets', 'lib/mixins'];
+const _ui = ['lib/screens', 'lib/widgets'];
 
 final _usesUi = RegExp(
-  r'''^\s*(import|export)\s+['"].*\b(screens|widgets|mixins)/''',
+  r'''^\s*(import|export)\s+['"].*\b(screens|widgets)/''',
   multiLine: true,
 );
 

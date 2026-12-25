@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timetable_maker/mixins/timetable_editor_mixin.dart';
 import 'package:timetable_maker/screens/home_screen.dart';
 
 import 'package:timetable_maker/services/data/auth_service.dart';
@@ -82,7 +81,7 @@ void main() {
 
     // Before any search: not running this term is hidden, a project isn't.
     final editor =
-        tester.state(find.byType(HomeScreen)) as TimetableEditorMixin;
+        tester.state<HomeScreenState>(find.byType(HomeScreen));
     expect(editor.coursesInBasis.map((c) => c.courseCode), [
       course.courseCode,
       'CS F266',

@@ -73,7 +73,6 @@ lib/
     parsers/      File-format parsers
   screens/        Full-page views (+ screens/admin/ for the maintainer suite)
   widgets/        Reusable UI components (widgets/common/ = the design system)
-  mixins/         Shared editor behavior (editing, export, sharing)
   repositories/   Local + Firestore persistence abstractions
   utils/          Design tokens, constants, helpers
 
