@@ -208,7 +208,7 @@ jobs:
         working-directory: e2e
         run: |
           npm ci --silent
-          python3 serve.py 8080 &
+          node serve.mjs 8080 &
           sleep 2
           npx playwright test tests/smoke.spec.ts tests/offline.spec.ts --project chromium --project firefox --project webkit
 

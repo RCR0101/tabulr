@@ -14,10 +14,10 @@ import { waitForFirstFrame } from './_helpers';
  * exists for a signed-in user, and this harness has no session. The mode that
  * makes it work is asserted instead — see the multi-entry test below.
  *
- *   flutter build web && python3 e2e/serve.py
+ *   flutter build web && node e2e/serve.mjs
  *   npx playwright test routing --project=chromium
  *
- * `serve.py` adds the SPA fallback that Firebase Hosting provides; a plain
+ * `serve.mjs` adds the SPA fallback that Firebase Hosting provides; a plain
  * `http.server` 404s on `/credits` and cannot exercise a cold-loaded deep link
  * at all. Without it every test here skips.
  */
@@ -53,7 +53,7 @@ async function labels(page: Page): Promise<string[]> {
 
 test.describe('routing', () => {
   test.beforeEach(async ({ page }) => {
-    test.skip(!(await hasSpaFallback(page)), 'needs e2e/serve.py or a deployed BASE_URL');
+    test.skip(!(await hasSpaFallback(page)), 'needs e2e/serve.mjs or a deployed BASE_URL');
   });
 
   test('the landing page keeps a clean, fragment-free URL', async ({ page }) => {
@@ -136,7 +136,7 @@ test.describe('routing', () => {
 
   test('cold-loading a deep link works through the hosting rewrite', async ({ page }) => {
     // Only meaningful against Firebase Hosting, where `** -> /index.html`
-    // serves the app for an arbitrary path. serve.py mimics it; this asserts
+    // serves the app for an arbitrary path. serve.mjs mimics it; this asserts
     // the status code the real thing returns.
     const response = await page.goto('/exam-seating', { waitUntil: 'commit' });
     expect(response?.status()).toBe(200);

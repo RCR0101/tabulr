@@ -21,7 +21,7 @@ export default defineConfig({
   globalSetup: './compat/seed.ts',
   use: { baseURL: `http://127.0.0.1:${PORT}`, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   webServer: [
-    { command: `python3 serve.py ${PORT}`, env: { WEB_ROOT: '../build/web-e2e' }, port: PORT, reuseExistingServer: false },
+    { command: `node serve.mjs ${PORT}`, env: { WEB_ROOT: '../build/web-e2e' }, port: PORT, reuseExistingServer: false },
     { command: 'cp ../firestore.rules compat/ && exec firebase emulators:start --config compat/firebase.json --project demo-tabulr --only auth,firestore', port: 8181, reuseExistingServer: false, timeout: 60_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 } },
   ],
   projects: [

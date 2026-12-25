@@ -75,7 +75,7 @@ surviving the sign-in wall, and unknown paths not wedging the app.
 
 Every test cold-loads its path, so the whole spec needs the SPA fallback that
 Firebase Hosting provides and a plain `http.server` does not — run
-`python3 e2e/serve.py` (serves `build/web`, rewrites unknown paths to
+`node e2e/serve.mjs` (serves `build/web`, rewrites unknown paths to
 `index.html`) or point `BASE_URL` at a deployed build. Without it the spec
 skips rather than failing.
 

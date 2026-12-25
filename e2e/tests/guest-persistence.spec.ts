@@ -9,7 +9,7 @@ import { waitForFirstFrame } from './_helpers';
  * unlisted in localStorage. Only a real browser shows this, because the
  * failure is in which storage key a reload reads.
  *
- *   flutter build web --wasm && python3 e2e/serve.py
+ *   flutter build web --wasm && node e2e/serve.mjs
  *   npx playwright test guest-persistence --project=chromium
  */
 
