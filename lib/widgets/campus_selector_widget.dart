@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/data/campus_service.dart';
+import '../services/ui/responsive_service.dart';
 import '../utils/design_constants.dart';
 
 class CampusSelectorWidget extends StatefulWidget {
@@ -131,7 +132,10 @@ class _CampusSelectorWidgetState extends State<CampusSelectorWidget> {
       },
       // Ink, so the hover tint shows over the fill.
       child: Ink(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: ResponsiveService.isMobile(context) ? 13 : 6,
+        ),
         decoration: BoxDecoration(
           border: Border.all(
             color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),

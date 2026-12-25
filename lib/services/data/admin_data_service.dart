@@ -588,6 +588,24 @@ class AdminDataService {
 
   // ── Chamber reports from students ──
 
+  /// What the scheduled checks found that no admin has dealt with yet.
+  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> newUpstreamNotices() => _db
+      .collection(FirestoreCollections.upstreamNotices)
+      .where('status', isEqualTo: 'new')
+      .snapshots()
+      .map((s) => s.docs);
+
+  Future<void> closeUpstreamNotice(DocumentReference<Map<String, dynamic>> ref, String status, {required String? handledBy}) =>
+      ref.update({
+        'status': status,
+        'handledBy': handledBy,
+        'handledAt': FieldValue.serverTimestamp(),
+      });
+
+  /// The timetable students download, as stored; null until one is saved.
+  Future<String?> timetableBundleJson(String campusId) async =>
+      (await CampusService.timetableBundleRef(_db, campusId).get()).data()?['coursesJson'] as String?;
+
   CollectionReference<Map<String, dynamic>> get _chamberSuggestionsRef =>
       _db.collection(FirestoreCollections.chamberSuggestions);
 

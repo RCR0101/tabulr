@@ -142,7 +142,7 @@ const picksOf = (sections) => (sections || [])
   .filter((s) => s.sectionId !== "TBA")
   .map((s) => [s.courseCode, s.sectionId]);
 
-/** Shares open for BITS accounts only, as in firestore.rules. The owner isn't named. */
+/** Only BITS accounts reach this server, so shares open for them alone here. The owner isn't named. */
 async function loadShare(code, email, db = admin.firestore()) {
   if (!deriveUserDocId(email)) return { picks: [] };
   const t = (await db.collection("shared_timetables").doc(code).get()).data();

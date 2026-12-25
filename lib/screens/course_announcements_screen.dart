@@ -25,7 +25,7 @@ import '../widgets/app_destinations.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/common/app_button.dart';
 import '../utils/page_info_helper.dart';
-import '../services/ui/tutorial_service.dart';
+import '../widgets/tutorial_service.dart';
 import '../widgets/common/app_dropdown.dart';
 
 class CourseAnnouncementsScreen extends StatefulWidget {
@@ -45,7 +45,6 @@ class CourseAnnouncementsScreen extends StatefulWidget {
   static Stream<UserReputation?> Function()? reputationStreamForTest;
 
   @visibleForTesting
-  static Map<String, TrustTier>? authorTiersForTest;
 
   @visibleForTesting
   static String? authorUidForTest;
@@ -72,7 +71,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   StreamSubscription? _announcementsSub;
   StreamSubscription? _repSub;
   UserReputation? _currentUserRep;
-  final Map<String, TrustTier> _authorTiers = {};
   final Map<String, AnnouncementUserState> _userStates = {};
 
   @override
@@ -215,7 +213,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               _applyFilter();
               _isLoading = false;
             });
-            _loadAuthorTiers();
             _loadUserStates(announcements);
           },
           onError: (e) {
@@ -235,27 +232,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     if (newIds.isEmpty) return;
     _announcementService.fetchUserStates(newIds).then((states) {
       if (mounted) setState(() => _userStates.addAll(states));
-    });
-  }
-
-  void _loadAuthorTiers() {
-    final testTiers = CourseAnnouncementsScreen.authorTiersForTest;
-    if (testTiers != null) {
-      setState(() => _authorTiers.addAll(testTiers));
-      return;
-    }
-    // One batched query per 30 authors instead of a document read each.
-    final uids =
-        _announcements
-            .map((a) => a.authorUid)
-            .where((uid) => !_authorTiers.containsKey(uid))
-            .toSet();
-    if (uids.isEmpty) return;
-    _reputationService.getReputations(uids).then((reps) {
-      if (!mounted) return;
-      setState(() {
-        reps.forEach((uid, rep) => _authorTiers[uid] = rep.tier);
-      });
     });
   }
 
@@ -687,7 +663,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               _showExpired ? Icons.history : Icons.history_outlined,
               size: 18,
             ),
-            visualDensity: VisualDensity.compact,
           ),
         ],
       ),
@@ -769,7 +744,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     final isAuthor =
         announcement.authorUid ==
         (CourseAnnouncementsScreen.authorUidForTest ?? _authService.bitsDocId);
-    final authorTier = _authorTiers[announcement.authorUid];
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -857,8 +831,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
                       Text(
                         [
                           announcement.authorName,
-                          if (authorTier != null)
-                            UserReputation.tierName(authorTier),
                           _relativeTime(announcement.createdAt),
                           if (announcement.source.isSourced)
                             announcement.source.label,

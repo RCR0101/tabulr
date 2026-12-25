@@ -1,3 +1,4 @@
+import 'package:timetable_maker/models/acad_file.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -145,10 +146,10 @@ void main() {
   Widget tagEditor() => Center(
         child: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showAcadTagEditor(context, {
+            onPressed: () => showAcadTagEditor(context, AcadFile.fromJson({
               'name': 'DSA Midsem 2022.pdf', 'resource_type': 'pyq', 'exam': 'midsem', 'acad_year': 2022, 'semester': 1,
               'tags': ['Makeup'],
-            }, course: 'CS F211'),
+            }), course: 'CS F211'),
             child: const Text('open'),
           ),
         ),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:timetable_maker/services/ui/tutorial_service.dart';
+import 'package:timetable_maker/widgets/tutorial_service.dart';
 import 'package:timetable_maker/widgets/app_workspaces.dart';
 import 'package:timetable_maker/widgets/workspace_frame.dart';
 

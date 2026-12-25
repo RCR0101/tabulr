@@ -8,7 +8,7 @@ registerHooks({
     ? { shortCircuit: true, url: 'data:text/javascript,export class DurableObject{constructor(c,e){this.ctx=c;this.env=e}}' }
     : next(s, ctx)),
 });
-const { signFileToken, verifyFileToken, userIdFor, contain, overDaily, Meter } = await import('../src/index.js');
+const { signFileToken, verifyFileToken, userIdFor, contain, overDaily, isBlocked, Meter } = await import('../src/index.js');
 const { DAILY } = await import('../src/meter.js');
 
 const S = 'secret';
@@ -88,4 +88,17 @@ test('a refusal is remembered, and a broken counter lets people in', async () =>
   assert.equal(await overDaily(env(() => 'you'), 'z', 'file'), 'you');
   assert.equal(asked, 1);
   assert.equal(await overDaily(env(() => { throw new Error('down'); }), 'y', 'file'), null);
+});
+
+test('a file taken down stays shut to people who kept its address', async () => {
+  const { createHash } = await import('node:crypto');
+  // As pathHash in scripts/acad-drives/acad-drive-master.js.
+  const hash = (p) => createHash('sha256').update(p).digest('hex').slice(0, 16);
+  let list = [hash('tabulr_drives/CS_F111/D1/marks é.xlsx')];
+  let broken = false;
+  const env = { BUCKET: { get: async () => { if (broken) throw new Error('down'); return { json: async () => list }; } } };
+  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/marks é.xlsx', 1e12), true);
+  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/notes.pdf', 1e12), false);
+  broken = true; // a failed refresh keeps the last list
+  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/marks é.xlsx', 2e12), true);
 });

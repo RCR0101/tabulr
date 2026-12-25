@@ -32,7 +32,7 @@ import '../widgets/common/app_loading_overlay.dart';
 import '../widgets/share_timetable_dialog.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
-import '../services/ui/tutorial_service.dart';
+import '../widgets/tutorial_service.dart';
 import 'timetable_editor_screen.dart';
 import 'archived_timetables_screen.dart';
 import '../utils/app_routes.dart';

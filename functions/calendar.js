@@ -125,7 +125,11 @@ exports.exportIcs = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: 
   const { selections, campus, options, timetableId, calendarName } = request.data || {};
   if (!CAMPUSES.includes(campus)) throw new HttpsError("invalid-argument", "Invalid campus");
   checkSelections(selections);
-  const uid = deriveUserDocId(request.auth?.token?.email);
+  // As AuthService.docIdFor: a personal account's exam room lives under ext_.
+  // Verified Google only, or an unproven email could ask for someone's room.
+  const token = request.auth?.token;
+  const verified = token?.email_verified === true && token.firebase?.sign_in_provider === "google.com";
+  const uid = verified ? deriveUserDocId(token.email) || `ext_${request.auth.uid}` : null;
   const ctx = await context(campus, selections, await studentIdOf(uid));
   return {
     ics: buildIcs({

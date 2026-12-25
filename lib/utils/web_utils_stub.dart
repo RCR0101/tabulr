@@ -21,3 +21,7 @@ void reloadIfUpdated() {}
 void downloadBlob(List<int> bytes, String filename) {}
 
 String? takeLocalStorageItem(String key) => null;
+
+String installOffer() => '';
+
+void installTabulr() {}

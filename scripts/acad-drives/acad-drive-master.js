@@ -1408,6 +1408,10 @@ class AcadDriveMaster {
   // files from its shard, so opening a course costs no Firestore reads.
   // A shard is rewritten only when its content changed (md5 vs R2 ETag).
   static INDEX_KEY = 'tabulr_meta/acad-drives-index.json';
+  // Addresses of files taken down for holding students' marks or ids. The Worker
+  // (workers/acad-drives) refuses them, whoever still has the link.
+  static BLOCKED_KEY = 'tabulr_private/blocked.json';
+  static pathHash(p) { return crypto.createHash('sha256').update(p).digest('hex').slice(0, 16); }
   static SHARD_PREFIX = 'tabulr_meta/acad-drives/files/';
 
   // Must match AcadDrivesService.shardUrl in the app.
@@ -1495,10 +1499,13 @@ class AcadDriveMaster {
     console.log(`Reading ${snapshot.size} files, ${overrides.size} with admin corrections...`);
 
     const shards = new Map();
+    const takenDown = new Set(), shown = new Set();
     for (const doc of snapshot.docs) {
       const d = AcadDriveMaster.applyOverride(doc.data(), overrides.get(doc.id));
       // Another record holds the same content for these courses (set by the duplicate marking pass).
+      if (d.duplicateOf === 'private') takenDown.add(d.storagePath);
       if (d.duplicateOf) continue;
+      shown.add(d.storagePath);
       const codes = d.course_codes?.length ? this.matcher.expand(d.course_codes) : ['Uncategorized'];
       const file = AcadDriveMaster.shardFile(doc.id, d);
       for (const code of codes) {
@@ -1550,6 +1557,9 @@ class AcadDriveMaster {
       if (pyq) c.pyq = pyq;
       return c;
     });
+    // Hashes, so the list itself gives no file away.
+    const blocked = JSON.stringify([...takenDown].filter(p => p && !shown.has(p)).map(AcadDriveMaster.pathHash).sort());
+    console.log(`${JSON.parse(blocked).length} private files the Worker must refuse`);
     const index = JSON.stringify({ updatedAt: new Date().toISOString(), courses });
     console.log(`Index: ${courses.length} courses, ${(index.length / 1024).toFixed(1)} KB`);
     if (dryRun) return;
@@ -1567,6 +1577,7 @@ class AcadDriveMaster {
         Delete: { Objects: stale.slice(i, i + 1000).map(Key => ({ Key })) },
       }));
     }
+    await put(AcadDriveMaster.BLOCKED_KEY, blocked, 600);
     // Index last, so it never lists a course whose shard isn't there yet.
     await put(AcadDriveMaster.INDEX_KEY, index, 600);
     console.log(`✓ Wrote ${puts.length} shards, deleted ${stale.length}, uploaded the index`);

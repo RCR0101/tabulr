@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/app_constants.dart';
@@ -13,7 +12,6 @@ import '../../services/data/acad_drives_service.dart';
 import '../../services/data/admin_data_service.dart';
 import '../../services/data/branch_structure_service.dart';
 import '../../services/data/bug_report_service.dart';
-import '../../services/data/campus_service.dart';
 import '../../services/data/config_service.dart';
 import '../../services/ui/secure_logger.dart';
 import '../../utils/design_constants.dart';
@@ -92,8 +90,7 @@ class _AdminTodoPanelState extends State<AdminTodoPanel> {
     final out = <AdminTodo>[];
     for (final campus in CampusConstants.ids) {
       final label = CampusConstants.labels[campus]!;
-      final raw = (await CampusService.timetableBundleRef(FirebaseFirestore.instance, campus).get())
-          .data()?['coursesJson'] as String?;
+      final raw = await AdminDataService().timetableBundleJson(campus);
       if (raw == null) {
         out.add(AdminTodo(
           title: '$label loads slowly for students',

@@ -931,6 +931,7 @@ final List<GuideSection> guideSections = [
         lead:
             'Tabulr runs in any modern browser, and you can add it to your home screen like an app. If your connection drops, what you have already opened usually still works. Anything you save is kept on this device and sent when you are back online.',
         steps: [
+          'To add it on a phone, open More and tap Install Tabulr. If it is not there, your browser cannot install apps: open tabulr.net in Chrome or Safari.',
           'You need a connection to sign in, share, download files or see the latest courses.',
           'If a page did not load, it tries again by itself once you are back online.',
           'Grades you could not save come back the next time you open the CGPA page on the same device. Tap Save to send them.',

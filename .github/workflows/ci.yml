@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version-file: .fvmrc
           cache: true
@@ -97,7 +97,7 @@ jobs:
           npm ci --prefix test/rules --silent
           npm --prefix test/rules test
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version-file: .fvmrc
           cache: true
@@ -118,7 +118,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version-file: .fvmrc
           cache: true
@@ -163,7 +163,7 @@ jobs:
       - name: Generate crawlable pages
         run: node scripts/generate-static-pages.js
 
-      # flutter_service_worker.js must ship. Flutter 3.44 emits it as a tombstone
+      # flutter_service_worker.js must ship. Flutter (3.44 on) emits it as a tombstone
       # that unregisters itself and re-navigates its clients, and the bootstrap
       # only registers it on browsers that already hold a registration — so it is
       # the one thing that can reach a phone stuck on a pre-2026-05-24 cached
@@ -183,6 +183,14 @@ jobs:
   smoke:
     needs: build-web
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The browsers and all they need, ready-made: installing them here once took
+    # 35 minutes on a slow package server. Keep in step with e2e/package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    env:
+      HOME: /root # Firefox refuses a home it does not own
 
     steps:
       - uses: actions/checkout@v5
@@ -200,10 +208,9 @@ jobs:
         working-directory: e2e
         run: |
           npm ci --silent
-          npx playwright install --with-deps chromium firefox webkit
           python3 serve.py 8080 &
           sleep 2
-          npx playwright test tests/smoke.spec.ts --project chromium --project firefox --project webkit
+          npx playwright test tests/smoke.spec.ts tests/offline.spec.ts --project chromium --project firefox --project webkit
 
   build-browser-tests:
     runs-on: ubuntu-latest
@@ -211,7 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version-file: .fvmrc
           cache: true
@@ -233,19 +240,17 @@ jobs:
   browser-tests:
     needs: build-browser-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # As in smoke.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    env:
+      HOME: /root # Firefox refuses a home it does not own
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { browser: Chrome, engine: chromium }
-          - { browser: Edge, engine: chromium }
-          - { browser: Android, engine: chromium }
-          - { browser: WhatsApp, engine: chromium }
-          - { browser: Firefox, engine: firefox }
-          - { browser: Safari, engine: webkit }
-          - { browser: iPhone, engine: webkit }
-          - { browser: iPad, engine: webkit }
-          - { browser: Instagram, engine: webkit }
+        browser: [Chrome, Edge, Android, WhatsApp, Firefox, Safari, iPhone, iPad, Instagram]
 
     steps:
       - uses: actions/checkout@v5
@@ -266,17 +271,14 @@ jobs:
 
       - uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/ms-playwright
-            ~/.cache/firebase
-          key: browser-${{ matrix.engine }}-${{ hashFiles('e2e/package-lock.json') }}
+          path: /root/.cache/firebase
+          key: emulators-15.0.0
 
       - name: Set up ${{ matrix.browser }}
         working-directory: e2e
         run: |
           npm install -g --silent firebase-tools@15.0.0 &
           npm ci --silent
-          npx playwright install --with-deps ${{ matrix.engine }}
           wait $!
 
       - name: Test in ${{ matrix.browser }}
@@ -303,7 +305,7 @@ jobs:
           name: web-${{ github.sha }}
           path: build/web
 
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

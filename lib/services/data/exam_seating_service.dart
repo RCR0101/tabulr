@@ -62,6 +62,15 @@ class ExamRoom {
   }
 }
 
+/// Whether an exam-seating entry covers [courseCode]. Combined exams are stored
+/// under one hyphen-joined code ("CS F211-MAC F242"), so any part matches.
+bool examCoversCourse(String examCourseCode, String courseCode) {
+  final target = normalizeCourseCode(courseCode);
+  if (target.isEmpty) return false;
+  return normalizeCourseCode(examCourseCode) == target ||
+      examCourseCodes(examCourseCode).any((c) => normalizeCourseCode(c) == target);
+}
+
 /// Represents an exam with course details and room assignments
 class ExamSeating {
   final String courseCode;

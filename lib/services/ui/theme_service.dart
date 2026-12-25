@@ -77,6 +77,9 @@ class _ThemeColors {
   });
 }
 
+// The timetable accents are computed, not picked by eye: the first six stay
+// apart for red-green colour blindness and none is close to the error red.
+// test/theme_colours_test.dart checks every theme.
 const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
   AppTheme.githubDark: (
     dark: _ThemeColors(
@@ -99,16 +102,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFF21262D),
       dataRowColor: Color(0xFF161B22),
       timetableAccents: [
-        Color(0xFF58A6FF),
-        Color(0xFF3FB950),
-        Color(0xFFD29922),
-        Color(0xFFF778BA),
-        Color(0xFFBC8CFF),
-        Color(0xFF39D2C0),
-        Color(0xFFFF7B72),
-        Color(0xFF79C0FF),
-        Color(0xFFFFA657),
-        Color(0xFF7EE787),
+        Color(0xFF3B8CE4),
+        Color(0xFF9CF687),
+        Color(0xFFD19924),
+        Color(0xFFE15FA0),
+        Color(0xFF35CEC0),
+        Color(0xFFBE9CFE),
+        Color(0xFF3AB756),
+        Color(0xFFFEB25E),
+        Color(0xFFD96C1B),
+        Color(0xFF83C9FE),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -140,16 +143,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFF6F8FA),
       dataRowColor: Color(0xFFFFFFFF),
       timetableAccents: [
-        Color(0xFF0969DA),
-        Color(0xFF1A7F37),
+        Color(0xFF276BE7),
         Color(0xFF9A6700),
-        Color(0xFFBF3989),
-        Color(0xFF8250DF),
-        Color(0xFF1B7C83),
-        Color(0xFFCF222E),
-        Color(0xFF0550AE),
-        Color(0xFFBC4C00),
-        Color(0xFF116329),
+        Color(0xFF7E2EA7),
+        Color(0xFFDA1877),
+        Color(0xFF015813),
+        Color(0xFF197A82),
+        Color(0xFF074CC1),
+        Color(0xFF26843B),
+        Color(0xFFA92F57),
+        Color(0xFFB342A3),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -183,16 +186,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       dataRowColor: Color(0xFF282A36),
       collapsedIconColor: Color(0xFF6272A4),
       timetableAccents: [
-        Color(0xFFBD93F9),
-        Color(0xFF50FA7B),
-        Color(0xFFFFB86C),
-        Color(0xFFFF79C6),
-        Color(0xFF8BE9FD),
-        Color(0xFFF1FA8C),
-        Color(0xFFFF5555),
-        Color(0xFF6272A4),
-        Color(0xFFE6ACFF),
-        Color(0xFF69FF94),
+        Color(0xFFA4A4FE),
+        Color(0xFFFF79C7),
+        Color(0xFFDCE555),
+        Color(0xFF8EEBFF),
+        Color(0xFF0DD987),
+        Color(0xFFF69F35),
+        Color(0xFF72B0D3),
+        Color(0xFFE7ADFC),
+        Color(0xFFF9B79C),
+        Color(0xFF48FF88),
       ],
       geometry: ThemeGeometry(
         cardRadius: 14,
@@ -224,16 +227,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       dataRowColor: Color(0xFFF8F8F2),
       collapsedIconColor: Color(0xFF44475A),
       timetableAccents: [
-        Color(0xFF7C5CBF),
-        Color(0xFF2D8B4E),
-        Color(0xFFC4841D),
-        Color(0xFFBF3989),
-        Color(0xFF3A7CA5),
-        Color(0xFF8B8B00),
-        Color(0xFFCF222E),
-        Color(0xFF6272A4),
-        Color(0xFF9B59B6),
-        Color(0xFF27AE60),
+        Color(0xFF7B5BD2),
+        Color(0xFF068158),
+        Color(0xFF971168),
+        Color(0xFF0D5A8E),
+        Color(0xFFA15D05),
+        Color(0xFF504501),
+        Color(0xFF03632A),
+        Color(0xFF5E6EA0),
+        Color(0xFFCF2A6F),
+        Color(0xFF8B39A2),
       ],
       geometry: ThemeGeometry(
         cardRadius: 14,
@@ -267,16 +270,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFF434C5E),
       dataRowColor: Color(0xFF3B4252),
       timetableAccents: [
-        Color(0xFF8FB8EA),
-        Color(0xFFA9D08A),
-        Color(0xFFF0CF85),
-        Color(0xFFC9A0DC),
-        Color(0xFF7FD0DC),
-        Color(0xFFE58FA8),
-        Color(0xFFD9707A),
-        Color(0xFF86CFC4),
-        Color(0xFFE39A7C),
-        Color(0xFFB5A8EA),
+        Color(0xFF24BCFE),
+        Color(0xFFC7E999),
+        Color(0xFFCFD0FF),
+        Color(0xFF41C691),
+        Color(0xFFFF87D3),
+        Color(0xFFEF9B5A),
+        Color(0xFFFFB3D8),
+        Color(0xFFC4A0ED),
+        Color(0xFFEFC56F),
+        Color(0xFF7CD8E0),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -308,16 +311,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFFFFFFF),
       dataRowColor: Color(0xFFECEFF4),
       timetableAccents: [
-        Color(0xFF3F6FB5),
-        Color(0xFF4F8A3E),
-        Color(0xFFB07D1E),
-        Color(0xFF8A55A3),
-        Color(0xFF2F8799),
-        Color(0xFFBF5478),
-        Color(0xFFB8434F),
-        Color(0xFF2E8C7E),
-        Color(0xFFBD6238),
-        Color(0xFF6A5FB8),
+        Color(0xFF1F73BE),
+        Color(0xFFBB3B92),
+        Color(0xFF467D40),
+        Color(0xFF5E3280),
+        Color(0xFF803F00),
+        Color(0xFF044F4C),
+        Color(0xFF9D6113),
+        Color(0xFF267480),
+        Color(0xFF5C50B1),
+        Color(0xFF9B2262),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -354,16 +357,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       buttonForeground: Color(0xFF1A1B26),
       chipSecondaryLabel: Color(0xFF1A1B26),
       timetableAccents: [
-        Color(0xFF7AA2F7),
-        Color(0xFF9ECE6A),
-        Color(0xFFE0AF68),
-        Color(0xFFF7768E),
-        Color(0xFFBB9AF7),
-        Color(0xFF7DCFFF),
-        Color(0xFFFF9E64),
-        Color(0xFF2AC3DE),
-        Color(0xFFB4F9F8),
-        Color(0xFF73DACA),
+        Color(0xFF5F9EFC),
+        Color(0xFFF8D074),
+        Color(0xFF91EEEC),
+        Color(0xFFED8746),
+        Color(0xFFD5AFDD),
+        Color(0xFF5FB582),
+        Color(0xFF6DD5B4),
+        Color(0xFF7DCCFE),
+        Color(0xFFF17ED9),
+        Color(0xFF0EAFCD),
       ],
       geometry: ThemeGeometry(
         cardRadius: 12,
@@ -395,16 +398,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFF7F7F7),
       dataRowColor: Color(0xFFFFFFFF),
       timetableAccents: [
-        Color(0xFF3D59A1),
-        Color(0xFF33635C),
-        Color(0xFF8F5E15),
-        Color(0xFFCC517A),
-        Color(0xFF7847BD),
-        Color(0xFF166775),
-        Color(0xFFB15C2B),
-        Color(0xFF2E7DE9),
-        Color(0xFF188B8D),
-        Color(0xFF38919F),
+        Color(0xFF21459E),
+        Color(0xFF97671F),
+        Color(0xFF0A4E40),
+        Color(0xFF884EC3),
+        Color(0xFF822001),
+        Color(0xFF307C8A),
+        Color(0xFF2F6A4B),
+        Color(0xFF015E7B),
+        Color(0xFF972D77),
+        Color(0xFF186DE1),
       ],
       geometry: ThemeGeometry(
         cardRadius: 12,
@@ -439,16 +442,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFF3C3836),
       dataRowColor: Color(0xFF282828),
       timetableAccents: [
-        Color(0xFFD79921),
-        Color(0xFF98971A),
-        Color(0xFF458588),
-        Color(0xFFCC241D),
-        Color(0xFFB16286),
-        Color(0xFF689D6A),
-        Color(0xFFD65D0E),
-        Color(0xFF83A598),
-        Color(0xFFFABD2F),
-        Color(0xFFB8BB26),
+        Color(0xFFD99001),
+        Color(0xFF61AF77),
+        Color(0xFFE0C3ED),
+        Color(0xFF46B4EF),
+        Color(0xFFD6E765),
+        Color(0xFFFF74BB),
+        Color(0xFFBBB73F),
+        Color(0xFFFBC02C),
+        Color(0xFF95C8AD),
+        Color(0xFFFEAA7E),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -481,16 +484,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFF2E5BC),
       dataRowColor: Color(0xFFFBF1C7),
       timetableAccents: [
-        Color(0xFFB57614),
-        Color(0xFF79740E),
-        Color(0xFF076678),
-        Color(0xFF9D0006),
-        Color(0xFF8F3F71),
-        Color(0xFF427B58),
-        Color(0xFFAF3A03),
-        Color(0xFF458588),
-        Color(0xFF8B7A26),
-        Color(0xFF6A8538),
+        Color(0xFF6C2700),
+        Color(0xFF004C45),
+        Color(0xFF057498),
+        Color(0xFF856701),
+        Color(0xFFB14766),
+        Color(0xFF71287D),
+        Color(0xFF3E7450),
+        Color(0xFF9E015B),
+        Color(0xFF556004),
+        Color(0xFF654607),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -526,16 +529,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFF45475A),
       dataRowColor: Color(0xFF313244),
       timetableAccents: [
-        Color(0xFFCBA6F7),
-        Color(0xFFA6E3A1),
-        Color(0xFFF9E2AF),
-        Color(0xFFF38BA8),
-        Color(0xFF89B4FA),
-        Color(0xFF94E2D5),
+        Color(0xFFAC95F7),
+        Color(0xFF58C0C8),
+        Color(0xFFCF9874),
+        Color(0xFFFAC8F4),
+        Color(0xFFFBD363),
+        Color(0xFF6AFBB0),
+        Color(0xFF91BBFE),
+        Color(0xFFFD821D),
+        Color(0xFF90DFD1),
         Color(0xFFFAB387),
-        Color(0xFF74C7EC),
-        Color(0xFFEBA0AC),
-        Color(0xFFF5C2E7),
       ],
       geometry: ThemeGeometry(
         cardRadius: 16,
@@ -567,16 +570,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFE6E9EF),
       dataRowColor: Color(0xFFEFF1F5),
       timetableAccents: [
-        Color(0xFF8839EF),
-        Color(0xFF40A02B),
-        Color(0xFFDF8E1D),
-        Color(0xFFD20F39),
-        Color(0xFF1E66F5),
-        Color(0xFF179299),
-        Color(0xFFFE640B),
-        Color(0xFF04A5E5),
-        Color(0xFFE64553),
-        Color(0xFFEA76CB),
+        Color(0xFF8811C0),
+        Color(0xFF03688F),
+        Color(0xFFA00659),
+        Color(0xFF724005),
+        Color(0xFF297C16),
+        Color(0xFF3E57F9),
+        Color(0xFFB54F02),
+        Color(0xFF317966),
+        Color(0xFFD00781),
+        Color(0xFFB136B8),
       ],
       geometry: ThemeGeometry(
         cardRadius: 16,
@@ -610,16 +613,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFF073642),
       dataRowColor: Color(0xFF002B36),
       timetableAccents: [
-        Color(0xFF268BD2),
-        Color(0xFF859900),
-        Color(0xFFB58900),
-        Color(0xFFD33682),
-        Color(0xFF6C71C4),
-        Color(0xFF2AA198),
-        Color(0xFFCB4B16),
-        Color(0xFF839496),
-        Color(0xFFDC322F),
-        Color(0xFF93A1A1),
+        Color(0xFF15ABFA),
+        Color(0xFFF0880C),
+        Color(0xFFBED715),
+        Color(0xFFF27AC5),
+        Color(0xFFC4C1FF),
+        Color(0xFF74EFD6),
+        Color(0xFFDEB543),
+        Color(0xFFFEA5CB),
+        Color(0xFF70ADA4),
+        Color(0xFF86CAD7),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -651,16 +654,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFEEE8D5),
       dataRowColor: Color(0xFFFDF6E3),
       timetableAccents: [
-        Color(0xFF268BD2),
-        Color(0xFF859900),
-        Color(0xFFB58900),
-        Color(0xFFD33682),
-        Color(0xFF6C71C4),
-        Color(0xFF2AA198),
-        Color(0xFFCB4B16),
-        Color(0xFF586E75),
-        Color(0xFFDC322F),
-        Color(0xFF657B83),
+        Color(0xFF043593),
+        Color(0xFF374701),
+        Color(0xFF754BBA),
+        Color(0xFF995002),
+        Color(0xFFBC1F6E),
+        Color(0xFF096E87),
+        Color(0xFF68673A),
+        Color(0xFF244162),
+        Color(0xFF0D5A51),
+        Color(0xFF990D45),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -702,16 +705,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       surfaceContainerHigh: Color(0xFF24374D),
       surfaceContainerLow: Color(0xFF0D1925),
       timetableAccents: [
-        Color(0xFF5FE0F2),
-        Color(0xFF7BE3B0),
-        Color(0xFFFFD97A),
-        Color(0xFFFF9CCB),
-        Color(0xFF8AB4FF),
-        Color(0xFFB9A3FF),
-        Color(0xFFFF8A94),
-        Color(0xFF3CC8C0),
-        Color(0xFFFFB08A),
-        Color(0xFFA6D8FF),
+        Color(0xFF71F1FF),
+        Color(0xFFE2764A),
+        Color(0xFF37B793),
+        Color(0xFFFAD876),
+        Color(0xFF7199E7),
+        Color(0xFFDDAED0),
+        Color(0xFF99CBF4),
+        Color(0xFFB7A1FE),
+        Color(0xFF7AE4B1),
+        Color(0xFFFBB386),
       ],
       geometry: ThemeGeometry(
         cardRadius: 14,
@@ -742,16 +745,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFE8F0F6),
       dataRowColor: Color(0xFFF8FBFF),
       timetableAccents: [
-        Color(0xFF0B7F9C),
-        Color(0xFF1E8A5E),
-        Color(0xFFA87400),
-        Color(0xFFC2477F),
-        Color(0xFF3B6FD4),
-        Color(0xFF7A52CC),
-        Color(0xFFC93F4C),
-        Color(0xFF0F8A80),
-        Color(0xFFC25E2A),
-        Color(0xFF4C8DC9),
+        Color(0xFF024B63),
+        Color(0xFF774C04),
+        Color(0xFF722DA4),
+        Color(0xFF01814D),
+        Color(0xFFC23B91),
+        Color(0xFF3767E7),
+        Color(0xFF8D1650),
+        Color(0xFFA85602),
+        Color(0xFF1A6A6D),
+        Color(0xFF3271AB),
       ],
       geometry: ThemeGeometry(
         cardRadius: 14,
@@ -790,16 +793,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       surfaceContainerHigh: Color(0xFF1A1A1A),
       surfaceContainerLow: Color(0xFF070707),
       timetableAccents: [
-        Color(0xFF8B93FF),
-        Color(0xFF4ADE80),
-        Color(0xFFFBBF24),
-        Color(0xFFF472B6),
-        Color(0xFFC084FC),
-        Color(0xFF22D3EE),
-        Color(0xFFFB923C),
-        Color(0xFF38BDF8),
-        Color(0xFFF87171),
-        Color(0xFF34D399),
+        Color(0xFF8E8EFC),
+        Color(0xFF4CF192),
+        Color(0xFFF574B9),
+        Color(0xFF1FD6F2),
+        Color(0xFFF0C933),
+        Color(0xFFE5801B),
+        Color(0xFFCF96FF),
+        Color(0xFFD55785),
+        Color(0xFF25B0E0),
+        Color(0xFF2BD099),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -837,16 +840,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       surfaceContainerHigh: Color(0xFFE8E8E8),
       surfaceContainerLow: Color(0xFFFFFFFF),
       timetableAccents: [
-        Color(0xFF5046E5),
-        Color(0xFF16A34A),
-        Color(0xFFD97706),
-        Color(0xFFDB2777),
-        Color(0xFF9333EA),
-        Color(0xFF0891B2),
-        Color(0xFFEA580C),
-        Color(0xFF0284C7),
-        Color(0xFFDC2626),
-        Color(0xFF059669),
+        Color(0xFF425CFE),
+        Color(0xFFD81876),
+        Color(0xFF8C10C9),
+        Color(0xFF0E7697),
+        Color(0xFF7F3800),
+        Color(0xFF237F26),
+        Color(0xFFAB5A07),
+        Color(0xFF046547),
+        Color(0xFFAD0E53),
+        Color(0xFF035598),
       ],
       geometry: ThemeGeometry(
         cardRadius: 10,
@@ -880,16 +883,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFF3A2440),
       dataRowColor: Color(0xFF241626),
       timetableAccents: [
-        Color(0xFFFF9A62),
-        Color(0xFF8FD694),
-        Color(0xFFFFC95E),
-        Color(0xFFF57FC4),
-        Color(0xFFB794FF),
-        Color(0xFF5ED3D0),
-        Color(0xFFFF6E7F),
-        Color(0xFF7FB2FF),
-        Color(0xFFFFB199),
-        Color(0xFFC6DB6B),
+        Color(0xFFDD742D),
+        Color(0xFFF57FC5),
+        Color(0xFFFDD165),
+        Color(0xFF70EDEC),
+        Color(0xFF7DBC7A),
+        Color(0xFF7DB2FF),
+        Color(0xFFFEBBA4),
+        Color(0xFFBFC847),
+        Color(0xFFAB8AF6),
+        Color(0xFFFE906E),
       ],
     ),
     light: _ThemeColors(
@@ -912,16 +915,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFFFFFFF),
       dataRowColor: Color(0xFFFFF1EA),
       timetableAccents: [
-        Color(0xFFC2491D),
-        Color(0xFF3E8A46),
-        Color(0xFFA66A00),
-        Color(0xFFB03A8C),
-        Color(0xFF7A4BC9),
-        Color(0xFF11807E),
-        Color(0xFFC4233F),
-        Color(0xFF2F6FC4),
-        Color(0xFFA8573F),
-        Color(0xFF6C7C14),
+        Color(0xFFBC4E02),
+        Color(0xFF476BD5),
+        Color(0xFF0A7776),
+        Color(0xFF644700),
+        Color(0xFF822991),
+        Color(0xFFDA077B),
+        Color(0xFF1B5D34),
+        Color(0xFF8A5C4B),
+        Color(0xFF6D43C4),
+        Color(0xFF5E7618),
       ],
     ),
   ),
@@ -946,16 +949,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFF21362A),
       dataRowColor: Color(0xFF142119),
       timetableAccents: [
-        Color(0xFF7EDC9A),
-        Color(0xFF6FC3F0),
-        Color(0xFFE3C567),
-        Color(0xFFF28FB8),
-        Color(0xFFB79CF5),
-        Color(0xFF5ED6C4),
-        Color(0xFFFF7B72),
-        Color(0xFFF0A36B),
-        Color(0xFFC5D96B),
-        Color(0xFF8FB0FF),
+        Color(0xFF50BB7F),
+        Color(0xFFF789C4),
+        Color(0xFF4FEBEC),
+        Color(0xFFFF9823),
+        Color(0xFF92AEFE),
+        Color(0xFFCFE976),
+        Color(0xFFCD894E),
+        Color(0xFFB488E2),
+        Color(0xFF54C6E1),
+        Color(0xFFDDC166),
       ],
     ),
     light: _ThemeColors(
@@ -978,16 +981,16 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFFFFFFFF),
       dataRowColor: Color(0xFFEDF6EE),
       timetableAccents: [
-        Color(0xFF23783F),
-        Color(0xFF1F6FB0),
-        Color(0xFF8A6A0B),
-        Color(0xFFB83A72),
-        Color(0xFF7048BF),
-        Color(0xFF0F7F78),
-        Color(0xFFC4302B),
-        Color(0xFFB0541C),
-        Color(0xFF5E7A12),
-        Color(0xFF3F5FC4),
+        Color(0xFF2D8147),
+        Color(0xFF893E03),
+        Color(0xFF055051),
+        Color(0xFFB43F8A),
+        Color(0xFF6730A7),
+        Color(0xFF1E77B3),
+        Color(0xFF4354C4),
+        Color(0xFF9A025A),
+        Color(0xFF8B6B10),
+        Color(0xFF4E5F37),
       ],
     ),
   ),
@@ -1173,15 +1176,18 @@ ThemeData _buildTheme(_ThemeColors c) {
   Color? warmOrNull(Color? color) => color == null ? null : warm(color, 0.04);
   final background = warm(c.background, isDark ? 0.04 : 0.05);
   final surface = warm(c.surface, isDark ? 0.05 : 0.02);
+  // Both are used for text, so both have to be readable.
+  final primary = readableAccent(c.primary, surface);
+  final error = readableAccent(c.error, surface);
   final inputFill = warm(c.inputFill ?? c.surface, isDark ? 0.04 : 0.01);
 
   final onSurface = readableOn(surface, c.onSurface);
   final labelColor =
       c.labelColor == null ? null : readableAccent(c.labelColor!, surface);
-  final onPrimary = readableOn(c.primary, c.onPrimary);
+  final onPrimary = readableOn(primary, c.onPrimary);
   final onSecondary = readableOn(c.secondary, c.onSecondary);
   final onTertiary = readableOn(c.tertiary, c.onTertiary);
-  final onError = readableOn(c.error, c.onError);
+  final onError = readableOn(error, c.onError);
   final textTheme = _buildTextTheme(onSurface, g);
 
   // The palettes don't set every Material 3 role, and unset ones fall back to
@@ -1200,10 +1206,10 @@ ThemeData _buildTheme(_ThemeColors c) {
   Color onContainer(Color accent, Color container) =>
       readableOn(container, isDark ? accent : darken(accent, 0.24));
 
-  final primaryContainer = tintedSurface(c.primary, containerAlpha);
+  final primaryContainer = tintedSurface(primary, containerAlpha);
   final secondaryContainer = tintedSurface(c.secondary, containerAlpha);
   final tertiaryContainer = tintedSurface(c.tertiary, containerAlpha);
-  final errorContainer = tintedSurface(c.error, containerAlpha);
+  final errorContainer = tintedSurface(error, containerAlpha);
 
   final Color surfaceContainerLowest;
   final Color surfaceContainerLow;
@@ -1237,8 +1243,8 @@ ThemeData _buildTheme(_ThemeColors c) {
   }
 
   // One tint for everything that can be clicked. Widgets don't set their own.
-  final hover = c.primary.withValues(alpha: isDark ? 0.09 : 0.07);
-  final press = c.primary.withValues(alpha: isDark ? 0.14 : 0.11);
+  final hover = primary.withValues(alpha: isDark ? 0.09 : 0.07);
+  final press = primary.withValues(alpha: isDark ? 0.14 : 0.11);
   final ink = WidgetStateProperty.resolveWith<Color?>((states) {
     if (states.contains(WidgetState.pressed) ||
         states.contains(WidgetState.focused)) {
@@ -1259,12 +1265,12 @@ ThemeData _buildTheme(_ThemeColors c) {
     focusColor: press,
     colorScheme: (isDark ? const ColorScheme.dark() : const ColorScheme.light())
         .copyWith(
-          primary: c.primary,
+          primary: primary,
           secondary: c.secondary,
           tertiary: c.tertiary,
           onTertiary: onTertiary,
           surface: surface,
-          error: c.error,
+          error: error,
           onPrimary: onPrimary,
           onSecondary: onSecondary,
           onSurface: onSurface,
@@ -1277,18 +1283,18 @@ ThemeData _buildTheme(_ThemeColors c) {
           surfaceContainerHighest: surfaceContainerHighest,
           // Derived roles — see the block above _buildTheme's return.
           primaryContainer: primaryContainer,
-          onPrimaryContainer: onContainer(c.primary, primaryContainer),
+          onPrimaryContainer: onContainer(primary, primaryContainer),
           secondaryContainer: secondaryContainer,
           onSecondaryContainer: onContainer(c.secondary, secondaryContainer),
           tertiaryContainer: tertiaryContainer,
           onTertiaryContainer: onContainer(c.tertiary, tertiaryContainer),
           errorContainer: errorContainer,
-          onErrorContainer: onContainer(c.error, errorContainer),
+          onErrorContainer: onContainer(error, errorContainer),
           // labelColor is the theme's muted text tone; null keeps the M3 default.
           onSurfaceVariant: labelColor,
           outlineVariant: c.outline.withValues(alpha: 0.45),
-          surfaceTint: c.primary,
-          inversePrimary: c.primary,
+          surfaceTint: primary,
+          inversePrimary: primary,
         ),
     appBarTheme: AppBarTheme(
       backgroundColor: background,
@@ -1351,7 +1357,7 @@ ThemeData _buildTheme(_ThemeColors c) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: c.primary,
+        backgroundColor: primary,
         foregroundColor: c.buttonForeground ?? onPrimary,
         elevation: c.buttonElevation,
         shape: RoundedRectangleBorder(
@@ -1368,17 +1374,17 @@ ThemeData _buildTheme(_ThemeColors c) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: c.primary,
+        foregroundColor: primary,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(g.buttonRadius),
         ),
       ).copyWith(overlayColor: ink),
     ),
     tabBarTheme: TabBarThemeData(
-      indicatorColor: c.primary,
+      indicatorColor: primary,
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: Colors.transparent,
-      labelColor: c.primary,
+      labelColor: primary,
       unselectedLabelColor: labelColor ?? onSurface.withValues(alpha: 0.7),
       labelStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       unselectedLabelStyle: textTheme.labelLarge,
@@ -1392,7 +1398,7 @@ ThemeData _buildTheme(_ThemeColors c) {
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) =>
               states.contains(WidgetState.selected)
-                  ? onContainer(c.primary, primaryContainer)
+                  ? onContainer(primary, primaryContainer)
                   : labelColor ?? onSurface,
         ),
         backgroundColor: WidgetStateProperty.resolveWith(
@@ -1405,7 +1411,7 @@ ThemeData _buildTheme(_ThemeColors c) {
           (states) => BorderSide(
             color:
                 states.contains(WidgetState.selected)
-                    ? c.primary.withValues(alpha: 0.45)
+                    ? primary.withValues(alpha: 0.45)
                     : c.outline.withValues(alpha: 0.3),
           ),
         ),
@@ -1435,7 +1441,7 @@ ThemeData _buildTheme(_ThemeColors c) {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(g.inputRadius),
                 borderSide: BorderSide(
-                  color: c.primary,
+                  color: primary,
                   width: c.focusedBorderWidth,
                 ),
               ),
@@ -1452,12 +1458,12 @@ ThemeData _buildTheme(_ThemeColors c) {
             ? ChipThemeData(
               backgroundColor: c.chipBgColor ?? inputFill,
               selectedColor: primaryContainer,
-              checkmarkColor: onContainer(c.primary, primaryContainer),
+              checkmarkColor: onContainer(primary, primaryContainer),
               labelStyle: textTheme.labelLarge?.copyWith(color: onSurface),
               secondaryLabelStyle: textTheme.labelLarge?.copyWith(
                 color:
                     c.chipSecondaryLabel ??
-                    onContainer(c.primary, primaryContainer),
+                    onContainer(primary, primaryContainer),
               ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(g.chipRadius),
@@ -1480,16 +1486,16 @@ ThemeData _buildTheme(_ThemeColors c) {
             ? ExpansionTileThemeData(
               backgroundColor: c.headingRowColor!,
               collapsedBackgroundColor: c.dataRowColor!,
-              iconColor: c.primary,
+              iconColor: primary,
               collapsedIconColor: c.collapsedIconColor ?? labelColor,
             )
             : null,
-    progressIndicatorTheme: ProgressIndicatorThemeData(color: c.primary),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
     dividerTheme: DividerThemeData(color: c.outline.withValues(alpha: 0.4)),
     listTileTheme: ListTileThemeData(
       iconColor: labelColor,
-      selectedColor: c.primary,
-      selectedTileColor: c.primary.withValues(alpha: 0.09),
+      selectedColor: primary,
+      selectedTileColor: primary.withValues(alpha: 0.09),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(g.buttonRadius),
       ),
@@ -1530,7 +1536,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: c.primary,
+      backgroundColor: primary,
       foregroundColor: onPrimary,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(g.buttonRadius + 4),
@@ -1539,7 +1545,7 @@ ThemeData _buildTheme(_ThemeColors c) {
     snackBarTheme: SnackBarThemeData(
       backgroundColor: surfaceContainerHighest,
       contentTextStyle: textTheme.bodyMedium?.copyWith(color: onSurface),
-      actionTextColor: c.primary,
+      actionTextColor: primary,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(g.cardRadius),
@@ -1556,7 +1562,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       fillColor: WidgetStateProperty.resolveWith(
         (states) =>
             states.contains(WidgetState.selected)
-                ? c.primary
+                ? primary
                 : Colors.transparent,
       ),
       checkColor: WidgetStateProperty.all(onPrimary),
@@ -1578,7 +1584,7 @@ ThemeData _buildTheme(_ThemeColors c) {
         if (states.contains(WidgetState.disabled)) {
           return onSurface.withValues(alpha: 0.12);
         }
-        if (states.contains(WidgetState.selected)) return c.primary;
+        if (states.contains(WidgetState.selected)) return primary;
         return surfaceContainerHighest;
       }),
       trackOutlineColor: WidgetStateProperty.resolveWith((states) {
@@ -1595,25 +1601,25 @@ ThemeData _buildTheme(_ThemeColors c) {
         if (states.contains(WidgetState.disabled)) {
           return onSurface.withValues(alpha: 0.38);
         }
-        if (states.contains(WidgetState.selected)) return c.primary;
+        if (states.contains(WidgetState.selected)) return primary;
         return onSurface.withValues(alpha: 0.6);
       }),
     ),
     sliderTheme: SliderThemeData(
-      activeTrackColor: c.primary,
+      activeTrackColor: primary,
       inactiveTrackColor: onSurface.withValues(alpha: 0.2),
-      thumbColor: c.primary,
-      overlayColor: c.primary.withValues(alpha: 0.14),
+      thumbColor: primary,
+      overlayColor: primary.withValues(alpha: 0.14),
     ),
     datePickerTheme: DatePickerThemeData(
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       headerBackgroundColor: surfaceContainerLow,
       headerForegroundColor: onSurface,
-      todayForegroundColor: WidgetStatePropertyAll(c.primary),
-      todayBorder: BorderSide(color: c.primary),
+      todayForegroundColor: WidgetStatePropertyAll(primary),
+      todayBorder: BorderSide(color: primary),
       dayBackgroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? c.primary : null,
+        (states) => states.contains(WidgetState.selected) ? primary : null,
       ),
       dayForegroundColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? onPrimary : null,
@@ -1625,7 +1631,7 @@ ThemeData _buildTheme(_ThemeColors c) {
     timePickerTheme: TimePickerThemeData(
       backgroundColor: surface,
       dialBackgroundColor: surfaceContainerLow,
-      dialHandColor: c.primary,
+      dialHandColor: primary,
       hourMinuteColor: surfaceContainerHigh,
       hourMinuteTextColor: onSurface,
       shape: RoundedRectangleBorder(
@@ -1667,7 +1673,7 @@ ThemeData _buildTheme(_ThemeColors c) {
           c.timetableAccents!,
           areas: AreaColors.from(
             c.timetableAccents!,
-            primary: c.primary,
+            primary: primary,
             background: background,
           ),
         ),

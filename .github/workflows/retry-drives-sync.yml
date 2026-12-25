@@ -1,0 +1,20 @@
+name: Retry Acad Drives sync
+
+# GitHub sometimes stops a machine mid-run ("received a shutdown signal"), as on
+# 21 Dec 2026. The sync picks up where it stopped, so run it once more.
+on:
+  workflow_run:
+    workflows: [Acad Drives sync]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh run rerun ${{ github.event.workflow_run.id }} --repo ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}

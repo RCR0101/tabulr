@@ -42,7 +42,6 @@ void main() {
     CourseAnnouncementsScreen.timetablesForTest = null;
     CourseAnnouncementsScreen.announcementsStreamForTest = null;
     CourseAnnouncementsScreen.reputationStreamForTest = null;
-    CourseAnnouncementsScreen.authorTiersForTest = null;
     CourseAnnouncementsScreen.authorUidForTest = null;
 
     CourseCatalogScreen.poolsForTest = null;
@@ -109,9 +108,6 @@ void main() {
         () => Stream.value(UserReputation.empty('me'));
     CourseAnnouncementsScreen.announcementsStreamForTest =
         (_, __) => Stream.value([sampleAnnouncement()]);
-    CourseAnnouncementsScreen.authorTiersForTest = {
-      'user-author': TrustTier.newUser,
-    };
     CourseAnnouncementsScreen.authorUidForTest = 'someone-else';
 
     final calendar = AppWorkspaces.of(AppWorkspace.calendar);

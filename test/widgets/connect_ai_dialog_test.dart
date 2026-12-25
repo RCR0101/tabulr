@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/models/user_profile.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
-import 'package:timetable_maker/services/ui/toast_service.dart';
+import 'package:timetable_maker/widgets/common/app_toast.dart';
 import 'package:timetable_maker/widgets/connect_ai_dialog.dart';
 
 import '../helpers/preview_harness.dart';
@@ -38,7 +38,7 @@ void main() {
           body: Builder(
             builder: (context) => TextButton(
               onPressed: () {
-                ToastService.init(context); // as AppShell does
+                AppToast.init(context); // as AppShell does
                 ConnectAi.show(
                   context,
                   open: (u) async => opened.add(u),

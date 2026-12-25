@@ -4,6 +4,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../models/timetable.dart';
 import '../../models/course.dart';
 import '../../models/timetable_stats.dart';
+import '../../services/ui/responsive_service.dart';
 import '../../utils/design_constants.dart';
 
 class TimetableLibraryCard extends StatefulWidget {
@@ -346,7 +347,9 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             onTap: widget.onStats,
             borderRadius: AppDesign.buttonBorderRadius(context),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: EdgeInsets.symmetric(
+                vertical: ResponsiveService.isMobile(context) ? 14 : 6,
+              ),
               child: Row(
                 children: [
                   Icon(Icons.insights_rounded, size: 16, color: scheme.primary),

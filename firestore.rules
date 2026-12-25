@@ -11,7 +11,8 @@ service cloud.firestore {
     }
 
     // A non-BITS Google account owns users/ext_<uid> (AuthService.docIdFor):
-    // its own timetables, CGPA, profile and settings, nothing shared.
+    // its own timetables, CGPA, profile and settings, plus the share and
+    // calendar links it makes for those timetables, and its problem reports.
     function isOwner(userId) {
       return (isBitsEmail() && userId != '' && userId == userDocId())
         || (request.auth != null && !isBitsEmail()
@@ -127,10 +128,10 @@ service cloud.firestore {
     // Signed-in only: names, chambers and full teaching schedules. The Prof
     // Chambers screen is already behind auth in the UI (app_shell.dart), but the
     // old catch-all left the whole directory scrapable by anyone with the URL.
-    // `request.auth != null` rather than isBitsEmail(), so an account the app
-    // treats as authenticated never hits a screen the rules refuse to serve.
+    // isSignedIn() rather than isBitsEmail(), so an account the app treats as
+    // authenticated never hits a screen the rules refuse to serve.
     match /reference/professors/{sub=**} {
-      allow read: if request.auth != null;
+      allow read: if isSignedIn();
       allow write: if isAdmin() && writesAllowed();
     }
 
@@ -197,43 +198,28 @@ service cloud.firestore {
             || request.resource.data.source.referenceId.size() <= 200);
       allow delete: if false;
       allow update: if false;
-
-      match /votes/{visitorUid} {
-        allow read: if isBitsEmail();
-        allow write: if false;
-      }
-      match /flags/{flagUid} {
-        allow read: if isBitsEmail();
-        allow write: if false;
-      }
-      match /verifications/{verifUid} {
-        allow read: if isBitsEmail();
-        allow write: if false;
-      }
     }
 
-    // Collection-group reads so a user can fetch their OWN vote/flag/verification
-    // across all announcements in one query each (see fetchUserStates). Without
-    // these, that lookup costs 3 point reads per announcement. Scoped to the
-    // caller's own documents; writes still only via Cloud Functions.
+    // Votes, flags and verifications say who thought what of whose post, so
+    // each student reads only their own, in one collection-group query apiece
+    // (fetchUserStates). Written only by Cloud Functions.
     match /{path=**}/votes/{voteId} {
-      allow read: if isBitsEmail() && voteId == userDocId();
+      allow read: if isBitsEmail() && resource.data.uid == userDocId();
       allow write: if false;
     }
     match /{path=**}/flags/{flagId} {
-      allow read: if isBitsEmail() && flagId == userDocId();
+      allow read: if isBitsEmail() && resource.data.uid == userDocId();
       allow write: if false;
     }
     match /{path=**}/verifications/{verifId} {
-      allow read: if isBitsEmail() && verifId == userDocId();
+      allow read: if isBitsEmail() && resource.data.uid == userDocId();
       allow write: if false;
     }
 
     // Reputation — writes only via Cloud Functions (Admin SDK).
-    // `get` not `read`: `read` covers list, which let any student enumerate
-    // every score and event log. Nothing here is read by anything but id.
+    // Own only: the event log and suspensions are nobody else's business.
     match /reputation/{uid} {
-      allow get: if isBitsEmail();
+      allow get: if isBitsEmail() && uid == userDocId();
       allow list: if false;
       allow write: if false;
     }
@@ -242,8 +228,10 @@ service cloud.firestore {
     // list is the scrape target (122k docs), and guests never see the screen.
     match /acad_drives_files/{docId} {
       // By id only (bookmarks). Listing would hand out the whole catalogue
-      // around the worker's rate limit.
-      allow get: if isSignedIn();
+      // around the worker's rate limit. Files taken down for holding students'
+      // marks or ids stay unreadable, address included.
+      allow get: if isSignedIn()
+        && (resource == null || resource.data.get('duplicateOf', null) != 'private');
       allow list: if false;
       allow write: if false;
     }
@@ -360,18 +348,26 @@ service cloud.firestore {
     // Shared timetables. `get` not `read`: the share code is an unguessable
     // UUIDv4, but `read` also grants `list`, which let any student enumerate
     // every share — owner name, f-number, schedule — regardless of the code.
+    //
+    // Anyone with the link reads the whole document, so `ownerId` is the
+    // Firebase uid, which says nothing about the person. Older shares (and app
+    // versions still open in a tab) hold a BITS id: those open for BITS
+    // accounts only, until the owner shares again.
     match /shared_timetables/{docId} {
-      allow get: if isBitsEmail();
+      function ownsShare(ownerId) {
+        return (isSignedIn() && ownerId == request.auth.uid) || isOwner(ownerId);
+      }
+      function validShare() {
+        return request.resource.data.keys().hasOnly(['name', 'ownerName', 'ownerId',
+            'campus', 'sections', 'creditBasis', 'term', 'createdAt'])
+          && ownsShare(request.resource.data.ownerId);
+      }
+      allow get: if isBitsEmail() || (isSignedIn()
+        && (resource == null || resource.data.ownerId.matches('ext_.*|[A-Za-z0-9]{28}')));
       allow list: if false;
-      allow create: if isBitsEmail() && writesAllowed()
-        && request.resource.data.keys().hasOnly(['name', 'ownerName', 'ownerId',
-          'campus', 'sections', 'creditBasis', 'term', 'createdAt'])
-        && request.resource.data.ownerId == userDocId();
-      allow update: if isBitsEmail() && writesAllowed()
-        && resource.data.ownerId == userDocId()
-        && request.resource.data.ownerId == userDocId();
-      allow delete: if isBitsEmail() && writesAllowed()
-        && resource.data.ownerId == userDocId();
+      allow create: if writesAllowed() && validShare();
+      allow update: if writesAllowed() && ownsShare(resource.data.ownerId) && validShare();
+      allow delete: if writesAllowed() && ownsShare(resource.data.ownerId);
     }
 
     // Minor programmes — reference data from the Bulletin. Signed-in only
@@ -383,16 +379,16 @@ service cloud.firestore {
 
     // Bug reports — authors file and read their own; admins read all and can
     // only advance the status. Nothing is deletable from the client.
-    // Author checks are isBitsEmail(), not `request.auth != null`: with the old
+    // Author checks are isOwner(), not `request.auth != null`: with the old
     // 'D' fall-through in userDocId(), a bare non-null check let any Google
     // account with a matching local part read a Dubai student's private thread.
     match /bug_reports/{reportId} {
       allow read: if isAdmin() ||
-        (isBitsEmail() && resource.data.authorUid == userDocId());
-      allow create: if isBitsEmail() && writesAllowed()
+        isOwner(resource.data.authorUid);
+      allow create: if writesAllowed()
         && request.resource.data.keys().hasOnly(['authorUid', 'authorEmail',
           'category', 'subCategory', 'description', 'status', 'createdAt', 'updatedAt'])
-        && request.resource.data.authorUid == userDocId()
+        && isOwner(request.resource.data.authorUid)
         && request.resource.data.authorEmail == request.auth.token.email
         && request.resource.data.status == 'pending'
         && request.resource.data.category is string
@@ -413,8 +409,7 @@ service cloud.firestore {
           && request.resource.data.status in ['pending', 'in_review', 'dev_in_progress', 'fixed']
           && request.resource.data.get('hidden', false) is bool)
         ||
-        (isBitsEmail()
-          && resource.data.authorUid == userDocId()
+        (isOwner(resource.data.authorUid)
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['lastUserReplyAt']))
       );
@@ -428,7 +423,7 @@ service cloud.firestore {
           return get(/databases/$(database)/documents/bug_reports/$(reportId)).data;
         }
         function isReporter() {
-          return isBitsEmail() && report().authorUid == userDocId();
+          return isOwner(report().authorUid);
         }
 
         allow read: if isAdmin() || isReporter();
@@ -442,7 +437,7 @@ service cloud.firestore {
             (isAdmin() && request.resource.data.isAdmin == true
               && request.resource.data.authorUid == (userDocId() != '' ? userDocId() : 'ext_' + request.auth.uid))
             || (isReporter() && request.resource.data.isAdmin == false
-              && request.resource.data.authorUid == userDocId())
+              && isOwner(request.resource.data.authorUid))
           );
         // Threads are an audit trail — nothing is editable or removable.
         allow update, delete: if false;
@@ -470,19 +465,19 @@ service cloud.firestore {
     // calendarFeed function reads it with the Admin SDK. Owners may find,
     // create and revoke their own, and nothing else.
     match /calendar_feeds/{token} {
-      allow get, list: if isBitsEmail() && resource.data.owner == userDocId();
-      allow create: if isBitsEmail() && writesAllowed()
+      allow get, list: if isOwner(resource.data.owner);
+      allow create: if writesAllowed()
         && token.size() >= 20
         && request.resource.data.keys().hasOnly(['owner', 'timetableId', 'options', 'createdAt'])
-        && request.resource.data.owner == userDocId()
+        && isOwner(request.resource.data.owner)
         && request.resource.data.timetableId is string
         && request.resource.data.timetableId.size() > 0
         && request.resource.data.timetableId.size() < 100
         && (!('options' in request.resource.data) || request.resource.data.options is map);
-      allow update: if isBitsEmail() && writesAllowed()
-        && resource.data.owner == userDocId()
+      allow update: if writesAllowed()
+        && isOwner(resource.data.owner)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['options']);
-      allow delete: if isBitsEmail() && resource.data.owner == userDocId();
+      allow delete: if isOwner(resource.data.owner);
     }
 
     // A student's "this chamber is wrong" report. Admins accept or reject it

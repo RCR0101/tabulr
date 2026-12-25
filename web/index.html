@@ -504,9 +504,13 @@
 
       var version = '';
       try {
+        // Every worker but offline.js is a leftover that serves an old release.
         if ('serviceWorker' in navigator) {
           var regs = await navigator.serviceWorker.getRegistrations();
-          for (var r of regs) await r.unregister();
+          for (var r of regs) {
+            var worker = r.active || r.waiting || r.installing;
+            if (!worker || new URL(worker.scriptURL).pathname !== '/offline.js') await r.unregister();
+          }
         }
 
         // Some browsers/extensions (observed on Brave) silently stall this
@@ -572,6 +576,28 @@
       } catch (e) {}
     }
 
+    // Installing, from the app's own More menu. Android and desktop browsers
+    // hand over a prompt to show later; on iPhone it is done by hand.
+    var installPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      installPrompt = e;
+    });
+    window.addEventListener('appinstalled', function () { installPrompt = null; });
+    function installOffer() {
+      if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) return '';
+      if (installPrompt) return 'prompt';
+      var ua = navigator.userAgent;
+      var apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+      // Browsers inside other apps can't add to the Home Screen.
+      return apple && /Safari\//.test(ua) && !/Instagram|FBAN|FBAV|WhatsApp|Line\//.test(ua) ? 'apple' : '';
+    }
+    function installTabulr() {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      installPrompt = null; // good for one use
+    }
+
     window.addEventListener('flutter-first-frame', function () {
       booted = true;
       // Boot reached first frame — clear the watchdog's failure counter.
@@ -579,6 +605,10 @@
         localStorage.removeItem(BOOT_FAIL_KEY);
         localStorage.removeItem('boot_error');
       } catch (e) {}
+      // Only once the app runs, so it can never be what stops a start.
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/offline.js', { updateViaCache: 'none' }).catch(function () {});
+      }
       var el = document.getElementById('loading');
       if (!el) return;
       // Fade over the freshly-painted app instead of a hard cut, then remove

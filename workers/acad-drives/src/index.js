@@ -18,6 +18,7 @@ import { Meter } from './meter.js';
 export { Meter };
 
 const META_PREFIX = 'tabulr_meta/';
+const PRIVATE_PREFIX = 'tabulr_private/';
 const FILE_TOKEN_HOURS = 24;
 
 export default {
@@ -31,7 +32,7 @@ export default {
     const url = new URL(request.url);
     let key;
     try { key = decodeURIComponent(url.pathname.slice(1)); } catch { return json({ error: 'Not found' }, 404, cors); }
-    if (!key || key.includes('..')) return json({ error: 'Not found' }, 404, cors);
+    if (!key || key.includes('..') || key.startsWith(PRIVATE_PREFIX)) return json({ error: 'Not found' }, 404, cors);
 
     let userId;
     const isMeta = key.startsWith(META_PREFIX);
@@ -80,6 +81,8 @@ export default {
       }, 429, { ...cors, 'X-Limit': 'day' });
     }
 
+    if (!isMeta && await isBlocked(env, key)) return json({ error: 'Not found' }, 404, cors);
+
     const object = await env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
     if (!object) return json({ error: 'Not found' }, 404, cors);
 
@@ -101,6 +104,25 @@ export default {
     return new Response(request.method === 'HEAD' ? null : object.body, { status, headers });
   },
 };
+
+let blocked = { at: 0, hashes: new Set() };
+/**
+ * Whether [key] was taken down for holding students' marks or ids. The list
+ * (hashes, written by build-index) is read at most every ten minutes.
+ */
+export async function isBlocked(env, key, now = Date.now()) {
+  if (now - blocked.at > 600_000) {
+    try {
+      const obj = await env.BUCKET.get(`${PRIVATE_PREFIX}blocked.json`);
+      blocked = { at: now, hashes: new Set(obj ? await obj.json() : []) };
+    } catch (e) {
+      console.error('blocked list', e); // the last list still holds
+    }
+  }
+  if (!blocked.hashes.size) return false;
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  return blocked.hashes.has([...h.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join(''));
+}
 
 const spentToday = new Map(); // "<user> <kind>" -> day, so a refused user costs no more counting
 export async function overDaily(env, userId, kind) {

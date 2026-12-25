@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import '../../constants/app_constants.dart';
+import '../../models/acad_file.dart';
 import 'admin_audit_logger.dart';
 import 'auth_service.dart';
 import 'local_cache_service.dart';
@@ -12,7 +14,11 @@ class AcadDrivesService {
   factory AcadDrivesService() => _instance;
   AcadDrivesService._();
 
-  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
+  FirebaseFirestore get _firestore => firestoreForTest ?? FirebaseFirestore.instance;
+
+  /// Test seam: an in-memory Firestore.
+  @visibleForTesting
+  FirebaseFirestore? firestoreForTest;
   final LocalCacheService _localCache = LocalCacheService();
 
   static const _cacheKey = 'acad_drives_index';
@@ -36,7 +42,7 @@ class AcadDrivesService {
     if (token != null) fileToken = token;
     return response;
   }
-  List<Map<String, dynamic>>? _allCoursesCache;
+  List<AcadCourse>? _allCoursesCache;
   final Map<String, AcadCourseFiles> _filesCache = {};
 
   CollectionReference<Map<String, dynamic>> get _filesRef =>
@@ -48,15 +54,15 @@ class AcadDrivesService {
   /// How long the cached course index is served without refetching.
   static const _indexCacheHours = 6;
 
-  /// Every course with files: `{code, fileCount, driveCount, pyq?}`, where
-  /// `pyq` is `[count, firstYear?, lastYear?]`. Built by the crawler's
-  /// `build-index`.
-  Future<List<Map<String, dynamic>>> fetchAllCoursesData({bool refresh = false}) async {
+  /// Every course with files, from the crawler's `build-index`.
+  Future<List<AcadCourse>> fetchAllCoursesData({bool refresh = false}) async {
     if (!refresh) {
       if (_allCoursesCache != null) return _allCoursesCache!;
       final cached =
           await _localCache.read(_cacheKey, maxAgeHours: _indexCacheHours);
-      if (cached != null) return _allCoursesCache = cached;
+      if (cached != null) {
+        return _allCoursesCache = cached.map(AcadCourse.fromJson).toList();
+      }
     }
     final response = await authedGet(
       Uri.parse(AppUrls.acadDrivesIndexUrl),
@@ -66,19 +72,9 @@ class AcadDrivesService {
       throw Exception('Course index unavailable (${response.statusCode})');
     }
     final body = jsonDecode(response.body) as Map<String, dynamic>;
-    final courses = [
-      for (final e in body['courses'] as List)
-        {
-          'code': e['code'],
-          'fileCount': e['fileCount'] ?? 0,
-          'driveCount': e['driveCount'] ?? 0,
-          if (e['pyq'] is List) 'pyq': e['pyq'],
-          // Other codes with exactly the same files (cross-listings, old codes).
-          if (e['aliases'] is List) 'aliases': e['aliases'],
-        },
-    ];
+    final courses = (body['courses'] as List).cast<Map<String, dynamic>>();
     await _localCache.write(_cacheKey, courses);
-    return _allCoursesCache = courses;
+    return _allCoursesCache = courses.map(AcadCourse.fromJson).toList();
   }
 
   /// Must match `shardKey` in scripts/acad-drives/acad-drive-master.js.
@@ -146,9 +142,11 @@ class AcadDrivesService {
     return AcadCourseFiles(
       files: [
         for (final f in (body['files'] as List? ?? const []))
-          normalizeFile(
-            Map<String, dynamic>.from(f as Map),
-            drives[f['driveName']] as Map?,
+          AcadFile.fromJson(
+            normalizeFile(
+              Map<String, dynamic>.from(f as Map),
+              drives[f['driveName']] as Map?,
+            ),
           ),
       ],
       driveLinks: {
@@ -191,19 +189,36 @@ class AcadDrivesService {
     return file;
   }
 
-  Future<List<Map<String, dynamic>>> fetchFilesByIds(Set<String> fileIds) async {
+  Future<List<AcadFile>> fetchFilesByIds(Set<String> fileIds) async {
     if (fileIds.isEmpty) return [];
     // A session that only read the cached index has no link token yet.
     if (fileToken == null) await _refreshFileToken();
     if (fileToken == null) await fetchAllCoursesData(refresh: true);
     // One get per id: the rules refuse queries here, which would let anyone
     // page through every file.
-    final docs = await Future.wait([for (final id in fileIds) _filesRef.doc(id).read()]);
+    final docs = await Future.wait([
+      for (final id in fileIds)
+        _filesRef.doc(id).read().then<DocumentSnapshot<Map<String, dynamic>>?>(
+          (doc) => doc,
+          // A file taken down for holding students' marks: drop that bookmark,
+          // keep the rest.
+          onError: (Object e, StackTrace s) =>
+              e is FirebaseException && e.code == 'permission-denied'
+                  ? null
+                  : Error.throwWithStackTrace(e, s),
+        ),
+    ]);
     return [
-      for (final doc in docs)
-        // Marks lists taken out of Acad Drives stay out of bookmarks too.
+      for (final doc in docs.nonNulls)
         if (doc.data() case final data? when data['duplicateOf'] != 'private')
-          normalizeFile({'id': doc.id, ...data}),
+          AcadFile.fromJson(
+            normalizeFile({
+              'id': doc.id,
+              ...data,
+              if (data['uploadedAt'] case final Timestamp t)
+                'uploadedAt': t.toDate().toIso8601String(),
+            }),
+          ),
     ];
   }
 
@@ -215,7 +230,7 @@ class AcadDrivesService {
 
   /// Lays every admin correction over [files], for the admin who made them:
   /// students get them from the next index build. Admins only, by the rules.
-  Future<void> applyTagFixes(List<Map<String, dynamic>> files) async {
+  Future<void> applyTagFixes(List<AcadFile> files) async {
     final fixes = _fixes ??= {
       for (final d in (await _firestore
               .collection(FirestoreCollections.acadDrivesOverrides)
@@ -224,19 +239,8 @@ class AcadDrivesService {
         d.id: d.data(),
     };
     for (final f in files) {
-      if (fixes[f['id']] case final fix?) applyTags(f, fix);
+      if (fixes[f.id] case final fix?) f.applyTags(fix);
     }
-  }
-
-  /// Mirrors applyOverride in scripts/acad-drives/acad-drive-master.js.
-  static void applyTags(Map<String, dynamic> file, Map<String, dynamic> tags) {
-    for (final k in const [
-      'resource_type', 'exam', 'acad_year', 'semester', 'course_codes', 'tags',
-    ]) {
-      if (tags.containsKey(k)) file[k] = tags[k];
-    }
-    // `year` is only a fallback for when the term isn't known.
-    if (tags.containsKey('acad_year')) file['year'] = null;
   }
 
   /// Saves an admin's tags for one file. They outlive every later crawl.
@@ -340,7 +344,7 @@ class AcadDrivesService {
 
 /// One course's files and the Drive folder link of each source drive.
 class AcadCourseFiles {
-  final List<Map<String, dynamic>> files;
+  final List<AcadFile> files;
   final Map<String, String> driveLinks;
   const AcadCourseFiles({required this.files, required this.driveLinks});
 }

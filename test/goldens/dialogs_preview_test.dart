@@ -1,3 +1,4 @@
+import 'package:timetable_maker/models/acad_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
@@ -98,7 +99,7 @@ final _popups = <String, void Function(BuildContext)>{
         builder: (_) => const ImportTimetableDialog(),
       ),
   'tags':
-      (c) => showAcadTagEditor(c, const {
+      (c) => showAcadTagEditor(c, AcadFile.fromJson({
         'name': 'Midsem 2024 solutions.pdf',
         'resource_type': 'pyq',
         'exam': 'midsem',
@@ -106,7 +107,7 @@ final _popups = <String, void Function(BuildContext)>{
         'semester': 1,
         'course_codes': ['CS F211'],
         'tags': ['Open book'],
-      }),
+      })),
   'options':
       (c) => AppDialog.adaptive<void>(
         context: c,

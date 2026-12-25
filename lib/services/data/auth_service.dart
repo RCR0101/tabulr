@@ -5,10 +5,9 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import '../../constants/app_constants.dart';
+import 'local_cache_service.dart';
 import 'user_settings_service.dart';
 import '../ui/secure_logger.dart';
-import '../ui/tutorial_service.dart';
-import '../../widgets/command_palette.dart';
 import '../ui/remote_log_sink.dart';
 
 enum AuthSignInResult { signedIn, cancelled, redirecting }
@@ -35,7 +34,10 @@ class AuthService {
   AuthService._internal();
 
   /// Resolved on use: `FirebaseAuth.instance` throws before Firebase is up.
-  FirebaseAuth get _firebaseAuth => FirebaseAuth.instance;
+  FirebaseAuth get _firebaseAuth => authForTest ?? FirebaseAuth.instance;
+
+  @visibleForTesting
+  FirebaseAuth? authForTest;
   late final GoogleSignIn _googleSignIn;
 
   // Session-only guest mode tracker (not persisted)
@@ -258,6 +260,10 @@ class AuthService {
     }
   }
 
+  /// Clears what the interface remembers about the account. Set in main.dart,
+  /// so this service doesn't depend on widgets.
+  static void Function()? onSignedOut;
+
   Future<void> signOut() async {
     _isCurrentlyGuest = false;
 
@@ -287,12 +293,16 @@ class AuthService {
       await prefs.remove(StorageKeys.isAuthenticated);
       await prefs.remove(StorageKeys.isGuest);
       for (final key in prefs.getKeys().toList()) {
-        if (key.startsWith(StorageKeys.cgpaDraftPrefix)) await prefs.remove(key);
+        if (key.startsWith(StorageKeys.cgpaDraftPrefix) ||
+            key.startsWith(StorageKeys.cgpaTargetPrefix)) {
+          await prefs.remove(key);
+        }
       }
+      // Seating plans and staff details that only signed-in accounts may read.
+      await LocalCacheService().invalidateAll();
 
       // These singletons would otherwise carry over to the next account.
-      TutorialService().reset();
-      CommandPaletteActions.setSavedTimetables(const []);
+      onSignedOut?.call();
       await UserSettingsService().clearSettings();
 
       // Notify auth method chosen listeners after clearing guest mode
@@ -333,7 +343,7 @@ class AuthService {
   String? get userDocId => docIdFor(currentUser);
 
   /// The BITS id, or null for a non-BITS account: shared, campus-wide
-  /// features (sharing, bug reports, announcements, calendar feeds) key on it.
+  /// features (announcements, reputation) key on it.
   String? get bitsDocId => deriveUserDocId(currentUser?.email);
 
   bool get isBitsAccount => bitsDocId != null;

@@ -54,7 +54,6 @@ void main() {
     CourseAnnouncementsScreen.timetablesForTest = null;
     CourseAnnouncementsScreen.announcementsStreamForTest = null;
     CourseAnnouncementsScreen.reputationStreamForTest = null;
-    CourseAnnouncementsScreen.authorTiersForTest = null;
     CourseAnnouncementsScreen.authorUidForTest = null;
     CoursesMasterService().clear();
   });
@@ -159,9 +158,6 @@ void main() {
             createdAt: DateTime.now(),
           ),
         ]);
-    CourseAnnouncementsScreen.authorTiersForTest = {
-      'author-1': TrustTier.newUser,
-    };
     CourseAnnouncementsScreen.authorUidForTest = 'viewer';
   }
 

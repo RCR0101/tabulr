@@ -171,7 +171,11 @@ class _TimetableGridState extends State<TimetableGrid>
   /// [_GridFocus.ghostKey] on its own. A day column is laid out again while the
   /// other sections are showing, and must not be for every hover.
   final _ghostKey = ValueNotifier<String?>(null);
-  void _syncGhostKey() => _ghostKey.value = _focus.value.ghostKey;
+  void _syncGhostKey() {
+    if (_ghostKey.value == _focus.value.ghostKey) return;
+    // The whole grid too: it may need rows and days for them (_measure).
+    setState(() => _ghostKey.value = _focus.value.ghostKey);
+  }
 
   /// The header scrolls under `NeverScrollableScrollPhysics`; the body drives it
   /// so the two axes stay locked without a linked-controller package.
@@ -303,10 +307,16 @@ class _TimetableGridState extends State<TimetableGrid>
     final vertical = widget.layout == TimetableLayout.vertical;
     var hours = blocks.visibleHours(showAll: widget.showAllHours);
     var days = blocks.visibleDays(showAll: widget.showAllHours);
-    if (_preview case final preview?) {
-      // Make room for every section of the course at once, so the week does
-      // not resize again on the way down its list.
-      final entries = preview.course.sections.expand((s) => s.schedule);
+    // Make room for every section that could be drawn, not just the classes
+    // already there. All of a previewed course at once, so the week does not
+    // resize again on the way down its list.
+    final source = _ghostSource(blocks);
+    final drawn = [
+      ...?_preview?.course.sections,
+      if (source != null) ..._alternativesFor(source),
+    ];
+    if (drawn.isNotEmpty) {
+      final entries = drawn.expand((s) => s.schedule);
       final lastHour = entries
           .expand((e) => e.hours)
           .where((h) => h <= TimetableBlockMap.lastHour)

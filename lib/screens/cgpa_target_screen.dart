@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../constants/app_constants.dart';
 import '../models/cgpa_data.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/app_tab_bar.dart';
@@ -34,7 +35,7 @@ class CgpaTargetScreen extends StatefulWidget {
   final String? profileId;
   final CgpaTargetTab initialTab;
 
-  static String _key(String? profileId) => 'cgpa_target_${profileId ?? 'main'}';
+  static String _key(String? profileId) => '${StorageKeys.cgpaTargetPrefix}${profileId ?? 'main'}';
 
   /// The target last set on this device, or null if none was.
   static Future<double?> savedTarget(String? profileId) async {

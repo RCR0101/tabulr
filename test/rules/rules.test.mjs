@@ -12,7 +12,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, limit, serverTimestamp,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, getDocs, query, where, limit, serverTimestamp,
 } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -174,19 +174,41 @@ await test("cannot delete someone else's share", async () => {
 });
 
 // ───────────────────────────────────────────────────────────────────────────
-group('reputation: scores are readable by id, not enumerable');
+group('reputation: each student reads only their own');
 
 await seed(async (db) => {
   await setDoc(doc(db, 'reputation/f20229999H'), { score: 42, events: [] });
 });
 
-await test('can read a single reputation doc', async () => {
-  await assertSucceeds(getDoc(doc(user(HYD), 'reputation/f20229999H')));
+await test('own score and event log only', async () => {
+  await assertSucceeds(getDoc(doc(user(OTHER), 'reputation/f20229999H')));
+  await assertFails(getDoc(doc(user(HYD), 'reputation/f20229999H')));
 });
 
 await test('CANNOT list every user reputation', async () => {
   await assertFails(getDocs(collection(user(HYD), 'reputation')));
 });
+
+group('votes, flags and verifications: own only');
+
+await seed(async (db) => {
+  for (const kind of ['votes', 'flags', 'verifications']) {
+    for (const uid of ['f20220123H', 'f20229999H']) {
+      await setDoc(doc(db, `announcements/a1/${kind}/${uid}`), { uid, reason: 'x' });
+    }
+  }
+});
+
+for (const kind of ['votes', 'flags', 'verifications']) {
+  await test(`${kind}: a student finds their own, and nobody else's`, async () => {
+    const mine = await getDocs(query(collectionGroup(user(HYD), kind), where('uid', '==', 'f20220123H')));
+    if (mine.size !== 1) throw new Error(`found ${mine.size}`);
+    await assertFails(getDocs(query(collectionGroup(user(HYD), kind), where('uid', '==', 'f20229999H'))));
+    await assertFails(getDocs(collectionGroup(user(HYD), kind)));
+    await assertFails(getDocs(collection(user(HYD), `announcements/a1/${kind}`)));
+    await assertFails(getDoc(doc(user(HYD), `announcements/a1/${kind}/f20229999H`)));
+  });
+}
 
 group('announcements: deletion is callable-only');
 
@@ -507,8 +529,64 @@ await test('a non-Google sign-in gets no ext_ doc', async () => {
   ));
 });
 
-await test('a gmail account still cannot share a timetable', async () => {
-  await assertFails(setDoc(doc(user(GMAIL), 'shared_timetables/abc'), { ownerId: 'ext_jane' }));
+await test('a gmail account shares its own timetables and opens links', async () => {
+  const mine = doc(user(GMAIL), 'shared_timetables/abc');
+  await assertSucceeds(setDoc(mine, { ownerId: 'ext_jane', name: 'x' }));
+  await assertSucceeds(updateDoc(mine, { name: 'y' }));
+  await assertSucceeds(getDoc(doc(user(HYD), 'shared_timetables/abc')));
+  // Its document still names a BITS id.
+  await assertFails(getDoc(doc(user(GMAIL), 'shared_timetables/2f8a1c04-aaaa-4bbb-8ccc-ddddeeeeffff')));
+  await assertSucceeds(getDoc(doc(user(GMAIL), 'shared_timetables/no-such-share')));
+  await assertFails(setDoc(doc(user(GMAIL), 'shared_timetables/forged3'), { ownerId: 'f20220123H', name: 'x' }));
+  await assertFails(setDoc(doc(user(GMAIL), 'shared_timetables/forged4'), { ownerId: 'ext_bob', name: 'x' }));
+  await assertFails(deleteDoc(doc(user(GMAIL), 'shared_timetables/2f8a1c04-aaaa-4bbb-8ccc-ddddeeeeffff')));
+  await assertFails(getDocs(collection(user(GMAIL), 'shared_timetables')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'shared_timetables/abc')));
+  await assertSucceeds(deleteDoc(mine));
+});
+
+await test('a share names its owner by account code, and replaces a BITS id with it', async () => {
+  const uid = 'Ab3'.repeat(9) + 'Z'; // 28 characters, as Firebase issues
+  const owner = env.authenticatedContext(uid, {
+    email: HYD, email_verified: true, firebase: { sign_in_provider: 'google.com' },
+  }).firestore();
+  const share = 'shared_timetables/coded';
+  await assertSucceeds(setDoc(doc(owner, share), { ownerId: 'f20220123H', name: 'old' }));
+  await assertFails(getDoc(doc(user(GMAIL), share)));
+  await assertSucceeds(setDoc(doc(owner, share), { ownerId: uid, name: 'new' }));
+  await assertSucceeds(getDoc(doc(user(GMAIL), share)));
+  await assertFails(updateDoc(doc(owner, share), { blob: 'x' }));
+  await assertFails(updateDoc(doc(user(OTHER), share), { name: 'mine now' }));
+  await assertFails(deleteDoc(doc(user(GMAIL), share)));
+  await assertFails(setDoc(doc(user(OTHER), 'shared_timetables/forged5'), { ownerId: uid, name: 'x' }));
+  await assertSucceeds(deleteDoc(doc(owner, share)));
+});
+
+await test('a gmail account files a problem, reads it and replies', async () => {
+  const mine = doc(user(GMAIL), 'bug_reports/jane');
+  const report = { authorUid: 'ext_jane', authorEmail: GMAIL, category: 'a', subCategory: 'b', description: 'c',
+    status: 'pending', createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  const say = (who, id, authorUid) => setDoc(doc(user(who), `bug_reports/jane/messages/${id}`),
+    { authorUid, body: 'hi', isAdmin: false, createdAt: serverTimestamp() });
+  await assertSucceeds(setDoc(mine, report));
+  await assertSucceeds(getDocs(query(collection(user(GMAIL), 'bug_reports'), where('authorUid', '==', 'ext_jane'))));
+  await assertSucceeds(say(GMAIL, 'm1', 'ext_jane'));
+  await assertSucceeds(updateDoc(mine, { lastUserReplyAt: serverTimestamp() }));
+  await assertFails(updateDoc(mine, { status: 'fixed' }));
+  await assertFails(getDoc(doc(user('bob@gmail.com'), 'bug_reports/jane')));
+  await assertFails(say('bob@gmail.com', 'm2', 'ext_bob'));
+  await assertFails(getDocs(collection(user(GMAIL), 'bug_reports')));
+  await assertFails(setDoc(doc(user(GMAIL), 'bug_reports/forged'), { ...report, authorUid: 'f20220123H' }));
+});
+
+await test('a gmail account makes, finds and turns off its own calendar link', async () => {
+  const link = doc(user(GMAIL), 'calendar_feeds/gmailgmailgmailgmail');
+  await assertSucceeds(setDoc(link, { owner: 'ext_jane', timetableId: 't1' }));
+  await assertSucceeds(getDocs(query(collection(user(GMAIL), 'calendar_feeds'), where('owner', '==', 'ext_jane'))));
+  await assertFails(getDocs(query(collection(user(GMAIL), 'calendar_feeds'), where('owner', '==', 'ext_bob'))));
+  await assertFails(getDoc(doc(user(HYD), 'calendar_feeds/gmailgmailgmailgmail')));
+  await assertFails(setDoc(doc(user(GMAIL), 'calendar_feeds/othersothersothers12'), { owner: 'ext_bob', timetableId: 't1' }));
+  await assertSucceeds(deleteDoc(link));
 });
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -565,6 +643,13 @@ await test('a signed-in user CANNOT list acad drive files in bulk', async () => 
   await assertFails(getDocs(query(collection(user(HYD), 'acad_drives_files'), limit(1))));
 });
 
+await test('a file taken down for holding marks is unreadable, address included', async () => {
+  await seed((db) => setDoc(doc(db, 'acad_drives_files/marks'), { storagePath: 'x/marks.xlsx', duplicateOf: 'private' }));
+  await seed((db) => setDoc(doc(db, 'acad_drives_files/copy'), { storagePath: 'x/a.pdf', duplicateOf: 'f1' }));
+  await assertFails(getDoc(doc(user(HYD), 'acad_drives_files/marks')));
+  await assertSucceeds(getDoc(doc(user(HYD), 'acad_drives_files/copy')));
+});
+
 await test('nobody reads the old drive index or tags collections', async () => {
   await assertFails(getDoc(doc(user(HYD), 'acad_drives_index/i1')));
   await assertFails(getDoc(doc(user(HYD), 'acad_drives_tags/t1')));
@@ -597,6 +682,11 @@ await test('an anonymous visitor CANNOT list the professor directory', async () 
 await test('an anonymous visitor CANNOT read a professor doc', async () => {
   await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),
     'reference/professors/hyderabad-entries/p1')));
+});
+
+await test('nor can an anonymous account', async () => {
+  const anon = env.authenticatedContext('anon2', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+  await assertFails(getDoc(doc(anon, 'reference/professors/hyderabad-entries/p1')));
 });
 
 await test('a signed-in user still sees the directory (the real flow)', async () => {

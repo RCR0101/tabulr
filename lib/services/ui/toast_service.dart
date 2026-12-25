@@ -1,34 +1,34 @@
 import 'package:flutter/material.dart';
-import '../../widgets/common/app_toast.dart' as toast;
 
-class ToastService {
-  static final ToastService _instance = ToastService._internal();
-  factory ToastService() => _instance;
-  ToastService._internal();
+enum ToastType { success, error, info, warning }
 
-  static void init(BuildContext context) {
-    toast.AppToast.init(context);
-  }
+typedef ToastPresenter = void Function({
+  required String message,
+  required ToastType type,
+  String? actionLabel,
+  VoidCallback? onAction,
+});
 
-  static void showSuccess(String message) {
-    toast.AppToast.showSuccess(message);
-  }
+/// Says something to the user from anywhere. What draws it is AppToast, which
+/// signs up here, so services don't depend on widgets.
+
+abstract final class ToastService {
+  static ToastPresenter? presenter;
+  static VoidCallback? dismisser;
+
+  static void showSuccess(String message) =>
+      presenter?.call(message: message, type: ToastType.success);
 
   /// Pass [actionLabel] + [onAction] to attach a button (e.g. "Override").
   /// Actionable toasts stay on screen longer so there is time to press it.
-  static void showError(String message, {String? actionLabel, VoidCallback? onAction}) {
-    toast.AppToast.showError(message, actionLabel: actionLabel, onAction: onAction);
-  }
+  static void showError(String message, {String? actionLabel, VoidCallback? onAction}) =>
+      presenter?.call(message: message, type: ToastType.error, actionLabel: actionLabel, onAction: onAction);
 
-  static void showInfo(String message) {
-    toast.AppToast.showInfo(message);
-  }
+  static void showInfo(String message) =>
+      presenter?.call(message: message, type: ToastType.info);
 
-  static void showWarning(String message, {String? actionLabel, VoidCallback? onAction}) {
-    toast.AppToast.showWarning(message, actionLabel: actionLabel, onAction: onAction);
-  }
+  static void showWarning(String message, {String? actionLabel, VoidCallback? onAction}) =>
+      presenter?.call(message: message, type: ToastType.warning, actionLabel: actionLabel, onAction: onAction);
 
-  static void cancel() {
-    toast.AppToast.dismiss();
-  }
+  static void cancel() => dismisser?.call();
 }

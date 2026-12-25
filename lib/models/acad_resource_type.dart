@@ -1,3 +1,5 @@
+import 'acad_file.dart';
+
 /// What a shared drive file is, as sorted by the crawler
 /// (`scripts/acad-drives/classify.js` writes `resource_type`). Keep the keys
 /// in sync with it.
@@ -31,28 +33,26 @@ String? acadExamLabel(String? exam) => switch (exam) {
       _ => null,
     };
 
-int? _asInt(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
-
 /// When a paper was set, as printed on it: "2022-23 · Sem 2", "2022-23", or
 /// a bare year when the term isn't known.
-String? acadTermLabel(Map<String, dynamic> file) {
-  final start = _asInt(file['acad_year']);
-  if (start == null) return _asInt(file['year'])?.toString();
+String? acadTermLabel(AcadFile file) {
+  final start = file.acadYear;
+  if (start == null) return file.year?.toString();
   final term = '$start-${((start + 1) % 100).toString().padLeft(2, '0')}';
-  final sem = file['semester'];
-  final s = sem == 'summer' ? 'Summer term' : sem is num ? 'Sem ${sem.toInt()}' : null;
+  final sem = file.semester;
+  final s = sem == 'summer' ? 'Summer term' : sem is int ? 'Sem $sem' : null;
   return s == null ? term : '$term · $s';
 }
 
 /// Orders files by when they were set (higher is newer; 0 when undated). A
 /// bare year sits between Sem 2 of the year before and Sem 1 of that year,
 /// since either could be meant.
-int acadTermKey(Map<String, dynamic> file) {
-  final start = _asInt(file['acad_year']);
+int acadTermKey(AcadFile file) {
+  final start = file.acadYear;
   if (start != null) {
-    return start * 4 + switch (file['semester']) { 2 => 2, 'summer' => 3, _ => 0 };
+    return start * 4 + switch (file.semester) { 2 => 2, 'summer' => 3, _ => 0 };
   }
-  final year = _asInt(file['year']);
+  final year = file.year;
   return year == null ? 0 : (year - 1) * 4 + 3;
 }
 
@@ -76,22 +76,22 @@ int acadTermKey(Map<String, dynamic> file) {
 
 /// The papers and solutions to save for one [exam], newest first. Stops at
 /// [maxFiles] or [maxBytes], so a phone can hold the zip while it is made.
-List<Map<String, dynamic>> acadExamPack(
-  List<Map<String, dynamic>> files,
+List<AcadFile> acadExamPack(
+  List<AcadFile> files,
   String exam, {
   int maxFiles = 30,
   int maxBytes = 120 * 1000 * 1000,
 }) {
   final wanted = files
       .where((f) =>
-          f['exam'] == exam &&
-          (f['resource_type'] == 'pyq' || f['resource_type'] == 'solutions'))
+          f.exam == exam &&
+          (f.type == AcadResourceType.pyq || f.type == AcadResourceType.solutions))
       .toList()
     ..sort((a, b) => acadTermKey(b).compareTo(acadTermKey(a)));
-  final out = <Map<String, dynamic>>[];
+  final out = <AcadFile>[];
   var bytes = 0;
   for (final f in wanted) {
-    final size = _asInt(f['size']) ?? 0;
+    final size = f.size;
     // One huge scan shouldn't end the pack early.
     if (bytes + size > maxBytes) continue;
     out.add(f);
@@ -104,31 +104,31 @@ List<Map<String, dynamic>> acadExamPack(
 /// Each past paper's solution, keyed by the paper's id and matched on exam,
 /// year and semester. When a term has several papers a solution goes to the
 /// closest name, and a paper with no clear match gets none.
-Map<String, Map<String, dynamic>> acadSolutionsFor(List<Map<String, dynamic>> files) {
-  String? key(Map<String, dynamic> f) =>
-      f['exam'] == null || f['acad_year'] == null || f['semester'] == null
+Map<String, AcadFile> acadSolutionsFor(List<AcadFile> files) {
+  String? key(AcadFile f) =>
+      f.exam == null || f.acadYear == null || f.semester == null
           ? null
-          : '${f['exam']}|${f['acad_year']}|${f['semester']}';
-  final solutions = <String, List<Map<String, dynamic>>>{};
-  final papers = <String, List<Map<String, dynamic>>>{};
+          : '${f.exam}|${f.acadYear}|${f.semester}';
+  final solutions = <String, List<AcadFile>>{};
+  final papers = <String, List<AcadFile>>{};
   for (final f in files) {
     final k = key(f);
     if (k == null) continue;
-    if (f['resource_type'] == 'solutions') (solutions[k] ??= []).add(f);
-    if (f['resource_type'] == 'pyq') (papers[k] ??= []).add(f);
+    if (f.type == AcadResourceType.solutions) (solutions[k] ??= []).add(f);
+    if (f.type == AcadResourceType.pyq) (papers[k] ??= []).add(f);
   }
-  final out = <String, Map<String, dynamic>>{};
+  final out = <String, AcadFile>{};
   for (final MapEntry(key: k, value: ps) in papers.entries) {
     final ss = solutions[k];
     if (ss == null) continue;
     if (ps.length == 1 && ss.length == 1) {
-      out[(ps.single['id'] ?? '').toString()] = ss.single;
+      out[ps.single.id] = ss.single;
       continue;
     }
     for (final s in ss) {
       final st = _nameTokens(s);
       var best = 0.0;
-      final winners = <Map<String, dynamic>>[];
+      final winners = <AcadFile>[];
       for (final p in ps) {
         final score = _nameMatch(_nameTokens(p), st);
         if (score > best) {
@@ -140,7 +140,7 @@ Map<String, Map<String, dynamic>> acadSolutionsFor(List<Map<String, dynamic>> fi
       }
       if (best < 0.5) continue;
       for (final p in winners) {
-        out.putIfAbsent((p['id'] ?? '').toString(), () => s);
+        out.putIfAbsent(p.id, () => s);
       }
     }
   }
@@ -154,8 +154,7 @@ const _pairingNoise = {
 
 /// A file name's words, without the extension, a "(1)" copy suffix, or the
 /// words that only say paper or solution.
-Set<String> _nameTokens(Map<String, dynamic> f) => (f['name'] ?? '')
-    .toString()
+Set<String> _nameTokens(AcadFile f) => f.name
     .toLowerCase()
     .replaceFirst(RegExp(r'\.[a-z0-9]+$'), '')
     .replaceAll(RegExp(r'\s*\(\d+\)$'), '')
@@ -189,9 +188,9 @@ Set<String> acadNameTokens(Iterable<String> instructors) {
 /// Whether a file's folders, drive or name mention one of [tokens] as a word
 /// ("Hota Lecture Slides", "DSA by Bhanu"). Matching is on whole words, so a
 /// token inside a longer word doesn't count.
-bool acadMentions(Map<String, dynamic> file, Set<String> tokens) {
+bool acadMentions(AcadFile file, Set<String> tokens) {
   if (tokens.isEmpty) return false;
-  final words = '${file['driveName'] ?? ''} ${file['path'] ?? ''}'
+  final words = '${file.driveName ?? ''} ${file.path}'
       .toUpperCase()
       .split(RegExp(r'[^A-Z]+'));
   return words.any(tokens.contains);

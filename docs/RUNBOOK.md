@@ -114,8 +114,16 @@ Students connect it themselves with **Connect AI** on My timetables.
   after an upload, open the app once on each campus.
 - **Repeat visits** depend on the cache headers in `firebase.json`. Files marked `public` are
   re-checked and answered with a short "not changed"; `no-cache` made Firebase send them whole.
-- **Backups.** Nothing in this repo backs up Firestore. Check
-  `gcloud firestore backups schedules list --database="(default)"` and add a schedule if it is empty.
+- **Backups.** Firestore is backed up daily and each backup is kept 7 days (set 25 Dec 2026; no restore
+  tested yet). Check with `gcloud firestore backups schedules list --database="(default)"`. A restore makes
+  a new database, and is useless without `ENCRYPTION_SECRET`, which is not in the backup.
+- **Downtime alerts.** Google Cloud Monitoring checks the site and both Workers every 5 minutes and emails
+  the "Tabulr owner" channel when one stays down. Change that address when you hand over.
+- **Firestore reads.** `node scripts/firebase-usage.mjs` shows each day's use. Students stay under the free
+  50,000 a day; a script that reads every Acad Drives file costs about 122,000 a run.
+- **Drives sync.** GitHub sometimes stops the weekly run; `retry-drives-sync.yml` starts it again once.
+- **Test browsers.** The image version in `ci.yml` (twice) and `deploy-production.yml` (twice) must match
+  `@playwright/test` in `e2e/package.json`.
 - **Budget alert.** Set one in Google Cloud Billing; it warns, it does not stop anything.
 - **Acad Drives sync** runs from GitHub Actions on a schedule. GitHub turns schedules off after 60
   days without a commit in a public repo: re-enable it under Actions. A green run can still hold

@@ -22,18 +22,9 @@ import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../widgets/app_shell.dart';
 import 'course_screen.dart';
-import '../services/ui/tutorial_service.dart';
+import '../widgets/tutorial_service.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/common/app_dropdown.dart';
-
-/// Whether an exam-seating entry covers [courseCode]. Combined exams are stored
-/// under one hyphen-joined code ("CS F211-MAC F242"), so any part matches.
-bool examCoversCourse(String examCourseCode, String courseCode) {
-  final target = normalizeCourseCode(courseCode);
-  if (target.isEmpty) return false;
-  return normalizeCourseCode(examCourseCode) == target ||
-      examCourseCodes(examCourseCode).any((c) => normalizeCourseCode(c) == target);
-}
 
 /// A combined exam's code with its slash restored for display. The stored id
 /// uses a hyphen.

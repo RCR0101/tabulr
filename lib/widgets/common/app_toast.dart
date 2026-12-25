@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'app_tappable.dart';
+import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
-
-enum ToastType { success, error, info, warning }
 
 class AppToast {
   AppToast._();
@@ -15,6 +14,8 @@ class AppToast {
 
   static void init(BuildContext context) {
     _overlayState = Overlay.of(context, rootOverlay: true);
+    ToastService.presenter = show;
+    ToastService.dismisser = dismiss;
   }
 
   static void show({
@@ -95,25 +96,6 @@ class AppToast {
       _currentState = null;
     }
   }
-
-  static void showSuccess(String message) =>
-      show(message: message, type: ToastType.success);
-  static void showError(String message, {String? actionLabel, VoidCallback? onAction}) =>
-      show(
-        message: message,
-        type: ToastType.error,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      );
-  static void showInfo(String message) =>
-      show(message: message, type: ToastType.info);
-  static void showWarning(String message, {String? actionLabel, VoidCallback? onAction}) =>
-      show(
-        message: message,
-        type: ToastType.warning,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      );
 }
 
 class _ToastOverlay extends StatefulWidget {

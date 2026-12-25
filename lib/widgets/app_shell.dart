@@ -4,7 +4,8 @@ import '../services/data/auth_service.dart';
 import '../services/data/cgpa_service.dart';
 import '../services/data/profile_service.dart';
 import '../services/ui/toast_service.dart';
-import '../services/ui/tutorial_service.dart';
+import 'common/app_toast.dart';
+import 'tutorial_service.dart';
 import '../screens/timetables_screen.dart';
 import '../screens/calendar_screen.dart' deferred as calendar_screen;
 import '../screens/cgpa_calculator_screen.dart'
@@ -301,7 +302,7 @@ class _AppShellState extends State<AppShell> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ToastService.init(context);
+      if (mounted) AppToast.init(context);
     });
   }
 

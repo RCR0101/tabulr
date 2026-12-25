@@ -22,6 +22,23 @@ void reloadIfUpdated() {
   } catch (_) {}
 }
 
+@JS('installOffer')
+external String _installOffer();
+
+/// How this browser can add Tabulr to the home screen: 'prompt', 'apple' (by
+/// hand), or '' when it can't or already has.
+String installOffer() {
+  try {
+    return _installOffer();
+  } catch (_) {
+    return '';
+  }
+}
+
+/// Shows the browser's own install prompt.
+@JS('installTabulr')
+external void installTabulr();
+
 web.EventListener? _beforeUnloadListener;
 
 void addBeforeUnloadListener(bool Function() shouldWarn) {

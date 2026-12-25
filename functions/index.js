@@ -247,13 +247,7 @@ function computeVerificationState(cw, dw) {
 const CLIENT_ALLOWED_EVENTS = new Set(["source_attached"]);
 
 exports.addReputationEvent = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
-  if (!request.auth) {
-    throw new HttpsError("unauthenticated", "Must be signed in");
-  }
-  const callerDocId = deriveUserDocId(request.auth.token.email);
-  if (!callerDocId) {
-    throw new HttpsError("permission-denied", "Unrecognized email domain");
-  }
+  const { docId: callerDocId } = requireCampusAuth(request);
 
   const { targetUid, type, points } = request.data;
   if (!targetUid || !type || points == null) {
@@ -299,13 +293,7 @@ exports.addReputationEvent = onCall({ region: REGION, maxInstances: 10, enforceA
 });
 
 exports.touchReputationActivity = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: false }, async (request) => {
-  if (!request.auth) {
-    throw new HttpsError("unauthenticated", "Must be signed in");
-  }
-  const callerDocId = deriveUserDocId(request.auth.token.email);
-  if (!callerDocId) {
-    throw new HttpsError("permission-denied", "Unrecognized email domain");
-  }
+  const { docId: callerDocId } = requireCampusAuth(request);
 
   const { targetUid } = request.data;
   if (!targetUid) {

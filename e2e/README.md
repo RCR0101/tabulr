@@ -28,6 +28,41 @@ the emulators keep running. Never deploy `build/web-e2e`.
 right Dart file, so that build also needs `--source-maps`. CI runs the suite in
 all 9 setups on every push to `main`.
 
+## Profiler (`profile/`)
+
+Where the time goes: opens the app and every page, scrolls, searches, edits a
+timetable and generates one, recording the processor in Chrome each time.
+
+```sh
+flutter build web --wasm --release --no-strip-wasm --source-maps --dart-define=E2E=true -o build/web-profile
+cd e2e
+npx playwright test -c playwright.profile.config.ts   # -g editor for one part
+node profile/report.mjs && open test-results/profile/report.html
+```
+
+The report ranks the paths and draws a flame graph for each. Every
+`.cpuprofile` beside it also opens in Chrome DevTools (Performance) or
+speedscope.app. The processor is slowed 4 times, like a cheap phone; `SLOWER=1`
+turns that off. Each run starts with an empty browser, so graphics programs are
+compiled from scratch, as on a first visit. The tests need Flutter's
+screen-reader labels on, which adds some work students don't have. Compare two
+runs on the same computer only, and never deploy `build/web-profile`.
+
+### Firebase reads and writes
+
+`profile/firebase.spec.ts` opens every page twice, then edits and saves a
+timetable, counting the documents Firestore sends and receives. `report.mjs`
+draws them in `test-results/firebase/report.html`. The made-up data is the size
+of a real campus only where `profile/seed.ts` makes it so. For real use by day,
+run `node scripts/firebase-usage.mjs`.
+
+### Phone checks and install pictures
+
+Both use the same config and build. `-g "tap areas"` lists anything under
+44 px that a phone user has to hit. `profile/screens.spec.ts` retakes the
+pictures shown before installing (`web/icons/screenshot-*.png`) with made-up
+data; look at them before committing.
+
 ## Release check (`tests/smoke.spec.ts`)
 
 Starts the real release build and fails on any crash. CI runs it on the files

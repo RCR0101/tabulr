@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../constants/app_constants.dart';
-import '../../widgets/app_destinations.dart';
-import '../../widgets/common/tutorial_overlay.dart';
-import '../data/user_settings_service.dart';
-import '../data/auth_service.dart';
+import '../constants/app_constants.dart';
+import 'app_destinations.dart';
+import 'common/tutorial_overlay.dart';
+import '../services/data/user_settings_service.dart';
+import '../services/data/auth_service.dart';
 
 class TutorialKeys {
   TutorialKeys._();

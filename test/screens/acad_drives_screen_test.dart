@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/widgets/acad_drives/file_card.dart';
 import 'package:timetable_maker/screens/acad_drives_screen.dart';
 import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/services/data/acad_drives_service.dart';
@@ -35,7 +36,7 @@ final _client = MockClient((req) async {
 });
 
 int _builtFileCards() => find
-    .byWidgetPredicate((w) => w.runtimeType.toString() == '_FileCard', skipOffstage: false)
+    .byType(FileCard, skipOffstage: false)
     .evaluate()
     .length;
 

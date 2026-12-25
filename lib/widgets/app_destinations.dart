@@ -28,9 +28,9 @@ bool isSignedIn() {
   }
 }
 
-/// Who a destination is for. [bits] excludes personal Google accounts, which
-/// the rules keep out of those collections.
-enum DestinationAccess { everyone, signedIn, bits, announcements, admin }
+/// Who a destination is for. [announcements] excludes personal Google accounts,
+/// which the rules keep out of that collection.
+enum DestinationAccess { everyone, signedIn, announcements, admin }
 
 /// One navigable screen, described once.
 @immutable
@@ -67,7 +67,6 @@ class AppDestination {
     try {
       return switch (access) {
         DestinationAccess.everyone || DestinationAccess.signedIn => true,
-        DestinationAccess.bits => AuthService().isBitsAccount,
         DestinationAccess.announcements =>
           CourseAnnouncementService().canUseAnnouncements(),
         DestinationAccess.admin => AdminService().isAdmin,
@@ -167,7 +166,7 @@ abstract final class AppDestinations {
       icon: Icons.bug_report_outlined,
       label: 'Report a Problem',
       description: 'File and track bug reports',
-      access: DestinationAccess.bits,
+      access: DestinationAccess.signedIn,
     ),
     DrawerScreen.admin => const AppDestination(
       screen: DrawerScreen.admin,

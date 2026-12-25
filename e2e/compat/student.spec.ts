@@ -1,5 +1,5 @@
 import { expect, FAILED, fence, labels, open, seen, tap, test } from './app';
-import { list, student } from './seed';
+import { list, put, student } from './seed';
 
 const PAGES = [
   'timetables', 'calendar', 'free-slots', 'cgpa', 'exam-seating', 'acad-drives', 'professors', 'announcements', 'minors',
@@ -46,6 +46,16 @@ test('signing in works while a signed-out tab is open', async ({ page, context, 
   const second = await context.newPage();
   await open(second, '/timetables', user);
   await seen(second, /^Plan A/);
+});
+
+test('a personal Google account opens a shared timetable', async ({ page, user }) => {
+  await put(`shared_timetables/${user}-share`, {
+    name: 'From a friend', ownerName: 'A Friend', ownerId: 'Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Z', campus: 'hyderabad', creditBasis: 'units', createdAt: null,
+    sections: [{ courseCode: 'CS F211', sectionId: 'L1', section: { sectionId: 'L1', type: 'SectionType.L', instructor: 'Test Teacher', room: 'F101', schedule: [{ days: ['DayOfWeek.M'], hours: [3] }] } }],
+  });
+  await open(page, `/s/${user}-share?e2e_user=${user}@gmail.com`);
+  await seen(page, /From A Friend, hyderabad/);
+  await seen(page, /^Add timetable$/);
 });
 
 test('a guest timetable is still there after a reload', async ({ page }) => {

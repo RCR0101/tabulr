@@ -9,6 +9,8 @@ import 'firebase_options.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/maintenance_screen.dart';
+import 'widgets/command_palette.dart';
+import 'widgets/tutorial_service.dart';
 import 'widgets/common/shimmer_loading.dart';
 import 'widgets/app_shell.dart';
 import 'services/data/auth_service.dart';
@@ -116,6 +118,10 @@ Future<void> _start() async {
     AppRoutes.pendingShareCode = AppRoutes.shareCodeIn(Uri.base);
   }
 
+  AuthService.onSignedOut = () {
+    TutorialService().reset();
+    CommandPaletteActions.setSavedTimetables(const []);
+  };
   AuthService().initialize().catchError((e) {
     SecureLogger.error('STARTUP', 'Failed to initialize auth', e);
   });

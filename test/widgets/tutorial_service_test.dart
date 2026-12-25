@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:timetable_maker/services/ui/tutorial_service.dart';
+import 'package:timetable_maker/widgets/tutorial_service.dart';
 
 /// The sidebar step's target is full height and at the window's origin, where
 /// tutorial_coach_mark threw the card off screen and drew no backdrop.

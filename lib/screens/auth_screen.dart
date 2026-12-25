@@ -353,8 +353,8 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  /// Shown when a `/s/<code>` link was opened: only BITS accounts can read it,
-  /// so skipping sign-in loses it.
+  /// Shown when a `/s/<code>` link was opened: it needs a sign-in, so
+  /// skipping that loses it.
   Widget _sharedLinkNotice() {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -383,7 +383,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Sign in with your BITS Google account to add it to your '
+                  'Sign in with Google to add it to your '
                   "timetables. Guest mode can't open shared timetables.",
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurface.withValues(alpha: 0.8),

@@ -19,7 +19,7 @@ import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/timetable_changes_dialog.dart';
 import '../mixins/timetable_editor_mixin.dart';
-import '../services/ui/tutorial_service.dart';
+import '../widgets/tutorial_service.dart';
 
 class HomeScreen extends StatefulWidget {
   final Timetable? timetable;
@@ -61,29 +61,16 @@ class _HomeScreenState extends State<HomeScreen>
   final PageLeaveWarningService _pageLeaveWarning = PageLeaveWarningService();
   final UserSettingsService _userSettingsService = UserSettingsService();
   final GlobalKey _timetableKey = GlobalKey();
-  Timetable? _timetable;
   List<Course> _filteredCourses = [];
   bool _isLoading = true;
-  bool _hasUnsavedChanges = false;
 
   // Bumped per timetable load; a stale campus-change reload that finishes late
   // compares unequal and drops its result instead of overwriting fresher data.
   int _loadSeq = 0;
-  bool _isSaving = false;
   StreamSubscription<Campus>? _campusSubscription;
 
   bool get _isStandalone => widget.timetable == null;
 
-  @override
-  Timetable? get currentTimetable => _timetable;
-  @override
-  bool get isSaving => _isSaving;
-  @override
-  set isSaving(bool v) => _isSaving = v;
-  @override
-  bool get hasUnsavedChanges => _hasUnsavedChanges;
-  @override
-  set hasUnsavedChanges(bool v) => _hasUnsavedChanges = v;
   @override
   GlobalKey get timetableKey => _timetableKey;
   @override
@@ -101,8 +88,6 @@ class _HomeScreenState extends State<HomeScreen>
   List<Course> get filteredCourses => _filteredCourses;
   @override
   set filteredCourses(List<Course> v) => _filteredCourses = v;
-  @override
-  void setCurrentTimetable(Timetable tt) => _timetable = tt;
 
   @override
   void initState() {
@@ -114,8 +99,8 @@ class _HomeScreenState extends State<HomeScreen>
         _loadTimetable();
       });
     } else {
-      _timetable = widget.timetable;
-      _filteredCourses = _timetable!.availableCourses;
+      editor.currentTimetable = widget.timetable;
+      _filteredCourses = currentTimetable!.availableCourses;
       _isLoading = false;
     }
     initializeUserSettings();
@@ -131,8 +116,8 @@ class _HomeScreenState extends State<HomeScreen>
         widget.timetable != null &&
         !identical(widget.timetable, oldWidget.timetable)) {
       setState(() {
-        _timetable = widget.timetable;
-        _filteredCourses = _timetable!.availableCourses;
+        editor.currentTimetable = widget.timetable;
+        _filteredCourses = currentTimetable!.availableCourses;
       });
     }
   }
@@ -166,10 +151,10 @@ class _HomeScreenState extends State<HomeScreen>
         final newCourses = await courseDataService.fetchCourses();
         if (!mounted) return;
         setState(() {
-          _timetable = Timetable(
-            id: _timetable!.id,
-            name: _timetable!.name,
-            createdAt: _timetable!.createdAt,
+          editor.currentTimetable = Timetable(
+            id: currentTimetable!.id,
+            name: currentTimetable!.name,
+            createdAt: currentTimetable!.createdAt,
             updatedAt: DateTime.now(),
             campus: campus,
             availableCourses: newCourses,
@@ -177,7 +162,6 @@ class _HomeScreenState extends State<HomeScreen>
             clashWarnings: [],
           );
           _filteredCourses = newCourses;
-          _hasUnsavedChanges = true;
         });
         markUnsaved(true);
         ToastService.showInfo(
@@ -192,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  /// Shares are BITS-only, so a guest can't open this link. The code is kept,
+  /// Shares need a sign-in, so a guest can't open this link. The code is kept,
   /// so signing in later still imports it.
   void _offerSignInForSharedLink() {
     if (AppRoutes.pendingShareCode == null || !_authService.isGuest) return;
@@ -203,8 +187,7 @@ class _HomeScreenState extends State<HomeScreen>
         icon: Icons.group_add_outlined,
         title: 'Sign in to open this timetable',
         message:
-            'Shared timetables open only for BITS Google accounts. Sign in '
-            'to add it to your timetables. Anything you made as a guest '
+            'Sign in with Google to add it to your timetables. Anything you made as a guest '
             'stays on this device.',
         confirmLabel: 'Sign in',
         cancelLabel: 'Not now',
@@ -225,7 +208,7 @@ class _HomeScreenState extends State<HomeScreen>
       final timetable = await _timetableService.loadTimetable();
       if (!mounted || seq != _loadSeq) return;
       setState(() {
-        _timetable = timetable;
+        editor.currentTimetable = timetable;
         _filteredCourses = timetable.availableCourses;
         _isLoading = false;
       });
@@ -251,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen>
           return const Scaffold(body: TimetableListSkeleton());
         }
 
-        if (_timetable == null) {
+        if (currentTimetable == null) {
           return Scaffold(
             appBar: AppDesign.appBar(
               context,

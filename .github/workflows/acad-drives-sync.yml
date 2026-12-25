@@ -24,7 +24,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 60 # a full sync lists ~48k files in ~17 minutes
+    timeout-minutes: 90 # listing ~140k files takes ~15 minutes; the rest is copying new ones
     defaults:
       run:
         working-directory: scripts/acad-drives
@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: scripts/acad-drives/package-lock.json
 
@@ -58,6 +58,7 @@ jobs:
           set +e
           node acad-drive-master.js upload --apply > sync.log 2>&1
           status=$?
+          free -m | sed -n 2p # memory left, in case the machine is stopped again
           grep -E '^\s+(Processed|Uploaded|Skipped|Errors)\s' sync.log | sed 's/\x1b\[[0-9;]*m//g'
           exit $status
 

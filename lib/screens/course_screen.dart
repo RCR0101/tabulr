@@ -259,7 +259,7 @@ class _CourseScreenState extends State<CourseScreen> {
                   now,
                   gap,
                   Text(
-                    'Sign in with your BITS account to see prerequisites, '
+                    'Sign in with Google to see prerequisites, '
                     'past semesters and papers.',
                     style: _quiet(context),
                   ),

@@ -128,7 +128,7 @@ class CourseDataService {
       if (_loadCompleter != null &&
           _loadCampus == currentCampus &&
           _loadBatch == batch) {
-        return _loadCompleter!.future;
+        return await _loadCompleter!.future;
       }
 
       // Pinned to [currentCampus]: a load that outlives a campus switch must

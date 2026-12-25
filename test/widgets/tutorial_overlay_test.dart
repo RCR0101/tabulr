@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:timetable_maker/services/ui/tutorial_service.dart';
+import 'package:timetable_maker/widgets/tutorial_service.dart';
 import 'package:timetable_maker/widgets/common/tutorial_overlay.dart';
 
 import '../helpers/layout_audit.dart';

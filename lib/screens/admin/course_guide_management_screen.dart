@@ -1,6 +1,5 @@
 import 'dart:async';
 import '../../services/ui/secure_logger.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../constants/app_constants.dart';
 import '../../models/cdc_slot.dart';
@@ -25,9 +24,9 @@ import '../../widgets/common/app_dropdown.dart';
 class CourseGuideManagementScreen extends StatefulWidget {
   const CourseGuideManagementScreen({super.key});
 
-  /// Test seam: an in-memory Firestore, which also stands in for being admin.
+  /// Tests stand in for being admin.
   @visibleForTesting
-  static FirebaseFirestore? firestoreForTest;
+  static bool adminForTest = false;
 
   @override
   State<CourseGuideManagementScreen> createState() =>
@@ -38,8 +37,7 @@ class _CourseGuideManagementScreenState
     extends State<CourseGuideManagementScreen> {
   static const _leaveSource = 'courseGuide';
 
-  final _db =
-      CourseGuideManagementScreen.firestoreForTest ?? FirebaseFirestore.instance;
+  final _branches = BranchStructureService();
   final _masterService = CoursesMasterService();
 
   String? _selectedBranch;
@@ -120,13 +118,7 @@ class _CourseGuideManagementScreenState
 
   Future<void> _loadDualDegreeOverrides() async {
     try {
-      final snap = await _branchesRef.get();
-      _dualDegreeOverrides =
-          snap.docs
-              .map((d) => d.id)
-              .where((id) => id.contains('_') && !id.startsWith('_'))
-              .toList()
-            ..sort();
+      _dualDegreeOverrides = await _branches.dualDegreeOverrides();
     } catch (e) {
       SecureLogger.warning(
         'COURSE_GUIDE_ADMIN',
@@ -135,11 +127,6 @@ class _CourseGuideManagementScreenState
       );
     }
   }
-
-  CollectionReference<Map<String, dynamic>> get _branchesRef => _db
-      .collection(FirestoreCollections.reference)
-      .doc(FirestoreCollections.branches)
-      .collection(FirestoreCollections.data);
 
   /// Only the newest load may land. Checking the branch isn't enough after A →
   /// B → A.
@@ -150,20 +137,12 @@ class _CourseGuideManagementScreenState
     setState(() => _loading = true);
     _setDirty(false);
     try {
-      final doc = await _branchesRef.doc(branchCode).get();
+      final branch = await _branches.readForEditing(branchCode);
       if (seq != _loadSeq) return;
-      final data = doc.data() ?? {};
-      Map<String, List<String>> semesters(dynamic raw) => {
-        for (final e in (raw as Map? ?? const {}).entries)
-          e.key as String: List<String>.from(e.value as List? ?? []),
-      };
-      _shared = semesters(data['cdcs']);
-      _byBatch = {
-        for (final e in (data['by_batch'] as Map? ?? const {}).entries)
-          e.key as String: semesters(e.value),
-      };
-      _dels = List<String>.from(data['dels'] as List? ?? []);
-      _huels = List<String>.from(data['huels'] as List? ?? []);
+      _shared = branch.cdcs;
+      _byBatch = branch.byBatch;
+      _dels = branch.dels;
+      _huels = branch.huels;
     } catch (e) {
       if (seq != _loadSeq) return;
       // Deselect rather than show blank maps: editing those and saving would
@@ -183,26 +162,13 @@ class _CourseGuideManagementScreenState
     final edits = _edits;
     setState(() => _saving = true);
     try {
-      final batch = _db.batch();
-      batch.set(_branchesRef.doc(_selectedBranch!), {
-        'branch_code': _selectedBranch,
-        'cdcs': _shared,
-        'dels': _dels,
-        'huels': _huels,
-        'by_batch': {
-          for (final e in _byBatch.entries)
-            if (e.value.isNotEmpty) e.key: e.value,
-        },
-        // Whole fields, not a deep merge: a semester handed back to the shared
-        // chart has to leave by_batch.
-      }, SetOptions(mergeFields: ['branch_code', 'cdcs', 'dels', 'huels', 'by_batch']));
-      // Without this, clients keep serving cached branch data for up to 72
-      // hours.
-      batch.set(_branchesRef.doc('_metadata'), {
-        'lastUpdated': DateTime.now().toIso8601String(),
-      }, SetOptions(merge: true));
-      await batch.commit();
-      BranchStructureService().clearCache();
+      await _branches.save(BranchStructure(
+        branchCode: _selectedBranch!,
+        cdcs: _shared,
+        dels: _dels,
+        huels: _huels,
+        byBatch: _byBatch,
+      ));
       if (!mounted) return;
       if (edits == _edits) _setDirty(false);
       ToastService.showSuccess(
@@ -387,7 +353,7 @@ value: be,
     );
 
     if (result != null && !_dualDegreeOverrides.contains(result)) {
-      await _branchesRef.doc(result).set({'branch_code': result, 'cdcs': {}});
+      await _branches.createOverride(result);
       setState(() {
         _dualDegreeOverrides.add(result);
         _dualDegreeOverrides.sort();
@@ -402,7 +368,7 @@ value: be,
 
   @override
   Widget build(BuildContext context) {
-    if (CourseGuideManagementScreen.firestoreForTest == null &&
+    if (!CourseGuideManagementScreen.adminForTest &&
         !AdminService().isAdmin) {
       return Scaffold(
         appBar: AppDesign.appBar(context, title: 'Curriculum'),

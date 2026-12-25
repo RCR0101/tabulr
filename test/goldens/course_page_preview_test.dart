@@ -188,7 +188,7 @@ void main() {
     CourseScreen.signedInForTest = false;
     await show(tester, 'CS F211', const Size(820, 2000));
     expect(find.text('This semester'), findsOneWidget);
-    expect(find.textContaining('Sign in with your BITS'), findsOneWidget);
+    expect(find.textContaining('Sign in with Google to see'), findsOneWidget);
     expect(find.text('Past papers and notes'), findsNothing);
     expect(find.text('What it needs'), findsNothing);
   });

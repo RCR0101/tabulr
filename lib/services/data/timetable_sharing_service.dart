@@ -71,7 +71,8 @@ class TimetableSharingService {
     await _firestore.collection(FirestoreCollections.sharedTimetables).doc(code).set({
       'name': timetable.name,
       'ownerName': ownerName,
-      'ownerId': _authService.bitsDocId,
+      // Everyone with the link can read this document, so never the BITS id.
+      'ownerId': user?.uid,
       'campus': campus,
       'sections': sectionsJson,
       // Without this a 2026-batch timetable reopens as a units one.

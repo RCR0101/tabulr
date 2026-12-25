@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/ui/toast_service.dart';
+import '../widgets/common/app_toast.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
 
@@ -29,7 +30,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // The app shell, which normally sets up toasts, isn't mounted here.
-    ToastService.init(context);
+    AppToast.init(context);
   }
 
   Future<void> _retry() async {

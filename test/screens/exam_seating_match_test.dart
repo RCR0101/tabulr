@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/services/data/exam_seating_service.dart';
 import 'package:timetable_maker/screens/exam_seating_screen.dart';
 import 'package:timetable_maker/utils/course_code.dart';
 

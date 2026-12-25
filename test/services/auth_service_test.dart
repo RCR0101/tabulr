@@ -2,6 +2,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/firebase_bootstrap_options.dart';
 
@@ -60,6 +62,32 @@ void main() {
     expect(webAuthUsesRedirect(null, 'tabulr.net'), isFalse);
   });
 
+  test('signing out clears what the page remembers, but only once it worked', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({
+      '${StorageKeys.cgpaDraftPrefix}x': 'draft',
+      '${StorageKeys.cgpaTargetPrefix}main': 9.1,
+      'keep': 1,
+    });
+    final auth = _MockAuth();
+    var cleared = 0;
+    AuthService().authForTest = auth;
+    AuthService.onSignedOut = () => cleared++;
+    addTearDown(() {
+      AuthService().authForTest = null;
+      AuthService.onSignedOut = null;
+    });
+
+    when(auth.signOut).thenThrow(Exception('offline'));
+    await expectLater(AuthService().signOut(), throwsA(isA<AuthFlowException>()));
+    expect(cleared, 0);
+
+    when(auth.signOut).thenAnswer((_) async {});
+    await AuthService().signOut();
+    expect(cleared, 1);
+    expect((await SharedPreferences.getInstance()).getKeys(), {'keep'});
+  });
+
   test('campus user ids are derived only for supported BITS domains', () {
     expect(
       AuthService.deriveUserDocId('f20220001@hyderabad.bits-pilani.ac.in'),
@@ -90,3 +118,5 @@ void main() {
 }
 
 class _MockUser extends Mock implements User {}
+
+class _MockAuth extends Mock implements FirebaseAuth {}

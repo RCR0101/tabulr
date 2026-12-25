@@ -61,7 +61,7 @@ jobs:
         working-directory: e2e
         run: |
           npm ci --silent
-          npx playwright install --with-deps chromium webkit
+          docker pull -q mcr.microsoft.com/playwright:v1.66.0-noble
           npm install -g --silent firebase-tools@15.0.0
 
       # What students have now, to go back to if the new version does not start.
@@ -73,7 +73,7 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" \
             firebase hosting:clone timetable-maker-3c8e0:live timetable-maker-3c8e0:previous --project timetable-maker-3c8e0
 
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -87,7 +87,10 @@ jobs:
         env:
           BASE_URL: https://tabulr.net
           EXPECT_VERSION_FILE: ../build/web/version.json
-        run: npx playwright test tests/smoke.spec.ts --project chromium --project webkit --retries 2
+        run: |
+          docker run --rm --ipc=host -v "$GITHUB_WORKSPACE:/work" -w /work/e2e -e BASE_URL -e EXPECT_VERSION_FILE \
+            mcr.microsoft.com/playwright:v1.66.0-noble \
+            npx playwright test tests/smoke.spec.ts --project chromium --project webkit --retries 2
 
       - name: Put the previous version back
         if: failure() && steps.check.outcome == 'failure'

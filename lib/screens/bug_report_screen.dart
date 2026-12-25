@@ -134,7 +134,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
             const SizedBox(width: AppDesign.spacingMd),
             Expanded(
               child: Text(
-                'Sign in with your BITS email to report a problem and see replies.',
+                'Sign in with Google to report a problem and see replies.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),

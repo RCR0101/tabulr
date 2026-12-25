@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_constants.dart';
@@ -13,6 +13,7 @@ import '../models/elective_pool.dart';
 import '../models/export_options.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/profile_service.dart';
+import '../services/core/timetable_editor_controller.dart';
 import '../services/core/timetable_service.dart';
 import '../utils/course_utils.dart';
 import '../services/ui/export_service.dart';
@@ -47,7 +48,7 @@ import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../widgets/app_tools.dart';
 import '../widgets/app_shell.dart';
-import '../services/ui/tutorial_service.dart';
+import '../widgets/tutorial_service.dart';
 import '../widgets/campus_selector_widget.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
@@ -63,122 +64,62 @@ import '../utils/page_info_helper.dart';
 import '../utils/route_utils.dart';
 
 mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
-  // Abstract getters/setters that subclasses must implement
-  Timetable? get currentTimetable;
-  bool get isSaving;
-  set isSaving(bool value);
-  bool get hasUnsavedChanges;
-  set hasUnsavedChanges(bool value);
+  // What the host page provides.
   GlobalKey get timetableKey;
   TimetableService get timetableService;
   AuthService get authService;
   PageLeaveWarningService get pageLeaveWarning;
-
-  /// Notifies the host that unsaved-changes state flipped. Hosts without a
-  /// listener may implement this as a no-op.
-  void onUnsavedChangesChanged(bool value);
-
-  /// Marks the timetable dirty or clean. Every edit goes through here so the
-  /// back guard and the browser's refresh prompt can't disagree.
-  void markUnsaved(bool value) {
-    if (value) _editRevision++;
-    onUnsavedChangesChanged(value);
-    pageLeaveWarning.enableWarning(value);
-  }
-
   UserSettingsService get userSettingsService;
 
   // -- Shared filteredCourses state --
   List<Course> get filteredCourses;
   set filteredCourses(List<Course> value);
 
-  /// Bumped by every edit, via [markUnsaved]; a save compares it to tell
-  /// whether anything changed while it was in flight.
-  int _editRevision = 0;
+  /// Notifies the host that unsaved-changes state flipped. Hosts without a
+  /// listener may implement this as a no-op.
+  void onUnsavedChangesChanged(bool value);
 
-  final UndoRedoService undoRedoService = UndoRedoService();
+  late final TimetableEditorController editor = TimetableEditorController(
+    service: timetableService,
+    onUnsavedChanged: (value) {
+      onUnsavedChangesChanged(value);
+      pageLeaveWarning.enableWarning(value);
+    },
+    onCourseAdded: _warnAboutPrerequisites,
+    onSaved: triggerSavedIndicator,
+    onError: showErrorDialog,
+  )..addListener(_editorChanged);
+
+  void _editorChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Timetable? get currentTimetable => editor.currentTimetable;
+  bool get isSaving => editor.isSaving;
+  bool get hasUnsavedChanges => editor.hasUnsavedChanges;
+  UndoRedoService get undoRedoService => editor.undoRedo;
+  bool get allowExamClash => editor.allowExamClash;
+  bool get allowSectionClash => editor.allowSectionClash;
+  bool get allowCreditBypass => editor.allowCreditBypass;
+  CreditBasis get creditBasis => editor.creditBasis;
+  CreditMix get creditMix => editor.creditMix;
+
+  void markUnsaved(bool value) => editor.markUnsaved(value);
+  bool setBypassAllowed(TimetableBypass bypass, bool allowed) =>
+      editor.setBypassAllowed(bypass, allowed);
+  void undo() => editor.undo();
+  void redo() => editor.redo();
+  void setCreditBasis(CreditBasis basis) => editor.setCreditBasis(basis);
+  void addSection(String courseCode, String sectionId, {int? comCode}) =>
+      editor.addSection(courseCode, sectionId, comCode: comCode);
+  void removeSection(String courseCode, String sectionId) =>
+      editor.removeSection(courseCode, sectionId);
+  bool sectionShuffle(List<SelectedSection> newSections) =>
+      editor.sectionShuffle(newSections);
+  Future<bool> saveTimetable() => editor.saveTimetable();
 
   // Wide layouts only: whether the course panel is folded to a rail. Not saved.
   bool _coursesCollapsed = false;
-
-  // -- Clash / credit bypasses -- Only an explicit "on" is session state.
-  // Whether a bypass reads as on is derived from the timetable below, since a
-  // saved clash outlives a reload.
-  bool _allowExamClash = false;
-  bool _allowSectionClash = false;
-  bool _allowCreditBypass = false;
-
-  bool get allowExamClash => _allowExamClash || _hasExamClash;
-  bool get allowSectionClash => _allowSectionClash || _hasSectionClash;
-  bool get allowCreditBypass => _allowCreditBypass || _isOverCreditCap;
-
-  /// Clashes currently on the grid, however they got there (an active bypass
-  /// or a timetable loaded with one already in it).
-  List<ClashWarning> _currentClashes() {
-    final tt = currentTimetable;
-    if (tt == null) return const [];
-    // Read several times per build. The selection is edited in place, so it is
-    // compared section by section with what was last checked.
-    if (!identical(tt.availableCourses, _clashCourses) ||
-        !listEquals(tt.selectedSections, _clashSections)) {
-      _clashCourses = tt.availableCourses;
-      _clashSections = List.of(tt.selectedSections);
-      _clashes = ClashDetector.detectClashes(
-        tt.selectedSections,
-        tt.availableCourses,
-      );
-    }
-    return _clashes;
-  }
-
-  List<Course>? _clashCourses;
-  List<SelectedSection> _clashSections = const [];
-  List<ClashWarning> _clashes = const [];
-
-  bool get _hasExamClash => _currentClashes().any(
-    (w) => w.type == ClashType.midSemExam || w.type == ClashType.endSemExam,
-  );
-  bool get _hasSectionClash =>
-      _currentClashes().any((w) => w.type == ClashType.regularClass);
-  bool get _isOverCreditCap => _currentTotalCredits() > capFor(creditBasis);
-
-  bool setBypassAllowed(TimetableBypass bypass, bool allowed) {
-    if (!allowed) {
-      final String? refusal = switch (bypass) {
-        TimetableBypass.examClash =>
-          _hasExamClash
-              ? 'An exam clash is still on the grid. Remove one of the clashing courses first.'
-              : null,
-        TimetableBypass.sectionClash =>
-          _hasSectionClash
-              ? 'A section clash is still on the grid. Remove one of the clashing sections first.'
-              : null,
-        TimetableBypass.creditLimit =>
-          _isOverCreditCap
-              ? 'Still over the ${capFor(creditBasis).toInt()} ${creditBasis.label} limit. Remove a course first.'
-              : null,
-      };
-      if (refusal != null) {
-        ToastService.showError(refusal);
-        return false;
-      }
-    }
-    setState(() {
-      switch (bypass) {
-        case TimetableBypass.examClash:
-          _allowExamClash = allowed;
-        case TimetableBypass.sectionClash:
-          _allowSectionClash = allowed;
-        case TimetableBypass.creditLimit:
-          _allowCreditBypass = allowed;
-      }
-    });
-    return true;
-  }
-
-  // -- Selection broadcast -- Tells screens pushed over the editor that
-  // selectedSections changed.
-  final ValueNotifier<int> _selectionRevision = ValueNotifier(0);
 
   /// Wires a pushed browser screen to the timetable being edited. Null when no
   /// timetable is open, which leaves those screens read-only.
@@ -196,54 +137,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         }
       },
       onReplace: sectionShuffle,
-      revision: _selectionRevision,
+      revision: editor.selectionRevision,
       timetableName: tt.name,
       creditBasis: tt.creditBasis,
     );
-  }
-
-  void _pushUndo(String description) {
-    final tt = currentTimetable;
-    if (tt != null) undoRedoService.pushState(tt, description);
-  }
-
-  /// Puts [sections] on the grid in place of everything there, with the clash
-  /// banner to match.
-  void _replaceSections(Timetable tt, List<SelectedSection> sections) {
-    tt.selectedSections
-      ..clear()
-      ..addAll(sections);
-    tt.clashWarnings
-      ..clear()
-      ..addAll(
-        ClashDetector.detectClashes(tt.selectedSections, tt.availableCourses),
-      );
-    setState(() {
-      hasUnsavedChanges = true;
-    });
-    markUnsaved(true);
-    _selectionRevision.value++;
-  }
-
-  void _applySnapshot(TimetableSnapshot snapshot) {
-    final tt = currentTimetable;
-    if (tt == null) return;
-    tt.creditBasis = snapshot.creditBasis ?? tt.creditBasis;
-    _replaceSections(tt, snapshot.sections);
-  }
-
-  void undo() {
-    final tt = currentTimetable;
-    if (tt == null) return;
-    final snapshot = undoRedoService.undo(tt);
-    if (snapshot != null) _applySnapshot(snapshot);
-  }
-
-  void redo() {
-    final tt = currentTimetable;
-    if (tt == null) return;
-    final snapshot = undoRedoService.redo(tt);
-    if (snapshot != null) _applySnapshot(snapshot);
   }
 
   // -- Academic record -- Empty until loaded, and for anyone who hasn't used
@@ -295,7 +192,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_handleGlobalCommandPaletteKey);
-    _selectionRevision.dispose();
+    editor.dispose();
     super.dispose();
   }
 
@@ -561,10 +458,6 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     });
   }
 
-  /// What this timetable counts in — units unless it was switched.
-  CreditBasis get creditBasis =>
-      currentTimetable?.creditBasis ?? CreditBasis.units;
-
   bool _includeSectionless = false;
 
   /// Only the courses that can be taken on this timetable's basis. Most courses
@@ -576,69 +469,6 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     return _includeSectionless
         ? courses
         : CourseUtils.filterOutSectionless(courses);
-  }
-
-  /// Switches the timetable between units and contact hours. Refuses while
-  /// courses of the other basis are still on it.
-  void setCreditBasis(CreditBasis basis) {
-    final tt = currentTimetable;
-    if (tt == null || tt.creditBasis == basis) return;
-
-    // A course printed both ways changes row; one printed only the other way
-    // can't come along.
-    final byCode = {for (final c in tt.availableCourses) c.courseCode: c};
-    final stranded = <String>{
-      for (final s in tt.selectedSections)
-        if (!(byCode[s.courseCode]?.offersBasis(basis) ?? false)) s.courseCode,
-    };
-    if (stranded.isNotEmpty) {
-      ToastService.showError(
-        'Remove ${stranded.length} course${stranded.length == 1 ? '' : 's'} first: '
-        '${stranded.take(3).join(', ')}${stranded.length > 3 ? '…' : ''} '
-        '${stranded.length == 1 ? 'is' : 'are'} not offered in ${basis.label}.',
-      );
-      return;
-    }
-
-    _pushUndo('Switch to ${basis.label}');
-    setState(() {
-      _restateOn(tt, basis);
-      hasUnsavedChanges = true;
-    });
-    markUnsaved(true);
-    _selectionRevision.value++;
-  }
-
-  /// Puts [tt] on [basis] and re-registers every selection under that basis's
-  /// com cod. The caller checks that everything on the grid is offered on
-  /// [basis].
-  void _restateOn(Timetable tt, CreditBasis basis) {
-    final byCode = {for (final c in tt.availableCourses) c.courseCode: c};
-    tt.creditBasis = basis;
-    for (var i = 0; i < tt.selectedSections.length; i++) {
-      final sel = tt.selectedSections[i];
-      final comCode = byCode[sel.courseCode]?.variantOn(basis)?.comCode;
-      tt.selectedSections[i] = sel.withComCode(comCode);
-    }
-  }
-
-  /// What this timetable currently counts in, and whether it is coherent.
-  CreditMix get creditMix {
-    final tt = currentTimetable;
-    if (tt == null) return CreditMix.empty;
-    return CreditMix.of(tt.selectedSections, tt.availableCourses);
-  }
-
-  /// The timetable's load on its own basis. Units would read 0 on a
-  /// credit-hours timetable and never reach the cap.
-  double _currentTotalCredits() {
-    final tt = currentTimetable;
-    if (tt == null) return 0;
-    final basis = creditBasis;
-    final credits = creditMix.amountFor(basis);
-    // Timetables saved before projects were added as courses still carry a
-    // count of them, 3 units each with no hours figure.
-    return basis == CreditBasis.units ? credits + tt.projectCount * 3 : credits;
   }
 
   /// Drops every course counted in [basis] — the escape hatch from a timetable
@@ -662,238 +492,13 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     );
     if (!mounted || !confirmed) return;
 
-    _pushUndo('Remove all ${basis.label} courses');
-    tt.selectedSections.removeWhere((s) => codes.contains(s.courseCode));
-    tt.clashWarnings.clear();
-    setState(() {
-      hasUnsavedChanges = true;
+    editor.edit('Remove all ${basis.label} courses', (tt) {
+      tt.selectedSections.removeWhere((s) => codes.contains(s.courseCode));
+      tt.clashWarnings.clear();
     });
-    markUnsaved(true);
-    _selectionRevision.value++;
     ToastService.showSuccess(
       'Removed ${codes.length} ${basis.label} course${codes.length == 1 ? '' : 's'}',
     );
-  }
-
-  /// Adds a section, explaining any refusal. When only an exam clash is in the
-  /// way, the toast offers an Override that retries with [overrideExamClash].
-  void addSection(
-    String courseCode,
-    String sectionId, {
-    bool overrideExamClash = false,
-    int? comCode,
-  }) {
-    final tt = currentTimetable;
-    if (tt == null) return;
-
-    // Read once, before the add: they depend on the clashes on the grid, so
-    // afterwards they would include this one.
-    final examClashAllowed = overrideExamClash || allowExamClash;
-    final sectionClashAllowed = allowSectionClash;
-
-    final isNewCourse =
-        !tt.selectedSections.any((s) => s.courseCode == courseCode);
-    final course = tt.availableCourses.cast<Course?>().firstWhere(
-      (c) => c!.courseCode == courseCode,
-      orElse: () => null,
-    );
-    // A course already on the grid keeps the basis it was added under. A new
-    // one takes the timetable's.
-    final basisCode =
-        isNewCourse
-            ? (comCode ?? course?.variantOn(creditBasis)?.comCode)
-            : tt.selectedSections
-                .firstWhere((s) => s.courseCode == courseCode)
-                .comCode;
-    final variant = course?.variantFor(basisCode);
-
-    // The course list is already filtered by basis. This catches quick replace,
-    // imports and deep links, which bypass it.
-    if (isNewCourse && course != null && !course.offersBasis(creditBasis)) {
-      ToastService.showError(
-        '$courseCode is not offered in ${creditBasis.label}; '
-        'this timetable counts in ${creditBasis.label}.',
-      );
-      return;
-    }
-
-    // 25 units, or 70 contact hours for a 2026-batch timetable.
-    final cap = capFor(creditBasis);
-    if (isNewCourse && !allowCreditBypass) {
-      final addedCredits = variant?.amount ?? 0;
-      if (_currentTotalCredits() + addedCredits > cap) {
-        ToastService.showError(
-          'Adding this course would exceed the ${cap.toInt()} ${creditBasis.label} limit',
-        );
-        return;
-      }
-    }
-
-    // Adding a second L, T or P of a course already on the grid means switching
-    // to it.
-    final incoming = course?.sections.cast<Section?>().firstWhere(
-      (s) => s!.sectionId == sectionId,
-      orElse: () => null,
-    );
-    final replaced =
-        incoming == null
-            ? null
-            : tt.selectedSections.cast<SelectedSection?>().firstWhere(
-              (s) =>
-                  s!.courseCode == courseCode &&
-                  s.section.type == incoming.type &&
-                  s.sectionId != sectionId,
-              orElse: () => null,
-            );
-
-    try {
-      // Snapshot before the attempt, commit to the undo stack only on success —
-      // a refused add must not leave a no-op entry for the user to undo.
-      final sectionsBefore = List<SelectedSection>.of(tt.selectedSections);
-      // Removed first, or the add is refused as a duplicate type. Restored
-      // below if the add fails for another reason.
-      if (replaced != null) {
-        timetableService.removeSectionWithoutSaving(
-          courseCode,
-          replaced.sectionId,
-          tt,
-        );
-      }
-      final result = timetableService.addSectionWithoutSaving(
-        courseCode,
-        sectionId,
-        tt,
-        allowExamClash: examClashAllowed,
-        allowSectionClash: sectionClashAllowed,
-      );
-      if (!result.isAllowed && replaced != null) {
-        tt.selectedSections
-          ..clear()
-          ..addAll(sectionsBefore);
-      }
-
-      if (result.isAllowed) {
-        // The service doesn't know about com cods, so record the basis here.
-        if (basisCode != null) {
-          for (var i = 0; i < tt.selectedSections.length; i++) {
-            final s = tt.selectedSections[i];
-            if (s.courseCode == courseCode &&
-                (s.comCode == null || s.sectionId == sectionId)) {
-              tt.selectedSections[i] = s.withComCode(basisCode);
-            }
-          }
-        }
-        // One entry for a switch, so undo puts the old section back in a step.
-        final what =
-            replaced == null
-                ? 'Add $courseCode $sectionId'
-                : 'Switch $courseCode ${replaced.sectionId} to $sectionId';
-        undoRedoService.pushSections(
-          sectionsBefore,
-          overrideExamClash
-              ? '$what (exam clash overridden)'
-              : (examClashAllowed || sectionClashAllowed)
-              ? '$what (clash bypassed)'
-              : what,
-        );
-        setState(() {
-          hasUnsavedChanges = true;
-        });
-        markUnsaved(true);
-        _selectionRevision.value++;
-        if (isNewCourse) _warnAboutPrerequisites(courseCode);
-        // Warn only when the add actually produced a clash — a bypass that is
-        // on but unused shouldn't cry wolf on every add.
-        if (examClashAllowed || sectionClashAllowed) {
-          final clashes =
-              ClashDetector.detectClashes(
-                    tt.selectedSections,
-                    tt.availableCourses,
-                  )
-                  .where((w) => w.conflictingCourses.contains(courseCode))
-                  .toList();
-          if (clashes.isNotEmpty) {
-            ToastService.showWarning(
-              'Added $courseCode-$sectionId with a clash: ${clashes.first.message}',
-            );
-          }
-        }
-      } else if (result.isOverridable) {
-        ToastService.showError(
-          result.message,
-          actionLabel: 'Override',
-          onAction:
-              () => addSection(courseCode, sectionId, overrideExamClash: true),
-        );
-      } else {
-        ToastService.showError(result.message);
-      }
-    } catch (e) {
-      showErrorDialog('Error adding section: $e');
-    }
-  }
-
-  void removeSection(String courseCode, String sectionId) {
-    final tt = currentTimetable;
-    if (tt == null) return;
-
-    try {
-      _pushUndo('Remove $courseCode $sectionId');
-      timetableService.removeSectionWithoutSaving(courseCode, sectionId, tt);
-      setState(() {
-        hasUnsavedChanges = true;
-      });
-      markUnsaved(true);
-      _selectionRevision.value++;
-    } catch (e) {
-      showErrorDialog('Error removing section: $e');
-    }
-  }
-
-  /// Puts a replacement week on the timetable. False when it was refused.
-  bool sectionShuffle(List<SelectedSection> newSections) {
-    final tt = currentTimetable;
-    if (tt == null) return false;
-
-    // Same rule as Add: a heavier course must not slip past the limit here. A
-    // swap that lowers an over-limit load is still let through.
-    double load(List<SelectedSection> s) =>
-        CreditMix.of(s, tt.availableCourses).amountFor(creditBasis);
-    final added = load(newSections) - load(tt.selectedSections);
-    final cap = capFor(creditBasis);
-    if (added > 0 &&
-        !allowCreditBypass &&
-        _currentTotalCredits() + added > cap) {
-      ToastService.showError(
-        'This swap would exceed the ${cap.toInt()} ${creditBasis.label} limit',
-      );
-      return false;
-    }
-
-    try {
-      _pushUndo('Replace');
-      // Repair plans already contain catalogue-backed, clash-checked selections.
-      // Assign them directly so their com codes survive the apply operation.
-      tt.selectedSections
-        ..clear()
-        ..addAll(newSections);
-      tt.clashWarnings
-        ..clear()
-        ..addAll(
-          ClashDetector.detectClashes(tt.selectedSections, tt.availableCourses),
-        );
-
-      setState(() {
-        hasUnsavedChanges = true;
-      });
-      markUnsaved(true);
-      _selectionRevision.value++;
-      ToastService.showSuccess('Timetable updated');
-      return true;
-    } catch (e) {
-      showErrorDialog('Error applying the change: $e');
-      return false;
-    }
   }
 
   Future<void> autoLoadCDCs() async {
@@ -922,19 +527,15 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         if (!mounted) return;
 
         if (selectedSections.isNotEmpty) {
-          _pushUndo('Add compulsory courses');
-          for (final selectedSection in selectedSections) {
-            timetableService.addSectionWithoutSaving(
-              selectedSection.courseCode,
-              selectedSection.sectionId,
-              tt,
-            );
-          }
-
-          setState(() {
-            hasUnsavedChanges = true;
+          editor.edit('Add compulsory courses', (tt) {
+            for (final selectedSection in selectedSections) {
+              timetableService.addSectionWithoutSaving(
+                selectedSection.courseCode,
+                selectedSection.sectionId,
+                tt,
+              );
+            }
           });
-          markUnsaved(true);
 
           ToastService.showSuccess(
             'Added ${selectedSections.length} compulsory courses',
@@ -967,13 +568,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
     if (confirmed) {
       try {
-        _pushUndo('Clear timetable');
-        tt.selectedSections.clear();
-        tt.clashWarnings.clear();
-        setState(() {
-          hasUnsavedChanges = true;
+        editor.edit('Clear timetable', (tt) {
+          tt.selectedSections.clear();
+          tt.clashWarnings.clear();
         });
-        markUnsaved(true);
 
         ToastService.showSuccess('Timetable cleared');
       } catch (e) {
@@ -982,60 +580,11 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
-  /// True once every change so far is kept, even if only on this device.
-  Future<bool> saveTimetable() async {
-    final tt = currentTimetable;
-    if (tt == null) return false;
-    if (isSaving) {
-      ToastService.showInfo('Still saving. Try again in a moment.');
-      return false;
-    }
-
-    // An edit made during the save isn't in what was written, so the flag must
-    // stay set.
-    final revision = _editRevision;
-    setState(() {
-      isSaving = true;
-    });
-
-    try {
-      final outcome = await timetableService.saveTimetable(tt);
-      if (!mounted) return true;
-      final cloudPending =
-          outcome == TimetableSaveOutcome.savedLocallyAfterCloudFailure;
-      final stillUnsaved = cloudPending || _editRevision != revision;
-      setState(() {
-        hasUnsavedChanges = stillUnsaved;
-        isSaving = false;
-      });
-      markUnsaved(stillUnsaved);
-      if (!cloudPending) triggerSavedIndicator();
-
-      if (cloudPending) {
-        ToastService.showWarning(
-          'Saved on this device. It will sync when you\'re back online.',
-        );
-      } else if (outcome == TimetableSaveOutcome.savedLocally) {
-        ToastService.showSuccess('Timetable saved on this device');
-      } else {
-        ToastService.showSuccess('Timetable saved');
-      }
-      return _editRevision == revision;
-    } catch (e) {
-      if (!mounted) return false;
-      setState(() {
-        isSaving = false;
-      });
-      showErrorDialog('Error saving timetable: $e');
-      return false;
-    }
-  }
-
   Future<void> shareTimetable() async {
     final tt = currentTimetable;
     if (tt == null) return;
-    if (!authService.isBitsAccount) {
-      ToastService.showInfo('Sign in with your BITS email to share timetables.');
+    if (!authService.isAuthenticated) {
+      ToastService.showInfo('Sign in with Google to share timetables.');
       return;
     }
     if (tt.selectedSections.isEmpty) {
@@ -1047,8 +596,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     if (tt.shareId == null) {
       final newId = TimetableSharingService().generateShareId();
       final updated = tt.copyWith(shareId: () => newId);
-      setCurrentTimetable(updated);
-      setState(() {});
+      editor.currentTimetable = updated;
       await timetableService.saveTimetable(updated);
     }
 
@@ -1060,13 +608,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         returnedShareId != current.shareId &&
         mounted) {
       final updated = current.copyWith(shareId: () => returnedShareId);
-      setCurrentTimetable(updated);
-      setState(() {});
+      editor.currentTimetable = updated;
       await timetableService.saveTimetable(updated);
     }
   }
-
-  void setCurrentTimetable(Timetable tt);
 
   void showErrorDialog(String message) {
     ErrorDialog.show(context, message);
@@ -1128,9 +673,9 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   /// holidays and their exam room arrive without re-exporting.
   Future<void> subscribeToCalendar() async {
     final tt = currentTimetable;
-    final owner = authService.bitsDocId;
+    final owner = authService.userDocId;
     if (owner == null || !authService.isAuthenticated) {
-      ToastService.showInfo('Sign in with your BITS email to get a live calendar link.');
+      ToastService.showInfo('Sign in with Google to get a live calendar link.');
       return;
     }
     if (ConfigService().calendarFeedsOff) {
@@ -1352,25 +897,20 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     // inside the generator screen and never pops back here.
     if (!mounted || result == null || tt == null) return;
     try {
-      _pushUndo('Apply generated timetable');
-      tt.selectedSections.clear();
-
-      for (final section in result.sections) {
-        timetableService.addSectionWithoutSaving(
-          section.courseCode,
-          section.sectionId,
-          tt,
-        );
-      }
-      // The service builds selections without com cods; without this a
-      // contact-hours run would be counted in units.
-      _restateOn(tt, result.creditBasis);
-      await timetableService.saveTimetable(tt);
-
-      if (!mounted) return;
-      setState(() {});
-
-      ToastService.showSuccess('Timetable applied');
+      editor.edit('Apply generated timetable', (tt) {
+        tt.selectedSections.clear();
+        for (final section in result.sections) {
+          timetableService.addSectionWithoutSaving(
+            section.courseCode,
+            section.sectionId,
+            tt,
+          );
+        }
+        // The service builds selections without com cods; without this a
+        // contact-hours run would be counted in units.
+        editor.restateOn(tt, result.creditBasis);
+      });
+      if (await saveTimetable()) ToastService.showSuccess('Timetable applied');
     } catch (e) {
       showErrorDialog('Error applying generated timetable: $e');
     }
@@ -1399,7 +939,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           backups: UserSettingsService().electiveBackups,
           onBackupsChanged: UserSettingsService().setElectiveBackups,
           replacing: replacing,
-          revision: _selectionRevision,
+          revision: editor.selectionRevision,
           undoRedo: undoRedoService,
           onUndo: undo,
           onSectionToggle: (courseCode, sectionId, isSelected) {
@@ -1612,10 +1152,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                       ? () => openTool(AppTool.trimTimetable)
                       : null,
               onProjectCountChanged: (count) {
-                setState(() {
-                  tt.projectCount = count;
-                  hasUnsavedChanges = true;
-                });
+                tt.projectCount = count;
                 markUnsaved(true);
                 onPanelChanged?.call();
               },
@@ -1752,7 +1289,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                 allowExamClash: allowExamClash,
                 allowSectionClash: allowSectionClash,
                 allowCreditBypass: allowCreditBypass,
-                currentCredits: _currentTotalCredits(),
+                currentCredits: editor.currentTotalCredits(),
                 onBypassChanged: setBypassAllowed,
               ),
             )),
@@ -1848,7 +1385,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     showTimetableStats(
       context,
       timetable: () => currentTimetable,
-      revision: _selectionRevision,
+      revision: editor.selectionRevision,
       canSwitch: !ConfigService().isPastTerm(currentTimetable?.term),
       onSwitch: addSection,
       onUndo: undo,
@@ -2008,7 +1545,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-                if (authService.isBitsAccount && !ConfigService().calendarFeedsOff)
+                if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
                   const PopupMenuItem(
                     value: 'calendar_feed',
                     child: ListTile(
@@ -2154,7 +1691,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-                if (authService.isBitsAccount && !ConfigService().calendarFeedsOff)
+                if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
                   const PopupMenuItem(
                     value: 'calendar_feed',
                     child: ListTile(
@@ -2500,15 +2037,11 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
         await timetableService.saveTimetable(updatedImportedTimetable);
 
-        setState(() {
-          setCurrentTimetable(updatedImportedTimetable);
-          filteredCourses = updatedImportedTimetable.availableCourses;
-          hasUnsavedChanges = false;
-        });
-
+        if (!mounted) return;
+        filteredCourses = updatedImportedTimetable.availableCourses;
+        editor.currentTimetable = updatedImportedTimetable;
         markUnsaved(false);
 
-        if (!mounted) return;
         ToastService.showSuccess(
           'Timetable "${importedTimetable.name}" imported',
         );

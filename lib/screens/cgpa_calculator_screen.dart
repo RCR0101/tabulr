@@ -29,7 +29,7 @@ import 'cgpa_trajectory_screen.dart';
 import '../utils/design_constants.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
-import '../services/ui/tutorial_service.dart';
+import '../widgets/tutorial_service.dart';
 import '../services/core/timetable_service.dart';
 import '../widgets/cgpa/course_selection_dialog.dart';
 import '../widgets/cgpa/semester_list.dart';

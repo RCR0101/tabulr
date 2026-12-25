@@ -4,8 +4,11 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import '../services/ui/responsive_service.dart';
 import '../utils/area_accent.dart';
 import '../utils/design_constants.dart';
+import '../utils/web_utils.dart';
 import 'app_sidebar.dart';
 import 'app_workspaces.dart';
+import 'common/app_dialog.dart';
+import 'page_selection_area.dart';
 import 'workspace_navigation_scope.dart';
 
 const double _pageInset = 20;
@@ -148,6 +151,32 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
     return false;
   }
 
+  /// iPhones and iPads have no install prompt a page can open.
+  void _showAppleInstall() {
+    AppDialog.adaptive<void>(
+      context: context,
+      title: 'Install Tabulr',
+      icon: Icons.install_mobile_rounded,
+      content: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: Icon(Icons.ios_share_rounded),
+            title: Text("Tap Share in your browser's toolbar"),
+          ),
+          ListTile(
+            leading: Icon(Icons.add_box_outlined),
+            title: Text('Choose Add to Home Screen'),
+          ),
+          ListTile(
+            leading: Icon(Icons.login_rounded),
+            title: Text('Open it from there and sign in once more'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showMore(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
@@ -181,6 +210,16 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
                           },
                         ),
                     const Divider(),
+                    if (installOffer() case final how when how.isNotEmpty)
+                      ListTile(
+                        leading: const Icon(Icons.install_mobile_rounded),
+                        title: const Text('Install Tabulr'),
+                        subtitle: const Text('Opens full screen, from your home screen'),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          how == 'prompt' ? installTabulr() : _showAppleInstall();
+                        },
+                      ),
                     ListTile(
                       leading: const Icon(Icons.palette_outlined),
                       title: const Text('Appearance'),
@@ -306,7 +345,7 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
           ),
         ),
         Expanded(
-          child: SelectionArea(
+          child: PageSelectionArea(
             child: FadeTransition(
               opacity: _switchFade,
               child: SlideTransition(

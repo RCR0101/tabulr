@@ -485,7 +485,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
     }
 
     return SizedBox(
-      height: 40,
+      height: 48,
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [

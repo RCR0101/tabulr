@@ -179,9 +179,9 @@ class ImportTimetableDialog extends StatefulWidget {
     BuildContext context, {
     String? initialCode,
   }) async {
-    // shared_timetables is BITS-only in the rules.
-    if (!AuthService().isBitsAccount) {
-      ToastService.showInfo('Sign in with your BITS email to open shared timetables.');
+    // shared_timetables needs a sign-in in the rules.
+    if (!AuthService().isAuthenticated) {
+      ToastService.showInfo('Sign in with Google to open shared timetables.');
       return null;
     }
     return AppDialog.open<SharedTimetableData>(
@@ -251,13 +251,10 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          // Shares are readable by BITS accounts only (firestore.rules); a
-          // personal Google account gets a denial, not a missing link.
           _error = e is FormatException
               ? e.message
               : e is FirebaseException && e.code == 'permission-denied'
-                  ? 'Shared timetables open only for BITS accounts. Sign out '
-                      'and sign in with your BITS Google account to add it.'
+                  ? 'This link won\'t open with this account. Ask whoever sent it to share the timetable again.'
                   : 'Error looking up that link';
           _isLoading = false;
         });

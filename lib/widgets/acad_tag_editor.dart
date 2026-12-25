@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/acad_file.dart';
 import '../models/acad_resource_type.dart';
 import '../utils/design_constants.dart';
 import 'common/app_button.dart';
@@ -12,31 +13,25 @@ import 'common/app_dropdown.dart';
 /// or null if cancelled.
 Future<Map<String, dynamic>?> showAcadTagEditor(
   BuildContext context,
-  Map<String, dynamic> file, {
+  AcadFile file, {
   String? course,
 }) {
   final isCode = RegExp(r'^[A-Z]+ [A-Z]\d{3}');
   final tags = <String, dynamic>{
-    'resource_type': AcadResourceType.fromKey(file['resource_type'] as String?).key,
-    'exam': file['exam'],
-    'acad_year': switch (file['acad_year']) {
-      final num n => n.toInt(),
-      final Object? v => int.tryParse('${v ?? ''}'),
-    },
-    'semester': switch (file['semester']) {
-      final num n => n.toInt(),
-      final Object? v => v,
-    },
+    'resource_type': file.type.key,
+    'exam': file.exam,
+    'acad_year': file.acadYear,
+    'semester': file.semester,
     'course_codes': [
-      for (final c in file['course_codes'] as List? ?? [course])
-        if (c is String && isCode.hasMatch(c)) c,
+      for (final c in file.courseCodes ?? [if (course != null) course])
+        if (isCode.hasMatch(c)) c,
     ],
-    'tags': [for (final t in file['tags'] as List? ?? const []) '$t'],
+    'tags': [...file.tags],
   };
   return AppDialog.open<Map<String, dynamic>>(
     context: context,
     maxWidth: 560,
-    builder: (_) => _TagEditor(name: (file['name'] ?? '').toString(), tags: tags),
+    builder: (_) => _TagEditor(name: file.name, tags: tags),
   );
 }
 

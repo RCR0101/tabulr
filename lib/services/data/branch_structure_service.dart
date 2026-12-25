@@ -349,6 +349,42 @@ class BranchStructureService {
     return ordered;
   }
 
+  /// Dual degrees with a chart of their own, read fresh for the editor.
+  Future<List<String>> dualDegreeOverrides() async => [
+    for (final d in (await _branchesRef.get()).docs)
+      if (d.id.contains('_') && !d.id.startsWith('_')) d.id,
+  ]..sort();
+
+  /// One branch as stored now, past every cache: an admin is about to edit it.
+  Future<BranchStructure> readForEditing(String branchCode) async =>
+      BranchStructure.fromMap((await _branchesRef.doc(branchCode).get()).data() ?? {});
+
+  Future<void> save(BranchStructure branch) async {
+    final batch = _firestore.batch();
+    batch.set(_branchesRef.doc(branch.branchCode), {
+      'branch_code': branch.branchCode,
+      'cdcs': branch.cdcs,
+      'dels': branch.dels,
+      'huels': branch.huels,
+      'by_batch': {
+        for (final e in branch.byBatch.entries)
+          if (e.value.isNotEmpty) e.key: e.value,
+      },
+      // Whole fields, not a deep merge: a semester handed back to the shared
+      // chart has to leave by_batch.
+    }, SetOptions(mergeFields: ['branch_code', 'cdcs', 'dels', 'huels', 'by_batch']));
+    // Without this, clients keep serving cached branch data for up to 72
+    // hours.
+    batch.set(_metadataRef, {
+      'lastUpdated': DateTime.now().toIso8601String(),
+    }, SetOptions(merge: true));
+    await batch.commit();
+    clearCache();
+  }
+
+  Future<void> createOverride(String code) =>
+      _branchesRef.doc(code).set({'branch_code': code, 'cdcs': {}});
+
   void clearCache() {
     _cache.clear();
     _availableBranches = null;

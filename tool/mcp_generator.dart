@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:timetable_maker/constants/app_constants.dart';
+import 'package:timetable_maker/models/acad_file.dart';
 import 'package:timetable_maker/models/acad_resource_type.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable_constraints.dart';
@@ -29,9 +30,9 @@ void main() {
       _generate(courses.toDart, request.toDart).then((s) => s.toJS).toJS).toJS;
   _tabulrSolutions = ((JSString files) => jsonEncode({
         for (final e in acadSolutionsFor([
-          for (final f in jsonDecode(files.toDart) as List) Map<String, dynamic>.from(f as Map),
+          for (final f in jsonDecode(files.toDart) as List) AcadFile.fromJson(Map<String, dynamic>.from(f as Map)),
         ]).entries)
-          e.key: e.value['id'],
+          e.key: e.value.id,
       }).toJS).toJS;
 }
 

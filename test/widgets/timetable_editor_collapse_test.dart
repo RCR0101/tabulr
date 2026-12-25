@@ -105,24 +105,7 @@ class _EditorLayoutHarnessState extends State<_EditorLayoutHarness>
   final _authService = AuthService();
   final _pageLeaveWarning = PageLeaveWarningService();
   final _userSettingsService = UserSettingsService();
-  var _isSaving = false;
-  var _hasUnsavedChanges = true;
   late List<Course> _filteredCourses = widget.timetable.availableCourses;
-
-  @override
-  Timetable get currentTimetable => widget.timetable;
-
-  @override
-  bool get isSaving => _isSaving;
-
-  @override
-  set isSaving(bool value) => _isSaving = value;
-
-  @override
-  bool get hasUnsavedChanges => _hasUnsavedChanges;
-
-  @override
-  set hasUnsavedChanges(bool value) => _hasUnsavedChanges = value;
 
   @override
   GlobalKey get timetableKey => _timetableKey;
@@ -149,9 +132,6 @@ class _EditorLayoutHarnessState extends State<_EditorLayoutHarness>
   void onUnsavedChangesChanged(bool value) {}
 
   @override
-  void setCurrentTimetable(Timetable timetable) {}
-
-  @override
   void onCampusChanged(Campus campus) {}
 
   @override
@@ -159,6 +139,12 @@ class _EditorLayoutHarnessState extends State<_EditorLayoutHarness>
 
   @override
   Future<void> loadElectivePools() async {}
+
+  @override
+  void initState() {
+    super.initState();
+    editor.currentTimetable = widget.timetable;
+  }
 
   @override
   Widget build(BuildContext context) {

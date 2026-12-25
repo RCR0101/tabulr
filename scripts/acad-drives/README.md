@@ -250,3 +250,10 @@ node -r dotenv/config acad-drive-master.js upload
 | `purge-orphans` | Deletes R2 files under `tabulr_drives/` that no Firestore doc points at. |
 | `dedup` | Removes R2 duplicates by content hash. |
 | `build-index` | Rebuilds the R2 index and the changed course shards; deletes shards of courses that no longer exist. |
+
+## Taking down a private file
+
+`node library.js --hide --apply`, then `node acad-drive-master.js build-index --apply`.
+The first marks the files, so the app and the database rules stop showing them.
+The second also tells the Worker which stored files to refuse
+(`tabulr_private/blocked.json`), so old links stop working too.

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'admin/bug_attention_badge.dart';
-import '../services/ui/tutorial_service.dart';
+import 'tutorial_service.dart';
 import '../utils/area_accent.dart';
 import '../utils/design_constants.dart';
 import 'app_workspaces.dart';

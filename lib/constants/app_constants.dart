@@ -40,6 +40,7 @@ abstract final class FirestoreCollections {
   static const String acadDrivesOverrides = 'acad_drives_overrides';
   static const String acadDrivesSources = 'acad_drives_sources';
   static const String chamberSuggestions = 'chamber_suggestions';
+  static const String upstreamNotices = 'upstream_notices';
   static const String calendarFeeds = 'calendar_feeds';
   static const String examSeatingPrefs = 'exam_seating_prefs';
   static const String cgpaSemesters = 'cgpa_semesters';
@@ -71,6 +72,9 @@ abstract final class StorageKeys {
 
   /// Grades that couldn't be uploaded yet. Removed at sign-out.
   static const String cgpaDraftPrefix = 'cgpa_draft_';
+
+  /// The CGPA a student is aiming for. Removed at sign-out.
+  static const String cgpaTargetPrefix = 'cgpa_target_';
   static const String normalizedTimetablePrefix = 'normalized_timetable_';
   static const String courseMetadata = 'course_metadata';
   static const String migrationVersion = 'migration_version';
@@ -403,7 +407,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '2.5.159';
+  static const String version = '2.5.160';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =

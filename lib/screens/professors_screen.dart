@@ -11,7 +11,7 @@ import '../services/data/courses_master_service.dart';
 import '../services/data/professor_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/toast_service.dart';
-import '../services/ui/tutorial_service.dart';
+import '../widgets/tutorial_service.dart';
 import '../utils/debouncer.dart';
 import '../utils/design_constants.dart';
 import '../utils/name_utils.dart';
@@ -330,7 +330,6 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
                 label: const Text('Teaching this semester'),
                 selected: _teachingOnly,
                 showCheckmark: false,
-                visualDensity: VisualDensity.compact,
                 onSelected: (on) => setState(() => _teachingOnly = on),
               ),
               Text(

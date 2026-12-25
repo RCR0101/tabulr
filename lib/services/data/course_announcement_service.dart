@@ -217,19 +217,6 @@ class CourseAnnouncementService {
     };
   }
 
-  Stream<int?> watchUserVote(String announcementId) {
-    final uid = _authService.bitsDocId;
-    if (uid == null) return Stream.value(null);
-
-    return _firestore
-        .collection(FirestoreCollections.announcements)
-        .doc(announcementId)
-        .collection(FirestoreCollections.votes)
-        .doc(uid)
-        .snapshots()
-        .map((snap) => snap.exists ? (snap.data()?['vote'] as int?) : null);
-  }
-
   // --- Flagging (via Cloud Function) ---
 
   Future<void> submitFlag({
@@ -244,29 +231,6 @@ class CourseAnnouncementService {
       'counterSourceUrl': counterSourceUrl,
       'confidence': confidence,
     });
-  }
-
-  Stream<List<AnnouncementFlag>> watchFlags(String announcementId) {
-    return _firestore
-        .collection(FirestoreCollections.announcements)
-        .doc(announcementId)
-        .collection(FirestoreCollections.flags)
-        .snapshots()
-        .map((snap) =>
-            snap.docs.map((d) => AnnouncementFlag.fromFirestore(d)).toList());
-  }
-
-  Stream<AnnouncementFlag?> watchUserFlag(String announcementId) {
-    final uid = _authService.bitsDocId;
-    if (uid == null) return Stream.value(null);
-    return _firestore
-        .collection(FirestoreCollections.announcements)
-        .doc(announcementId)
-        .collection(FirestoreCollections.flags)
-        .doc(uid)
-        .snapshots()
-        .map((snap) =>
-            snap.exists ? AnnouncementFlag.fromFirestore(snap) : null);
   }
 
   // --- Accept Correction (via Cloud Function) ---
@@ -295,20 +259,5 @@ class CourseAnnouncementService {
       'type': type == VerificationType.confirm ? 'confirm' : 'deny',
       'note': note,
     });
-  }
-
-  Stream<AnnouncementVerification?> watchUserVerification(
-      String announcementId) {
-    final uid = _authService.bitsDocId;
-    if (uid == null) return Stream.value(null);
-    return _firestore
-        .collection(FirestoreCollections.announcements)
-        .doc(announcementId)
-        .collection(FirestoreCollections.verifications)
-        .doc(uid)
-        .snapshots()
-        .map((snap) => snap.exists
-            ? AnnouncementVerification.fromFirestore(snap)
-            : null);
   }
 }

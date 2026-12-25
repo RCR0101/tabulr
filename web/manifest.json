@@ -10,7 +10,10 @@
     "theme_color": "#0D1117",
     "orientation": "any",
     "prefer_related_applications": false,
-    "categories": ["education", "productivity"],
+    "categories": [
+        "education",
+        "productivity"
+    ],
     "icons": [
         {
             "src": "icons/Icon-192.png",
@@ -35,16 +38,60 @@
             "purpose": "maskable"
         }
     ],
-    "screenshots": [],
+    "screenshots": [
+        {
+            "src": "icons/screenshot-phone-timetable.png",
+            "sizes": "824x1830",
+            "type": "image/png",
+            "form_factor": "narrow",
+            "label": "Your week at a glance"
+        },
+        {
+            "src": "icons/screenshot-phone-calendar.png",
+            "sizes": "824x1830",
+            "type": "image/png",
+            "form_factor": "narrow",
+            "label": "Classes and events on the calendar"
+        },
+        {
+            "src": "icons/screenshot-wide-timetable.png",
+            "sizes": "1280x800",
+            "type": "image/png",
+            "form_factor": "wide",
+            "label": "Build and compare timetables"
+        }
+    ],
     "shortcuts": [
         {
-            "name": "Create Timetable",
-            "short_name": "New TT",
-            "url": ".",
+            "name": "Timetables",
+            "url": "/timetables",
             "icons": [
                 {
                     "src": "icons/Icon-192.png",
-                    "sizes": "192x192"
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
+        },
+        {
+            "name": "Calendar",
+            "url": "/calendar",
+            "icons": [
+                {
+                    "src": "icons/Icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
+        },
+        {
+            "name": "Exam seating",
+            "url": "/exam-seating",
+            "icons": [
+                {
+                    "src": "icons/Icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
                 }
             ]
         }

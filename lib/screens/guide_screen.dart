@@ -8,7 +8,7 @@ import '../utils/page_info_helper.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/common/app_tappable.dart';
-import '../widgets/common/app_toast.dart';
+import '../services/ui/toast_service.dart';
 import '../widgets/app_tools.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/guide_visuals.dart';
@@ -156,7 +156,7 @@ class _GuideScreenState extends State<GuideScreen> {
     await Clipboard.setData(
       ClipboardData(text: '${AppRoutes.origin}$path#${topic.anchor}'),
     );
-    AppToast.showSuccess('Link to "${topic.title}" copied');
+    ToastService.showSuccess('Link to "${topic.title}" copied');
   }
 
   @override

@@ -554,6 +554,40 @@ void main() {
       slot(day: DayOfWeek.F, hours: [8], code: 'BIO F111', section: 'L1'),
     ];
 
+    for (final layout in TimetableLayout.values) {
+      testWidgets('sections after the last class and on Saturday show (${layout.name})', (tester) async {
+        final late = Course(
+          courseCode: 'MATH F211', courseTitle: 'Mathematics III',
+          lectureCredits: 3, practicalCredits: 0, totalCredits: 3,
+          sections: [sec('L1', [DayOfWeek.M], [2]), sec('L2', [DayOfWeek.T], [10]), sec('L3', [DayOfWeek.S], [3])],
+        );
+        final short = [slot(day: DayOfWeek.M, hours: [2], code: 'MATH F211', section: 'L1')];
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TimetableGrid(
+                slots: short, layout: layout, size: TimetableSize.fit,
+                palette: CoursePalette.forCourses(context, ['MATH F211']),
+                alternatives: [late], onSectionSwap: (_, _, _) {},
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        final block = find.byKey(const ValueKey('block-MATH F211-L1-2'));
+        final before = tester.getSize(block);
+        await tester.longPress(block);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('ghost-L2-DayOfWeek.T-10')), findsOneWidget);
+        expect(find.byKey(const ValueKey('ghost-L3-DayOfWeek.S-3')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        // Put away again, the week goes back to its own size.
+        await tester.longPress(block);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(block), before);
+      });
+    }
+
     testWidgets('long-press shows same-type alternatives and tap switches',
         (tester) async {
       String? swapped;

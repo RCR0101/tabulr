@@ -148,7 +148,7 @@ class _FaqScreenState extends State<FaqScreen> {
           ),
           const SizedBox(height: AppDesign.spacingSm),
           SizedBox(
-            height: 38,
+            height: 48,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [

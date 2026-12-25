@@ -242,7 +242,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
                 ),
             ],
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../constants/app_constants.dart';
 import '../../models/bug_report.dart';
 import '../ui/secure_logger.dart';
@@ -13,7 +14,11 @@ class BugReportService {
 
   // Resolved on use: an eager field made constructing the service throw
   // before Firebase init, which took the sidebar down with it in tests.
-  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
+  FirebaseFirestore get _firestore => firestoreForTest ?? FirebaseFirestore.instance;
+
+  /// Test seam: an in-memory Firestore.
+  @visibleForTesting
+  FirebaseFirestore? firestoreForTest;
   final AuthService _auth = AuthService();
 
   /// Upper bound on how many reports a stream fetches.
@@ -29,7 +34,7 @@ class BugReportService {
     required String subCategory,
     required String description,
   }) async {
-    final uid = _auth.bitsDocId;
+    final uid = _auth.userDocId;
     final email = _auth.userEmail;
     if (uid == null || email == null) return false;
 
@@ -55,7 +60,7 @@ class BugReportService {
   /// Live stream of the signed-in user's own reports, newest first. Emits an
   /// empty list when signed out.
   Stream<List<BugReport>> myReports() {
-    final uid = _auth.bitsDocId;
+    final uid = _auth.userDocId;
     if (uid == null) return Stream.value(const []);
     return _col
         .where('authorUid', isEqualTo: uid)
@@ -92,7 +97,7 @@ class BugReportService {
     required String body,
     required bool asAdmin,
   }) async {
-    final uid = _auth.bitsDocId ?? (asAdmin ? _auth.userDocId : null);
+    final uid = _auth.userDocId;
     final trimmed = body.trim();
     if (uid == null || trimmed.isEmpty) return false;
 

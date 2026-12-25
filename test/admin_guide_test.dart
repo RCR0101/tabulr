@@ -13,11 +13,14 @@ void main() {
   test('every admin dashboard card and section is in the handbook', () {
     // Read from the dashboard source, so a new card without a handbook entry
     // fails here rather than going undocumented.
-    final src = File('lib/screens/admin_screen.dart').readAsStringSync();
+    final src = [
+      File('lib/screens/admin_screen.dart'),
+      ...Directory('lib/widgets/admin').listSync().whereType<File>().where((f) => f.path.endsWith('_section.dart')),
+    ].map((f) => f.readAsStringSync()).join('\n');
     final titles = {
       for (final m in RegExp(r"_managementCard\([^)]*?title: '([^']+)'", dotAll: true).allMatches(src))
         m.group(1)!,
-      for (final m in RegExp(r"_buildSection\(\s*(?:key:[^\n]*\n\s*)?title: '([^']+)'").allMatches(src))
+      for (final m in RegExp(r"(?:buildSection|SwitchSection)\(\s*(?:key:[^\n]*\n\s*)?title: '([^']+)'").allMatches(src))
         m.group(1)!,
     };
     expect(titles.length, greaterThan(15), reason: 'the source pattern stopped matching');

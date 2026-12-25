@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../constants/app_constants.dart';
+import '../../services/data/admin_data_service.dart';
 import '../../services/data/auth_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
@@ -22,20 +23,14 @@ class UpstreamNoticesPanel extends StatefulWidget {
 
 class _UpstreamNoticesPanelState extends State<UpstreamNoticesPanel> {
   // Held, not rebuilt: the admin screen rebuilds on every upload progress tick.
-  late final _stream = FirebaseFirestore.instance
-      .collection('upstream_notices')
-      .where('status', isEqualTo: 'new')
-      .snapshots();
+  late final _stream = AdminDataService().newUpstreamNotices();
   final Set<String> _busy = {};
 
   FirebaseFunctions get _functions =>
       FirebaseFunctions.instanceFor(region: FirebaseConfig.functionsRegion);
 
-  Future<void> _close(DocumentReference ref, String status) => ref.update({
-        'status': status,
-        'handledBy': AuthService().userEmail,
-        'handledAt': FieldValue.serverTimestamp(),
-      });
+  Future<void> _close(DocumentReference<Map<String, dynamic>> ref, String status) =>
+      AdminDataService().closeUpstreamNotice(ref, status, handledBy: AuthService().userEmail);
 
   /// Seating replaces the campus's exam seating; a roster adds new faculty
   /// through the same rebuild as Professor Schedules.
@@ -86,10 +81,10 @@ class _UpstreamNoticesPanelState extends State<UpstreamNoticesPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    return StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
       stream: _stream,
       builder: (context, snap) {
-        final docs = [...?snap.data?.docs]
+        final docs = [...?snap.data]
           ..sort((a, b) => '${b.data()['postedAt']}'.compareTo('${a.data()['postedAt']}'));
         if (docs.isEmpty) return const SizedBox.shrink();
         return Padding(

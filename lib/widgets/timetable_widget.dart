@@ -1,3 +1,4 @@
+import '../services/core/timetable_editor_controller.dart';
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/credit_mix.dart';
@@ -18,17 +19,6 @@ export '../models/timetable_display.dart';
 
 import '../utils/design_constants.dart';
 import '../models/app_theme.dart';
-/// The editor's opt-in overrides for refusing a section, for this session only.
-enum TimetableBypass {
-  /// Two courses whose midsem/compre fall in the same slot.
-  examClash,
-
-  /// Two sections meeting in the same grid cell.
-  sectionClash,
-
-  /// Semester load above the ceiling for the timetable's basis — see [capFor].
-  creditLimit,
-}
 
 class TimetableWidget extends StatefulWidget {
   final List<TimetableSlot> timetableSlots;

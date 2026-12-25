@@ -18,7 +18,6 @@ void main() {
     CourseAnnouncementsScreen.timetablesForTest = null;
     CourseAnnouncementsScreen.announcementsStreamForTest = null;
     CourseAnnouncementsScreen.reputationStreamForTest = null;
-    CourseAnnouncementsScreen.authorTiersForTest = null;
     CourseAnnouncementsScreen.authorUidForTest = null;
   });
 
@@ -71,9 +70,6 @@ void main() {
             ];
         CourseAnnouncementsScreen.reputationStreamForTest =
             () => Stream.value(UserReputation.empty('me'));
-        CourseAnnouncementsScreen.authorTiersForTest = {
-          'a': TrustTier.reliable,
-        };
         CourseAnnouncementsScreen.authorUidForTest = 'me';
         CourseAnnouncementsScreen.announcementsStreamForTest =
             (_, __) => Stream.value([

@@ -1,0 +1,67 @@
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/widgets/page_selection_area.dart';
+
+class _Kept extends StatefulWidget {
+  const _Kept(this.text);
+  final String text;
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return SizedBox(height: 50, child: Text(widget.text));
+  }
+}
+
+Future<void> _selectAll(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+}
+
+void main() {
+  final list = ListView(children: [
+    const _Kept('first'),
+    for (var i = 0; i < 80; i++) SizedBox(height: 50, child: Text('Row $i')),
+  ]);
+
+  Future<void> scrolledSelectAll(WidgetTester tester, Widget area) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: area)));
+    await tester.drag(find.byType(ListView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(30, 100), kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(seconds: 1));
+    await _selectAll(tester);
+  }
+
+  // When this starts failing, Flutter has fixed it and the guard can go.
+  testWidgets('Flutter still crashes on select all', (tester) async {
+    await scrolledSelectAll(tester, SelectionArea(child: list));
+    expect(tester.takeException(), isA<TypeError>());
+  });
+
+  testWidgets('select all works with text scrolled away', (tester) async {
+    await scrolledSelectAll(tester, PageSelectionArea(child: list));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('select all in a text field still selects its text', (tester) async {
+    final text = TextEditingController(text: 'CS F211');
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: PageSelectionArea(child: TextField(controller: text, autofocus: true))),
+    ));
+    await tester.pump();
+    await _selectAll(tester);
+    expect(text.selection, const TextSelection(baseOffset: 0, extentOffset: 7));
+  });
+}

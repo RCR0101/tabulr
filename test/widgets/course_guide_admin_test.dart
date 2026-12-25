@@ -2,13 +2,17 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/screens/admin/course_guide_management_screen.dart';
+import 'package:timetable_maker/services/data/branch_structure_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 import 'package:timetable_maker/widgets/common/app_dropdown.dart';
-import 'package:timetable_maker/services/ui/toast_service.dart';
+import 'package:timetable_maker/widgets/common/app_toast.dart';
 
 void main() {
   tearDown(() {
-    CourseGuideManagementScreen.firestoreForTest = null;
+    CourseGuideManagementScreen.adminForTest = false;
+    BranchStructureService()
+      ..firestoreForTest = null
+      ..clearCache();
     CoursesMasterService().resetForTest();
   });
 
@@ -42,13 +46,14 @@ void main() {
         '2026': {'2-1': <String>[]},
       },
     });
-    CourseGuideManagementScreen.firestoreForTest = db;
+    CourseGuideManagementScreen.adminForTest = true;
+    BranchStructureService().firestoreForTest = db;
 
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) {
-            ToastService.init(context); // as AppShell does
+            AppToast.init(context); // as AppShell does
             return const CourseGuideManagementScreen();
           },
         ),
