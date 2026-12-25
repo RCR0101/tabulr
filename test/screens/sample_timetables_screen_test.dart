@@ -1,8 +1,21 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/constants/app_constants.dart';
+import 'package:timetable_maker/models/campus.dart';
+import 'package:timetable_maker/models/timetable_constraints.dart';
 import 'package:timetable_maker/screens/sample_timetables_screen.dart';
 import 'package:timetable_maker/services/core/sample_timetable_service.dart';
+import 'package:timetable_maker/services/core/timetable_generator.dart';
+import 'package:timetable_maker/services/core/timetable_ranker.dart';
+import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/widgets/auto_load_cdc_dialog.dart';
+
+import '../helpers/test_data.dart';
 
 void main() {
   testWidgets('starts with CDC selection inline instead of opening a dialog', (
@@ -50,4 +63,46 @@ void main() {
     expect(find.text('Semester 1-1'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('only current timetables from this campus can be overwritten', (tester) async {
+    final here = makeTimetable(id: 'a', name: 'Here');
+    final away = makeTimetable(id: 'b', name: 'Away', campus: Campus.goa);
+    SharedPreferences.setMockInitialValues({
+      StorageKeys.userTimetablesList: ['a', 'b'],
+      for (final t in [here, away]) 'timetable_${t.id}': jsonEncode(t.toJson()),
+    });
+    AuthService().authForTest = _Auth();
+    addTearDown(() => AuthService().authForTest = null);
+    final course = makeCourse();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SampleTimetablesScreen(
+          initialPick: AutoLoadCDCResult(primaryBranch: 'A7', semester: '1-1'),
+          courseLoader: () async => [course],
+          sampleBuilder:
+              (_, courses) async => SampleTimetables(
+                codes: const ['CS F111'],
+                samples: TimetableRanker.rank(
+                  await TimetableGenerator.generateTimetables(
+                    courses,
+                    TimetableConstraints(mandatoryCourses: const ['CS F111']),
+                  ),
+                  TimetableConstraints(mandatoryCourses: const ['CS F111']),
+                  courses,
+                ).ranked,
+              ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Use this').first);
+    await tester.tap(find.text('Use this').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Overwrite…'));
+    await tester.pumpAndSettle();
+    expect(find.text('Here'), findsOneWidget);
+    expect(find.text('Away'), findsNothing);
+  });
 }
+
+class _Auth extends Mock implements FirebaseAuth {}

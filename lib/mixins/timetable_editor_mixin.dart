@@ -25,6 +25,7 @@ import '../services/ui/toast_service.dart';
 import '../services/data/auto_load_cdc_service.dart';
 import '../widgets/auto_load_cdc_dialog.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/course_data_service.dart';
 import '../services/ui/page_leave_warning_service.dart';
 import '../services/data/timetable_sharing_service.dart';
 import '../services/core/undo_redo_service.dart';
@@ -62,6 +63,19 @@ import '../repositories/prerequisites_repository.dart';
 import '../services/data/academic_record_service.dart';
 import '../utils/page_info_helper.dart';
 import '../utils/route_utils.dart';
+
+/// Ctrl/Cmd+Z, left alone while a text box has focus: it has its own undo.
+class _UndoKeys extends SingleActivator {
+  const _UndoKeys({super.control, super.meta, super.shift})
+    : super(LogicalKeyboardKey.keyZ);
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) =>
+      FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<EditableText>() ==
+          null &&
+      super.accepts(event, state);
+}
 
 mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   // What the host page provides.
@@ -116,7 +130,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
       editor.removeSection(courseCode, sectionId);
   bool sectionShuffle(List<SelectedSection> newSections) =>
       editor.sectionShuffle(newSections);
-  Future<bool> saveTimetable() => editor.saveTimetable();
+  Future<bool> saveTimetable({String? success}) =>
+      editor.saveTimetable(success: success);
 
   // Wide layouts only: whether the course panel is folded to a rail. Not saved.
   bool _coursesCollapsed = false;
@@ -332,16 +347,10 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
   Widget wrapWithKeyboardShortcuts(Widget child) {
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): undo,
-        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): undo,
-        const SingleActivator(
-              LogicalKeyboardKey.keyZ,
-              control: true,
-              shift: true,
-            ):
-            redo,
-        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
-            redo,
+        const _UndoKeys(control: true): undo,
+        const _UndoKeys(meta: true): undo,
+        const _UndoKeys(control: true, shift: true): redo,
+        const _UndoKeys(meta: true, shift: true): redo,
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
           if (hasUnsavedChanges && !isSaving) saveTimetable();
         },
@@ -527,19 +536,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         if (!mounted) return;
 
         if (selectedSections.isNotEmpty) {
-          editor.edit('Add compulsory courses', (tt) {
-            for (final selectedSection in selectedSections) {
-              timetableService.addSectionWithoutSaving(
-                selectedSection.courseCode,
-                selectedSection.sectionId,
-                tt,
-              );
-            }
-          });
-
-          ToastService.showSuccess(
-            'Added ${selectedSections.length} compulsory courses',
-          );
+          editor.addCompulsory(selectedSections);
         } else {
           ToastService.showInfo(
             'No compulsory courses found for that branch and year',
@@ -594,23 +591,22 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
 
     // Assign a persistent shareId if this timetable doesn't have one yet
     if (tt.shareId == null) {
-      final newId = TimetableSharingService().generateShareId();
-      final updated = tt.copyWith(shareId: () => newId);
-      editor.currentTimetable = updated;
-      await timetableService.saveTimetable(updated);
+      await _setShareId(tt, TimetableSharingService().generateShareId());
     }
 
     final current = currentTimetable!;
     if (!mounted) return;
-    final returnedShareId = await ShareTimetableDialog.show(context, current);
-    // If revoked, the dialog returns a new shareId
-    if (returnedShareId != null &&
-        returnedShareId != current.shareId &&
-        mounted) {
-      final updated = current.copyWith(shareId: () => returnedShareId);
-      editor.currentTimetable = updated;
-      await timetableService.saveTimetable(updated);
-    }
+    await ShareTimetableDialog.show(
+      context,
+      current,
+      onNewCode: (code) => _setShareId(current, code),
+    );
+  }
+
+  Future<void> _setShareId(Timetable tt, String id) async {
+    final updated = tt.copyWith(shareId: () => id);
+    if (mounted) editor.currentTimetable = updated;
+    await timetableService.saveTimetable(updated);
   }
 
   void showErrorDialog(String message) {
@@ -895,6 +891,20 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     if (!mounted || result == null || tt == null) return;
     try {
       editor.edit('Apply generated timetable', (tt) {
+        // The generator can't place projects and other courses without class
+        // hours, so the ones already here stay.
+        final chosen = {for (final s in result.sections) s.courseCode};
+        final untimed = {
+          for (final c in tt.availableCourses)
+            if (c.isUnscheduled &&
+                c.offersBasis(result.creditBasis) &&
+                !chosen.contains(c.courseCode))
+              c.courseCode,
+        };
+        final kept = [
+          for (final s in tt.selectedSections)
+            if (untimed.contains(s.courseCode)) s,
+        ];
         tt.selectedSections.clear();
         for (final section in result.sections) {
           timetableService.addSectionWithoutSaving(
@@ -903,11 +913,20 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
             tt,
           );
         }
+        tt.selectedSections.addAll(kept);
+        tt.clashWarnings
+          ..clear()
+          ..addAll(
+            ClashDetector.detectClashes(
+              tt.selectedSections,
+              tt.availableCourses,
+            ),
+          );
         // The service builds selections without com cods; without this a
         // contact-hours run would be counted in units.
         editor.restateOn(tt, result.creditBasis);
       });
-      if (await saveTimetable()) ToastService.showSuccess('Timetable applied');
+      await saveTimetable(success: 'Timetable applied');
     } catch (e) {
       showErrorDialog('Error applying generated timetable: $e');
     }
@@ -1396,17 +1415,13 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     final scheme = Theme.of(context).colorScheme;
     final compact = !ResponsiveService.isDesktop(context);
     final status =
-        authService.isGuest
-            ? 'Guest plan'
-            : isSaving
+        isSaving
             ? 'Saving'
             : hasUnsavedChanges
             ? 'Unsaved'
             : 'Saved';
     final statusColor =
-        authService.isGuest
-            ? scheme.onSurfaceVariant
-            : isSaving || hasUnsavedChanges
+        isSaving || hasUnsavedChanges
             ? scheme.primary
             : AppDesign.success(context);
 
@@ -1474,7 +1489,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
               'Redo (${PlatformShortcuts.redo(context)})',
         ),
       ],
-      if (!authService.isGuest && !isCompactLayout)
+      if (!isCompactLayout)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           child: FilledButton.icon(
@@ -1860,27 +1875,25 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
                   style: FilledButton.styleFrom(elevation: 0),
                 ),
               ),
-              if (!authService.isGuest) ...[
-                const SizedBox(width: 8),
-                IconButton.outlined(
-                  key: const ValueKey('mobile-editor-save'),
-                  onPressed:
-                      hasUnsavedChanges && !isSaving ? saveTimetable : null,
-                  icon:
-                      isSaving
-                          ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                          : Icon(
-                            hasUnsavedChanges
-                                ? Icons.save_outlined
-                                : Icons.check_rounded,
-                          ),
-                  tooltip: hasUnsavedChanges ? 'Save timetable' : 'Saved',
-                ),
-              ],
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                key: const ValueKey('mobile-editor-save'),
+                onPressed:
+                    hasUnsavedChanges && !isSaving ? saveTimetable : null,
+                icon:
+                    isSaving
+                        ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                        : Icon(
+                          hasUnsavedChanges
+                              ? Icons.save_outlined
+                              : Icons.check_rounded,
+                        ),
+                tooltip: hasUnsavedChanges ? 'Save timetable' : 'Saved',
+              ),
             ],
           ),
         ),
@@ -2019,14 +2032,14 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         if (CampusService.currentCampus != importedTimetable.campus) {
           await CampusService.setCampus(importedTimetable.campus);
         }
-        final reloadedTimetable = await timetableService.loadTimetable();
+        final courses = await CourseDataService().fetchCourses();
         final clashWarnings = ClashDetector.detectClashes(
           importedTimetable.selectedSections,
-          reloadedTimetable.availableCourses,
+          courses,
         );
 
         final updatedImportedTimetable = importedTimetable.copyWith(
-          availableCourses: reloadedTimetable.availableCourses,
+          availableCourses: courses,
           clashWarnings: clashWarnings,
           // Imported files must not inherit control of another timetable's share.
           shareId: () => null,
@@ -2037,6 +2050,8 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
         if (!mounted) return;
         filteredCourses = updatedImportedTimetable.availableCourses;
         editor.currentTimetable = updatedImportedTimetable;
+        // Those steps belong to the timetable this one replaced.
+        undoRedoService.clear();
         markUnsaved(false);
 
         ToastService.showSuccess(

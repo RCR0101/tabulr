@@ -49,8 +49,14 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialTimetable != null) {
-      _timetable = widget.initialTimetable;
+    final initial = widget.initialTimetable;
+    if (initial != null) {
+      // Edited in place, and the library's list holds the original: without
+      // its own lists, discarded edits would stay on the card.
+      _timetable = initial.copyWith(
+        selectedSections: List.of(initial.selectedSections),
+        clashWarnings: List.of(initial.clashWarnings),
+      );
       _isLoading = false;
       _refreshCoursesInBackground();
     } else {

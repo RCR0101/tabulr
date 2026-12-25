@@ -10,6 +10,8 @@ import 'package:timetable_maker/screens/timetables_screen.dart' show freeName;
 import 'package:timetable_maker/services/data/timetable_sharing_service.dart';
 import 'package:timetable_maker/utils/app_routes.dart';
 
+import '../helpers/test_data.dart';
+
 void main() {
   final snap = jsonDecode(
     File('workers/tabulr-mcp/test/fixtures/hyderabad-mini.json').readAsStringSync(),
@@ -36,6 +38,24 @@ void main() {
         ['CS F212 L1', 'CS F212 P1', 'MATH F211 L1', 'MATH F211 T1']);
     expect(data.name, 'Sem 1 2026-27');
     expect(data.creditBasis, CreditBasis.units);
+  });
+
+  test('a shared timetable is only added where its section ids mean the same', () {
+    SharedTimetableData shared({String campus = 'goa', String? term}) => SharedTimetableData(
+      code: 'x', name: 'x', ownerName: 'x', campus: campus, term: term, createdAt: DateTime(2026),
+      sections: [makeSelectedSection(), makeSelectedSection(sectionId: 'L9')],
+    );
+    const now = '2026-2027_sem2';
+    expect(shared().importProblem(Campus.pilani, now), contains('for Goa. Switch to that campus'));
+    expect(shared(term: '2026-2027_sem1').importProblem(Campus.goa, now), contains('another semester'));
+    expect(shared(term: now).importProblem(Campus.goa, now), isNull);
+    // Shares from before these were stored.
+    expect(shared().importProblem(Campus.goa, now), isNull);
+    expect(shared(campus: '').importProblem(Campus.goa, now), isNull);
+
+    final (:here, :gone) = shared().splitBy([makeCourse()]);
+    expect([for (final s in here) s.sectionId], ['L1']);
+    expect(gone, ['CS F111-L9']);
   });
 
   test('a name from a link is plain and short', () async {

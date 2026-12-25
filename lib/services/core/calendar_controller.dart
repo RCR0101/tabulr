@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show FieldValue;
 import 'package:flutter/foundation.dart';
 
 import '../../models/academic_calendar_event.dart';
@@ -101,6 +102,13 @@ class CalendarController extends ChangeNotifier {
   /// `class-<day>-<hour>` or `event-<id>-<hour>`.
   Set<String> _cancelled = {};
 
+  /// The timetable the saved cancelled slots belong to.
+  String? _cancelledOn;
+
+  /// [events] exactly as saved. Taking one off the saved list needs the same
+  /// map, and older ones can have other keys than [CalendarEvent.toJson].
+  List<Map<String, dynamic>> _savedEvents = [];
+
   List<ExamSeating> _exams = [];
   StreamSubscription<List<CourseAnnouncement>>? _announcementSub;
   String? _loadedUid;
@@ -130,18 +138,20 @@ class CalendarController extends ChangeNotifier {
 
   // -- Loading --
 
-  /// [TimetableService.listStamp] as of the last load.
+  /// [_stamp] as of the last load.
   String? _loadedStamp;
 
-  /// Whether the timetables changed since they were loaded.
-  bool get isStale =>
-      _loadedStamp != null && _loadedStamp != TimetableService.listStamp;
+  static String get _stamp =>
+      '${TimetableService.listStamp}|${CalendarPrefsService.addedElsewhere}';
+
+  /// Whether the timetables or events changed since they were loaded.
+  bool get isStale => _loadedStamp != null && _loadedStamp != _stamp;
 
   Future<void> load() async {
     final load = ++_loads;
     final edits = _edits;
     bool current() => !_disposed && load == _loads;
-    _loadedStamp = TimetableService.listStamp;
+    _loadedStamp = _stamp;
     // A refresh behind a calendar already on screen keeps it there.
     isLoading = timetables.isEmpty;
     loadFailed = false;
@@ -165,10 +175,12 @@ class CalendarController extends ChangeNotifier {
       if (edits == _edits) {
         selected = starting;
         if (prefs != null) {
-          events = [
+          _savedEvents = [
             for (final e in prefs['customEvents'] as List? ?? const [])
-              CalendarEvent.fromJson(e as Map<String, dynamic>),
+              Map<String, dynamic>.from(e as Map),
           ];
+          events = _savedEvents.map(CalendarEvent.fromJson).toList();
+          _cancelledOn = savedId;
           _cancelled = {
             // Cancelled classes belong to the timetable they were cancelled on.
             if (savedId == null || starting?.id == savedId)
@@ -178,11 +190,16 @@ class CalendarController extends ChangeNotifier {
           // Guests have nowhere to save these, so their own refresh keeps
           // what is up; someone else's never carries over.
           events = [];
+          _savedEvents = [];
           _cancelled = {};
+          _cancelledOn = null;
         }
       }
+      // What was just read is only partly up, so read it again next time.
+      if (edits != _edits) _loadedStamp = '';
       _loadedUid = uid;
       isLoading = false;
+      _dropOldCancellations();
       _showSelected();
     } catch (_) {
       if (!current()) return;
@@ -193,6 +210,16 @@ class CalendarController extends ChangeNotifier {
       _loadedStamp = '';
       notifyListeners();
     }
+  }
+
+  /// Weeks long gone, so the saved list stops growing.
+  void _dropOldCancellations() {
+    final uid = _source.uid;
+    final recent = keepRecentCancellations(_cancelled, DateTime.now()).toSet();
+    final old = _cancelled.difference(recent).toList();
+    if (uid == null || old.isEmpty) return;
+    _cancelled = recent;
+    _source.save(uid, {'cancelled': FieldValue.arrayRemove(old)}).ignore();
   }
 
   /// Everything that follows from which timetable is up.
@@ -247,21 +274,20 @@ class CalendarController extends ChangeNotifier {
 
   // -- Changing it --
 
-  void _edit(VoidCallback change) {
-    _edits++;
-    change();
-    notifyListeners();
-    unawaited(_save());
-  }
+  /// False until the saved events have been read: an edit before that would be
+  /// lost, or would save over them.
+  bool get canEdit => !isLoading && !loadFailed;
 
-  Future<void> _save() async {
+  /// Makes [change] and saves what it returns. That is only what was added or
+  /// removed wherever possible, so an event from Free Time or another device
+  /// survives.
+  void _edit(Map<String, dynamic> Function() change) {
+    if (!canEdit) return;
+    _edits++;
+    final prefs = change();
+    notifyListeners();
     final uid = _source.uid;
-    if (uid == null) return;
-    await _source.save(uid, {
-      'selectedTimetableId': selected?.id,
-      'customEvents': [for (final e in events) e.toJson()],
-      'cancelled': keepRecentCancellations(_cancelled, DateTime.now()),
-    });
+    if (uid != null) unawaited(_source.save(uid, prefs));
   }
 
   void showWeek(DateTime day) {
@@ -289,7 +315,9 @@ class CalendarController extends ChangeNotifier {
     _edit(() {
       selected = timetable;
       _cancelled = {};
+      _cancelledOn = timetable.id;
       announcements = [];
+      return {'selectedTimetableId': timetable.id, 'cancelled': <String>[]};
     });
     _showSelected();
   }
@@ -301,17 +329,45 @@ class CalendarController extends ChangeNotifier {
     return _source.saveStudentId(id);
   }
 
-  void addEvent(CalendarEvent event) => _edit(() => events.add(event));
+  void addEvent(CalendarEvent event) => _edit(() {
+    final saved = event.toJson();
+    events.add(event);
+    _savedEvents.add(saved);
+    return {
+      'customEvents': FieldValue.arrayUnion([saved]),
+    };
+  });
 
-  void deleteEvent(CalendarEvent event) =>
-      _edit(() => events.removeWhere((e) => e.id == event.id));
+  void deleteEvent(CalendarEvent event) => _edit(() {
+    final saved = _savedEvents.where((e) => e['id'] == event.id).toList();
+    events.removeWhere((e) => e.id == event.id);
+    _savedEvents.removeWhere((e) => e['id'] == event.id);
+    return {'customEvents': FieldValue.arrayRemove(saved)};
+  });
 
   // -- Cancelled this week --
 
   bool isCancelled(String slot) => _cancelled.contains('$weekKey:$slot');
 
   void _cancel(Iterable<String> slots) =>
-      _edit(() => _cancelled.addAll([for (final s in slots) '$weekKey:$s']));
+      _setCancelled([for (final s in slots) '$weekKey:$s'], true);
+
+  void _setCancelled(List<String> keys, bool cancelled) => _edit(() {
+    cancelled ? _cancelled.addAll(keys) : _cancelled.removeAll(keys);
+    final id = selected?.id;
+    final sameTimetable = _cancelledOn == id;
+    _cancelledOn = id;
+    return {
+      'selectedTimetableId': id,
+      'cancelled':
+          !sameTimetable
+              // What is saved is another timetable's.
+              ? keepRecentCancellations(_cancelled, DateTime.now())
+              : cancelled
+              ? FieldValue.arrayUnion(keys)
+              : FieldValue.arrayRemove(keys),
+    };
+  });
 
   Iterable<String> _classSlots({String? courseCode, DayOfWeek? day}) => [
     for (final s in selected?.selectedSections ?? const <SelectedSection>[])
@@ -338,22 +394,26 @@ class CalendarController extends ChangeNotifier {
 
   /// Brings back a block of [hours] hours that starts at [slot]. Cancelling a
   /// whole day marks every hour of it, so every hour has to go.
-  void restoreSlot(String slot, {int hours = 1}) => _edit(() {
+  void restoreSlot(String slot, {int hours = 1}) {
     final cut = slot.lastIndexOf('-') + 1;
     final first = int.tryParse(slot.substring(cut));
-    _cancelled.remove('$weekKey:$slot');
-    for (var i = 1; first != null && i < hours; i++) {
-      _cancelled.remove('$weekKey:${slot.substring(0, cut)}${first + i}');
-    }
-  });
+    _setCancelled([
+      '$weekKey:$slot',
+      for (var i = 1; first != null && i < hours; i++)
+        '$weekKey:${slot.substring(0, cut)}${first + i}',
+    ], false);
+  }
 
-  void restoreDay(DayOfWeek day) => _edit(() {
+  void restoreDay(DayOfWeek day) {
     final own = {for (final s in _eventSlots(day: day)) '$weekKey:$s'};
-    _cancelled.removeWhere(
-      (k) => k.startsWith('$weekKey:class-${day.name}-') || own.contains(k),
-    );
-  });
+    _setCancelled([
+      for (final k in _cancelled)
+        if (k.startsWith('$weekKey:class-${day.name}-') || own.contains(k)) k,
+    ], false);
+  }
 
-  void restoreWeek() =>
-      _edit(() => _cancelled.removeWhere((k) => k.startsWith('$weekKey:')));
+  void restoreWeek() => _setCancelled([
+    for (final k in _cancelled)
+      if (k.startsWith('$weekKey:')) k,
+  ], false);
 }

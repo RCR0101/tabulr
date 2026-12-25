@@ -6,7 +6,8 @@ int timeToSlotHour(TimeOfDay t) => t.hour - 7;
 
 int slotSpanFromTimes(TimeOfDay start, TimeOfDay end) {
   final startSlot = timeToSlotHour(start);
-  final endSlot = timeToSlotHour(end);
+  // Part of an hour takes up its whole slot.
+  final endSlot = timeToSlotHour(end) + (end.minute > 0 ? 1 : 0);
   return (endSlot - startSlot).clamp(1, 12);
 }
 

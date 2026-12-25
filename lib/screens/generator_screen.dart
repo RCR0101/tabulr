@@ -5,6 +5,7 @@ import '../utils/design_constants.dart';
 import '../models/timetable_constraints.dart';
 import '../models/timetable.dart' as timetable;
 import '../services/data/course_data_service.dart';
+import '../services/data/auth_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/user_settings_service.dart';
 import '../services/core/sample_timetable_service.dart';
@@ -142,10 +143,17 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
       }
     }
 
+    // A guest's page only ever opens the newest timetable, so saving a new one
+    // would put the current one out of reach.
+    final guest = AuthService().isGuest;
     AppDialog.adaptive(
       context: context,
       title: 'Use this timetable?',
-      subtitle: 'Replace the one you are editing, or save this as a new one',
+      subtitle:
+          guest
+              ? 'It replaces the one you are editing. Guests have one timetable '
+                  'at a time; sign in to keep more.'
+              : 'Replace the one you are editing, or save this as a new one',
       icon: Icons.check_circle_outline_rounded,
       content: Wrap(
         spacing: 8,
@@ -161,11 +169,12 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
           variant: AppButtonVariant.ghost,
           onTap: () => Navigator.pop(context),
         ),
-        AppButton(
-          label: 'Save as new',
-          variant: AppButtonVariant.secondary,
-          onTap: () => finish(GeneratorApplyMode.saveAsNew),
-        ),
+        if (!guest)
+          AppButton(
+            label: 'Save as new',
+            variant: AppButtonVariant.secondary,
+            onTap: () => finish(GeneratorApplyMode.saveAsNew),
+          ),
         AppButton(
           label: 'Replace current',
           onTap: () => finish(GeneratorApplyMode.applyToCurrent),

@@ -6,7 +6,9 @@ import '../models/timetable_selection_link.dart';
 import '../services/core/sample_timetable_service.dart';
 import '../services/core/timetable_ranker.dart';
 import '../services/core/timetable_service.dart';
+import '../services/data/auth_service.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/config_service.dart';
 import '../services/data/course_data_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/branch_constants.dart' as branch_constants;
@@ -175,10 +177,16 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
   void _offerActions(RankedTimetable ranked) {
     final sections = _sectionsOf(ranked);
     final link = widget.selectionLink;
+    // See GeneratorScreen: a guest would lose the timetable they have.
+    final guest = AuthService().isGuest;
 
     AppDialog.adaptive(
       context: context,
       title: 'Use this sample',
+      subtitle:
+          guest
+              ? 'Guests have one timetable at a time. Sign in to keep more.'
+              : null,
       icon: Icons.calendar_view_week,
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -202,17 +210,18 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
               _overwrite(sections);
             },
           ),
-        AppButton(
-          label: 'Save as new',
-          variant:
-              link == null
-                  ? AppButtonVariant.primary
-                  : AppButtonVariant.secondary,
-          onTap: () {
-            Navigator.pop(context);
-            _saveAsNew(sections, _nameFor(ranked));
-          },
-        ),
+        if (!guest)
+          AppButton(
+            label: 'Save as new',
+            variant:
+                link == null
+                    ? AppButtonVariant.primary
+                    : AppButtonVariant.secondary,
+            onTap: () {
+              Navigator.pop(context);
+              _saveAsNew(sections, _nameFor(ranked));
+            },
+          ),
         if (link != null)
           AppButton(
             label: 'Add to this timetable',
@@ -267,14 +276,22 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
   Future<void> _overwrite(List<tt.SelectedSection> sections) async {
     final List<tt.Timetable> timetables;
     try {
-      timetables = await TimetableService().getAllTimetables();
+      // The sample is built from this campus's current courses.
+      timetables = [
+        for (final t in await TimetableService().getAllTimetables())
+          if (t.campus == CampusService.currentCampus &&
+              !ConfigService().isPastTerm(t.term))
+            t,
+      ];
     } catch (_) {
       ToastService.showError("Couldn't load your timetables. Try again.");
       return;
     }
     if (!mounted) return;
     if (timetables.isEmpty) {
-      ToastService.showInfo('You have no timetables to overwrite yet');
+      ToastService.showInfo(
+        'You have no timetables for this campus and semester to overwrite',
+      );
       return;
     }
 

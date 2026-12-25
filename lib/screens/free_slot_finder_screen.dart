@@ -352,23 +352,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     final uid = _authService.userDocId;
     if (uid == null) throw Exception('Not authenticated');
 
-    final doc = await _calendarPrefsService.getPrefs(uid);
-    final existing = <Map<String, dynamic>>[];
-    if (doc.exists) {
-      final data = doc.data();
-      if (data != null && data['customEvents'] != null) {
-        for (final e in data['customEvents'] as List<dynamic>) {
-          existing.add(Map<String, dynamic>.from(e as Map));
-        }
-      }
-    }
-    existing.add(event.toJson());
-
-    await _calendarPrefsService.savePrefs(uid, {
-      if (doc.exists && doc.data()?['selectedTimetableId'] != null)
-        'selectedTimetableId': doc.data()!['selectedTimetableId'],
-      'customEvents': existing,
-    });
+    await _calendarPrefsService.addEvent(uid, event);
   }
 
   @override

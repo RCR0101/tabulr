@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/models/course_announcement.dart';
 import 'package:timetable_maker/models/user_reputation.dart';
 import 'package:timetable_maker/screens/course_announcements_screen.dart';
 import 'package:timetable_maker/services/ui/page_leave_warning_service.dart';
@@ -10,11 +11,17 @@ import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 import '../helpers/test_data.dart';
 
 void main() {
-  testWidgets('an update that could not be posted keeps what was typed', (tester) async {
+  final said = <String>[];
+
+  Future<void> open(
+    WidgetTester tester, {
+    List<CourseAnnouncement> updates = const [],
+    DateTime? suspendedUntil,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(1200, 1600);
     tester.view.devicePixelRatio = 1;
-    final said = <String>[];
+    said.clear();
     ToastService.presenter =
         ({required message, required type, actionLabel, onAction}) => said.add(message);
     addTearDown(() {
@@ -23,17 +30,41 @@ void main() {
       CourseAnnouncementsScreen.timetablesForTest = null;
       CourseAnnouncementsScreen.announcementsStreamForTest = null;
       CourseAnnouncementsScreen.reputationStreamForTest = null;
+      CourseAnnouncementsScreen.authorUidForTest = null;
     });
+    CourseAnnouncementsScreen.authorUidForTest = 'me';
     CourseAnnouncementsScreen.timetablesForTest = () async => [
       makeTimetable(selectedSections: [
         makeSelectedSection(courseCode: 'CS F211', sectionId: 'L1'),
       ]),
     ];
-    CourseAnnouncementsScreen.reputationStreamForTest =
-        () => Stream.value(UserReputation.empty('me'));
-    CourseAnnouncementsScreen.announcementsStreamForTest = (_, __) => Stream.value([]);
+    CourseAnnouncementsScreen.reputationStreamForTest = () => Stream.value(
+      UserReputation(
+        uid: 'me',
+        lastActive: DateTime.now(),
+        suspendedUntil: suspendedUntil,
+      ),
+    );
+    CourseAnnouncementsScreen.announcementsStreamForTest = (_, __) => Stream.value(updates);
     await tester.pumpWidget(const MaterialApp(home: CourseAnnouncementsScreen()));
     await tester.pumpAndSettle();
+  }
+
+  CourseAnnouncement update({String author = 'other', String dispute = 'undisputed'}) =>
+      CourseAnnouncement(
+        id: 'a1',
+        title: 'Quiz on Friday',
+        courseCode: 'CS F211',
+        campus: 'hyderabad',
+        eventDate: DateTime.now().add(const Duration(days: 2)),
+        authorUid: author,
+        authorName: 'Someone',
+        createdAt: DateTime.now(),
+        disputeState: dispute,
+      );
+
+  testWidgets('an update that could not be posted keeps what was typed', (tester) async {
+    await open(tester);
     await tester.tap(find.byTooltip('Post announcement'));
     await tester.pumpAndSettle();
 
@@ -69,5 +100,65 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(PageLeaveWarningService().hasUnsavedChanges, isFalse);
+  });
+
+  testWidgets('a suspended student can neither post nor report', (tester) async {
+    await open(
+      tester,
+      updates: [update()],
+      suspendedUntil: DateTime.now().add(const Duration(days: 3)),
+    );
+    await tester.tap(find.byTooltip('Post announcement'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More for this update'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Report a mistake'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(said, [
+      'You are temporarily suspended from posting',
+      'You are temporarily suspended',
+    ]);
+  });
+
+  testWidgets('a report that could not be sent stays open and is undone', (tester) async {
+    await open(tester, updates: [update()]);
+    await tester.tap(find.byTooltip('More for this update'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Report a mistake'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'too short');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+    expect(said, isEmpty);
+
+    const reason = 'The quiz is on Monday, not on Friday';
+    await tester.enterText(find.byType(TextField).first, reason);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+    expect(said, ["Couldn't submit flag"]);
+    expect(find.text(reason), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More for this update'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report a mistake'), findsOneWidget);
+    expect(find.text('You reported this'), findsNothing);
+  });
+
+  testWidgets('a correction that could not be saved keeps what was typed', (tester) async {
+    await open(tester, updates: [update(author: 'me', dispute: 'disputed')]);
+    await tester.tap(find.text('Accept & Correct'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'It is on Monday');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save correction'));
+    await tester.pumpAndSettle();
+    expect(said, ["Couldn't accept correction"]);
+    expect(find.text('It is on Monday'), findsOneWidget);
   });
 }

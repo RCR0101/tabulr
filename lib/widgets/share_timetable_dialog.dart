@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
+import '../constants/app_constants.dart';
 import '../models/timetable.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/timetable_sharing_service.dart';
@@ -12,38 +13,60 @@ import 'common/app_dialog.dart';
 class ShareTimetableDialog extends StatefulWidget {
   final Timetable timetable;
 
-  const ShareTimetableDialog({super.key, required this.timetable});
+  /// Saves a replacement link's code. Called at once, because the pop-up can be
+  /// closed in ways that return nothing.
+  final Future<void> Function(String code) onNewCode;
 
-  static Future<String?> show(BuildContext context, Timetable timetable) =>
-      AppDialog.open<String>(
-        context: context,
-        builder: (_) => ShareTimetableDialog(timetable: timetable),
-      );
+  const ShareTimetableDialog({
+    super.key,
+    required this.timetable,
+    required this.onNewCode,
+  });
+
+  static Future<void> show(
+    BuildContext context,
+    Timetable timetable, {
+    required Future<void> Function(String code) onNewCode,
+  }) => AppDialog.open<void>(
+    context: context,
+    builder:
+        (_) => ShareTimetableDialog(timetable: timetable, onNewCode: onNewCode),
+  );
 
   @override
   State<ShareTimetableDialog> createState() => _ShareTimetableDialogState();
 }
 
 class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
-  String? _code;
+  late String _code = widget.timetable.shareId!;
+
+  /// The link opens something. Until then it isn't shown.
+  bool _ready = false;
   bool _isRevoking = false;
   String? _error;
+
+  /// What failed, for "Try again".
+  VoidCallback? _retry;
 
   @override
   void initState() {
     super.initState();
-    _code = widget.timetable.shareId;
     _upload();
   }
 
   Future<void> _upload() async {
-    if (_code == null) return;
+    setState(() => _error = null);
     try {
-      await TimetableSharingService().uploadShare(_code!, widget.timetable);
+      await TimetableSharingService()
+          .uploadShare(_code, widget.timetable)
+          .timeout(AppDurations.saveTimeout);
+      if (mounted) setState(() => _ready = true);
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Could not share this timetable. Try again.';
+          _error =
+              'Could not share this timetable. Check your connection and try again.';
+          _retry = _upload;
         });
       }
     }
@@ -58,16 +81,21 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
       confirmLabel: 'Make a new link',
       isDangerous: true,
     );
-    if (!confirmed || !mounted) return;
+    if (confirmed && mounted) await _replaceLink();
+  }
 
+  Future<void> _replaceLink() async {
+    // Out of reach once the pop-up is closed.
+    final save = widget.onNewCode;
     setState(() {
       _isRevoking = true;
       _error = null;
     });
     try {
-      final newCode = await TimetableSharingService().revokeAndReshare(
-        widget.timetable,
-      );
+      final newCode = await TimetableSharingService()
+          .revokeAndReshare(widget.timetable.copyWith(shareId: () => _code))
+          .timeout(AppDurations.saveTimeout);
+      await save(newCode);
       if (mounted) {
         setState(() {
           _code = newCode;
@@ -80,19 +108,20 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Could not make a new link. Try again.';
+          _error =
+              'Could not make a new link. Check your connection and try again.';
+          _retry = _replaceLink;
           _isRevoking = false;
         });
       }
     }
   }
 
-  void _copy() => ToastService.copy(AppRoutes.shareUrl(_code!), 'Link copied');
+  void _copy() => ToastService.copy(AppRoutes.shareUrl(_code), 'Link copied');
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final code = _code;
     return AppDialogFrame(
       title: 'Share timetable',
       subtitle: 'Anyone who signs in with the link can add a copy of it',
@@ -100,30 +129,31 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
       content:
           _error != null
               ? Text(_error!, style: TextStyle(color: scheme.error))
+              : !_ready
+              ? const Center(child: CircularProgressIndicator())
               : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (code != null)
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerLow,
-                        borderRadius: AppDesign.buttonBorderRadius(context),
-                        border: Border.all(color: scheme.outlineVariant),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: SelectableText(AppRoutes.shareUrl(code)),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.copy_rounded, size: 20),
-                            tooltip: 'Copy',
-                            onPressed: _copy,
-                          ),
-                        ],
-                      ),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: AppDesign.buttonBorderRadius(context),
+                      border: Border.all(color: scheme.outlineVariant),
                     ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SelectableText(AppRoutes.shareUrl(_code)),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.copy_rounded, size: 20),
+                          tooltip: 'Copy',
+                          onPressed: _isRevoking ? null : _copy,
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'Shared with someone by mistake? A new link stops this one '
@@ -131,7 +161,7 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                   TextButton.icon(
-                    onPressed: code == null || _isRevoking ? null : _revoke,
+                    onPressed: _isRevoking ? null : _revoke,
                     style: TextButton.styleFrom(
                       foregroundColor: scheme.error,
                       padding: EdgeInsets.zero,
@@ -151,9 +181,11 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
         AppButton(
           label: 'Close',
           variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.pop(context, code),
+          onTap: () => Navigator.pop(context),
         ),
-        if (code != null)
+        if (_error != null)
+          AppButton(label: 'Try again', onTap: _retry)
+        else if (_ready && !_isRevoking)
           AppButton(
             label: 'Copy link',
             icon: Icons.copy_rounded,
@@ -169,11 +201,15 @@ class ImportTimetableDialog extends StatefulWidget {
   /// `/s/<code>` link.
   final String? initialCode;
 
-  const ImportTimetableDialog({super.key, this.initialCode});
+  /// Why a timetable that was found can't be used, or null when it can.
+  final String? Function(SharedTimetableData shared)? problemWith;
+
+  const ImportTimetableDialog({super.key, this.initialCode, this.problemWith});
 
   static Future<SharedTimetableData?> show(
     BuildContext context, {
     String? initialCode,
+    String? Function(SharedTimetableData shared)? problemWith,
   }) async {
     // shared_timetables needs a sign-in in the rules.
     if (!AuthService().isAuthenticated) {
@@ -182,7 +218,11 @@ class ImportTimetableDialog extends StatefulWidget {
     }
     return AppDialog.open<SharedTimetableData>(
       context: context,
-      builder: (_) => ImportTimetableDialog(initialCode: initialCode),
+      builder:
+          (_) => ImportTimetableDialog(
+            initialCode: initialCode,
+            problemWith: problemWith,
+          ),
     );
   }
 
@@ -232,9 +272,13 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
     try {
       final data = await TimetableSharingService().fetchSharedTimetable(code);
       if (!mounted) return;
-      if (data == null) {
+      final problem =
+          data == null
+              ? 'No timetable found for this link'
+              : widget.problemWith?.call(data);
+      if (data == null || problem != null) {
         setState(() {
-          _error = 'No timetable found for this link';
+          _error = problem;
           _isLoading = false;
         });
       } else {

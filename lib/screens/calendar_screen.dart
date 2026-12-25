@@ -33,7 +33,10 @@ import '../widgets/calendar/calendar_blocks.dart';
 import '../widgets/calendar/add_event_dialog.dart';
 
 class CalendarScreen extends StatefulWidget {
-  const CalendarScreen({super.key});
+  const CalendarScreen({super.key, this.source});
+
+  /// Lets tests fill the calendar without Firebase.
+  final CalendarSource? source;
 
   @override
   State<CalendarScreen> createState() => _CalendarScreenState();
@@ -42,7 +45,7 @@ class CalendarScreen extends StatefulWidget {
 class _CalendarScreenState extends State<CalendarScreen> {
   final ProfessorService _professorService = ProfessorService();
   final ConfigService _config = ConfigService();
-  late final CalendarController _calendar = CalendarController()
+  late final CalendarController _calendar = CalendarController(widget.source)
     ..addListener(_changed);
 
   int _mobileDayIndex = calendarDayIndex(DateTime.now()); // 0=Mon, 5=Sat
@@ -194,6 +197,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
   // --- Custom event management ---
 
   Future<void> _addEvent() async {
+    // Search actions offers this even while the page has nothing to add to.
+    if (!_calendar.canEdit) {
+      ToastService.showInfo(
+        _calendar.loadFailed
+            ? "Your calendar didn't load, so nothing can be added yet. Try again."
+            : 'Your calendar is still loading. Try again in a moment.',
+      );
+      return;
+    }
     final result = await AppDialog.open<CalendarEvent>(
       context: context,
       builder:
@@ -1185,13 +1197,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     const startHour = 1;
     const endHour = 12;
 
-    final allBanners = <int, List<CalendarItem>>{};
-    for (final b in banners) {
-      for (int h = b.hour; h < b.hour + b.spanHours; h++) {
-        allBanners.putIfAbsent(h, () => []).add(b);
-      }
-    }
-
     return GestureDetector(
       onHorizontalDragEnd: (details) {
         if (details.primaryVelocity == null) return;
@@ -1207,31 +1212,62 @@ class _CalendarScreenState extends State<CalendarScreen> {
         itemBuilder: (context, index) {
           if (index == 0) {
             final monthDay = formatDayMonth(date);
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12, left: 4),
-              child: Row(
-                children: [
-                  Text(
-                    fullDayNames[dayIndex],
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12, left: 4),
+                  child: Row(
+                    children: [
+                      Text(
+                        fullDayNames[dayIndex],
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(width: AppDesign.spacingSm),
+                      Text(
+                        monthDay,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const Spacer(),
+                    ],
+                  ),
+                ),
+                ...banners.map(
+                  (b) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: AppTappable(
+                      onTap: () => _showItemDetail(context, b),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: b.color.withValues(alpha: 0.15),
+                          borderRadius: AppDesign.borderRadiusSm,
+                        ),
+                        child: Text(
+                          b.title,
+                          style: theme.textTheme.labelMedium
+                              ?.copyWith(
+                                color: b.color,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: AppDesign.spacingSm),
-                  Text(
-                    monthDay,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                ],
-              ),
+                ),
+              ],
             );
           }
           final hour = startHour + index - 1;
           final hourItems = items.where((it) => it.hour == hour).toList();
-          final hourBanners = allBanners[hour] ?? [];
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -1268,7 +1304,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
                 Expanded(
                   child:
-                      hourItems.isEmpty && hourBanners.isEmpty
+                      hourItems.isEmpty
                           ? Container(
                             height: 44,
                             decoration: BoxDecoration(
@@ -1286,33 +1322,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              ...hourBanners.map(
-                                (b) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 4),
-                                  child: AppTappable(
-                                    onTap: () => _showItemDetail(context, b),
-                                    child: Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: b.color.withValues(alpha: 0.15),
-                                        borderRadius: AppDesign.borderRadiusSm,
-                                      ),
-                                      child: Text(
-                                        b.title,
-                                        style: theme.textTheme.labelMedium
-                                            ?.copyWith(
-                                              color: b.color,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
                               ...hourItems.map(
                                 (item) => Padding(
                                   padding: const EdgeInsets.only(bottom: 4),

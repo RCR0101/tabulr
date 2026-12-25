@@ -1,17 +1,21 @@
 import 'dart:async';
 
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/mixins/timetable_editor_mixin.dart';
-import 'package:timetable_maker/models/campus.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
+import 'package:timetable_maker/screens/generator_screen.dart';
 import 'package:timetable_maker/services/core/clash_detector.dart';
 import 'package:timetable_maker/services/core/timetable_editor_controller.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
+import 'package:timetable_maker/services/data/campus_service.dart';
+import 'package:timetable_maker/services/data/course_data_service.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
 import 'package:timetable_maker/services/ui/page_leave_warning_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
@@ -196,6 +200,105 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
+  testWidgets('a clash override pressed after leaving does nothing', (tester) async {
+    final e = await open(tester);
+    e.editor.addSection('A F111', 'L1');
+    e.editor.addSection('C F111', 'L1');
+    await tester.pumpWidget(const SizedBox());
+    toasts.single.action!();
+    expect(on(e.tt), ['A F111 L1']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compulsory courses report what did not fit', (tester) async {
+    final e = await open(tester);
+    SelectedSection pick(String code) => makeSelectedSection(courseCode: code);
+    e.editor.editor.addCompulsory([pick('A F111'), pick('B F111')]);
+    expect(on(e.tt), ['A F111 L1']);
+    expect(toasts.last.type, ToastType.warning);
+    expect(toasts.last.message, startsWith("Added 1 compulsory course. Couldn't add B F111: "));
+    e.editor.undo();
+    expect(on(e.tt), isEmpty);
+
+    // Nothing added leaves nothing to undo.
+    e.editor.addSection('B F111', 'L1');
+    e.editor.editor.addCompulsory([pick('A F111'), pick('B F111')]);
+    expect(on(e.tt), ['B F111 L1']);
+    expect(e.editor.undoRedoService.undoDescription, 'Add B F111 L1');
+    await tester.pump();
+  });
+
+  testWidgets('compulsory courses counted in hours set an empty timetable to hours', (tester) async {
+    final e = await open(tester);
+    e.tt.availableCourses.add(Course(
+      courseCode: 'H F111', courseTitle: 'H', lectureCredits: 0, practicalCredits: 0, totalCredits: 0,
+      sections: [makeSection(days: [DayOfWeek.S])],
+      variants: const [CourseVariant(comCode: 7, credits: 0, creditHours: 12)],
+    ));
+    final hours = [makeSelectedSection(courseCode: 'H F111')];
+    e.editor.editor.addCompulsory(hours);
+    expect((e.editor.creditBasis, e.tt.selectedSections.single.comCode), (CreditBasis.hours, 7));
+    e.editor.undo();
+    expect(e.editor.creditBasis, CreditBasis.units);
+
+    e.editor.addSection('A F111', 'L1');
+    e.editor.editor.addCompulsory(hours);
+    expect(on(e.tt), ['A F111 L1']);
+    expect(toasts.last.message, contains('H F111 is not offered in units'));
+    await tester.pump();
+  });
+
+  testWidgets('a generated timetable keeps projects, and one toast says how it was saved', (tester) async {
+    final e = await open(tester);
+    final db = FakeFirebaseFirestore();
+    CourseDataService().firestoreForTest = db;
+    addTearDown(() => CourseDataService().firestoreForTest = null);
+    e.tt.availableCourses.add(makeCourse(courseCode: 'P F266', sections: const []));
+    e.editor.addSection('P F266', Section.unlistedId);
+    e.editor.addSection('B F111', 'L1');
+
+    Future<void> apply(TimetableSaveOutcome outcome) async {
+      toasts.clear();
+      final done = e.editor.openGenerator();
+      await tester.pump();
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop(GeneratorSelection(
+        sections: [makeSelectedSection(courseCode: 'A F111')],
+        mode: GeneratorApplyMode.applyToCurrent,
+        suggestedName: '',
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      e.service.finish(outcome);
+      await done;
+    }
+
+    await apply(TimetableSaveOutcome.savedLocallyAfterCloudFailure);
+    expect(on(e.tt), ['A F111 L1', 'P F266 TBA']);
+    expect(toasts.single.message, contains('will sync'));
+    await apply(TimetableSaveOutcome.synced);
+    expect(toasts.single.message, 'Timetable applied');
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('Ctrl+Z in a text box is left to the text box', (tester) async {
+    final e = await open(tester);
+    e.editor.addSection('A F111', 'L1');
+    await tester.pumpAndSettle();
+    Future<void> undoKeys() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+    }
+
+    await tester.enterText(find.byType(TextField), 'biology');
+    await undoKeys();
+    expect(on(e.tt), ['A F111 L1']);
+    Focus.of(tester.element(find.byType(Scaffold))).requestFocus();
+    await tester.pump();
+    await undoKeys();
+    expect(on(e.tt), isEmpty);
+  });
+
   testWidgets('a failed save keeps the changes and can be tried again', (tester) async {
     final e = await open(tester);
     e.editor.addSection('A F111', 'L1');
@@ -278,5 +381,6 @@ class _HostState extends State<_Host> with TimetableEditorMixin<_Host> {
   }
 
   @override
-  Widget build(BuildContext context) => const Scaffold();
+  Widget build(BuildContext context) =>
+      wrapWithKeyboardShortcuts(const Scaffold(body: TextField()));
 }

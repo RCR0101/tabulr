@@ -1,8 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/campus.dart';
 import 'package:timetable_maker/models/course.dart';
+import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/services/ui/export_service.dart';
+
+import '../helpers/test_data.dart';
 
 /// Builds a minimal valid `.tt` payload. Callers can tweak the returned map
 /// before encoding to exercise edge cases.
@@ -50,6 +55,18 @@ Map<String, dynamic> validTtMap({String campus = 'hyderabad'}) => {
     };
 
 void main() {
+  test('a saved file keeps what the timetable counts in', () async {
+    final dir = Directory.systemTemp.createTempSync('tt');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final tt = makeTimetable(
+      selectedSections: [makeSelectedSection().withComCode(1234)],
+    ).copyWith(creditBasis: CreditBasis.hours, projectCount: 2);
+    await ExportService.exportToTT(tt, customPath: dir.path);
+    final Timetable back = await ExportService.importFromTT('${dir.path}/timetable.tt');
+    expect((back.creditBasis, back.projectCount, back.selectedSections.single.comCode),
+        (CreditBasis.hours, 2, 1234));
+  });
+
   group('importFromTTContent', () {
     test('parses a valid .tt payload', () async {
       final tt = await ExportService.importFromTTContent(jsonEncode(validTtMap()));

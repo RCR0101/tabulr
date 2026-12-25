@@ -10,6 +10,7 @@ import '../services/ui/toast_service.dart';
 import '../utils/app_routes.dart';
 import '../widgets/common/app_dialog.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/config_service.dart';
 import '../services/data/course_data_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/user_settings_service.dart';
@@ -44,7 +45,6 @@ class _HomeScreenState extends State<HomeScreen>
   // Bumped per timetable load; a stale campus-change reload that finishes late
   // compares unequal and drops its result instead of overwriting fresher data.
   int _loadSeq = 0;
-  StreamSubscription<Campus>? _campusSubscription;
 
   bool get _isStandalone => widget.timetable == null;
 
@@ -72,9 +72,6 @@ class _HomeScreenState extends State<HomeScreen>
     if (_isStandalone) {
       _loadTimetable();
       _offerSignInForSharedLink();
-      _campusSubscription = CampusService.campusChangeStream.listen((_) {
-        _loadTimetable();
-      });
     } else {
       editor.currentTimetable = widget.timetable;
       _filteredCourses = currentTimetable!.availableCourses;
@@ -102,7 +99,6 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     disposeSavedIndicator();
-    _campusSubscription?.cancel();
     // Leaving the editor (incl. discarding unsaved changes) must drop the web
     // beforeunload prompt so it doesn't linger on other screens.
     _pageLeaveWarning.clear('timetable');
@@ -118,15 +114,30 @@ class _HomeScreenState extends State<HomeScreen>
     CoursesMasterService().loadForCampus(forceRefresh: true);
 
     if (_isStandalone) {
-      _loadTimetable();
+      // A guest's page opens their newest timetable and follows it to its
+      // campus, so the switch needs a new one. The old one stays saved.
+      setState(() => _isLoading = true);
+      markUnsaved(false);
+      try {
+        await _timetableService.createNewTimetable('My Timetable');
+      } catch (e) {
+        SecureLogger.error('UI', 'Error switching campus', e);
+        ToastService.showError('Couldn\'t switch campus. Try again.');
+      }
+      if (!mounted) return;
+      await _loadTimetable();
+      if (!mounted || CampusService.currentCampus != campus) return;
       ToastService.showInfo(
         'Switched to ${CampusService.getCampusDisplayName(campus)} campus',
       );
     } else {
+      final seq = ++_loadSeq;
       try {
         final courseDataService = CourseDataService();
         final newCourses = await courseDataService.fetchCourses();
-        if (!mounted) return;
+        // A later switch has taken over.
+        if (!mounted || seq != _loadSeq) return;
+        final term = ConfigService().currentTerm;
         setState(() {
           editor.currentTimetable = Timetable(
             id: currentTimetable!.id,
@@ -137,6 +148,8 @@ class _HomeScreenState extends State<HomeScreen>
             availableCourses: newCourses,
             selectedSections: [],
             clashWarnings: [],
+            creditBasis: currentTimetable!.creditBasis,
+            term: term.isEmpty ? null : term,
           );
           _filteredCourses = newCourses;
         });

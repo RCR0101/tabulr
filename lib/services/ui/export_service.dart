@@ -80,12 +80,15 @@ class ExportService {
           'createdAt': timetable.createdAt.toIso8601String(),
           'updatedAt': timetable.updatedAt.toIso8601String(),
           'campus': timetable.campus.toString().split('.').last,
+          'creditBasis': timetable.creditBasis.name,
+          'projectCount': timetable.projectCount,
           'selectedSections':
               timetable.selectedSections
                   .map(
                     (s) => {
                       'courseCode': s.courseCode,
                       'sectionId': s.sectionId,
+                      if (s.comCode != null) 'comCode': s.comCode,
                       'section': {
                         'sectionId': s.section.sectionId,
                         'type': s.section.type.toString().split('.').last,
@@ -256,6 +259,7 @@ class ExportService {
               courseCode: sectionJson['courseCode'],
               sectionId: sectionJson['sectionId'],
               section: section,
+              comCode: (sectionJson['comCode'] as num?)?.toInt(),
             );
           }).toList();
 
@@ -275,6 +279,11 @@ class ExportService {
         availableCourses: courses,
         selectedSections: selectedSections,
         clashWarnings: [], // Will be recalculated
+        // Missing from files saved before these were written.
+        creditBasis:
+            CreditBasis.values.asNameMap()[timetableData['creditBasis']] ??
+            CreditBasis.units,
+        projectCount: (timetableData['projectCount'] as num?)?.toInt() ?? 0,
       );
     } catch (e) {
       throw Exception('Failed to import .tt file: $e');

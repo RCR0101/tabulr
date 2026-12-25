@@ -1,10 +1,12 @@
 import 'dart:math';
 import '../ui/secure_logger.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../models/course.dart';
 import '../../models/timetable.dart';
 import 'auth_service.dart';
 import 'campus_service.dart';
+import 'config_service.dart';
 import 'course_data_service.dart';
 import '../../constants/app_constants.dart';
 import 'server_reads.dart';
@@ -21,6 +23,9 @@ class SharedTimetableData {
   /// before the field existed, which is what they all were.
   final CreditBasis creditBasis;
 
+  /// The term it was built in. Null for shares written before it was stored.
+  final String? term;
+
   SharedTimetableData({
     required this.code,
     required this.name,
@@ -29,6 +34,7 @@ class SharedTimetableData {
     required this.sections,
     required this.createdAt,
     this.creditBasis = CreditBasis.units,
+    this.term,
   });
 
   SharedTimetableData named(String name) => SharedTimetableData(
@@ -39,7 +45,39 @@ class SharedTimetableData {
         sections: sections,
         createdAt: createdAt,
         creditBasis: creditBasis,
+        term: term,
       );
+
+  /// Its sections that [catalogue] still has, and the names of those it doesn't.
+  ({List<SelectedSection> here, List<String> gone}) splitBy(
+    List<Course> catalogue,
+  ) {
+    final ids = {
+      for (final c in catalogue)
+        for (final s in c.addableSections) '${c.courseCode}|${s.sectionId}',
+    };
+    final here = <SelectedSection>[];
+    final gone = <String>[];
+    for (final s in sections) {
+      ids.contains('${s.courseCode}|${s.sectionId}')
+          ? here.add(s)
+          : gone.add('${s.courseCode}-${s.sectionId}');
+    }
+    return (here: here, gone: gone);
+  }
+
+  /// Why this can't be added on [current] in [currentTerm], or null. Only section ids are
+  /// shared, and the same ids are other classes elsewhere.
+  String? importProblem(Campus current, String currentTerm) {
+    final from = Campus.values.where((c) => c.code == campus).firstOrNull;
+    if (from != null && from != current) {
+      return 'This timetable is for ${from.displayName}. Switch to that campus, then open the link again.';
+    }
+    if (ConfigService.isTermPast(currentTerm: currentTerm, term: term)) {
+      return 'This timetable was made for another semester, so its sections are not the same classes now.';
+    }
+    return null;
+  }
 }
 
 class TimetableSharingService {
@@ -47,7 +85,11 @@ class TimetableSharingService {
   factory TimetableSharingService() => _instance;
   TimetableSharingService._internal();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  @visibleForTesting
+  FirebaseFirestore? firestoreForTest;
+
+  FirebaseFirestore get _firestore =>
+      firestoreForTest ?? FirebaseFirestore.instance;
   final AuthService _authService = AuthService();
 
   static String _generateUuid() {
@@ -65,7 +107,7 @@ class TimetableSharingService {
   Future<void> uploadShare(String code, Timetable timetable) async {
     final user = _authService.currentUser;
     final ownerName = user?.displayName ?? 'Anonymous';
-    final campus = CampusService.currentCampus.name;
+    final campus = timetable.campus.code;
     final sectionsJson = timetable.selectedSections.map((s) => s.toJson()).toList();
 
     await _firestore.collection(FirestoreCollections.sharedTimetables).doc(code).set({
@@ -241,6 +283,7 @@ class TimetableSharingService {
       sections: sections,
       creditBasis: CreditBasis.values.asNameMap()[data['creditBasis']] ??
           CreditBasis.units,
+      term: data['term'] as String?,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }

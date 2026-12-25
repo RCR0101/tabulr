@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/academic_calendar_event.dart';
 import 'package:timetable_maker/models/calendar_event.dart';
@@ -7,6 +8,7 @@ import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/course_announcement.dart';
 import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/services/core/calendar_controller.dart';
+import 'package:timetable_maker/services/data/calendar_prefs_service.dart';
 
 import '../helpers/test_data.dart';
 
@@ -17,6 +19,10 @@ class _Source extends CalendarSource {
   Completer<void>? hold;
   bool fail = false;
   final saves = <Map<String, dynamic>>[];
+
+  /// What the saves add up to on the server.
+  final prefs = CalendarPrefsService(FakeFirebaseFirestore());
+  Future<Map<String, dynamic>> stored() async => (await prefs.getPrefs('me')).data()!;
 
   @override
   String? uid = 'me';
@@ -34,8 +40,10 @@ class _Source extends CalendarSource {
       saved ?? all.firstOrNull;
 
   @override
-  Future<void> save(String uid, Map<String, dynamic> prefs) async =>
-      saves.add(prefs);
+  Future<void> save(String uid, Map<String, dynamic> prefs) {
+    saves.add(prefs);
+    return this.prefs.savePrefs('me', prefs);
+  }
 
   @override
   Stream<List<CourseAnnouncement>> announcements(List<String> codes, String campus) =>
@@ -68,6 +76,7 @@ void main() {
   );
   Future<(CalendarController, _Source)> open(CalendarData d) async {
     final source = _Source(d);
+    await source.prefs.savePrefs('me', d.prefs!);
     final c = CalendarController(source);
     addTearDown(c.dispose);
     await c.load();
@@ -81,7 +90,7 @@ void main() {
     c.restoreDay(DayOfWeek.M);
     expect(['class-M-2', 'class-M-3', 'event-gym-3', 'event-gym-4'].where(c.isCancelled), isEmpty);
     expect(c.isCancelled('event-club-3'), isTrue); // another day
-    expect(source.saves.last['cancelled'], hasLength(2));
+    expect((await source.stored())['cancelled'], hasLength(2));
   });
 
   test('restoring a two-hour block after cancelling the day restores both hours', () async {
@@ -109,7 +118,52 @@ void main() {
     source.hold!.complete();
     await refresh;
     expect([for (final e in c.events) e.id], ['gym', 'new']);
-    expect(source.saves.last['customEvents'], hasLength(2));
+    expect((await source.stored())['customEvents'], hasLength(2));
+  });
+
+  test('events and cancelled classes saved elsewhere meanwhile are kept', () async {
+    // Saved by an old version, without the keys toJson always writes now.
+    final old = {'id': 'gym', 'title': 'gym', 'type': 'custom', 'day': 'DayOfWeek.M', 'hour': 3};
+    final d = data();
+    d.prefs!['customEvents'] = [old];
+    final (c, source) = await open(d);
+    final week = c.weekKey;
+
+    await source.prefs.addEvent('me', event('free time'));
+    await source.prefs.savePrefs('me', {'cancelled': ['$week:class-T-5']});
+    expect(c.isStale, isTrue);
+
+    c.addEvent(event('here'));
+    c.deleteEvent(c.events.first);
+    c.cancelSlot('class-M-2');
+    c.cancelSlot('class-M-3');
+    c.restoreSlot('class-M-3');
+    await pumpEventQueue();
+    final stored = await source.stored();
+    expect([for (final e in stored['customEvents'] as List) e['id']], ['free time', 'here']);
+    expect(stored['cancelled'], ['$week:class-T-5', '$week:class-M-2']);
+  });
+
+  test("another timetable's cancelled classes are replaced, and old weeks dropped", () async {
+    final (c, source) = await open(data(on: 'other', cancelled: ['x']));
+    c.cancelSlot('class-M-2');
+    expect((await source.stored())['cancelled'], ['${c.weekKey}:class-M-2']);
+    final (_, later) = await open(data(cancelled: ['2020-01-06:class-M-2', '${c.weekKey}:class-M-3']));
+    expect((await later.stored())['cancelled'], ['${c.weekKey}:class-M-3']);
+  });
+
+  test('nothing can be added while loading or after a failed load', () async {
+    final source = _Source(data(events: [event('gym')]))..hold = Completer();
+    final c = CalendarController(source);
+    addTearDown(c.dispose);
+    final first = c.load();
+    c.addEvent(event('early'));
+    source.fail = true;
+    source.hold!.complete();
+    await first;
+    c.addEvent(event('late'));
+    expect(c.canEdit, isFalse);
+    expect([...c.events, ...source.saves], isEmpty);
   });
 
   test('a failed first load offers no empty calendar to save over the real one', () async {

@@ -308,12 +308,26 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     final shared = await ImportTimetableDialog.show(
       context,
       initialCode: initialCode,
+      problemWith:
+          (s) => s.importProblem(
+            CampusService.currentCampus,
+            ConfigService().currentTerm,
+          ),
     );
     if (shared == null || !mounted) return;
     final result = shared.named(
       freeName(shared.name, {for (final t in _timetables) t.name}),
     );
     try {
+      final (:here, :gone) = result.splitBy(
+        await CourseDataService().fetchCourses(),
+      );
+      if (here.isEmpty) {
+        _showErrorDialog(
+          'None of its classes are in the current timetable, so there is nothing to add.',
+        );
+        return;
+      }
       final newTimetable = await _timetableService.createNewTimetable(
         result.name,
         creditBasis: result.creditBasis,
@@ -321,7 +335,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       // An import keeps exam clashes the sender accepted. Class clashes can't
       // be imported.
       final skipped = <String>[];
-      for (final section in result.sections) {
+      for (final section in here) {
         final check = _timetableService.addSectionWithoutSaving(
           section.courseCode,
           section.sectionId,
@@ -338,7 +352,13 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       });
       _applySorting();
       if (mounted) {
-        if (skipped.isEmpty) {
+        if (gone.isNotEmpty) {
+          ToastService.showWarning(
+            'Imported "${result.name}" without ${gone.join(', ')}: '
+            'not in the current timetable'
+            '${skipped.isEmpty ? '' : '. Also skipped for a clash: ${skipped.join(', ')}'}',
+          );
+        } else if (skipped.isEmpty) {
           ToastService.showSuccess(
             'Imported "${result.name}" from ${result.ownerName}',
           );

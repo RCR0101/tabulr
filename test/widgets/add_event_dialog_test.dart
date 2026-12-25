@@ -10,6 +10,15 @@ import 'package:timetable_maker/widgets/common/app_button.dart';
 class _Professors extends Mock implements ProfessorService {}
 
 void main() {
+  test('an event takes up every hour it touches', () {
+    int span(int h1, int m1, int h2, int m2) =>
+        slotSpanFromTimes(TimeOfDay(hour: h1, minute: m1), TimeOfDay(hour: h2, minute: m2));
+    expect(span(9, 0, 9, 50), 1);
+    expect(span(9, 0, 10, 0), 1);
+    expect(span(9, 30, 10, 30), 2);
+    expect(span(14, 0, 15, 30), 2);
+  });
+
   testWidgets('opens on the day it was asked for', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(

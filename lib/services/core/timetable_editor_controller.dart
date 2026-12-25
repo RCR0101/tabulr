@@ -5,6 +5,7 @@ import '../../models/credit_mix.dart';
 import '../../models/timetable.dart';
 import '../ui/toast_service.dart';
 import 'clash_detector.dart';
+import 'sample_timetable_service.dart';
 import 'timetable_service.dart';
 import 'undo_redo_service.dart';
 
@@ -276,7 +277,8 @@ class TimetableEditorController extends ChangeNotifier {
     int? comCode,
   }) {
     final tt = currentTimetable;
-    if (tt == null) return;
+    // The toast's Override can outlive the editor.
+    if (_disposed || tt == null) return;
 
     // Read once, before the add: they depend on the clashes on the grid, so
     // afterwards they would include this one.
@@ -421,6 +423,76 @@ class TimetableEditorController extends ChangeNotifier {
     }
   }
 
+  /// Adds a branch's compulsory courses as one undo step, then says which ones
+  /// didn't fit.
+  void addCompulsory(List<SelectedSection> sections) {
+    final tt = currentTimetable;
+    if (tt == null) return;
+    final byCode = {for (final c in tt.availableCourses) c.courseCode: c};
+    final already = {for (final s in tt.selectedSections) s.courseCode};
+    // An empty timetable takes on what the courses are counted in.
+    final codes = [for (final s in sections) s.courseCode];
+    final fits = codes.every(
+      (c) => byCode[c]?.offersBasis(creditBasis) ?? false,
+    );
+    final basis =
+        already.isNotEmpty || fits
+            ? creditBasis
+            : SampleTimetableService.basisFor(codes, tt.availableCourses);
+
+    // Tried on a copy, so a run that adds nothing leaves nothing to undo.
+    final trial = tt.copyWith(
+      selectedSections: List.of(tt.selectedSections),
+      clashWarnings: List.of(tt.clashWarnings),
+      creditBasis: basis,
+    );
+    var added = 0;
+    final refused = <String, String>{};
+    for (final s in sections) {
+      final code = s.courseCode;
+      if (already.contains(code)) continue;
+      final variant = byCode[code]?.variantOn(basis);
+      if (variant == null) {
+        refused[code] = '$code is not offered in ${basis.label}.';
+        continue;
+      }
+      final check = service.addSectionWithoutSaving(code, s.sectionId, trial);
+      if (check.isAllowed) {
+        added++;
+        trial.selectedSections.last = trial.selectedSections.last.withComCode(
+          variant.comCode,
+        );
+      } else {
+        refused[code] = check.message;
+      }
+    }
+
+    if (added > 0) {
+      edit('Add compulsory courses', (tt) {
+        tt.creditBasis = basis;
+        tt.selectedSections
+          ..clear()
+          ..addAll(trial.selectedSections);
+        tt.clashWarnings
+          ..clear()
+          ..addAll(trial.clashWarnings);
+      });
+    }
+    final done = 'Added $added compulsory course${added == 1 ? '' : 's'}';
+    if (refused.isNotEmpty) {
+      ToastService.showWarning(
+        "${added == 0 ? '' : '$done. '}Couldn't add "
+        '${refused.keys.join(', ')}: ${refused.values.first}',
+      );
+    } else if (added == 0) {
+      ToastService.showInfo(
+        'Your compulsory courses are already on this timetable',
+      );
+    } else {
+      ToastService.showSuccess(done);
+    }
+  }
+
   void removeSection(String courseCode, String sectionId) {
     final tt = currentTimetable;
     if (tt == null) return;
@@ -477,7 +549,8 @@ class TimetableEditorController extends ChangeNotifier {
   }
 
   /// True once every change so far is kept, even if only on this device.
-  Future<bool> saveTimetable() async {
+  /// [success] replaces "Timetable saved" when nothing is left to sync.
+  Future<bool> saveTimetable({String? success}) async {
     final tt = currentTimetable;
     if (tt == null) return false;
     if (isSaving) {
@@ -506,9 +579,9 @@ class TimetableEditorController extends ChangeNotifier {
           'Saved on this device. It will sync when you\'re back online.',
         );
       } else if (outcome == TimetableSaveOutcome.savedLocally) {
-        ToastService.showSuccess('Timetable saved on this device');
+        ToastService.showSuccess(success ?? 'Timetable saved on this device');
       } else {
-        ToastService.showSuccess('Timetable saved');
+        ToastService.showSuccess(success ?? 'Timetable saved');
       }
       return everythingKept;
     } catch (e) {
