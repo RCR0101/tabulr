@@ -1,5 +1,6 @@
 import 'name_utils.dart';
 import '../models/course.dart';
+import '../models/elective_pool.dart';
 
 /// Units as an int when whole, so 3.0 shows as "3" and Firestore keeps its ints.
 num wholeOrDecimal(num v) => v == v.roundToDouble() ? v.toInt() : v;
@@ -130,4 +131,52 @@ class CourseUtils {
   /// Drops courses with no sections, keeping projects, which never have any.
   static List<Course> filterOutSectionless(List<Course> courses) =>
       courses.where((c) => c.sections.isNotEmpty || c.isProject).toList();
+}
+
+/// What is chosen in the course browser's filters. Anything left alone lets
+/// every course through.
+class CourseFilters {
+  const CourseFilters({
+    this.courseCode = '',
+    this.instructor = '',
+    this.minCredits,
+    this.maxCredits,
+    this.days = const [],
+    this.hours = const [],
+    this.midSemDate,
+    this.endSemDate,
+    this.electivePools = const {},
+    this.includeSectionless = false,
+  });
+
+  final String courseCode;
+  final String instructor;
+  final int? minCredits;
+  final int? maxCredits;
+  final List<DayOfWeek> days;
+  final List<int> hours;
+  final DateTime? midSemDate;
+  final DateTime? endSemDate;
+  final Set<ElectivePool> electivePools;
+
+  /// Not used by [apply]: the course list drops those itself.
+  final bool includeSectionless;
+
+  /// [pools] is empty when they never loaded, and then sorts nothing out.
+  List<Course> apply(List<Course> courses, String query, ElectivePools pools) {
+    var found = CourseUtils.searchCourses(courses, query);
+    found = CourseUtils.filterByCourseCode(found, courseCode);
+    found = CourseUtils.filterByInstructor(found, instructor);
+    found = CourseUtils.filterByCredits(found, minCredits, maxCredits);
+    found = CourseUtils.filterByDays(found, days);
+    found = CourseUtils.filterByHours(found, hours);
+    found = CourseUtils.filterByExamDate(found, midSemDate, true);
+    found = CourseUtils.filterByExamDate(found, endSemDate, false);
+    return pools.isEmpty
+        ? found
+        : [
+          for (final c in found)
+            if (pools.matchesAny(electivePools, c.courseCode)) c,
+        ];
+  }
 }

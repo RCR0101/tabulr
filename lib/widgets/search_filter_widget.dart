@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/course_utils.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/debouncer.dart';
 import 'common/app_search_field.dart';
@@ -10,7 +11,7 @@ import '../utils/design_constants.dart';
 import 'common/app_tappable.dart';
 
 class SearchFilterWidget extends StatefulWidget {
-  final Function(String query, Map<String, dynamic> filters) onSearchChanged;
+  final void Function(String query, CourseFilters filters) onSearchChanged;
 
   /// Whether the elective-type chips can filter, which needs the student's
   /// branch.
@@ -55,18 +56,18 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
   }
 
   void _updateSearch() {
-    final filters = <String, dynamic>{
-      'instructor': _instructorController.text,
-      'courseCode': _courseCodeController.text,
-      'midSemDate': _selectedMidSemDate,
-      'endSemDate': _selectedEndSemDate,
-      'minCredits': _minCredits,
-      'maxCredits': _maxCredits,
-      'days': _selectedDays,
-      'hours': _selectedHours,
-      'includeSectionless': _includeSectionless,
-      'electivePools': _selectedPools,
-    };
+    final filters = CourseFilters(
+      instructor: _instructorController.text,
+      courseCode: _courseCodeController.text,
+      midSemDate: _selectedMidSemDate,
+      endSemDate: _selectedEndSemDate,
+      minCredits: _minCredits,
+      maxCredits: _maxCredits,
+      days: [..._selectedDays],
+      hours: [..._selectedHours],
+      includeSectionless: _includeSectionless,
+      electivePools: {..._selectedPools},
+    );
 
     widget.onSearchChanged(_searchController.text, filters);
   }

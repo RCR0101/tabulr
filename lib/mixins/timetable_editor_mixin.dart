@@ -395,75 +395,16 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
     }
   }
 
-  void onSearchChanged(String query, Map<String, dynamic> filters) {
+  void onSearchChanged(String query, CourseFilters filters) {
     final tt = currentTimetable;
     if (tt == null) return;
-
     setState(() {
-      var courses = tt.availableCourses;
-
-      courses = CourseUtils.searchCourses(courses, query);
-
-      _includeSectionless = filters['includeSectionless'] == true;
-
-      if (filters['courseCode'] != null &&
-          filters['courseCode'].toString().isNotEmpty) {
-        courses = CourseUtils.filterByCourseCode(
-          courses,
-          filters['courseCode'],
-        );
-      }
-
-      if (filters['instructor'] != null &&
-          filters['instructor'].toString().isNotEmpty) {
-        courses = CourseUtils.filterByInstructor(
-          courses,
-          filters['instructor'],
-        );
-      }
-
-      courses = CourseUtils.filterByCredits(
-        courses,
-        filters['minCredits'],
-        filters['maxCredits'],
+      _includeSectionless = filters.includeSectionless;
+      filteredCourses = filters.apply(
+        tt.availableCourses,
+        query,
+        _electivePools,
       );
-
-      if (filters['days'] != null &&
-          (filters['days'] as List<DayOfWeek>).isNotEmpty) {
-        courses = CourseUtils.filterByDays(courses, filters['days']);
-      }
-
-      if (filters['hours'] != null &&
-          (filters['hours'] as List<int>).isNotEmpty) {
-        courses = CourseUtils.filterByHours(courses, filters['hours']);
-      }
-
-      if (filters['midSemDate'] != null) {
-        courses = CourseUtils.filterByExamDate(
-          courses,
-          filters['midSemDate'],
-          true,
-        );
-      }
-
-      if (filters['endSemDate'] != null) {
-        courses = CourseUtils.filterByExamDate(
-          courses,
-          filters['endSemDate'],
-          false,
-        );
-      }
-
-      // Elective type. Skipped when the pools never resolved.
-      final pools = filters['electivePools'] as Set<ElectivePool>? ?? const {};
-      if (pools.isNotEmpty && !_electivePools.isEmpty) {
-        courses =
-            courses
-                .where((c) => _electivePools.matchesAny(pools, c.courseCode))
-                .toList();
-      }
-
-      filteredCourses = courses;
     });
   }
 
