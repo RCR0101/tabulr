@@ -517,7 +517,10 @@ class AdminDataService {
   }
 
   Future<void> saveExamSeating(String campusId, String docId, Map<String, dynamic> data) async {
-    await _examRef(campusId).doc(docId).set(data);
+    await _examRef(campusId).doc(docId).set({
+      ...data,
+      'updated_at': FieldValue.serverTimestamp(),
+    });
     _invalidate('exam', campusId);
     await _bumpExamSeatingMarker(campusId);
   }

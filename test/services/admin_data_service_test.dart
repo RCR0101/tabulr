@@ -71,6 +71,16 @@ void main() {
     expect((await readBundle('hyderabad')).single['type'], 'Project');
   });
 
+  test('an exam seating edit is stamped with the server time', () async {
+    await service.saveExamSeating('hyderabad', 'CS_F211', {
+      'exam_date': '03/12/2026 FN',
+      'rooms': [{'room': 'F102', 'other': 1}],
+    });
+    final saved = (await db.collection('campuses').doc('hyderabad').collection('exam_seating').doc('CS_F211').get()).data()!;
+    expect(saved['updated_at'], isNotNull);
+    expect(saved['rooms'], [{'room': 'F102', 'other': 1}]);
+  });
+
   test('a professor email can be cleared, and the timetable stays', () async {
     final profs = db.collection('reference').doc('professors').collection('hyderabad-entries');
     await profs.doc('a').set({'name': 'A', 'email': 'x@y.z', 'schedule': [1]});

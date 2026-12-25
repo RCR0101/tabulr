@@ -1,9 +1,9 @@
 import 'dart:convert';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_constants.dart';
+import '../services/data/admin_service.dart';
 import '../services/data/config_service.dart';
 import '../services/data/local_cache_service.dart';
 import '../utils/design_constants.dart';
@@ -97,15 +97,8 @@ class _CreditsScreenState extends State<CreditsScreen> {
     }
 
     try {
-      final res =
-          await FirebaseFunctions.instanceFor(
-            region: FirebaseConfig.functionsRegion,
-          ).httpsCallable('getAdmins').call();
-      final list =
-          ((res.data as Map)['admins'] as List? ?? [])
-              .cast<Map<dynamic, dynamic>>();
       _admins =
-          list
+          (await AdminService.getAdmins())
               .map(
                 (a) => _Person(
                   name: a['name'] as String? ?? '',

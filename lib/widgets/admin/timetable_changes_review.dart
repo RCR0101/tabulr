@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
-import '../../constants/app_constants.dart';
+import '../../services/data/admin_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 
@@ -41,10 +40,6 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
   final Set<String> _open = {};
   bool _applying = false;
 
-  HttpsCallable _call(String name) =>
-      FirebaseFunctions.instanceFor(region: FirebaseConfig.functionsRegion)
-          .httpsCallable(name, options: HttpsCallableOptions(timeout: const Duration(minutes: 2)));
-
   @override
   void initState() {
     super.initState();
@@ -75,37 +70,21 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
 
   Future<void> _load() async {
     try {
-      final r = await _call('preview_changes_notice').call({'noticeId': widget.noticeId});
-      if (mounted) setState(() => _take(r.data as Map));
+      final data = await AdminService.previewChangesNotice(widget.noticeId);
+      if (mounted) setState(() => _take(data));
     } catch (e) {
-      if (mounted) setState(() => _error = _describe(e));
+      if (mounted) setState(() => _error = AdminService.describeNoticeError(e));
     }
-  }
-
-  /// What went wrong, in words. A bare "internal" usually means the callable
-  /// isn't deployed.
-  static String _describe(Object e) {
-    if (e is! FirebaseFunctionsException) return '$e';
-    final message = e.message ?? '';
-    if (e.code == 'internal' && (message.isEmpty || message == 'internal')) {
-      return 'The server failed without saying why. If the timetable-changes '
-          'functions were never deployed, run '
-          '`firebase deploy --only functions:preview_changes_notice,'
-          'functions:apply_changes_notice`; otherwise check their logs.';
-    }
-    return message.isEmpty ? e.code : message;
   }
 
   Future<void> _apply() async {
     setState(() => _applying = true);
     try {
-      final r = await _call('apply_changes_notice')
-          .call({'noticeId': widget.noticeId, 'keys': _selected.toList()});
-      final data = r.data as Map;
+      final data = await AdminService.applyChangesNotice(widget.noticeId, _selected.toList());
       ToastService.showSuccess('${data['applied']} changes applied to the timetable');
       if (mounted) setState(() => _take(data));
     } catch (e) {
-      ToastService.showError('Could not apply: ${_describe(e)}');
+      ToastService.showError('Could not apply: ${AdminService.describeNoticeError(e)}');
     } finally {
       if (mounted) setState(() => _applying = false);
     }

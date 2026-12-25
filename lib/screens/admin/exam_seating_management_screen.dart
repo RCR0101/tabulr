@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../utils/debouncer.dart';
 import '../../services/data/admin_data_service.dart';
@@ -347,8 +346,6 @@ class _ExamSeatingManagementScreenState
                                       .saveExamSeating(_campusId, docId, {
                                         'exam_date': dateCtrl.text.trim(),
                                         'rooms': rooms,
-                                        'updated_at':
-                                            FieldValue.serverTimestamp(),
                                       });
                                   ToastService.showSuccess('Saved');
                                   if (ctx.mounted) Navigator.pop(ctx);

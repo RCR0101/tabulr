@@ -1,10 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../constants/app_constants.dart';
 import '../../services/data/admin_data_service.dart';
+import '../../services/data/admin_service.dart';
 import '../../services/data/auth_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
@@ -26,9 +25,6 @@ class _UpstreamNoticesPanelState extends State<UpstreamNoticesPanel> {
   late final _stream = AdminDataService().newUpstreamNotices();
   final Set<String> _busy = {};
 
-  FirebaseFunctions get _functions =>
-      FirebaseFunctions.instanceFor(region: FirebaseConfig.functionsRegion);
-
   Future<void> _close(DocumentReference<Map<String, dynamic>> ref, String status) =>
       AdminDataService().closeUpstreamNotice(ref, status, handledBy: AuthService().userEmail);
 
@@ -49,18 +45,12 @@ class _UpstreamNoticesPanelState extends State<UpstreamNoticesPanel> {
     setState(() => _busy.add(d.id));
     try {
       if (kind == 'seating') {
-        final r = await _functions
-            .httpsCallable('apply_seating_notice',
-                options: HttpsCallableOptions(timeout: const Duration(minutes: 5)))
-            .call({'noticeId': d.id});
-        ToastService.showSuccess('Seating updated: ${(r.data as Map)['preview']}');
+        final result = await AdminService.applySeatingNotice(d.id);
+        ToastService.showSuccess('Seating updated: ${result['preview']}');
       } else {
-        final r = await _functions
-            .httpsCallable('rebuildProfessorSchedules',
-                options: HttpsCallableOptions(timeout: const Duration(minutes: 9)))
-            .call({'campusCode': 'hyderabad', 'usePending': true});
+        final result = await AdminService().rebuildProfessorSchedules(usePending: true);
         await _close(d.reference, 'done');
-        final respelled = ((r.data as Map)['respelled'] as List?)?.cast<Object>() ?? const [];
+        final respelled = (result['respelled'] as List?)?.cast<Object>() ?? const [];
         if (respelled.isNotEmpty && mounted) {
           AppDialog.adaptive(
             context: context,

@@ -1,7 +1,7 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/app_constants.dart';
+import '../../services/data/admin_service.dart';
 import '../../services/data/data_freshness_service.dart';
 import '../../models/data_freshness.dart';
 import '../../services/ui/responsive_service.dart';
@@ -36,11 +36,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
   Future<void> _checkNow() async {
     setState(() => _checking = true);
     try {
-      final r = await FirebaseFunctions.instanceFor(region: FirebaseConfig.functionsRegion)
-          .httpsCallable('check_upstream_now',
-              options: HttpsCallableOptions(timeout: const Duration(minutes: 5)))
-          .call();
-      final added = ((r.data as Map)['added'] as List?) ?? const [];
+      final added = await AdminService.checkUpstreamNow();
       ToastService.showSuccess(added.isEmpty
           ? 'Nothing new on the LMS or the Bulletin page'
           : '${added.length} new. See Upstream changes');

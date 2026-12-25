@@ -4,13 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Today's exceptions. These lists only get shorter: fix the new code instead
 /// of adding to them.
-const _functionsInUi = {
-  'lib/screens/credits_screen.dart',
-  'lib/widgets/admin/data_freshness_panel.dart',
-  'lib/widgets/admin/timetable_changes_review.dart',
-  'lib/widgets/admin/upstream_notices_panel.dart',
-};
-
 const _utilsUsingUi = {
   'lib/utils/app_routes.dart',
   'lib/utils/area_accent.dart',
@@ -89,10 +82,10 @@ void main() {
   });
 
   test('screens and widgets call Cloud Functions through a service', () {
-    onlyIn(
-      _functionsInUi,
+    expect(
       uses(_ui, RegExp(r'package:cloud_functions/')),
-      'Move the call into a service, such as AdminService.',
+      isEmpty,
+      reason: 'Move the call into a service, such as AdminService.',
     );
   });
 

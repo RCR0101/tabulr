@@ -339,13 +339,72 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  static Future<Map> _call(
+    String name, {
+    Map<String, dynamic>? data,
+    Duration timeout = const Duration(minutes: 1),
+  }) async {
+    final result = await FirebaseFunctions.instanceFor(
+          region: FirebaseConfig.functionsRegion,
+        )
+        .httpsCallable(name, options: HttpsCallableOptions(timeout: timeout))
+        .call(data);
+    return result.data as Map;
+  }
+
+  /// Everyone's names on the Credits page. Static, because that page is open to
+  /// students and guests, who have no use for the rest of this class.
+  static Future<List<Map>> getAdmins() async =>
+      ((await _call('getAdmins'))['admins'] as List? ?? []).cast<Map>();
+
+  /// Runs the weekly LMS and Bulletin check now. Returns what is new.
+  static Future<List> checkUpstreamNow() async =>
+      (await _call('check_upstream_now', timeout: const Duration(minutes: 5)))['added']
+          as List? ??
+      const [];
+
+  static Future<Map> previewChangesNotice(String noticeId) => _call(
+    'preview_changes_notice',
+    data: {'noticeId': noticeId},
+    timeout: const Duration(minutes: 2),
+  );
+
+  static Future<Map> applyChangesNotice(String noticeId, List<String> keys) =>
+      _call(
+        'apply_changes_notice',
+        data: {'noticeId': noticeId, 'keys': keys},
+        timeout: const Duration(minutes: 2),
+      );
+
+  static Future<Map> applySeatingNotice(String noticeId) => _call(
+    'apply_seating_notice',
+    data: {'noticeId': noticeId},
+    timeout: const Duration(minutes: 5),
+  );
+
+  /// What went wrong with a changes notice, in words. A bare "internal" usually
+  /// means the callable isn't deployed.
+  static String describeNoticeError(Object e) {
+    if (e is! FirebaseFunctionsException) return '$e';
+    final message = e.message ?? '';
+    if (e.code == 'internal' && (message.isEmpty || message == 'internal')) {
+      return 'The server failed without saying why. If the timetable-changes '
+          'functions were never deployed, run '
+          '`firebase deploy --only functions:preview_changes_notice,'
+          'functions:apply_changes_notice`; otherwise check their logs.';
+    }
+    return message.isEmpty ? e.code : message;
+  }
+
   Future<Map<String, dynamic>> rebuildProfessorSchedules({
     Uint8List? profsJsonBytes,
     String campusCode = 'hyderabad',
+    bool usePending = false,
   }) async {
     const action = 'rebuild_professor_schedules';
     final data = <String, dynamic>{
       'campusCode': campusCode,
+      if (usePending) 'usePending': true,
     };
     if (profsJsonBytes != null) {
       data['profsJsonBase64'] = base64Encode(profsJsonBytes);
