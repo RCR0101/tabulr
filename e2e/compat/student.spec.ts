@@ -72,9 +72,12 @@ test('search, then Back', async ({ page, user }) => {
   await open(page, '/catalog', user);
   await seen(page, /^CS F212/);
   await tap(page, /^(Search \d+ courses|Name, code)/);
-  await page.waitForTimeout(400); // Safari drops keys typed the instant after a click.
-  await page.keyboard.type('CS F212');
-  await expect.poll(async () => (await labels(page)).some((l) => /^HSS F222/.test(l))).toBe(false);
+  // Safari drops keys typed just after a click, for longer on a slow machine: type again until they land.
+  await expect(async () => {
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('CS F212');
+    await expect.poll(async () => (await labels(page)).some((l) => /^HSS F222/.test(l)), { timeout: 5_000 }).toBe(false);
+  }).toPass({ timeout: 40_000 });
   await seen(page, /^CS F212/);
 });
 
