@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../utils/web_utils.dart' as web_utils;
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/data/acad_drives_service.dart';
 import '../services/data/drive_zip.dart';
 import '../services/data/admin_service.dart';
@@ -32,6 +31,10 @@ import '../widgets/acad_drives/file_card.dart';
 import '../widgets/acad_drives/course_row.dart';
 import '../widgets/acad_drives/drive_style.dart';
 import '../widgets/acad_drives/submit_drive_dialog.dart';
+import '../widgets/acad_drives/download_failures_dialog.dart';
+import '../widgets/acad_drives/file_info_dialog.dart';
+import '../widgets/acad_drives/report_file_dialog.dart';
+import '../utils/datetime_utils.dart';
 
 enum CourseSortOption { nameAsc, nameDesc, fileCountAsc, fileCountDesc, pyqDesc }
 
@@ -488,49 +491,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   /// The zip being made. Cancelling lets go of it, so another can start.
   DriveZip? _zip;
 
-  /// The files a zip download left out, each with a plain reason and, where
-  /// there is a link, a button to open that one file directly.
-  void _showDownloadFailures(List<DownloadFailure> failures) {
-    if (!mounted) return;
-    final text = Theme.of(context).textTheme;
-    AppDialog.adaptive(
-      context: context,
-      title: '${failures.length} ${failures.length == 1 ? 'file' : 'files'} not in the zip',
-      icon: Icons.error_outline_rounded,
-      iconColor: AppDesign.warning(context),
-      content: ListView.separated(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: failures.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
-          itemBuilder: (context, i) {
-            final f = failures[i];
-            final slash = f.path.lastIndexOf('/');
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(f.path.substring(slash + 1),
-                  style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (slash > 0)
-                    Text(f.path.substring(0, slash),
-                        style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
-                  Text(f.reason, style: text.bodySmall?.copyWith(color: AppDesign.warning(context))),
-                ],
-              ),
-              trailing: f.url == null
-                  ? null
-                  : IconButton(
-                      tooltip: 'Open this file',
-                      icon: const Icon(Icons.open_in_new_rounded),
-                      onPressed: () => launchUrl(Uri.parse(AcadDrivesService.withToken(f.url!)), mode: LaunchMode.externalApplication),
-                    ),
-            );
-          },
-        ),
-    );
+  void _showFailures(List<DownloadFailure> failures) {
+    if (mounted) showDownloadFailures(context, failures);
   }
 
   /// Every recent paper and solution for one exam, in a zip to keep offline.
@@ -569,7 +531,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     final failures = zip.failures;
     if (zip.total == 0) {
       ToastService.showError('None of these files can be downloaded',
-          actionLabel: 'See why', onAction: () => _showDownloadFailures(failures));
+          actionLabel: 'See why', onAction: () => _showFailures(failures));
       return;
     }
 
@@ -638,7 +600,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       if (zip.fetched == 0) {
         navigator.pop();
         ToastService.showError('None of the ${failures.length} files could be downloaded',
-            actionLabel: 'See why', onAction: () => _showDownloadFailures(failures));
+            actionLabel: 'See why', onAction: () => _showFailures(failures));
         return;
       }
 
@@ -664,7 +626,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       } else {
         ToastService.showWarning(
             'Downloaded ${zip.fetched} files; ${failures.length} are missing from the zip',
-            actionLabel: 'See which', onAction: () => _showDownloadFailures(failures));
+            actionLabel: 'See which', onAction: () => _showFailures(failures));
       }
     } catch (e) {
       if (zip.cancelled) return;
@@ -677,140 +639,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       if (identical(_zip, zip)) _zip = null;
       progressNotifier.dispose();
       progressValue.dispose();
-    }
-  }
-
-  Future<void> _showFileInfo(AcadFile file) async {
-    return AppDialog.adaptive(
-      context: context,
-      title: file.name,
-      icon: Icons.info_outline,
-      content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InfoRow('Size', _formatFileSize(file.size)),
-            InfoRow('Uploaded', _formatDate(file.uploadedAt)),
-
-            if (file.contributor case final contributor?)
-              InfoRow('Contributor', contributor),
-
-            if (file.driveName case final drive?) InfoRow('Drive', drive),
-
-            if (file.courseCodes?.firstOrNull case final code?)
-              InfoRow('Course', code),
-
-            if (file.tags.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                'Tags',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children:
-                    file.tags
-                        .map(
-                          (tag) => Chip(
-                            label: Text(
-                              tag,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            backgroundColor:
-                                Theme.of(
-                                  context,
-                                ).colorScheme.secondaryContainer,
-                          ),
-                        )
-                        .toList(),
-              ),
-            ],
-          ],
-        ),
-    );
-  }
-
-  static const _reportReasons = {
-    'wrong_course': "It's for a different course",
-    'wrong_type': "It's in the wrong section (like notes under past papers)",
-    'wrong_exam_or_term': 'The exam or the year is wrong',
-    'broken': "It won't open, or it's blank",
-    'other': 'Something else',
-  };
-
-  /// Lets a student flag a misfiled or broken file; admins review the reports.
-  Future<void> _reportFile(AcadFile file) async {
-    if (!AuthService().isBitsAccount) {
-      ToastService.showInfo('Sign in with your BITS email to report a file.');
-      return;
-    }
-    var reason = 'wrong_course';
-    final note = TextEditingController();
-    final send = await AppDialog.adaptive<bool>(
-      context: context,
-      title: 'Report a problem',
-      subtitle: file.name,
-      icon: Icons.flag_outlined,
-      content: StatefulBuilder(
-        builder: (context, setLocal) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final e in _reportReasons.entries)
-              AppDialogOption(
-                title: e.value,
-                selected: e.key == reason,
-                onTap: () => setLocal(() => reason = e.key),
-              ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: note,
-              maxLength: 500,
-              maxLines: 2,
-              decoration: AppDesign.inputDecoration(
-                context,
-                label: 'Anything else? (optional)',
-                hint: 'Like which course it belongs to',
-                dense: true,
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        AppButton(
-          label: 'Cancel',
-          variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.pop(context, false),
-        ),
-        AppButton(
-          label: 'Send report',
-          onTap: () => Navigator.pop(context, true),
-        ),
-      ],
-    );
-    final text = note.text.trim();
-    note.dispose();
-    if (send != true) return;
-    try {
-      await _drivesService.reportFile({
-        'fileId': file.id,
-        'fileName': file.name,
-        if (_selectedCourse != null) 'courseCode': _selectedCourse,
-        'reason': reason,
-        if (text.isNotEmpty) 'note': text,
-        'reportedBy': AuthService().userEmail,
-        'status': 'open',
-        'reportedAt': FieldValue.serverTimestamp(),
-      });
-      ToastService.showSuccess('Thanks. Someone will check this file.');
-    } catch (e) {
-      SecureLogger.warning('ACAD_DRIVES', 'Report failed', {'error': e.toString()});
-      ToastService.showError("Couldn't send the report. Try again in a bit.");
     }
   }
 
@@ -864,12 +692,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     PageLeaveWarningService().clear('acadDrives');
   }
 
-  String _formatFileSize(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-
   static const _courseSortLabels = {
     CourseSortOption.fileCountDesc: 'Most files',
     CourseSortOption.pyqDesc: 'Most past papers',
@@ -919,16 +741,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     label: Text(label),
     style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
   );
-
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-
-  String _formatDate(DateTime? date) {
-    if (date == null) return 'Unknown';
-    return '${date.day} ${_months[date.month - 1]} ${date.year}';
-  }
 
   AcadCourse? _courseEntryFor(String? code) {
     if (code == null) return null;
@@ -1783,10 +1595,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                   !_nameHas(file, _searchQuery.toLowerCase())
               ? _searchQuery.trim()
               : null,
-      onInfo: () => _showFileInfo(file),
-      onReport: () => _reportFile(file),
+      onInfo: () => showAcadFileInfo(context, file),
+      onReport: () => reportAcadFile(context, file, course: _selectedCourse),
       onEditTags: _isAdmin && fileId.isNotEmpty ? () => _editTags(file) : null,
-      formatFileSize: _formatFileSize,
       isBookmarked: UserSettingsService().isAcadDriveBookmarked(fileId),
       onToggleBookmark:
           fileId.isEmpty
@@ -2211,4 +2022,4 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 /// "Fri 12 Dec".
 String _shortDate(DateTime d) =>
     '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d.weekday - 1]} ${d.day} '
-    '${_AcadDrivesScreenState._months[d.month - 1]}';
+    '${monthAbbrev(d.month)}';

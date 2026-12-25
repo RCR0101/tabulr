@@ -232,6 +232,7 @@ class AppDialog {
     String cancelLabel = 'Cancel',
     IconData? icon,
   }) async {
+    // Not disposed: the pop-up still uses it while it fades out.
     final controller = TextEditingController(text: initialValue);
     final result = await adaptive<String>(
       context: context,
@@ -255,7 +256,6 @@ class AppDialog {
         ),
       ],
     );
-    controller.dispose();
     return result;
   }
 }

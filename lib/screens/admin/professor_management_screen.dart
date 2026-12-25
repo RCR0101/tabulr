@@ -276,11 +276,6 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
         },
       ),
     );
-
-    nameCtrl.dispose();
-    chamberCtrl.dispose();
-    emailCtrl.dispose();
-    contactCtrl.dispose();
   }
 
   /// Chambers students reported for this campus. Hidden when there are none.

@@ -367,9 +367,6 @@ class _ExamSeatingManagementScreenState
         },
       ),
     );
-
-    codeCtrl.dispose();
-    dateCtrl.dispose();
   }
 
   @override

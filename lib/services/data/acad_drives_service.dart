@@ -245,8 +245,10 @@ class AcadDrivesService {
   }
 
   /// A student's report that a file is misfiled or broken (see firestore.rules).
-  Future<void> reportFile(Map<String, dynamic> data) =>
-      _firestore.collection(FirestoreCollections.acadDrivesReports).add(data);
+  Future<void> reportFile(Map<String, dynamic> data) => _send(
+    _firestore.collection(FirestoreCollections.acadDrivesReports),
+    {...data, 'reportedAt': FieldValue.serverTimestamp()},
+  );
 
   Map<String, Map<String, dynamic>>? _fixes;
 
@@ -281,9 +283,17 @@ class AcadDrivesService {
 
   /// A transaction because a plain write waits for the connection instead of
   /// failing, and would then arrive as well as the student's second try.
-  Future<void> submitDriveLink(Map<String, dynamic> data) => _firestore
-      .runTransaction((tx) async => tx.set(_submissionsRef.doc(), data))
+  Future<void> _send(
+    CollectionReference<Map<String, dynamic>> to,
+    Map<String, dynamic> data,
+  ) => _firestore
+      .runTransaction((tx) async => tx.set(to.doc(), data))
       .timeout(AppDurations.saveTimeout);
+
+  Future<void> submitDriveLink(Map<String, dynamic> data) => _send(
+    _submissionsRef,
+    {...data, 'submittedAt': FieldValue.serverTimestamp()},
+  );
 
   /// Unreviewed submissions, oldest first so the queue drains in order.
   Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> pendingSubmissions() {

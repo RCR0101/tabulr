@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
+import 'package:timetable_maker/services/ui/toast_service.dart';
 import 'package:timetable_maker/widgets/common/app_button.dart';
 import 'package:timetable_maker/widgets/acad_drives/file_card.dart';
 import 'package:timetable_maker/screens/acad_drives_screen.dart';
@@ -163,6 +164,86 @@ void main() {
         expect(db.sent, 1);
         expect(find.byType(Dialog), findsNothing);
         expect(find.byType(AcadDrivesScreen), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 10));
+      }, () => _client);
+    });
+  }
+
+  for (final bits in [true, false]) {
+    testWidgets('reporting a file ${bits ? 'sends what the rules ask for' : 'needs a BITS account'}', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      final email = bits ? 'x@hyderabad.bits-pilani.ac.in' : 'x@gmail.com';
+      final user = _User();
+      when(() => user.email).thenReturn(email);
+      when(() => user.uid).thenReturn('u');
+      when(user.getIdToken).thenAnswer((_) async => 't');
+      final auth = _Auth();
+      when(() => auth.currentUser).thenReturn(user);
+      final db = FakeFirebaseFirestore();
+      final said = <String>[];
+      AuthService().authForTest = auth;
+      AcadDrivesService().firestoreForTest = db;
+      ToastService.presenter =
+          ({required message, required type, actionLabel, onAction}) => said.add(message);
+      addTearDown(() {
+        tester.view.reset();
+        AuthService().authForTest = null;
+        AcadDrivesService().firestoreForTest = null;
+        ToastService.presenter = null;
+      });
+      Future<void> openReport() async {
+        await tester.tap(find.byTooltip('More').first);
+        await _settle(tester);
+        await tester.tap(find.text('Report a problem').last);
+        await _settle(tester);
+      }
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(const MaterialApp(home: AcadDrivesScreen(initialCourse: 'CS F111')));
+        await _settle(tester);
+
+        await tester.tap(find.byTooltip('More').first);
+        await _settle(tester);
+        await tester.tap(find.text('File details'));
+        await _settle(tester);
+        expect(find.text('10 B'), findsWidgets);
+        await tester.tapAt(const Offset(5, 5));
+        await _settle(tester);
+
+        await openReport();
+        if (!bits) {
+          expect(find.byType(Dialog), findsNothing);
+          expect(said, ['Sign in with your BITS email to report a file.']);
+        } else {
+          await tester.tap(find.text('Cancel'));
+          await _settle(tester);
+          expect((await db.collection('acad_drives_reports').get()).docs, isEmpty);
+
+          await openReport();
+          await tester.tap(find.text("It won't open, or it's blank"));
+          await tester.pump();
+          await tester.enterText(
+            find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
+            '  page 2 is blank ',
+          );
+          await tester.tap(find.text('Send report'));
+          await _settle(tester);
+          final sent = (await db.collection('acad_drives_reports').get()).docs.single.data();
+          expect(sent.remove('reportedAt'), isA<Timestamp>());
+          expect(sent.remove('fileId'), startsWith('d2-'));
+          expect(sent.remove('fileName'), endsWith('.pdf'));
+          expect(sent, {
+            'courseCode': 'CS F111',
+            'reason': 'broken',
+            'note': 'page 2 is blank',
+            'reportedBy': email,
+            'status': 'open',
+          });
+          expect(said, ['Thanks. Someone will check this file.']);
+        }
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 10));
       }, () => _client);

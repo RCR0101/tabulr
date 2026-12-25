@@ -1188,14 +1188,6 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
         },
       ),
     );
-
-    codeCtrl.dispose();
-    titleCtrl.dispose();
-    icCtrl.dispose();
-    lecCtrl.dispose();
-    pracCtrl.dispose();
-    totalCtrl.dispose();
-    hoursCtrl.dispose();
   }
 
   @override

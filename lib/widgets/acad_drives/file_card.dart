@@ -11,7 +11,6 @@ class FileCard extends StatelessWidget {
     required this.file,
     required this.onOpen,
     required this.onInfo,
-    required this.formatFileSize,
     this.indent = 0,
     this.showDrive = false,
     this.isBookmarked = false,
@@ -36,7 +35,6 @@ class FileCard extends StatelessWidget {
   final VoidCallback? onOpenSolution;
   final void Function(String) onOpen;
   final VoidCallback onInfo;
-  final String Function(int) formatFileSize;
   final double indent;
   final bool showDrive;
   final bool isBookmarked;
@@ -292,4 +290,10 @@ IconData fileIcon(String mimeType) {
   }
   if (mt.contains('text')) return Icons.description_rounded;
   return Icons.insert_drive_file_rounded;
+}
+
+String formatFileSize(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }

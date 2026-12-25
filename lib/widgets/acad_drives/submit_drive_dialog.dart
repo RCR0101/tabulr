@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart' show FieldValue;
 import 'package:flutter/material.dart';
 
 import '../../models/acad_resource_type.dart';
@@ -60,7 +59,6 @@ class _SubmitDriveDialogState extends State<SubmitDriveDialog> {
         'contributorName': contributor,
         'submittedBy': AuthService().userEmail ?? 'anonymous',
         'status': 'pending',
-        'submittedAt': FieldValue.serverTimestamp(),
         if (_course != null) 'courseCode': _course,
         if (_type != null) 'resourceType': _type!.key,
       });
