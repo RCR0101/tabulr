@@ -57,6 +57,27 @@ void main() {
     service.invalidateAll();
   });
 
+  test('saving a course keeps its type', () async {
+    final master = db.collection('campuses').doc('hyderabad').collection('courses_master');
+    await master.doc('CS_F266').set(entry('CS F266', type: 'Project'));
+    await seedBundle('hyderabad', [entry('CS F266', type: 'Project')]);
+    await service.saveCourse(
+      'hyderabad',
+      docId: 'CS_F266',
+      timetableData: {'courseCode': 'CS F266'},
+      masterData: entry('CS F266', title: 'Study Project'),
+    );
+    expect((await master.doc('CS_F266').get()).data(), entry('CS F266', title: 'Study Project', type: 'Project'));
+    expect((await readBundle('hyderabad')).single['type'], 'Project');
+  });
+
+  test('a professor email can be cleared, and the timetable stays', () async {
+    final profs = db.collection('reference').doc('professors').collection('hyderabad-entries');
+    await profs.doc('a').set({'name': 'A', 'email': 'x@y.z', 'schedule': [1]});
+    await service.saveProfessor('hyderabad', 'a', {'name': 'A', 'email': null});
+    expect((await profs.doc('a').get()).data(), {'name': 'A', 'schedule': [1]});
+  });
+
   group('fetchMasterCourses', () {
     test('reads the whole catalogue from the bundle, sorted by code', () async {
       await seedBundle('hyderabad',

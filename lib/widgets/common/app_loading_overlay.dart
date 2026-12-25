@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
 /// A modal spinner over the current route, with an optional [message]. Dismiss
-/// it with [hide].
+/// it by popping the route.
 class AppLoadingOverlay {
   AppLoadingOverlay._();
 
-  /// Shows the overlay. Pair every call with a matching [hide].
   static void show(BuildContext context, {String? message}) {
     showDialog<void>(
       context: context,
@@ -36,10 +35,5 @@ class AppLoadingOverlay {
         ),
       ),
     );
-  }
-
-  /// Dismisses an overlay previously shown with [show].
-  static void hide(BuildContext context) {
-    Navigator.of(context).pop();
   }
 }

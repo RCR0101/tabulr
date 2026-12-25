@@ -81,3 +81,6 @@ web/firebase-config.js
 
 # Local working notes
 /HANDOFF.md
+
+# Firebase Hosting upload cache
+.firebase/

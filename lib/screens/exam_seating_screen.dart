@@ -17,6 +17,7 @@ import '../services/ui/page_leave_warning_service.dart';
 import '../services/data/profile_service.dart';
 import '../models/timetable.dart';
 import '../utils/course_code.dart';
+import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
@@ -811,7 +812,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     final today = DateTime(now.year, now.month, now.day);
     final upcoming =
         _selectedCourses
-            .map((course) => _parseExamDateTime(course.examDate))
+            .map((course) => parseExamDate(course.examDate))
             .whereType<DateTime>()
             .where(
               (date) =>
@@ -821,7 +822,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
           ..sort();
     if (upcoming.isEmpty) return '-';
     final next = upcoming.first;
-    return '${next.day} ${DayConstants.monthNames[next.month]}';
+    return formatDayMonth(next);
   }
 
   /// Compare two exam date strings for sorting
@@ -833,8 +834,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
     try {
       // Parse date and time from strings like "03/12/2024 AN" or "03/12/2024 FN"
-      final parsedA = _parseExamDateTime(dateA);
-      final parsedB = _parseExamDateTime(dateB);
+      final parsedA = parseExamDate(dateA);
+      final parsedB = parseExamDate(dateB);
 
       if (parsedA == null && parsedB == null) return dateA.compareTo(dateB);
       if (parsedA == null) return 1;
@@ -847,108 +848,10 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     }
   }
 
-  /// Parses "03/12/2024 AN", "3/12/2024" and "09 March 26 - 04:00 PM to 05:30
-  /// PM".
-  DateTime? _parseExamDateTime(String dateStr) {
-    try {
-      final normalized = dateStr.trim();
-
-      // Try format: "DD Month YY - HH:MM AM/PM to HH:MM AM/PM"
-      // Example: "09 March 26 - 04:00 PM to 05:30 PM"
-      final monthNames = {
-        'JANUARY': 1,
-        'JAN': 1,
-        'FEBRUARY': 2,
-        'FEB': 2,
-        'MARCH': 3,
-        'MAR': 3,
-        'APRIL': 4,
-        'APR': 4,
-        'MAY': 5,
-        'JUNE': 6,
-        'JUN': 6,
-        'JULY': 7,
-        'JUL': 7,
-        'AUGUST': 8,
-        'AUG': 8,
-        'SEPTEMBER': 9,
-        'SEP': 9,
-        'OCTOBER': 10,
-        'OCT': 10,
-        'NOVEMBER': 11,
-        'NOV': 11,
-        'DECEMBER': 12,
-        'DEC': 12,
-      };
-
-      // Pattern: DD Month YY - HH:MM AM/PM
-      final newFormatRegex = RegExp(
-        r'(\d{1,2})\s+(\w+)\s+(\d{2,4})\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)',
-        caseSensitive: false,
-      );
-      final newMatch = newFormatRegex.firstMatch(normalized);
-      if (newMatch != null) {
-        final day = int.tryParse(newMatch.group(1)!);
-        final monthStr = newMatch.group(2)!.toUpperCase();
-        var year = int.tryParse(newMatch.group(3)!);
-        var hour = int.tryParse(newMatch.group(4)!);
-        final minute = int.tryParse(newMatch.group(5)!);
-        final ampm = newMatch.group(6)!.toUpperCase();
-        final month = monthNames[monthStr];
-
-        if (day != null &&
-            month != null &&
-            year != null &&
-            hour != null &&
-            minute != null) {
-          // Handle 2-digit year
-          if (year < 100) {
-            year += 2000;
-          }
-          if (ampm == 'PM' && hour != 12) {
-            hour += 12;
-          } else if (ampm == 'AM' && hour == 12) {
-            hour = 0;
-          }
-          return DateTime(year, month, day, hour, minute);
-        }
-      }
-
-      // Fallback: Try DD/MM/YYYY AN/FN format
-      final upperNormalized = normalized.toUpperCase();
-      final isAfternoon = upperNormalized.contains('FN');
-
-      final datePart =
-          upperNormalized
-              .replaceAll('AN', '')
-              .replaceAll('FN', '')
-              .replaceAll('(', '')
-              .replaceAll(')', '')
-              .trim();
-
-      final parts = datePart.split('/');
-      if (parts.length >= 3) {
-        final day = int.tryParse(parts[0]);
-        final month = int.tryParse(parts[1]);
-        final year = int.tryParse(parts[2]);
-
-        if (day != null && month != null && year != null) {
-          // AN = 9:00 AM, FN = 2:00 PM
-          final hour = isAfternoon ? 14 : 9;
-          return DateTime(year, month, day, hour);
-        }
-      }
-      return null;
-    } catch (e) {
-      return null;
-    }
-  }
-
   /// "24 Nov" from a parseable exam date, else null.
   String? _examDayLabel(String raw) {
-    final dt = _parseExamDateTime(raw);
-    if (dt == null) return null;
-    return '${dt.day} ${DayConstants.monthNames[dt.month]}';
+    final dt = parseExamDate(raw);
+    return dt == null ? null : formatDayMonth(dt);
   }
 
   /// The session token — AN/FN, or a start time like "9:30 AM" — else null.
@@ -965,7 +868,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
   /// Days-until label; null once the exam is in the past or unparseable.
   ({String text, bool urgent})? _countdown(String raw) {
-    final dt = _parseExamDateTime(raw);
+    final dt = parseExamDate(raw);
     if (dt == null) return null;
     final now = DateTime.now();
     final days =
@@ -1188,7 +1091,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     final scheme = Theme.of(context).colorScheme;
     final room = _searchResults[course.courseCode];
     final hasSearched = _searchResults.containsKey(course.courseCode);
-    final date = _parseExamDateTime(course.examDate);
+    final date = parseExamDate(course.examDate);
     final dayLabel = _examDayLabel(course.examDate);
     final session = _sessionLabel(course.examDate);
     final countdown = _countdown(course.examDate);

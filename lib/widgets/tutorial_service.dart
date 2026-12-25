@@ -13,7 +13,6 @@ class TutorialKeys {
   static final newTimetableBtn = GlobalKey(debugLabel: 'tutorial_new_tt');
   static final importCodeBtn = GlobalKey(debugLabel: 'tutorial_import_code');
   static final compareBtn = GlobalKey(debugLabel: 'tutorial_compare');
-  static final timetableCard = GlobalKey(debugLabel: 'tutorial_tt_card');
 
   // Timetable Editor (HomeScreen)
   static final commandPalette = GlobalKey(
@@ -21,7 +20,6 @@ class TutorialKeys {
   );
   static final courseBrowser = GlobalKey(debugLabel: 'tutorial_course_browser');
   static final courseSearch = GlobalKey(debugLabel: 'tutorial_search');
-  static final timetableGrid = GlobalKey(debugLabel: 'tutorial_grid');
   static final generatorFab = GlobalKey(debugLabel: 'tutorial_generator');
   static final addSwapFab = GlobalKey(debugLabel: 'tutorial_add_swap');
   static final campusSelector = GlobalKey(debugLabel: 'tutorial_campus');

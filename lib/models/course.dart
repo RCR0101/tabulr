@@ -416,26 +416,12 @@ class TimeSlotInfo {
         .join('  ·  ');
   }
 
-  static bool isMidSemSlot(TimeSlot slot) {
-    return [TimeSlot.MS1, TimeSlot.MS2, TimeSlot.MS3, TimeSlot.MS4]
-        .contains(slot);
-  }
-
-  static bool isEndSemSlot(TimeSlot slot) {
-    return [TimeSlot.FN, TimeSlot.AN].contains(slot);
-  }
-
   static List<TimeSlot> getMidSemSlots() {
     return [TimeSlot.MS1, TimeSlot.MS2, TimeSlot.MS3, TimeSlot.MS4];
   }
 
   static List<TimeSlot> getEndSemSlots() {
     return [TimeSlot.FN, TimeSlot.AN];
-  }
-
-  static Map<TimeSlot, List<int>> getCampusExamTimes(String campus) {
-    return ExamSlotConstants.campusExamStartTimes[campus] ??
-        ExamSlotConstants.campusExamStartTimes['hyderabad']!;
   }
 }
 

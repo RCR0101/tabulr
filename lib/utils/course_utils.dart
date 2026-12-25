@@ -1,6 +1,9 @@
 import 'name_utils.dart';
 import '../models/course.dart';
 
+/// Units as an int when whole, so 3.0 shows as "3" and Firestore keeps its ints.
+num wholeOrDecimal(num v) => v == v.roundToDouble() ? v.toInt() : v;
+
 class CourseUtils {
   /// The first name in capitals, which is how the booklet marks who runs the
   /// course, or else the first name. Empty when nobody is named yet.

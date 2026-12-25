@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import '../constants/app_constants.dart';
 import '../services/data/cgpa_service.dart';
 import '../utils/page_transitions.dart';
+import '../utils/course_utils.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../services/core/cgpa_calculator_controller.dart';
 import '../services/data/auth_service.dart';
@@ -1214,7 +1215,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             ? _controller.supersededBy(semesterName, course.courseCode)
             : null;
     final n = course.credits;
-    final credits = n == n.roundToDouble() ? '${n.toInt()}' : '$n';
+    final credits = wholeOrDecimal(n);
     final unit = course.isInCreditHours ? 'credit hour' : 'unit';
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),

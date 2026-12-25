@@ -338,61 +338,6 @@ class SecureLogger {
     );
   }
   
-  static void userAction(String action, [Map<String, dynamic>? context]) {
-    final actionContext = Map<String, dynamic>.from(context ?? {});
-    actionContext['action'] = action;
-    actionContext['timestamp'] = DateTime.now().toUtc().toIso8601String();
-    actionContext['session_id'] = '***'; // Never log actual session IDs
-    
-    info('USER_ACTION', action, actionContext);
-  }
-  
-  /// Network request logging with URL sanitization
-  static void networkRequest(String method, String url, int statusCode, Duration duration, [Map<String, dynamic>? context]) {
-    final networkContext = Map<String, dynamic>.from(context ?? {});
-    
-    // Sanitize URL to remove sensitive query parameters
-    final sanitizedUrl = _sanitizeUrl(url);
-    
-    networkContext['method'] = method;
-    networkContext['url'] = sanitizedUrl;
-    networkContext['status_code'] = statusCode;
-    networkContext['duration_ms'] = duration.inMilliseconds;
-    networkContext['timestamp'] = DateTime.now().toUtc().toIso8601String();
-    
-    if (statusCode >= 200 && statusCode < 300) {
-      info('NETWORK', '$method $sanitizedUrl [$statusCode]', networkContext);
-    } else if (statusCode >= 400 && statusCode < 500) {
-      warning('NETWORK', '$method $sanitizedUrl [$statusCode] Client Error', networkContext);
-    } else if (statusCode >= 500) {
-      error('NETWORK', '$method $sanitizedUrl [$statusCode] Server Error', null, null, networkContext);
-    } else {
-      info('NETWORK', '$method $sanitizedUrl [$statusCode]', networkContext);
-    }
-  }
-  
-  /// Sanitize URL to remove sensitive query parameters
-  static String _sanitizeUrl(String url) {
-    try {
-      final uri = Uri.parse(url);
-      final sensitiveParams = ['token', 'key', 'secret', 'password', 'auth', 'api_key', 'access_token'];
-      
-      final sanitizedParams = <String, String>{};
-      uri.queryParameters.forEach((key, value) {
-        final lowerKey = key.toLowerCase();
-        if (sensitiveParams.any((param) => lowerKey.contains(param))) {
-          sanitizedParams[key] = '[REDACTED]';
-        } else {
-          sanitizedParams[key] = value;
-        }
-      });
-      
-      return uri.replace(queryParameters: sanitizedParams.isEmpty ? null : sanitizedParams).toString();
-    } catch (e) {
-      return '[INVALID_URL]';
-    }
-  }
-  
   /// Utility method to measure and log execution time
   static Future<T> measureAsync<T>(String operation, Future<T> Function() task, [Map<String, dynamic>? context]) async {
     final stopwatch = Stopwatch()..start();

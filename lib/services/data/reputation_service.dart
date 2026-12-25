@@ -37,12 +37,6 @@ class ReputationService {
     return watchReputation(uid);
   }
 
-  Future<UserReputation> getCurrentUserReputation() async {
-    final uid = _authService.bitsDocId;
-    if (uid == null) return UserReputation.empty('');
-    return getReputation(uid);
-  }
-
   Future<void> addEvent({
     required String uid,
     required String type,

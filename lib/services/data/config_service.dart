@@ -16,10 +16,6 @@ class ConfigService {
   String get appName => 'Tabulr';
   String get appVersion => AppMeta.version;
 
-  // Debug Settings
-  bool get debugMode => false;
-  bool get enableAnalytics => true;
-
   // -- Semester dates -- Defaults until [loadSemesterDates] replaces them.
 
   static final Map<String, DateTime> _defaults = {
@@ -139,11 +135,6 @@ class ConfigService {
   Map<String, DateTime> get semesterDates =>
       {for (final k in dateKeys) k: _date(k)};
 
-  List<Map<String, DateTime>> get breakPeriods => [
-        {'start': midsemStart, 'end': midsemEnd},
-        {'start': endsemStart, 'end': endsemEnd},
-      ];
-
   /// Load admin-set semester dates from Firestore, falling back to the local
   /// cache when offline. Safe to call at startup; idempotent unless [force].
   Future<void> loadSemesterDates({bool force = false}) async {
@@ -218,10 +209,4 @@ class ConfigService {
         '_calendar_feeds_off': _calendarFeedsOff,
         '_mcp_off': _mcpOff,
       };
-
-  void printConfiguration() {
-    if (debugMode) {
-      SecureLogger.debug('CONFIG', 'App: $appName v$appVersion, debug=$debugMode, analytics=$enableAnalytics');
-    }
-  }
 }

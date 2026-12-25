@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import '../constants/app_constants.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
 import '../services/data/campus_service.dart';
+import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import 'timetable/course_palette.dart';
 
@@ -29,10 +29,6 @@ class ExamDatesWidget extends StatefulWidget {
 class _ExamDatesWidgetState extends State<ExamDatesWidget> {
   SortColumn _sortColumn = SortColumn.course;
   SortDirection _sortDirection = SortDirection.ascending;
-
-  /// "10 Mar" reads unambiguously; "10/3" is a date-format coin toss.
-  static String _formatDate(DateTime d) =>
-      '${d.day} ${(d.month >= 1 && d.month <= 12) ? DayConstants.monthNames[d.month] : d.month}';
 
   /// Booklet slots arrive as "9:30AM-11:00AM"; give the meridiem its space.
   static String _formatSlot(String raw) => raw
@@ -332,7 +328,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
           children: [
             Flexible(
               child: Text(
-                _formatDate(date),
+                formatDayMonth(date),
                 style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,

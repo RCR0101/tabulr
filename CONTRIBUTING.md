@@ -44,14 +44,13 @@ lib/
 - New types go in `models/`, not inside service files.
 - Services must not call `showDialog` or own UI — return data and let the caller handle presentation.
 - Services under `data/` and `core/` should import `foundation.dart` not `material.dart` when they only need `ChangeNotifier`.
-- `home_screen.dart` has **two** state classes — mirror changes in both.
 - Firestore query changes may need a composite index; check `firestore.indexes.json`.
 
 ### Dependency rules
 
 Models (`lib/models/`) are pure data — they must **not** import from `services/`, `screens/`, or `widgets/`. If a model needs a display name or formatted value that requires service data, the caller (screen or controller) should perform the lookup.
 
-Screens may import services, models, widgets, and utils. Services may import models and utils. Widgets may import models and utils. Never create a cycle.
+Screens may import services, models, widgets, and utils. Services may import models and utils. Widgets may import services, models and utils, but reach Firestore and Cloud Functions only through a service. `test/architecture_test.dart` checks these rules and lists today's exceptions; its lists only get shorter.
 
 ### Architecture
 
@@ -59,7 +58,7 @@ Screens may import services, models, widgets, and utils. Services may import mod
 
 **Dependency injection**: Factory-singleton pattern — every service has `factory AuthService() => _instance`. Access a service by calling its constructor. Controllers that need testable deps accept optional constructor params defaulting to the singletons.
 
-**Navigation**: Imperative `Navigator.push` with `FadeSlidePageRoute` (defined in `utils/page_transitions.dart`). No named routes, no go_router.
+**Navigation**: Pages with a URL are named routes from `utils/app_routes.dart`. Everything else, such as the editor and dialogs, is an imperative `Navigator.push` with `FadeSlidePageRoute` (`utils/page_transitions.dart`). No go_router.
 
 **Data flow**: Firestore → Service (Future/Stream) → Screen (`setState`) → Widget. Algorithm services (`clash_detector`, `timetable_generator`) are stateless pure functions called by controllers.
 
@@ -69,19 +68,19 @@ Screens may import services, models, widgets, and utils. Services may import mod
 
 ### Design language
 
-**Themes**: Material 3 color roles, manual `ThemeData` construction (not `useMaterial3: true`). 9 named themes (GitHub Dark, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized Dark, Arctic Frost, AMOLED Dark) with dark + light variants. Each theme carries a `ThemeGeometry` extension for per-theme shape radii (`cardRadius`, `buttonRadius`, `dialogRadius`, `inputRadius`, `chipRadius`).
+**Themes**: Material 3 color roles, manual `ThemeData` construction (not `useMaterial3: true`). 11 named themes (GitHub, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED, Sunset, Forest) with dark + light variants. Each theme carries a `ThemeGeometry` extension for per-theme shape radii (`cardRadius`, `buttonRadius`, `dialogRadius`, `inputRadius`, `chipRadius`).
 
-**Typography**: Inter, bundled as `assets/fonts/Inter.ttf` and declared in `pubspec.yaml` (no `google_fonts` — the font ships with the app to avoid FOUT, trimmed to Latin, Greek and symbols). Always derive from `Theme.of(context).textTheme.*` — never use raw `TextStyle(fontSize: ...)`.
+**Typography**: Inter, bundled as `assets/fonts/Inter.ttf` and declared in `pubspec.yaml` (no `google_fonts` — the font ships with the app to avoid FOUT, trimmed to Latin, Greek and symbols). In new code, derive from `Theme.of(context).textTheme.*` rather than a raw `TextStyle(fontSize: ...)`; many older widgets still use raw styles.
 
 **Spacing**: Use tokens from `AppDesign` in `utils/design_constants.dart`: `spacingXxs=2`, `spacingXs=4`, `spacingSm=8`, `spacingMd=16`, `spacingLg=24`, `spacingXl=32`, `spacingXxl=48`.
 
 **Semantic colors**: `AppDesign.success(ctx)`, `.warning(ctx)`, `.info(ctx)`, `.danger(ctx)`, `.muted(ctx)`, `.dividerColor(ctx)`.
 
-**Motion**: `flutter_animate` with standardized extensions: `.motionEntry()` (fade + slide-up for cards), `.motionFadeIn()` (content swaps), `.motionScale()` (dialogs, FABs), `.motionListItem(index)` (staggered lists). Tokens: `motionFast=200ms`, `motionStandard=350ms`, `motionEmphasized=500ms`.
+**Motion**: `flutter_animate` with standardized extensions: `.motionEntry()` (fade + slide-up for cards), `.motionFadeIn()` (content swaps), `.motionListItem(index)` (staggered lists). Tokens: `motionFast=140ms`, `motionStandard=220ms`, `motionEmphasized=320ms`.
 
 **Responsive**: Three breakpoints via `ResponsiveService` — use `context.isMobile` / `context.isDesktop` or `ResponsiveService.getValue(context, mobile: ..., tablet: ..., desktop: ...)`. Dialogs must use `AppDialog.adaptive()` — modal bottom sheet on mobile, standard dialog on desktop.
 
-**Components**: `AppButton` (variant enum: primary/secondary/ghost/danger), `AppDialog.adaptive` (static factory), `FrostedContainer` (blur overlay for sheets), `EmptyStateWidget` (icon + message). See `lib/widgets/common/` for the full set.
+**Components**: `AppButton` (variant enum: primary/secondary/ghost/danger), `AppDialog.adaptive` (static factory), `EmptyStateWidget` (icon + message). See `lib/widgets/common/` for the full set.
 
 **Icons**: Material Icons (`Icons.*`) throughout — no third-party icon package.
 

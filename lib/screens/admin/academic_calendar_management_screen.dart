@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../constants/app_constants.dart';
+import '../../utils/datetime_utils.dart';
 import '../../models/academic_calendar_event.dart';
 import '../../services/data/academic_calendar_service.dart';
 import '../../services/data/admin_service.dart';
@@ -357,9 +358,9 @@ class _AcademicCalendarManagementScreenState
   }
 
   static String _dateLabel(AcademicCalendarEvent e) {
-    String fmt(DateTime d) =>
-        '${d.day} ${DayConstants.monthNames[d.month]} ${d.year}';
-    return e.isRange ? '${fmt(e.date)} – ${fmt(e.endDate!)}' : fmt(e.date);
+    return e.isRange
+        ? '${formatDayMonthYear(e.date)} – ${formatDayMonthYear(e.endDate!)}'
+        : formatDayMonthYear(e.date);
   }
 }
 
@@ -413,9 +414,6 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
     });
   }
 
-  static String _fmt(DateTime d) =>
-      '${d.day} ${DayConstants.monthNames[d.month]} ${d.year}';
-
   @override
   Widget build(BuildContext context) {
     return AppDialogFrame(
@@ -450,14 +448,14 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Date'),
-              subtitle: Text(_fmt(_date)),
+              subtitle: Text(formatDayMonthYear(_date)),
               trailing: const Icon(Icons.calendar_today, size: 18),
               onTap: () => _pickDate(isEnd: false),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('End date (optional)'),
-              subtitle: Text(_endDate == null ? 'Single day' : _fmt(_endDate!)),
+              subtitle: Text(_endDate == null ? 'Single day' : formatDayMonthYear(_endDate!)),
               trailing:
                   _endDate == null
                       ? const Icon(Icons.add, size: 18)

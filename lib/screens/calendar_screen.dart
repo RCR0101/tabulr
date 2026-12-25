@@ -242,7 +242,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     endsemEnd: _config.endsemEnd,
   );
 
-  // Build calendar items for a given day, merging consecutive identical slots
   /// The [DayOfWeek] for a 0-based week-column index, or null for Sunday
   /// (index 6), which the enum has no value for. The week runs Mon(0)…Sun(6).
   static DayOfWeek? _bitsDayFor(int index) => calendarDayForIndex(index);

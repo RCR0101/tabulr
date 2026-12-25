@@ -217,24 +217,6 @@ class ExamSeatingService {
     return exams;
   }
 
-  Future<List<ExamSeating>> searchByCourseCode(String query) async {
-    if (query.isEmpty) return [];
-
-    try {
-      final allExams = await fetchAllExamSeating();
-      final normalizedQuery = query.toUpperCase().trim();
-
-      return allExams
-          .where((exam) =>
-              exam.courseCode.toUpperCase().contains(normalizedQuery) ||
-              exam.courseTitle.toUpperCase().contains(normalizedQuery))
-          .toList();
-    } catch (e) {
-      SecureLogger.error('EXAM_SEATING', 'Error searching exam seating', e);
-      return [];
-    }
-  }
-
   Future<ExamSeating?> getExamByCourseCode(String courseCode) async {
     try {
       final docId = courseCodeToDocId(courseCode);

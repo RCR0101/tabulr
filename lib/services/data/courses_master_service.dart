@@ -66,11 +66,6 @@ class CoursesMasterService {
   // The in-flight load, shared by concurrent callers.
   Future<void>? _inflight;
 
-  final StreamController<bool> _loadStateController =
-      StreamController<bool>.broadcast();
-
-  Stream<bool> get loadStateStream => _loadStateController.stream;
-
   String get _cacheKey => 'courses_master_${CampusService.campusId}';
 
   /// Reads the catalogue bundle, or null when it is missing or unreadable.
@@ -118,7 +113,6 @@ class CoursesMasterService {
     final sw = Stopwatch()..start();
     var cacheHit = false;
     try {
-      _loadStateController.add(false);
       final campusId = CampusService.campusId;
 
       if (!forceRefresh) {
@@ -183,7 +177,6 @@ class CoursesMasterService {
       );
     }
     _loaded = true;
-    _loadStateController.add(true);
   }
 
   String getTitle(String courseCode) {

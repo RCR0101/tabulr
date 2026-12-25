@@ -234,6 +234,9 @@ class AdminDataService {
       }
       return _editOwn(campusId, batch, (c) => c[docId] = timetableData);
     }
+    // The course editor has no type field, so a lab or project keeps its own.
+    final old = (await _masterRef(campusId).doc(docId).get()).data();
+    masterData = {...masterData, 'type': old?['type'] ?? masterData['type']};
     final write = _db.batch();
     write.set(_timetableRef(campusId).doc(docId), timetableData);
     write.set(_masterRef(campusId).doc(docId), masterData);
@@ -562,8 +565,11 @@ class AdminDataService {
     }));
   }
 
+  /// A field set to null is removed.
   Future<void> saveProfessor(String campusId, String docId, Map<String, dynamic> data) async {
-    await _profsRef(campusId).doc(docId).set(data, SetOptions(merge: true));
+    await _profsRef(campusId).doc(docId).set({
+      for (final e in data.entries) e.key: e.value ?? FieldValue.delete(),
+    }, SetOptions(merge: true));
     _invalidate('profs', campusId);
     await _bumpProfessorsMarker(campusId);
   }

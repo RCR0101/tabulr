@@ -1,4 +1,5 @@
 import '../utils/name_utils.dart';
+import '../utils/course_utils.dart';
 import 'package:flutter/material.dart';
 
 import '../models/course.dart';
@@ -911,7 +912,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                     [
                       course.courseCode,
                       if (amount != null)
-                        '${amount == amount.roundToDouble() ? amount.toInt() : amount} '
+                        '${wholeOrDecimal(amount)} '
                             '${widget.creditBasis.label}',
                     ].join(' · '),
                     style: theme.textTheme.bodySmall,

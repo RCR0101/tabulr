@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
+import '../utils/datetime_utils.dart';
 import '../models/course.dart';
 import '../models/timetable_stats.dart';
 import 'timetable/course_palette.dart';
@@ -107,7 +108,7 @@ class ExamSpread extends StatelessWidget {
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    '${c.label}, from ${_date(c.startDate)}',
+                    '${c.label}, from ${formatDayMonth(c.startDate)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.error,
                       fontWeight: FontWeight.w600,
@@ -138,7 +139,7 @@ class ExamSpread extends StatelessWidget {
                   flex: 3,
                   child: Text(
                     '${DayConstants.weekDays[block[i].date.weekday - 1]} '
-                    '${_date(block[i].date)}',
+                    '${formatDayMonth(block[i].date)}',
                     style: theme.textTheme.bodyMedium,
                   ),
                 ),
@@ -202,7 +203,4 @@ class ExamSpread extends StatelessWidget {
               ),
     );
   }
-
-  static String _date(DateTime d) =>
-      '${d.day} ${DayConstants.monthNames[d.month]}';
 }

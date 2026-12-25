@@ -293,8 +293,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
       _tt.selectedSections,
       _tt.availableCourses,
     ).amountFor(_tt.creditBasis);
-    final amount =
-        load == load.roundToDouble() ? '${load.toInt()}' : '$load';
+    final amount = wholeOrDecimal(load);
     final n = _courseCount;
     return Column(
       children: [

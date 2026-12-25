@@ -270,8 +270,6 @@ class InstructorTimeline {
     return Terms.distance(lastActiveTerm, allTerms.last) ??
         allTerms.length - 1 - allTerms.indexOf(lastActiveTerm);
   }
-
-  String get searchText => displayName.toLowerCase();
 }
 
 /// A campus's whole offering record, assembled from the history bundle.

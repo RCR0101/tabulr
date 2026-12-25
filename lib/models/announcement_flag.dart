@@ -38,8 +38,6 @@ class AnnouncementFlag {
         'timestamp': FieldValue.serverTimestamp(),
       };
 
-  bool get isCertain => confidence == 'certain';
-
   static DateTime _parseTs(dynamic value) {
     if (value is Timestamp) return value.toDate();
     if (value is String) return DateTime.parse(value);

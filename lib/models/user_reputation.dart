@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart' show Color, Colors;
 
 enum TrustTier { newUser, contributor, reliable, trusted }
 
@@ -137,19 +136,6 @@ class UserReputation {
         return 'Reliable';
       case TrustTier.trusted:
         return 'Trusted';
-    }
-  }
-
-  static Color tierColor(TrustTier tier) {
-    switch (tier) {
-      case TrustTier.newUser:
-        return Colors.grey;
-      case TrustTier.contributor:
-        return Colors.blue;
-      case TrustTier.reliable:
-        return Colors.green;
-      case TrustTier.trusted:
-        return const Color(0xFFD4AF37);
     }
   }
 

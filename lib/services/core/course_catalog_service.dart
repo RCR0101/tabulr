@@ -1,6 +1,5 @@
 import '../../utils/name_utils.dart';
 import '../../models/all_course.dart';
-import '../../models/course.dart';
 import '../data/campus_service.dart';
 import '../data/courses_master_service.dart';
 
@@ -37,40 +36,11 @@ class CourseCatalogService {
     }).toList();
   }
 
-  Future<String> getCourseTitle(String courseCode, {Campus? campus}) async {
-    return CoursesMasterService().getTitle(courseCode);
-  }
-
-  Future<Map<String, String>> getCourseTitles(List<String> courseCodes, {Campus? campus}) async {
-    final results = <String, String>{};
-    for (final code in courseCodes) {
-      results[code] = CoursesMasterService().getTitle(code);
-    }
-    return results;
-  }
-
   String? getCachedCourseTitle(String courseCode, {Campus? campus}) {
     final master = CoursesMasterService();
     if (!master.isLoaded) return null;
     final entry = master.get(courseCode);
     return entry?.title;
-  }
-
-  Future<String> getCourseTitleWithFallback(
-    String courseCode,
-    List<Course> availableCourses,
-    {Campus? campus}
-  ) async {
-    if (courseCode.isEmpty) return courseCode;
-
-    try {
-      final course = availableCourses.firstWhere(
-        (c) => c.courseCode == courseCode,
-      );
-      return course.courseTitle;
-    } catch (e) {
-      return CoursesMasterService().getTitle(courseCode);
-    }
   }
 
   void clearCache() {

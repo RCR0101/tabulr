@@ -16,7 +16,6 @@ class AppAnnouncementService extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
 
-  Announcement? get currentAnnouncement => _currentAnnouncement;
   bool get isLoading => _isLoading;
   String? get error => _error;
 
@@ -64,20 +63,6 @@ class AppAnnouncementService extends ChangeNotifier {
     }
     
     return _currentAnnouncement!.topWidget;
-  }
-
-  /// Watch for real-time announcement updates
-  Stream<Announcement?> watchAnnouncement() {
-    return _firestoreService.watchDocument('admin_metadata', 'announcement').map((doc) {
-      if (doc.exists && doc.data() != null) {
-        final announcement = Announcement.fromJson(doc.data()!);
-        _currentAnnouncement = announcement;
-        return announcement;
-      } else {
-        _currentAnnouncement = null;
-        return null;
-      }
-    });
   }
 
   void clearCache() {

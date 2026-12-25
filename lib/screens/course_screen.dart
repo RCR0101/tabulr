@@ -19,6 +19,7 @@ import '../utils/area_accent.dart';
 import '../utils/branch_constants.dart';
 import '../utils/course_code.dart';
 import '../utils/course_utils.dart';
+import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import '../utils/name_utils.dart';
 import '../utils/page_transitions.dart';
@@ -223,8 +224,7 @@ class _CourseScreenState extends State<CourseScreen> {
               _offered!.variants.first.isInHours,
             );
     if (amount <= 0) return null;
-    final n =
-        amount == amount.roundToDouble() ? '${amount.toInt()}' : '$amount';
+    final n = wholeOrDecimal(amount);
     final unit = inHours ? 'credit hour' : 'unit';
     return '$n $unit${amount == 1 ? '' : 's'}';
   }
@@ -625,12 +625,11 @@ class _CourseScreenState extends State<CourseScreen> {
 
   static String _exam(ExamSchedule exam) {
     final day = DayConstants.weekDays[exam.date.weekday - 1];
-    final month = DayConstants.monthNames[exam.date.month];
     final time = TimeSlotInfo.getTimeSlotName(
       exam.timeSlot,
       campus: CampusService.campusId,
     );
-    return '$day ${exam.date.day} $month, $time';
+    return '$day ${formatDayMonth(exam.date)}, $time';
   }
 
   Widget _pastSemesters(BuildContext context) =>

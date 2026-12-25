@@ -21,7 +21,6 @@ import 'services/data/courses_master_service.dart';
 import 'services/data/profile_service.dart';
 import 'services/data/server_reads.dart';
 import 'services/ui/page_leave_warning_service.dart';
-import 'services/data/preferences_service.dart';
 import 'services/data/config_service.dart';
 import 'services/data/user_settings_service.dart';
 import 'models/user_settings.dart' as user_settings;
@@ -106,9 +105,6 @@ Future<void> _start() async {
       }),
       theme_service.ThemeService().initialize().catchError((e) {
         SecureLogger.error('STARTUP', 'Failed to initialize theme', e);
-      }),
-      PreferencesService().initialize().catchError((e) {
-        SecureLogger.error('STARTUP', 'Failed to initialize preferences', e);
       }),
     ]),
   );

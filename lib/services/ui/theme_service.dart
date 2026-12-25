@@ -1691,7 +1691,6 @@ class ThemeService extends ChangeNotifier {
   final Map<(AppTheme, Brightness), ThemeData> _themeCache = {};
   AppTheme get currentTheme => _currentTheme;
   ThemeMode get currentThemeMode => _currentThemeMode;
-  bool get isLightMode => _currentThemeMode == ThemeMode.light;
 
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
@@ -1776,16 +1775,6 @@ class ThemeService extends ChangeNotifier {
     await prefs.setInt(StorageKeys.themeMode, modeIndex);
     notifyListeners();
   }
-
-  Future<void> toggleThemeMode() async {
-    final newMode =
-        _currentThemeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    await setThemeMode(newMode);
-  }
-
-  String getThemeName(AppTheme theme) => theme.displayName;
-
-  IconData getThemeIcon(AppTheme theme) => theme.icon;
 
   ThemeData getThemeData(AppTheme theme, {Brightness? platformBrightness}) {
     final brightness = switch (_currentThemeMode) {

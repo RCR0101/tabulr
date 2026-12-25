@@ -31,29 +31,6 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-/// Kept for backward compatibility — redirects to [HomeScreen].
-class HomeScreenWithTimetable extends StatelessWidget {
-  final Timetable timetable;
-  final Function(bool)? onUnsavedChangesChanged;
-  final GlobalKey? editorKey;
-
-  const HomeScreenWithTimetable({
-    super.key,
-    this.editorKey,
-    required this.timetable,
-    this.onUnsavedChangesChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return HomeScreen(
-      key: editorKey,
-      timetable: timetable,
-      onUnsavedChangesChanged: onUnsavedChangesChanged,
-    );
-  }
-}
-
 class _HomeScreenState extends State<HomeScreen>
     with TimetableEditorMixin<HomeScreen> {
   final TimetableService _timetableService = TimetableService();

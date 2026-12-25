@@ -68,10 +68,6 @@ class CGPAService {
       (await _callWorker({'action': 'encrypt', 'data': data}))['result']
           as String;
 
-  Future<String> _decryptData(String encryptedData) async =>
-      (await _callWorker({'action': 'decrypt', 'data': encryptedData}))['result']
-          as String;
-
   /// Encrypts several payloads in one request. Unlike [_decryptBatch] a partial
   /// failure throws — writing a semester with no ciphertext would drop grades.
   Future<List<String>> _encryptBatch(List<String> payloads) async {
@@ -255,46 +251,6 @@ class CGPAService {
     }
   }
 
-  Future<SemesterData?> loadSemesterData(String semesterName) async {
-    try {
-      final user = _authService.currentUser;
-      if (user == null || _authService.userDocId == null) {
-        SecureLogger.warning('CGPA', 'Load semester data operation attempted without authentication');
-        return null;
-      }
-
-      final docRef = _firestore
-          .collection(FirestoreCollections.users)
-          .doc(_authService.userDocId!)
-          .collection(FirestoreCollections.cgpaSemesters)
-          .doc(semesterName);
-
-      final doc = await docRef.read();
-
-      if (!doc.exists) {
-        SecureLogger.info('CGPA', 'No saved data found for semester', {'semesterName': semesterName});
-        return null;
-      }
-
-      final data = doc.data();
-      if (data == null || !data.containsKey('encryptedData')) {
-        SecureLogger.warning('CGPA', 'No encrypted data found in document');
-        return null;
-      }
-
-      final decryptedData = await _decryptData(
-        data['encryptedData'] as String,
-      );
-
-      final jsonData = jsonDecode(decryptedData) as Map<String, dynamic>;
-
-      return SemesterData.fromJson(jsonData);
-    } catch (e) {
-      SecureLogger.error('CGPA', 'Failed to load semester data', e);
-      return null;
-    }
-  }
-
   final AccountScopedCache<CGPAData> _cachedData =
       AccountScopedCache<CGPAData>();
 
@@ -446,36 +402,6 @@ class CGPAService {
       return true;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to delete semester data', e);
-      return false;
-    }
-  }
-
-  Future<bool> deleteAllCGPAData() async {
-    try {
-      final user = _authService.currentUser;
-      if (user == null || _authService.userDocId == null) {
-        SecureLogger.warning('CGPA', 'Delete all CGPA data operation attempted without authentication');
-        return false;
-      }
-
-      final snapshot =
-          await _firestore
-              .collection(FirestoreCollections.users)
-              .doc(_authService.userDocId!)
-              .collection(FirestoreCollections.cgpaSemesters)
-              .read();
-
-      final batch = _firestore.batch();
-      for (final doc in snapshot.docs) {
-        batch.delete(doc.reference);
-      }
-
-      await batch.commit().timeout(AppDurations.saveTimeout);
-      SecureLogger.dataOperation('delete', 'all_cgpa_data', true);
-      _onChanged();
-      return true;
-    } catch (e) {
-      SecureLogger.error('CGPA', 'Failed to delete all CGPA data', e);
       return false;
     }
   }

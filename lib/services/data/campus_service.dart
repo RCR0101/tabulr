@@ -23,10 +23,6 @@ class CampusService {
 
   static String get currentCampusDisplayName => _currentCampus.displayName;
 
-  static CollectionReference<Map<String, dynamic>> coursesMasterRef(FirebaseFirestore firestore) {
-    return firestore.collection(FirestoreCollections.campuses).doc(campusId).collection(FirestoreCollections.coursesMaster);
-  }
-
   static CollectionReference<Map<String, dynamic>> timetableRef(FirebaseFirestore firestore, [String? campus]) {
     return firestore.collection(FirestoreCollections.campuses).doc(campus ?? campusId).collection(FirestoreCollections.timetable);
   }
@@ -84,5 +80,4 @@ class CampusService {
   static List<Campus> get allCampuses => Campus.values;
   
   static String getCampusDisplayName(Campus campus) => campus.displayName;
-  static String getCampusCode(Campus campus) => campus.code;
 }

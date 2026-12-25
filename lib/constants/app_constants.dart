@@ -61,8 +61,6 @@ abstract final class StorageKeys {
   static const String selectedTheme = 'selected_theme';
   static const String selectedThemeName = 'selected_theme_name';
   static const String themeMode = 'theme_mode';
-  static const String timetableSize = 'timetable_size';
-  static const String timetableLayout = 'timetable_layout';
   static const String userSettings = 'user_settings';
   static const String selectedCampus = 'selected_campus';
   static const String userTimetableData = 'user_timetable_data';
@@ -75,18 +73,12 @@ abstract final class StorageKeys {
 
   /// The CGPA a student is aiming for. Removed at sign-out.
   static const String cgpaTargetPrefix = 'cgpa_target_';
-  static const String normalizedTimetablePrefix = 'normalized_timetable_';
-  static const String courseMetadata = 'course_metadata';
-  static const String migrationVersion = 'migration_version';
-  static const String currentMigrationVersion = '1.0.0';
 }
 
 // ── Remote URLs ────────────────────────────────────────────────────────
 
 abstract final class FirebaseConfig {
   static const String functionsRegion = 'asia-south1';
-  static const String recaptchaSiteKey = '6LddywotAAAAAB_ZxyOdhXcE58f8jVNRLuTP0HE3';
-  static const String recaptchaEnterpriseSiteKey = '6LeXHQ0tAAAAAKF6s3MnZGKsm9MMzbbU8rHwjmwJ';
 }
 
 abstract final class AppUrls {
@@ -367,7 +359,6 @@ abstract final class AppDurations {
 
   /// Offline, a Firestore write waits for the connection instead of failing.
   static const Duration saveTimeout = Duration(seconds: 8);
-  static const Duration startupPrefetchTimeout = Duration(seconds: 12);
 }
 
 // ── Responsive breakpoints & scaling ───────────────────────────────────
@@ -383,10 +374,6 @@ abstract final class ResponsiveConstants {
   static const double mobilePaddingScale = 0.75;
   static const double tabletPaddingScale = 0.9;
   static const double desktopPaddingScale = 1.0;
-
-  static const double mobileFontScale = 0.9;
-  static const double tabletFontScale = 0.95;
-  static const double desktopFontScale = 1.0;
 
   static const double mobileMinFontSize = 11.0;
 }
@@ -407,7 +394,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '2.5.166';
+  static const String version = '2.5.167';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =

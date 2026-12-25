@@ -76,32 +76,6 @@ class TimetableRepairPlan {
       changes.where((change) => !change.requested).toList();
 
   bool get isDirect => collateralChanges.isEmpty;
-
-  String get impactLabel {
-    if (isDirect && lostFreeDays.isEmpty && instructorChangeCount == 0) {
-      return 'Direct fit';
-    }
-    final details = <String>[];
-    if (collateralChanges.isNotEmpty) {
-      details.add(
-        '${collateralChanges.length} collateral section '
-        '${collateralChanges.length == 1 ? 'change' : 'changes'}',
-      );
-    }
-    if (lostFreeDays.isNotEmpty) {
-      details.add(
-        '${lostFreeDays.length} free '
-        '${lostFreeDays.length == 1 ? 'day' : 'days'} lost',
-      );
-    }
-    if (instructorChangeCount > 0) {
-      details.add(
-        '$instructorChangeCount instructor '
-        '${instructorChangeCount == 1 ? 'change' : 'changes'}',
-      );
-    }
-    return details.join(' · ');
-  }
 }
 
 /// Finds the least disruptive repairs for a timetable. Makes the requested

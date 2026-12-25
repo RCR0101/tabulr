@@ -229,7 +229,7 @@ class ClashDetector {
 
       final mid = newCourse.midSemExam;
       final otherMid = existingCourse.midSemExam;
-      if (mid != null && otherMid != null && _examTimesConflict(mid, otherMid)) {
+      if (mid != null && otherMid != null && examDatesConflict(mid, otherMid)) {
         return AddSectionCheck.blocked(
           AddBlockReason.examClash,
           'Midsem clash: ${newCourse.courseCode} and ${existingCourse.courseCode} both sit on '
@@ -240,7 +240,7 @@ class ClashDetector {
 
       final end = newCourse.endSemExam;
       final otherEnd = existingCourse.endSemExam;
-      if (end != null && otherEnd != null && _examTimesConflict(end, otherEnd)) {
+      if (end != null && otherEnd != null && examDatesConflict(end, otherEnd)) {
         return AddSectionCheck.blocked(
           AddBlockReason.examClash,
           'Compre clash: ${newCourse.courseCode} and ${existingCourse.courseCode} both sit on '
@@ -256,13 +256,6 @@ class ClashDetector {
   /// Short exam date, e.g. "15 Dec". Shared with the UI so the toast, the
   /// warning banner and the clash list all phrase dates the same way.
   static String formatExamDate(DateTime date) => formatDayMonth(date);
-
-  static bool _examTimesConflict(ExamSchedule exam1, ExamSchedule exam2) {
-    return exam1.date.day == exam2.date.day &&
-           exam1.date.month == exam2.date.month &&
-           exam1.date.year == exam2.date.year &&
-           exam1.timeSlot == exam2.timeSlot;
-  }
 
   // ── Add/Swap screen conflict-detection methods ──────────────────────
 
@@ -341,31 +334,12 @@ class ClashDetector {
     return conflicts;
   }
 
-  /// Check if two exam schedules conflict (same date + overlapping time slots).
-  static bool examDatesConflict(ExamSchedule exam1, ExamSchedule exam2) {
-    if (exam1.date.year == exam2.date.year &&
-        exam1.date.month == exam2.date.month &&
-        exam1.date.day == exam2.date.day) {
-      return examTimeSlotsOverlap(exam1.timeSlot, exam2.timeSlot);
-    }
-    return false;
-  }
-
-  static bool examTimeSlotsOverlap(TimeSlot slot1, TimeSlot slot2) {
-    if (slot1 == slot2) return true;
-
-    final midSemSlots = [TimeSlot.MS1, TimeSlot.MS2, TimeSlot.MS3, TimeSlot.MS4];
-    if (midSemSlots.contains(slot1) && midSemSlots.contains(slot2)) {
-      return false;
-    }
-
-    final compSlots = [TimeSlot.FN, TimeSlot.AN];
-    if (compSlots.contains(slot1) && compSlots.contains(slot2)) {
-      return false;
-    }
-
-    return false;
-  }
+  /// Whether two exams share a date and a time slot.
+  static bool examDatesConflict(ExamSchedule exam1, ExamSchedule exam2) =>
+      exam1.date.year == exam2.date.year &&
+      exam1.date.month == exam2.date.month &&
+      exam1.date.day == exam2.date.day &&
+      exam1.timeSlot == exam2.timeSlot;
 
   /// Find a conflict-free section combination for a course, or null if none exists.
   static Map<SectionType, String>? findSafeCombination(

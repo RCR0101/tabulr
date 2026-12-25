@@ -168,8 +168,8 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
           }
         }
       },
-      child: HomeScreenWithTimetable(
-        editorKey: _editorKey,
+      child: HomeScreen(
+        key: _editorKey,
         timetable: _timetable!,
         onUnsavedChangesChanged: _onUnsavedChangesChanged,
       ),

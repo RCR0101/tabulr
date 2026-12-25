@@ -252,8 +252,7 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
 
   String _load(Course c) {
     final v = c.variantOn(widget.basis) ?? c.variants.first;
-    final n = v.amount;
-    final shown = n == n.roundToDouble() ? '${n.toInt()}' : '$n';
+    final shown = wholeOrDecimal(v.amount);
     return v.isInHours ? '$shown credit hours' : '$shown units';
   }
 

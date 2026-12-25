@@ -97,10 +97,6 @@ class TimetableSharingService {
     return newCode;
   }
 
-  Future<void> deleteShare(String shareId) async {
-    await _firestore.collection(FirestoreCollections.sharedTimetables).doc(shareId).delete();
-  }
-
   static String _sanitize(String input) {
     return input
         .replaceAll(RegExp(r'<[^>]*>'), '')

@@ -49,6 +49,44 @@ String formatDayMonth(DateTime d) => '${d.day} ${monthAbbrev(d.month)}';
 /// "12 Mar 2026".
 String formatDayMonthYear(DateTime d) => '${formatDayMonth(d)} ${d.year}';
 
+/// The start of an exam from the seating sheet: "09 March 26 - 04:00 PM to
+/// 05:30 PM", or "03/12/2024 FN", where FN is the morning paper and AN the
+/// afternoon one. Null for anything else.
+DateTime? parseExamDate(String raw) {
+  int fullYear(int y) => y < 100 ? y + 2000 : y;
+
+  final timed = RegExp(
+    r'(\d{1,2})\s+(\w{3})\w*\s+(\d{2,4})\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)',
+    caseSensitive: false,
+  ).firstMatch(raw);
+  if (timed != null) {
+    final name = timed[2]!.toUpperCase();
+    final month = DayConstants.monthNames.indexWhere(
+      (m) => m.toUpperCase() == name,
+    );
+    if (month > 0) {
+      final hour =
+          int.parse(timed[4]!) % 12 + (timed[6]!.toUpperCase() == 'PM' ? 12 : 0);
+      return DateTime(
+        fullYear(int.parse(timed[3]!)),
+        month,
+        int.parse(timed[1]!),
+        hour,
+        int.parse(timed[5]!),
+      );
+    }
+  }
+
+  final upper = raw.toUpperCase();
+  final parts = upper.replaceAll(RegExp(r'AN|FN|[()]'), '').split('/');
+  if (parts.length < 3) return null;
+  final day = int.tryParse(parts[0]);
+  final month = int.tryParse(parts[1]);
+  final year = int.tryParse(parts[2]);
+  if (day == null || month == null || year == null) return null;
+  return DateTime(fullYear(year), month, day, upper.contains('AN') ? 14 : 9);
+}
+
 /// Relative for the last week ("just now", "5m ago", "3d ago"), an absolute
 /// date beyond that. Shared by the bug reporter and announcement lists.
 String formatRelativeDate(DateTime d) {

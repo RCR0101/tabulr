@@ -30,9 +30,7 @@ MockCGPAService _defaultMockCGPAService() {
   when(() => mock.listProfiles()).thenAnswer((_) async => const []);
   when(() => mock.saveSemesterData(any(), any())).thenAnswer((_) async => true);
   when(() => mock.saveAllSemesters(any())).thenAnswer((_) async => true);
-  when(() => mock.loadSemesterData(any())).thenAnswer((_) async => null);
   when(() => mock.deleteSemesterData(any())).thenAnswer((_) async => true);
-  when(() => mock.deleteAllCGPAData()).thenAnswer((_) async => true);
   when(() => mock.prefetch()).thenAnswer((_) async {});
   when(() => mock.invalidateCache()).thenReturn(null);
   return mock;
@@ -45,10 +43,6 @@ MockCourseCatalogService _defaultMockCourseCatalogService() {
     campus: any(named: 'campus'),
   )).thenAnswer((_) async => []);
   when(() => mock.searchCourses(any(), any())).thenReturn([]);
-  when(() => mock.getCourseTitle(any(), campus: any(named: 'campus')))
-      .thenAnswer((_) async => '');
-  when(() => mock.getCourseTitles(any(), campus: any(named: 'campus')))
-      .thenAnswer((_) async => {});
   when(() => mock.getCachedCourseTitle(any(), campus: any(named: 'campus')))
       .thenReturn(null);
   when(() => mock.clearCache()).thenReturn(null);

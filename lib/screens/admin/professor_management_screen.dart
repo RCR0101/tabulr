@@ -251,12 +251,9 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                                   }
                                   final email = emailCtrl.text.trim();
                                   final contact = contactCtrl.text.trim();
-                                  if (email.isNotEmpty) {
-                                    data['email'] = email;
-                                  }
-                                  if (contact.isNotEmpty) {
-                                    data['contact'] = contact;
-                                  }
+                                  data['email'] = email.isEmpty ? null : email;
+                                  data['contact'] =
+                                      contact.isEmpty ? null : contact;
                                   await _crud.saveProfessor(
                                     _campusId,
                                     docId,

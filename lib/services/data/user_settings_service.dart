@@ -297,10 +297,6 @@ class UserSettingsService extends ChangeNotifier {
     }
   }
 
-  Future<void> resetDisclaimerSetting() async {
-    await updateDontShowBottomDisclaimer(false);
-  }
-
   Future<void> updateDontShowTopUpdated() async {
     if (!isReady) {
       await initializeSettings(force: true);
@@ -311,25 +307,6 @@ class UserSettingsService extends ChangeNotifier {
     }
 
     _userSettings = _userSettings!.copyWith(dontShowTopUpdated: DateTime.now());
-    notifyListeners();
-
-    if (_authService.isAuthenticated) {
-      await _saveToFirestore();
-    } else {
-      await _saveToLocalStorage();
-    }
-  }
-
-  Future<void> resetTopAnnouncementSetting() async {
-    if (!isReady) {
-      await initializeSettings(force: true);
-    }
-    
-    if (_userSettings == null) {
-      return;
-    }
-
-    _userSettings = _userSettings!.copyWith(dontShowTopUpdated: null);
     notifyListeners();
 
     if (_authService.isAuthenticated) {
@@ -379,10 +356,6 @@ class UserSettingsService extends ChangeNotifier {
     if (!starred.remove(courseCode)) starred.add(courseCode);
     return s.copyWith(starredCourses: starred);
   });
-
-  bool isStarredCourse(String courseCode) {
-    return _userSettings?.starredCourses.contains(courseCode) ?? false;
-  }
 
   Set<String> get starredCourses => _userSettings?.starredCourses ?? const {};
 
@@ -529,10 +502,6 @@ class UserSettingsService extends ChangeNotifier {
             : TimetableLayout.day);
   }
 
-  Future<void> migrateFromOldPreferences() async {
-    // Old preferences aren't migrated.
-  }
-
   Future<void> clearSettings() async {
     _userSettings = null;
     _sent = null;
@@ -548,23 +517,5 @@ class UserSettingsService extends ChangeNotifier {
     }
     
     notifyListeners();
-  }
-
-  Future<void> onAuthStateChanged(bool isAuthenticated, String? userId) async {
-    if (isAuthenticated && userId != null) {
-      // User logged in - migrate local settings to Firestore if they exist
-      final localSettings = _userSettings;
-      await _loadFromFirestore();
-      
-      // If we had local settings and no Firestore settings, migrate them
-      if (localSettings != null && _userSettings?.userId == userId) {
-        _userSettings = localSettings.copyWith(userId: userId);
-        await _saveToFirestore();
-      }
-    } else {
-      // User logged out - clear and load guest settings
-      await clearSettings();
-      await _loadFromLocalStorage();
-    }
   }
 }

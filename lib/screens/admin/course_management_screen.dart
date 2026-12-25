@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/ui/secure_logger.dart';
 import '../../utils/debouncer.dart';
+import '../../utils/course_utils.dart';
 import '../../models/course.dart';
 import '../../services/data/admin_data_service.dart';
 import '../../services/data/admin_service.dart';
@@ -249,8 +250,8 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
       for (final v in variants) {
         final credits = (v['credits'] as num?)?.toDouble() ?? 0;
         final hours = (v['credit_hours'] as num?)?.toDouble() ?? 0;
-        if (credits > 0) totalCtrl.text = '${_unitsValue(credits)}';
-        if (hours > 0) hoursCtrl.text = '${_unitsValue(hours)}';
+        if (credits > 0) totalCtrl.text = '${wholeOrDecimal(credits)}';
+        if (hours > 0) hoursCtrl.text = '${wholeOrDecimal(hours)}';
       }
       comCodes
         ..clear()
@@ -526,10 +527,6 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
       ),
     );
   }
-
-  /// Whole units stay ints ("3", not "3.0") so Firestore data and every
-  /// existing reader keep their shape; only true fractions store as doubles.
-  static num _unitsValue(double v) => v == v.roundToDouble() ? v.toInt() : v;
 
   Future<void> _showCourseDialog({Map<String, dynamic>? existing}) async {
     final isNew = existing == null;
@@ -973,7 +970,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                               onChanged: (_) {
                                 final l = double.tryParse(lecCtrl.text) ?? 0;
                                 final p = double.tryParse(pracCtrl.text) ?? 0;
-                                totalCtrl.text = '${_unitsValue(l + p)}';
+                                totalCtrl.text = '${wholeOrDecimal(l + p)}';
                               },
                             ),
                           ),
@@ -989,7 +986,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                               onChanged: (_) {
                                 final l = double.tryParse(lecCtrl.text) ?? 0;
                                 final p = double.tryParse(pracCtrl.text) ?? 0;
-                                totalCtrl.text = '${_unitsValue(l + p)}';
+                                totalCtrl.text = '${wholeOrDecimal(l + p)}';
                               },
                             ),
                           ),
@@ -1150,12 +1147,12 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                                       'sections': sections,
                                       'mid_sem_exam': midSem?.toJson(),
                                       'end_sem_exam': endSem?.toJson(),
-                                      'lecture_credits': _unitsValue(lec),
-                                      'practical_credits': _unitsValue(prac),
+                                      'lecture_credits': wholeOrDecimal(lec),
+                                      'practical_credits': wholeOrDecimal(prac),
                                       // Persist U so the client shows the real
                                       // unit count, not a recomputed L + P.
-                                      'total_credits': _unitsValue(total),
-                                      'total_credit_hours': _unitsValue(hours),
+                                      'total_credits': wholeOrDecimal(total),
+                                      'total_credit_hours': wholeOrDecimal(hours),
                                       'com_codes': comCodes,
                                       // Left out for ordinary courses, matching
                                       // the uploader.
@@ -1167,8 +1164,8 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                                     masterData: {
                                       'course_code': code,
                                       'title': titleCtrl.text.trim(),
-                                      'credits': _unitsValue(total),
-                                      'credit_hours': _unitsValue(hours),
+                                      'credits': wholeOrDecimal(total),
+                                      'credit_hours': wholeOrDecimal(hours),
                                       'type': 'Normal',
                                       if (ic.isNotEmpty)
                                         'instructor_in_charge': ic,

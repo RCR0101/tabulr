@@ -486,9 +486,6 @@ class TimetableGeneratorController extends ChangeNotifier {
     _changed([importance]);
   }
 
-  bool get hasCustomImportance =>
-      _axisImportance.values.any((v) => v != AxisImportance.normal);
-
   List<ConstraintRelaxation> get hardConstraintRelaxations => [
     if (_requireHoursWindow) ConstraintRelaxation.hoursWindow,
     if (_requireFreeDays) ConstraintRelaxation.freeDays,

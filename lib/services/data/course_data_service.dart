@@ -75,40 +75,6 @@ class CourseDataService {
     return courses;
   }
 
-  Future<List<Course>> fetchCoursesWithPagination({
-    DocumentSnapshot? startAfter,
-    int limit = 100,
-  }) async {
-    try {
-      Query query = CampusService.timetableRef(_firestore)
-          .limit(limit);
-      
-      if (startAfter != null) {
-        query = query.startAfterDocument(startAfter);
-      }
-      
-      final QuerySnapshot snapshot = await query.read();
-
-      final courses = <Course>[];
-      for (int i = 0; i < snapshot.docs.length; i++) {
-        try {
-          final doc = snapshot.docs[i];
-          final data = doc.data() as Map<String, dynamic>;
-          final code = docIdToCourseCode(doc.id);
-          final title = CoursesMasterService().getTitle(code);
-          final course = Course.fromJson(data, courseCode: code, resolvedTitle: title);
-          courses.add(course);
-        } catch (e) {
-          // Skip unparseable course at index $i
-        }
-      }
-
-      return courses;
-    } catch (e) {
-      throw Exception('Failed to fetch courses: $e');
-    }
-  }
-
   /// Fetch all courses from Firestore using pagination (optimized)
   Future<List<Course>> fetchCourses() async {
     final perfSw = Stopwatch()..start();
@@ -383,24 +349,6 @@ class CourseDataService {
     }
   }
 
-  Future<Map<String, dynamic>?> getMetadata() async {
-    try {
-      final currentCampus = CampusService.currentCampus;
-      return await _getCurrentMetadata(currentCampus);
-    } catch (e) {
-      return null;
-    }
-  }
-
-  Future<bool> isDataAvailable() async {
-    try {
-      final metadata = await getMetadata();
-      return metadata != null && metadata['totalCourses'] != null;
-    } catch (e) {
-      return false;
-    }
-  }
-
 
   Future<bool> _isCacheValid(Campus currentCampus, int? batch) async {
     try {
@@ -444,9 +392,5 @@ class CourseDataService {
     _cachedCampus = null;
     _cachedBatch = null;
     _cachedVersion = null;
-  }
-
-  List<Course>? getCachedCourses() {
-    return _cachedCourses;
   }
 }

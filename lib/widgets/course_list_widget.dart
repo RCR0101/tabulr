@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import '../screens/course_screen.dart';
-import '../constants/app_constants.dart';
 import '../models/academic_record.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
@@ -9,6 +8,7 @@ import 'common/course_record_badge.dart';
 import 'section_preview.dart';
 import 'timetable/course_palette.dart';
 import '../utils/course_utils.dart';
+import '../utils/datetime_utils.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/core/clash_detector.dart';
@@ -740,7 +740,7 @@ class _CourseCardState extends State<_CourseCard> {
           .first
           .trim()
           .replaceAllMapped(RegExp(r'(\d)(AM|PM)'), (m) => '${m[1]} ${m[2]}');
-      final when = '${e.date.day} ${_month(e.date.month)}';
+      final when = formatDayMonth(e.date);
       return start.isEmpty ? when : '$when, $start';
     }
 
@@ -786,17 +786,14 @@ class _CourseCardState extends State<_CourseCard> {
   /// "4U · 3L 1P": units first, then the parts that aren't zero. Courses stated
   /// only in contact hours show those.
   static String _creditLabel(Course course, CourseVariant variant) {
-    if (variant.isInHours) return '${_num(variant.creditHours)} credit hours';
+    if (variant.isInHours) return '${wholeOrDecimal(variant.creditHours)} credit hours';
     final parts = <String>[
-      if (course.lectureCredits > 0) '${_num(course.lectureCredits)}L',
-      if (course.practicalCredits > 0) '${_num(course.practicalCredits)}P',
+      if (course.lectureCredits > 0) '${wholeOrDecimal(course.lectureCredits)}L',
+      if (course.practicalCredits > 0) '${wholeOrDecimal(course.practicalCredits)}P',
     ];
-    final units = '${_num(variant.credits)}U';
+    final units = '${wholeOrDecimal(variant.credits)}U';
     return parts.isEmpty ? units : '$units · ${parts.join(' ')}';
   }
-
-  static String _num(double v) =>
-      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
   Widget _fact(
     BuildContext context,
@@ -1071,8 +1068,4 @@ class _CourseCardState extends State<_CourseCard> {
       ),
     );
   }
-
-  /// "10 Mar" reads unambiguously; "10/3" is a date-format coin toss.
-  static String _month(int m) =>
-      (m >= 1 && m <= 12) ? DayConstants.monthNames[m] : '$m';
 }

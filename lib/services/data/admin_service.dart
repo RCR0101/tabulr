@@ -87,7 +87,6 @@ class AdminService extends ChangeNotifier {
         checkAdminStatus();
       } else {
         _isAdmin = false;
-        _isChecked = true;
         notifyListeners();
       }
     });
@@ -132,15 +131,12 @@ class AdminService extends ChangeNotifier {
   }
 
   bool _isAdmin = false;
-  bool _isChecked = false;
 
   bool get isAdmin => _isAdmin;
-  bool get isChecked => _isChecked;
 
   Future<bool> checkAdminStatus() async {
     if (!_authService.isAuthenticated) {
       _isAdmin = false;
-      _isChecked = true;
       notifyListeners();
       return false;
     }
@@ -156,7 +152,6 @@ class AdminService extends ChangeNotifier {
     } catch (e) {
       _isAdmin = false;
     }
-    _isChecked = true;
     notifyListeners();
     return _isAdmin;
   }
@@ -357,7 +352,11 @@ class AdminService extends ChangeNotifier {
     }
     try {
       final result = await _functions
-          .httpsCallable('rebuildProfessorSchedules')
+          .httpsCallable(
+            'rebuildProfessorSchedules',
+            // Longer than the function's own limit.
+            options: HttpsCallableOptions(timeout: const Duration(minutes: 9)),
+          )
           .call(data);
       final map = Map<String, dynamic>.from(result.data as Map);
       _audit.success(action, 'Rebuilt professor schedules for $campusCode',

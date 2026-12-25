@@ -8,6 +8,7 @@ import '../../services/data/courses_master_service.dart';
 import '../../services/ui/secure_logger.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/course_code.dart';
+import '../../utils/course_utils.dart';
 import '../../utils/debouncer.dart';
 import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
@@ -219,7 +220,7 @@ class _CoursesMasterManagementScreenState
               child: Text(
                 credits == 0 && (row['credit_hours'] as num? ?? 0) > 0
                     ? '${row['credit_hours']} CH'
-                    : '${credits == credits.roundToDouble() ? credits.toInt() : credits}U',
+                    : '${wholeOrDecimal(credits)}U',
                 textAlign: TextAlign.right,
                 style: TextStyle(
                   fontSize: 12,

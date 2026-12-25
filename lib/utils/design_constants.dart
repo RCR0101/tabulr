@@ -21,7 +21,6 @@ class AppDesign {
   static const double radiusMd = 12.0;
   static const double radiusLg = 16.0;
   static const double radiusXl = 20.0;
-  static const double radiusXxl = 24.0;
 
   static final BorderRadius borderRadiusXxs = BorderRadius.circular(radiusXxs);
   static final BorderRadius borderRadiusXs = BorderRadius.circular(radiusXs);
@@ -29,7 +28,6 @@ class AppDesign {
   static final BorderRadius borderRadiusMd = BorderRadius.circular(radiusMd);
   static final BorderRadius borderRadiusLg = BorderRadius.circular(radiusLg);
   static final BorderRadius borderRadiusXl = BorderRadius.circular(radiusXl);
-  static final BorderRadius borderRadiusXxl = BorderRadius.circular(radiusXxl);
 
   static BorderRadius cardBorderRadius(BuildContext context) =>
       BorderRadius.circular(ThemeGeometry.of(context).cardRadius);
@@ -66,7 +64,6 @@ class AppDesign {
 
   static const double iconSizeSm = 18.0;
   static const double iconSizeMd = 20.0;
-  static const double iconSizeLg = 24.0;
 
   // Component dimensions
   static const double maxDialogWidth = 460.0;
@@ -85,7 +82,6 @@ class AppDesign {
   // Animation durations
   static const Duration animDurationFast = Duration(milliseconds: 140);
   static const Duration animDurationNormal = Duration(milliseconds: 200);
-  static const Duration animDurationSlow = Duration(milliseconds: 320);
   static const Curve animCurve = Curves.easeOutCubic;
 
   // Sidebar dimensions
@@ -99,8 +95,6 @@ class AppDesign {
   static const double opacityDivider = 0.12;
 
   static const double elevationNone = 0.0;
-  static const double elevationLow = 1.0;
-  static const double elevationMd = 2.0;
 
   // Semantic color helpers that work with any theme
   static Color success(BuildContext context) =>
@@ -182,14 +176,6 @@ class AppDesign {
               ),
     );
   }
-
-  // ── Standardized dialog shape ──────────────────────────────────────
-  static EdgeInsets dialogPadding = const EdgeInsets.fromLTRB(
-    spacingLg,
-    spacingLg,
-    spacingLg,
-    spacingMd,
-  );
 
   // ── Standardized card decoration ───────────────────────────────────
   static BoxDecoration cardDecoration(
@@ -413,13 +399,6 @@ class AppDesign {
   static const Duration motionEmphasized = Duration(milliseconds: 320);
 
   static const Curve curveStandard = Curves.easeOutCubic;
-  static const Curve curveEmphasized = Curves.easeInOutCubicEmphasized;
-  static const Curve curveDecelerate = Curves.decelerate;
-
-  // ── Glass / frosted tokens ────────────────────────────────────────
-  static const double glassBlur = 24.0;
-  static const double glassTintOpacity = 0.65;
-  static const double glassBorderOpacity = 0.15;
 }
 
 extension AppMotion on Widget {
@@ -449,21 +428,6 @@ extension AppMotion on Widget {
       duration: duration ?? AppDesign.motionFast,
       curve: AppDesign.curveStandard,
     );
-  }
-
-  /// Scale + fade — for dialogs, modals, FABs.
-  Widget motionScale({Duration? duration, Duration? delay}) {
-    return animate(delay: delay)
-        .fadeIn(
-          duration: duration ?? AppDesign.motionStandard,
-          curve: AppDesign.curveStandard,
-        )
-        .scale(
-          begin: const Offset(0.92, 0.92),
-          end: const Offset(1, 1),
-          duration: duration ?? AppDesign.motionStandard,
-          curve: AppDesign.curveEmphasized,
-        );
   }
 
   /// Staggered list item, with the delay capped at [maxStaggerItems]. Not for

@@ -163,28 +163,4 @@ class PrerequisitesRepository {
     final all = await _loadAll();
     return all.take(limit).toList();
   }
-
-  Future<List<CoursePrerequisites>> getFilteredCourses({
-    bool? hasPrerequisites,
-    int limit = 100,
-  }) async {
-    final all = await _loadAll();
-    var filtered = all.toList();
-    if (hasPrerequisites != null) {
-      filtered = filtered.where((c) => c.hasPrerequisites == hasPrerequisites).toList();
-    }
-    return filtered.take(limit).toList();
-  }
-
-  Future<List<CoursePrerequisites>> getCoursesByDepartment(
-    String departmentCode,
-    {int limit = 50}
-  ) async {
-    final deptLower = departmentCode.toLowerCase();
-    final all = await _loadAll();
-    return all
-        .where((c) => c.courseCode.toLowerCase().startsWith('$deptLower '))
-        .take(limit)
-        .toList();
-  }
 }

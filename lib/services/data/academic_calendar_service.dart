@@ -31,10 +31,6 @@ class AcademicCalendarService {
   DocumentReference<Map<String, dynamic>> _metadataRef(String campusId) =>
       FirebaseFirestore.instance.doc('admin_metadata/calendar_$campusId');
 
-  /// Events already loaded for [campusId], or an empty list if not yet loaded.
-  List<AcademicCalendarEvent> eventsFor([String? campusId]) =>
-      _byCampus[campusId ?? CampusService.campusId] ?? const [];
-
   bool isLoaded([String? campusId]) =>
       _byCampus.containsKey(campusId ?? CampusService.campusId);
 
