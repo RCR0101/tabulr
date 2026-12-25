@@ -10,10 +10,14 @@ class SlotBlock extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
+  /// Larger text, for a list with the width to spare.
+  final bool roomy;
+
   const SlotBlock({super.key,
     required this.item,
     required this.onTap,
     required this.onLongPress,
+    this.roomy = false,
   });
 
   @override
@@ -21,7 +25,7 @@ class SlotBlock extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isScrapped = item.scrapped;
-    final tall = item.spanHours > 1;
+    final tall = roomy || item.spanHours > 1;
 
     return AppTappable(
       onTap: onTap,
@@ -88,7 +92,7 @@ class SlotBlock extends StatelessWidget {
                         Text(
                           item.subtitle,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: tall ? 10 : 9,
+                            fontSize: roomy ? 12 : tall ? 10 : 9,
                             color: scheme.onSurfaceVariant,
                           ),
                           maxLines: tall ? 2 : 1,
@@ -102,7 +106,7 @@ class SlotBlock extends StatelessWidget {
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontSize: ResponsiveService.clampedFontSize(
                               context,
-                              9,
+                              roomy ? 12 : 9,
                             ),
                             color: scheme.onSurfaceVariant.withValues(
                               alpha: .72,

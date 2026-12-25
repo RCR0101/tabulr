@@ -77,8 +77,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Founders Day'), findsOneWidget);
     expect(find.text('Quiz 2'), findsOneWidget);
-    // Under the day's title, not beside the 2 PM row its 17 used to land on.
-    expect(tester.getTopLeft(find.text('Quiz 2')).dy, lessThan(tester.getTopLeft(find.text('H1')).dy));
+    // Under the day's title, not in the list of timed things.
+    expect(find.text('Nothing scheduled'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Quiz 2')).dy, lessThan(tester.getTopLeft(find.text('Nothing scheduled')).dy));
 
     addEvent();
     await tester.pumpAndSettle();

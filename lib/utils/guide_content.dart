@@ -457,7 +457,7 @@ final List<GuideSection> guideSections = [
           'Your friend opens the link, or taps Import and pastes the link or the code.',
           'If you change your timetable later, share it again. Their copy does not update.',
         ],
-        keywords: ['share', 'code', 'link', 'import', 'friend', 'send', 'copy'],
+        keywords: ['share code', 'share', 'code', 'link', 'import', 'friend', 'send', 'copy'],
       ),
       const GuideTopic(
         title: 'Exporting',
@@ -504,9 +504,9 @@ final List<GuideSection> guideSections = [
         anchor: 'free-slots',
         icon: Icons.group,
         lead:
-            'Find a time when you and your friends are all free. Pick your saved timetables, or paste the codes your friends shared, and Tabulr shows the gaps you have in common. If you save one as an event, it goes on your own calendar. It does not invite anyone.',
+            'Find a time when you and your friends are all free. It opens on your own timetable. Add friends with the links they shared, and Tabulr suggests the best times and shows how many of you are free each hour. Nothing about your timetable is sent to them. If you save one as an event, it goes on your own calendar. It does not invite anyone.',
         pageInfo: PageInfoHelper.freeSlotFinder,
-        keywords: [
+        keywords: ['share code', 
           'free slot',
           'common',
           'friends',

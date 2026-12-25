@@ -45,6 +45,7 @@ import '../utils/page_info_helper.dart';
 import 'course_catalog_screen.dart' deferred as course_catalog_screen;
 import 'elective_finder_screen.dart';
 import 'elective_shortlist_screen.dart';
+import '../widgets/degree_card.dart';
 
 /// Per-pool results. Each tab loads on first view and then only when the shared
 /// branch/semester selection changes, so switching tabs is instant.
@@ -303,6 +304,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       final catalog =
           widget.selectionLink?.availableCourses ??
           await _courseData.fetchCourses();
+      await ProfileService().load();
 
       if (!mounted || seq != _loadSeq) return;
       setState(() {
@@ -340,7 +342,10 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     _primary ??= byCode(profile.primaryBranch);
     final secondary = byCode(profile.secondaryBranch);
     if (_secondary == null && secondary != _primary) _secondary = secondary;
-    _semester ??= SemesterConstants.electives.first;
+    _semester ??=
+        SemesterConstants.electives.contains(profile.currentSemester)
+            ? profile.currentSemester
+            : SemesterConstants.electives.first;
   }
 
   /// Selection changed: every pool's results are now stale.
@@ -351,6 +356,9 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     setState(() {});
     _loadPoolIfNeeded();
   }
+
+  bool get _askForDegree =>
+      _primary == null && !_selectionExpanded && SetDegreePrompt.canSave;
 
   bool get _canBrowse => _primary != null && _semester != null;
 
@@ -638,8 +646,24 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   Widget _buildHeader(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isNarrow = ResponsiveService.isMobile(context);
-    if (isNarrow && _primary != null && !_selectionExpanded) {
-      return _buildSelectionSummary(scheme);
+    if (_askForDegree) return const SizedBox.shrink();
+    if (_primary != null && !_selectionExpanded) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          children: [
+            DegreeCard(
+              branches: [_primary!.code, if (_secondary != null) _secondary!.code],
+              detail: 'Semester $_semester',
+              onChange: () => setState(() => _selectionExpanded = true),
+            ),
+            if (widget.selectionLink != null) ...[
+              const SizedBox(height: 12),
+              ElectiveTimetableBanner(selectionLink: widget.selectionLink),
+            ],
+          ],
+        ),
+      );
     }
 
     final fields = <Widget>[
@@ -782,54 +806,6 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     );
   }
 
-  Widget _buildSelectionSummary(ColorScheme scheme) {
-    final branches = [
-      branchLabel(_primary!.code),
-      if (_secondary != null) branchLabel(_secondary!.code),
-    ];
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 9, 8, 9),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow.withValues(alpha: 0.6),
-        border: Border(
-          bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.6),
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.alt_route_rounded, size: 20, color: scheme.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  branches.join(' + '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  _semester ?? 'Choose semester',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () => setState(() => _selectionExpanded = true),
-            child: const Text('Change'),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// Taller than the app's compact default: these three are the screen's
   /// primary controls, and nothing below them works until they are set.
   static const double _fieldHeight = 46;
@@ -913,6 +889,16 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     final scheme = Theme.of(context).colorScheme;
     final state = _current;
 
+    if (_askForDegree) {
+      return SetDegreePrompt(
+        onReturn: () {
+          if (!mounted) return;
+          setState(_prefillFromProfile);
+          _onSelectionChanged();
+        },
+        onBrowse: () => setState(() => _selectionExpanded = true),
+      );
+    }
     if (_primary == null) {
       return _placeholder(
         Icons.alt_route_outlined,
@@ -1268,7 +1254,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                     switchInCurve: AppDesign.curveStandard,
                     switchOutCurve: AppDesign.curveStandard,
                     child: KeyedSubtree(
-                      key: ValueKey(_primary == null || _selectionExpanded),
+                      key: ValueKey((_primary == null, _selectionExpanded)),
                       child: _buildHeader(context),
                     ),
                   ),

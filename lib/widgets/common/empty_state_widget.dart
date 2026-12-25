@@ -11,6 +11,8 @@ class EmptyStateWidget extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final IconData? actionIcon;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
 
   const EmptyStateWidget({
     super.key,
@@ -20,6 +22,8 @@ class EmptyStateWidget extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.actionIcon,
+    this.secondaryLabel,
+    this.onSecondary,
   });
 
   @override
@@ -57,6 +61,14 @@ class EmptyStateWidget extends StatelessWidget {
                 label: actionLabel!,
                 icon: actionIcon,
                 onTap: onAction,
+              ).motionEntry(delay: const Duration(milliseconds: 350)),
+            ],
+            if (secondaryLabel != null && onSecondary != null) ...[
+              const SizedBox(height: AppDesign.spacingSm),
+              AppButton(
+                label: secondaryLabel!,
+                variant: AppButtonVariant.ghost,
+                onTap: onSecondary,
               ).motionEntry(delay: const Duration(milliseconds: 350)),
             ],
           ],

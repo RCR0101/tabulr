@@ -131,6 +131,8 @@ void main() {
     await capturePreview(tester, 'course_guide_2022_desktop_light');
 
     // Someone checking another batch can switch.
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
     await pick(tester, AppDropdown<int>, '2026 onwards');
     expect(find.text('Year 2 · Semester 1'), findsNothing);
   });

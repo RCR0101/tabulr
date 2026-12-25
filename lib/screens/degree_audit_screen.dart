@@ -18,6 +18,7 @@ import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import 'course_screen.dart';
+import '../widgets/degree_card.dart';
 
 /// The student's transcript against their degree's core courses, plus electives
 /// cleared. See [DegreeAuditor].
@@ -309,12 +310,12 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       );
     }
     if (_branch == null) {
-      return const Center(
-        child: EmptyStateWidget(
-          icon: Icons.badge_outlined,
-          title: 'Set your branch first',
-          subtitle: 'Add it under Profile, and your degree audit shows up here.',
-        ),
+      return SetDegreePrompt(
+        onReturn: () {
+          if (!mounted) return;
+          setState(() => _loading = true);
+          _load();
+        },
       );
     }
     final audit = _audit;

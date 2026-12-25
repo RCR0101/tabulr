@@ -273,13 +273,13 @@ class PageInfoHelper {
     features: [
       FeatureInfo(
         Icons.group,
-        'Add Timetables',
-        "add your own, or a friend's using their share code",
+        'Add a Friend',
+        'paste the link they shared with you',
       ),
       FeatureInfo(
-        Icons.download,
-        'Import from Code',
-        'paste a code someone sent you',
+        Icons.schedule_rounded,
+        'Good Times',
+        'see up to three times when everyone is free',
       ),
       FeatureInfo(
         Icons.touch_app,

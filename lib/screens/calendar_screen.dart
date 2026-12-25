@@ -913,6 +913,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
+  /// Hour 1 starts at 8:00, and exams can start on the half hour.
+  static String _startLabel(CalendarItem item) {
+    final minutes = ((item.effectiveHour + 7) * 60).round();
+    return CalendarEvent.formatTime(
+      item.event?.startTime ??
+          TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+    );
+  }
+
   Widget _buildSingleDayView(ThemeData theme) {
     final dayIndex = _mobileDayIndex.clamp(0, 6);
     final day = _bitsDayFor(dayIndex);
@@ -926,11 +935,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
       'Sunday',
     ];
     final date = _calendar.weekStart.add(Duration(days: dayIndex));
-    final items = _dayItems.forDay(day, date: date);
+    final items = _dayItems.forDay(day, date: date)
+      ..sort((a, b) => a.effectiveHour.compareTo(b.effectiveHour));
     final banners = _dayItems.bannersFor(date);
-
-    const startHour = 1;
-    const endHour = 12;
 
     return GestureDetector(
       onHorizontalDragEnd: (details) {
@@ -943,7 +950,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       },
       child: ListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        itemCount: endHour - startHour + 2,
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: 1 + (items.isEmpty ? 1 : items.length),
         itemBuilder: (context, index) {
           if (index == 0) {
             final monthDay = formatDayMonth(date);
@@ -1001,75 +1009,41 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ],
             );
           }
-          final hour = startHour + index - 1;
-          final hourItems = items.where((it) => it.hour == hour).toList();
-
+          if (items.isEmpty) {
+            return EmptyStateWidget(
+              icon: Icons.event_available_outlined,
+              title: 'Nothing scheduled',
+              actionLabel: _calendar.canEdit && day != null ? 'Add event' : null,
+              actionIcon: Icons.add_rounded,
+              onAction: _addEvent,
+            );
+          }
+          final item = items[index - 1];
           return Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 52,
+                  width: 72,
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Column(
-                      children: [
-                        Text(
-                          'H$hour',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          // The whole range wraps mid-number here.
-                          TimeSlotInfo.getHourSlotName(hour).split('-').first,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: ResponsiveService.clampedFontSize(
-                              context,
-                              9,
-                            ),
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                    padding: const EdgeInsets.only(top: 6, left: 4),
+                    child: Text(
+                      _startLabel(item),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
                 Expanded(
-                  child:
-                      hourItems.isEmpty
-                          ? Container(
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surfaceContainerLowest,
-                              borderRadius: AppDesign.borderRadiusSm,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: theme.colorScheme.outline.withValues(
-                                    alpha: 0.06,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          )
-                          : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ...hourItems.map(
-                                (item) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 4),
-                                  child: SlotBlock(
-                                    item: item,
-                                    onTap: () => _showItemDetail(context, item),
-                                    onLongPress:
-                                        () => _showItemDetail(context, item),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                  child: SlotBlock(
+                    roomy: true,
+                    item: item,
+                    onTap: () => _showItemDetail(context, item),
+                    onLongPress: () => _showItemDetail(context, item),
+                  ),
                 ),
               ],
             ),

@@ -16,6 +16,7 @@ import '../utils/branch_constants.dart' as constants;
 import '../utils/design_constants.dart';
 import '../utils/error_messages.dart';
 import 'common/app_dropdown.dart';
+import 'degree_card.dart';
 
 class CourseGuideWidget extends StatefulWidget {
   const CourseGuideWidget({super.key});
@@ -95,6 +96,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
   Future<void> _loadBranches() async {
     try {
       final branches = await _branchService.getAvailableBranches();
+      await ProfileService().load();
       if (!mounted) return;
       setState(() {
         _availableBranches = branches;
@@ -113,6 +115,11 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
       });
     }
   }
+
+  bool get _askForDegree =>
+      _selectedPrimaryBranch == null &&
+      !_filtersExpanded &&
+      SetDegreePrompt.canSave;
 
   bool get _hasDualBranch =>
       _selectedPrimaryBranch != null && _selectedSecondaryBranch != null;
@@ -204,7 +211,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
           switchInCurve: AppDesign.curveStandard,
           switchOutCurve: AppDesign.curveStandard,
           child: KeyedSubtree(
-            key: ValueKey(_selectedPrimaryBranch == null || _filtersExpanded),
+            key: ValueKey((_selectedPrimaryBranch == null, _filtersExpanded)),
             child: _buildFilters(),
           ),
         ),
@@ -217,11 +224,36 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
   // ── Filters ────────────────────────────────────────────────────────────────
 
   Widget _buildFilters() {
+    if (_askForDegree) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    if (ResponsiveService.isMobile(context) &&
-        _selectedPrimaryBranch != null &&
-        !_filtersExpanded) {
-      return _buildFilterSummary(scheme);
+    if (_selectedPrimaryBranch != null &&
+        !_filtersExpanded &&
+        _validationError == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DegreeCard(
+            branches: [
+              _selectedPrimaryBranch!,
+              if (_selectedSecondaryBranch != null) _selectedSecondaryBranch!,
+            ],
+            detail: 'Joined ${_batchLabels[_batch]}',
+            onChange: () => setState(() => _filtersExpanded = true),
+          ),
+          const SizedBox(height: AppDesign.spacingSm),
+          _SemesterChips(
+            semesters: _semesterOptions,
+            selected: _selectedSemester,
+            onSelected: (semester) {
+              setState(() {
+                _selectedSemester = semester;
+                _filtersExpanded = false;
+              });
+              _loadCDCs();
+            },
+          ),
+        ],
+      );
     }
 
     return Container(
@@ -382,117 +414,19 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
               ),
             ],
             const SizedBox(height: AppDesign.spacingSm + 4),
-            _buildSemesterChips(),
+            _SemesterChips(
+            semesters: _semesterOptions,
+            selected: _selectedSemester,
+            onSelected: (semester) {
+              setState(() {
+                _selectedSemester = semester;
+                _filtersExpanded = false;
+              });
+              _loadCDCs();
+            },
+          ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildFilterSummary(ColorScheme scheme) {
-    final primary = _selectedPrimaryBranch!;
-    final secondary = _selectedSecondaryBranch;
-    final branchNames = [
-      constants.branchCodeToName[primary] ?? primary,
-      if (secondary != null) constants.branchCodeToName[secondary] ?? secondary,
-    ];
-    final semester =
-        _selectedSemester == null
-            ? 'All years'
-            : 'Year ${_selectedSemester!.split('-').join(' · Semester ')}';
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: AppDesign.cardDecoration(context),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: AppDesign.innerBorderRadius(context),
-            ),
-            child: Icon(
-              Icons.school_outlined,
-              size: AppDesign.iconSizeMd,
-              color: scheme.onPrimaryContainer,
-            ),
-          ),
-          const SizedBox(width: AppDesign.spacingSm + 2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  branchNames.join(' + '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  '$semester · Joined ${_batchLabels[_batch]}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () => setState(() => _filtersExpanded = true),
-            child: const Text('Change'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Year/semester as a chip row rather than a dropdown: there are only nine
-  /// choices, and this way the whole degree is visible and one tap away.
-  Widget _buildSemesterChips() {
-    final scheme = Theme.of(context).colorScheme;
-
-    Widget chip(String? value, String label) {
-      final selected = _selectedSemester == value;
-      return Padding(
-        padding: const EdgeInsets.only(right: AppDesign.spacingSm),
-        child: ChoiceChip(
-          label: Text(label),
-          selected: selected,
-          showCheckmark: false,
-          labelStyle: TextStyle(
-            fontSize: 13,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? scheme.onPrimary : scheme.onSurface,
-          ),
-          selectedColor: scheme.primary,
-          side: BorderSide(
-            color:
-                selected
-                    ? Colors.transparent
-                    : scheme.outline.withValues(alpha: 0.4),
-          ),
-          onSelected: (_) {
-            if (selected) return;
-            setState(() {
-              _selectedSemester = value;
-              _filtersExpanded = false;
-            });
-            _loadCDCs();
-          },
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 48,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          chip(null, 'All years'),
-          for (final sem in _semesterOptions)
-            chip(sem, 'Year ${sem.split('-')[0]}-${sem.split('-')[1]}'),
-        ],
       ),
     );
   }
@@ -512,6 +446,17 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
       return EmptyStateWidget(
         icon: Icons.error_outline_rounded,
         title: _error!,
+      );
+    }
+
+    if (_askForDegree) {
+      return SetDegreePrompt(
+        onReturn: () {
+          if (!mounted) return;
+          setState(() => _prefillFromProfile(_availableBranches));
+          if (_selectedPrimaryBranch != null) _loadCDCs();
+        },
+        onBrowse: () => setState(() => _filtersExpanded = true),
       );
     }
 
@@ -848,4 +793,79 @@ class _SlotRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Year/semester as a chip row, not a dropdown: there are only nine choices.
+/// It opens on the selected one, as a phone fits four.
+class _SemesterChips extends StatefulWidget {
+  const _SemesterChips({
+    required this.semesters,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<String> semesters;
+
+  /// Null means every year.
+  final String? selected;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  State<_SemesterChips> createState() => _SemesterChipsState();
+}
+
+class _SemesterChipsState extends State<_SemesterChips> {
+  final _selectedChip = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _selectedChip.currentContext;
+      if (chip != null) Scrollable.ensureVisible(chip, alignment: 0.5);
+    });
+  }
+
+  Widget _chip(String? value, String label) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = widget.selected == value;
+    return Padding(
+      key: selected ? _selectedChip : null,
+      padding: const EdgeInsets.only(right: AppDesign.spacingSm),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          color: selected ? scheme.onPrimary : scheme.onSurface,
+        ),
+        selectedColor: scheme.primary,
+        side: BorderSide(
+          color:
+              selected
+                  ? Colors.transparent
+                  : scheme.outline.withValues(alpha: 0.4),
+        ),
+        onSelected: (_) {
+          if (!selected) widget.onSelected(value);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 48,
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _chip(null, 'All years'),
+          for (final sem in widget.semesters) _chip(sem, 'Year $sem'),
+        ],
+      ),
+    ),
+  );
 }

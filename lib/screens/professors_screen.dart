@@ -218,21 +218,19 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
             PageInfoHelper.profChambers,
             key: TutorialKeys.infoProfChambers,
           ),
-          CampusSelectorWidget(
-            onCampusChanged: (campus) {
-              ToastService.showInfo(
-                'Switched to ${CampusService.getCampusDisplayName(campus)} campus',
-              );
-            },
-          ),
-          const SizedBox(width: 4),
-          if (kIsWeb)
-            IconButton(
-              onPressed:
-                  () => Future.wait([_directory.refresh(), _history.refresh()]),
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Refresh',
-            ),
+          // A phone has no room beside the title: the campus sits with the
+          // filters there, and pulling down refreshes.
+          if (!ResponsiveService.isMobile(context)) ...[
+            _campusSelector(),
+            const SizedBox(width: 4),
+            if (kIsWeb)
+              IconButton(
+                onPressed:
+                    () => Future.wait([_directory.refresh(), _history.refresh()]),
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Refresh',
+              ),
+          ],
         ],
       ),
       body: DetailsPanel.beside(
@@ -284,6 +282,14 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
     );
   }
 
+  Widget _campusSelector() => CampusSelectorWidget(
+    onCampusChanged: (campus) {
+      ToastService.showInfo(
+        'Switched to ${CampusService.getCampusDisplayName(campus)} campus',
+      );
+    },
+  );
+
   Widget _controls(BuildContext context, int count) {
     final mobile = ResponsiveService.isMobile(context);
     return Padding(
@@ -334,6 +340,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (mobile) _campusSelector(),
               FilterChip(
                 label: const Text('Teaching this semester'),
                 selected: _teachingOnly,

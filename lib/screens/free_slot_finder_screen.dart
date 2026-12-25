@@ -20,6 +20,45 @@ import '../widgets/tutorial_service.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/common/app_tappable.dart';
 
+/// Up to three times when nobody in [busy] has a class. Each set holds the
+/// hours one person is busy, as `<day index>-<hour>`. A gap between classes comes
+/// first, as everyone is on campus then; days with no classes are left out.
+List<({int day, int from, int to})> bestSharedTimes(
+  List<Set<String>> busy, {
+  required int days,
+  required List<int> hours,
+}) {
+  final found = <({int day, int from, int to, bool gap})>[];
+  for (var day = 0; day < days; day++) {
+    final taken = [
+      for (final h in hours)
+        if (busy.any((b) => b.contains('$day-$h'))) h,
+    ];
+    if (taken.isEmpty) continue;
+    int? from;
+    for (final h in [...hours, hours.last + 1]) {
+      final free = h <= hours.last && !taken.contains(h);
+      if (free) {
+        from ??= h;
+      } else if (from != null) {
+        found.add((
+          day: day,
+          from: from,
+          to: h - 1,
+          gap: from > taken.first && h - 1 < taken.last,
+        ));
+        from = null;
+      }
+    }
+  }
+  found.sort((a, b) {
+    if (a.gap != b.gap) return a.gap ? -1 : 1;
+    final longer = (b.to - b.from).compareTo(a.to - a.from);
+    return longer != 0 ? longer : a.day.compareTo(b.day);
+  });
+  return [for (final f in found.take(3)) (day: f.day, from: f.from, to: f.to)];
+}
+
 class FreeSlotFinderScreen extends StatefulWidget {
   const FreeSlotFinderScreen({super.key});
 
@@ -104,11 +143,13 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   Future<void> _loadTimetables() async {
     try {
       final timetables = await _timetableService.getAllTimetables();
+      final mine = await startingTimetable(timetables);
       if (!mounted) return;
       setState(() {
         _myTimetables = timetables;
         _isLoading = false;
       });
+      if (mine != null && mine.selectedSections.isNotEmpty) _addMyTimetable(mine);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -118,12 +159,14 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
 
   void _addMyTimetable(Timetable tt) {
     if (_sources.any((s) => s.id == tt.id)) return;
+    // A picked slot may not be free for the new person.
+    _clearSelection();
     setState(() {
       _sources.add(_SlotSource(
         id: tt.id,
         name: tt.name,
         busySlots: _extractBusySlots(tt.selectedSections),
-        color: _sourceColor(_sources.length),
+        color: _nextColor(),
       ));
     });
   }
@@ -136,12 +179,14 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     if (result == null || !mounted) return;
     final label = '${result.name} (${result.ownerName})';
     if (_sources.any((s) => s.id == result.code)) return;
+    // A picked slot may not be free for the new person.
+    _clearSelection();
     setState(() {
       _sources.add(_SlotSource(
         id: result.code,
         name: label,
         busySlots: _extractBusySlots(result.sections),
-        color: _sourceColor(_sources.length),
+        color: _nextColor(),
       ));
     });
   }
@@ -160,9 +205,14 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     return busy;
   }
 
-  Color _sourceColor(int index) {
+  /// The first colour nobody has, so removing someone never doubles one up.
+  Color _nextColor() {
     final palette = AppDesign.timetableColors(context);
-    return palette[index % palette.length];
+    final used = {for (final s in _sources) s.color};
+    return palette.firstWhere(
+      (c) => !used.contains(c),
+      orElse: () => palette[_sources.length % palette.length],
+    );
   }
 
   Map<String, List<_SlotSource>> _computeBusyMap() {
@@ -384,7 +434,15 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                     children: [
                       _buildSourceSelector(scheme),
                       const SizedBox(height: 16),
-                      if (_sources.length >= 2) ...[
+                      if (_sources.isNotEmpty) ...[
+                        if (_sources.length > 1)
+                          _buildBestTimes(scheme)
+                        else
+                          Text(
+                            'Add a friend to find when you are both free. They only need to send you their share link.',
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                        const SizedBox(height: 16),
                         _buildLegend(scheme),
                         const SizedBox(height: 12),
                         _buildGrid(scheme, isMobile),
@@ -409,44 +467,78 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Add timetables to compare',
+          Text('Whose timetables?',
               style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurface)),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              ..._myTimetables
-                  .where((tt) => !_sources.any((s) => s.id == tt.id))
-                  .map((tt) => ActionChip(
-                    avatar: CircleAvatar(
-                      backgroundColor: _sourceColor(_sources.length),
-                      radius: 6,
-                    ),
+              for (final s in _sources)
+                InputChip(
+                  avatar: CircleAvatar(backgroundColor: s.color, radius: 6),
+                  label: Text(s.name),
+                  deleteButtonTooltipMessage: 'Remove ${s.name}',
+                  onDeleted: () => setState(() => _sources.remove(s)),
+                ),
+              for (final tt in _myTimetables)
+                if (!_sources.any((s) => s.id == tt.id))
+                  ActionChip(
+                    avatar: Icon(Icons.add_rounded, size: 16, color: scheme.primary),
                     label: Text(tt.name),
                     onPressed: () => _addMyTimetable(tt),
-                  )),
+                  ),
               ActionChip(
-                avatar: Icon(Icons.download, size: 16, color: scheme.tertiary),
-                label: const Text('Import from code'),
+                avatar: Icon(Icons.person_add_alt_1_rounded, size: 16, color: scheme.primary),
+                label: const Text('Add a friend'),
                 onPressed: _addFromCode,
               ),
             ],
           ),
-          if (_sources.isNotEmpty) ...[
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBestTimes(ColorScheme scheme) {
+    final best = bestSharedTimes(
+      [for (final s in _sources) s.busySlots],
+      days: _days.length,
+      hours: _hours,
+    );
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: AppDesign.cardDecoration(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            best.isNotEmpty
+                ? 'Good times for everyone'
+                : _sources.every((s) => s.busySlots.isEmpty)
+                ? 'No classes in these timetables yet'
+                : 'No shared free time in class hours',
+            style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurface),
+          ),
+          if (best.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
-              runSpacing: 4,
-              children: _sources
-                  .map((s) => Chip(
-                        avatar: CircleAvatar(backgroundColor: s.color, radius: 6),
-                        label: Text(s.name, style: const TextStyle(fontSize: 12)),
-                        deleteIcon: const Icon(Icons.close, size: 14),
-                        onDeleted: () => setState(() => _sources.remove(s)),
-                        visualDensity: VisualDensity.compact,
-                      ))
-                  .toList(),
+              runSpacing: 8,
+              children: [
+                for (final t in best)
+                  ActionChip(
+                    avatar: Icon(Icons.schedule_rounded, size: 16, color: scheme.primary),
+                    label: Text(
+                      '${_dayLabels[t.day]} ${_hourStartTime(t.from)} – ${_hourEndTime(t.to)}',
+                    ),
+                    onPressed: () => setState(() {
+                      _selDayIdx = t.day;
+                      _selStartHour = t.from;
+                      _selEndHour = t.to;
+                    }),
+                  ),
+              ],
             ),
           ],
         ],
@@ -462,13 +554,20 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
         _legendItem(
           AppDesign.success(context).withValues(alpha: 0.2),
           AppDesign.success(context).withValues(alpha: 0.5),
-          'Free, tap to select',
+          _sources.length > 1 ? 'Everyone free, tap to pick' : 'Free, tap to pick',
           scheme,
         ),
+        if (_sources.length > 1)
+          _legendItem(
+            AppDesign.warning(context).withValues(alpha: 0.18),
+            AppDesign.warning(context).withValues(alpha: 0.4),
+            'Some free, as a count',
+            scheme,
+          ),
         _legendItem(
           scheme.error.withValues(alpha: 0.15),
           scheme.error.withValues(alpha: 0.3),
-          'Busy',
+          _sources.length > 1 ? 'Nobody free' : 'Busy',
           scheme,
         ),
         ..._sources.map((s) => Row(
@@ -710,6 +809,8 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
       cellColor = scheme.primary.withValues(alpha: 0.25);
     } else if (isFree) {
       cellColor = AppDesign.success(context).withValues(alpha: 0.12);
+    } else if (busySources.length < _sources.length) {
+      cellColor = AppDesign.warning(context).withValues(alpha: 0.12);
     } else {
       cellColor = scheme.error.withValues(alpha: 0.08);
     }
@@ -736,7 +837,19 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                     ? Icon(Icons.add_circle_outline,
                         size: isMobile ? 14 : 18,
                         color: AppDesign.success(context).withValues(alpha: 0.5))
-                    : Row(
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (busySources.length < _sources.length)
+                            Text(
+                              '${_sources.length - busySources.length}/${_sources.length}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                          Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: busySources
                             .take(4)
@@ -748,6 +861,8 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                                       color: s.color, shape: BoxShape.circle),
                                 ))
                             .toList(),
+                          ),
+                        ],
                       ),
           ),
         ),
@@ -763,7 +878,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
           Icon(Icons.group, size: 48, color: scheme.onSurface.withValues(alpha: 0.2)),
           const SizedBox(height: 12),
           Text(
-            'Add at least 2 timetables to see when everyone is free',
+            'Add a timetable to see when you are free, then a friend\'s to find time together',
             style: TextStyle(color: scheme.onSurfaceVariant),
             textAlign: TextAlign.center,
           ),
