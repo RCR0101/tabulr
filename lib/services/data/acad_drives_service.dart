@@ -25,7 +25,32 @@ class AcadDrivesService {
 
   /// The worker's signed link token (X-File-Token), added to file URLs:
   /// files open in a new tab, which can't send the sign-in header.
-  static String? fileToken;
+  static String? get fileToken => _fileToken;
+  static String? _fileToken;
+  static DateTime? _fileTokenAt;
+  static set fileToken(String? token) {
+    _fileToken = token;
+    _fileTokenAt = token == null ? null : clock();
+  }
+
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  /// The worker accepts a token for 24 hours (FILE_TOKEN_HOURS).
+  static bool get hasFreshToken =>
+      _fileTokenAt != null &&
+      clock().difference(_fileTokenAt!) < const Duration(hours: 20);
+
+  /// [url] as it can be opened now. Added only here: a token stored with the
+  /// file would be too old in a tab left open for a day.
+  static String withToken(String url) =>
+      fileToken == null || !url.startsWith('${AppUrls.acadDrivesBase}/')
+          ? url
+          : '$url?t=${Uri.encodeQueryComponent(fileToken!)}';
+
+  Future<void> ensureFileToken() async {
+    if (!hasFreshToken) await _refreshFileToken();
+  }
 
   /// GET from the Acad Drives worker with the user's Firebase ID token.
   static Future<http.Response> authedGet(Uri uri, Duration timeout) async {
@@ -97,9 +122,7 @@ class AcadDrivesService {
       final cached = await _localCache.read(cacheKey, maxAgeHours: _indexCacheHours);
       if (cached != null && cached.isNotEmpty) {
         final body = cached.first;
-        if (fileToken == null) {
-          await _refreshFileToken();
-        }
+        await ensureFileToken();
         return _filesCache[courseCode] = _parseShardBody(body);
       }
     }
@@ -164,7 +187,7 @@ class AcadDrivesService {
         const Duration(seconds: 10),
       );
     } catch (_) {
-      // Fallback: leave fileToken null; callers can still fetch metadata.
+      // Fallback: keep whatever token there is; callers can still fetch metadata.
     }
   }
 
@@ -176,8 +199,7 @@ class AcadDrivesService {
   ]) {
     final storagePath = file['storagePath'];
     if (storagePath is String && storagePath.isNotEmpty) {
-      file['url'] = '${AppUrls.acadDrivesBase}/$storagePath'
-          '${fileToken == null ? '' : '?t=${Uri.encodeQueryComponent(fileToken!)}'}';
+      file['url'] = '${AppUrls.acadDrivesBase}/$storagePath';
     }
     final driveFileId = file['driveFileId'];
     if (file['folderMetadata'] == null && driveFileId is String) {
@@ -192,7 +214,7 @@ class AcadDrivesService {
   Future<List<AcadFile>> fetchFilesByIds(Set<String> fileIds) async {
     if (fileIds.isEmpty) return [];
     // A session that only read the cached index has no link token yet.
-    if (fileToken == null) await _refreshFileToken();
+    await ensureFileToken();
     if (fileToken == null) await fetchAllCoursesData(refresh: true);
     // One get per id: the rules refuse queries here, which would let anyone
     // page through every file.
@@ -257,9 +279,11 @@ class AcadDrivesService {
     AdminAuditLogger().success('acad_drive_retag', fileId, tags);
   }
 
-  Future<void> submitDriveLink(Map<String, dynamic> data) {
-    return _submissionsRef.add(data);
-  }
+  /// A transaction because a plain write waits for the connection instead of
+  /// failing, and would then arrive as well as the student's second try.
+  Future<void> submitDriveLink(Map<String, dynamic> data) => _firestore
+      .runTransaction((tx) async => tx.set(_submissionsRef.doc(), data))
+      .timeout(AppDurations.saveTimeout);
 
   /// Unreviewed submissions, oldest first so the queue drains in order.
   Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> pendingSubmissions() {

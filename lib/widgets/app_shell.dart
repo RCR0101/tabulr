@@ -54,6 +54,12 @@ class AppShell extends StatefulWidget {
 
   /// Shows Acad Drives on [code], from another page.
   static void openAcadDrives(String code) {
+    requestAcadCourse(code);
+    _active?._onScreenSelected(DrawerScreen.acadDrives);
+  }
+
+  /// Sets the course Acad Drives shows next, without going there.
+  static void requestAcadCourse(String code) {
     final shell = _active;
     if (shell == null) return;
     final c = code.trim().toUpperCase();
@@ -61,7 +67,6 @@ class AppShell extends StatefulWidget {
     shell._launchCourse = c;
     AcadDrivesScreen.requestedCourse.value = null;
     AcadDrivesScreen.requestedCourse.value = c;
-    shell._onScreenSelected(DrawerScreen.acadDrives);
   }
 
   /// The tab the mounted shell is showing, or null when none is mounted.

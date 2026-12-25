@@ -384,18 +384,29 @@
     // with no such guard — a corrupt or wedged store (seen on privacy-hardened
     // browsers like Brave) can make startup hang before it ever paints. We
     // count boots that never reach first frame; after two, we assume local
-    // state is the problem and purge everything (IndexedDB incl. Firestore,
-    // Cache Storage, service workers, localStorage) before booting clean. A
-    // healthy boot clears the counter on first frame, so this never runs when
-    // things are working, and an intentional post-deploy reload resets it too.
+    // state is the problem and purge it (IndexedDB incl. Firestore, Cache
+    // Storage, service workers, localStorage) before booting clean. Timetables
+    // are always kept: a guest's exist nowhere else. So are grades that haven't
+    // reached the account. The sign-in is kept too,
+    // until a purge has failed to help. A page left while it was still loading
+    // doesn't count. A healthy boot clears the counter on first frame, so this
+    // never runs when things are working, and an intentional post-deploy reload resets it too.
     var BOOT_FAIL_KEY = 'boot_fails';
     var BOOT_FAIL_LIMIT = 2;
+    // Set by a purge, cleared by the first frame.
+    var BOOT_PURGED_KEY = 'boot_purged';
+    // Longer than this without a first frame is stuck, not slow.
+    var BOOT_STUCK_MS = 20000;
+    // The app's own keys (StorageKeys), as shared_preferences stores them.
+    var KEEP_KEYS = /^flutter\.(timetable_|user_timetable|cgpa_draft_|guest_import_declined_ids$)/;
 
     // What went wrong before the app could start. The app sends it on the next
     // visit that works (_logCrashes in lib/main.dart).
     var booted = false;
+    var bootBroke = false;
     function noteBootError(what, stack) {
       if (booted) return;
+      bootBroke = true;
       try {
         localStorage.setItem('boot_error', JSON.stringify({
           at: new Date().toISOString(), version: localStorage.getItem('app_version'),
@@ -413,7 +424,7 @@
       noteBootError(e.reason, e.reason && e.reason.stack);
     });
 
-    async function purgeLocalState() {
+    async function purgeLocalState(keepSignIn) {
       try {
         if ('serviceWorker' in navigator) {
           var regs = await navigator.serviceWorker.getRegistrations();
@@ -428,6 +439,7 @@
         if (indexedDB.databases) {
           var dbs = await indexedDB.databases();
           await Promise.all(dbs.map(function (db) {
+            if (keepSignIn && db.name === 'firebaseLocalStorageDb') return;
             return new Promise(function (resolve) {
               try {
                 var req = indexedDB.deleteDatabase(db.name);
@@ -438,7 +450,10 @@
         }
       } catch (e) {}
       try {
-        localStorage.clear();
+        Object.keys(localStorage).forEach(function (key) {
+          if (KEEP_KEYS.test(key) || (keepSignIn && key.indexOf('firebase:') === 0)) return;
+          localStorage.removeItem(key);
+        });
       } catch (e) {}
     }
 
@@ -490,10 +505,15 @@
       var bootFails = 0;
       try { bootFails = parseInt(localStorage.getItem(BOOT_FAIL_KEY) || '0', 10) || 0; } catch (e) {}
       if (bootFails >= BOOT_FAIL_LIMIT) {
-        var bootError = null;
-        try { bootError = localStorage.getItem('boot_error'); } catch (e) {}
-        await purgeLocalState();
+        var bootError = null, purgedBefore = false;
         try {
+          bootError = localStorage.getItem('boot_error');
+          purgedBefore = localStorage.getItem(BOOT_PURGED_KEY) === '1';
+        } catch (e) {}
+        await purgeLocalState(!purgedBefore);
+        bootFails = 0;
+        try {
+          localStorage.setItem(BOOT_PURGED_KEY, '1');
           localStorage.setItem(BOOT_FAIL_KEY, '0');
           localStorage.setItem('boot_error', bootError || '{"what":"two starts never reached the first frame"}');
         } catch (e) {}
@@ -501,6 +521,11 @@
         // Provisionally mark this attempt as unconfirmed; first frame clears it.
         try { localStorage.setItem(BOOT_FAIL_KEY, String(bootFails + 1)); } catch (e) {}
       }
+      // Closed or reloaded while still loading: the student left, nothing broke.
+      window.addEventListener('pagehide', function () {
+        if (booted || bootBroke || performance.now() > BOOT_STUCK_MS) return;
+        try { localStorage.setItem(BOOT_FAIL_KEY, String(bootFails)); } catch (e) {}
+      });
 
       var version = '';
       try {
@@ -538,6 +563,7 @@
           for (var k of keys) await caches.delete(k);
           localStorage.setItem('app_version', version);
           // Intentional reload — don't let the watchdog blame it as a stuck boot.
+          bootFails = 0;
           try { localStorage.setItem(BOOT_FAIL_KEY, '0'); } catch (e) {}
           window.location.reload();
           return;
@@ -603,6 +629,7 @@
       // Boot reached first frame — clear the watchdog's failure counter.
       try {
         localStorage.removeItem(BOOT_FAIL_KEY);
+        localStorage.removeItem(BOOT_PURGED_KEY);
         localStorage.removeItem('boot_error');
       } catch (e) {}
       // Only once the app runs, so it can never be what stops a start.

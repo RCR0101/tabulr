@@ -296,6 +296,24 @@ void main() {
   });
 
   // A launch path with no route must leave the user on the shell.
+  testWidgets('Back to a tab closes an open pop-up first', (tester) async {
+    await tester.pumpWidget(MaterialApp.router(
+      routeInformationParser: const AppRouteInformationParser(),
+      routerDelegate: AppRouterDelegate(home: const Scaffold(body: Text('shell'))),
+    ));
+    await tester.pumpAndSettle();
+    showDialog<void>(
+      context: AppRoutes.navigatorKey.currentContext!,
+      builder: (_) => const AlertDialog(title: Text('pop-up')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('pop-up'), findsOneWidget);
+    await AppRoutes.applyUrl(Uri.parse('/timetables'));
+    await tester.pumpAndSettle();
+    expect(find.text('pop-up'), findsNothing);
+    expect(find.text('shell'), findsOneWidget);
+  });
+
   testWidgets('an unopenable launch path lands on the shell', (tester) async {
     await tester.pumpWidget(
       MaterialApp.router(

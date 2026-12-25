@@ -145,7 +145,7 @@ abstract final class ConnectAi {
 
   static final SavedAccess _savedAccess = (
     // Forced: another device may have switched it since.
-    load: () async => (await ProfileService().load(force: true)).aiAccess,
+    load: () async => (await ProfileService().loadOrThrow(force: true)).aiAccess,
     save: (on) => ProfileService().setAiAccess(on),
   );
 
@@ -821,13 +821,22 @@ class _SavedAccessSwitch extends StatefulWidget {
 class _SavedAccessSwitchState extends State<_SavedAccessSwitch> {
   /// Null until loaded, and while saving.
   bool? _on;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    widget.access.load().then((on) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _failed = false);
+    try {
+      final on = await widget.access.load();
       if (mounted) setState(() => _on = on);
-    });
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   Future<void> _set(bool on) async {
@@ -840,7 +849,12 @@ class _SavedAccessSwitchState extends State<_SavedAccessSwitch> {
   @override
   Widget build(BuildContext context) => Material(
         type: MaterialType.transparency,
-        child: SwitchListTile(
+        child: _failed ? ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Use my saved timetables'),
+          subtitle: const Text("Couldn't check whether this is on."),
+          trailing: TextButton(onPressed: _load, child: const Text('Try again')),
+        ) : SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Use my saved timetables'),
           subtitle: const Text(

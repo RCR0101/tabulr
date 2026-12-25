@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../widgets/common/accent_panel.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -101,12 +103,19 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
   /// Who is open in the side panel.
   String? _open;
 
+  StreamSubscription<Campus>? _campusSub;
+
   @override
   void initState() {
     super.initState();
     _people = _gather();
     _data.addListener(_onData);
     _load();
+    // Any page can switch campus, not only the selector here.
+    _campusSub = CampusService.campusChangeStream.listen((_) {
+      setState(() => _open = null);
+      _load();
+    });
     _searchController.addListener(() {
       _searchDebounce.run(() {
         if (!mounted) return;
@@ -117,6 +126,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
 
   @override
   void dispose() {
+    _campusSub?.cancel();
     _data.removeListener(_onData);
     _searchDebounce.dispose();
     _searchController.dispose();
@@ -213,8 +223,6 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
               ToastService.showInfo(
                 'Switched to ${CampusService.getCampusDisplayName(campus)} campus',
               );
-              setState(() => _open = null);
-              _load();
             },
           ),
           const SizedBox(width: 4),

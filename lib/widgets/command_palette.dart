@@ -834,7 +834,10 @@ class _CommandPaletteState extends State<CommandPalette> {
               ),
         ),
     ];
-    if (q.isNotEmpty && top.isNotEmpty) {
+    // Guests have no Acad Drives.
+    if (q.isNotEmpty &&
+        top.isNotEmpty &&
+        AppDestinations.of(DrawerScreen.acadDrives).isVisible) {
       final first = top.first.$1;
       out.add(
         CommandPaletteEntry(
@@ -852,7 +855,11 @@ class _CommandPaletteState extends State<CommandPalette> {
             if (expandedQ != null) q,
             if (words.isNotEmpty) words.first,
           ],
-          onSelect: () => AppShell.openAcadDrives(first.courseCode),
+          onSelect: () {
+            AppShell.requestAcadCourse(first.courseCode);
+            // The editor has to close first, which only [onNavigate] can do.
+            widget.onNavigate(DrawerScreen.acadDrives);
+          },
         ),
       );
     }

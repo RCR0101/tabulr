@@ -2,7 +2,9 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/models/acad_file.dart';
+import 'package:timetable_maker/services/data/acad_drives_service.dart';
 import 'package:timetable_maker/services/data/drive_zip.dart';
 
 void main() {
@@ -42,5 +44,18 @@ void main() {
       return http.Response('', 200);
     }));
     expect((asked, zip.fetched), (1, 0));
+  });
+
+  test('each file is asked for with the link token of that moment', () async {
+    addTearDown(() => AcadDrivesService.fileToken = null);
+    AcadDrivesService.fileToken = 'old';
+    final zip = DriveZip([file('a', '${AppUrls.acadDrivesBase}/a'), file('b')]);
+    AcadDrivesService.fileToken = 'new';
+    final asked = <String>[];
+    await http.runWithClient(() => zip.fetch((_) {}), () => MockClient((r) async {
+      asked.add('${r.url}');
+      return http.Response('', 200);
+    }));
+    expect(asked, ['${AppUrls.acadDrivesBase}/a?t=new', 'https://x.test/b']);
   });
 }

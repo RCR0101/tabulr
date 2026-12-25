@@ -142,6 +142,14 @@ class AppDialog {
     );
   }
 
+  /// Closes the pop-up [context] is in once its work is done, unless it was
+  /// already closed: popping then would close the page behind it.
+  static void closeIfOpen(BuildContext context) {
+    if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.of(context).pop();
+    }
+  }
+
   static Future<bool> confirm({
     required BuildContext context,
     required String title,

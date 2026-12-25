@@ -7,6 +7,7 @@ import '../../models/timetable_display.dart';
 import 'auth_service.dart';
 import '../ui/theme_service.dart' as theme_service;
 import '../ui/secure_logger.dart';
+import '../ui/toast_service.dart';
 import '../../constants/app_constants.dart';
 import 'server_reads.dart';
 
@@ -19,9 +20,18 @@ class UserSettingsService extends ChangeNotifier {
 
   /// Resolved on use: `FirebaseFirestore.instance` throws before Firebase is
   /// up.
-  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
+  FirebaseFirestore get _firestore => firestoreForTest ?? FirebaseFirestore.instance;
+
+  @visibleForTesting
+  FirebaseFirestore? firestoreForTest;
 
   UserSettings? _userSettings;
+
+  /// The settings as last read from or sent to the account, and the fields
+  /// whose save failed since. Null until the account has a document.
+  Map<String, dynamic>? _sent;
+  final Set<String> _unsaved = {};
+
   bool _isLoading = false;
   bool _initialized = false;
 
@@ -88,8 +98,12 @@ class UserSettingsService extends ChangeNotifier {
       if (doc.exists && doc.data() != null) {
         // Stamped with this account: one saved during the guest window says
         // 'guest', and [isReady] would never accept it.
-        _userSettings = UserSettings.fromJson(doc.data()!).copyWith(userId: userId);
+        final stored = UserSettings.fromJson(doc.data()!);
+        _sent = stored.toJson();
+        _unsaved.clear();
+        _userSettings = stored.copyWith(userId: userId);
       } else {
+        _sent = null;
         _userSettings = UserSettings.defaultSettings(userId);
         await _saveToFirestore();
       }
@@ -119,9 +133,14 @@ class UserSettingsService extends ChangeNotifier {
     }
   }
 
+  /// Writes only the fields that changed here: another device may have changed
+  /// the rest since this one loaded them.
   Future<void> _saveToFirestore() async {
     if (_userSettings == null) return;
 
+    final owner = _userSettings!.userId;
+    final before = _sent;
+    var changed = <String>{};
     try {
       final userId = _authService.userDocId;
       if (userId == null) return;
@@ -133,12 +152,37 @@ class UserSettingsService extends ChangeNotifier {
         return;
       }
 
-      await _firestore
-          .collection(FirestoreCollections.users).doc(userId).collection(FirestoreCollections.settings).doc(FirestoreCollections.preferences)
-          .set(_userSettings!.toJson())
+      final json = _userSettings!.toJson();
+      final ref = _firestore
+          .collection(FirestoreCollections.users).doc(userId).collection(FirestoreCollections.settings).doc(FirestoreCollections.preferences);
+      if (before != null) {
+        changed = {
+          ..._unsaved,
+          for (final key in {...before.keys, ...json.keys})
+            if (jsonEncode(before[key]) != jsonEncode(json[key])) key,
+        };
+      }
+      // Before the write, so a change made while it runs is compared with this.
+      _sent = json;
+      _unsaved.clear();
+      if (before != null && changed.isEmpty) return;
+      await (before == null
+              ? ref.set(json)
+              : ref.update({
+                  for (final key in changed)
+                    key: json.containsKey(key) ? json[key] : FieldValue.delete(),
+                }))
           .timeout(AppDurations.saveTimeout);
 
     } catch (e) {
+      if (_userSettings?.userId != owner) {
+        // Another account since: this failure says nothing about its settings.
+      } else if (before == null ||
+          (e is FirebaseException && e.code == 'not-found')) {
+        _sent = null;
+      } else {
+        _unsaved.addAll(changed);
+      }
       SecureLogger.error('USER_SETTINGS', 'Error saving settings to Firestore', e);
       // Fall back to local storage
       await _saveToLocalStorage();
@@ -318,27 +362,11 @@ class UserSettingsService extends ChangeNotifier {
     return _userSettings?.completedTutorials.contains(section) ?? false;
   }
 
-  Future<void> toggleAcadDriveBookmark(String fileId) async {
-    if (!isReady) {
-      await initializeSettings(force: true);
-    }
-    if (_userSettings == null) return;
-
-    final bookmarks = {..._userSettings!.acadDriveBookmarks};
-    if (bookmarks.contains(fileId)) {
-      bookmarks.remove(fileId);
-    } else {
-      bookmarks.add(fileId);
-    }
-    _userSettings = _userSettings!.copyWith(acadDriveBookmarks: bookmarks);
-    notifyListeners();
-
-    if (_authService.isAuthenticated) {
-      await _saveToFirestore();
-    } else {
-      await _saveToLocalStorage();
-    }
-  }
+  Future<void> toggleAcadDriveBookmark(String fileId) => _change((s) {
+    final bookmarks = {...s.acadDriveBookmarks};
+    if (!bookmarks.remove(fileId)) bookmarks.add(fileId);
+    return s.copyWith(acadDriveBookmarks: bookmarks);
+  });
 
   bool isAcadDriveBookmarked(String fileId) {
     return _userSettings?.acadDriveBookmarks.contains(fileId) ?? false;
@@ -346,27 +374,11 @@ class UserSettingsService extends ChangeNotifier {
 
   Set<String> get acadDriveBookmarks => _userSettings?.acadDriveBookmarks ?? const {};
 
-  Future<void> toggleStarredCourse(String courseCode) async {
-    if (!isReady) {
-      await initializeSettings(force: true);
-    }
-    if (_userSettings == null) return;
-
-    final starred = {..._userSettings!.starredCourses};
-    if (starred.contains(courseCode)) {
-      starred.remove(courseCode);
-    } else {
-      starred.add(courseCode);
-    }
-    _userSettings = _userSettings!.copyWith(starredCourses: starred);
-    notifyListeners();
-
-    if (_authService.isAuthenticated) {
-      await _saveToFirestore();
-    } else {
-      await _saveToLocalStorage();
-    }
-  }
+  Future<void> toggleStarredCourse(String courseCode) => _change((s) {
+    final starred = {...s.starredCourses};
+    if (!starred.remove(courseCode)) starred.add(courseCode);
+    return s.copyWith(starredCourses: starred);
+  });
 
   bool isStarredCourse(String courseCode) {
     return _userSettings?.starredCourses.contains(courseCode) ?? false;
@@ -400,6 +412,11 @@ class UserSettingsService extends ChangeNotifier {
     if (!isReady) await initializeSettings(force: true);
     final settings = _userSettings;
     if (settings == null) return;
+    // The account's settings didn't load, so this could not be saved.
+    if (!isReady) {
+      ToastService.showError("Couldn't save that. Check your connection and try again.");
+      return;
+    }
     _userSettings = change(settings);
     notifyListeners();
     if (_authService.isAuthenticated) {
@@ -518,6 +535,8 @@ class UserSettingsService extends ChangeNotifier {
 
   Future<void> clearSettings() async {
     _userSettings = null;
+    _sent = null;
+    _unsaved.clear();
     // Otherwise the next account would skip loading its own settings.
     _initialized = false;
 

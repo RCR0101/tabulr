@@ -288,6 +288,15 @@ class AuthService {
       );
     }
 
+    await forgetAccount();
+    // Notify auth method chosen listeners after clearing guest mode
+    _authStateController.add(false);
+    SecureLogger.authEvent('User signed out successfully');
+  }
+
+  /// Clears what this tab holds of the account that just signed out, here or in
+  /// another tab.
+  Future<void> forgetAccount() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(StorageKeys.isAuthenticated);
@@ -304,15 +313,10 @@ class AuthService {
       // These singletons would otherwise carry over to the next account.
       onSignedOut?.call();
       await UserSettingsService().clearSettings();
-
-      // Notify auth method chosen listeners after clearing guest mode
-      _authStateController.add(false);
-      SecureLogger.authEvent('User signed out successfully');
     } catch (error) {
       // Firebase is already signed out. Cleanup can be retried on next launch,
       // so do not misreport the completed sign-out as a session failure.
       SecureLogger.error('AUTH', 'Post-sign-out cleanup failed', error);
-      _authStateController.add(false);
     }
   }
 

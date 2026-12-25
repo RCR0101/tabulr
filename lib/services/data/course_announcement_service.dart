@@ -111,7 +111,11 @@ class CourseAnnouncementService {
       confidence: confidence,
     );
 
-    await docRef.set(announcement.toFirestore());
+    // A transaction because a plain write waits for the connection instead of
+    // failing, and would then arrive as well as the student's second try.
+    await _firestore
+        .runTransaction((tx) async => tx.set(docRef, announcement.toFirestore()))
+        .timeout(AppDurations.saveTimeout);
 
     if (source.isHighOrMedium) {
       try {

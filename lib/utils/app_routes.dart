@@ -192,7 +192,10 @@ abstract final class AppRoutes {
 
     if (navigator != null &&
         navigator.canPop() &&
-        history.topRouteName != pagePathIn(uri)) {
+        // Null is the editor or a pop-up. A tab's page path is null too, so
+        // comparing the two alone would leave the pop-up open.
+        (history.topRouteName == null ||
+            history.topRouteName != pagePathIn(uri))) {
       // A pushed screen is open, so Back only closes that and leaves the tab
       // alone.
       if (history.isShowingPage) {

@@ -17,6 +17,7 @@ void main() {
   late List<String> copied;
   late bool saved;
   var saveWorks = true;
+  var loadWorks = true;
 
   Future<void> pump(WidgetTester tester, {Size size = const Size(780, 1600), Brightness b = Brightness.light}) async {
     opened = [];
@@ -43,7 +44,7 @@ void main() {
                   context,
                   open: (u) async => opened.add(u),
                   access: (
-                    load: () async => saved,
+                    load: () async => loadWorks ? saved : throw Exception('offline'),
                     save: (on) async {
                       if (saveWorks) saved = on;
                       return saveWorks;
@@ -82,6 +83,17 @@ void main() {
     expect(saved, isTrue);
     expect(toggle().value, isTrue);
     await tester.pump(const Duration(seconds: 10)); // the toast
+  });
+
+  testWidgets('a switch that could not be read is not shown as off', (tester) async {
+    loadWorks = false;
+    addTearDown(() => loadWorks = true);
+    await pump(tester);
+    expect(find.byType(Switch), findsNothing);
+    loadWorks = true;
+    saved = true;
+    await tapOn(tester, find.text('Try again'));
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
   });
 
   testWidgets('an example question is copied with one tap', (tester) async {

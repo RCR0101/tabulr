@@ -14,6 +14,7 @@ import '../services/data/course_announcement_service.dart';
 import '../services/data/reputation_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/core/timetable_service.dart';
+import '../services/ui/page_leave_warning_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import '../widgets/timetable/course_palette.dart';
@@ -301,7 +302,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
           source,
           confidence,
         ) async {
-          Navigator.pop(context);
           try {
             await _announcementService.postAnnouncement(
               title: title,
@@ -317,8 +317,10 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               confidence: confidence,
             );
             ToastService.showSuccess('Announcement posted');
+            return true;
           } catch (e) {
             ToastService.showError('Couldn\'t post announcement');
+            return false;
           }
         },
       ),
@@ -334,22 +336,23 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
       context: context,
       builder: (_) => _FlagDialog(
         onSubmit: (reason, counterSourceUrl, confidence) async {
-          Navigator.pop(context);
           final prev =
               _userStates[announcement.id] ?? const AnnouncementUserState();
-          setState(() {
-            _userStates[announcement.id] = prev.copyWith(
-              flag:
-                  () => AnnouncementFlag(
-                    uid: '',
-                    reason: reason,
-                    counterSourceUrl: counterSourceUrl,
-                    confidence: confidence,
-                    weight: 1,
-                    timestamp: DateTime.now(),
-                  ),
-            );
-          });
+          if (mounted) {
+            setState(() {
+              _userStates[announcement.id] = prev.copyWith(
+                flag:
+                    () => AnnouncementFlag(
+                      uid: '',
+                      reason: reason,
+                      counterSourceUrl: counterSourceUrl,
+                      confidence: confidence,
+                      weight: 1,
+                      timestamp: DateTime.now(),
+                    ),
+              );
+            });
+          }
           try {
             await _announcementService.submitFlag(
               announcementId: announcement.id,
@@ -358,9 +361,11 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               confidence: confidence,
             );
             ToastService.showSuccess('Flag submitted');
+            return true;
           } catch (e) {
             if (mounted) setState(() => _userStates[announcement.id] = prev);
             ToastService.showError('Couldn\'t submit flag');
+            return false;
           }
         },
       ),
@@ -372,7 +377,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
       context: context,
       builder: (_) => _AcceptCorrectionDialog(
         onSubmit: (correctionText, correctionSource) async {
-          Navigator.pop(context);
           try {
             await _announcementService.acceptCorrection(
               announcementId: announcement.id,
@@ -380,8 +384,10 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               correctionSource: correctionSource,
             );
             ToastService.showSuccess('Correction accepted');
+            return true;
           } catch (e) {
             ToastService.showError('Couldn\'t accept correction');
+            return false;
           }
         },
       ),
@@ -1214,7 +1220,8 @@ class _ReactionButton extends StatelessWidget {
 
 class _PostAnnouncementDialog extends StatefulWidget {
   final Map<String, List<String>> courseSections;
-  final Future<void> Function(
+  /// Says whether it was saved; the dialog stays open if not.
+  final Future<bool> Function(
     String title,
     String description,
     String courseCode,
@@ -1250,8 +1257,23 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
   String _confidence = 'fairly_sure';
   bool _isPosting = false;
 
+  static const _leaveSource = 'announcement';
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController.addListener(_onTyped);
+    _descriptionController.addListener(_onTyped);
+  }
+
+  void _onTyped() => PageLeaveWarningService().setUnsaved(
+    _leaveSource,
+    _titleController.text.isNotEmpty || _descriptionController.text.isNotEmpty,
+  );
+
   @override
   void dispose() {
+    PageLeaveWarningService().clear(_leaveSource);
     _titleController.dispose();
     _descriptionController.dispose();
     _sourceUrlController.dispose();
@@ -1288,12 +1310,19 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
       context: context,
       initialTime:
           _endTime ??
-          TimeOfDay(
-            hour: (_startTime?.hour ?? 9) + 1,
-            minute: _startTime?.minute ?? 0,
-          ),
+          (_startTime?.hour == 23
+              ? const TimeOfDay(hour: 23, minute: 59)
+              : TimeOfDay(
+                hour: (_startTime?.hour ?? 9) + 1,
+                minute: _startTime?.minute ?? 0,
+              )),
     );
-    if (picked != null) setState(() => _endTime = picked);
+    if (picked == null || !mounted) return;
+    if (_startTime != null && _toMinutes(picked) <= _toMinutes(_startTime!)) {
+      ToastService.showError('The end time has to be after the start time');
+      return;
+    }
+    setState(() => _endTime = picked);
   }
 
   int _toMinutes(TimeOfDay t) => t.hour * 60 + t.minute;
@@ -1319,7 +1348,7 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
       type: _selectedSourceType,
       url: url.isNotEmpty ? url : null,
     );
-    await widget.onPost(
+    final saved = await widget.onPost(
       _titleController.text.trim(),
       _descriptionController.text.trim(),
       _selectedCourse!,
@@ -1330,6 +1359,9 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
       source,
       _confidence,
     );
+    if (!mounted) return;
+    if (saved) return AppDialog.closeIfOpen(context);
+    setState(() => _isPosting = false);
   }
 
   static String _sourceTypeLabel(SourceType t) {
@@ -1413,7 +1445,9 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
                 context,
                 label: 'Title *',
                 hint: 'e.g. Quiz postponed to next week',
-              ),
+              ).copyWith(counterText: ''),
+              // This and the two below are what firestore.rules accepts.
+              maxLength: 200,
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) => setState(() {}),
             ),
@@ -1425,6 +1459,7 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
                 context,
                 label: 'Description (optional)',
               ),
+              maxLength: 2000,
               maxLines: 3,
               textCapitalization: TextCapitalization.sentences,
             ),
@@ -1532,7 +1567,8 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
                   context,
                   label: 'Source URL',
                   hint: 'https://...',
-                ),
+                ).copyWith(counterText: ''),
+                maxLength: 500,
                 keyboardType: TextInputType.url,
               ),
             ],
@@ -1579,7 +1615,7 @@ class _PostAnnouncementDialogState extends State<_PostAnnouncementDialog> {
 // -- Flag dialog --
 
 class _FlagDialog extends StatefulWidget {
-  final Future<void> Function(
+  final Future<bool> Function(
     String reason,
     String? counterSourceUrl,
     String confidence,
@@ -1612,11 +1648,14 @@ class _FlagDialogState extends State<_FlagDialog> {
     if (!_canSubmit) return;
     setState(() => _isSubmitting = true);
     final counterSource = _counterSourceController.text.trim();
-    await widget.onSubmit(
+    final saved = await widget.onSubmit(
       _reasonController.text.trim(),
       counterSource.isNotEmpty ? counterSource : null,
       _confidence,
     );
+    if (!mounted) return;
+    if (saved) return AppDialog.closeIfOpen(context);
+    setState(() => _isSubmitting = false);
   }
 
   @override
@@ -1705,7 +1744,7 @@ class _FlagDialogState extends State<_FlagDialog> {
 // -- Accept correction dialog --
 
 class _AcceptCorrectionDialog extends StatefulWidget {
-  final Future<void> Function(String correctionText, String? correctionSource)
+  final Future<bool> Function(String correctionText, String? correctionSource)
   onSubmit;
 
   const _AcceptCorrectionDialog({required this.onSubmit});
@@ -1734,10 +1773,13 @@ class _AcceptCorrectionDialogState extends State<_AcceptCorrectionDialog> {
     if (!_canSubmit) return;
     setState(() => _isSubmitting = true);
     final source = _sourceController.text.trim();
-    await widget.onSubmit(
+    final saved = await widget.onSubmit(
       _correctionController.text.trim(),
       source.isNotEmpty ? source : null,
     );
+    if (!mounted) return;
+    if (saved) return AppDialog.closeIfOpen(context);
+    setState(() => _isSubmitting = false);
   }
 
   @override

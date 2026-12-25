@@ -196,6 +196,8 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
     final scheme = Theme.of(context).colorScheme;
     final open = _openThreads.contains(r.id);
     return Container(
+      // Or a half-typed reply moves to whichever report takes this place.
+      key: ValueKey(r.id),
       margin: const EdgeInsets.only(bottom: AppDesign.spacingSm),
       child: TabulrSurface(
         padding: const EdgeInsets.all(AppDesign.spacingMd),

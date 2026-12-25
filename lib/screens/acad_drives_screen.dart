@@ -11,6 +11,7 @@ import '../services/data/user_settings_service.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/toast_service.dart';
+import '../services/ui/page_leave_warning_service.dart';
 import '../services/data/auth_service.dart';
 import '../utils/design_constants.dart';
 import '../models/acad_file.dart';
@@ -25,13 +26,12 @@ import '../widgets/common/app_button.dart';
 import '../widgets/common/app_search_field.dart';
 import '../services/data/courses_master_service.dart';
 import '../utils/page_info_helper.dart';
-import '../widgets/common/course_picker_sheet.dart';
 import '../widgets/common/app_tappable.dart';
-import '../widgets/common/app_dropdown.dart';
 import '../widgets/acad_drives/folder_tree.dart';
 import '../widgets/acad_drives/file_card.dart';
 import '../widgets/acad_drives/course_row.dart';
 import '../widgets/acad_drives/drive_style.dart';
+import '../widgets/acad_drives/submit_drive_dialog.dart';
 
 enum CourseSortOption { nameAsc, nameDesc, fileCountAsc, fileCountDesc, pyqDesc }
 
@@ -83,7 +83,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   bool _coursesFailed = false;
   bool _filesFailed = false;
 
-  bool _isSubmitting = false;
   String _searchQuery = '';
   CourseSortOption _courseSortOption = CourseSortOption.fileCountDesc;
   FileSortOption _fileSortOption = FileSortOption.yearDesc;
@@ -103,13 +102,17 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   final TextEditingController _driveLinkController = TextEditingController();
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _contributorController = TextEditingController();
-  // Optional hints: a course pins the whole drive to it when it syncs.
-  String? _submitCourse;
-  AcadResourceType? _submitType;
 
   @override
   void initState() {
     super.initState();
+    _onReturn = AppLifecycleListener(
+      onResume: () {
+        if (_courseFiles.isNotEmpty || _bookmarkedFiles.isNotEmpty) {
+          _drivesService.ensureFileToken();
+        }
+      },
+    );
     _loadEnrolledCourses();
     AcadDrivesScreen.requestedCourse.addListener(_onRequestedCourse);
     final initial = widget.initialCourse?.trim().toUpperCase();
@@ -149,8 +152,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
   }
 
+  /// Renews an old link token when the tab is opened again, so the next file
+  /// opens at once.
+  late final AppLifecycleListener _onReturn;
+
   @override
   void dispose() {
+    _onReturn.dispose();
     CommandPaletteActions.unregister(DrawerScreen.acadDrives);
     _searchController.dispose();
     _driveLinkController.dispose();
@@ -461,18 +469,24 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
   (Object, List<AcadFile>)? _filesMemo;
 
-  void _openFile(AcadFile file, String type) async {
+  Future<void> _openFile(AcadFile file, String type) async {
     if (kIsWeb) {
       final url = type == 'drive' ? file.driveLink : file.url;
       if (url != null) {
-        web_utils.openUrl(url);
+        // Awaited only when it has to be: some browsers block a tab that opens
+        // long after the tap.
+        if (type != 'drive' && !AcadDrivesService.hasFreshToken) {
+          await _drivesService.ensureFileToken();
+        }
+        web_utils.openUrl(AcadDrivesService.withToken(url));
       } else {
         ToastService.showError('File URL not available');
       }
     }
   }
 
-  bool _isDownloading = false;
+  /// The zip being made. Cancelling lets go of it, so another can start.
+  DriveZip? _zip;
 
   /// The files a zip download left out, each with a plain reason and, where
   /// there is a link, a button to open that one file directly.
@@ -511,7 +525,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                   : IconButton(
                       tooltip: 'Open this file',
                       icon: const Icon(Icons.open_in_new_rounded),
-                      onPressed: () => launchUrl(Uri.parse(f.url!), mode: LaunchMode.externalApplication),
+                      onPressed: () => launchUrl(Uri.parse(AcadDrivesService.withToken(f.url!)), mode: LaunchMode.externalApplication),
                     ),
             );
           },
@@ -521,7 +535,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
   /// Every recent paper and solution for one exam, in a zip to keep offline.
   Future<void> _saveExamPack(String code, String exam) async {
-    if (_isDownloading) return;
+    if (_zip != null) return;
     final AcadCourseFiles course;
     try {
       course = await _drivesService.fetchCourseFiles(code);
@@ -549,7 +563,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       ToastService.showError('Mass download is only available on web');
       return;
     }
-    if (_isDownloading) return;
+    if (_zip != null) return;
 
     final zip = DriveZip(folderTree.collectAllFiles());
     final failures = zip.failures;
@@ -559,7 +573,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       return;
     }
 
-    _isDownloading = true;
+    _zip = zip;
+    final navigator = Navigator.of(context);
     final total = zip.total;
     final progressNotifier = ValueNotifier<String>('Preparing $total files…');
     final progressValue = ValueNotifier<double>(0);
@@ -599,7 +614,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                   variant: AppButtonVariant.ghost,
                   onTap: () {
                     zip.cancelled = true;
+                    _zip = null;
                     Navigator.of(ctx).pop();
+                    ToastService.showInfo('Download cancelled');
                   },
                 ),
               ],
@@ -608,18 +625,18 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
 
     try {
+      await _drivesService.ensureFileToken();
       await zip.fetch((done) {
         progressValue.value = done / total;
         progressNotifier.value = 'Downloading $done/$total files…';
       });
 
-      if (zip.cancelled) {
-        ToastService.showInfo('Download cancelled');
-        return;
-      }
+      // Cancel has closed the pop-up, here and below: popping again would
+      // close the page.
+      if (zip.cancelled) return;
 
       if (zip.fetched == 0) {
-        if (mounted) Navigator.of(context).pop();
+        navigator.pop();
         ToastService.showError('None of the ${failures.length} files could be downloaded',
             actionLabel: 'See why', onAction: () => _showDownloadFailures(failures));
         return;
@@ -631,7 +648,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       await Future.delayed(const Duration(milliseconds: 50));
 
       final zipBytes = await zip.encode();
-      if (mounted) Navigator.of(context).pop();
+      if (zip.cancelled) return;
+      navigator.pop();
 
       if (zipBytes == null) {
         ToastService.showError('Couldn\'t create zip file');
@@ -649,13 +667,14 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             actionLabel: 'See which', onAction: () => _showDownloadFailures(failures));
       }
     } catch (e) {
-      if (mounted) Navigator.of(context).pop();
+      if (zip.cancelled) return;
+      navigator.pop();
       SecureLogger.error('UI', 'Download failed', e);
       ToastService.showError(
         'The download didn\'t finish. Check your connection and try again.',
       );
     } finally {
-      _isDownloading = false;
+      if (identical(_zip, zip)) _zip = null;
       progressNotifier.dispose();
       progressValue.dispose();
     }
@@ -831,140 +850,18 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       ToastService.showInfo('Sign in with your BITS email to submit a drive link.');
       return;
     }
-    _submitCourse = _selectedCourse;
-    _submitType = null;
-    return AppDialog.adaptive(
+    // The fields live on this page: a reconnect must not rebuild it under them.
+    PageLeaveWarningService().setUnsaved('acadDrives', true);
+    await AppDialog.open<void>(
       context: context,
-      title: 'Share your notes or papers',
-      subtitle: 'Goes live for everyone once it is checked',
-      icon: Icons.cloud_upload_outlined,
-      content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _driveLinkController,
-              decoration: AppDesign.inputDecoration(
-                context,
-                label: 'Google Drive Link *',
-                hint: 'https://drive.google.com/file/d/...',
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _titleController,
-              decoration: AppDesign.inputDecoration(
-                context,
-                label: 'Title *',
-                hint: 'e.g., Algorithm Analysis Notes',
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _contributorController,
-              decoration: AppDesign.inputDecoration(
-                context,
-                label: 'Contributor Name *',
-                hint: 'Your name as it should appear',
-              ),
-            ),
-            const SizedBox(height: 16),
-            StatefulBuilder(
-              builder: (context, setDialogState) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.school_outlined, size: 18),
-                    label: Text(_submitCourse == null
-                        ? 'Course (optional, leave empty for a multi-course drive)'
-                        : 'Course: $_submitCourse'),
-                    onPressed: () async {
-                      final picked = await showCoursePicker(context, title: 'Which course is this for?');
-                      if (picked == null || picked.isEmpty) return;
-                      setDialogState(() => _submitCourse = picked.first.courseCode);
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  AppDropdown<AcadResourceType?>(
-                    isExpanded: true,
-                    value: _submitType,
-                    decoration: AppDesign.inputDecoration(
-                      context,
-                      label: 'What is it? (optional)',
-                    ),
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('A mix / not sure')),
-                      for (final t in AcadResourceType.values)
-                        if (t != AcadResourceType.other)
-                          DropdownMenuItem(value: t, child: Text(t.label)),
-                    ],
-                    onChanged: (t) => setDialogState(() => _submitType = t),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      actions: [
-        AppButton(
-          label: 'Cancel',
-          variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.of(context).pop(),
-        ),
-        AppButton(label: 'Submit', onTap: _isSubmitting ? null : _submitLink),
-      ],
+      builder: (_) => SubmitDriveDialog(
+        link: _driveLinkController,
+        title: _titleController,
+        contributor: _contributorController,
+        course: _selectedCourse,
+      ),
     );
-  }
-
-  Future<void> _submitLink() async {
-    if (_driveLinkController.text.isEmpty ||
-        _titleController.text.isEmpty ||
-        _contributorController.text.isEmpty) {
-      ToastService.showError('Please fill in all required fields');
-      return;
-    }
-
-    setState(() {
-      _isSubmitting = true;
-    });
-
-    try {
-      final authService = AuthService();
-      final userEmail = authService.userEmail;
-
-      final submissionData = {
-        'driveLink': _driveLinkController.text.trim(),
-        'title': _titleController.text.trim(),
-        'contributorName': _contributorController.text.trim(),
-        'submittedBy': userEmail ?? 'anonymous',
-        'status': 'pending',
-        'submittedAt': FieldValue.serverTimestamp(),
-        if (_submitCourse != null) 'courseCode': _submitCourse,
-        if (_submitType != null) 'resourceType': _submitType!.key,
-      };
-
-      await _drivesService.submitDriveLink(submissionData);
-
-      ToastService.showSuccess(
-        'Thank you! Your submission has been received and is pending approval.',
-      );
-
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-
-      _driveLinkController.clear();
-      _titleController.clear();
-      _contributorController.clear();
-    } catch (e) {
-      SecureLogger.error('UI', 'Failed to submit', e);
-      ToastService.showError(
-        'Couldn\'t send that link. Check your connection and try again.',
-      );
-    } finally {
-      setState(() {
-        _isSubmitting = false;
-      });
-    }
+    PageLeaveWarningService().clear('acadDrives');
   }
 
   String _formatFileSize(int bytes) {

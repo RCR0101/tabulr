@@ -1,13 +1,21 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
+import 'package:timetable_maker/widgets/app_destinations.dart';
 import 'package:timetable_maker/widgets/app_tools.dart';
 import 'package:timetable_maker/widgets/command_palette.dart';
 
 import '../helpers/layout_audit.dart';
+
+class _Auth extends Mock implements FirebaseAuth {}
+
+class _User extends Mock implements User {}
 
 void main() {
   tearDown(() {
@@ -118,12 +126,8 @@ void main() {
       find.text('CS F211 · Data Structures and Algorithms'),
       findsOneWidget,
     );
-    expect(find.text('Past papers: CS F211'), findsOneWidget);
-
-    // Multi-word intent query ("dsa pyq") narrows to past papers.
-    await tester.enterText(find.byType(TextField), 'dsa pyq');
-    await tester.pumpAndSettle();
-    expect(find.text('Past papers: CS F211'), findsOneWidget);
+    // Acad Drives is for signed-in students, so a guest isn't offered it.
+    expect(find.text('Past papers: CS F211'), findsNothing);
 
     // Campus switching action.
     await tester.enterText(find.byType(TextField), '> pilani');
@@ -135,6 +139,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('How many electives do I need?'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('past papers go through the page, so the editor can close first', (tester) async {
+    CoursesMasterService().seedForTest([
+      CourseMasterEntry(
+        courseCode: 'CS F211',
+        title: 'Data Structures and Algorithms',
+        credits: 4,
+        type: 'Normal',
+      ),
+    ]);
+    final auth = _Auth();
+    when(() => auth.currentUser).thenReturn(_User());
+    AuthService().authForTest = auth;
+    addTearDown(() => AuthService().authForTest = null);
+    final went = <DrawerScreen>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => CommandPalette.show(context, onNavigate: went.add, currentScreen: null),
+          child: const Text('go'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    // Multi-word intent query ("dsa pyq") narrows to past papers.
+    await tester.enterText(find.byType(TextField), 'dsa pyq');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Past papers: CS F211'));
+    await tester.pumpAndSettle();
+    expect(went, [DrawerScreen.acadDrives]);
   });
 
   test('CommandPaletteActions registers and clears AppTool context entries', () {

@@ -6,6 +6,7 @@ import '../services/ui/toast_service.dart';
 import '../utils/branch_constants.dart' as branch_constants;
 import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../utils/page_info_helper.dart';
@@ -31,6 +32,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _secondaryBranch;
   String? _semester;
   bool _loading = true;
+  bool _loadFailed = false;
   bool _saving = false;
 
   @override
@@ -46,9 +48,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _load() async {
-    final p = await _service.load();
+    final UserProfile p;
+    try {
+      p = await _service.loadOrThrow();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() {
+      _loadFailed = false;
       _idController.text = p.studentId;
       _primaryBranch = p.primaryBranch;
       _secondaryBranch = p.secondaryBranch;
@@ -97,6 +111,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   constraints: const BoxConstraints(maxWidth: 620),
                   child: const GenericListSkeleton(count: 4),
                 ),
+              )
+              : _loadFailed
+              ? EmptyStateWidget(
+                icon: Icons.cloud_off_outlined,
+                title: "Couldn't load your profile",
+                subtitle: 'Check your connection, then try again.',
+                actionLabel: 'Try again',
+                actionIcon: Icons.refresh_rounded,
+                onAction: () {
+                  setState(() => _loading = true);
+                  _load();
+                },
               )
               : Center(
                 child: ConstrainedBox(

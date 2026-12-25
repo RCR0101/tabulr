@@ -1,10 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/services/data/auth_service.dart';
+import 'package:timetable_maker/widgets/common/app_button.dart';
 import 'package:timetable_maker/widgets/acad_drives/file_card.dart';
 import 'package:timetable_maker/screens/acad_drives_screen.dart';
 import 'package:timetable_maker/constants/app_constants.dart';
@@ -35,6 +42,27 @@ final _client = MockClient((req) async {
   return http.Response('', 404);
 });
 
+class _Auth extends Mock implements FirebaseAuth {}
+
+class _User extends Mock implements User {}
+
+/// Holds the submission until [answer] completes.
+class _SlowDb extends FakeFirebaseFirestore {
+  final answer = Completer<void>();
+  int sent = 0;
+
+  @override
+  Future<T> runTransaction<T>(
+    TransactionHandler<T> transactionHandler, {
+    Duration timeout = const Duration(seconds: 30),
+    int maxAttempts = 5,
+  }) async {
+    sent++;
+    await answer.future;
+    return super.runTransaction(transactionHandler);
+  }
+}
+
 int _builtFileCards() => find
     .byType(FileCard, skipOffstage: false)
     .evaluate()
@@ -61,17 +89,85 @@ void main() {
       {'contributor': 'Asha'},
     );
     expect(f['url'], '${AppUrls.acadDrivesBase}/tabulr_drives/x.pdf');
-    // Signed in: the worker's link token rides along, since a new tab can't
-    // send the sign-in header.
-    AcadDrivesService.fileToken = 'f1H.9.s+g';
-    addTearDown(() => AcadDrivesService.fileToken = null);
-    expect(
-      AcadDrivesService.normalizeFile({'storagePath': 'a.pdf'})['url'],
-      '${AppUrls.acadDrivesBase}/a.pdf?t=f1H.9.s%2Bg',
-    );
     expect(f['folderMetadata'], {'drive_link': 'https://drive.google.com/file/d/g1/view'});
     expect(f['contributor'], 'Asha');
   });
+
+  test('a file link carries the current token, renewed before it runs out', () async {
+    var now = DateTime(2026, 12, 1, 9);
+    AcadDrivesService.clock = () => now;
+    addTearDown(() {
+      AcadDrivesService.clock = DateTime.now;
+      AcadDrivesService.fileToken = null;
+    });
+    const url = '${AppUrls.acadDrivesBase}/a.pdf';
+    var asked = 0;
+    await http.runWithClient(() async {
+      await AcadDrivesService().ensureFileToken();
+      expect(AcadDrivesService.withToken(url), '$url?t=f1H.1.s%2Bg');
+      await AcadDrivesService().ensureFileToken();
+      expect(asked, 1);
+      now = now.add(const Duration(hours: 23));
+      await AcadDrivesService().ensureFileToken();
+      expect(AcadDrivesService.withToken(url), '$url?t=f1H.2.s%2Bg');
+    }, () => MockClient((_) async =>
+        http.Response('', 200, headers: {'x-file-token': 'f1H.${++asked}.s+g'})));
+    // Other sites never see it.
+    expect(AcadDrivesService.withToken('https://drive.google.com/x'), 'https://drive.google.com/x');
+  });
+
+  for (final cancelled in [false, true]) {
+    testWidgets('sharing a drive twice sends it once and keeps the page (cancelled: $cancelled)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      final user = _User();
+      when(() => user.email).thenReturn('x@hyderabad.bits-pilani.ac.in');
+      when(() => user.uid).thenReturn('u');
+      when(user.getIdToken).thenAnswer((_) async => 't');
+      final auth = _Auth();
+      when(() => auth.currentUser).thenReturn(user);
+      final db = _SlowDb();
+      AuthService().authForTest = auth;
+      AcadDrivesService().firestoreForTest = db;
+      addTearDown(() {
+        tester.view.reset();
+        AuthService().authForTest = null;
+        AcadDrivesService().firestoreForTest = null;
+      });
+      await http.runWithClient(() async {
+        await tester.pumpWidget(const MaterialApp(home: AcadDrivesScreen()));
+        await _settle(tester);
+        await tester.tap(find.text('Share a drive').first);
+        await _settle(tester);
+        final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
+        await tester.enterText(fields.at(0), 'drive.google.com/x');
+        await tester.enterText(fields.at(1), 'Notes');
+        await tester.enterText(fields.at(2), 'Me');
+        await tester.tap(find.text('Submit'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(db.sent, 0, reason: 'the rules refuse a link without https');
+
+        await tester.enterText(fields.at(0), 'https://drive.google.com/x');
+        // Twice before the page can redraw, then again while it sends.
+        await tester.tap(find.text('Submit'));
+        await tester.tap(find.text('Submit'));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tapAt(tester.getCenter(find.byType(AppButton).last));
+        if (cancelled) await tester.tap(find.text('Cancel'));
+        // Answered while the pop-up is still fading out.
+        db.answer.complete();
+        await tester.pump(const Duration(milliseconds: 20));
+        await _settle(tester);
+
+        expect(db.sent, 1);
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(AcadDrivesScreen), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 10));
+      }, () => _client);
+    });
+  }
 
   testWidgets('a 3,000-file course builds only the rows on screen', (tester) async {
     SharedPreferences.setMockInitialValues({});

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../../models/acad_file.dart';
 import '../../utils/download_failure.dart';
+import 'acad_drives_service.dart';
 
 typedef DownloadFailure = ({String path, String? url, String reason});
 
@@ -50,7 +51,9 @@ class DriveZip {
         continue;
       }
       try {
-        final response = await http.get(uri).timeout(const Duration(minutes: 2));
+        final response = await http
+            .get(Uri.parse(AcadDrivesService.withToken('$uri')))
+            .timeout(const Duration(minutes: 2));
         if (cancelled) return;
         if (response.statusCode == 200) {
           _fetched.add((path: path, bytes: response.bodyBytes));

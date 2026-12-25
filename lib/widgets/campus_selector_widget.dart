@@ -89,7 +89,7 @@ class _CampusSelectorWidgetState extends State<CampusSelectorWidget> {
             if (!confirmed) return;
           }
           await CampusService.setCampus(campus);
-          setState(() {});
+          if (mounted) setState(() {});
           widget.onCampusChanged?.call(campus);
         }
       },

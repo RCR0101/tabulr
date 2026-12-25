@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/bug_report.dart';
 import '../utils/datetime_utils.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/bug_report_service.dart';
+import '../services/ui/page_leave_warning_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import '../widgets/bug_status_chip.dart';
@@ -38,6 +40,27 @@ class _BugReportScreenState extends State<BugReportScreen> {
   /// open so the screen doesn't hold a listener per row.
   final Set<String> _openThreads = {};
 
+  static const _leaveSource = 'bugReport';
+
+  /// When each report's conversation was last opened on this device.
+  SharedPreferences? _prefs;
+  static String _readKey(BugReport r) => 'bug_report_read_${r.id}';
+
+  bool _hasNewReply(BugReport r) =>
+      r.hasUnreadForUser &&
+      r.lastAdminReplyAt!.millisecondsSinceEpoch >
+          (_prefs?.getInt(_readKey(r)) ?? 0);
+
+  void _toggleThread(BugReport r) {
+    // On closing too: a reply may have come while it was open.
+    if (r.lastAdminReplyAt case final at?) {
+      _prefs?.setInt(_readKey(r), at.millisecondsSinceEpoch);
+    }
+    setState(() {
+      if (!_openThreads.remove(r.id)) _openThreads.add(r.id);
+    });
+  }
+
   // Cached so form rebuilds don't re-subscribe and flash the loading state.
   Stream<List<BugReport>>? _reportsStream;
 
@@ -47,10 +70,20 @@ class _BugReportScreenState extends State<BugReportScreen> {
     if (_auth.isAuthenticated) {
       _reportsStream = _service.myReports();
     }
+    _descController.addListener(
+      () => PageLeaveWarningService().setUnsaved(
+        _leaveSource,
+        _descController.text.isNotEmpty,
+      ),
+    );
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) setState(() => _prefs = prefs);
+    });
   }
 
   @override
   void dispose() {
+    PageLeaveWarningService().clear(_leaveSource);
     _descController.dispose();
     super.dispose();
   }
@@ -236,6 +269,16 @@ class _BugReportScreenState extends State<BugReportScreen> {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const GenericListSkeleton(count: 3);
         }
+        if (snapshot.hasError) {
+          return const Padding(
+            padding: EdgeInsets.only(top: AppDesign.spacingLg),
+            child: EmptyStateWidget(
+              icon: Icons.cloud_off_outlined,
+              title: "Couldn't load your reports",
+              subtitle: 'They are safe. Check your connection and open this page again.',
+            ),
+          );
+        }
         final reports = snapshot.data ?? const <BugReport>[];
         if (reports.isEmpty) {
           return const Padding(
@@ -283,6 +326,8 @@ class _BugReportScreenState extends State<BugReportScreen> {
     final scheme = Theme.of(context).colorScheme;
     final open = _openThreads.contains(r.id);
     return Container(
+      // Or a half-typed reply moves to whichever report takes this place.
+      key: ValueKey(r.id),
       margin: const EdgeInsets.only(bottom: AppDesign.spacingSm),
       padding: const EdgeInsets.all(AppDesign.spacingMd),
       decoration: AppDesign.cardDecoration(context),
@@ -315,7 +360,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
                 ),
               ),
               const Spacer(),
-              if (r.hasUnreadForUser && !open) ...[
+              if (_hasNewReply(r) && !open) ...[
                 Text(
                   'New reply',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -326,10 +371,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
                 const SizedBox(width: AppDesign.spacingSm),
               ],
               TextButton.icon(
-                onPressed:
-                    () => setState(() {
-                      if (!_openThreads.remove(r.id)) _openThreads.add(r.id);
-                    }),
+                onPressed: () => _toggleThread(r),
                 icon: Icon(
                   open ? Icons.expand_less : Icons.forum_outlined,
                   size: 18,

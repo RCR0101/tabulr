@@ -25,6 +25,7 @@ import 'services/data/preferences_service.dart';
 import 'services/data/config_service.dart';
 import 'services/data/user_settings_service.dart';
 import 'models/user_settings.dart' as user_settings;
+import 'services/data/acad_drives_service.dart';
 import 'services/data/admin_service.dart';
 import 'services/ui/secure_logger.dart';
 import 'services/ui/performance_monitor.dart';
@@ -121,6 +122,7 @@ Future<void> _start() async {
   AuthService.onSignedOut = () {
     TutorialService().reset();
     CommandPaletteActions.setSavedTimetables(const []);
+    AcadDrivesService.fileToken = null;
   };
   AuthService().initialize().catchError((e) {
     SecureLogger.error('STARTUP', 'Failed to initialize auth', e);
@@ -288,7 +290,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
     await Future.wait([
       ConfigService().loadSemesterDates(),
       CoursesMasterService().loadForCampus().catchError((_) {}),
-      UserSettingsService().initializeSettings(force: true),
+      _syncThemeFromFirestore(),
       ProfileService().load(),
     ]);
     if (mounted && !PageLeaveWarningService().hasUnsavedChanges) {
@@ -320,7 +322,10 @@ class _AuthWrapperState extends State<AuthWrapper> {
           _syncThemeFromFirestore();
         }
         if (mounted) setState(() {});
-      } else if (!_wasPreviouslyAuthenticated) {
+      } else if (!_wasPreviouslyAuthenticated || _syncedUid != null) {
+        // Another tab may have signed out, so this one still holds the account.
+        if (_syncedUid != null) unawaited(_authService.forgetAccount());
+        _wasPreviouslyAuthenticated = false;
         // Signing out drops the cached settings, so the next sign-in has to
         // reload them even when it is the same account coming back.
         _syncedUid = null;
@@ -346,7 +351,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
     final userSettingsService = UserSettingsService();
     await userSettingsService.initializeSettings(force: true);
     final settings = userSettingsService.userSettings;
-    if (settings != null) {
+    // Defaults standing in for settings that didn't load must not replace the
+    // theme. Guests keep theirs on the device.
+    if (settings != null &&
+        _authService.isAuthenticated &&
+        userSettingsService.isReady) {
       final themeService = theme_service.ThemeService();
       await themeService.setTheme(settings.themeVariant);
       final flutterMode = switch (settings.themeMode) {

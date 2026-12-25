@@ -14,7 +14,10 @@ class ProfileService extends ChangeNotifier {
   factory ProfileService() => _instance;
   ProfileService._internal();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  FirebaseFirestore get _firestore => firestoreForTest ?? FirebaseFirestore.instance;
+
+  @visibleForTesting
+  FirebaseFirestore? firestoreForTest;
   final AuthService _auth = AuthService();
 
   final AccountScopedCache<UserProfile> _cache =
@@ -33,25 +36,29 @@ class ProfileService extends ChangeNotifier {
   }
 
   /// Loads the profile from Firestore into [cached]. Safe to call at startup;
-  /// idempotent unless [force].
+  /// idempotent unless [force]. Empty when it can't be read.
   Future<UserProfile> load({bool force = false}) async {
+    try {
+      return await loadOrThrow(force: force);
+    } catch (e) {
+      SecureLogger.error('PROFILE', 'Failed to load profile', e);
+      return UserProfile.empty;
+    }
+  }
+
+  /// [load] for anything that lets the student save over the profile, where a
+  /// failed read must not look like an empty one.
+  Future<UserProfile> loadOrThrow({bool force = false}) async {
     final uid = _auth.userDocId;
     if (uid == null) return UserProfile.empty;
     final cached = _cache.read(uid);
     if (cached != null && !force) return cached;
 
-    final ref = _docRef(uid);
-    final UserProfile profile;
-    try {
-      final snap = await ref.read();
-      profile = snap.exists && snap.data() != null
-          ? UserProfile.fromMap(snap.data()!)
-          : UserProfile.empty;
-    } catch (e) {
-      // Not cached: the next caller tries again.
-      SecureLogger.error('PROFILE', 'Failed to load profile', e);
-      return UserProfile.empty;
-    }
+    // A failure is not cached: the next caller tries again.
+    final snap = await _docRef(uid).read();
+    final profile = snap.exists && snap.data() != null
+        ? UserProfile.fromMap(snap.data()!)
+        : UserProfile.empty;
     _cache.write(uid, profile);
     notifyListeners();
     return profile;
