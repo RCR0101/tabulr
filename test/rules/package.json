@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project tabulr-rules-test 'node rules.test.mjs'"
+    "test": "firebase emulators:exec --only firestore,storage --project tabulr-rules-test 'node rules.test.mjs'"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

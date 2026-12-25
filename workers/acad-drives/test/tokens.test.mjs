@@ -8,7 +8,7 @@ registerHooks({
     ? { shortCircuit: true, url: 'data:text/javascript,export class DurableObject{constructor(c,e){this.ctx=c;this.env=e}}' }
     : next(s, ctx)),
 });
-const { signFileToken, verifyFileToken, userIdFor, contain, overDaily, isBlocked, Meter } = await import('../src/index.js');
+const { default: worker, signFileToken, verifyFileToken, userIdFor, contain, overDaily, isBlocked, Meter } = await import('../src/index.js');
 const { DAILY } = await import('../src/meter.js');
 
 const S = 'secret';
@@ -90,6 +90,59 @@ test('a refusal is remembered, and a broken counter lets people in', async () =>
   assert.equal(await overDaily(env(() => { throw new Error('down'); }), 'y', 'file'), null);
 });
 
+/** The Worker over a bucket that, like R2, finds an object under any Unicode spelling of its key. */
+async function site(objects, list) {
+  const stored = new Map(Object.entries(objects).map(([k, v]) => [k.normalize('NFC'), v]));
+  const env = {
+    FILE_SECRET: S,
+    FILE_LIMIT: { limit: async () => ({ success: true }) }, META_LIMIT: { limit: async () => ({ success: true }) },
+    METER: { idFromName: () => 0, get: () => ({ take: async () => null }) },
+    BUCKET: { get: async (k) => {
+      if (k === 'tabulr_private/blocked.json') return list();
+      const body = stored.get(k.normalize('NFC'));
+      return body ? { body, size: body.length, httpEtag: '"e"', writeHttpMetadata() {} } : null;
+    } },
+  };
+  const t = encodeURIComponent(await signFileToken('f20230001H', S));
+  return async (path, init) => (await worker.fetch(new Request(`https://x/${path}?t=${t}`, init), env, { waitUntil() {} })).status;
+}
+const hashOf = async (p) => (await import('node:crypto')).createHash('sha256').update(p.normalize('NFC')).digest('hex').slice(0, 16);
+
+// First: the list is remembered once read, for every later test in this file.
+test('no file opens until the list of hidden files has been read once', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'error', (m) => logged.push(m));
+  let list = async () => { throw new Error('down'); };
+  const get = await site({ 'd/notes.pdf': 'NOTES' }, () => list());
+  assert.equal(await get('d/notes.pdf'), 503);
+  list = async () => null;
+  assert.equal(await get('d/notes.pdf'), 503);
+  assert.match(logged[0], /unreadable/);
+  assert.match(logged[1], /missing/);
+  list = async () => ({ json: async () => [] }); // nothing hidden is a list too
+  assert.equal(await get('d/notes.pdf'), 200);
+});
+
+test('a hidden file stays shut under every spelling of its address', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3_600_000 }); // the list above is stale
+  const marks = 'd/K1/marks \u00e9.xlsx';
+  const list = [await hashOf(marks)];
+  const get = await site({ [marks]: 'MARKS', 'd/K1/notes \u00e9.pdf': 'NOTES' }, async () => ({ json: async () => list }));
+  const url = encodeURI(marks);
+  for (const init of [{}, { method: 'HEAD' }, { headers: { Range: 'bytes=0-1' } }]) assert.equal(await get(url, init), 404);
+  assert.equal(await get(encodeURI(marks.normalize('NFD'))), 404);
+  assert.equal(await get(encodeURI(marks.replace('K', '\u212a'))), 404); // Kelvin sign
+  for (const other of [encodeURIComponent(marks), encodeURIComponent(url), url.toLowerCase(), `${url}/`, `/${url}`]) assert.equal(await get(other), 404);
+  assert.equal(await get(encodeURI('d/K1/notes \u00e9.pdf'.normalize('NFD'))), 200);
+});
+
+test("files' extracted text is not served", async () => {
+  // 401 would mean the address is open to anyone signed in.
+  const get = await site({ 'tabulr_meta/acad-drives/text/f1.txt': 'MARKS' }, async () => ({ json: async () => [] }));
+  assert.equal(await get('tabulr_meta/acad-drives/text/f1.txt'), 404);
+  assert.equal(await get('tabulr_meta/acad-drives-index.json'), 401);
+});
+
 test('a file taken down stays shut to people who kept its address', async () => {
   const { createHash } = await import('node:crypto');
   // As pathHash in scripts/acad-drives/acad-drive-master.js.
@@ -97,8 +150,8 @@ test('a file taken down stays shut to people who kept its address', async () => 
   let list = [hash('tabulr_drives/CS_F111/D1/marks é.xlsx')];
   let broken = false;
   const env = { BUCKET: { get: async () => { if (broken) throw new Error('down'); return { json: async () => list }; } } };
-  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/marks é.xlsx', 1e12), true);
-  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/notes.pdf', 1e12), false);
+  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/marks é.xlsx', 3e12), true);
+  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/notes.pdf', 3e12), false);
   broken = true; // a failed refresh keeps the last list
-  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/marks é.xlsx', 2e12), true);
+  assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/marks é.xlsx', 4e12), true);
 });

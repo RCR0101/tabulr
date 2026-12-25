@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart' show TimeOfDay;
 import '../../models/announcement_flag.dart';
 import '../../models/announcement_source.dart';
@@ -161,6 +162,15 @@ class CourseAnnouncementService {
     });
   }
 
+  /// The announcement a vote, flag or verification is on. Null when it is
+  /// stored anywhere else: the searches below look in every collection of that
+  /// name, and only the server writes the ones under announcements.
+  @visibleForTesting
+  static String? announcementIdOf(DocumentReference<Object?> ref) =>
+      ref.path.startsWith('${FirestoreCollections.announcements}/')
+          ? ref.parent.parent?.id
+          : null;
+
   /// The caller's own votes, flags and verifications for [announcementIds].
   /// Queries by user, so reads don't grow with the feed.
   Future<Map<String, AnnouncementUserState>> fetchUserStates(
@@ -169,10 +179,6 @@ class CourseAnnouncementService {
     if (uid == null || announcementIds.isEmpty) return {};
 
     final wanted = announcementIds.toSet();
-
-    // The announcement id is the parent of the {votes,flags,verifications} doc.
-    String? announcementIdOf(DocumentSnapshot<Map<String, dynamic>> doc) =>
-        doc.reference.parent.parent?.id;
 
     Future<QuerySnapshot<Map<String, dynamic>>> mine(String group) =>
         _firestore.collectionGroup(group).where('uid', isEqualTo: uid).get();
@@ -185,13 +191,13 @@ class CourseAnnouncementService {
 
     final votes = <String, int?>{};
     for (final doc in snaps[0].docs) {
-      final id = announcementIdOf(doc);
+      final id = announcementIdOf(doc.reference);
       if (id != null && wanted.contains(id)) votes[id] = doc.data()['vote'] as int?;
     }
 
     final flags = <String, AnnouncementFlag>{};
     for (final doc in snaps[1].docs) {
-      final id = announcementIdOf(doc);
+      final id = announcementIdOf(doc.reference);
       if (id != null && wanted.contains(id)) {
         flags[id] = AnnouncementFlag.fromFirestore(doc);
       }
@@ -199,7 +205,7 @@ class CourseAnnouncementService {
 
     final verifications = <String, AnnouncementVerification>{};
     for (final doc in snaps[2].docs) {
-      final id = announcementIdOf(doc);
+      final id = announcementIdOf(doc.reference);
       if (id != null && wanted.contains(id)) {
         verifications[id] = AnnouncementVerification.fromFirestore(doc);
       }

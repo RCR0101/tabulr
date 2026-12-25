@@ -255,5 +255,10 @@ node -r dotenv/config acad-drive-master.js upload
 
 `node library.js --hide --apply`, then `node acad-drive-master.js build-index --apply`.
 The first marks the files, so the app and the database rules stop showing them.
-The second also tells the Worker which stored files to refuse
-(`tabulr_private/blocked.json`), so old links stop working too.
+The second also tells both Workers which stored files and texts to refuse
+(`tabulr_private/blocked.json`), so old links stop working too, and deletes the files' text.
+A copy of a hidden file counts as hidden. The acad-drives Worker opens no file at all
+without that list, so never delete it.
+
+Course word lists keep a hidden file's words until `library.js --words`, then `--publish --apply`.
+After `--unhide`, run `--publish --apply` as well to put the text back.

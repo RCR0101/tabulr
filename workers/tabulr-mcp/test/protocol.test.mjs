@@ -43,7 +43,7 @@ function connect(email = 'f20230001@hyderabad.bits-pilani.ac.in') {
     MCP_CHECK_SECRET: 's3cret',
     FILE_SECRET: 'file-s3cret',
     LOGS_BUCKET: { put: async () => {} },
-    DRIVES: { get: async (k) => (drives.has(k) ? { json: async () => drives.get(k) } : null) },
+    DRIVES: { get: async (k) => (drives.has(k) ? { json: async () => drives.get(k), text: async () => drives.get(k) } : null) },
     QUOTA: { idFromName: () => 0, get: () => quota },
     DRIVES_METER: { idFromName: () => 0, get: () => ({ left: async () => ({ files: { left: 1490, of: 1500 }, everyone: { left: 49000, of: 50000 } }) }) },
     SNAPSHOTS: { get: async (k) => (missing.has(k) ? null : { json: async () => (k.includes('reference') ? { ...fx('reference-mini.json'), duplicates: { 'CS F215': ['EEE F215'] } } : k.includes('changes') ? { term: '2026-1', updates: [{ on: '2026-09-01T00:00:00Z', version: '2', courses: { 'CS F212': { sections: { L1: { room: ['F101', 'F102'] } } } } }] } : k.includes('professors') ? profs : k.includes('extra') ? { history: past[k] ?? [], calendar: [], seating: {} } : { ...snap, campus: k.slice(4, -5) }) }) },
@@ -387,6 +387,24 @@ test('find_professor, multi-friend links and cross-listed past papers', async ()
   const multi = body(await c.modern('tools/call', { name: 'check_timetable', arguments: { sections: ['DBMS L1'], friends: [link, link] } }));
   assert.ok(multi.with_friends.all_free.M);
   assert.equal(multi.with_friends.friends.length, 2);
+});
+
+test('read_file gives no text of a hidden file, and none at all without the list of them', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'error', (m) => logged.push(m));
+  const { createHash } = await import('node:crypto');
+  const LIST = 'tabulr_private/blocked.json';
+  const key = (id) => `tabulr_meta/acad-drives/text/${id}.txt`;
+  drives.set(key('open'), 'Q1. Heaps').set(key('marks'), 'MARKS');
+  const c = connect();
+  const read = async (id) => body(await c.modern('tools/call', { name: 'read_file', arguments: { id } }));
+  assert.match((await read('open')).error, /Try again/);
+  assert.match(logged[0], /missing/);
+  assert.equal(c.used().call, 0); // not the student's fault, so not counted
+  // As pathHash in scripts/acad-drives/acad-drive-master.js.
+  drives.set(LIST, [createHash('sha256').update(key('marks')).digest('hex').slice(0, 16)]);
+  assert.equal((await read('open')).text, 'Q1. Heaps');
+  assert.match((await read('marks')).error, /no text/);
 });
 
 test('ten calls use ten of the shared limit, even if the object restarts between them', async () => {

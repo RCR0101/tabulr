@@ -19,6 +19,8 @@ export { Meter };
 
 const META_PREFIX = 'tabulr_meta/';
 const PRIVATE_PREFIX = 'tabulr_private/';
+// Files' text is for the AI server, which reads the bucket itself and checks what is hidden.
+const TEXT_PREFIX = 'tabulr_meta/acad-drives/text/';
 const FILE_TOKEN_HOURS = 24;
 
 export default {
@@ -32,7 +34,7 @@ export default {
     const url = new URL(request.url);
     let key;
     try { key = decodeURIComponent(url.pathname.slice(1)); } catch { return json({ error: 'Not found' }, 404, cors); }
-    if (!key || key.includes('..') || key.startsWith(PRIVATE_PREFIX)) return json({ error: 'Not found' }, 404, cors);
+    if (!key || key.includes('..') || key.startsWith(PRIVATE_PREFIX) || key.startsWith(TEXT_PREFIX)) return json({ error: 'Not found' }, 404, cors);
 
     let userId;
     const isMeta = key.startsWith(META_PREFIX);
@@ -81,7 +83,11 @@ export default {
       }, 429, { ...cors, 'X-Limit': 'day' });
     }
 
-    if (!isMeta && await isBlocked(env, key)) return json({ error: 'Not found' }, 404, cors);
+    try {
+      if (!isMeta && await isBlocked(env, key)) return json({ error: 'Not found' }, 404, cors);
+    } catch {
+      return json({ error: 'Acad Drives is having trouble. Try again in a minute.' }, 503, cors);
+    }
 
     const object = await env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
     if (!object) return json({ error: 'Not found' }, 404, cors);
@@ -105,22 +111,25 @@ export default {
   },
 };
 
-let blocked = { at: 0, hashes: new Set() };
+let blocked = { at: 0, hashes: null };
 /**
  * Whether [key] was taken down for holding students' marks or ids. The list
- * (hashes, written by build-index) is read at most every ten minutes.
+ * (hashes, written by build-index) is read at most every ten minutes. Throws
+ * when no list was ever read, so nobody gets a file that may be on it.
  */
 export async function isBlocked(env, key, now = Date.now()) {
   if (now - blocked.at > 600_000) {
     try {
       const obj = await env.BUCKET.get(`${PRIVATE_PREFIX}blocked.json`);
-      blocked = { at: now, hashes: new Set(obj ? await obj.json() : []) };
+      if (obj) blocked = { at: now, hashes: new Set(await obj.json()) };
+      else console.error('blocked list missing: run build-index --apply');
     } catch (e) {
-      console.error('blocked list', e); // the last list still holds
+      console.error('blocked list unreadable', e);
     }
   }
-  if (!blocked.hashes.size) return false;
-  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  if (!blocked.hashes) throw new Error('no blocked list'); // otherwise the last one still holds
+  // R2 finds a file under any Unicode spelling of its key; the list has one (pathHash).
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key.normalize('NFC'))));
   return blocked.hashes.has([...h.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join(''));
 }
 

@@ -4,7 +4,7 @@
 //
 //   node -r dotenv/config library.js [--max-mb 10]   read files not read yet, smallest first; stop and rerun freely
 //   node -r dotenv/config library.js --scans [--limit N]   read scans and photos the first pass found no text in
-//   node library.js --words                          build each course's word list for search inside files, into enrich-words/
+//   node -r dotenv/config library.js --words                 build each course's word list for search inside files, into enrich-words/
 //   node -r dotenv/config library.js --publish [--apply]   put the word lists and file text in R2; only says what it would do without --apply
 //   node library.js --hide [--apply]                 take marks and student lists out of Acad Drives; the stored files stay
 //   node library.js --unhide [--apply]               put them back
@@ -120,6 +120,9 @@ function wordList(entries) {
   return { files: entries.map((e) => e.id), words };
 }
 
+/** Ids of the files students can see: not hidden, not a copy. */
+const liveIds = async (master) => new Set((await master.db.collection('acad_drives_files').select('duplicateOf').get()).docs.filter((d) => !d.data().duplicateOf).map((d) => d.id));
+
 async function buildWords() {
   const { AcadDriveMaster } = require('./acad-drive-master');
   const master = new AcadDriveMaster();
@@ -128,10 +131,11 @@ async function buildWords() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acad-words-'));
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out);
+  const live = await liveIds(master);
   const codes = new Map(); // code -> temp file
   let kept = 0, privateFiles = 0;
   await eachEntry((e) => {
-    if (e.text.length < 40) return;
+    if (e.text.length < 40 || !live.has(e.id)) return;
     if (privacy(e.name, e.text)) { privateFiles++; return; } // never findable by a student's name or id
     const line = JSON.stringify({ id: e.id, words: wordsOf(e.text) }) + '\n';
     // Cross-listed codes too, as the file lists do.
@@ -163,7 +167,7 @@ async function publish(apply) {
   await master.initialize();
   if (apply) await master.initializeR2();
   // Files hidden or removed since they were read stay out.
-  const live = new Set((await master.db.collection('acad_drives_files').select('duplicateOf').get()).docs.filter((d) => !d.data().duplicateOf).map((d) => d.id));
+  const live = await liveIds(master);
   const put = (Key, Body, ContentType) => apply && master.s3.send(new PutObjectCommand({
     Bucket: master.config.r2.bucketName, Key, Body, ContentType, CacheControl: 'public, max-age=86400',
   }));

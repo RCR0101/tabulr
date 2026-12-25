@@ -1408,10 +1408,12 @@ class AcadDriveMaster {
   // files from its shard, so opening a course costs no Firestore reads.
   // A shard is rewritten only when its content changed (md5 vs R2 ETag).
   static INDEX_KEY = 'tabulr_meta/acad-drives-index.json';
-  // Addresses of files taken down for holding students' marks or ids. The Worker
-  // (workers/acad-drives) refuses them, whoever still has the link.
+  // Addresses of files taken down for holding students' marks or ids, and of
+  // their text. Both Workers (acad-drives, tabulr-mcp) refuse them.
   static BLOCKED_KEY = 'tabulr_private/blocked.json';
-  static pathHash(p) { return crypto.createHash('sha256').update(p).digest('hex').slice(0, 16); }
+  static TEXT_PREFIX = 'tabulr_meta/acad-drives/text/';
+  // NFC, as the Worker hashes it: R2 opens one file under several spellings.
+  static pathHash(p) { return crypto.createHash('sha256').update(p.normalize('NFC')).digest('hex').slice(0, 16); }
   static SHARD_PREFIX = 'tabulr_meta/acad-drives/files/';
 
   // Must match AcadDrivesService.shardUrl in the app.
@@ -1499,11 +1501,26 @@ class AcadDriveMaster {
     console.log(`Reading ${snapshot.size} files, ${overrides.size} with admin corrections...`);
 
     const shards = new Map();
-    const takenDown = new Set(), shown = new Set();
+    const takenDown = new Set(), shown = new Set(), hiddenIds = new Set();
+    const copyOf = new Map(snapshot.docs.map(d => [d.id, d.data().duplicateOf]));
+    // A copy of a hidden file holds the same marks.
+    const isHidden = (id) => {
+      const seen = new Set();
+      for (; id && !seen.has(id); id = copyOf.get(id)) {
+        if (copyOf.get(id) === 'private') return true;
+        seen.add(id);
+      }
+      return false;
+    };
+    let hiddenCopies = 0;
     for (const doc of snapshot.docs) {
       const d = AcadDriveMaster.applyOverride(doc.data(), overrides.get(doc.id));
       // Another record holds the same content for these courses (set by the duplicate marking pass).
-      if (d.duplicateOf === 'private') takenDown.add(d.storagePath);
+      if (isHidden(doc.id)) {
+        hiddenIds.add(doc.id);
+        takenDown.add(d.storagePath);
+        if (d.duplicateOf !== 'private') hiddenCopies++;
+      }
       if (d.duplicateOf) continue;
       shown.add(d.storagePath);
       const codes = d.course_codes?.length ? this.matcher.expand(d.course_codes) : ['Uncategorized'];
@@ -1522,15 +1539,22 @@ class AcadDriveMaster {
     }
     console.log(`Found ${shards.size} course codes`);
 
-    const etags = new Map();
-    let ContinuationToken;
-    do {
-      const res = await this.s3.send(new ListObjectsV2Command({
-        Bucket: this.config.r2.bucketName, Prefix: AcadDriveMaster.SHARD_PREFIX, ContinuationToken,
-      }));
-      for (const o of res.Contents || []) etags.set(o.Key, (o.ETag || '').replace(/"/g, ''));
-      ContinuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
-    } while (ContinuationToken);
+    const list = async (Prefix) => {
+      const found = [];
+      let ContinuationToken;
+      do {
+        const res = await this.s3.send(new ListObjectsV2Command({
+          Bucket: this.config.r2.bucketName, Prefix, ContinuationToken,
+        }));
+        found.push(...res.Contents || []);
+        ContinuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+      } while (ContinuationToken);
+      return found;
+    };
+    const etags = new Map((await list(AcadDriveMaster.SHARD_PREFIX)).map(o => [o.Key, (o.ETag || '').replace(/"/g, '')]));
+    const textKey = id => `${AcadDriveMaster.TEXT_PREFIX}${id}.txt`;
+    const hiddenTexts = new Set([...hiddenIds].map(textKey));
+    const textsToDelete = (await list(AcadDriveMaster.TEXT_PREFIX)).map(o => o.Key).filter(k => hiddenTexts.has(k));
 
     const puts = [];
     for (const shard of shards.values()) {
@@ -1558,8 +1582,12 @@ class AcadDriveMaster {
       return c;
     });
     // Hashes, so the list itself gives no file away.
-    const blocked = JSON.stringify([...takenDown].filter(p => p && !shown.has(p)).map(AcadDriveMaster.pathHash).sort());
-    console.log(`${JSON.parse(blocked).length} private files the Worker must refuse`);
+    const hashes = paths => new Set([...paths].filter(Boolean).map(AcadDriveMaster.pathHash));
+    const shownHashes = hashes(shown);
+    const files = [...hashes(takenDown)].filter(h => !shownHashes.has(h));
+    const blocked = JSON.stringify([...files, ...hashes(hiddenTexts)].sort());
+    console.log(`${files.length} private files the Workers must refuse; ${hiddenCopies} records are copies of one`);
+    console.log(`${textsToDelete.length} texts of private files to delete`);
     const index = JSON.stringify({ updatedAt: new Date().toISOString(), courses });
     console.log(`Index: ${courses.length} courses, ${(index.length / 1024).toFixed(1)} KB`);
     if (dryRun) return;
@@ -1571,16 +1599,18 @@ class AcadDriveMaster {
     const results = await this.runBatch(puts.map(p => () => put(p.key, p.body, 3600)), 16);
     const failed = results.filter(r => r?.error);
     if (failed.length) throw new Error(`${failed.length} shard uploads failed: ${failed[0].error.message}`);
-    for (let i = 0; i < stale.length; i += 1000) {
-      await this.s3.send(new DeleteObjectsCommand({
-        Bucket: this.config.r2.bucketName,
-        Delete: { Objects: stale.slice(i, i + 1000).map(Key => ({ Key })) },
-      }));
-    }
     await put(AcadDriveMaster.BLOCKED_KEY, blocked, 600);
+    const unwanted = [...stale, ...textsToDelete];
+    for (let i = 0; i < unwanted.length; i += 1000) {
+      const res = await this.s3.send(new DeleteObjectsCommand({
+        Bucket: this.config.r2.bucketName,
+        Delete: { Objects: unwanted.slice(i, i + 1000).map(Key => ({ Key })) },
+      }));
+      if (res.Errors?.length) throw new Error(`${res.Errors.length} deletes failed: ${res.Errors[0].Key}`);
+    }
     // Index last, so it never lists a course whose shard isn't there yet.
     await put(AcadDriveMaster.INDEX_KEY, index, 600);
-    console.log(`✓ Wrote ${puts.length} shards, deleted ${stale.length}, uploaded the index`);
+    console.log(`✓ Wrote ${puts.length} shards, deleted ${stale.length} shards and ${textsToDelete.length} texts, uploaded the index`);
   }
 
   async reclassify(dryRun) {

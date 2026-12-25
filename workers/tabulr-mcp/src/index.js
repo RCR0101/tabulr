@@ -291,7 +291,8 @@ const TOOLS = [
     about: 'nothing',
     run: async (a, c) => {
       if (!/^[\w.-]+$/.test(a.id)) throw new ToolError('That is not a file id. Take it from find_past_papers.');
-      const obj = await c.env.DRIVES.get(`tabulr_meta/acad-drives/text/${a.id}.txt`);
+      const key = `tabulr_meta/acad-drives/text/${a.id}.txt`;
+      const obj = await isHidden(c.env, key) ? null : await c.env.DRIVES.get(key);
       return readFile(obj && await obj.text(), a.part);
     },
   },
@@ -308,6 +309,20 @@ const TOOLS = [
 // --- Snapshots, cached per instance for 10 minutes ---
 
 class LoadingError extends ToolError {}
+
+/** Whether [key] is on the list of hidden files build-index writes, by the same hash. */
+async function isHidden(env, key) {
+  let hashes;
+  try {
+    hashes = await (await env.DRIVES.get('tabulr_private/blocked.json'))?.json();
+    if (!hashes) console.error('blocked list missing: run build-index --apply');
+  } catch (e) {
+    console.error('blocked list unreadable', e);
+  }
+  if (!hashes) throw new LoadingError('Tabulr could not open this file just now. Try again in a minute.');
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  return hashes.includes([...h.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join(''));
+}
 
 const cache = new Map();
 async function snapshot(env, key, ctx, { optional = false } = {}) {

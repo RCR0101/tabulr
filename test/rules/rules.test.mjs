@@ -14,6 +14,7 @@ import {
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, getDocs, query, where, limit, serverTimestamp,
 } from 'firebase/firestore';
+import { ref, uploadString, getBytes } from 'firebase/storage';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -24,6 +25,9 @@ const env = await initializeTestEnvironment({
   firestore: {
     rules: readFileSync(join(here, '..', '..', 'firestore.rules'), 'utf8'),
   },
+  ...(process.env.FIREBASE_STORAGE_EMULATOR_HOST && { storage: {
+    rules: readFileSync(join(here, '..', '..', 'storage.rules'), 'utf8'),
+  } }),
 });
 
 /** A signed-in Google user. Mirrors the claims Firebase issues for Google sign-in. */
@@ -498,6 +502,19 @@ await test('a gmail lookalike cannot reach a Dubai student\'s data', async () =>
 });
 
 // ───────────────────────────────────────────────────────────────────────────
+await test("nobody can plant a vote, flag or verification under a student's id", async () => {
+  for (const kind of ['votes', 'flags', 'verifications']) {
+    const fake = { uid: 'f20220123H', vote: 1 };
+    for (const at of [`${kind}/v`, `x/a1/${kind}/v`, `x/a1/y/b/${kind}/v`]) {
+      await assertFails(setDoc(doc(user('mallory@gmail.com'), `users/ext_mallory/${at}`), fake));
+      await assertFails(setDoc(doc(user(OTHER), `users/f20229999H/${at}`), fake));
+    }
+  }
+  // A document may still be called that.
+  await assertSucceeds(setDoc(doc(user(OTHER), 'users/f20229999H/timetables/votes'), { x: 1 }));
+  await assertSucceeds(setDoc(doc(user(OTHER), 'users/f20229999H'), { x: 1 }));
+});
+
 group('users/ext_<uid>: a personal Google account owns only its own data');
 
 // user() makes the uid the email's local part, so this account is ext_jane.
@@ -562,6 +579,28 @@ await test('a share names its owner by account code, and replaces a BITS id with
   await assertSucceeds(deleteDoc(doc(owner, share)));
 });
 
+await test('a share holds what the app sends, and no more', async () => {
+  const at = (id) => doc(user(HYD), `shared_timetables/${id}`);
+  const section = (i) => ({ courseCode: `CS F${100 + i}`, sectionId: 'L1', comCode: 1000 + i, section: {
+    sectionId: 'L1', type: 'SectionType.L', instructor: 'A LONG NAME, ANOTHER LONG NAME', room: 'F102',
+    schedule: [{ days: ['DayOfWeek.M', 'DayOfWeek.W'], hours: [2, 3] }] } });
+  const share = { name: 'My Sem', ownerName: 'Someone', ownerId: 'f20220123H', campus: 'hyderabad',
+    sections: Array.from({ length: 40 }, (_, i) => section(i)), creditBasis: 'hours', term: '2026-2027_sem2',
+    createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(at('full'), share));
+  await assertSucceeds(setDoc(at('full'), share)); // opening the share box again sends it again
+  const { creditBasis, term, ...older } = share; // app versions before those fields
+  await assertSucceeds(setDoc(at('older'), { ...older, ownerName: 'Anonymous', sections: [] }));
+  for (const bad of [
+    { name: 'x'.repeat(501) }, { name: 5 }, { ownerName: 'x'.repeat(301) }, { ownerName: ['x'] },
+    { campus: 'x'.repeat(21) }, { term: { x: 1 } }, { creditBasis: 'x'.repeat(1000) }, { createdAt: 'x' },
+    { sections: 'x' }, { sections: Array(101).fill(section(1)) },
+  ]) {
+    await assertFails(setDoc(at('bad'), { ...share, ...bad }));
+    await assertFails(updateDoc(at('full'), bad));
+  }
+});
+
 await test('a gmail account files a problem, reads it and replies', async () => {
   const mine = doc(user(GMAIL), 'bug_reports/jane');
   const report = { authorUid: 'ext_jane', authorEmail: GMAIL, category: 'a', subCategory: 'b', description: 'c',
@@ -573,6 +612,14 @@ await test('a gmail account files a problem, reads it and replies', async () => 
   await assertSucceeds(say(GMAIL, 'm1', 'ext_jane'));
   await assertSucceeds(updateDoc(mine, { lastUserReplyAt: serverTimestamp() }));
   await assertFails(updateDoc(mine, { status: 'fixed' }));
+  // The server's clock only: a date of one's own would pin a report to the top.
+  const later = new Date('2099-01-01');
+  await assertFails(updateDoc(mine, { lastUserReplyAt: later }));
+  for (const bad of [{ createdAt: later }, { updatedAt: later }, { createdAt: 'x' }]) {
+    await assertFails(setDoc(doc(user(GMAIL), 'bug_reports/dated'), { ...report, ...bad }));
+  }
+  await assertFails(setDoc(doc(user(GMAIL), 'bug_reports/jane/messages/extra'),
+    { authorUid: 'ext_jane', body: 'hi', isAdmin: false, createdAt: serverTimestamp(), blob: 'x' }));
   await assertFails(getDoc(doc(user('bob@gmail.com'), 'bug_reports/jane')));
   await assertFails(say('bob@gmail.com', 'm2', 'ext_bob'));
   await assertFails(getDocs(collection(user(GMAIL), 'bug_reports')));
@@ -775,6 +822,29 @@ group('admin_emails stays invisible');
 await test('nobody can read the admin allowlist', async () => {
   await assertFails(getDoc(doc(user(HYD), 'admin_emails/someone@bits.ac.in')));
 });
+
+if (process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
+  group('storage: admins upload booklets, and nobody reads anything');
+  const bucket = (email, extra = {}) => env.authenticatedContext('u', {
+    email, email_verified: true, firebase: { sign_in_provider: 'google.com' }, ...extra,
+  }).storage();
+  const put = (storage, path = 'admin_uploads/t.pdf') => uploadString(ref(storage, path), 'x').then(() => {});
+
+  await test('only an admin signed in with Google uploads, and only there', async () => {
+    await assertSucceeds(put(bucket(ADMIN)));
+    await assertFails(put(bucket(ADMIN), 'elsewhere.pdf'));
+    await assertFails(put(bucket(ADMIN, { email_verified: false })));
+    await assertFails(put(bucket(ADMIN, { firebase: { sign_in_provider: 'password' } })));
+    await assertFails(put(bucket(HYD)));
+    await assertFails(put(env.unauthenticatedContext().storage()));
+  });
+  await test('not even an admin reads one back', async () => {
+    await assertFails(getBytes(ref(bucket(ADMIN), 'admin_uploads/t.pdf')));
+    await assertFails(getBytes(ref(bucket(HYD), 'admin_uploads/t.pdf')));
+  });
+} else {
+  console.log('\nstorage rules NOT tested: run the emulator with --only firestore,storage');
+}
 
 await env.cleanup();
 console.log(failures === 0 ? '\nall passed\n' : `\n${failures} failed\n`);

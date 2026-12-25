@@ -139,7 +139,10 @@ service cloud.firestore {
     // switch would add only cost; writes still freeze during maintenance.
     match /users/{userId}/{sub=**} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && writesAllowed();
+      // Not a collection the owner-only rules below look up by name: anyone
+      // could plant a vote or flag here under another student's id.
+      allow write: if isOwner(userId) && writesAllowed()
+        && !string(sub).matches('(.*/)?(votes|flags|verifications)/[^/]*');
     }
 
     // Announcements — campus-scoped for Hyderabad, Pilani & Goa BITS users;
@@ -360,7 +363,18 @@ service cloud.firestore {
       function validShare() {
         return request.resource.data.keys().hasOnly(['name', 'ownerName', 'ownerId',
             'campus', 'sections', 'creditBasis', 'term', 'createdAt'])
-          && ownsShare(request.resource.data.ownerId);
+          && ownsShare(request.resource.data.ownerId)
+          && short('name', 500) && short('ownerName', 300)
+          && short('campus', 20) && short('term', 20)
+          && request.resource.data.get('creditBasis', 'units') in ['units', 'hours']
+          // A full semester is under 40.
+          && request.resource.data.get('sections', []) is list
+          && request.resource.data.get('sections', []).size() <= 100
+          && request.resource.data.get('createdAt', request.time) is timestamp;
+      }
+      function short(field, most) {
+        return request.resource.data.get(field, '') is string
+          && request.resource.data.get(field, '').size() <= most;
       }
       allow get: if isBitsEmail() || (isSignedIn()
         && (resource == null || resource.data.ownerId.matches('ext_.*|[A-Za-z0-9]{28}')));
@@ -399,7 +413,10 @@ service cloud.firestore {
         && request.resource.data.subCategory.size() < 100
         && request.resource.data.description is string
         && request.resource.data.description.size() > 0
-        && request.resource.data.description.size() < 5000;
+        && request.resource.data.description.size() < 5000
+        // The admin list is sorted by these.
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
       // Admins advance status; the author may only stamp their own reply time.
       // Neither side can rewrite the report body once filed.
       allow update: if writesAllowed() && (
@@ -411,7 +428,8 @@ service cloud.firestore {
         ||
         (isOwner(resource.data.authorUid)
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['lastUserReplyAt']))
+               .hasOnly(['lastUserReplyAt'])
+          && request.resource.data.lastUserReplyAt == request.time)
       );
       allow delete: if false;
 
@@ -428,6 +446,7 @@ service cloud.firestore {
 
         allow read: if isAdmin() || isReporter();
         allow create: if writesAllowed()
+          && request.resource.data.keys().hasOnly(['authorUid', 'body', 'isAdmin', 'createdAt'])
           && request.resource.data.isAdmin is bool
           && request.resource.data.body is string
           && request.resource.data.body.size() > 0

@@ -23,7 +23,7 @@ function fakeMaster(existingShards, duplicates = {}, overrides = {}) {
   m.s3 = { send: async (cmd) => {
     sent.push(cmd);
     if (cmd.constructor.name === 'ListObjectsV2Command') {
-      return { Contents: Object.entries(existingShards).map(([Key, body]) => ({ Key, ETag: `"${crypto.createHash('md5').update(body).digest('hex')}"` })) };
+      return { Contents: Object.entries(existingShards).filter(([Key]) => Key.startsWith(cmd.input.Prefix)).map(([Key, body]) => ({ Key, ETag: `"${crypto.createHash('md5').update(body).digest('hex')}"` })) };
     }
     return {};
   } };
@@ -78,14 +78,31 @@ test('the Worker is told which private files to refuse, by hash, never one still
     { id: 'c', data: { ...docs[0].data, storagePath: 'tabulr_drives/CS_F111/D1/marks.xlsx', duplicateOf: 'private' } },
     { id: 'd', data: { ...docs[0].data, duplicateOf: 'private' } }, // same object as 'a', which is still shown
     { id: 'e', data: { ...docs[0].data, storagePath: 'tabulr_drives/x.pdf', duplicateOf: 'a' } }, // an ordinary copy
+    { id: 'f', data: { ...docs[0].data, storagePath: 'tabulr_drives/CS_F111/D2/marks.xlsx', duplicateOf: 'g' } }, // a copy of a copy of a private file
+    { id: 'g', data: { ...docs[0].data, storagePath: 'tabulr_drives/CS_F111/D1/marks.xlsx', duplicateOf: 'c' } },
+    { id: 'h', data: { ...docs[0].data, storagePath: 'tabulr_drives/y.pdf', duplicateOf: 'h' } }, // copies in a ring
   ];
   docs.push(...extra);
-  const { m, sent } = fakeMaster({});
+  const text = id => `tabulr_meta/acad-drives/text/${id}.txt`;
+  const stored = { [text('a')]: 'A', [text('c')]: 'C', [text('e')]: 'E', [text('f')]: 'F' };
+  const { m, sent } = fakeMaster(stored);
+  const dry = fakeMaster(stored);
   await m.buildIndex(false);
+  await dry.m.buildIndex(true);
   console.log = log;
   docs.splice(-extra.length);
   const { Body } = sent.find(c => c.input.Key === AcadDriveMaster.BLOCKED_KEY).input;
-  assert.deepStrictEqual(JSON.parse(Body), [AcadDriveMaster.pathHash('tabulr_drives/CS_F111/D1/marks.xlsx')]);
+  const hidden = ['tabulr_drives/CS_F111/D1/marks.xlsx', 'tabulr_drives/CS_F111/D2/marks.xlsx', ...['c', 'd', 'f', 'g'].map(text)];
+  assert.deepStrictEqual(JSON.parse(Body), hidden.map(AcadDriveMaster.pathHash).sort());
+  // Their text goes too, once the list that refuses it is up. Other files keep theirs.
+  const del = sent.find(c => c.constructor.name === 'DeleteObjectsCommand');
+  assert.deepStrictEqual(del.input.Delete.Objects, [{ Key: text('c') }, { Key: text('f') }]);
+  assert.ok(sent.findIndex(c => c.input.Key === AcadDriveMaster.BLOCKED_KEY) < sent.indexOf(del));
+  assert.ok(dry.sent.every(c => c.constructor.name === 'ListObjectsV2Command'));
+});
+
+test('an address hashes the same however its accents are spelled', () => {
+  assert.strictEqual(AcadDriveMaster.pathHash('marks e\u0301.xlsx'), AcadDriveMaster.pathHash('marks \u00e9.xlsx'));
 });
 
 test('dry run writes nothing', async () => {
