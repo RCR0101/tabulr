@@ -7,6 +7,7 @@ import '../services/core/degree_audit_loader.dart';
 import '../services/core/degree_auditor.dart';
 import '../services/data/course_history_service.dart';
 import '../services/data/courses_master_service.dart';
+import '../services/data/profile_service.dart';
 import '../services/data/student_batch.dart';
 import '../utils/course_code.dart';
 import '../utils/design_constants.dart';
@@ -33,10 +34,6 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   bool _loading = true;
   bool _failed = false;
   String? _branch; // resolved primary branch, for the "set your branch" prompt
-
-  /// Optional override; defaults to the student's batch from their BITS ID.
-  int? _batchOverride;
-  int? get _effectiveBatch => _batchOverride ?? clampedStudentBatch();
   CoreStatus? _statusFilter;
 
   /// The 2026 batch's charts stop at first year until departments publish more.
@@ -90,21 +87,6 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
           if (mounted) setState(() => _statusFilter = CoreStatus.cleared);
         },
       ),
-      for (final e in curriculumBatchLabels.entries)
-        CommandPaletteEntry(
-          label: 'Audit curriculum: ${e.value}',
-          subtitle: _effectiveBatch == e.key ? 'Current curriculum year' : 'Override joining year',
-          icon: Icons.event_outlined,
-          category: CommandCategory.context,
-          onSelect: () {
-            if (!mounted || e.key == _effectiveBatch) return;
-            setState(() {
-              _batchOverride = e.key;
-              _loading = true;
-            });
-            _load();
-          },
-        ),
       CommandPaletteEntry(
         label: 'Reload Degree Audit',
         subtitle: 'Refresh transcript and core requirements',
@@ -125,10 +107,16 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
     super.dispose();
   }
 
+  void _reload() {
+    if (!mounted) return;
+    setState(() => _loading = true);
+    _load();
+  }
+
   Future<void> _load() async {
     LoadedDegreeAudit? result;
     try {
-      result = await loadDegreeAudit(batch: _effectiveBatch);
+      result = await loadDegreeAudit();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -233,51 +221,6 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
           subtitle: 'Core & elective completion',
         ),
         actions: [
-          PopupMenuButton<int>(
-            borderRadius: AppDesign.buttonBorderRadius(context),
-            tooltip: _batchOverride == null
-                ? 'Curriculum year (from ID)'
-                : 'Curriculum year (override)',
-            initialValue: _effectiveBatch,
-            onSelected: (year) {
-              if (year == _effectiveBatch) return;
-              setState(() {
-                _batchOverride = year;
-                _loading = true;
-              });
-              _load();
-            },
-            itemBuilder: (context) => [
-              for (final e in curriculumBatchLabels.entries)
-                CheckedPopupMenuItem<int>(
-                  value: e.key,
-                  checked: _effectiveBatch == e.key,
-                  child: Text(e.value),
-                ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.event_outlined, size: 16),
-                  const SizedBox(width: 4),
-                  Text(
-                    switch (_effectiveBatch) {
-                      2026 => '2026+',
-                      2025 => '2025',
-                      2024 => '≤2024',
-                      _ => 'Year',
-                    },
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Icon(Icons.arrow_drop_down_rounded, size: 18),
-                ],
-              ),
-            ),
-          ),
           PageInfoHelper.infoButton(context, PageInfoHelper.degreeAudit),
         ],
       ),
@@ -310,25 +253,30 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       );
     }
     if (_branch == null) {
-      return SetDegreePrompt(
-        onReturn: () {
-          if (!mounted) return;
-          setState(() => _loading = true);
-          _load();
-        },
-      );
+      return SetDegreePrompt(onReturn: _reload);
     }
     final audit = _audit;
     if (audit == null || audit.total == 0) {
-      return const Center(
+      return Center(
         child: EmptyStateWidget(
           icon: Icons.school_outlined,
           title: 'No core courses on file',
           subtitle: 'Your branch has no core-course data yet.',
+          actionLabel: 'Open Profile',
+          onAction: () => openProfile(context, _reload),
         ),
       );
     }
+    final profile = ProfileService().cached;
     return DegreeAuditView(
+      degree: DegreeCard(
+        branches: [
+          _branch!,
+          if (profile.secondaryBranch != null) profile.secondaryBranch!,
+        ],
+        detail: joinedLabel(clampedStudentBatch()),
+        onChange: () => openProfile(context, _reload),
+      ),
       audit: audit,
       record: _record,
       titles: _titles,
@@ -345,6 +293,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
 class DegreeAuditView extends StatefulWidget {
   const DegreeAuditView({
     super.key,
+    this.degree,
     required this.audit,
     required this.record,
     this.titles = const {},
@@ -355,6 +304,8 @@ class DegreeAuditView extends StatefulWidget {
     this.onStatusFilterChanged,
   });
 
+  /// The degree it is for, shown first.
+  final Widget? degree;
   final DegreeAudit audit;
   final AcademicRecord record;
 
@@ -421,6 +372,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: _gap,
                   children: [
+                    if (widget.degree != null) widget.degree!,
                     _overview(wide: columns == 2),
                     if (widget.record.isNotEmpty)
                       _electivesSection(wide: box.maxWidth >= 820),

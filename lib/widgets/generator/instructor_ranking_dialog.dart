@@ -143,9 +143,8 @@ class _InstructorRankingDialogState extends State<InstructorRankingDialog> {
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerLow,
+                        color: AppDesign.cardColor(context),
                         borderRadius: radius,
-                        border: Border.all(color: scheme.outlineVariant),
                       ),
                       child: Row(
                         children: [

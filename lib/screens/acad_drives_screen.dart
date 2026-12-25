@@ -764,11 +764,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   Future<void> _refreshCourses() => _loadCourses(refresh: true);
 
   BoxDecoration _panel(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return BoxDecoration(
-      color: scheme.surfaceContainerLow,
+      color: AppDesign.cardColor(context),
       borderRadius: AppDesign.cardBorderRadius(context),
-      border: Border.all(color: scheme.outlineVariant.withValues(alpha: .5)),
     );
   }
 

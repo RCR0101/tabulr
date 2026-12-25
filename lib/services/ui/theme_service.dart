@@ -1242,9 +1242,9 @@ ThemeData _buildTheme(_ThemeColors c) {
         warmOrNull(c.surfaceContainerHighest) ?? Color.lerp(muted, onSurface, 0.08)!;
   }
 
-  // One tint for everything that can be clicked. Widgets don't set their own.
-  final hover = primary.withValues(alpha: isDark ? 0.09 : 0.07);
-  final press = primary.withValues(alpha: isDark ? 0.14 : 0.11);
+  // One neutral tint for everything clickable, as Flutter's own buttons have.
+  final hover = onSurface.withValues(alpha: isDark ? 0.08 : 0.06);
+  final press = onSurface.withValues(alpha: isDark ? 0.13 : 0.10);
   final ink = WidgetStateProperty.resolveWith<Color?>((states) {
     if (states.contains(WidgetState.pressed) ||
         states.contains(WidgetState.focused)) {

@@ -414,6 +414,11 @@ class PageInfoHelper {
         'by name, chamber, or a course they teach',
       ),
       FeatureInfo(
+        Icons.filter_list_rounded,
+        'Who is listed',
+        'people with a chamber to begin with; you can also pick everyone teaching this semester, or everyone on record',
+      ),
+      FeatureInfo(
         Icons.history_rounded,
         'Courses taught',
         'open anyone to see what they teach now and taught before; a class listed under several codes counts once',
@@ -784,7 +789,7 @@ class PageInfoHelper {
   static final profile = PageInfo(
     title: 'Profile',
     purpose:
-        'Your ID, branch and usual semester. Fill it in once and Tabulr uses it everywhere.',
+        'Your ID, branch, semester and joining year. Fill them in once and Tabulr uses them everywhere.',
     features: [
       FeatureInfo(
         Icons.badge_outlined,

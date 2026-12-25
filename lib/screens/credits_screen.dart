@@ -266,11 +266,8 @@ class _CreditsScreenState extends State<CreditsScreen> {
           height: 76,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow,
+            color: AppDesign.cardColor(context),
             borderRadius: AppDesign.cardBorderRadius(context),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: .65),
-            ),
           ),
           alignment: Alignment.center,
           child: Image.asset(

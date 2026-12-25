@@ -36,7 +36,7 @@ class TabulrSurface extends StatelessWidget {
     final radius = borderRadius ?? AppDesign.cardBorderRadius(context);
     final color = switch (level) {
       TabulrSurfaceLevel.canvas => scheme.surface,
-      TabulrSurfaceLevel.panel => scheme.surfaceContainerLow,
+      TabulrSurfaceLevel.panel => AppDesign.cardColor(context),
       TabulrSurfaceLevel.raised => scheme.surfaceContainer,
     };
 
@@ -51,13 +51,9 @@ class TabulrSurface extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side:
-            level == TabulrSurfaceLevel.canvas
+            borderColor == null
                 ? BorderSide.none
-                : BorderSide(
-                  color:
-                      borderColor ??
-                      scheme.outlineVariant.withValues(alpha: 0.65),
-                ),
+                : BorderSide(color: borderColor!),
       ),
       child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );

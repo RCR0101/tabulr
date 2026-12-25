@@ -440,26 +440,11 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       ),
       child: SingleChildScrollView(
       child: Container(
-      // Flat on a phone, where the caller already pads it.
-      margin: isMobile ? EdgeInsets.zero : const EdgeInsets.all(8),
-      padding: isMobile ? EdgeInsets.zero : const EdgeInsets.all(14),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: isMobile ? Colors.transparent : Theme.of(context).cardColor,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: isMobile
-            ? null
-            : Border.all(color: scheme.outline.withValues(alpha: 0.25)),
-        boxShadow: isMobile
-            ? null
-            : [
-                BoxShadow(
-                  color: Theme.of(context).shadowColor.withValues(alpha: 0.16),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-      ),
+      // A phone's caller already pads it.
+      padding:
+          isMobile
+              ? EdgeInsets.zero
+              : const EdgeInsets.fromLTRB(12, 12, 12, 8),
       // ListTiles paint ink/background on the nearest Material; provide a
       // transparent one above the decorated box so they stay visible.
       child: Material(

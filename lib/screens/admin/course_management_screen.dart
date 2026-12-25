@@ -462,10 +462,10 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                   ),
                 const Spacer(),
                 InkWell(
+                  borderRadius: AppDesign.borderRadiusSm,
                   onTap: () => setDialogState(() => schedule.removeAt(ei)),
                   child: Icon(
-                    Icons.close_rounded,
-                    size: 14,
+                    Icons.close_rounded, size: 14,
                     color: scheme.error.withValues(alpha: 0.7),
                   ),
                 ),

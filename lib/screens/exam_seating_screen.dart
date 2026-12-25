@@ -509,9 +509,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   }
 
   Widget _buildDashboard() {
-    final scheme = Theme.of(context).colorScheme;
     return DecoratedBox(
-      decoration: BoxDecoration(color: scheme.surfaceContainerLowest),
+      decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth >= 980) {
@@ -604,9 +603,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       key: const ValueKey('exam-lookup-panel'),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: scheme.primary.withValues(alpha: 0.14)),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -768,9 +766,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Row(
         children: [
@@ -1042,9 +1039,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       constraints: const BoxConstraints(minHeight: 260),
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1102,9 +1098,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       key: ValueKey(course.courseCode),
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: scheme.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: scheme.shadow.withValues(alpha: 0.035),

@@ -4,7 +4,8 @@ import '../../utils/design_constants.dart';
 
 /// A tap target with the app's hover tint and a hand cursor, reachable by Tab
 /// and pressed with Enter or Space. The tint is drawn over [child], so it shows
-/// even where an [InkWell] would be hidden behind the child's own colour.
+/// even where an [InkWell] would be hidden behind the child's own colour. A bare
+/// [Text] is underlined instead, like any link.
 class AppTappable extends StatefulWidget {
   const AppTappable({
     super.key,
@@ -46,6 +47,7 @@ class _AppTappableState extends State<AppTappable> {
   @override
   Widget build(BuildContext context) {
     final onTap = widget.onTap;
+    final link = widget.child is Text;
     final interactive =
         onTap != null ||
         widget.onDoubleTap != null ||
@@ -72,7 +74,7 @@ class _AppTappableState extends State<AppTappable> {
             position: DecorationPosition.foreground,
             decoration: BoxDecoration(
               color:
-                  _hovered && onTap != null
+                  _hovered && onTap != null && !link
                       ? widget.onColor?.withValues(alpha: 0.2) ??
                           Theme.of(context).hoverColor
                       : null,
@@ -85,7 +87,18 @@ class _AppTappableState extends State<AppTappable> {
                       )
                       : null,
             ),
-            child: widget.child,
+            child:
+                link
+                    ? DefaultTextStyle.merge(
+                      style: TextStyle(
+                        decoration:
+                            _hovered && onTap != null
+                                ? TextDecoration.underline
+                                : null,
+                      ),
+                      child: widget.child,
+                    )
+                    : widget.child,
           ),
         ),
       ),

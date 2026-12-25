@@ -10,6 +10,7 @@ import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/empty_state_widget.dart';
 import '../../widgets/common/shimmer_loading.dart';
 import '../../widgets/common/tabulr_surface.dart';
+import '../../widgets/common/app_tappable.dart';
 
 typedef _Doc = QueryDocumentSnapshot<Map<String, dynamic>>;
 
@@ -333,7 +334,7 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
               style: muted,
             ),
             const SizedBox(height: AppDesign.spacingSm),
-            InkWell(
+            AppTappable(
               borderRadius: AppDesign.borderRadiusSm,
               onTap: () {
                 final uri = Uri.tryParse(link);

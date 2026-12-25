@@ -137,9 +137,8 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
                   Container(
                     padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
                     decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
+                      color: AppDesign.cardColor(context),
                       borderRadius: AppDesign.buttonBorderRadius(context),
-                      border: Border.all(color: scheme.outlineVariant),
                     ),
                     child: Row(
                       children: [

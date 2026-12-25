@@ -19,7 +19,6 @@ const _longFiles = {
   'lib/screens/acad_drives_screen.dart': 2025,
   'lib/screens/admin/course_management_screen.dart': 1437,
   'lib/screens/calendar_screen.dart': 1569,
-  'lib/screens/exam_seating_screen.dart': 1405,
   'lib/services/ui/theme_service.dart': 1805,
   'lib/widgets/command_palette.dart': 1675,
   'lib/widgets/timetable/timetable_grid.dart': 1978,

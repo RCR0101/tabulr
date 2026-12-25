@@ -88,8 +88,7 @@ void main() {
       find.byKey(ValueKey('guide-rail-${topic.anchor}')),
     );
     final decoration = tile.decoration! as BoxDecoration;
-    final border = decoration.border! as Border;
-    expect(border.left.color, isNot(Colors.transparent));
+    expect(decoration.color, isNot(Colors.transparent));
 
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

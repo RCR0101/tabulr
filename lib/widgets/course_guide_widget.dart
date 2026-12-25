@@ -35,14 +35,8 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
   String? _selectedSemester;
 
   /// The year they joined: 2024 stands for that and earlier, 2026 for that and
-  /// later. Known from a BITS email; anyone else starts on the newest.
-  int _batch = (currentStudentBatch() ?? 2026).clamp(2024, 2026);
-
-  static const _batchLabels = {
-    2026: '2026 onwards',
-    2025: '2025',
-    2024: '2024 and earlier',
-  };
+  /// later. Someone whose year isn't known starts on the newest.
+  int _batch = clampedStudentBatch() ?? 2026;
 
   /// Whether the second-branch picker is shown. Most students have one degree.
   bool _dualDegree = false;
@@ -75,6 +69,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
     } catch (_) {
       return; // Firebase isn't up: previews and tests
     }
+    _batch = clampedStudentBatch() ?? _batch;
     if (profile.primaryBranch != null &&
         branches.contains(profile.primaryBranch)) {
       _selectedPrimaryBranch = profile.primaryBranch;
@@ -237,7 +232,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
               _selectedPrimaryBranch!,
               if (_selectedSecondaryBranch != null) _selectedSecondaryBranch!,
             ],
-            detail: 'Joined ${_batchLabels[_batch]}',
+            detail: joinedLabel(_batch),
             onChange: () => setState(() => _filtersExpanded = true),
           ),
           const SizedBox(height: AppDesign.spacingSm),
@@ -312,7 +307,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
                 ),
               ),
               items: [
-                for (final e in _batchLabels.entries)
+                for (final e in curriculumBatchLabels.entries)
                   DropdownMenuItem(value: e.key, child: Text(e.value)),
               ],
               onChanged: (v) {

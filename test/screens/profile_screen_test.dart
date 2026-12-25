@@ -9,6 +9,8 @@ import 'package:timetable_maker/models/user_profile.dart';
 import 'package:timetable_maker/screens/profile_screen.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/profile_service.dart';
+import 'package:timetable_maker/services/data/student_batch.dart';
+import 'package:timetable_maker/widgets/auto_load_cdc_dialog.dart';
 
 class _Auth extends Mock implements FirebaseAuth {}
 
@@ -57,5 +59,38 @@ void main() {
     await settle();
     expect(find.text('2023A7PS0100H'), findsOneWidget);
     expect(find.text('Save profile'), findsOneWidget);
+
+    // The year comes from the ID until another is picked, and pages follow it.
+    expect(find.text('2024 and earlier'), findsOneWidget);
+    expect(currentStudentBatch(), 2023);
+    Future<void> save() async {
+      await tester.ensureVisible(find.text('Save profile'));
+      await tester.tap(find.text('Save profile'));
+      await settle();
+    }
+
+    await save();
+    expect((await doc.get()).data()!['joinYear'], isNull);
+    await tester.ensureVisible(find.text('2024 and earlier'));
+    await tester.tap(find.text('2024 and earlier'));
+    await settle();
+    await tester.tap(find.text('2025').last);
+    await settle();
+    await save();
+    expect((await doc.get()).data()!['joinYear'], 2025);
+    expect(clampedStudentBatch(), 2025);
+
+    // With a degree saved, adding compulsory courses only asks for a semester.
+    await service.save(const UserProfile(primaryBranch: 'A7', joinYear: 2025));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(child: AutoLoadCDCSelector(onSelected: (_) {}))),
+    ));
+    await settle();
+    expect(find.text('Joined 2025'), findsOneWidget);
+    expect(find.text('Semester'), findsOneWidget);
+    expect(find.text('Second branch (optional)'), findsNothing);
+    await tester.tap(find.text('Change'));
+    await settle();
+    expect(find.text('Second branch (optional)'), findsOneWidget);
   });
 }

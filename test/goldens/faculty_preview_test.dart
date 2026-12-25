@@ -113,6 +113,10 @@ void main() {
         await tester.pumpAndSettle();
         // In the directory once, though the record has them too.
         expect(find.textContaining('Asha Rao'), findsOneWidget);
+        // No chamber, so listed only when asked for.
+        expect(find.text('Vikram Sen'), findsNothing);
+        await tester.tap(find.text('Everyone'));
+        await tester.pumpAndSettle();
         expect(find.text('Vikram Sen'), findsOneWidget);
         expect(find.text('2 people'), findsOneWidget);
         await capturePreview(tester, 'faculty_${device}_$name');
@@ -144,6 +148,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'data struct');
     await tester.pump(const Duration(milliseconds: 300));
+    // The other has no chamber, and the page says so.
+    expect(find.text('1 person'), findsOneWidget);
+    await tester.tap(find.text('Show 1 more'));
+    await tester.pumpAndSettle();
     expect(find.text('2 people'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'f241');
     await tester.pump(const Duration(milliseconds: 300));
@@ -171,7 +179,11 @@ void main() {
     usePreviewSurface(tester, const Size(820, 1500));
     await tester.pumpWidget(const MaterialApp(home: ProfessorsScreen()));
     await tester.pumpAndSettle();
+    expect(find.text('Has a chamber'), findsNothing);
     expect(find.text('Asha Rao'), findsOneWidget);
+    expect(find.text('Vikram Sen'), findsNothing);
+    await tester.tap(find.text('Everyone'));
+    await tester.pumpAndSettle();
     expect(find.text('Vikram Sen'), findsOneWidget);
   });
 }

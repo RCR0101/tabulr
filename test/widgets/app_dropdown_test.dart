@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/utils/design_constants.dart';
 import 'package:timetable_maker/widgets/common/app_dropdown.dart';
+import 'package:timetable_maker/widgets/common/app_tappable.dart';
 
 import '../helpers/preview_harness.dart';
 
@@ -101,5 +104,29 @@ void main() {
     await tester.tap(find.text('Branch number 1').last);
     await tester.pumpAndSettle();
     expect(picked, 1);
+  });
+
+  testWidgets('hovering tints the whole box, and any part of it opens the menu', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester, const Size(900, 560), 3, (_) {});
+    final boxes = find.byType(AppDropdown<int>);
+    for (var i = 0; i < 2; i++) {
+      final tint = find.descendant(of: boxes.at(i), matching: find.byType(AppTappable));
+      expect(tester.getRect(tint), tester.getRect(boxes.at(i)));
+      final data = tester.getSemantics(tint).getSemanticsData();
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      await tester.tapAt(tester.getTopLeft(boxes.at(i)) + const Offset(4, 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Branch number 1'), findsOneWidget);
+      await tester.tapAt(const Offset(880, 540));
+      await tester.pumpAndSettle();
+    }
+    // And from the keyboard.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Branch number 1'), findsOneWidget);
+    semantics.dispose();
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import '../models/user_profile.dart';
 import '../services/data/profile_service.dart';
+import '../services/data/student_batch.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/branch_constants.dart' as branch_constants;
 import '../utils/design_constants.dart';
@@ -31,6 +32,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _primaryBranch;
   String? _secondaryBranch;
   String? _semester;
+  int? _joinYear;
   bool _loading = true;
   bool _loadFailed = false;
   bool _saving = false;
@@ -67,9 +69,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _primaryBranch = p.primaryBranch;
       _secondaryBranch = p.secondaryBranch;
       _semester = p.currentSemester;
+      _joinYear = clampedStudentBatch();
       _loading = false;
     });
   }
+
+  int? get _yearInId =>
+      batchFromBitsId(_idController.text);
 
   Future<void> _save() async {
     setState(() => _saving = true);
@@ -79,6 +85,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         primaryBranch: _primaryBranch,
         secondaryBranch: _secondaryBranch,
         currentSemester: _semester,
+        // The ID already says it, and to the exact year.
+        joinYear:
+            _joinYear == _yearInId?.clamp(2024, 2026) ? null : _joinYear,
       ),
     );
     if (!mounted) return;
@@ -156,7 +165,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(width: AppDesign.spacingSm),
           Expanded(
             child: Text(
-              'Tabulr uses these to find your exam rooms and add your compulsory courses, so you only type them once.',
+              'Set these once. Your curriculum, electives, degree audit, compulsory courses and exam rooms all use them.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: scheme.onSurface.withValues(alpha: 0.75),
               ),
@@ -227,6 +236,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     )
                     .toList(),
             onChanged: (v) => setState(() => _semester = v),
+          ),
+          const SizedBox(height: AppDesign.spacingMd),
+          AppDropdown<int>(
+            value: _joinYear,
+            isExpanded: true,
+            decoration: AppDesign.inputDecoration(
+              context,
+              label: 'Year you joined',
+            ),
+            items: [
+              for (final e in curriculumBatchLabels.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) => setState(() => _joinYear = v),
           ),
           const SizedBox(height: AppDesign.spacingLg),
           Align(

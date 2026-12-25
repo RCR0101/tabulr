@@ -97,11 +97,8 @@ class _TimetableEmptyVisual extends StatelessWidget {
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
+                  color: AppDesign.cardColor(context),
                   borderRadius: AppDesign.borderRadiusLg,
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.7),
-                  ),
                 ),
               ),
             ),

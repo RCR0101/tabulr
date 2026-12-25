@@ -407,11 +407,8 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
       margin: const EdgeInsets.only(bottom: AppDesign.spacingSm),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.65),
-        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

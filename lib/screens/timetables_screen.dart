@@ -694,7 +694,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           onTap: () => setState(() => _archivesExpanded = !_archivesExpanded),
           borderRadius: AppDesign.borderRadiusSm,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             child: Row(
               children: [
                 Icon(
@@ -871,11 +871,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
+                  color: AppDesign.cardColor(context),
                   borderRadius: AppDesign.cardBorderRadius(context),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: .75),
-                  ),
                 ),
                 child: Material(
                   type: MaterialType.transparency,
@@ -1080,7 +1077,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                 ],
               ),
               body: Material(
-                color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                color: Theme.of(context).scaffoldBackgroundColor,
                 child: ReorderableListView.builder(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,

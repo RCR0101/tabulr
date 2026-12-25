@@ -266,7 +266,8 @@ class _WorkspaceTab extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          // The gap keeps one tab's hover off the next.
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
           child: InkWell(
             onTap: onTap,
             borderRadius: AppDesign.buttonBorderRadius(context),
@@ -275,7 +276,7 @@ class _WorkspaceTab extends StatelessWidget {
                 minHeight: WorkspaceTabs.preferredHeight - 8,
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Stack(
                   alignment: Alignment.center,
                   children: [

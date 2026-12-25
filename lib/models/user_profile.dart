@@ -14,6 +14,10 @@ class UserProfile {
   /// Current year-semester, e.g. `2-1` (matches the CDC loader's values).
   final String? currentSemester;
 
+  /// The year they joined, which decides their curriculum. Null means the one
+  /// in their BITS ID; see `currentStudentBatch`.
+  final int? joinYear;
+
   /// Whether AI assistants connected to Tabulr may read this student's saved
   /// timetables, branch and BITS ID. `loadStudent` in functions/mcp.js checks
   /// it. Only [ProfileService.setAiAccess] writes it, so it is not in [toMap].
@@ -24,6 +28,7 @@ class UserProfile {
     this.primaryBranch,
     this.secondaryBranch,
     this.currentSemester,
+    this.joinYear,
     this.aiAccess = false,
   });
 
@@ -33,7 +38,8 @@ class UserProfile {
       studentId.isEmpty &&
       primaryBranch == null &&
       secondaryBranch == null &&
-      currentSemester == null;
+      currentSemester == null &&
+      joinYear == null;
 
   factory UserProfile.fromMap(Map<String, dynamic> map) {
     String? nn(dynamic v) {
@@ -46,6 +52,7 @@ class UserProfile {
       primaryBranch: nn(map['primaryBranch']),
       secondaryBranch: nn(map['secondaryBranch']),
       currentSemester: nn(map['currentSemester']),
+      joinYear: map['joinYear'] is int ? map['joinYear'] as int : null,
       aiAccess: map['aiAccess'] == true,
     );
   }
@@ -55,6 +62,7 @@ class UserProfile {
         'primaryBranch': primaryBranch,
         'secondaryBranch': secondaryBranch,
         'currentSemester': currentSemester,
+        'joinYear': joinYear,
       };
 
   UserProfile copyWith({
@@ -62,6 +70,7 @@ class UserProfile {
     String? primaryBranch,
     String? secondaryBranch,
     String? currentSemester,
+    int? joinYear,
     bool? aiAccess,
     bool clearSecondaryBranch = false,
   }) {
@@ -71,6 +80,7 @@ class UserProfile {
       secondaryBranch:
           clearSecondaryBranch ? null : (secondaryBranch ?? this.secondaryBranch),
       currentSemester: currentSemester ?? this.currentSemester,
+      joinYear: joinYear ?? this.joinYear,
       aiAccess: aiAccess ?? this.aiAccess,
     );
   }

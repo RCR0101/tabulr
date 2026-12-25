@@ -28,6 +28,7 @@ import '../widgets/command_palette.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/tutorial_service.dart';
 import '../widgets/common/app_dropdown.dart';
+import '../widgets/common/app_tappable.dart';
 
 class CourseAnnouncementsScreen extends StatefulWidget {
   const CourseAnnouncementsScreen({super.key});
@@ -931,7 +932,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
           ),
           if (announcement.correctionSource != null) ...[
             const SizedBox(height: 4),
-            InkWell(
+            AppTappable(
               borderRadius: AppDesign.borderRadiusSm,
               onTap: () => web_utils.openUrl(announcement.correctionSource!),
               child: Text(

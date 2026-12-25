@@ -26,7 +26,6 @@ class AccentPanel extends StatelessWidget {
       ),
       shape: RoundedRectangleBorder(
         borderRadius: AppDesign.cardBorderRadius(context),
-        side: BorderSide(color: color.withValues(alpha: 0.35)),
       ),
       child: Padding(padding: padding, child: child),
     );

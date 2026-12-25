@@ -117,6 +117,7 @@ class _ImportanceRow extends StatelessWidget {
                           Expanded(
                             child: AppTappable(
                               behavior: HitTestBehavior.opaque,
+                              borderRadius: AppDesign.innerBorderRadius(context),
                               onTap: () => onChanged(values[i]),
                               child: Center(
                                 child: AnimatedDefaultTextStyle(

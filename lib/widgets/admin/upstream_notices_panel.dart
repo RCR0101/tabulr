@@ -10,6 +10,7 @@ import '../../utils/design_constants.dart';
 import '../common/app_dialog.dart';
 import 'admin_workspace.dart';
 import 'timetable_changes_review.dart';
+import '../common/app_tappable.dart';
 
 /// What the scheduled checks found that no admin has dealt with yet. Hidden
 /// when empty.
@@ -184,7 +185,7 @@ class UpstreamNoticeRow extends StatelessWidget {
                   runSpacing: AppDesign.spacingXs,
                   children: [
                     for (final a in attachments)
-                      InkWell(
+                      AppTappable(
               borderRadius: AppDesign.borderRadiusSm,
                         onTap: () => launchUrl(Uri.parse('${a['url']}'),
                             mode: LaunchMode.externalApplication),

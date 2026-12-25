@@ -160,7 +160,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   Future<void> _loadProgress() async {
     _recordRevision = CGPAService.revision;
     try {
-      final loaded = await loadDegreeAudit(batch: clampedStudentBatch());
+      final loaded = await loadDegreeAudit();
       if (mounted) {
         setState(() {
           _progress = loaded;

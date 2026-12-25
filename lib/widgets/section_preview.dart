@@ -144,7 +144,11 @@ class _SectionPreviewTargetState extends State<SectionPreviewTarget> {
           ? widget.child
           : Semantics(
             onTapHint: 'See it on your week',
-            child: InkWell(onTap: widget.onOpen, child: widget.child),
+            child: InkWell(
+              onTap: widget.onOpen,
+              borderRadius: AppDesign.innerBorderRadius(context),
+              child: widget.child,
+            ),
           );
     }
     return MouseRegion(

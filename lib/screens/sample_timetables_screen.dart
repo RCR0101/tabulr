@@ -393,11 +393,8 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       ),
       padding: const EdgeInsets.fromLTRB(AppDesign.spacingMd, 10, 10, 10),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.65),
-        ),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -441,11 +438,8 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
           child: Container(
             padding: const EdgeInsets.all(AppDesign.spacingLg),
             decoration: BoxDecoration(
-              color: scheme.surfaceContainerLow,
+              color: AppDesign.cardColor(context),
               borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.65),
-              ),
             ),
             child: Material(
               type: MaterialType.transparency,

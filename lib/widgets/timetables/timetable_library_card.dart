@@ -110,6 +110,8 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
 
               // The menu sits in the card's corner, clear of the open arrow.
               return Stack(
+                // The menu's hover reaches past the corner.
+                clipBehavior: Clip.none,
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(right: 40),
@@ -156,17 +158,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
         constraints: const BoxConstraints(maxWidth: 1180),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
-          // Hairline sits in front of the clip: the slide actions paint to the
-          // card's edge, so a border behind them would be covered.
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: .8),
-              ),
-            ),
-            child: ClipRRect(
+          child: ClipRRect(
               borderRadius: radius,
               child: Slidable(
                 startActionPane: ActionPane(
@@ -208,7 +200,6 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                 child: card,
               ),
             ),
-          ),
         ),
       ),
     );
@@ -343,14 +334,19 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
           const SizedBox(height: 10),
           // Looks like what it is, a link to the stats: it read as plain grey
           // stats, so nobody found that tapping it opened anything.
-          InkWell(
+          // Pulled left, so that its icon stays in line with the text above.
+          Transform.translate(
+            offset: const Offset(-8, 0),
+            child: InkWell(
             onTap: widget.onStats,
             borderRadius: AppDesign.buttonBorderRadius(context),
             child: Padding(
               padding: EdgeInsets.symmetric(
+                horizontal: 8,
                 vertical: ResponsiveService.isMobile(context) ? 14 : 6,
               ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.insights_rounded, size: 16, color: scheme.primary),
                   const SizedBox(width: 8),
@@ -380,6 +376,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                 ],
               ),
             ),
+          ),
           ),
         ],
       ),

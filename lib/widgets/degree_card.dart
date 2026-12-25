@@ -1,11 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../services/data/auth_service.dart';
+import '../services/data/student_batch.dart';
 import '../utils/branch_constants.dart';
 import '../utils/design_constants.dart';
 import 'app_tools.dart';
 import 'common/app_button.dart';
 import 'common/empty_state_widget.dart';
+
+/// "Joined 2025", for a year from `clampedStudentBatch`.
+String joinedLabel(int? batch) =>
+    batch == null
+        ? 'Add the year you joined'
+        : 'Joined ${curriculumBatchLabels[batch]}';
+
+/// Opens Profile, then runs [onReturn] once the student is back.
+Future<void> openProfile(BuildContext context, VoidCallback onReturn) async {
+  await AppTools.of(AppTool.profile).pushOn(Navigator.of(context));
+  onReturn();
+}
 
 /// The degree a page is showing, in one line. It starts as the one saved in
 /// Profile; [onChange] lets the student look at another.
@@ -101,10 +114,7 @@ class SetDegreePrompt extends StatelessWidget {
     subtitle: 'Save it once in Profile, and every page opens on your degree.',
     actionLabel: 'Open Profile',
     actionIcon: Icons.badge_outlined,
-    onAction: () async {
-      await AppTools.of(AppTool.profile).pushOn(Navigator.of(context));
-      onReturn();
-    },
+    onAction: () => openProfile(context, onReturn),
     secondaryLabel: onBrowse == null ? null : 'Just pick a branch here',
     onSecondary: onBrowse,
   );

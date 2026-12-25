@@ -178,27 +178,28 @@ class AppDesign {
   }
 
   // ── Standardized card decoration ───────────────────────────────────
+  /// Cards have no outline, so their colour has to stand out: from the page, or
+  /// from the pop-up they are in, which is itself the colour of a card.
+  static Color cardColor(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ModalRoute.of(context) is PopupRoute
+        ? scheme.surfaceContainer
+        : scheme.surface;
+  }
+
   static BoxDecoration cardDecoration(
     BuildContext context, {
     bool selected = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final geometry = ThemeGeometry.of(context);
-    final borderWidth =
-        geometry.cardBorderWidth > 0 ? geometry.cardBorderWidth : 1.0;
     return BoxDecoration(
-      color: scheme.surfaceContainerLow,
+      color: cardColor(context),
       borderRadius: cardBorderRadius(context),
       border:
           selected
-              ? Border.all(
-                color: scheme.primary.withValues(alpha: 0.55),
-                width: borderWidth,
-              )
-              : Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.65),
-                width: borderWidth,
-              ),
+              ? Border.all(color: scheme.primary.withValues(alpha: 0.55))
+              : null,
       boxShadow:
           geometry.cardElevation <= 0
               ? null

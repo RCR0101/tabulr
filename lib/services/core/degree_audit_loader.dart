@@ -6,6 +6,7 @@ import '../../utils/course_code.dart';
 import '../data/academic_record_service.dart';
 import '../data/branch_structure_service.dart';
 import '../data/profile_service.dart';
+import '../data/student_batch.dart';
 import 'degree_auditor.dart';
 
 typedef LoadedDegreeAudit = ({
@@ -20,10 +21,11 @@ typedef LoadedDegreeAudit = ({
 
 /// The signed-in student's record against their degree, or null when their
 /// profile names no branch. Throws when either can't be read.
-Future<LoadedDegreeAudit?> loadDegreeAudit({required int? batch}) async {
+Future<LoadedDegreeAudit?> loadDegreeAudit() async {
   final profile = await ProfileService().load();
   final primary = profile.primaryBranch;
   if (primary == null || primary.isEmpty) return null;
+  final batch = clampedStudentBatch();
   final secondary =
       (profile.secondaryBranch?.isEmpty ?? true)
           ? null

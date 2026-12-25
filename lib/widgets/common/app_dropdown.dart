@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/ui/responsive_service.dart';
 import '../../utils/design_constants.dart';
 import 'app_search_field.dart';
+import 'app_tappable.dart';
 
 /// The app's only dropdown: a small rounded box for filters, or a full form
 /// field when given a [decoration]. Lists too long to scan open with a search.
@@ -44,7 +45,18 @@ class AppDropdown<T> extends StatefulWidget {
 }
 
 class _AppDropdownState<T> extends State<AppDropdown<T>> {
-  bool _focused = false;
+  /// Finds the button inside, which only the menu is taken from: the whole box
+  /// is what is tapped, so its hover has the box's shape.
+  final _button = FocusNode(debugLabel: 'AppDropdown');
+
+  @override
+  void dispose() {
+    _button.dispose();
+    super.dispose();
+  }
+
+  void _openMenu() =>
+      Actions.maybeInvoke(_button.context!, const ActivateIntent());
 
   bool get _enabled => widget.onChanged != null && widget.items.isNotEmpty;
 
@@ -168,21 +180,25 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
         ],
       );
     } else {
-      control = DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          // A value that has left the list shows as nothing picked.
-          value: selected?.value,
-          hint: hint,
-          disabledHint: selected?.child ?? hint,
-          isDense: true,
-          isExpanded: widget.isExpanded || decoration != null,
-          icon: widget.icon,
-          // The border shows focus; this highlight is square and pokes out.
-          focusColor: Colors.transparent,
-          borderRadius: AppDesign.cardBorderRadius(context),
-          style: style,
-          items: widget.items,
-          onChanged: widget.onChanged,
+      control = IgnorePointer(
+        child: ExcludeFocus(
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<T>(
+              focusNode: _button,
+              // A value that has left the list shows as nothing picked.
+              value: selected?.value,
+              hint: hint,
+              disabledHint: selected?.child ?? hint,
+              isDense: true,
+              isExpanded: widget.isExpanded || decoration != null,
+              icon: widget.icon,
+              focusColor: Colors.transparent,
+              borderRadius: AppDesign.cardBorderRadius(context),
+              style: style,
+              items: widget.items,
+              onChanged: widget.onChanged,
+            ),
+          ),
         ),
       );
     }
@@ -197,56 +213,35 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
               hint == null ? null : FloatingLabelBehavior.always,
         ),
         isEmpty: selected == null && hint == null,
-        isFocused: _focused && _enabled,
         child: control,
       );
     } else {
-      control = AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        curve: Curves.easeOut,
+      control = Container(
         width: widget.width,
         height: widget.height,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           borderRadius: AppDesign.inputBorderRadius(context),
-          color:
-              _focused && _enabled
-                  ? scheme.primary.withValues(alpha: 0.06)
-                  : Colors.transparent,
-          border: Border.all(
-            color: _focused && _enabled ? scheme.primary : scheme.outlineVariant,
-            width: _focused && _enabled ? 1.6 : 1,
-          ),
+          border: Border.all(color: scheme.outlineVariant),
         ),
         child: control,
       );
     }
 
-    void onFocus(bool focused) {
-      if (mounted && focused != _focused) setState(() => _focused = focused);
-    }
-
-    if (_searchable) {
-      return Semantics(
+    return MergeSemantics(
+      child: Semantics(
         button: true,
         enabled: _enabled,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: _enabled ? _openSearch : null,
-            onFocusChange: onFocus,
-            borderRadius: AppDesign.inputBorderRadius(context),
-            child: control,
+        child: AppTappable(
+          behavior: HitTestBehavior.opaque,
+          borderRadius: AppDesign.inputBorderRadius(
+            context,
+            dense: decoration?.isDense ?? false,
           ),
+          onTap: !_enabled ? null : (_searchable ? _openSearch : _openMenu),
+          child: control,
         ),
-      );
-    }
-    // Watches the button's focus without taking it.
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: onFocus,
-      child: control,
+      ),
     );
   }
 }

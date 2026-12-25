@@ -291,11 +291,7 @@ class AppSidebar extends StatelessWidget {
                       shape: RoundedRectangleBorder(
                         borderRadius: AppDesign.cardBorderRadius(context),
                         side:
-                            selected
-                                ? BorderSide(
-                                  color: accent.withValues(alpha: 0.18),
-                                )
-                                : outlined
+                            outlined
                                 ? BorderSide(
                                   color: scheme.outline.withValues(alpha: 0.22),
                                 )

@@ -318,7 +318,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
 
     return DecoratedBox(
-      decoration: BoxDecoration(color: scheme.surfaceContainerLowest),
+      decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor),
       child: Column(
         children: [
           compact ? _buildMobileHeader(theme) : _buildDesktopHeader(theme),
@@ -466,7 +466,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget _agendaItem(CalendarItem item, ThemeData theme) => AppTappable(
     onTap: () => _showItemDetail(context, item),
     child: Padding(
-      padding: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -588,6 +588,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }) {
     return PopupMenuButton<String>(
       tooltip: includeUtilities ? 'Calendar options' : 'Week options',
+      borderRadius: AppDesign.buttonBorderRadius(context),
       icon: iconOnly ? const Icon(Icons.more_horiz_rounded) : null,
       onSelected: (value) {
         if (value == 'today') _goToToday();
@@ -689,9 +690,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       margin: const EdgeInsets.fromLTRB(20, 18, 20, 12),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.borderRadiusLg,
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .65)),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -778,9 +778,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.borderRadiusLg,
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .65)),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -851,9 +850,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 10),
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: AppDesign.cardColor(context),
         borderRadius: AppDesign.borderRadiusLg,
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .65)),
       ),
       child: Row(
         children: List.generate(7, (index) {

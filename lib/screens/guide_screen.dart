@@ -275,12 +275,12 @@ class _GuideScreenState extends State<GuideScreen> {
       ),
       decoration: AppDesign.cardDecoration(context),
       child: ListView(
-        padding: const EdgeInsets.symmetric(vertical: AppDesign.spacingSm),
+        padding: const EdgeInsets.all(AppDesign.spacingSm),
         children: [
           for (final section in _sections) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                AppDesign.spacingMd,
+                AppDesign.spacingSm,
                 AppDesign.spacingSm,
                 AppDesign.spacingSm,
                 AppDesign.spacingXs,
@@ -321,23 +321,21 @@ class _GuideScreenState extends State<GuideScreen> {
 
   Widget _railTile(BuildContext context, GuideTopic topic, bool selected) {
     final scheme = Theme.of(context).colorScheme;
-    return AppTappable(
-      borderRadius: BorderRadius.zero,
+    final radius = AppDesign.innerBorderRadius(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: AppTappable(
+      borderRadius: radius,
       onTap: () => _jumpTo(topic.anchor),
       child: Container(
         key: ValueKey('guide-rail-${topic.anchor}'),
-        padding: const EdgeInsets.fromLTRB(AppDesign.spacingMd, 7, 10, 7),
+        padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
         decoration: BoxDecoration(
           color:
               selected
                   ? scheme.primary.withValues(alpha: 0.10)
                   : Colors.transparent,
-          border: Border(
-            left: BorderSide(
-              width: 2,
-              color: selected ? scheme.primary : Colors.transparent,
-            ),
-          ),
+          borderRadius: radius,
         ),
         child: Text(
           topic.title,
@@ -351,6 +349,7 @@ class _GuideScreenState extends State<GuideScreen> {
                     : scheme.onSurface.withValues(alpha: 0.75),
           ),
         ),
+      ),
       ),
     );
   }

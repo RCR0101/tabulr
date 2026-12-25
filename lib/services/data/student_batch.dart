@@ -24,17 +24,22 @@ const Map<int, String> curriculumBatchLabels = {
 };
 
 /// The signed-in student's batch clamped to [curriculumBatchLabels], or null
-/// when no BITS ID is known.
+/// when it isn't known.
 int? clampedStudentBatch() => currentStudentBatch()?.clamp(2024, 2026);
 
-/// The year the signed-in student joined, which decides their curriculum. Null
-/// for guests and other accounts, unless their profile has a BITS ID.
+/// The year the signed-in student joined, which decides their curriculum: the one
+/// picked in Profile, or else the one in their BITS ID. Null for guests, and for
+/// other accounts with neither.
 int? currentStudentBatch() {
   if (studentBatchForTest != null) return studentBatchForTest;
   try {
-    return batchFromId(AuthService().bitsDocId) ??
-        batchFromId(ProfileService().cached.studentId);
+    return ProfileService().cached.joinYear ??
+        batchFromBitsId(ProfileService().cached.studentId);
   } catch (_) {
     return null; // Firebase isn't up: previews and tests
   }
 }
+
+/// The year in the signed-in student's email, or else in [typedId].
+int? batchFromBitsId(String typedId) =>
+    batchFromId(AuthService().bitsDocId) ?? batchFromId(typedId);

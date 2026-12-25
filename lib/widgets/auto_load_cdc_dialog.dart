@@ -13,6 +13,7 @@ import '../utils/design_constants.dart';
 import 'common/app_button.dart';
 import 'common/app_dialog.dart';
 import 'common/app_dropdown.dart';
+import 'degree_card.dart';
 
 class AutoLoadCDCResult {
   final String primaryBranch;
@@ -70,6 +71,10 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
   final Map<int, String> _picks = {};
   bool _resolving = false;
 
+  /// Whether the whole form shows, not just the saved degree and a semester.
+  bool _editing = false;
+  bool _fromProfile = false;
+
   bool get _canSubmit => _selectedBranch != null && _selectedSemester != null;
   bool get _canAdvance =>
       !_resolving &&
@@ -94,6 +99,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       final profile = ProfileService().cached;
       if (_branches.contains(profile.primaryBranch)) {
         _selectedBranch = profile.primaryBranch;
+        _fromProfile = true;
       }
       if (_branches.contains(profile.secondaryBranch) &&
           profile.secondaryBranch != _selectedBranch) {
@@ -419,6 +425,24 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
           isExpanded: true,
         ),
       );
+
+      if (_fromProfile && !_editing) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DegreeCard(
+              branches: [
+                _selectedBranch!,
+                if (_selectedSecondaryBranch != null) _selectedSecondaryBranch!,
+              ],
+              detail: joinedLabel(_selectedBatch),
+              onChange: () => setState(() => _editing = true),
+            ),
+            const SizedBox(height: 16),
+            semester,
+          ],
+        );
+      }
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

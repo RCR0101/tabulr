@@ -75,6 +75,21 @@ class _Person {
       titleMatches(_search, query);
 }
 
+enum _Show {
+  chamber('Has a chamber'),
+  teaching('Teaching this semester'),
+  everyone('Everyone');
+
+  const _Show(this.label);
+  final String label;
+
+  bool includes(_Person p) => switch (this) {
+    chamber => p.chamber != null,
+    teaching => p.teaching.isNotEmpty,
+    everyone => true,
+  };
+}
+
 class ProfessorsScreen extends StatefulWidget {
   /// Set when opened from the editor, so a person's sections can be added.
   final TimetableSelectionLink? selectionLink;
@@ -97,7 +112,17 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
 
   List<_Person> _people = const [];
   String _query = '';
-  bool _teachingOnly = false;
+  _Show _show = _Show.chamber;
+
+  /// The choices that have anyone in them. Only Hyderabad lists chambers, and
+  /// nobody is teaching before a semester's timetable is out.
+  List<_Show> get _choices => [
+    for (final s in _Show.values)
+      if (s == _Show.everyone || _people.any(s.includes)) s,
+  ];
+
+  _Show get _showing =>
+      _choices.contains(_show) ? _show : _choices.first;
   _Sort _sort = _Sort.name;
 
   /// Who is open in the side panel.
@@ -167,9 +192,10 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
   }
 
   List<_Person> get _visible {
+    final showing = _showing;
     final list = [
       for (final p in _people)
-        if ((!_teachingOnly || p.teaching.isNotEmpty) &&
+        if (showing.includes(p) &&
             (_query.isEmpty || p.matches(_query)))
           p,
     ];
@@ -188,7 +214,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
     return list;
   }
 
-  void _show(BuildContext card, _Person person) {
+  void _openPerson(BuildContext card, _Person person) {
     if (DetailsPanel.fits(card)) {
       setState(() => _open = person.name);
     } else {
@@ -196,13 +222,10 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
     }
   }
 
-  void _reset() {
+  void _clearSearch() {
     _searchController.clear();
     _searchFocusNode.unfocus();
-    setState(() {
-      _query = '';
-      _teachingOnly = false;
-    });
+    setState(() => _query = '');
   }
 
   @override
@@ -253,9 +276,15 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
   }
 
   Widget _list(BuildContext context) {
+    // Without the chambers, the list would open on the wrong choice and jump.
     final loading =
-        _people.isEmpty && (_directory.isLoading || _history.isLoading);
+        _directory.cachedProfessors.isEmpty && _directory.isLoading ||
+        _people.isEmpty && _history.isLoading;
     final people = _visible;
+    final hidden =
+        _query.isEmpty
+            ? 0
+            : _people.where((p) => p.matches(_query)).length - people.length;
     return RefreshIndicator(
       onRefresh: _load,
       child: CustomScrollView(
@@ -263,7 +292,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverToBoxAdapter(child: _controls(context, people.length)),
+          SliverToBoxAdapter(child: _controls(context, people.length, hidden)),
           if (loading)
             const SliverToBoxAdapter(child: CourseListSkeleton(count: 5))
           else if (people.isEmpty)
@@ -290,7 +319,8 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
     },
   );
 
-  Widget _controls(BuildContext context, int count) {
+  /// [hidden] is how many more match the search, outside the choice made.
+  Widget _controls(BuildContext context, int count, int hidden) {
     final mobile = ResponsiveService.isMobile(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -341,18 +371,24 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (mobile) _campusSelector(),
-              FilterChip(
-                label: const Text('Teaching this semester'),
-                selected: _teachingOnly,
-                showCheckmark: false,
-                onSelected: (on) => setState(() => _teachingOnly = on),
-              ),
+              for (final s in _choices)
+                ChoiceChip(
+                  label: Text(s.label),
+                  selected: _showing == s,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _show = s),
+                ),
               Text(
                 '$count ${count == 1 ? 'person' : 'people'}',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (count > 0 && hidden > 0)
+                TextButton(
+                  onPressed: () => setState(() => _show = _Show.everyone),
+                  child: Text('Show $hidden more'),
+                ),
             ],
           ),
         ],
@@ -383,8 +419,12 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
       icon: Icons.search_off,
       title: 'Nobody matches',
       subtitle: 'Try a surname, a chamber, or a course code.',
-      actionLabel: 'Show everyone',
-      onAction: _reset,
+      actionLabel:
+          _showing == _Show.everyone ? 'Clear search' : 'Search everyone',
+      onAction:
+          _showing == _Show.everyone
+              ? _clearSearch
+              : () => setState(() => _show = _Show.everyone),
     );
   }
 
@@ -405,7 +445,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
 
     return TabulrSurface(
       borderColor: _open == person.name ? scheme.primary : null,
-      onTap: () => _show(context, person),
+      onTap: () => _openPerson(context, person),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(

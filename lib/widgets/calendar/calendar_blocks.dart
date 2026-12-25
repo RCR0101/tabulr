@@ -146,7 +146,7 @@ class TimeTile extends StatelessWidget {
     final m = time.minute.toString().padLeft(2, '0');
     final p = time.hour < 12 ? 'AM' : 'PM';
 
-    return InkWell(
+    return AppTappable(
       onTap: onTap,
       borderRadius: AppDesign.inputBorderRadius(context, dense: true),
       child: InputDecorator(

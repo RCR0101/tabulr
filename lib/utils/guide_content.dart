@@ -867,7 +867,7 @@ final List<GuideSection> guideSections = [
         anchor: 'profile',
         icon: Icons.badge_outlined,
         lead:
-            'Your ID number, branch and usual semester. Fill these in once and Tabulr uses them to find your exam rooms, load your compulsory courses and open the right branch.',
+            'Your ID number, branch, semester and the year you joined. Fill these in once and Tabulr uses them for your curriculum, electives, degree audit, compulsory courses and exam rooms.',
         pageInfo: PageInfoHelper.profile,
         keywords: [
           'profile',
