@@ -29,7 +29,7 @@ Fill in the values from your Firebase project:
 | `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, etc. | Firebase Console → Project Settings → General → Your apps → Config |
 | `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL`, etc. | Firebase Console → Project Settings → Service accounts → Generate new private key |
 
-CI injects `.env` from the `DOT_ENV` GitHub secret.
+CI does not need this file.
 
 ## Running
 
@@ -59,8 +59,8 @@ gave every signed-in Chromium user `ERR_BLOCKED_BY_RESPONSE`; Safari was
 unaffected only because WebKit ignores `credentialless`.
 
 Production uses redirect-based Google authentication. Set
-`FIREBASE_AUTH_DOMAIN=tabulr.net` on every production Wasm build, as the deploy
-workflow does.
+`FIREBASE_AUTH_DOMAIN=tabulr.net` on every production Wasm build, as `ci.yml`
+does.
 
 ## CI / Deployment
 

@@ -5,7 +5,7 @@
  * keeps for each commit. Prints no student ids. See docs/RUNBOOK.md, "Crashes".
  *
  *   node scripts/crashes.mjs [--days 1] [--version 2.5.152]
- *   node scripts/crashes.mjs --check    exits 1 if the newest version is worse
+ *   node scripts/crashes.mjs --check    exits 1 if the newest version crashes too often
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -51,14 +51,14 @@ export function crashRates(batches) {
     .sort((a, b) => a.version.localeCompare(b.version, 'en', { numeric: true }));
 }
 
-/** Why the newest version is worse than the one before, or null. */
+/** Why the newest version is worse than the one before, or bad by itself, or null. */
 export function worse(rates) {
-  const [old, now] = rates.filter((r) => r.visits >= 20).slice(-2);
+  const [now, old] = rates.filter((r) => r.visits >= 20).reverse();
   if (!now) return null;
   const share = (r) => r.crashed / r.visits;
   // Three visits at least, so one odd browser does not raise the alarm.
-  return now.crashed >= 3 && share(now) > 0.01 && share(now) > 2 * share(old)
-    ? `${now.version} crashes in ${now.crashed} of ${now.visits} visits; ${old.version} did in ${old.crashed} of ${old.visits}.` : null;
+  if (now.crashed < 3 || !(share(now) > 0.03 || (old && share(now) > 0.01 && share(now) > 2 * share(old)))) return null;
+  return `${now.version} crashes in ${now.crashed} of ${now.visits} visits${old ? `; ${old.version} did in ${old.crashed} of ${old.visits}` : ''}.`;
 }
 
 async function readLogs(days) {

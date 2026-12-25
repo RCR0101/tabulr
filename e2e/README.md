@@ -6,8 +6,8 @@ network-level fault injection. These target the **loading / storage / multi-tab*
 failure classes behind the original "Brave, non-incognito, 5–10 min, stuck on
 loading" reports.
 
-They are **not** wired into the Dart unit suite and won't run in CI until you set
-this up — they're committed as a ready-to-run harness.
+CI runs `smoke.spec.ts`, `offline.spec.ts` and the compatibility suite on every push
+to `main`. The rest are run by hand.
 
 ## Compatibility suite (`compat/`)
 
@@ -27,6 +27,16 @@ the emulators keep running. Never deploy `build/web-e2e`.
 `WORKERS=5` runs more at once. `crash.spec.ts` crashes the app on purpose and checks that the report names the
 right Dart file, so that build also needs `--source-maps`. CI runs the suite in
 all 9 setups on every push to `main`.
+
+## Crawler (`crawl/`)
+
+Presses every button on every page, as a computer and as a phone, against the same local
+build and made-up data. It writes `test-results/crawl.jsonl` and screenshots. It takes about
+half an hour and is for hunting bugs, not for CI.
+
+```sh
+npx playwright test -c playwright.crawl.config.ts
+```
 
 ## Profiler (`profile/`)
 
@@ -100,7 +110,7 @@ the only way to see or click anything in a CanvasKit build.
   ```bash
   # from repo root
   flutter build web
-  cd build/web && python3 -m http.server 8080     # or any static server
+  node e2e/serve.mjs     # port 8080
   # …or the fast path for iteration:
   flutter run -d web-server --web-port 8080
   ```

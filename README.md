@@ -56,8 +56,8 @@ flutter run -d chrome        # web
 flutter run -d macos         # or windows / linux
 ```
 
-Requires **Flutter 3.7+** with desktop support enabled (the pinned version lives
-in `.fvmrc` — [FVM](https://fvm.app/) recommended). The app needs Firebase:
+Requires the Flutter version in `.fvmrc` ([FVM](https://fvm.app/) recommended), with
+desktop support enabled. The app needs Firebase:
 `lib/firebase_options.dart` and `.env` are gitignored and must be supplied for
 your own project — see [ENVIRONMENT_SETUP.md](ENVIRONMENT_SETUP.md).
 

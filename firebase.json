@@ -12,6 +12,7 @@
   ],
   "hosting": {
     "public": "build/web",
+    "predeploy": "test -n \"$CI\" || (echo 'Use the Deploy Production workflow on GitHub, which tests the build first' && exit 1)",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       {

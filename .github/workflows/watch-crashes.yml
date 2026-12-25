@@ -1,11 +1,12 @@
 name: Watch crashes
 
-# Fails, so GitHub emails the owner, when the newest version crashes for more
-# students than the one before it. Prints counts and code lines, no student ids.
+# Fails, so GitHub emails the owner, when the newest version crashes in over
+# 3% of visits, or in over 1% and twice as often as the one before it. Prints
+# counts and code lines, no student ids.
 
 on:
   schedule:
-    - cron: '20 */3 * * *'
+    - cron: '20 3,15 * * *'
   workflow_dispatch:
 
 permissions:
@@ -18,17 +19,18 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
+
+      - run: npm ci --prefix scripts/acad-drives --silent
 
       - name: Compare the newest version with the last one
         env:
           ENV_FILE: ${{ secrets.ACAD_DRIVES_ENV }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          npm ci --prefix scripts/acad-drives --silent
           printf '%s' "$ENV_FILE" > "$RUNNER_TEMP/r2.env"
           node --env-file="$RUNNER_TEMP/r2.env" scripts/crashes.mjs --check

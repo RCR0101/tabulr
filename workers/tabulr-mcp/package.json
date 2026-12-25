@@ -5,8 +5,7 @@
   "scripts": {
     "build:generator": "cd ../.. && dart compile js -O2 --no-source-maps -o workers/tabulr-mcp/src/generator.js tool/mcp_generator.dart && rm -f workers/tabulr-mcp/src/generator.js.deps",
     "test": "node --test test/*.test.mjs",
-    "pretest": "npm run -s build:generator",
-    "deploy": "npm run -s build:generator && wrangler deploy"
+    "pretest": "npm run -s build:generator"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^1.4.0"

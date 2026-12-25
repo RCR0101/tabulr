@@ -17,7 +17,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0 # the live/* tags, for the backend check
 
       - name: Find successful CI build
         id: ci-run
@@ -38,7 +40,7 @@ jobs:
           echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
 
       - name: Download tested web build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: web-${{ github.sha }}
           path: build/web
@@ -53,7 +55,24 @@ jobs:
           # Without it index.html silently skips early Firebase Auth.
           test -f build/web/firebase-config.js
 
-      - uses: actions/setup-node@v4
+      # Browsers move to a new release only when the version changes. The same
+      # version is fine for a second try at the build that is already live.
+      - name: Compare with the live version
+        id: live
+        run: |
+          live="$(curl -fsS https://tabulr.net/version.json | jq -r .version)" || live=
+          [ "$live" = "$(jq -r .version build/web/version.json)" ] || exit 0
+          if curl -fsS https://tabulr.net/main.dart.wasm | cmp -s - build/web/main.dart.wasm; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Version $live is already live with other code. Run .githooks/bump-version.sh, commit and push."
+            exit 1
+          fi
+
+      - name: Is the backend behind?
+        run: scripts/deploy-backend.sh check
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
 
@@ -64,25 +83,28 @@ jobs:
           docker pull -q mcr.microsoft.com/playwright:v1.66.0-noble
           npm install -g --silent firebase-tools@15.0.0
 
-      # What students have now, to go back to if the new version does not start.
-      - name: Keep the current version
+      - name: Write the key
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/key.json"
+
+      # What students have now, to go back to if the new version does not start.
+      # On a second try that is the build itself, so the older copy is kept.
+      - name: Keep the current version
+        if: steps.live.outputs.same != 'true'
         run: |
-          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/key.json"
           GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" \
             firebase hosting:clone timetable-maker-3c8e0:live timetable-maker-3c8e0:previous --project timetable-maker-3c8e0
 
-      - uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: timetable-maker-3c8e0
-          channelId: live
-          firebaseToolsVersion: latest
+      - name: Deploy
+        id: deploy
+        run: |
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" \
+            firebase deploy --only hosting --project timetable-maker-3c8e0 --non-interactive
 
       - name: Check the live site
         id: check
+        timeout-minutes: 6
         working-directory: e2e
         env:
           BASE_URL: https://tabulr.net
@@ -90,14 +112,15 @@ jobs:
         run: |
           docker run --rm --ipc=host -v "$GITHUB_WORKSPACE:/work" -w /work/e2e -e BASE_URL -e EXPECT_VERSION_FILE \
             mcr.microsoft.com/playwright:v1.66.0-noble \
-            npx playwright test tests/smoke.spec.ts --project chromium --project webkit --retries 2
+            npx playwright test tests/smoke.spec.ts -g "starts at" -x --project chromium --project webkit --retries 1
 
       - name: Put the previous version back
-        if: failure() && steps.check.outcome == 'failure'
+        # A failed second try leaves the build that was already live in place.
+        if: failure() && (steps.check.outcome == 'failure' || (steps.deploy.outcome == 'failure' && steps.live.outputs.same != 'true'))
         run: |
           GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" \
             firebase hosting:clone timetable-maker-3c8e0:previous timetable-maker-3c8e0:live --project timetable-maker-3c8e0
-          echo "::error::The new version did not start on tabulr.net, so the previous one is back."
+          echo "::error::The new version was not deployed or did not start on tabulr.net, so the previous one is live."
 
       - name: Remove the key
         if: always()

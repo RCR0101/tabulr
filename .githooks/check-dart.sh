@@ -20,7 +20,8 @@ fi
 # Prefer the Flutter analyzer; fall back to the Dart SDK; skip if neither exists
 # (e.g. a CI/tooling environment without the SDK on PATH) rather than blocking.
 if command -v flutter >/dev/null 2>&1; then
-  ANALYZE=(flutter analyze)
+  # Without --no-pub, a Flutter other than .fvmrc rewrites pubspec.lock.
+  ANALYZE=(flutter analyze --no-pub)
 elif command -v dart >/dev/null 2>&1; then
   ANALYZE=(dart analyze)
 else

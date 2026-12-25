@@ -4,7 +4,6 @@
  *   flutter build web
  *   node scripts/generate-static-pages.js          # writes into build/web
  *   node scripts/generate-static-pages.js --sample /tmp/preview   # no Firestore
- *   firebase deploy --only hosting
  *
  * Runs automatically in the build-web job in .github/workflows/ci.yml,
  * between the build and preview deploy; production promotes the same artifact.

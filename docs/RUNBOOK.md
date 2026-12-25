@@ -16,6 +16,12 @@ Start each visit at **Admin → Data freshness**:
 
 ## Every semester
 
+GitHub turns the scheduled workflows off after 60 days without a commit. Turn them on again:
+
+```sh
+gh workflow enable "Acad Drives sync"; gh workflow enable "Watch crashes"
+```
+
 The booklets come out in July (odd semester) and December (even semester).
 In this order:
 
@@ -100,9 +106,9 @@ Students connect it themselves with **Connect AI** on My timetables.
 - **Limits** per student and for everyone are in `src/limits.js`. The account is on Cloudflare's
   free plan, which all the Workers share.
 - **Generator:** it runs the app's own timetable generator, compiled from `tool/mcp_generator.dart`.
-  `npm run deploy` rebuilds it; deploy after changing the generator in the app.
-- **Deploy order:** `firebase deploy --only functions:node`, then `workers/acad-drives`, then
-  `cd workers/tabulr-mcp && npm run deploy`. `npm test` there runs its checks.
+  Deploying rebuilds it; deploy after changing the generator in the app.
+- **Deploy order:** `scripts/deploy-backend.sh functions-node`, then `acad-drives`, then `tabulr-mcp`.
+  `npm test` in `workers/tabulr-mcp` runs its checks.
 - **Secrets** are listed at the top of `wrangler.toml`. `MCP_CHECK_SECRET` must match the one in
   Firebase, and `FILE_SECRET` the one in `acad-drives`: change both sides together.
 
@@ -125,11 +131,9 @@ Students connect it themselves with **Connect AI** on My timetables.
 - **Test browsers.** The image version in `ci.yml` (twice) and `deploy-production.yml` (twice) must match
   `@playwright/test` in `e2e/package.json`.
 - **Budget alert.** Set one in Google Cloud Billing; it warns, it does not stop anything.
-- **Acad Drives sync** runs from GitHub Actions on a schedule. GitHub turns schedules off after 60
-  days without a commit in a public repo: re-enable it under Actions. A green run can still hold
-  errors, so read its last lines.
-- **Logs** in the R2 bucket `tabulr-test-logs` are kept forever unless the bucket has an expiry
-  rule: `npx wrangler r2 bucket lifecycle list tabulr-test-logs`.
+- **Acad Drives sync:** a green run can still hold errors, so read its last lines.
+- **Logs** in the R2 bucket `tabulr-test-logs` are deleted after 90 days by a rule on the bucket. Check it
+  with `npx wrangler r2 bucket lifecycle list tabulr-test-logs`.
 
 ## Ground rules
 
@@ -148,7 +152,7 @@ Without these, the app keeps running but cannot be updated.
 |---|---|---|
 | Admin role | Firestore `admin_emails/<email>` | Create the doc for each new admin. Lower-case the email. |
 | Firebase project `timetable-maker-3c8e0` | Firebase console → Users and permissions | Add the successor as **Owner**. |
-| GitHub repo + Actions secrets | `RCR0101/tabulr` | `FIREBASE_OPTIONS_DART`, `FIREBASE_SERVICE_ACCOUNT`, `LOGGER_API_KEY`. See `ENVIRONMENT_SETUP.md`. |
+| GitHub repo + Actions secrets | `RCR0101/tabulr` | `FIREBASE_OPTIONS_DART`, `FIREBASE_SERVICE_ACCOUNT`, `LOGGER_API_KEY` (see `ENVIRONMENT_SETUP.md`), and the three `ACAD_DRIVES_*` ones above. The successor should edit the `cron` line of both scheduled workflows once, as GitHub emails failures to whoever last did. |
 | Domain `tabulr.net` | Registrar + Firebase Hosting | Note the renewal date. |
 | Cloudflare: R2 buckets + Workers | Account behind `*.dalmia-aryan.workers.dev` | Source in `workers/`. Move the Workers to a shared account, or add the successor. |
 | **`ENCRYPTION_SECRET`** | `cgpa-encryption` Worker secret | **If lost, every student's encrypted CGPA data is unreadable.** Keep a copy somewhere the successor can reach. |
@@ -160,10 +164,17 @@ Deploys:
 - **Web:** push to `main` deploys to preview; run "Deploy Production" to promote it. It refuses
   unless every CI job passed, including the browser tests. Afterwards it opens tabulr.net in two
   browsers, and puts the previous version back if the new one does not start.
-- **Functions:** `firebase deploy --only functions:python` or `--only functions:node`.
-  The scheduled `poll_upstream` needs the Cloud Scheduler API enabled once.
-- **Workers:** `cd workers/<name> && npx wrangler deploy`.
-- **Rules:** `firebase deploy --only firestore:rules`, after `npm --prefix test/rules test`.
+  By hand, `firebase hosting:clone timetable-maker-3c8e0:previous timetable-maker-3c8e0:live` puts it
+  back too. That copy can expire within a week; after that use Firebase Console → Hosting → release
+  history. Rolling back the site does not roll back anything below.
+- **Everything else:** `scripts/deploy-backend.sh <name>`, where the name is `rules` (Firestore and
+  Storage), `functions-node`, `functions-python`, `acad-drives`, `tabulr-mcp`, `cgpa-encryption` or
+  `test-logger`. It only deploys the latest `main`, once CI has passed, and marks what is live with a
+  `live/<name>` tag. `scripts/deploy-backend.sh check` lists what is behind; Deploy Production
+  shows the same list as warnings. Storage rules have no tests.
+- **Order:** open tabs keep running the old app, so rules and Functions must work with both. Loosen
+  rules before the web release and tighten them after it.
+- The scheduled `poll_upstream` needs the Cloud Scheduler API enabled once.
 
 ## Crashes
 
@@ -175,7 +186,6 @@ Lists each crash with its version, page, Dart lines and what the student did jus
 share of visits that crashed per version. It needs `gh` signed in: CI keeps the source maps that
 decode a release for 90 days. A build made on your own machine has no maps there.
 
-"Watch crashes" runs the same check every 3 hours and fails when the newest version crashes on
-more than 1% of visits and twice as often as the one before. GitHub emails whoever last edited
-its schedule. GitHub also pauses schedules after 60 days without a commit; turn it back on under
-Actions.
+"Watch crashes" runs the same check twice a day and fails when the newest version crashes on
+more than 3% of visits, or on more than 1% and twice as often as the one before. GitHub emails whoever last edited
+its schedule.

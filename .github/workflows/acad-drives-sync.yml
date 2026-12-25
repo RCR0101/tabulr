@@ -24,14 +24,13 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 90 # listing ~140k files takes ~15 minutes; the rest is copying new ones
     defaults:
       run:
         working-directory: scripts/acad-drives
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm
@@ -40,6 +39,8 @@ jobs:
       # Only files over 500 MB are compressed, and apt installs take ~20s.
       - run: |
           command -v qpdf >/dev/null && command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq qpdf ffmpeg > /dev/null)
+
+      - run: npm ci --silent
 
       - name: Credentials
         env:
@@ -51,9 +52,9 @@ jobs:
           printf '%s' "$SERVICE_ACCOUNT" > serviceAccountKey.json
           printf '%s' "$GDRIVE_TOKEN" > gdrive-token.json
 
-      - run: npm ci --silent
-
+      # On the step, so a timeout counts as a failure and is retried once.
       - name: Sync
+        timeout-minutes: 300 # runs took 3 to 5 hours until December 2026
         run: |
           set +e
           node acad-drive-master.js upload --apply > sync.log 2>&1
