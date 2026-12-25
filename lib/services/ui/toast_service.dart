@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 enum ToastType { success, error, info, warning }
 
@@ -15,6 +15,16 @@ typedef ToastPresenter = void Function({
 abstract final class ToastService {
   static ToastPresenter? presenter;
   static VoidCallback? dismisser;
+
+  /// Copies [text] and says [done]. Browsers inside other apps can refuse.
+  static Future<void> copy(String text, String done) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      showSuccess(done);
+    } catch (_) {
+      showError('This browser would not copy. Select the text and copy it instead.');
+    }
+  }
 
   static void showSuccess(String message) =>
       presenter?.call(message: message, type: ToastType.success);

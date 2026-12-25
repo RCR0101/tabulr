@@ -732,10 +732,7 @@ mixin TimetableEditorMixin<T extends StatefulWidget> on State<T> {
           AppButton(
             label: 'Copy link',
             variant: AppButtonVariant.ghost,
-            onTap: () async {
-              await Clipboard.setData(ClipboardData(text: CalendarFeedService.httpsUrl(token)));
-              ToastService.showSuccess('Link copied');
-            },
+            onTap: () => ToastService.copy(CalendarFeedService.httpsUrl(token), 'Link copied'),
           ),
         ],
       ),

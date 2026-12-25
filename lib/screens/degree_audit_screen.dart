@@ -30,6 +30,7 @@ class DegreeAuditScreen extends StatefulWidget {
 
 class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   bool _loading = true;
+  bool _failed = false;
   String? _branch; // resolved primary branch, for the "set your branch" prompt
 
   /// Optional override; defaults to the student's batch from their BITS ID.
@@ -124,7 +125,19 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   }
 
   Future<void> _load() async {
-    final loaded = await loadDegreeAudit(batch: _effectiveBatch);
+    LoadedDegreeAudit? result;
+    try {
+      result = await loadDegreeAudit(batch: _effectiveBatch);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+      return;
+    }
+    final loaded = result;
+    _failed = false;
     if (loaded == null) {
       if (!mounted) return;
       setState(() {
@@ -280,6 +293,21 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   }
 
   Widget _buildBody(BuildContext context) {
+    if (_failed) {
+      return Center(
+        child: EmptyStateWidget(
+          icon: Icons.cloud_off_outlined,
+          title: "Couldn't load your degree audit",
+          subtitle: 'Your grades are safe. Check your connection and try again.',
+          actionLabel: 'Try again',
+          actionIcon: Icons.refresh,
+          onAction: () {
+            setState(() => _loading = true);
+            _load();
+          },
+        ),
+      );
+    }
     if (_branch == null) {
       return const Center(
         child: EmptyStateWidget(

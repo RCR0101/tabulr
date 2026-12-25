@@ -46,6 +46,8 @@ class CGPACalculatorController extends ChangeNotifier {
   void _markDirty(String semesterName) {
     _dirtySemesters.add(semesterName);
     _edits[semesterName] = (_edits[semesterName] ?? 0) + 1;
+    // A phone can close the app at any moment, so don't wait for Save.
+    _keepDraft().ignore();
   }
 
   /// Clears the flag for each of [saved] that wasn't edited since [before].
@@ -169,7 +171,14 @@ class CGPACalculatorController extends ChangeNotifier {
       return;
     }
 
-    final cgpaData = results[1] as CGPAData;
+    // Edits change these lists in place, and the service keeps the original.
+    final loaded = results[1] as CGPAData;
+    final cgpaData = loaded.copyWith(
+      semesters: {
+        for (final e in loaded.semesters.entries)
+          e.key: e.value.copyWith(courses: [...e.value.courses]),
+      },
+    );
     _allCourses = results[0] as List<AllCourse>;
     _cgpaData = cgpaData;
     _profiles = results[2] as List<CgpaProfile>;
@@ -302,14 +311,23 @@ class CGPACalculatorController extends ChangeNotifier {
     final semester = _cgpaData.semesters[semesterName];
     if (semester != null && courseIndex < semester.courses.length) {
       semester.courses[courseIndex] =
-          semester.courses[courseIndex].copyWith(grade: grade);
+          semester.courses[courseIndex].copyWith()..grade = grade;
       _cgpaData.semesters[semesterName] = semester;
       _markDirty(semesterName);
       notifyListeners();
     }
   }
 
-  Future<void> removeSemester(String semesterName) async {
+  /// False, with nothing changed, when the account still has the semester.
+  Future<bool> removeSemester(String semesterName) async {
+    final isSaved =
+        _saved.containsKey(semesterName) ||
+        _cgpaData.unreadable.contains(semesterName);
+    if (isSaved &&
+        !await _cgpa.deleteSemesterData(semesterName, profileId: _profileId)) {
+      return false;
+    }
+    _saved.remove(semesterName);
     _semesters.remove(semesterName);
     _dirtySemesters.remove(semesterName);
     final updatedSemesters =
@@ -317,12 +335,17 @@ class CGPACalculatorController extends ChangeNotifier {
     updatedSemesters.remove(semesterName);
     _cgpaData = _cgpaData.copyWith(semesters: updatedSemesters);
     notifyListeners();
-    await _cgpa.deleteSemesterData(semesterName, profileId: _profileId);
+    _keepDraft().ignore();
+    return true;
   }
 
   /// Opens another record. Unsaved edits in the current one are dropped, so
   /// the screen asks first.
   Future<void> switchProfile(String? profileId) async {
+    if (hasUnsavedChanges) {
+      _dirtySemesters.clear();
+      await _keepDraft();
+    }
     _profileId = profileId;
     await loadData();
   }

@@ -31,6 +31,8 @@ import 'common/deferred_screen.dart';
 import 'common/shimmer_loading.dart';
 import 'account_button.dart';
 import 'app_destinations.dart';
+import '../services/ui/page_leave_warning_service.dart';
+import 'common/app_dialog.dart';
 import 'app_tools.dart';
 import 'app_workspaces.dart';
 import 'workspace_frame.dart';
@@ -276,6 +278,18 @@ class _AppShellState extends State<AppShell> {
 
   /// Also how a guest reaches the sign-in page: leaving guest mode lands there.
   Future<void> _signOut() async {
+    if (PageLeaveWarningService().hasUnsavedChanges &&
+        !await AppDialog.confirm(
+          context: context,
+          title: 'Leave without saving?',
+          message:
+              'Something you changed has not been saved yet. Go back and save '
+              'it first, or it will be lost.',
+          confirmLabel: 'Leave without saving',
+          isDangerous: true,
+        )) {
+      return;
+    }
     try {
       await AuthService().signOut();
     } on AuthFlowException catch (e) {

@@ -9,6 +9,7 @@ import '../models/academic_record.dart';
 import '../models/course_history.dart';
 import '../models/elective_pool.dart';
 import '../services/data/academic_record_service.dart';
+import '../services/data/cgpa_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/course_descriptions.dart';
@@ -170,7 +171,27 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     }
   }
 
+  int? _recordRevision;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs when the tab is shown again: the grades may have changed meanwhile.
+    if (TickerMode.valuesOf(context).enabled &&
+        _recordRevision != null &&
+        _recordRevision != CGPAService.revision) {
+      _reloadRecord();
+    }
+  }
+
+  Future<void> _reloadRecord() async {
+    _recordRevision = CGPAService.revision;
+    final record = await AcademicRecordService().load();
+    if (mounted) setState(() => _record = record);
+  }
+
   Future<void> _loadAll() async {
+    _recordRevision = CGPAService.revision;
     final seq = ++_loadSeq;
     setState(() {
       _loading = true;

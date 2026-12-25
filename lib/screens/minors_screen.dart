@@ -5,6 +5,7 @@ import '../models/minor_progress.dart';
 import '../models/minor_programme.dart';
 import '../models/timetable_selection_link.dart';
 import '../services/data/academic_record_service.dart';
+import '../services/data/cgpa_service.dart';
 import '../services/data/minor_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../utils/course_utils.dart';
@@ -58,10 +59,22 @@ class _MinorsScreenState extends State<MinorsScreen> {
   void initState() {
     super.initState();
     _future = _service.getMinors();
-    _loadRecord();
+  }
+
+  int? _recordRevision;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs when the tab is shown again: the grades may have changed meanwhile.
+    if (TickerMode.valuesOf(context).enabled &&
+        _recordRevision != CGPAService.revision) {
+      _loadRecord();
+    }
   }
 
   Future<void> _loadRecord() async {
+    _recordRevision = CGPAService.revision;
     final record = await AcademicRecordService().load();
     if (mounted) setState(() => _record = record);
   }
@@ -112,6 +125,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
     setState(() {
       _future = _service.getMinors(forceRefresh: true);
     });
+    _loadRecord();
     await _future;
   }
 

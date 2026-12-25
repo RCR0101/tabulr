@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/app_constants.dart';
@@ -141,10 +140,8 @@ abstract final class ConnectAi {
     );
   }
 
-  static Future<void> _copy(String text, String what) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    ToastService.showSuccess('$what copied');
-  }
+  static Future<void> _copy(String text, String what) =>
+      ToastService.copy(text, '$what copied');
 
   static final SavedAccess _savedAccess = (
     // Forced: another device may have switched it since.

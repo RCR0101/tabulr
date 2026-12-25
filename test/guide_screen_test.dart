@@ -94,4 +94,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a phone chip scrolls to its section', (tester) async {
+    await pumpGuide(tester, 390);
+    final section = guideSections[1];
+    final chip = find.widgetWithText(ActionChip, section.title);
+    await tester.tapAt(tester.getTopLeft(chip) + const Offset(20, 19));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(chip).dy, lessThan(0));
+    expect(
+      tester.getTopLeft(find.text(section.topics.first.title).first).dy,
+      inInclusiveRange(0, 200),
+    );
+  });
 }

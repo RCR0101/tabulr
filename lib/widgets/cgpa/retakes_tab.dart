@@ -26,15 +26,24 @@ class RetakesTab extends StatefulWidget {
   static double bestPossible(CGPAData data) {
     final credits = data.effectiveTotalCredits;
     if (credits <= 0) return 0;
-    final gain = _candidatesIn(data)
-        .where((c) => c.selected)
-        .take(_maxCourses)
+    final gain = _mostToGain(_candidatesIn(data).where((c) => c.selected), 10)
         .fold(0.0, (sum, c) => sum + c.credits * (10 - c.currentGradePoints));
     return (data.effectiveTotalGradePoints + gain) / credits;
   }
 
   /// More would mean too many combinations to try.
   static const _maxCourses = 8;
+
+  /// The courses a retake at [best] points would lift the CGPA most with.
+  static List<_RepeatCandidate> _mostToGain(
+    Iterable<_RepeatCandidate> courses,
+    double best,
+  ) {
+    double gain(_RepeatCandidate c) => c.credits * (best - c.currentGradePoints);
+    return (courses.toList()..sort((a, b) => gain(b).compareTo(gain(a))))
+        .take(_maxCourses)
+        .toList();
+  }
 
   static List<_RepeatCandidate> _candidatesIn(CGPAData data) {
     // Same attempt rule as the CGPA itself.
@@ -144,13 +153,16 @@ class _RetakesTabState extends State<RetakesTab>
       results = _findRepeatCombinations(
         targetCG: targetCG,
         maxCredits: maxCredits,
-        candidates: selected,
+        candidates: RetakesTab._mostToGain(
+          selected.where((c) => c.credits <= maxCredits),
+          _gradeToPoints(_bestGrade),
+        ),
       );
       if (results.isEmpty) {
         outOfReach = true;
         status =
             _bestGrade == 'A'
-                ? 'No mix of the ticked courses reaches $targetText.'
+                ? 'No mix of ${selected.length > RetakesTab._maxCourses ? 'up to ${RetakesTab._maxCourses} of ' : ''}the ticked courses reaches $targetText.'
                 : 'No mix reaches $targetText with grades up to $_bestGrade.';
       }
     }
@@ -199,13 +211,10 @@ class _RetakesTabState extends State<RetakesTab>
     // Required total grade points to hit target
     final requiredTotalGP = targetCG * _totalCredits;
 
-    // Generate subsets up to size 8 to keep it tractable
-    final maxSubsetSize = n.clamp(0, RetakesTab._maxCourses);
-
-    for (int mask = 1; mask < (1 << maxSubsetSize); mask++) {
+    for (int mask = 1; mask < (1 << n); mask++) {
       final subset = <_RepeatCandidate>[];
       double subsetCredits = 0;
-      for (int i = 0; i < maxSubsetSize; i++) {
+      for (int i = 0; i < n; i++) {
         if (mask & (1 << i) != 0) {
           subset.add(candidates[i]);
           subsetCredits += candidates[i].credits;

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../utils/app_routes.dart';
 import '../utils/design_constants.dart';
@@ -153,10 +152,10 @@ class _GuideScreenState extends State<GuideScreen> {
 
   Future<void> _copyLink(GuideTopic topic) async {
     final path = AppRoutes.pathForTool(AppTool.guide) ?? '/guide';
-    await Clipboard.setData(
-      ClipboardData(text: '${AppRoutes.origin}$path#${topic.anchor}'),
+    await ToastService.copy(
+      '${AppRoutes.origin}$path#${topic.anchor}',
+      'Link to "${topic.title}" copied',
     );
-    ToastService.showSuccess('Link to "${topic.title}" copied');
   }
 
   @override

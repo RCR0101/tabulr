@@ -211,6 +211,7 @@ class CGPAService {
       }).timeout(AppDurations.saveTimeout);
 
       SecureLogger.dataOperation('save', 'semester_data', true, {'semesterName': semesterName});
+      _onChanged();
       return true;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to save semester data', e);
@@ -246,6 +247,7 @@ class CGPAService {
       }
 
       await batch.commit().timeout(AppDurations.saveTimeout);
+      _onChanged();
       return true;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to batch save semesters', e);
@@ -297,6 +299,15 @@ class CGPAService {
       AccountScopedCache<CGPAData>();
 
   void invalidateCache() => _cachedData.clear();
+
+  /// Goes up whenever a record changes, so pages kept open know to reload.
+  static int revision = 0;
+
+  /// Clears the cache again: a read during the write may have refilled it.
+  void _onChanged() {
+    invalidateCache();
+    revision++;
+  }
 
   Future<void> prefetch() async {
     try {
@@ -431,6 +442,7 @@ class CGPAService {
           .timeout(AppDurations.saveTimeout);
 
       SecureLogger.dataOperation('delete', 'semester_data', true, {'semesterName': semesterName});
+      _onChanged();
       return true;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to delete semester data', e);
@@ -460,6 +472,7 @@ class CGPAService {
 
       await batch.commit().timeout(AppDurations.saveTimeout);
       SecureLogger.dataOperation('delete', 'all_cgpa_data', true);
+      _onChanged();
       return true;
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to delete all CGPA data', e);

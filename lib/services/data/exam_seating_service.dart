@@ -275,7 +275,7 @@ class ExamSeatingService {
         'student_id': studentId,
         'campus': CampusService.currentCampus.name,
         'last_updated': FieldValue.serverTimestamp(),
-      });
+      }).timeout(AppDurations.saveTimeout);
 
       return true;
     } catch (e) {
@@ -292,7 +292,7 @@ class ExamSeatingService {
       await _userPrefsRef(uid).set({
         'student_id': studentId,
         'last_updated': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true)).timeout(AppDurations.saveTimeout);
       return true;
     } catch (e) {
       SecureLogger.error('EXAM_SEATING', 'Error saving student ID', e);

@@ -10,9 +10,9 @@ class AcademicRecordService {
   factory AcademicRecordService() => _instance;
   AcademicRecordService._();
 
-  /// Never throws: a failure just means no record. Not cached here, because
+  /// A failure just means no record, unless [orThrow]. Not cached here, because
   /// [CGPAService.loadAllCGPAData] already is.
-  Future<AcademicRecord> load() async {
+  Future<AcademicRecord> load({bool orThrow = false}) async {
     try {
       final data = await CGPAService().loadAllCGPAData();
       if (data.semesters.isEmpty) return AcademicRecord.empty;
@@ -26,6 +26,7 @@ class AcademicRecordService {
       SecureLogger.warning('ACADEMIC_RECORD', 'Could not load CGPA record', {
         'error': e.toString(),
       });
+      if (orThrow) rethrow;
       return AcademicRecord.empty;
     }
   }

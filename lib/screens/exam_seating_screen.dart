@@ -79,6 +79,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   /// The timetable the plan came from.
   String? _planFrom;
 
+  /// The campus [_allExams] is for.
+  Campus? _loadedCampus;
+
   /// [TimetableService.listStamp] when the plan was filled in.
   String? _filledStamp;
 
@@ -162,6 +165,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     // Saved state is restored once; on a reload it would re-add courses the
     // user removed and overwrite an ID they're still typing.
     final firstLoad = !_idListenerAttached;
+    final campus = CampusService.currentCampus;
+    final newCampus = _loadedCampus != null && _loadedCampus != campus;
+    _loadedCampus = campus;
     setState(() => _isLoading = true);
     final exams = await _examService.fetchAllExamSeating();
     // Titles resolve from the catalogue on read; make sure it's there.
@@ -170,7 +176,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     final savedData = firstLoad ? await _examService.loadUserData() : null;
     final profile = await ProfileService().load();
 
-    if (!mounted) return;
+    // A newer load, for the campus they have switched to since, will finish.
+    if (!mounted || _loadedCampus != campus) return;
     setState(() {
       _allExams = exams;
       _isLoading = false;
@@ -181,6 +188,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
         final fresh = exams.where((e) => e.courseCode == code).firstOrNull;
         if (fresh != null) _selectedCourses[i] = fresh;
       }
+      if (_searchResults.isNotEmpty) _findRooms();
 
       if (savedData != null) {
         _idController.text = savedData.studentId;
@@ -196,14 +204,19 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     // Attach only after restoring saved state so the initial fill doesn't
     // register as an unsaved edit.
     _attachIdListener();
-    if (firstLoad) await _fillFromTimetable();
+    if (firstLoad || newCampus) await _fillFromTimetable();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Runs when the tab is shown again: the shell turns tickers off behind it.
-    if (TickerMode.valuesOf(context).enabled &&
+    final shown = TickerMode.valuesOf(context).enabled;
+    if (shown &&
+        _loadedCampus != null &&
+        _loadedCampus != CampusService.currentCampus) {
+      _loadExamData();
+    } else if (shown &&
         _edits == 0 &&
         _filledStamp != null &&
         _filledStamp != TimetableService.listStamp) {
@@ -382,7 +395,11 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       if (edits == _edits) PageLeaveWarningService().clear('examSeating');
       ToastService.showSuccess('Saved');
     } else {
-      ToastService.showError('Sign in to save your exams.');
+      ToastService.showError(
+        isSignedIn()
+            ? 'Could not save your exams. Check your connection and try again.'
+            : 'Sign in to save your exams.',
+      );
     }
   }
 

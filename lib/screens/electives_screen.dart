@@ -12,6 +12,7 @@ import '../services/core/degree_audit_loader.dart';
 import '../services/core/elective_fit.dart';
 import '../services/core/sample_timetable_service.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/cgpa_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/course_data_service.dart';
 import '../services/data/course_descriptions.dart';
@@ -143,7 +144,20 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   /// record or branch to measure.
   LoadedDegreeAudit? _progress;
 
+  int? _recordRevision;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs when the tab is shown again: the grades may have changed meanwhile.
+    if (TickerMode.valuesOf(context).enabled &&
+        _recordRevision != CGPAService.revision) {
+      _loadProgress();
+    }
+  }
+
   Future<void> _loadProgress() async {
+    _recordRevision = CGPAService.revision;
     try {
       final loaded = await loadDegreeAudit(batch: clampedStudentBatch());
       if (mounted) {
@@ -208,7 +222,6 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     CourseDescriptions.load().then((d) {
       if (mounted) setState(() => _about = d);
     });
-    _loadProgress();
     _campusSub = CampusService.campusChangeStream.listen(
       (_) => _loadInitialData(),
     );
@@ -575,10 +588,8 @@ class _ElectivesScreenState extends State<ElectivesScreen>
 
       case ElectivePool.humanities:
         final courses = await _humanitiesService
-            .getFilteredHumanitiesElectives(
-              _semester!,
+            .getHumanitiesElectives(
               _primary!.code,
-              _semester,
               _secondary?.code,
               offered,
             )

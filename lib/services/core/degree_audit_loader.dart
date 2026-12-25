@@ -19,7 +19,7 @@ typedef LoadedDegreeAudit = ({
 });
 
 /// The signed-in student's record against their degree, or null when their
-/// profile names no branch.
+/// profile names no branch. Throws when either can't be read.
 Future<LoadedDegreeAudit?> loadDegreeAudit({required int? batch}) async {
   final profile = await ProfileService().load();
   final primary = profile.primaryBranch;
@@ -29,7 +29,7 @@ Future<LoadedDegreeAudit?> loadDegreeAudit({required int? batch}) async {
           ? null
           : profile.secondaryBranch;
 
-  final record = await AcademicRecordService().load();
+  final record = await AcademicRecordService().load(orThrow: true);
   final service = BranchStructureService();
   final cores = await service.coreSlotsBySemester(
     primary,

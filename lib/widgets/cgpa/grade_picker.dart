@@ -15,7 +15,8 @@ class GradePicker extends StatefulWidget {
 
   final String? value;
   final List<String> grades;
-  final ValueChanged<String> onChanged;
+  /// Null clears the grade.
+  final ValueChanged<String?> onChanged;
 
   static String _points(String grade) =>
       '${GradeConstants.pointsFor(grade).toInt()} points';
@@ -27,7 +28,7 @@ class GradePicker extends StatefulWidget {
 class _GradePickerState extends State<GradePicker> {
   final _menu = MenuController();
 
-  void _pick(String grade) {
+  void _pick(String? grade) {
     _menu.close();
     widget.onChanged(grade);
   }
@@ -86,6 +87,11 @@ class _GradePickerState extends State<GradePicker> {
                     _tile(g, GradeConstants.descriptionFor(g), width: 129),
                 ],
               ),
+              if (value != null)
+                TextButton(
+                  onPressed: () => _pick(null),
+                  child: const Text('Clear grade'),
+                ),
             ],
           ),
         ),

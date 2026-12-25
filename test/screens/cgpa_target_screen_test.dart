@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/course_type.dart';
 import 'package:timetable_maker/screens/cgpa_target_screen.dart';
+import 'package:timetable_maker/widgets/cgpa/retakes_tab.dart';
 
 import '../helpers/preview_harness.dart';
 
@@ -56,6 +57,23 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  test('the retakes that lift the CGPA most count, however many are ticked', () {
+    // Eight 1-unit C courses, then three 5-unit B- ones worth far more.
+    final many = CGPAData(
+      semesters: {
+        '1-1': SemesterData(
+          semesterName: '1-1',
+          courses: [
+            for (var i = 0; i < 8; i++) course('CS F10$i', 1, 'C'),
+            for (var i = 0; i < 3; i++) course('CS F20$i', 5, 'B-'),
+          ],
+        ),
+      },
+    );
+    // (8*6 + 15*7 + 15*3 + 5*4) / 23
+    expect(RetakesTab.bestPossible(many), closeTo(218 / 23, 0.001));
+  });
 
   testWidgets('one target drives all three tabs and is kept per profile', (
     tester,

@@ -1,6 +1,5 @@
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../models/timetable.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/timetable_sharing_service.dart';
@@ -88,10 +87,7 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
     }
   }
 
-  void _copy() {
-    Clipboard.setData(ClipboardData(text: AppRoutes.shareUrl(_code!)));
-    ToastService.showSuccess('Link copied');
-  }
+  void _copy() => ToastService.copy(AppRoutes.shareUrl(_code!), 'Link copied');
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +95,7 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
     final code = _code;
     return AppDialogFrame(
       title: 'Share timetable',
-      subtitle: 'Anyone at BITS with the link can add a copy of it',
+      subtitle: 'Anyone who signs in with the link can add a copy of it',
       icon: Icons.ios_share_rounded,
       content:
           _error != null

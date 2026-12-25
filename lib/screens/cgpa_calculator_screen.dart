@@ -424,6 +424,8 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         ToastService.showSuccess(
           'Imported $importedCount course${importedCount != 1 ? 's' : ''}',
         );
+      } else if (mounted) {
+        ToastService.showInfo('Those courses are already in your record.');
       }
     } catch (e) {
       if (mounted) _showErrorDialog('Error importing courses: $e');
@@ -459,7 +461,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
       if (mounted) Navigator.of(context).pop();
 
-      if (parsed.semesters.isEmpty) {
+      if (parsed.totalCourses == 0) {
         _showErrorDialog(
           'Could not find any courses in the PDF.\n'
           '${parsed.warnings.isNotEmpty ? 'Warnings: ${parsed.warnings.join(", ")}' : ''}',
@@ -646,8 +648,13 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     );
 
     if (confirmed) {
-      await _controller.removeSemester(semesterName);
-      _rebuildTabController();
+      if (!await _controller.removeSemester(semesterName)) {
+        ToastService.showError(
+          'Could not remove $semesterName. Check your connection and try again.',
+        );
+        return;
+      }
+      if (mounted) setState(_rebuildTabController);
     }
   }
 
@@ -690,7 +697,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                 Navigator.pop(context);
                 if (_controller.addSemester(key)) {
                   _rebuildTabController(
-                    initialIndex: _controller.semesters.length - 1,
+                    initialIndex: _controller.semesters.indexOf(key),
                   );
                 }
               },
@@ -827,7 +834,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           subtitle: 'They are safe. Check your connection and try again.',
           actionLabel: 'Try again',
           actionIcon: Icons.refresh,
-          onAction: _controller.loadData,
+          onAction: _loadData,
         ),
       );
     }

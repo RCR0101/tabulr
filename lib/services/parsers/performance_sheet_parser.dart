@@ -63,8 +63,10 @@ class PerformanceSheetParser {
   static final _validGrades = GradeConstants.allValid.difference({'I'});
   static const _validTags = {...GradeConstants.electiveTags, 'R'};
 
-  // Course code: 2-4 uppercase letters + 1-3 spaces + F/G + 3 digits
-  static final _courseCodePattern = RegExp(r'([A-Z]{2,4})\s{1,3}([FGK]\d{3}(?:-\d)?)');
+  // "CS F211", "INSTR F243", "MATH U101", "BITS F421T", "BIO F215-1".
+  static final _courseCodePattern = RegExp(
+    r'([A-Z]{2,5})\s{1,3}([FGKNU]\d{3}(?:[A-Z](?![A-Za-z]))?(?:-\d)?)',
+  );
 
   static final _semHeaderPattern = RegExp(
     r'(FIRST|SECOND)\s+SEMESTER\s+(\d{4})\s*-\s*(\d{4})',

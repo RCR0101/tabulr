@@ -253,26 +253,8 @@ class BranchStructureService {
     return merged;
   }
 
-  /// Every core course for this degree at these semesters, including all
-  /// alternatives of a choice. Use [getCoreCourseSlots] to keep choices intact.
-  Future<Set<String>> getCoreCourseCodes(
-    String primarySemester,
-    String primaryBranch,
-    String? secondarySemester,
-    String? secondaryBranch, {
-    int? batch,
-  }) async {
-    final slots = await getCoreCourseSlots(
-      primarySemester,
-      primaryBranch,
-      secondarySemester,
-      secondaryBranch,
-      batch: batch,
-    );
-    return {for (final slot in slots) ...slot.options};
-  }
-
-  /// [getCoreCourseCodes] with choices intact, in listed order.
+  /// Every core course for this degree at these semesters, in listed order,
+  /// with choices intact.
   Future<List<CdcSlot>> getCoreCourseSlots(
     String primarySemester,
     String primaryBranch,

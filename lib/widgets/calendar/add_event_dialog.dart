@@ -33,7 +33,7 @@ class _AddEventDialogState extends State<AddEventDialog> {
   final _descController = TextEditingController();
   final _profSearchController = TextEditingController();
 
-  late DayOfWeek _selectedDay;
+  late DayOfWeek _selectedDay = widget.initialDay;
   TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 0);
   TimeOfDay _endTime = const TimeOfDay(hour: 10, minute: 0);
 
@@ -156,6 +156,7 @@ class _AddEventDialogState extends State<AddEventDialog> {
 
               if (_eventType == 'prof_meeting') ...[
                 TextField(
+                  key: const ValueKey('professor'),
                   controller: _profSearchController,
                   style: AppDesign.fieldText(context, size: 14),
                   decoration: AppDesign.inputDecoration(
@@ -193,8 +194,11 @@ class _AddEventDialogState extends State<AddEventDialog> {
                 const SizedBox(height: 12),
               ],
 
+              // Keys: a screen reader's one-line box can't turn into a taller one.
               TextField(
+                key: const ValueKey('title'),
                 controller: _titleController,
+                onChanged: (_) => setState(() {}), // turns Add on
                 style: AppDesign.fieldText(context, size: 14),
                 decoration: AppDesign.inputDecoration(
                   context,
@@ -205,6 +209,7 @@ class _AddEventDialogState extends State<AddEventDialog> {
 
               if (_eventType == 'custom')
                 TextField(
+                  key: const ValueKey('description'),
                   controller: _descController,
                   style: AppDesign.fieldText(context, size: 14),
                   decoration: AppDesign.inputDecoration(
@@ -254,10 +259,10 @@ class _AddEventDialogState extends State<AddEventDialog> {
                             // Auto-advance end if it's before start
                             if (_endTime.hour * 60 + _endTime.minute <=
                                 picked.hour * 60 + picked.minute) {
-                              _endTime = TimeOfDay(
-                                hour: picked.hour + 1,
-                                minute: picked.minute,
-                              );
+                              _endTime =
+                                  picked.hour < 23
+                                      ? picked.replacing(hour: picked.hour + 1)
+                                      : const TimeOfDay(hour: 23, minute: 59);
                             }
                           });
                         }

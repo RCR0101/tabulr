@@ -81,6 +81,27 @@ void main() {
       expect(results[0].tag, 'EL');
     });
 
+    test('reads 2026 codes, five-letter departments and thesis codes', () {
+      for (final code in [
+        'MATH U101',
+        'INSTR F243',
+        'BITS F421T',
+        'HSS N201T',
+        'BIO F215-1',
+      ]) {
+        final results = PerformanceSheetParser.extractCoursesFromChunk(
+          '$code SOME TITLE 3.0 A',
+        );
+        expect(results.map((r) => (r.courseCode, r.grade)), [(code, 'A')]);
+      }
+      expect(
+        PerformanceSheetParser.extractCoursesFromChunk(
+          'CS F111COMPUTER PROGRAMMING 4.0 A',
+        ).single.courseCode,
+        'CS F111',
+      );
+    });
+
     test('handles K-prefix course codes', () {
       final chunk = 'BITS K101 PHYSICAL EDUCATION 0.5 A';
       final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);

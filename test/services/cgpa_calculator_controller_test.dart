@@ -24,13 +24,17 @@ class _Account extends Mock implements CGPAService {
   Map<String, SemesterData> cloud = {};
   bool online = true;
 
+  /// The real service hands out the copy it keeps.
+  bool caches = false;
+  late final _cached = CGPAData(semesters: cloud);
+
   @override
   String? get accountId => 'someone';
   @override
   Future<List<CgpaProfile>> listProfiles() async => const [];
   @override
   Future<CGPAData> loadAllCGPAData({String? profileId}) async =>
-      CGPAData(
+      caches ? _cached : CGPAData(
         semesters: {
           for (final e in cloud.entries)
             e.key: SemesterData.fromJson(e.value.toJson()),
@@ -39,6 +43,12 @@ class _Account extends Mock implements CGPAService {
   @override
   Future<bool> saveSemesterData(String name, SemesterData data, {String? profileId}) async {
     if (online) cloud[name] = SemesterData.fromJson(data.toJson());
+    return online;
+  }
+
+  @override
+  Future<bool> deleteSemesterData(String name, {String? profileId}) async {
+    if (online) cloud.remove(name);
     return online;
   }
 }
@@ -90,6 +100,46 @@ void main() {
       final again = open();
       await again.loadData();
       expect((again.restoredDraft, grade(again)), (false, 'A'));
+    });
+
+    test('survive a reload or a closed app, still marked unsaved', () async {
+      account.caches = true;
+      final c = open();
+      await c.loadData();
+      c.updateGrade('1-1', 0, 'A');
+      expect(account._cached.semesters['1-1']!.courses.single.grade, 'B');
+      await pumpEventQueue();
+      for (final next in [c, open()]) {
+        await next.loadData();
+        expect((grade(next), next.hasUnsavedChanges), ('A', true));
+      }
+    });
+
+    test('are dropped when switching record without saving', () async {
+      account.caches = true;
+      final c = open();
+      await c.loadData();
+      c.updateGrade('1-1', 0, 'A');
+      await c.switchProfile(null);
+      expect((grade(c), c.hasUnsavedChanges), ('B', false));
+    });
+
+    test('a semester stays until the account has deleted it', () async {
+      account.online = false;
+      final c = open();
+      await c.loadData();
+      expect(await c.removeSemester('1-1'), isFalse);
+      expect(c.semesters, contains('1-1'));
+      account.online = true;
+      expect(await c.removeSemester('1-1'), isTrue);
+      expect(c.semesters, isNot(contains('1-1')));
+    });
+
+    test('a grade can be cleared', () async {
+      final c = open();
+      await c.loadData();
+      c.updateGrade('1-1', 0, null);
+      expect(grade(c), isNull);
     });
 
     test('never replace a newer save from another device', () async {
