@@ -53,6 +53,8 @@ class _GuideScreenState extends State<GuideScreen> {
       for (final topic in section.topics) topic.anchor: GlobalKey(),
   };
 
+  late final _sectionKeys = {for (final s in _sections) s: GlobalKey()};
+
   String _query = '';
 
   bool _showVisuals = false;
@@ -124,8 +126,11 @@ class _GuideScreenState extends State<GuideScreen> {
     if (top != null) _current.value = top;
   }
 
-  Future<void> _jumpTo(String anchor) async {
-    final target = _keys[anchor]?.currentContext;
+  /// Scrolls to a topic, or to the title of its [section].
+  Future<void> _jumpTo(String anchor, {GuideSection? section}) async {
+    final target =
+        (section == null ? _keys[anchor] : _sectionKeys[section])
+            ?.currentContext;
     if (target == null || !target.mounted) return;
 
     final sequence = ++_navigationSequence;
@@ -382,7 +387,10 @@ class _GuideScreenState extends State<GuideScreen> {
                       child: ActionChip(
                         avatar: Icon(section.icon, size: 15),
                         label: Text(section.title),
-                        onPressed: () => _jumpTo(section.topics.first.anchor),
+                        onPressed: () => _jumpTo(
+                          section.topics.first.anchor,
+                          section: section,
+                        ),
                       ),
                     ),
                 ],
@@ -409,6 +417,7 @@ class _GuideScreenState extends State<GuideScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
+          key: _sectionKeys[section],
           padding: const EdgeInsets.fromLTRB(
             AppDesign.spacingXs,
             AppDesign.spacingXl,

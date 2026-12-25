@@ -162,11 +162,20 @@ class HomeScreenState extends State<HomeScreen> {
 
     if (_isStandalone) {
       // A guest's page opens their newest timetable and follows it to its
-      // campus, so the switch needs a new one. The old one stays saved.
+      // campus, so the switch needs a new one. The old one stays saved
+      // if it has anything in it.
+      final old = currentTimetable;
+      final untouched =
+          old != null &&
+          old.selectedSections.isEmpty &&
+          old.name == 'My Timetable' &&
+          !hasUnsavedChanges;
       setState(() => _isLoading = true);
       markUnsaved(false);
       try {
         await timetableService.createNewTimetable('My Timetable');
+        // Nothing was ever put in it, so it would only be clutter.
+        if (untouched) await timetableService.deleteTimetable(old.id);
       } catch (e) {
         SecureLogger.error('UI', 'Error switching campus', e);
         ToastService.showError('Couldn\'t switch campus. Try again.');

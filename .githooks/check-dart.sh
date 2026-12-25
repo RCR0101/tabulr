@@ -21,7 +21,8 @@ fi
 # (e.g. a CI/tooling environment without the SDK on PATH) rather than blocking.
 if command -v flutter >/dev/null 2>&1; then
   # Without --no-pub, a Flutter other than .fvmrc rewrites pubspec.lock.
-  ANALYZE=(flutter analyze --no-pub)
+  # Git points these at this repo, and Flutter would read them as its own.
+  ANALYZE=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE flutter analyze --no-pub)
 elif command -v dart >/dev/null 2>&1; then
   ANALYZE=(dart analyze)
 else

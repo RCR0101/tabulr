@@ -184,6 +184,18 @@ void main() {
     expect(said, isEmpty);
   });
 
+  testWidgets('changing campus leaves no unused timetable behind', (tester) async {
+    desktop(tester);
+    await AuthService().signInAsGuest();
+    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await settle(tester);
+    await switchTo(tester, Campus.pilani);
+    await switchTo(tester, Campus.goa);
+    final all = (await tester.runAsync(service.getAllTimetables))!;
+    expect([for (final t in all) t.campus], [Campus.goa]);
+    expect(editor(tester).currentTimetable!.id, all.single.id);
+  });
+
   testWidgets('a guest\'s imported file opens on its own campus, with nothing to undo', (tester) async {
     desktop(tester);
     final dir = Directory.systemTemp.createTempSync('tt_import').path;

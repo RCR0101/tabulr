@@ -4,6 +4,7 @@ import '../models/course.dart';
 import '../models/calendar_event.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/calendar_prefs_service.dart';
+import '../services/data/config_service.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../services/ui/toast_service.dart';
@@ -116,9 +117,10 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   }
 
   void _addMyTimetable(Timetable tt) {
-    if (_sources.any((s) => s.name == tt.name)) return;
+    if (_sources.any((s) => s.id == tt.id)) return;
     setState(() {
       _sources.add(_SlotSource(
+        id: tt.id,
         name: tt.name,
         busySlots: _extractBusySlots(tt.selectedSections),
         color: _sourceColor(_sources.length),
@@ -127,12 +129,16 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   }
 
   Future<void> _addFromCode() async {
-    final result = await ImportTimetableDialog.show(context);
+    final result = await ImportTimetableDialog.show(
+      context,
+      problemWith: (s) => s.importProblem(null, ConfigService().currentTerm),
+    );
     if (result == null || !mounted) return;
     final label = '${result.name} (${result.ownerName})';
-    if (_sources.any((s) => s.name == label)) return;
+    if (_sources.any((s) => s.id == result.code)) return;
     setState(() {
       _sources.add(_SlotSource(
+        id: result.code,
         name: label,
         busySlots: _extractBusySlots(result.sections),
         color: _sourceColor(_sources.length),
@@ -411,7 +417,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
             runSpacing: 8,
             children: [
               ..._myTimetables
-                  .where((tt) => !_sources.any((s) => s.name == tt.name))
+                  .where((tt) => !_sources.any((s) => s.id == tt.id))
                   .map((tt) => ActionChip(
                     avatar: CircleAvatar(
                       backgroundColor: _sourceColor(_sources.length),
@@ -768,9 +774,11 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
 }
 
 class _SlotSource {
+  /// The timetable's id, or the code it was shared under.
+  final String id;
   final String name;
   final Set<String> busySlots;
   final Color color;
 
-  _SlotSource({required this.name, required this.busySlots, required this.color});
+  _SlotSource({required this.id, required this.name, required this.busySlots, required this.color});
 }

@@ -52,6 +52,9 @@ void main() {
     // Shares from before these were stored.
     expect(shared().importProblem(Campus.goa, now), isNull);
     expect(shared(campus: '').importProblem(Campus.goa, now), isNull);
+    // Free Time compares hours, which are the same on every campus.
+    expect(shared().importProblem(null, now), isNull);
+    expect(shared(term: '2026-2027_sem1').importProblem(null, now), contains('another semester'));
 
     final (:here, :gone) = shared().splitBy([makeCourse()]);
     expect([for (final s in here) s.sectionId], ['L1']);

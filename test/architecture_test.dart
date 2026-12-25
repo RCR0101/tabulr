@@ -15,7 +15,7 @@ const _utilsUsingUi = {
 const _maxLines = 1400;
 
 const _longFiles = {
-  'lib/screens/home_screen.dart': 1664,
+  'lib/screens/home_screen.dart': 1673,
   'lib/screens/acad_drives_screen.dart': 2025,
   'lib/screens/admin/course_management_screen.dart': 1437,
   'lib/screens/calendar_screen.dart': 1595,

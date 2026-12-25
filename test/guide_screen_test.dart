@@ -103,7 +103,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(chip).dy, lessThan(0));
     expect(
-      tester.getTopLeft(find.text(section.topics.first.title).first).dy,
+      tester.getTopLeft(find.text(section.title).last).dy,
       inInclusiveRange(0, 200),
     );
   });

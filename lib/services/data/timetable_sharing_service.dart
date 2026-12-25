@@ -66,11 +66,12 @@ class SharedTimetableData {
     return (here: here, gone: gone);
   }
 
-  /// Why this can't be added on [current] in [currentTerm], or null. Only section ids are
-  /// shared, and the same ids are other classes elsewhere.
-  String? importProblem(Campus current, String currentTerm) {
+  /// Why this can't be used on [current] in [currentTerm], or null. The same
+  /// section ids are other classes elsewhere. A null [current] takes any campus,
+  /// for when only the class times matter.
+  String? importProblem(Campus? current, String currentTerm) {
     final from = Campus.values.where((c) => c.code == campus).firstOrNull;
-    if (from != null && from != current) {
+    if (current != null && from != null && from != current) {
       return 'This timetable is for ${from.displayName}. Switch to that campus, then open the link again.';
     }
     if (ConfigService.isTermPast(currentTerm: currentTerm, term: term)) {
