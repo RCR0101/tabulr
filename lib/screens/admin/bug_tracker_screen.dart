@@ -144,7 +144,10 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
               padding: const EdgeInsets.only(right: AppDesign.spacingSm),
               child: FilterChip(
                 avatar: Icon(Icons.priority_high_rounded,
-                    size: 16, color: AppDesign.warning(context)),
+                    size: 16,
+                    color: _attentionOnly
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : AppDesign.warning(context)),
                 label: Text('Needs a look ($attention)'),
                 selected: _attentionOnly,
                 onSelected: (_) => setState(() {

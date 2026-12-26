@@ -1,9 +1,11 @@
+import 'dart:math' show max, min;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import '../services/ui/responsive_service.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
+import '../widgets/calendar/calendar_day_tabs.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../services/core/calendar_controller.dart';
 import '../services/data/professor_service.dart';
@@ -493,7 +495,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'H${item.effectiveHour}${item.subtitle.isEmpty ? '' : '  ·  ${item.subtitle}'}',
+                  '${_startLabel(item)}${item.subtitle.isEmpty ? '' : '  ·  ${item.subtitle}'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
@@ -834,81 +836,22 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildMobileDaySelector(ThemeData theme) {
-    final days = List.generate(
-      7,
-      (index) => _calendar.weekStart.add(Duration(days: index)),
-    );
-    final labels = DayConstants.weekDays;
-    final today = DateTime.now();
-    final selected = _mobileDayIndex.clamp(0, 6);
-    final scheme = theme.colorScheme;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  static const double _hourTall = 58;
 
-    return Container(
-      height: 66,
-      margin: const EdgeInsets.symmetric(horizontal: 10),
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: AppDesign.cardColor(context),
-        borderRadius: AppDesign.borderRadiusLg,
-      ),
-      child: Row(
-        children: List.generate(7, (index) {
-          final current = _sameDay(days[index], today);
-          final active = index == selected;
-          return Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: AppTappable(
-                onTap: () => setState(() => _mobileDayIndex = index),
-                child: AnimatedContainer(
-                  duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
-                  curve: AppDesign.curveStandard,
-                  decoration: BoxDecoration(
-                    color:
-                        active ? scheme.primaryContainer : Colors.transparent,
-                    borderRadius: AppDesign.borderRadiusSm,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        labels[index],
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color:
-                              active
-                                  ? scheme.onPrimaryContainer
-                                  : scheme.onSurfaceVariant,
-                          fontWeight:
-                              active ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${days[index].day}',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color:
-                              active
-                                  ? scheme.onPrimaryContainer
-                                  : current
-                                  ? scheme.primary
-                                  : scheme.onSurface,
-                          fontWeight:
-                              active || current
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
+  Widget _buildMobileDaySelector(ThemeData theme) => CalendarDayTabs(
+    weekStart: _calendar.weekStart,
+    selected: _mobileDayIndex.clamp(0, 6),
+    onSelect: (index) => setState(() => _mobileDayIndex = index),
+    itemsOn: (index, date) => _dayItems.forDay(_bitsDayFor(index), date: date),
+  );
+
+  /// Hours with nothing on before item [i], from the latest thing to end so far.
+  static double _freeBefore(List<CalendarItem> items, int i) {
+    if (i == 0) return 0;
+    final ended = [
+      for (final e in items.take(i)) e.effectiveHour + e.effectiveSpan,
+    ].reduce(max);
+    return max(0, items[i].effectiveHour - ended);
   }
 
   /// Hour 1 starts at 8:00, and exams can start on the half hour.
@@ -1017,8 +960,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
             );
           }
           final item = items[index - 1];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+          final free = _freeBefore(items, index - 1);
+          final hours = free.floor();
+          final row = Padding(
+            padding: const EdgeInsets.only(bottom: 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1036,15 +981,40 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ),
                 ),
                 Expanded(
-                  child: SlotBlock(
-                    roomy: true,
-                    item: item,
-                    onTap: () => _showItemDetail(context, item),
-                    onLongPress: () => _showItemDetail(context, item),
+                  // As tall as it is long.
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: (item.effectiveSpan * _hourTall).clamp(44, 400),
+                    ),
+                    child: SlotBlock(
+                      roomy: true,
+                      item: item,
+                      onTap: () => _showItemDetail(context, item),
+                      onLongPress: () => _showItemDetail(context, item),
+                    ),
                   ),
                 ),
               ],
             ),
+          );
+          if (hours < 1) return row;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // A gap looks as long as it is.
+              Container(
+                height: min(free, 4) * _hourTall * .7,
+                padding: const EdgeInsets.only(left: 72),
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  '$hours ${hours == 1 ? 'hour' : 'hours'} free',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              row,
+            ],
           );
         },
       ),
@@ -1249,7 +1219,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                     ),
                                   ),
                                 ),
-                              // Grid lines
+                              // An hour is a tile
                               ...List.generate(endHour - startHour + 1, (i) {
                                 return Positioned(
                                   top: i * hourHeight,
@@ -1257,28 +1227,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                   right: 0,
                                   height: hourHeight,
                                   child: Container(
+                                    margin: const EdgeInsets.all(1.5),
                                     decoration: BoxDecoration(
-                                      border: Border(
-                                        top: BorderSide(
-                                          color: scheme.outline.withValues(
-                                            alpha: 0.1,
-                                          ),
-                                        ),
+                                      color: scheme.onSurface.withValues(
+                                        alpha: 0.022,
                                       ),
+                                      borderRadius: AppDesign.borderRadiusSm,
                                     ),
                                   ),
                                 );
                               }),
-                              // Column separator
-                              Positioned(
-                                top: 0,
-                                bottom: 0,
-                                left: 0,
-                                child: Container(
-                                  width: 1,
-                                  color: scheme.outline.withValues(alpha: 0.1),
-                                ),
-                              ),
                               ...dayItems.map((item) {
                                 final top =
                                     (item.effectiveHour - startHour) *

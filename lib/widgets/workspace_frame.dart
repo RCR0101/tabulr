@@ -8,6 +8,7 @@ import '../utils/web_utils.dart';
 import 'app_sidebar.dart';
 import 'app_workspaces.dart';
 import 'common/app_dialog.dart';
+import 'common/tile_row.dart';
 import 'page_selection_area.dart';
 import 'workspace_navigation_scope.dart';
 
@@ -462,7 +463,15 @@ class _WorkspaceDock extends StatelessWidget {
           top: false,
           child: SizedBox(
             height: AppDesign.navBarHeight,
-            child: Row(
+            child: TileRow(
+              selected: selectedIndex,
+              color: items[selectedIndex].$3,
+              // Behind the icon only, so the name stays on the bar.
+              shape: (item) => Rect.fromCenter(
+                center: Offset(item.center.dx, item.top + 22),
+                width: 52,
+                height: 30,
+              ),
               children: [
                 for (var index = 0; index < items.length; index++)
                   Expanded(
@@ -515,55 +524,39 @@ class _WorkspaceDockItem extends StatelessWidget {
           onTap: onTap,
           borderRadius: AppDesign.buttonBorderRadius(context),
           child: ExcludeSemantics(
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              AnimatedPositioned(
-                duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
-                curve: AppDesign.curveStandard,
-                top: 0,
-                left: selected ? 18 : 28,
-                right: selected ? 18 : 28,
-                child: AnimatedContainer(
-                  duration: reduceMotion ? Duration.zero : AppDesign.motionFast,
-                  height: selected ? 3 : 0,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: AppDesign.borderRadiusXxs,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 3),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedScale(
+                  scale: selected ? 1.05 : 1,
+                  duration:
+                      reduceMotion ? Duration.zero : AppDesign.motionFast,
+                  curve: AppDesign.curveStandard,
+                  child: Icon(
+                    icon,
+                    size: 21,
+                    color: selected ? scheme.surface : foreground,
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 9, 0, 5),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedScale(
-                      scale: selected ? 1.05 : 1,
-                      duration:
-                          reduceMotion ? Duration.zero : AppDesign.motionFast,
-                      curve: AppDesign.curveStandard,
-                      child: Icon(icon, size: 21, color: foreground),
+                const SizedBox(height: 7),
+                // Shrinks rather than cuts off: a name with no end is hard
+                // to find again.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: foreground,
+                      fontWeight:
+                          selected ? FontWeight.w700 : FontWeight.w500,
                     ),
-                    const SizedBox(height: 3),
-                    // Shrinks rather than cuts off: a name with no end is hard
-                    // to find again.
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: foreground,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         ),

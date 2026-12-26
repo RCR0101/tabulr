@@ -14,11 +14,11 @@ import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/share_timetable_dialog.dart';
+import '../widgets/shared_week_grid.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../widgets/tutorial_service.dart';
 import '../utils/page_info_helper.dart';
-import '../widgets/common/app_tappable.dart';
 
 /// Up to three times when nobody in [busy] has a class. Each set holds the
 /// hours one person is busy, as `<day index>-<hour>`. A gap between classes comes
@@ -445,7 +445,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                         const SizedBox(height: 16),
                         _buildLegend(scheme),
                         const SizedBox(height: 12),
-                        _buildGrid(scheme, isMobile),
+                        _buildGrid(isMobile),
                         if (_selStartHour != null) ...[
                           const SizedBox(height: 12),
                           _buildSelectionBar(scheme),
@@ -547,58 +547,44 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   }
 
   Widget _buildLegend(ColorScheme scheme) {
+    final green = AppDesign.success(context);
     return Wrap(
       spacing: 16,
       runSpacing: 8,
       children: [
         _legendItem(
-          AppDesign.success(context).withValues(alpha: 0.2),
-          AppDesign.success(context).withValues(alpha: 0.5),
+          green.withValues(alpha: 0.16),
           _sources.length > 1 ? 'Everyone free, tap to pick' : 'Free, tap to pick',
-          scheme,
+          icon: Icon(Icons.add_rounded, size: 14, color: green),
         ),
-        if (_sources.length > 1)
-          _legendItem(
-            AppDesign.warning(context).withValues(alpha: 0.18),
-            AppDesign.warning(context).withValues(alpha: 0.4),
-            'Some free, as a count',
-            scheme,
-          ),
-        _legendItem(
-          scheme.error.withValues(alpha: 0.15),
-          scheme.error.withValues(alpha: 0.3),
-          _sources.length > 1 ? 'Nobody free' : 'Busy',
-          scheme,
-        ),
-        ..._sources.map((s) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                    width: 10, height: 10,
-                    decoration: BoxDecoration(color: s.color, shape: BoxShape.circle)),
-                const SizedBox(width: 4),
-                Text(s.name,
-                    style: TextStyle(fontSize: 12, color: scheme.onSurface.withValues(alpha: 0.7))),
-              ],
-            )),
+        // In the order of a tile's stripes.
+        for (final s in _sources) _legendItem(s.color, '${s.name} has class'),
       ],
     );
   }
 
-  Widget _legendItem(Color fill, Color border, String label, ColorScheme scheme) {
+  Widget _legendItem(Color fill, String label, {Widget? icon}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-            width: 16, height: 16,
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: AppDesign.innerBorderRadius(context),
-              border: Border.all(color: border),
-            )),
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: AppDesign.borderRadiusXs,
+          ),
+          child: icon,
+        ),
         const SizedBox(width: 6),
-        Text(label,
-            style: TextStyle(fontSize: 12, color: scheme.onSurface.withValues(alpha: 0.7))),
+        Flexible(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppDesign.muted(context),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -641,233 +627,14 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     );
   }
 
-  Widget _buildGrid(ColorScheme scheme, bool isMobile) {
-    final busyMap = _computeBusyMap();
-
-    if (isMobile) {
-      return _buildVerticalGrid(scheme, busyMap);
-    }
-    return _buildHorizontalGrid(scheme, busyMap);
-  }
-
-  Widget _buildVerticalGrid(ColorScheme scheme, Map<String, List<_SlotSource>> busyMap) {
-    final cellSize = 44.0;
-    final headerHeight = 36.0;
-    final hourColWidth = 44.0;
-
-    return Center(
-      child: Container(
-        decoration: AppDesign.cardDecoration(context),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                SizedBox(width: hourColWidth, height: headerHeight),
-                ..._dayLabels.map((label) => Expanded(
-                      child: Container(
-                        height: headerHeight,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(color: scheme.outline.withValues(alpha: 0.15)),
-                            left: BorderSide(color: scheme.outline.withValues(alpha: 0.08)),
-                          ),
-                        ),
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ),
-                    )),
-              ],
-            ),
-            ..._hours.map((hour) => Row(
-                  children: [
-                    Container(
-                      width: hourColWidth,
-                      height: cellSize,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: scheme.outline.withValues(alpha: 0.08)),
-                        ),
-                      ),
-                      child: Text(
-                        _hourStartTime(hour),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    ...List.generate(_days.length, (dayIdx) {
-                      return Expanded(
-                        child: _buildCell(scheme, busyMap, dayIdx, hour,
-                            width: null, height: cellSize, isMobile: true),
-                      );
-                    }),
-                  ],
-                )),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHorizontalGrid(ColorScheme scheme, Map<String, List<_SlotSource>> busyMap) {
-    final cellWidth = 72.0;
-    final cellHeight = 48.0;
-    final dayColWidth = 56.0;
-    final totalWidth = dayColWidth + (cellWidth * _hours.length);
-
-    return Center(
-      child: Container(
-        constraints: BoxConstraints(maxWidth: totalWidth),
-        decoration: AppDesign.cardDecoration(context),
-        clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  SizedBox(width: dayColWidth, height: cellHeight),
-                  ..._hours.map((h) => Container(
-                        width: cellWidth,
-                        height: cellHeight,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(color: scheme.outline.withValues(alpha: 0.15)),
-                            left: BorderSide(color: scheme.outline.withValues(alpha: 0.08)),
-                          ),
-                        ),
-                        child: Text(
-                          _hourStartTime(h),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      )),
-                ],
-              ),
-              ...List.generate(_days.length, (dayIdx) {
-                return Row(
-                  children: [
-                    Container(
-                      width: dayColWidth,
-                      height: cellHeight,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: scheme.outline.withValues(alpha: 0.08)),
-                        ),
-                      ),
-                      child: Text(
-                        _dayLabels[dayIdx],
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    ..._hours.map((hour) {
-                      return _buildCell(scheme, busyMap, dayIdx, hour,
-                          width: cellWidth, height: cellHeight, isMobile: false);
-                    }),
-                  ],
-                );
-              }),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCell(ColorScheme scheme, Map<String, List<_SlotSource>> busyMap,
-      int dayIdx, int hour,
-      {double? width, required double height, required bool isMobile}) {
-    final key = '${_days[dayIdx].index}-$hour';
-    final busySources = busyMap[key] ?? [];
-    final isFree = busySources.isEmpty;
-    final isSelected = _isInSelection(dayIdx, hour);
-
-    Color cellColor;
-    if (isSelected) {
-      cellColor = scheme.primary.withValues(alpha: 0.25);
-    } else if (isFree) {
-      cellColor = AppDesign.success(context).withValues(alpha: 0.12);
-    } else if (busySources.length < _sources.length) {
-      cellColor = AppDesign.warning(context).withValues(alpha: 0.12);
-    } else {
-      cellColor = scheme.error.withValues(alpha: 0.08);
-    }
-
-    return AppTappable(
-      onTap: isFree ? () => _onSlotTap(dayIdx, hour, busyMap) : null,
-      borderRadius: BorderRadius.zero,
-      child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            color: cellColor,
-            border: Border(
-              bottom: BorderSide(color: scheme.outline.withValues(alpha: 0.08)),
-              left: BorderSide(color: scheme.outline.withValues(alpha: 0.08)),
-            ),
-          ),
-          child: Center(
-            child: isSelected
-                ? Icon(Icons.check_circle,
-                    size: isMobile ? 16 : 20, color: scheme.primary)
-                : isFree
-                    ? Icon(Icons.add_circle_outline,
-                        size: isMobile ? 14 : 18,
-                        color: AppDesign.success(context).withValues(alpha: 0.5))
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (busySources.length < _sources.length)
-                            Text(
-                              '${_sources.length - busySources.length}/${_sources.length}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.onSurface,
-                              ),
-                            ),
-                          Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: busySources
-                            .take(4)
-                            .map((s) => Container(
-                                  width: isMobile ? 6 : 8,
-                                  height: isMobile ? 6 : 8,
-                                  margin: const EdgeInsets.symmetric(horizontal: 1),
-                                  decoration: BoxDecoration(
-                                      color: s.color, shape: BoxShape.circle),
-                                ))
-                            .toList(),
-                          ),
-                        ],
-                      ),
-          ),
-        ),
-    );
-  }
+  Widget _buildGrid(bool isMobile) => SharedWeekGrid(
+    people: [
+      for (final s in _sources) (name: s.name, color: s.color, busy: s.busySlots),
+    ],
+    isPicked: _isInSelection,
+    onTap: (day, hour) => _onSlotTap(day, hour, _computeBusyMap()),
+    daysAcross: isMobile,
+  );
 
   Widget _buildHint(ColorScheme scheme) {
     return Container(

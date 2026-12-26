@@ -761,7 +761,14 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                             return FilterChip(
                               showCheckmark: false,
                               visualDensity: VisualDensity.compact,
-                              avatar: Icon(pool.icon, size: 14),
+                              avatar: Icon(
+                                pool.icon,
+                                size: 14,
+                                color:
+                                    _selectedPools.contains(pool)
+                                        ? Theme.of(context).colorScheme.onPrimary
+                                        : null,
+                              ),
                               label: Text(
                                 '${pool.short} · ${pool.label}',
                                 style: const TextStyle(fontSize: 12),

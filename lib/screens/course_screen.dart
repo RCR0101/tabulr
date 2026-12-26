@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/week_print.dart';
+import '../models/timetable.dart';
 import '../constants/app_constants.dart';
 import '../models/academic_record.dart';
 import '../models/course.dart';
@@ -609,7 +611,9 @@ class _CourseScreenState extends State<CourseScreen> {
                       : TimeSlotInfo.compactSchedule(
                         section.schedule,
                         longDays: true,
-                      ),
+                      )
+                          // Never leaves AM on a line of its own.
+                          .replaceAll(RegExp(' (?=[AP]M)'), '\u00a0'),
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -618,6 +622,20 @@ class _CourseScreenState extends State<CourseScreen> {
               ],
             ),
           ),
+          if (section.schedule.isNotEmpty) ...[
+            const SizedBox(width: 12),
+            WeekPrint(
+              sections: [
+                SelectedSection(
+                  courseCode: widget.code,
+                  sectionId: section.sectionId,
+                  section: section,
+                ),
+              ],
+              tile: const Size(11, 6),
+              semanticLabel: '',
+            ),
+          ],
         ],
       ),
     );

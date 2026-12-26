@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/week_print.dart';
+import '../models/timetable.dart';
 import '../models/course.dart';
 import '../constants/app_constants.dart';
 import '../models/academic_record.dart';
@@ -329,6 +331,18 @@ class _PersonScreenState extends State<PersonScreen> {
   Widget _week(BuildContext context, Professor professor) {
     final byDay = professor.getScheduleByDay();
     return _card(context, 'Their week', [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 10),
+          child: WeekPrint(
+            sections: _asSections(professor.schedule),
+            tile: const Size(34, 13),
+            dayLetters: true,
+            semanticLabel: '',
+          ),
+        ),
+      ),
       for (final (i, day) in DayConstants.singleChar.indexed)
         if (byDay[day] case final entries?)
           Padding(
@@ -358,6 +372,36 @@ class _PersonScreenState extends State<PersonScreen> {
           builder: (context, _) => _addable(context, professor, link),
         ),
     ]);
+  }
+
+  /// One class under several codes counts once, or it would look like a clash.
+  static List<SelectedSection> _asSections(
+    List<ProfessorScheduleEntry> entries,
+  ) {
+    final seen = <String>{};
+    return [
+      for (final e in entries)
+        if (seen.add('${e.days}${e.hours}${e.room}'))
+          SelectedSection(
+            courseCode: e.courseCode,
+            sectionId: e.sectionId,
+            section: Section(
+              sectionId: e.sectionId,
+              type: SectionType.L,
+              instructor: '',
+              room: e.room,
+              schedule: [
+                ScheduleEntry(
+                  days: [
+                    for (final d in DayOfWeek.values)
+                      if (e.days.any((s) => s.split('.').last == d.name)) d,
+                  ],
+                  hours: e.hours,
+                ),
+              ],
+            ),
+          ),
+    ];
   }
 
   /// One line a class, however many codes it is listed under.

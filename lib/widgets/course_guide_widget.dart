@@ -822,7 +822,6 @@ class _SemesterChipsState extends State<_SemesterChips> {
   }
 
   Widget _chip(String? value, String label) {
-    final scheme = Theme.of(context).colorScheme;
     final selected = widget.selected == value;
     return Padding(
       key: selected ? _selectedChip : null,
@@ -831,18 +830,6 @@ class _SemesterChipsState extends State<_SemesterChips> {
         label: Text(label),
         selected: selected,
         showCheckmark: false,
-        labelStyle: TextStyle(
-          fontSize: 13,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-          color: selected ? scheme.onPrimary : scheme.onSurface,
-        ),
-        selectedColor: scheme.primary,
-        side: BorderSide(
-          color:
-              selected
-                  ? Colors.transparent
-                  : scheme.outline.withValues(alpha: 0.4),
-        ),
         onSelected: (_) {
           if (!selected) widget.onSelected(value);
         },

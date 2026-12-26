@@ -1362,7 +1362,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         selected: on,
         showCheckmark: false,
         avatar: Icon(on ? Icons.check : r.icon,
-            size: 15, color: on ? scheme.onSecondaryContainer : null),
+            size: 15, color: on ? scheme.onPrimary : null),
         label: Text(on ? '${r.label}, on' : r.label,
             style: const TextStyle(fontSize: 12)),
         onSelected:

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_workspaces.dart';
+import 'common/tile_row.dart';
 import '../utils/area_accent.dart';
 import '../utils/design_constants.dart';
 
@@ -170,6 +171,9 @@ class WorkspaceTabs extends StatefulWidget {
 }
 
 class _WorkspaceTabsState extends State<WorkspaceTabs> {
+  /// Phones build a new strip on every page, so the tile slides in from the
+  /// page before.
+  static String? _last;
   final _selectedKey = GlobalKey();
 
   @override
@@ -212,12 +216,23 @@ class _WorkspaceTabsState extends State<WorkspaceTabs> {
         _ => null,
       },
     );
+    final before = widget.entries.indexWhere((e) => e.id == _last);
+    _last = widget.selectedId;
     return SizedBox(
       height: WorkspaceTabs.preferredHeight,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: widget.inset),
-        child: Row(
+        child: TileRow(
+          selected: widget.entries.indexWhere((e) => e.id == widget.selectedId),
+          from: before < 0 ? null : before,
+          color: area,
+          shape: (tab) => Rect.fromLTRB(
+            tab.left + 2,
+            tab.center.dy - 18,
+            tab.right - 2,
+            tab.center.dy + 18,
+          ),
           children: [
             for (final entry in widget.entries)
               _WorkspaceTab(
@@ -226,7 +241,6 @@ class _WorkspaceTabsState extends State<WorkspaceTabs> {
                         ? _selectedKey
                         : ValueKey(entry.id),
                 label: entry.label,
-                color: area,
                 selected: entry.id == widget.selectedId,
                 reduceMotion: reduceMotion,
                 onTap: () => widget.onSelected(entry),
@@ -242,14 +256,12 @@ class _WorkspaceTab extends StatelessWidget {
   const _WorkspaceTab({
     super.key,
     required this.label,
-    required this.color,
     required this.selected,
     required this.reduceMotion,
     required this.onTap,
   });
 
   final String label;
-  final Color color;
   final bool selected;
   final bool reduceMotion;
   final VoidCallback onTap;
@@ -270,41 +282,25 @@ class _WorkspaceTab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
           child: InkWell(
             onTap: onTap,
-            borderRadius: AppDesign.buttonBorderRadius(context),
+            borderRadius: AppDesign.innerBorderRadius(context),
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 minHeight: WorkspaceTabs.preferredHeight - 8,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    AnimatedDefaultTextStyle(
-                      duration: duration,
-                      curve: Curves.easeOutCubic,
-                      style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                        color:
-                            selected ? color : scheme.onSurfaceVariant,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                      child: Text(label, maxLines: 1),
+                child: Center(
+                  widthFactor: 1,
+                  child: AnimatedDefaultTextStyle(
+                    duration: duration,
+                    curve: Curves.easeOutCubic,
+                    style: Theme.of(context).textTheme.labelLarge!.copyWith(
+                      color:
+                          selected ? scheme.surface : scheme.onSurfaceVariant,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
-                    Positioned(
-                      left: 2,
-                      right: 2,
-                      bottom: 0,
-                      child: AnimatedContainer(
-                        duration: duration,
-                        curve: Curves.easeOutCubic,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          color: selected ? color : Colors.transparent,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                  ],
+                    child: Text(label, maxLines: 1),
+                  ),
                 ),
               ),
             ),

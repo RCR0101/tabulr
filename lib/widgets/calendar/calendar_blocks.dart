@@ -26,6 +26,12 @@ class SlotBlock extends StatelessWidget {
     final scheme = theme.colorScheme;
     final isScrapped = item.scrapped;
     final tall = roomy || item.spanHours > 1;
+    // Classes are solid tiles, as on the timetable. Exams and events stay
+    // tinted, so they don't pass for one.
+    final solid =
+        roomy && !isScrapped && item.type == CalendarItemType.classSlot;
+    final ink = solid ? scheme.surface : scheme.onSurface;
+    final quiet = solid ? scheme.surface : scheme.onSurfaceVariant;
 
     return AppTappable(
       onTap: onTap,
@@ -36,11 +42,14 @@ class SlotBlock extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
           decoration: BoxDecoration(
-            color: item.color.withValues(alpha: isScrapped ? .04 : .11),
-            borderRadius: AppDesign.borderRadiusSm,
-            border: Border.all(
-              color: item.color.withValues(alpha: isScrapped ? .12 : .22),
-            ),
+            color:
+                solid
+                    ? item.color
+                    : Color.alphaBlend(
+                      item.color.withValues(alpha: isScrapped ? .06 : .16),
+                      AppDesign.cardColor(context),
+                    ),
+            borderRadius: AppDesign.innerBorderRadius(context),
           ),
           clipBehavior: Clip.antiAlias,
           // The phone's day list gives no height to stretch to.
@@ -68,7 +77,7 @@ class SlotBlock extends StatelessWidget {
                         item.title,
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
+                          color: ink,
                           decoration:
                               isScrapped ? TextDecoration.lineThrough : null,
                         ),
@@ -93,7 +102,7 @@ class SlotBlock extends StatelessWidget {
                           item.subtitle,
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontSize: roomy ? 12 : tall ? 10 : 9,
-                            color: scheme.onSurfaceVariant,
+                            color: quiet,
                           ),
                           maxLines: tall ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
@@ -108,9 +117,7 @@ class SlotBlock extends StatelessWidget {
                               context,
                               roomy ? 12 : 9,
                             ),
-                            color: scheme.onSurfaceVariant.withValues(
-                              alpha: .72,
-                            ),
+                            color: quiet,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

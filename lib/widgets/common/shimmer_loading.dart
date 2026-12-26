@@ -98,13 +98,16 @@ class TimetableListSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ShimmerLoading(
-      child: Padding(
+      // Taller than a short window: cut off there instead of overflowing.
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        primary: false,
         padding: const EdgeInsets.all(AppDesign.spacingMd),
         child: Column(
           children: List.generate(count, (i) => Padding(
             padding: const EdgeInsets.only(bottom: AppDesign.spacingSm + 4),
             child: Container(
-              height: 80,
+              height: 124,
               decoration: BoxDecoration(
                 color: Theme.of(context)
                     .colorScheme
@@ -114,13 +117,35 @@ class TimetableListSkeleton extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(AppDesign.spacingMd),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Row(
                   children: [
-                    ShimmerBlock(width: 180, height: 16),
-                    const SizedBox(height: AppDesign.spacingSm),
-                    ShimmerBlock(width: 120, height: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ShimmerBlock(width: 180, height: 16),
+                          SizedBox(height: AppDesign.spacingSm),
+                          ShimmerBlock(width: 120, height: 12),
+                        ],
+                      ),
+                    ),
+                    // The week each plan's card shows here.
+                    for (var day = 0; day < 6; day++)
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (var hour = 0; hour < 8; hour++)
+                            const Padding(
+                              padding: EdgeInsets.all(1),
+                              child: ShimmerBlock(
+                                width: 14,
+                                height: 9,
+                                borderRadius: AppDesign.radiusXxs,
+                              ),
+                            ),
+                        ],
+                      ),
                   ],
                 ),
               ),

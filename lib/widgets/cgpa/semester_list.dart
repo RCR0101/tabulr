@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/cgpa_data.dart';
 import '../../utils/design_constants.dart';
+import 'grade_tiles.dart';
 
 /// The semesters down the side of the CGPA page on wide screens.
 class SemesterList extends StatelessWidget {
@@ -48,7 +49,7 @@ class SemesterList extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 4),
               child: ListTile(
                 shape: shape,
-                contentPadding: const EdgeInsets.only(left: 12, right: 4),
+                contentPadding: const EdgeInsets.fromLTRB(12, 4, 4, 6),
                 minTileHeight: 52,
                 selected: i == selected,
                 selectedTileColor: scheme.primaryContainer,
@@ -63,8 +64,17 @@ class SemesterList extends StatelessWidget {
                   ),
                 ),
                 subtitle: switch (data.semesters[name]) {
-                  final s? when s.courses.isNotEmpty => Text(
-                    'SGPA ${s.sgpa.toStringAsFixed(2)}',
+                  final s? when s.courses.isNotEmpty => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('SGPA ${s.sgpa.toStringAsFixed(2)}'),
+                      const SizedBox(height: 5),
+                      GradeTiles(
+                        courses: s.courses,
+                        height: 7,
+                        showGrades: false,
+                      ),
+                    ],
                   ),
                   _ => const Text('No courses yet'),
                 },

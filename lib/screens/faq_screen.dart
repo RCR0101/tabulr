@@ -190,7 +190,7 @@ class _FaqScreenState extends State<FaqScreen> {
                   size: 16,
                   color:
                       selected
-                          ? Theme.of(context).colorScheme.onSecondaryContainer
+                          ? Theme.of(context).colorScheme.onPrimary
                           : Theme.of(context).colorScheme.onSurface,
                 ),
         label: Text(label),

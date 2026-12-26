@@ -78,61 +78,48 @@ class EmptyStateWidget extends StatelessWidget {
   }
 }
 
+/// An empty week, with the page's own icon where a class would be.
 class _TimetableEmptyVisual extends StatelessWidget {
   const _TimetableEmptyVisual({required this.icon});
 
   final IconData icon;
 
+  static const _w = 26.0, _h = 20.0, _gap = 4.0;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final area = AreaAccent.of(context);
-    return Semantics(
-      excludeSemantics: true,
+    return ExcludeSemantics(
       child: SizedBox(
-        width: 124,
-        height: 82,
+        width: 5 * _w + 4 * _gap,
+        height: 4 * _h + 3 * _gap,
         child: Stack(
           children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppDesign.cardColor(context),
-                  borderRadius: AppDesign.borderRadiusLg,
+            for (var column = 0; column < 5; column++)
+              for (var row = 0; row < 4; row++)
+                Positioned(
+                  left: column * (_w + _gap),
+                  top: row * (_h + _gap),
+                  width: _w,
+                  height: _h,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.onSurface.withValues(alpha: 0.07),
+                      borderRadius: AppDesign.borderRadiusXs,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            for (var column = 1; column < 4; column++)
-              Positioned(
-                left: column * 31,
-                top: 0,
-                bottom: 0,
-                child: Container(
-                  width: 1,
-                  color: scheme.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
-            for (var row = 1; row < 3; row++)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: row * 27,
-                child: Container(
-                  height: 1,
-                  color: scheme.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
             Positioned(
-              left: 34,
-              top: 30,
+              left: 2 * _w + 2 * _gap - _w / 2,
+              top: _h + _gap,
+              width: 2 * _w,
+              height: 2 * _h + _gap,
               child: Container(
-                width: 56,
-                height: 24,
                 decoration: BoxDecoration(
-                  color: area.withValues(alpha: 0.2),
-                  borderRadius: AppDesign.borderRadiusSm,
+                  color: AreaAccent.of(context),
+                  borderRadius: AppDesign.innerBorderRadius(context),
                 ),
-                child: Icon(icon, size: 17, color: area),
+                child: Icon(icon, size: 24, color: scheme.surface),
               ),
             ),
           ],

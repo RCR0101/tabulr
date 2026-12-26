@@ -36,6 +36,7 @@ import '../widgets/cgpa/course_selection_dialog.dart';
 import '../widgets/cgpa/semester_list.dart';
 import '../widgets/cgpa/performance_sheet_preview_dialog.dart';
 import '../widgets/cgpa/grade_picker.dart';
+import '../widgets/cgpa/grade_tiles.dart';
 
 class CGPACalculatorScreen extends StatefulWidget {
   const CGPACalculatorScreen({super.key});
@@ -1180,7 +1181,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
-      child: Row(
+      child: Column(
+        children: [
+      Row(
         children: [
           Expanded(
             child: Column(
@@ -1201,6 +1204,18 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           figure('SGPA', semester.sgpa),
           const SizedBox(width: 24),
           figure('CGPA so far', _controller.cumulativeCgpa(name)),
+        ],
+      ),
+          const SizedBox(height: 12),
+          GradeTiles(
+            courses: semester.courses,
+            skipped: {
+              for (final c in semester.courses)
+                if (c.courseType == CourseType.normal &&
+                    _controller.supersededBy(name, c.courseCode) != null)
+                  c.courseCode,
+            },
+          ),
         ],
       ),
     );

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/area_accent.dart';
 import '../../utils/design_constants.dart';
 
-/// Tabs inside a page. The underlined strip is only for moving between pages.
+/// Tabs inside a page: a tile sliding along a track. Tabs between pages have no
+/// track.
 class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
   const AppTabBar({
     super.key,
@@ -60,11 +62,11 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
                 dividerHeight: 0,
                 indicatorSize: TabBarIndicatorSize.tab,
                 indicator: BoxDecoration(
-                  color: scheme.primaryContainer,
+                  color: AreaAccent.of(context),
                   borderRadius: AppDesign.innerBorderRadius(context),
                 ),
                 splashBorderRadius: AppDesign.innerBorderRadius(context),
-                labelColor: scheme.onPrimaryContainer,
+                labelColor: scheme.surface,
                 tabs: tabs,
               ),
             ),

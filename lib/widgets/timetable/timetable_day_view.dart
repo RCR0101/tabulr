@@ -9,6 +9,7 @@ import '../../models/timetable.dart';
 import '../../utils/datetime_utils.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
+import '../day_tiles.dart';
 import 'course_palette.dart';
 import 'timetable_agenda.dart';
 import 'timetable_blocks.dart';
@@ -156,9 +157,15 @@ class _TimetableDayViewState extends State<TimetableDayView> {
                 ),
               ),
               const SizedBox(height: 4),
-              _DayColumn(
-                classes: classes,
-                palette: widget.palette,
+              DayTiles(
+                spans: [
+                  for (final b in classes)
+                    (
+                      start: b.startHour.toDouble(),
+                      hours: b.span.toDouble(),
+                      color: widget.palette.colorFor(b.slot.courseCode),
+                    ),
+                ],
                 lastHour: lastHour,
               ),
             ],
@@ -360,55 +367,6 @@ class _TimetableDayViewState extends State<TimetableDayView> {
   static int _start(CourseBlock b) => (7 + b.startHour) * 60;
   static int _end(CourseBlock b) => (7 + b.endHour) * 60 + 50;
   static int _minutes(DateTime t) => t.hour * 60 + t.minute;
-}
-
-/// A day of the week print, for its tab.
-class _DayColumn extends StatelessWidget {
-  const _DayColumn({
-    required this.classes,
-    required this.palette,
-    required this.lastHour,
-  });
-
-  final List<CourseBlock> classes;
-  final CoursePalette palette;
-  final int lastHour;
-
-  static const _hour = 4.2;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    Widget tile(int start, int hours, Color color) => Positioned(
-      top: (start - 1) * _hour,
-      left: 0,
-      right: 0,
-      height: hours * _hour - 1.2,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(1.5),
-        ),
-      ),
-    );
-    return SizedBox(
-      width: 22,
-      height: lastHour * _hour,
-      child: Stack(
-        children: [
-          for (var h = 1; h <= lastHour; h++)
-            tile(h, 1, scheme.onSurface.withValues(alpha: 0.09)),
-          for (final b in classes)
-            tile(b.startHour, b.span, palette.colorFor(b.slot.courseCode)),
-          // An hour with two classes in it.
-          for (var h = 1; h <= lastHour; h++)
-            if (classes.where((b) => b.startHour <= h && b.endHour >= h).length >
-                1)
-              tile(h, 1, scheme.error),
-        ],
-      ),
-    );
-  }
 }
 
 /// One class, as tall as it is long.

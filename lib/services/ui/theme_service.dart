@@ -26,12 +26,10 @@ class _ThemeColors {
   final Color? labelColor;
   final Color? hintColor;
   final double focusedBorderWidth;
-  final Color? chipBgColor;
   final Color? headingRowColor;
   final Color? dataRowColor;
   final Color? collapsedIconColor;
   final Color? buttonForeground;
-  final Color? chipSecondaryLabel;
   final Color? appBarForeground;
   final Color? surfaceContainerHighest;
   final Color? surfaceContainer;
@@ -61,12 +59,10 @@ class _ThemeColors {
     this.labelColor,
     this.hintColor,
     this.focusedBorderWidth = 1.0,
-    this.chipBgColor,
     this.headingRowColor,
     this.dataRowColor,
     this.collapsedIconColor,
     this.buttonForeground,
-    this.chipSecondaryLabel,
     this.appBarForeground,
     this.surfaceContainerHighest,
     this.surfaceContainer,
@@ -139,7 +135,6 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       inputFill: Color(0xFFFFFFFF),
       labelColor: Color(0xFF656D76),
       hintColor: Color(0xFF8C959F),
-      chipBgColor: Color(0xFFF6F8FA),
       headingRowColor: Color(0xFFF6F8FA),
       dataRowColor: Color(0xFFFFFFFF),
       timetableAccents: [
@@ -355,7 +350,6 @@ const _themeColors = <AppTheme, ({_ThemeColors dark, _ThemeColors light})>{
       headingRowColor: Color(0xFF32344A),
       dataRowColor: Color(0xFF24283B),
       buttonForeground: Color(0xFF1A1B26),
-      chipSecondaryLabel: Color(0xFF1A1B26),
       timetableAccents: [
         Color(0xFF5F9EFC),
         Color(0xFFF8D074),
@@ -1398,23 +1392,16 @@ ThemeData _buildTheme(_ThemeColors c) {
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) =>
               states.contains(WidgetState.selected)
-                  ? onContainer(primary, primaryContainer)
+                  ? onPrimary
                   : labelColor ?? onSurface,
         ),
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) =>
               states.contains(WidgetState.selected)
-                  ? primaryContainer
-                  : surfaceContainerLow,
+                  ? primary
+                  : surfaceContainerHigh,
         ),
-        side: WidgetStateProperty.resolveWith(
-          (states) => BorderSide(
-            color:
-                states.contains(WidgetState.selected)
-                    ? primary.withValues(alpha: 0.45)
-                    : c.outline.withValues(alpha: 0.3),
-          ),
-        ),
+        side: const WidgetStatePropertyAll(BorderSide.none),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(g.buttonRadius),
@@ -1456,19 +1443,24 @@ ThemeData _buildTheme(_ThemeColors c) {
     chipTheme:
         c.inputFill != null
             ? ChipThemeData(
-              backgroundColor: c.chipBgColor ?? inputFill,
-              selectedColor: primaryContainer,
-              checkmarkColor: onContainer(primary, primaryContainer),
-              labelStyle: textTheme.labelLarge?.copyWith(color: onSurface),
+              backgroundColor: surfaceContainerHigh,
+              selectedColor: primary,
+              checkmarkColor: onPrimary,
+              labelStyle: textTheme.labelLarge?.copyWith(
+                color: WidgetStateColor.resolveWith(
+                  (states) =>
+                      states.contains(WidgetState.selected)
+                          ? onPrimary
+                          : onSurface,
+                ),
+              ),
               secondaryLabelStyle: textTheme.labelLarge?.copyWith(
-                color:
-                    c.chipSecondaryLabel ??
-                    onContainer(primary, primaryContainer),
+                color: onPrimary,
               ),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(g.chipRadius),
-                side: BorderSide(color: c.outline.withValues(alpha: 0.3)),
+                borderRadius: BorderRadius.circular((g.cardRadius - 4).clamp(3, 8)),
               ),
+              side: BorderSide.none,
               elevation: 0,
               pressElevation: 0,
             )

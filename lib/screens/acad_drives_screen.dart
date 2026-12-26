@@ -1385,7 +1385,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           avatar:
               t == null
                   ? null
-                  : Icon(driveTypeIcon(t), size: 16, color: driveTypeColor(t, context)),
+                  : Icon(driveTypeIcon(t), size: 16, color: _typeFilter == t ? Theme.of(context).colorScheme.onPrimary : driveTypeColor(t, context)),
           label: Text(
             t == null ? 'All · ${_courseFiles.length}' : '${t.label} · ${counts[t]}',
           ),
@@ -1395,7 +1395,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         ),
       if (_mineCount() case final n when n > 0)
         FilterChip(
-          avatar: Icon(Icons.person_pin_rounded, size: 16, color: Theme.of(context).colorScheme.tertiary),
+          avatar: Icon(Icons.person_pin_rounded, size: 16, color: _mineOnly ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.tertiary),
           label: Text('Your instructor · $n'),
           tooltip: 'Files whose folders name your section\'s instructor',
           showCheckmark: false,

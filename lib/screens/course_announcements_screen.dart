@@ -667,8 +667,12 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               });
             },
             avatar: Icon(
-              _showExpired ? Icons.history : Icons.history_outlined,
+              Icons.history_outlined,
               size: 18,
+              color:
+                  _showExpired
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : null,
             ),
           ),
         ],

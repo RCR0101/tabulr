@@ -288,7 +288,11 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
                       label: Text(code, style: const TextStyle(fontSize: 11)),
                       selected: _pinned.contains(code),
                       avatar: _pinned.contains(code)
-                          ? const Icon(Icons.push_pin, size: 13)
+                          ? Icon(
+                              Icons.push_pin,
+                              size: 13,
+                              color: Theme.of(context).colorScheme.onPrimary,
+                            )
                           : null,
                       onSelected: _running
                           ? null
