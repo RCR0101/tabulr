@@ -367,23 +367,24 @@ class _CreditsScreenState extends State<CreditsScreen> {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: AppDesign.spacingSm),
           child: Text(
-            title.toUpperCase(),
-            style: TextStyle(
-              fontSize: 12,
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-              color: Theme.of(context).colorScheme.primary,
             ),
           ),
         ),
         Container(
+          width: double.infinity,
           clipBehavior: Clip.antiAlias,
           decoration: AppDesign.cardDecoration(context),
           // ListTiles paint ink/background on the nearest Material; provide a
           // transparent one above the decorated box so they stay visible.
           child: Material(
             color: Colors.transparent,
-            child: Column(children: children),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(children: children),
+            ),
           ),
         ),
       ],

@@ -277,26 +277,18 @@ class _GuideScreenState extends State<GuideScreen> {
       child: ListView(
         padding: const EdgeInsets.all(AppDesign.spacingSm),
         children: [
-          for (final section in _sections) ...[
+          for (final (i, section) in _sections.indexed) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDesign.spacingSm,
-                AppDesign.spacingSm,
-                AppDesign.spacingSm,
-                AppDesign.spacingXs,
-              ),
+              padding: EdgeInsets.fromLTRB(10, i == 0 ? 8 : 24, 8, 8),
               child: Row(
                 children: [
-                  Icon(section.icon, size: 14, color: scheme.primary),
+                  Icon(section.icon, size: 18, color: scheme.primary),
                   const SizedBox(width: AppDesign.spacingSm),
                   Expanded(
                     child: Text(
-                      section.title.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 12,
+                      section.title,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: scheme.primary,
                       ),
                     ),
                   ),
@@ -333,19 +325,19 @@ class _GuideScreenState extends State<GuideScreen> {
         decoration: BoxDecoration(
           color:
               selected
-                  ? scheme.primary.withValues(alpha: 0.10)
+                  ? scheme.primary
                   : Colors.transparent,
           borderRadius: radius,
         ),
         child: Text(
           topic.title,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.3,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
             color:
                 selected
-                    ? scheme.primary
+                    ? scheme.onPrimary
                     : scheme.onSurface.withValues(alpha: 0.75),
           ),
         ),
@@ -533,7 +525,7 @@ class _GuideScreenState extends State<GuideScreen> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: scheme.primary.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
+              borderRadius: AppDesign.borderRadiusXs,
             ),
             child: Text(
               '$number',

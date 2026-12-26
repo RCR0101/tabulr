@@ -21,6 +21,7 @@ import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../widgets/tutorial_service.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_search_field.dart';
 import '../services/data/courses_master_service.dart';
@@ -29,12 +30,14 @@ import '../widgets/common/app_tappable.dart';
 import '../widgets/acad_drives/folder_tree.dart';
 import '../widgets/acad_drives/file_card.dart';
 import '../widgets/acad_drives/course_row.dart';
+import '../widgets/acad_drives/department_grid.dart';
+import '../widgets/acad_drives/exam_papers_row.dart';
+import '../widgets/acad_drives/drive_message.dart';
 import '../widgets/acad_drives/drive_style.dart';
 import '../widgets/acad_drives/submit_drive_dialog.dart';
 import '../widgets/acad_drives/download_failures_dialog.dart';
 import '../widgets/acad_drives/file_info_dialog.dart';
 import '../widgets/acad_drives/report_file_dialog.dart';
-import '../utils/datetime_utils.dart';
 
 enum CourseSortOption { nameAsc, nameDesc, fileCountAsc, fileCountDesc, pyqDesc }
 
@@ -81,7 +84,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   // Tree expansion for the open course: drives start open, folders closed.
   final Set<String> _collapsedDrives = {};
   final Set<String> _expandedFolders = {};
-  final Set<AcadResourceType> _collapsedTypes = {};
+
+  /// File groups showing every file, not just the first few.
+  final Set<String> _openGroups = {};
+
+  /// The department being browsed on the course list, or null.
+  String? _department;
   bool _byFolder = false;
   bool _coursesFailed = false;
   bool _filesFailed = false;
@@ -273,7 +281,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       _byFolder = false;
       _collapsedDrives.clear();
       _expandedFolders.clear();
-      _collapsedTypes.clear();
+      _openGroups.clear();
       // A course search must not carry over as a filter on its files.
       _searchController.clear();
       _searchQuery = '';
@@ -311,6 +319,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   void _goBackToCourses() {
     _fileRequestId++;
     setState(() {
+      if (_selectedCourse == null && !_showingBookmarks) _department = null;
       _selectedCourse = null;
       _showingBookmarks = false;
       _selectedDriveLinks = {};
@@ -845,7 +854,11 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   Widget _buildContent(bool wide) {
     if (_showingBookmarks) return _buildBookmarksView();
     if (_selectedCourse == null) return _buildCoursesView();
-    if (!wide) return _buildFilesView(inset: 16);
+    final files = KeyedSubtree(
+      key: ValueKey(_selectedCourse),
+      child: _buildFilesView(inset: wide ? 0 : 16),
+    );
+    if (!wide) return files;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
@@ -853,7 +866,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         children: [
           _buildCourseNavigator(),
           const SizedBox(width: 20),
-          Expanded(child: _buildFilesView(inset: 0)),
+          Expanded(child: files),
         ],
       ),
     );
@@ -862,7 +875,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   @override
   Widget build(BuildContext context) {
     final mobile = ResponsiveService.isMobile(context);
-    final inside = _selectedCourse != null || _showingBookmarks;
+    final inside =
+        _selectedCourse != null || _showingBookmarks || _department != null;
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
@@ -872,7 +886,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 ? IconButton(
                   onPressed: _goBackToCourses,
                   icon: const Icon(Icons.arrow_back_rounded),
-                  tooltip: 'All courses',
+                  tooltip: 'Back',
                 )
                 : null,
         actions: [
@@ -894,63 +908,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 children: [
                   _buildSearchBar(mobile),
                   Expanded(
-                    child: AnimatedSwitcher(
-                      duration: AppDesign.motionStandard,
-                      switchInCurve: AppDesign.curveStandard,
-                      switchOutCurve: AppDesign.curveStandard,
-                      child: KeyedSubtree(
-                        key: ValueKey(
-                          _showingBookmarks
-                              ? '_bookmarks'
-                              : (_selectedCourse ?? '_courses'),
-                        ),
-                        child: _buildContent(wide),
-                      ),
-                    ),
+                    child: _buildContent(wide),
                   ),
                 ],
               ),
             ),
           );
         },
-      ),
-    );
-  }
-
-  /// A centred explanation with, where there is one, the thing to do next.
-  Widget _message({
-    required IconData icon,
-    required String title,
-    required String body,
-    Widget? action,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppDesign.spacingXl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 40, color: scheme.primary),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                body,
-                textAlign: TextAlign.center,
-                style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              if (action != null) ...[const SizedBox(height: 16), action],
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -968,86 +932,35 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       padding: EdgeInsets.fromLTRB(16, 18, trailing == null ? 16 : 8, 8),
       child: Row(
         children: [
-          Text(
-            title,
-            style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          if (caption != null) ...[
-            const SizedBox(width: 8),
-            Text(
-              caption,
-              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: title,
+                    style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  if (caption != null)
+                    TextSpan(
+                      text: '   $caption',
+                      style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
             ),
-          ],
-          const Spacer(),
+          ),
           if (trailing != null) trailing,
         ],
       ),
     );
   }
 
-  Widget _examRow(({String code, String exam, DateTime date, DateTime today}) e) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final days = DateTime(e.date.year, e.date.month, e.date.day)
-        .difference(DateTime(e.today.year, e.today.month, e.today.day))
-        .inDays;
-    final when = days == 0 ? 'today' : days == 1 ? 'tomorrow' : 'in $days days';
-    final papers = pyqLabel(_courseEntryFor(e.code)?.pastPapers) ?? 'No past papers yet';
-    final hue = driveTypeColor(AcadResourceType.pyq, context);
-    return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: AppDesign.cardBorderRadius(context),
-      child: InkWell(
-        borderRadius: AppDesign.cardBorderRadius(context),
-        onTap: () => _openPapers(e.code),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          child: Row(
-            children: [
-              Icon(Icons.event_note_rounded, color: hue, size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${e.code} · ${acadExamLabel(e.exam)} $when',
-                      style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      '${_shortDate(e.date)} · $papers',
-                      style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              if (kIsWeb && pyqLabel(_courseEntryFor(e.code)?.pastPapers) != null)
-                IconButton(
-                  onPressed: () => _saveExamPack(e.code, e.exam),
-                  icon: const Icon(Icons.download_rounded, size: 20),
-                  tooltip: 'Save the ${acadExamLabel(e.exam)} papers for offline',
-                ),
-              Text('See papers', style: text.labelLarge?.copyWith(color: hue, fontWeight: FontWeight.w700)),
-              Icon(Icons.chevron_right_rounded, color: hue),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _courseRow(
-    AcadCourse course, {
-    bool compact = false,
-    int? titleLines,
-  }) {
+  Widget _courseRow(AcadCourse course, {bool compact = false}) {
     final code = course.code;
     final starredCodes = UserSettingsService().starredCourses;
     return CourseRow(
       course: course,
       compact: compact,
-      titleLines: titleLines,
       selected: code == _selectedCourse,
       starred: starredCodes.contains(code),
       onTap: () => _loadCourseFiles(code),
@@ -1065,7 +978,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     final mobile = ResponsiveService.isMobile(context);
     if (_isLoading) return AcadDrivesSkeleton(grid: !mobile);
     if (_coursesFailed) {
-      return _message(
+      return DriveMessage(
         icon: Icons.cloud_off_rounded,
         title: "Couldn't load the course list",
         body: 'Check your connection and try again.',
@@ -1079,7 +992,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     final courses = _filteredCourses;
     final searching = _searchQuery.isNotEmpty;
     if (courses.isEmpty) {
-      return _message(
+      return DriveMessage(
         icon: Icons.search_off_rounded,
         title: searching ? 'No course matches "$_searchQuery"' : 'No courses yet',
         body:
@@ -1097,20 +1010,28 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     }
 
     final starredCodes = UserSettingsService().starredCourses;
+    // A search covers every course, whichever department is open.
+    final department = searching ? null : _department;
+    final home = !searching && department == null;
     final enrolled =
-        searching ? const <AcadCourse>[] : courses.where(_isEnrolledCourse).toList();
+        home ? courses.where(_isEnrolledCourse).toList() : const <AcadCourse>[];
     final starred =
-        searching
-            ? const <AcadCourse>[]
-            : courses
+        home
+            ? courses
                 .where((c) => !_isEnrolledCourse(c) && starredCodes.contains(c.code))
-                .toList();
+                .toList()
+            : const <AcadCourse>[];
     final rest =
         searching
             ? courses
+            : department != null
+            ? courses.where((c) => departmentsOf(c).contains(department)).toList()
             : courses
                 .where((c) => !_isEnrolledCourse(c) && !starredCodes.contains(c.code))
                 .toList();
+    // Over a thousand courses in one list is no way to find anything.
+    final byDepartment = home && rest.length > 40;
+    bool unsorted(AcadCourse c) => c.code == unsortedCourseCode;
 
     Widget section(List<AcadCourse> items) => SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1121,17 +1042,32 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 itemBuilder: (_, i) => _courseRow(items[i]),
                 separatorBuilder: (_, __) => const SizedBox(height: 6),
               )
-              : SliverGrid(
-                delegate: SliverChildBuilderDelegate(
-                  (_, i) => _courseRow(items[i], titleLines: 2),
-                  childCount: items.length,
-                ),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 440,
-                  mainAxisExtent: 96,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
+              : SliverLayoutBuilder(
+                builder: (context, box) {
+                  // Rows as tall as their tallest course: a fixed height cut
+                  // long names off.
+                  final columns = (box.crossAxisExtent / 440).ceil();
+                  return SliverList.separated(
+                    itemCount: (items.length / columns).ceil(),
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder:
+                        (_, row) => IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 8,
+                            children: [
+                              for (var c = 0; c < columns; c++)
+                                Expanded(
+                                  child:
+                                      items.elementAtOrNull(row * columns + c) == null
+                                          ? const SizedBox()
+                                          : _courseRow(items[row * columns + c]),
+                                ),
+                            ],
+                          ),
+                        ),
+                  );
+                },
               ),
     );
 
@@ -1160,28 +1096,39 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          if (!searching)
+          if (home)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
-                  'Past papers, slides and notes that seniors shared on Google Drive, sorted by course. Pick a course to see its files.',
+                  'Past papers, slides and notes shared by seniors, sorted by course.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
             ),
-          if (!searching && upcoming.isNotEmpty) ...[
+          if (home && upcoming.isNotEmpty) ...[
             SliverToBoxAdapter(
-              child: _sectionHeader('Exams coming up', caption: 'past papers for each'),
+              child: _sectionHeader('Exams coming up'),
             ),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverList.separated(
                 itemCount: upcoming.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 6),
-                itemBuilder: (_, i) => _examRow(upcoming[i]),
+                itemBuilder: (_, i) {
+                  final (:code, :exam, :date, :today) = upcoming[i];
+                  return ExamPapersRow(
+                    code: code,
+                    exam: exam,
+                    date: date,
+                    today: today,
+                    papers: pyqLabel(_courseEntryFor(code)?.pastPapers),
+                    onOpen: () => _openPapers(code),
+                    onSave: () => _saveExamPack(code, exam),
+                  );
+                },
               ),
             ),
           ],
@@ -1190,7 +1137,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               child: _sectionHeader(
                 'Your courses',
                 key: TutorialKeys.acadDrivesYourCourses,
-                caption: 'from your timetables',
                 trailing: sortButton,
               ),
             ),
@@ -1202,14 +1148,43 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             ),
             section(starred),
           ],
-          SliverToBoxAdapter(
-            child: _sectionHeader(
-              searching ? 'Matching courses' : grouped ? 'All courses' : 'Courses',
-              caption: plural(rest.length, 'course'),
-              trailing: sortButton,
+          if (byDepartment) ...[
+            SliverToBoxAdapter(
+              child: _sectionHeader(
+                'By department',
+                caption: plural(rest.length, 'course'),
+              ),
             ),
-          ),
-          section(rest),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverToBoxAdapter(
+                child: DepartmentGrid(
+                  // Yours are counted too: opening one shows them all.
+                  departments: departmentCounts(
+                    courses.where((c) => !unsorted(c)),
+                  ),
+                  onOpen: (d) => setState(() => _department = d),
+                ),
+              ),
+            ),
+            const SliverPadding(padding: EdgeInsets.only(top: 8)),
+            section(rest.where(unsorted).toList()),
+          ] else ...[
+            SliverToBoxAdapter(
+              child: _sectionHeader(
+                searching
+                    ? 'Matching courses'
+                    : department != null
+                    ? departmentName(department)
+                    : grouped
+                    ? 'All courses'
+                    : 'Courses',
+                caption: plural(rest.length, 'course'),
+                trailing: sortButton,
+              ),
+            ),
+            section(rest),
+          ],
           const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
         ],
       ),
@@ -1217,9 +1192,16 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 
   Widget _buildCourseNavigator() {
-    final courses = _sortedCourses;
+    final department = _department;
+    final courses =
+        department == null
+            ? _sortedCourses
+            : [
+              for (final c in _sortedCourses)
+                if (departmentsOf(c).contains(department)) c,
+            ];
     return Container(
-      width: 300,
+      width: 280,
       decoration: _panel(context),
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 16),
@@ -1234,13 +1216,16 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   /// Files per resource type in the open course; files the crawler never
   /// classified count as Other.
   Map<AcadResourceType, int> get _typeCounts {
+    if (_countsMemo case (final k, final v) when identical(k, _courseFiles)) return v;
     final counts = <AcadResourceType, int>{};
     for (final file in _courseFiles) {
-      final type = file.type;
-      counts[type] = (counts[type] ?? 0) + 1;
+      counts[file.type] = (counts[file.type] ?? 0) + 1;
     }
+    _countsMemo = (_courseFiles, counts);
     return counts;
   }
+
+  (Object, Map<AcadResourceType, int>)? _countsMemo;
 
   /// The filtered files split by type, in the enum's order (past papers first).
   List<(AcadResourceType, List<AcadFile>)> _typeGroups(
@@ -1363,12 +1348,18 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
   }
 
-  /// Type chips (they filter), the type/folder switch and the sort order.
   int _mineCount() {
+    final key = (_courseFiles, _myInstructors, _courses);
+    if (_mineMemo case (final k, final v) when k == key) return v;
     final tokens = _myInstructorTokens;
-    return tokens.isEmpty ? 0 : _courseFiles.where((f) => acadMentions(f, tokens)).length;
+    final n = tokens.isEmpty ? 0 : _courseFiles.where((f) => acadMentions(f, tokens)).length;
+    _mineMemo = (key, n);
+    return n;
   }
 
+  (Object, int)? _mineMemo;
+
+  /// What to show, the sort order and the type/folder switch.
   Widget _buildFileControls({
     required Map<AcadResourceType, int> counts,
     required bool canGroupByType,
@@ -1376,89 +1367,90 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     required double inset,
   }) {
     final mobile = ResponsiveService.isMobile(context);
-    final chips = [
-      for (final t in <AcadResourceType?>[
-        null,
-        ...AcadResourceType.values.where(counts.containsKey),
-      ])
-        ChoiceChip(
-          avatar:
-              t == null
-                  ? null
-                  : Icon(driveTypeIcon(t), size: 16, color: _typeFilter == t ? Theme.of(context).colorScheme.onPrimary : driveTypeColor(t, context)),
-          label: Text(
-            t == null ? 'All · ${_courseFiles.length}' : '${t.label} · ${counts[t]}',
+    final scheme = Theme.of(context).colorScheme;
+    final mine = _mineCount();
+    DropdownMenuItem<Object> option(
+      Object value,
+      IconData icon,
+      Color colour,
+      String label,
+    ) => DropdownMenuItem(
+      value: value,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: colour),
+          const SizedBox(width: 10),
+          Text(label),
+        ],
+      ),
+    );
+    // A type, or one of these two.
+    const everything = 'all', instructor = 'mine';
+    final show = AppDropdown<Object>(
+      value: _mineOnly ? instructor : _typeFilter ?? everything,
+      height: 44,
+      isExpanded: mobile,
+      items: [
+        option(
+          everything,
+          Icons.folder_copy_outlined,
+          scheme.onSurfaceVariant,
+          'All files · ${_courseFiles.length}',
+        ),
+        // Files whose folders name your section's instructor.
+        if (mine > 0)
+          option(
+            instructor,
+            Icons.person_pin_rounded,
+            scheme.tertiary,
+            'From your instructor · $mine',
           ),
-          showCheckmark: false,
-          selected: _typeFilter == t,
-          onSelected: (_) => setState(() => _typeFilter = t),
-        ),
-      if (_mineCount() case final n when n > 0)
-        FilterChip(
-          avatar: Icon(Icons.person_pin_rounded, size: 16, color: _mineOnly ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.tertiary),
-          label: Text('Your instructor · $n'),
-          tooltip: 'Files whose folders name your section\'s instructor',
-          showCheckmark: false,
-          selected: _mineOnly,
-          onSelected: (on) => setState(() => _mineOnly = on),
-        ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (canGroupByType)
-          mobile
-              ? SizedBox(
-                height: 44,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: inset, vertical: 4),
-                  itemCount: chips.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 6),
-                  itemBuilder: (_, i) => chips[i],
-                ),
-              )
-              : Padding(
-                padding: EdgeInsets.fromLTRB(inset, 6, inset, 0),
-                child: Wrap(spacing: 6, runSpacing: 6, children: chips),
-              ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(inset, 8, inset == 0 ? 0 : inset - 8, 4),
-          child: Row(
+        for (final t in AcadResourceType.values)
+          if (counts[t] case final n?)
+            option(t, driveTypeIcon(t), driveTypeColor(t, context), '${t.label} · $n'),
+      ],
+      onChanged:
+          (v) => setState(() {
+            _mineOnly = v == instructor;
+            _typeFilter = v is AcadResourceType ? v : null;
+          }),
+    );
+    final folders = TextButton.icon(
+      onPressed: () => setState(() => _byFolder = !_byFolder),
+      icon: Icon(
+        byFolder ? Icons.category_outlined : Icons.folder_outlined,
+        size: 18,
+      ),
+      label: Text(byFolder ? 'Group by type' : 'Show folders'),
+      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+    );
+    final sort = _sortButton(
+      _fileSortLabels[_fileSortOption]!,
+      () => _showSortPicker(
+        title: 'Sort files',
+        current: _fileSortOption,
+        labels: _fileSortLabels,
+        onPick: (v) => _fileSortOption = v,
+      ),
+    );
+    final choose = canGroupByType || mine > 0;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset, 8, inset, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (choose && mobile) ...[show, const SizedBox(height: 4)],
+          Row(
             children: [
-              if (canGroupByType)
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(
-                      value: false,
-                      label: Text('By type'),
-                      icon: Icon(Icons.category_outlined, size: 18),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text('By folder'),
-                      icon: Icon(Icons.account_tree_outlined, size: 18),
-                    ),
-                  ],
-                  selected: {byFolder},
-                  showSelectedIcon: false,
-                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                  onSelectionChanged: (s) => setState(() => _byFolder = s.first),
-                ),
+              if (choose && !mobile) ...[show, const SizedBox(width: 8)],
+              if (canGroupByType) folders,
               const Spacer(),
-              _sortButton(
-                _fileSortLabels[_fileSortOption]!,
-                () => _showSortPicker(
-                  title: 'Sort files',
-                  current: _fileSortOption,
-                  labels: _fileSortLabels,
-                  onPick: (v) => _fileSortOption = v,
-                ),
-              ),
+              sort,
             ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1473,14 +1465,14 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
     Widget? message;
     if (_filesFailed) {
-      message = _message(
+      message = DriveMessage(
         icon: Icons.cloud_off_rounded,
         title: "Couldn't load the files",
         body: 'Check your connection and try again.',
         action: FilledButton(onPressed: refresh, child: const Text('Try again')),
       );
     } else if (!_isLoadingFiles && _courseFiles.isEmpty) {
-      message = _message(
+      message = DriveMessage(
         icon: Icons.folder_off_outlined,
         title: 'No files for $code yet',
         body:
@@ -1492,7 +1484,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         ),
       );
     } else if (!_isLoadingFiles && files.isEmpty) {
-      message = _message(
+      message = DriveMessage(
         icon: Icons.search_off_rounded,
         title: 'Nothing here matches',
         body:
@@ -1515,7 +1507,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     // Only rows that are visible get built: a course can hold thousands of
     // files, and building whole subtrees cost seconds on big courses.
     Widget panel(Widget sliver) => SliverPadding(
-      padding: EdgeInsets.fromLTRB(inset, 5, inset, 5),
+      padding: EdgeInsets.fromLTRB(inset, 6, inset, 6),
       sliver: DecoratedSliver(decoration: _panel(context), sliver: sliver),
     );
 
@@ -1547,8 +1539,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           else if (byFolder)
             for (final drive in _driveTrees(files)) panel(_buildDriveSliver(drive))
           else
-            for (final (type, group) in _typeGroups(files))
-              panel(_buildTypeSliver(type, group)),
+            for (final group in _fileGroups(files)) panel(_buildGroup(group)),
           const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
         ],
       ),
@@ -1575,6 +1566,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   Widget _fileRow(
     AcadFile file, {
     bool showDrive = false,
+    bool examShown = false,
     double indent = 0,
     VoidCallback? afterToggle,
   }) {
@@ -1584,6 +1576,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       file: file,
       indent: indent,
       showDrive: showDrive,
+      examShown: examShown,
       onOpen: (type) => _openFile(file, type),
       onOpenSolution: solution == null ? null : () => _openFile(solution, 'download'),
       mentions:
@@ -1607,49 +1600,71 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
   }
 
-  Widget _buildTypeSliver(
-    AcadResourceType type,
-    List<AcadFile> files,
-  ) {
-    final open = !_collapsedTypes.contains(type);
-    final byExam = _byExam(type);
-    // A sub-heading (String) before each group; none when there is only one.
-    final groups = _subGroups(type, files);
-    final rows = <Object>[
-      for (final (label, group) in groups) ...[
-        if (groups.length > 1) '$label  ${group.length}',
-        ...group,
-      ],
-    ];
-    return SliverList.builder(
-      itemCount: 1 + (open ? rows.length : 0),
-      itemBuilder: (context, i) {
-        if (i > 0) {
-          final row = rows[i - 1];
-          if (row is String) return _subHeader(row);
-          return _fileRow(row as AcadFile, showDrive: byExam || groups.length == 1);
-        }
-        final scheme = Theme.of(context).colorScheme;
-        final text = Theme.of(context).textTheme;
-        final hue = driveTypeColor(type, context);
-        return AppTappable(
-          onTap: () => setState(() {
-            if (!_collapsedTypes.remove(type)) _collapsedTypes.add(type);
-          }),
-          borderRadius: AppDesign.cardBorderRadius(context),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+  /// The cards on a course page: one per type while looking at everything, then
+  /// one per exam or drive once a type is picked.
+  List<_FileGroup> _fileGroups(List<AcadFile> files) => [
+    for (final (type, group) in _typeGroups(files))
+      if (_typeFilter == null)
+        (type: type, label: type.label, whole: true, files: group)
+      else
+        for (final (label, sub) in _subGroups(type, group))
+          (type: type, label: label, whole: false, files: sub),
+  ];
+
+  /// A card of files: its name, the first few, and a way to the rest.
+  Widget _buildGroup(_FileGroup group) {
+    final (:type, :label, :whole, :files) = group;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final hue = driveTypeColor(type, context);
+    final key = '${type.name}/$label';
+    final few = whole ? 3 : 8;
+    // One file more than the limit is shown; a button for it would take as much room.
+    final all = _openGroups.contains(key) || files.length <= few + 1;
+    final shown = all ? files.length : few;
+    void more() => setState(() {
+      if (whole) {
+        _typeFilter = type;
+      } else {
+        _openGroups.add(key);
+      }
+    });
+
+    return SliverPadding(
+      padding: const EdgeInsets.only(bottom: 8),
+      sliver: SliverList.builder(
+        itemCount: 1 + shown + (all ? 0 : 1),
+        itemBuilder: (context, i) {
+          if (i > shown) {
+            return Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 48),
+                child: TextButton(
+                  onPressed: more,
+                  child: Text('See all ${files.length}'),
+                ),
+              ),
+            );
+          }
+          if (i > 0) {
+            return _fileRow(files[i - 1], examShown: !whole && _byExam(type));
+          }
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
             child: Row(
               children: [
-                Icon(driveTypeIcon(type), color: hue, size: 20),
-                const SizedBox(width: 10),
+                if (whole) ...[
+                  Icon(driveTypeIcon(type), color: hue, size: 22),
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Text.rich(
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: type.label,
-                          style: TextStyle(fontWeight: FontWeight.w700, color: hue),
+                          text: label,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         TextSpan(
                           text: '  ${files.length}',
@@ -1657,7 +1672,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                         ),
                       ],
                     ),
-                    style: text.titleSmall,
+                    style: text.titleMedium,
                   ),
                 ),
                 if (kIsWeb)
@@ -1671,22 +1686,19 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                           ...parts.take(parts.length - 1),
                         ], f);
                       }
-                      _downloadAsZip('$_selectedCourse ${type.label}', tree);
+                      _downloadAsZip('$_selectedCourse $label', tree);
                     },
-                    icon: const Icon(Icons.download_rounded, size: 18),
+                    icon: const Icon(Icons.download_rounded, size: 20),
                     tooltip: 'Download all ${files.length} as a zip',
-                    visualDensity: VisualDensity.compact,
-                  ),
-                Icon(
-                  open ? Icons.expand_less : Icons.expand_more,
-                  color: scheme.onSurfaceVariant,
-                  size: 20,
-                ),
+                    color: scheme.onSurfaceVariant,
+                  )
+                else
+                  const SizedBox(height: 40),
               ],
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -1715,28 +1727,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     return [for (final k in keys) (k, groups[k]!)];
   }
 
-  Widget _subHeader(String label) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: scheme.onSurfaceVariant,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
   Widget _buildBookmarksView() {
     if (_isLoadingFiles) {
       return const GenericListSkeleton(count: 8, itemHeight: 56);
     }
     if (_bookmarkedFiles.isEmpty) {
-      return _message(
+      return DriveMessage(
         icon: Icons.bookmarks_outlined,
         title: 'Nothing saved yet',
         body:
@@ -1762,7 +1758,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       groups.putIfAbsent(code, () => []).add(file);
     }
     if (groups.isEmpty) {
-      return _message(
+      return DriveMessage(
         icon: Icons.search_off_rounded,
         title: 'No saved file matches "$_searchQuery"',
         body: 'Search by file name or course code.',
@@ -2017,7 +2013,5 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 }
 
-/// "Fri 12 Dec".
-String _shortDate(DateTime d) =>
-    '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d.weekday - 1]} ${d.day} '
-    '${monthAbbrev(d.month)}';
+typedef _FileGroup =
+    ({AcadResourceType type, String label, bool whole, List<AcadFile> files});

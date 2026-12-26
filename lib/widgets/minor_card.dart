@@ -129,6 +129,30 @@ class MinorCard extends StatelessWidget {
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
+                    if (minor.description.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        minor.description,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                    if (!open && _core.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(
+                              text: 'Core  ',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            TextSpan(text: _core.join(', ')),
+                          ],
+                        ),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -147,6 +171,13 @@ class MinorCard extends StatelessWidget {
       ),
     );
   }
+
+  /// The compulsory courses by name.
+  List<String> get _core => [
+    for (final g in minor.groups)
+      if (g.isMandatory)
+        for (final c in g.courses) c.title.isEmpty ? c.code : c.title,
+  ];
 
   /// "3 core, 2 of your choice, 15 units"
   String get _shape {
@@ -205,8 +236,6 @@ class MinorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ..._standing(context, quiet),
-          if (minor.description.isNotEmpty)
-            Text(minor.description, style: quiet),
           for (final (i, group) in minor.groups.indexed) ...[
             const SizedBox(height: 20),
             _groupHeader(
@@ -258,7 +287,6 @@ class MinorCard extends StatelessWidget {
           'a minor needs',
           style: progress.meetsCgpa == true ? quiet : bad,
         ),
-      if (minor.description.isNotEmpty) const SizedBox(height: 12),
     ];
   }
 

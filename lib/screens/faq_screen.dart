@@ -237,7 +237,7 @@ class _FaqScreenState extends State<FaqScreen> {
         for (final entry in category.entries)
           _buildEntry(context, category, entry, autoExpand: autoExpand),
       ],
-    ).motionListItem(index);
+    );
   }
 
   Widget _buildEntry(

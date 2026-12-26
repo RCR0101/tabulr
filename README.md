@@ -42,7 +42,7 @@ electives and minors, and share it all — across **Pilani, Goa, and Hyderabad**
 
 ### Account & platform
 - Google sign-in, profile, and per-campus catalogs
-- 9 themes (GitHub Dark, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED) with light/dark/system modes
+- 16 themes (GitHub, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED, Sunset, Forest, Rosé Pine, One Dark, Monokai, Kanagawa, Everforest) with light/dark/system modes
 - **AI assistants**: students can connect Claude, ChatGPT and others to Tabulr and ask for timetables, past papers and degree progress in plain words
 - In-app bug reporting with a contributor reputation system
 - An **admin suite** for maintainers: course, exam-seating, professor, prerequisite, minor, and academic-calendar management, plus a bug tracker and duplicate-course cleanup

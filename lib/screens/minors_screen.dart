@@ -228,7 +228,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
                                 _heading(context, 'You have courses in these'),
                               if (begun.isNotEmpty && i == begun.length)
                                 _heading(context, 'All other minors'),
-                              _minorCard(visible[i], i),
+                              _minorCard(visible[i]),
                             ],
                           ),
                           childCount: visible.length,
@@ -338,7 +338,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
     );
   }
 
-  Widget _minorCard(MinorProgramme minor, int index) => Padding(
+  Widget _minorCard(MinorProgramme minor) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: MinorCard(
       key: ValueKey(minor.id),
@@ -360,7 +360,7 @@ class _MinorsScreenState extends State<MinorsScreen> {
                 return offered == null ? null : () => _openSections(offered);
               },
     ),
-  ).motionListItem(index);
+  );
 
   Widget _noResults(BuildContext context) {
     return EmptyStateWidget(

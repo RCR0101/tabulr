@@ -266,18 +266,6 @@ class AppSidebar extends StatelessWidget {
             builder:
                 (context, emphasis, child) => Stack(
                   children: [
-                    PositionedDirectional(
-                      start: 0,
-                      top: 5,
-                      bottom: 5,
-                      child: Container(
-                        width: 3 * emphasis,
-                        decoration: BoxDecoration(
-                          color: accent,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                    ),
                     Material(
                       color: Color.alphaBlend(
                         accent.withValues(alpha: .10 * emphasis),

@@ -1,7 +1,12 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import '../../constants/app_constants.dart';
+import '../../models/cdc_slot.dart';
 import '../../models/course.dart';
 import '../../models/timetable.dart';
 import '../../models/timetable_constraints.dart';
 import '../data/auto_load_cdc_service.dart';
+import '../data/branch_structure_service.dart';
 import 'timetable_generator.dart';
 import 'timetable_ranker.dart';
 import 'timetable_service.dart';
@@ -38,6 +43,54 @@ class SampleTimetables {
 }
 
 abstract final class SampleTimetableService {
+  /// The semesters whose core courses [courses] teaches, so 1-2, 2-2 and 3-2
+  /// while a second-semester timetable is up. Read off the courses because the
+  /// campuses upload theirs at different times.
+  static Future<List<String>> semestersFor(List<Course> courses) async {
+    try {
+      final service = BranchStructureService();
+      final packages = [
+        for (final branch in await service.getAvailableBranches())
+          (await service.getBranchData(branch)).cdcs,
+      ];
+      return runningSemesters(packages, {
+        for (final c in courses) c.courseCode,
+      });
+    } catch (_) {
+      return SemesterConstants.yearsOneToFour;
+    }
+  }
+
+  @visibleForTesting
+  static List<String> runningSemesters(
+    List<Map<String, List<String>>> packages,
+    Set<String> offered,
+  ) {
+    double running(String half) {
+      var found = 0, all = 0;
+      for (final package in packages) {
+        for (final MapEntry(key: semester, value: slots) in package.entries) {
+          if (!semester.endsWith(half)) continue;
+          for (final slot in CdcSlot.parseAll(slots)) {
+            all++;
+            if (slot.options.any(offered.contains)) found++;
+          }
+        }
+      }
+      return all == 0 ? 0 : found / all;
+    }
+
+    final first = running('-1'), second = running('-2');
+    if (first == second) return SemesterConstants.yearsOneToFour;
+    final half = first > second ? '-1' : '-2';
+    return [
+      for (final semester in SemesterConstants.yearsOneToFour)
+        if (semester.endsWith(half) &&
+            packages.any((p) => p[semester]?.isNotEmpty ?? false))
+          semester,
+    ];
+  }
+
   /// The best few arrangements of [semester]'s CDCs. Throws what
   /// [TimetableGenerator.generateTimetables] throws.
   static Future<SampleTimetables> build({

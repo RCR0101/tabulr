@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/utils/guide_content.dart';
 import 'package:timetable_maker/widgets/guide_visuals.dart';
 
@@ -10,10 +11,10 @@ void main() {
 
   for (final (name, brightness) in previewBrightnesses) {
     testWidgets('render guide visuals - $name', (tester) async {
-      usePreviewSurface(tester, const Size(1500, 7000));
+      usePreviewSurface(tester, const Size(1500, 11600));
 
       await tester.pumpWidget(MaterialApp(
-        theme: previewTheme(brightness),
+        theme: brightness == Brightness.dark ? ThemeService().getDarkThemeData(AppTheme.kanagawa) : ThemeService().getLightThemeData(AppTheme.rosePine),
         home: Scaffold(
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),

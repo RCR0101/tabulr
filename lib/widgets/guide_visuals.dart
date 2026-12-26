@@ -33,22 +33,11 @@ class GuideVisualFrame extends StatelessWidget {
       };
 
   static EdgeInsets _padOf(GuideVisual visual) => switch (visual) {
-        GuideVisual.clashes ||
-        GuideVisual.stats ||
-        GuideVisual.examDates ||
-        GuideVisual.coursesTab ||
-        GuideVisual.generatorResult ||
-        GuideVisual.academicCalendar =>
-          EdgeInsets.zero,
-        GuideVisual.weekGrid ||
-        GuideVisual.agenda ||
-        GuideVisual.courseCards =>
-          const EdgeInsets.all(AppDesign.spacingSm),
-        GuideVisual.examTimeline ||
-        GuideVisual.rankingImportance ||
-        GuideVisual.cgpaTrajectory ||
-        GuideVisual.bugStatuses =>
-          const EdgeInsets.all(AppDesign.spacingMd),
+        // These two bring their own.
+        GuideVisual.clashes || GuideVisual.coursesTab => EdgeInsets.zero,
+        GuideVisual.generatorResult =>
+          const EdgeInsets.symmetric(vertical: AppDesign.spacingSm),
+        _ => const EdgeInsets.all(AppDesign.spacingMd),
       };
 
   static String captionOf(GuideVisual visual) => switch (visual) {
@@ -160,7 +149,6 @@ class GuideVisualFrame extends StatelessWidget {
             decoration: BoxDecoration(
               color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
               borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(color: scheme.outline.withValues(alpha: 0.18)),
             ),
             clipBehavior: Clip.antiAlias,
             child: !enabled
@@ -185,13 +173,13 @@ class GuideVisualFrame extends StatelessWidget {
           Row(
             children: [
               Icon(Icons.touch_app_outlined,
-                  size: 12, color: scheme.primary.withValues(alpha: 0.7)),
+                  size: 14, color: scheme.primary.withValues(alpha: 0.7)),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '${captionOf(visual)}. This is the live component, with sample data',
+                  '${captionOf(visual)}. A working example with made-up data.',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     color: AppDesign.muted(context),
                   ),
                 ),

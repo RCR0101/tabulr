@@ -907,7 +907,7 @@ final List<GuideSection> guideSections = [
         anchor: 'themes',
         icon: Icons.palette_outlined,
         lead:
-            'There are eleven themes: GitHub, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED (true black), Sunset and Forest. Each one has a light and a dark version, and the preview shows you how it looks before you pick.',
+            'There are sixteen themes: GitHub, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED (true black), Sunset, Forest, Rosé Pine, One Dark, Monokai, Kanagawa and Everforest. Each one has a light and a dark version, and the preview shows you how it looks before you pick.',
         steps: [
           'Open Appearance from the sidebar, or search for Change Theme.',
           'Choose Light, Dark or System. System follows your device.',

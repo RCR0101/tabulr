@@ -11,7 +11,12 @@ enum AppTheme {
   arcticFrost('Arctic Frost', Icons.severe_cold),
   amoledDark('AMOLED', Icons.brightness_1),
   sunset('Sunset', Icons.wb_twilight),
-  forest('Forest', Icons.forest_outlined);
+  forest('Forest', Icons.forest_outlined),
+  rosePine('Rosé Pine', Icons.local_florist_outlined),
+  oneDark('One Dark', Icons.data_object_rounded),
+  monokai('Monokai', Icons.terminal_rounded),
+  kanagawa('Kanagawa', Icons.waves_rounded),
+  everforest('Everforest', Icons.park_outlined);
 
   const AppTheme(this.displayName, this.icon);
   final String displayName;

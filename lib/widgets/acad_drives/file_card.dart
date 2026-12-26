@@ -4,7 +4,6 @@ import '../../utils/design_constants.dart';
 import '../../models/acad_file.dart';
 import '../../models/acad_resource_type.dart';
 import '../../widgets/common/app_tappable.dart';
-import 'course_row.dart';
 
 class FileCard extends StatelessWidget {
   const FileCard({super.key,
@@ -13,6 +12,7 @@ class FileCard extends StatelessWidget {
     required this.onInfo,
     this.indent = 0,
     this.showDrive = false,
+    this.examShown = false,
     this.isBookmarked = false,
     this.onToggleBookmark,
     this.onOpenSolution,
@@ -37,6 +37,9 @@ class FileCard extends StatelessWidget {
   final VoidCallback onInfo;
   final double indent;
   final bool showDrive;
+
+  /// The heading above already names the exam.
+  final bool examShown;
   final bool isBookmarked;
   final VoidCallback? onToggleBookmark;
 
@@ -54,22 +57,21 @@ class FileCard extends StatelessWidget {
             : null;
     final type = file.type;
     final tint = driveTypeColor(type, context);
-    final exam = [acadExamLabel(file.exam), acadTermLabel(file)]
+    final exam = [if (!examShown) acadExamLabel(file.exam), acadTermLabel(file)]
         .whereType<Object>()
         .join(' ');
-    final drive = file.driveName;
+    final facts = [
+      if (exam.isNotEmpty) exam,
+      formatFileSize(file.size).replaceAll(' ', '\u00a0'),
+      if (showDrive && file.driveName != null) file.driveName!,
+    ].join(' · ');
     final muted = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
 
     return AppTappable(
       borderRadius: AppDesign.cardBorderRadius(context),
       onTap: primaryAction == null ? onInfo : () => onOpen(primaryAction),
-      child: Container(
-        padding: EdgeInsets.fromLTRB(14 + indent, 8, 2, 8),
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: .35)),
-          ),
-        ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14 + indent, 7, 2, 7),
         child: Row(
           children: [
             Container(
@@ -100,19 +102,7 @@ class FileCard extends StatelessWidget {
                     runSpacing: 2,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (exam.isNotEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest,
-                            borderRadius: AppDesign.chipBorderRadius(context),
-                          ),
-                          child: Text(
-                            exam,
-                            style: text.labelSmall?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      Text(formatFileSize(file.size), style: muted),
+                      Text(facts, style: muted),
                       if (mentions != null)
                         Text(
                           'Mentions "$mentions"',
@@ -139,19 +129,6 @@ class FileCard extends StatelessWidget {
                               ],
                             ),
                           ),
-                        ),
-                      if (showDrive && drive != null)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 5),
-                              child: DriveDot(drive),
-                            ),
-                            const SizedBox(width: 5),
-                            Flexible(child: Text(drive, style: muted)),
-                          ],
                         ),
                     ],
                   ),
@@ -294,6 +271,6 @@ IconData fileIcon(String mimeType) {
 
 String formatFileSize(int bytes) {
   if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} KB';
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }

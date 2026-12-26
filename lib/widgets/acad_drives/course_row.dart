@@ -2,14 +2,12 @@ import 'drive_style.dart';
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 import '../../models/acad_file.dart';
-import '../../models/acad_resource_type.dart';
 
 class CourseRow extends StatelessWidget {
   const CourseRow({super.key,
     required this.course,
     required this.onTap,
     this.compact = false,
-    this.titleLines,
     this.selected = false,
     this.starred = false,
     this.onToggleStar,
@@ -18,7 +16,6 @@ class CourseRow extends StatelessWidget {
   final AcadCourse course;
   final VoidCallback onTap;
   final bool compact;
-  final int? titleLines;
   final bool selected;
   final bool starred;
   final VoidCallback? onToggleStar;
@@ -31,21 +28,19 @@ class CourseRow extends StatelessWidget {
     final unsorted = code == unsortedCourseCode;
     final title = course.name;
     final files = course.fileCount;
-    final drives = course.driveCount;
     final filesLabel = '$files file${files == 1 ? '' : 's'}';
-    final drivesLabel = '$drives drive${drives == 1 ? '' : 's'}';
     final pyq = pyqLabel(course.pastPapers);
     final aliases = course.aliases;
-    final ink = selected ? scheme.onSecondaryContainer : scheme.onSurface;
-    final muted = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
+    final ink = selected ? scheme.onPrimary : scheme.onSurface;
+    final muted = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
 
     return Material(
       color:
           selected
-              ? scheme.secondaryContainer
+              ? scheme.primary
               : compact
               ? Colors.transparent
-              : scheme.surfaceContainerLow,
+              : AppDesign.cardColor(context),
       borderRadius: AppDesign.cardBorderRadius(context),
       child: InkWell(
         borderRadius: AppDesign.cardBorderRadius(context),
@@ -82,23 +77,13 @@ class CourseRow extends StatelessWidget {
                       Text(
                         title,
                         style: text.bodySmall?.copyWith(color: muted),
-                        maxLines: titleLines,
-                        overflow: titleLines == null ? null : TextOverflow.ellipsis,
                       ),
-                    if (compact)
-                      Text(
-                        '$filesLabel · $drivesLabel',
-                        style: text.labelSmall?.copyWith(color: muted),
-                      ),
-                    if (pyq != null)
+                    if (!compact && pyq != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
                           pyq,
-                          style: text.labelMedium?.copyWith(
-                            color: selected ? ink : driveTypeColor(AcadResourceType.pyq, context),
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: text.labelMedium?.copyWith(color: muted),
                         ),
                       ),
                   ],
@@ -106,20 +91,7 @@ class CourseRow extends StatelessWidget {
               ),
               if (!compact) ...[
                 const SizedBox(width: 10),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      filesLabel,
-                      style: text.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: ink,
-                      ),
-                    ),
-                    Text(drivesLabel, style: text.labelSmall?.copyWith(color: muted)),
-                  ],
-                ),
+                Text(filesLabel, style: text.labelMedium?.copyWith(color: muted)),
               ],
               if (onToggleStar != null)
                 IconButton(

@@ -265,12 +265,24 @@ void main() {
     await tester.tap(find.text('CS F111').first);
     await _settle(tester);
 
-    // Opens grouped by type, every section expanded: still only the rows on
-    // screen build, not 3,000.
-    expect(find.text('Past papers · 1000'), findsOneWidget);
-    expect(_builtFileCards(), inInclusiveRange(1, 39));
+    // Opens on the first few files of each type.
+    expect(find.text('All files · 3000'), findsOneWidget);
+    expect(_builtFileCards(), 6);
+    // A type opens on its groups, then on every file: still only the rows on
+    // screen are built.
+    await tester.tap(find.text('See all 1000'));
+    await _settle(tester);
+    expect(_builtFileCards(), 8);
+    await tester.tap(find.text('See all 1000'));
+    await _settle(tester);
+    expect(_builtFileCards(), inInclusiveRange(9, 39));
+    await tester.tap(find.text('Past papers · 1000'));
+    await _settle(tester);
+    await tester.tap(find.text('All files · 3000').last);
+    await _settle(tester);
+    expect(_builtFileCards(), 6);
 
-    await tester.tap(find.text('By folder'));
+    await tester.tap(find.text('Show folders'));
     await _settle(tester);
     // Positive control: the course really loaded, all three top folders shown.
     expect(find.text('Lectures'), findsOneWidget);

@@ -18,6 +18,19 @@ import 'package:timetable_maker/widgets/auto_load_cdc_dialog.dart';
 import '../helpers/test_data.dart';
 
 void main() {
+  test('offers the half of the year the timetable covers', () {
+    const packages = [
+      {'1-1': ['A F111', 'A F112'], '1-2': ['B F111', 'B F112|C F112'], '3-2': ['B F311'], '4-2': <String>[]},
+      {'1-1': ['A F113'], '1-2': ['B F113']},
+    ];
+    List<String> on(Set<String> offered) =>
+        SampleTimetableService.runningSemesters(packages, offered);
+    // One course repeated from the other half doesn't tip it.
+    expect(on({'B F111', 'C F112', 'B F311', 'A F113'}), ['1-2', '3-2']);
+    expect(on({'A F111', 'A F112', 'B F113'}), ['1-1']);
+    expect(on({}), SemesterConstants.yearsOneToFour);
+  });
+
   testWidgets('starts with CDC selection inline instead of opening a dialog', (
     tester,
   ) async {

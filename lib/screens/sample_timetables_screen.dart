@@ -52,6 +52,7 @@ class SampleTimetablesScreen extends StatefulWidget {
 
 class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
   List<Course> _courses = [];
+  List<String> _semesters = SemesterConstants.yearsOneToFour;
   SampleTimetables? _result;
   AutoLoadCDCResult? _picked;
 
@@ -83,9 +84,11 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       final courses =
           await (widget.courseLoader?.call() ??
               CourseDataService().fetchCourses());
+      final semesters = await SampleTimetableService.semestersFor(courses);
       if (!mounted) return;
       setState(() {
         _courses = courses;
+        _semesters = semesters;
         _loading = false;
       });
       final initial = _picked;
@@ -102,9 +105,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       context: context,
       builder: (_) => AutoLoadCDCDialog(
         title: 'Pick a sample',
-        // Only the first semester of each year has a package published to
-        // build a sample from.
-        semesters: SemesterConstants.firstSemesters,
+        semesters: _semesters,
         initialValue: _picked,
       ),
     );
@@ -358,7 +359,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
           context,
           icon: Icons.calendar_view_week_outlined,
           title: 'Sample Timetables',
-          subtitle: 'Ready-made CDC schedules',
+          subtitle: 'Ready-made weeks of your compulsory courses',
         ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.sampleTimetables),
@@ -483,7 +484,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
                   ),
                   const SizedBox(height: 28),
                   AutoLoadCDCSelector(
-                    semesters: SemesterConstants.firstSemesters,
+                    semesters: _semesters,
                     actionLabel: 'Generate samples',
                     onSelected: _selectInitial,
                   ),

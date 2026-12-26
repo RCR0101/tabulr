@@ -224,31 +224,37 @@ abstract final class DemoData {
     ),
   ];
 
+  /// The next January to May, or the guide's calendar shows nothing coming up.
+  static final int _springYear = () {
+    final now = DateTime.now();
+    return now.month > 5 ? now.year + 1 : now.year;
+  }();
+
   static final List<AcademicCalendarEvent> calendarEvents = [
     AcademicCalendarEvent(
-      date: DateTime(2026, 1, 5),
+      date: DateTime(_springYear, 1, 5),
       label: 'Classwork begins',
       category: AcademicEventCategory.milestone,
     ),
     AcademicCalendarEvent(
-      date: DateTime(2026, 1, 16),
+      date: DateTime(_springYear, 1, 16),
       label: 'Last date to drop a course',
       category: AcademicEventCategory.deadline,
     ),
     AcademicCalendarEvent(
-      date: DateTime(2026, 3, 4),
+      date: DateTime(_springYear, 3, 4),
       label: 'Holi',
       category: AcademicEventCategory.holiday,
     ),
     AcademicCalendarEvent(
-      date: DateTime(2026, 3, 10),
-      endDate: DateTime(2026, 3, 16),
+      date: DateTime(_springYear, 3, 10),
+      endDate: DateTime(_springYear, 3, 16),
       label: 'Mid-semester examinations',
       category: AcademicEventCategory.exam,
     ),
     AcademicCalendarEvent(
-      date: DateTime(2026, 5, 12),
-      endDate: DateTime(2026, 5, 20),
+      date: DateTime(_springYear, 5, 12),
+      endDate: DateTime(_springYear, 5, 20),
       label: 'Comprehensive examinations',
       category: AcademicEventCategory.exam,
     ),

@@ -190,11 +190,6 @@ abstract final class SemesterConstants {
   /// Years 1–4 — where the 5th year isn't offered (CDCs, course guide).
   static List<String> get yearsOneToFour => _range(1, 4);
 
-  /// The first semester of each year — the only ones sample timetables cover,
-  /// there being no published second-semester package to build one from.
-  static List<String> get firstSemesters =>
-      _range(1, 4).where((s) => s.endsWith('-1')).toList();
-
   /// Years 2–4 — electives are taken from the second year on (DEL/HUEL/OPEL).
   static List<String> get electives => _range(2, 4);
 }
@@ -394,7 +389,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '2.5.188';
+  static const String version = '2.5.189';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =

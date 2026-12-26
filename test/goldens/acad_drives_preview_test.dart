@@ -6,7 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/screens/acad_drives_screen.dart';
+import 'package:timetable_maker/services/data/acad_drives_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 
 import '../helpers/preview_harness.dart';
 
@@ -18,7 +21,8 @@ const _titles = {
   'MATH F112': 'Mathematics II',
   'BIO F110': 'Biology Laboratory',
   'CHEM F111': 'General Chemistry',
-  'PHY F111': 'Mechanics, Oscillations and Waves',
+  // Long enough for two lines in a narrow column.
+  'PHY F111': 'Mechanics, Oscillations, Waves, Optics and Introductory Modern Physics',
   'EEE F111': 'Electrical Sciences',
   'ME F112': 'Workshop Practice',
   'BITS F110': 'Engineering Graphics',
@@ -163,6 +167,14 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+/// Picks from the list of file types.
+Future<void> _show(WidgetTester tester, String what) async {
+  await tester.tap(find.byType(AppDropdown<Object>));
+  await _settle(tester);
+  await tester.tap(find.textContaining(what).last);
+  await _settle(tester);
+}
+
 void main() {
   setUpAll(loadPreviewFont);
 
@@ -186,15 +198,17 @@ void main() {
 
       await tester.tap(find.text('CS F111').first);
       await _settle(tester);
+      await _show(tester, 'Past papers · ');
+      await _settle(tester);
       for (final heading in ['Mid-sem  10', 'Compre  9', 'Quiz  1', 'Exam not marked  1']) {
         expect(find.text(heading), findsOneWidget, reason: heading);
       }
       // Papers read as the term printed on them; a bare year stays a year.
-      expect(find.text('Mid-sem 2024-25 · Sem 1'), findsOneWidget);
-      expect(find.text('Compre 2023-24 · Sem 2'), findsOneWidget);
-      expect(find.text('Mid-sem 2022'), findsOneWidget);
+      expect(find.text('2024-25 · Sem 1 · 469\u00a0KB'), findsOneWidget);
+      expect(find.text('2023-24 · Sem 2 · 469\u00a0KB'), findsOneWidget);
+      expect(find.text('2022 · 469\u00a0KB'), findsOneWidget);
       // The type chip filters to one type, bringing it on screen.
-      await tester.tap(find.textContaining('Labs & tutorials').first);
+      await _show(tester, 'Labs & tutorials · ');
       await _settle(tester);
       for (final heading in [
         'All Semester - Computer Science Course Resources  10',
@@ -202,8 +216,6 @@ void main() {
       ]) {
         expect(find.text(heading), findsOneWidget, reason: heading);
       }
-      // A type from one drive only gets no sub-heading.
-      expect(find.textContaining('Computer Science Course Resources  14'), findsNothing);
     }, () => _client);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
@@ -225,7 +237,7 @@ void main() {
       final row = find.textContaining('also IS F211, MAC F242', findRichText: true);
       expect(row, findsOneWidget);
       // It sits in Your courses, above All courses.
-      expect(tester.getTopLeft(row).dy, lessThan(tester.getTopLeft(find.text('All courses')).dy));
+      expect(tester.getTopLeft(row).dy, lessThan(tester.getTopLeft(find.textContaining('All courses')).dy));
 
       await tester.enterText(find.byType(TextField).first, 'MAC F242');
       await _settle(tester);
@@ -260,9 +272,8 @@ void main() {
       await tester.tap(find.text('CS F111').first);
       await _settle(tester);
       // The drive "Acad drive 23-24 by UMAANG ,Kevin & Rajas" holds three files.
-      expect(find.text('Your instructor · 3'), findsOneWidget);
       expect(find.text('Midsem 2024.pdf'), findsOneWidget);
-      await tester.tap(find.text('Your instructor · 3'));
+      await _show(tester, 'From your instructor · 3');
       await _settle(tester);
       expect(find.text('random.docx'), findsOneWidget);
       expect(find.text('Midsem 2024.pdf'), findsNothing);
@@ -317,6 +328,57 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
+  testWidgets('a long course list is browsed by department', (tester) async {
+    usePreviewSurface(tester, const Size(820, 2400));
+    SharedPreferences.setMockInitialValues({});
+    AcadDrivesScreen.enrolledCodesForTest = {'CS F111'};
+    addTearDown(() => AcadDrivesScreen.enrolledCodesForTest = null);
+    final client = MockClient((_) async => http.Response(jsonEncode({
+      'courses': [
+        for (final (d, n) in [('BITS', 21), ('CS', 14), ('HSS', 9), ('INSTR', 6), ('SNS', 4), ('ZZ', 1)])
+          for (var i = 0; i < n; i++)
+            {
+              'code': '$d F${111 + i}', 'fileCount': 90 - i, 'driveCount': 2,
+              if (d == 'CS' && i == 1) 'aliases': ['IS F112'],
+            },
+        {'code': 'unclassified', 'fileCount': 5, 'driveCount': 1},
+      ],
+    }), 200));
+    await http.runWithClient(() async {
+      await tester.runAsync(() => AcadDrivesService().fetchAllCoursesData(refresh: true));
+      await tester.pumpWidget(RepaintBoundary(
+        child: MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeService().getLightThemeData(AppTheme.everforest), home: const AcadDrivesScreen()),
+      ));
+      await _settle(tester);
+      expect(find.text('CS F113'), findsNothing);
+      await capturePreview(tester, 'acad_drives_departments');
+      expect(find.text('Unsorted files'), findsOneWidget);
+
+      // A course under two codes is in both departments.
+      await tester.tap(find.text('IS'));
+      await _settle(tester);
+      expect(find.textContaining('CS F112', findRichText: true), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await _settle(tester);
+      await tester.tap(find.text('CS'));
+      await _settle(tester);
+      expect(find.textContaining('Computer Science', findRichText: true), findsOneWidget);
+      expect(find.text('CS F113'), findsOneWidget);
+      expect(find.text('BITS F113'), findsNothing);
+      // A search still covers every department.
+      await tester.enterText(find.byType(TextField).first, 'BITS F113');
+      await _settle(tester);
+      expect(find.text('BITS F113'), findsWidgets);
+    }, () => client);
+    await tester.pumpWidget(const SizedBox());
+    // The list is kept between tests: put the usual one back.
+    await http.runWithClient(
+      () => tester.runAsync(() => AcadDrivesService().fetchAllCoursesData(refresh: true)),
+      () => _client,
+    );
+    await tester.pump(const Duration(seconds: 10));
+  });
+
   const sizes = [('phone', Size(820, 1700)), ('desktop', Size(2400, 1600))];
   final tag = const String.fromEnvironment('ACAD_PREVIEW_TAG', defaultValue: 'after');
 
@@ -339,7 +401,7 @@ void main() {
           await tester.pumpWidget(RepaintBoundary(
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
-              theme: previewTheme(brightness),
+              theme: brightness == Brightness.dark ? ThemeService().getDarkThemeData(AppTheme.oneDark) : ThemeService().getLightThemeData(AppTheme.monokai),
               home: const AcadDrivesScreen(),
             ),
           ));
@@ -349,6 +411,9 @@ void main() {
           await tester.tap(find.text('CS F111').first);
           await _settle(tester);
           await capturePreview(tester, 'acad_drives_${tag}_${sizeName}_course_$name');
+          await _show(tester, 'Past papers · ');
+          await _settle(tester);
+          await capturePreview(tester, 'acad_drives_${tag}_${sizeName}_papers_$name');
         }, () => _client);
         // Lets the page's delayed timers (tour start, toasts) run out.
         await tester.pumpWidget(const SizedBox());

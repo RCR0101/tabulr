@@ -420,18 +420,6 @@ extension AppMotion on Widget {
       curve: AppDesign.curveStandard,
     );
   }
-
-  /// Staggered list item, with the delay capped at [maxStaggerItems]. Not for
-  /// lazy lists, where it replays on every scroll.
-  Widget motionListItem(
-    int index, {
-    Duration? stagger,
-    int maxStaggerItems = 6,
-  }) {
-    final steps = index.clamp(0, maxStaggerItems);
-    final delay = (stagger ?? const Duration(milliseconds: 50)) * steps;
-    return motionEntry(delay: delay, duration: AppDesign.motionStandard);
-  }
 }
 
 /// Marks an [AppDesign.iconTitle], which only names the page, so the shell's
