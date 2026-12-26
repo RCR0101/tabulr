@@ -1,3 +1,4 @@
+import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import { expect, FAILED, fence, labels, middle, open, seen, tap, test } from './app';
 import { list, put, student } from './seed';
 
@@ -5,6 +6,16 @@ const PAGES = [
   'timetables', 'calendar', 'free-slots', 'cgpa', 'exam-seating', 'acad-drives', 'professors', 'announcements', 'minors',
   'faq', 'bug-report', 'sample-timetables', 'course-guide', 'catalog', 'degree-audit', 'electives', 'compare', 'credits', 'guide', 'profile',
 ];
+
+/** The same device storage, but not the remembered sign-in, which would go to the real server. */
+async function laterVisit(page: Page, browser: Browser, options: BrowserContextOptions = {}) {
+  const device = await page.context().storageState();
+  for (const o of device.origins) o.localStorage = o.localStorage.filter((e) => !e.name.startsWith('firebase:'));
+  const again = await browser.newContext({ ...options, storageState: device });
+  await page.context().close();
+  await fence(again);
+  return again.newPage();
+}
 
 for (const path of PAGES) {
   test(`page ${path}`, async ({ page, user }) => {
@@ -53,6 +64,26 @@ test('dragging a class onto another section switches to it', async ({ page, user
   await page.mouse.up();
   await seen(page, /^CS F211 L2, /);
   expect((await labels(page)).filter((l) => /^(CS F211 L1, |Switch to )/.test(l))).toEqual([]);
+});
+
+test('a later visit shows what an admin just changed', async ({ page, browser, user }) => {
+  await student(user);
+  // Stamps from long ago: the student's clock must not matter.
+  const save = async (description: string, lastUpdated: string) => {
+    await put(`minors/${user}`, { name: `Minor ${user}`, description, groups: [], status: 'verified' });
+    await put('admin_metadata/minors', { lastUpdated });
+  };
+  await save('Old words here', `2020-01-02 ${user}`);
+  // Tall, as the other browsers add their own minors to the same list.
+  const viewport = { width: 1000, height: 3000 };
+  await page.setViewportSize(viewport);
+  await open(page, '/minors', user);
+  await seen(page, new RegExp(`Minor ${user}.*Old words here`));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('flutter.fs_cache_minors_catalog') ?? '')).toContain(user);
+  await save('New words here', `2020-01-01 ${user}`);
+  const later = await laterVisit(page, browser, { viewport });
+  await open(later, '/minors', user);
+  await seen(later, new RegExp(`Minor ${user}.*New words here`));
 });
 
 test('signing in works while a signed-out tab is open', async ({ page, context, user }) => {
@@ -136,14 +167,7 @@ test('a timetable saved offline is kept, and syncs later', async ({ page, browse
   else { await tap(page, /^CS F211 L1/); await tap(page, /^Remove( |$)/); }
   await tap(page, /^Save( timetable)?$/);
   await seen(page, /Saved on this device/);
-  // A later visit: same device storage, but not the remembered sign-in, which
-  // would go to the real server.
-  const device = await page.context().storageState();
-  for (const o of device.origins) o.localStorage = o.localStorage.filter((e) => !e.name.startsWith('firebase:'));
-  const again = await browser.newContext({ storageState: device });
-  await page.context().close();
-  await fence(again);
-  const later = await again.newPage();
+  const later = await laterVisit(page, browser);
   await open(later, '/timetables', user);
   await expect.poll(async () => JSON.stringify(await list(`users/${user}H/timetables`)), { timeout: 20_000 }).not.toContain('CS F211');
 });

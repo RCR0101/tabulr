@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'server_reads.dart';
 
 /// Persistent cache for collections that change rarely. Files on native,
 /// SharedPreferences on web.
@@ -82,9 +83,9 @@ class LocalCacheService {
     return value;
   }
 
-  /// Decodes an envelope and returns its payload if within [maxAge] hours.
-  /// Returns null (treat as miss) on any parse problem.
-  ({List<Map<String, dynamic>> data, DateTime cachedAt})? _decode(
+  /// The payload if it is within [maxAge] hours, with the stamp it was saved
+  /// under. Null when expired; throws on a corrupt file.
+  ({List<Map<String, dynamic>> data, String? stamp})? _decode(
     String? content,
     int maxAge,
   ) {
@@ -95,8 +96,18 @@ class LocalCacheService {
     final data = (envelope['data'] as List)
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
-    return (data: data, cachedAt: cachedAt);
+    return (data: data, stamp: envelope['stamp'] as String?);
   }
+
+  /// What the server's marker said, and when, for each cache key. [write]
+  /// saves it with the copy.
+  final Map<String, ({String stamp, DateTime at})> _seen = {};
+
+  static String _stampOf(Object? value) => switch (value) {
+    null => '',
+    final Timestamp t => '${t.seconds}.${t.nanoseconds}',
+    _ => '$value',
+  };
 
   /// Reads cached data by age alone, for sources with no metadata doc.
   /// [maxAgeHours] overrides the default 72h.
@@ -113,9 +124,12 @@ class LocalCacheService {
     }
   }
 
-  /// Reads cached data if it is within [maxAgeHours] and not older than
-  /// [metadataRef], which costs one read. Null means fetch; any error counts as
-  /// stale.
+  /// Reads cached data if it is within [maxAgeHours] and was saved under the
+  /// stamp [metadataRef] has now, which costs one read. Null means fetch; any
+  /// error counts as stale.
+  ///
+  /// Stamps are matched, not compared as times: a wrong clock, or an upload
+  /// landing during a load, once kept old data looking new.
   ///
   /// Raise [maxAgeHours] only where every write also moves [metadataRef].
   /// [onMetadata] hands back that document. [onMiss] gets the reason: `empty`,
@@ -128,71 +142,76 @@ class LocalCacheService {
     void Function(Map<String, dynamic>? metadata)? onMetadata,
     void Function(String reason)? onMiss,
   }) async {
+    ({List<Map<String, dynamic>> data, String? stamp})? saved;
+    String? miss;
     try {
       final raw = await _readRaw(cacheKey);
-      if (raw == null) {
-        onMiss?.call('empty');
-        return null;
-      }
-      final decoded = _decode(raw, maxAgeHours);
-      if (decoded == null) {
-        onMiss?.call('expired');
-        return null;
-      }
-
-      final metaKey =
-          '${identityHashCode(metadataRef.firestore)}:${metadataRef.path}';
-      var inflight = _inflightMetadata[metaKey];
-      final isOwner = inflight == null;
-      if (isOwner) {
-        inflight = metadataRef.get().timeout(AppDurations.startupReadTimeout);
-        _inflightMetadata[metaKey] = inflight;
-      }
-      final DocumentSnapshot<Map<String, dynamic>> metaSnap;
-      try {
-        metaSnap = await inflight;
-      } finally {
-        if (isOwner && identical(_inflightMetadata[metaKey], inflight)) {
-          _inflightMetadata.remove(metaKey);
-        }
-      }
-      onMetadata?.call(metaSnap.exists ? metaSnap.data() : null);
-      if (metaSnap.exists) {
-        final lastUpdated = metaSnap.data()?[metadataField];
-        if (lastUpdated != null) {
-          final remoteTime = lastUpdated is Timestamp
-              ? lastUpdated.toDate()
-              : DateTime.tryParse(lastUpdated.toString());
-          if (remoteTime != null && remoteTime.isAfter(decoded.cachedAt)) {
-            onMiss?.call('stale');
-            return null;
-          }
-        }
-      }
-
-      return decoded.data;
-    } on TimeoutException {
-      onMiss?.call('timeout');
-      return null;
+      saved = _decode(raw, maxAgeHours);
+      if (saved == null) miss = raw == null ? 'empty' : 'expired';
     } catch (_) {
-      // Parse error, network error, corrupt file — treat as stale.
-      onMiss?.call('error');
-      return null;
+      miss = 'error';
+    }
+    try {
+      // Read even on a miss: the copy about to be fetched is saved under it.
+      final metadata = await _readMetadata(metadataRef);
+      final stamp = _stampOf(metadata?[metadataField]);
+      _seen[cacheKey] = (stamp: stamp, at: DateTime.now());
+      onMetadata?.call(metadata);
+      if (saved != null && saved.stamp != stamp) miss = 'stale';
+    } on TimeoutException {
+      miss ??= 'timeout';
+    } catch (_) {
+      miss ??= 'error';
+    }
+    if (miss == null) return saved!.data;
+    onMiss?.call(miss);
+    return null;
+  }
+
+  /// Callers asking for the same document at once share one read.
+  Future<Map<String, dynamic>?> _readMetadata(
+    DocumentReference<Map<String, dynamic>> ref,
+  ) async {
+    final key = '${identityHashCode(ref.firestore)}:${ref.path}';
+    final running = _inflightMetadata[key];
+    final read =
+        running ??
+        (_inflightMetadata[key] = ref.get().timeout(
+          AppDurations.startupReadTimeout,
+        ));
+    try {
+      final snap = await read;
+      return snap.exists ? snap.data() : null;
+    } finally {
+      if (running == null && identical(_inflightMetadata[key], read)) {
+        _inflightMetadata.remove(key);
+      }
     }
   }
 
-  /// [readAt] is when the network read of [data] began, so an upload during it
-  /// still counts as newer.
+  /// [readAt] is when the network read of [data] began. Without it, or when the
+  /// marker was only read later, the copy is saved with no stamp and
+  /// [readIfFresh] fetches again: the data may be older than the marker.
   Future<void> write(
     String cacheKey,
     List<Map<String, dynamic>> data, {
     DateTime? readAt,
   }) async {
+    // The connection dropped mid-load and Firestore answered from its own old
+    // copy. Saving that would pass it off as current.
+    if (readAt != null &&
+        !(OfflineAnswers.last?.isBefore(readAt) ?? true)) {
+      return;
+    }
+    final seen = _seen[cacheKey];
+    final vouched =
+        readAt != null && seen != null && !seen.at.isAfter(readAt);
     try {
       await _writeRaw(
         cacheKey,
         jsonEncode({
           'cachedAt': (readAt ?? DateTime.now()).toIso8601String(),
+          if (vouched) 'stamp': seen.stamp,
           'data': sanitize(data),
         }),
       );

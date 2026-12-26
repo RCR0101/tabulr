@@ -275,6 +275,7 @@ class CourseDataService {
     if (saved != null && saved.isNotEmpty && saved.first['tag'] == tag) {
       return saved.sublist(1);
     }
+    final readAt = DateTime.now();
     final data =
         (await CampusService.curriculumTimetableRef(_firestore, campusId, batch!)
                 .read())
@@ -285,7 +286,7 @@ class CourseDataService {
         Map<String, dynamic>.from(c as Map),
     ];
     if (rows.isEmpty) return null;
-    await _localCache.write(key, [{'tag': tag}, ...rows]);
+    await _localCache.write(key, [{'tag': tag}, ...rows], readAt: readAt);
     return rows;
   }
 

@@ -324,6 +324,7 @@ class _MinorEditorScreen extends StatefulWidget {
 class _MinorEditorScreenState extends State<_MinorEditorScreen> {
   final MinorService _service = MinorService();
   final _formKey = GlobalKey<FormState>();
+  late final String _id = widget.minor?.id ?? _service.newId();
 
   late final TextEditingController _name;
   late final TextEditingController _description;
@@ -387,7 +388,7 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
     setState(() => _saving = true);
 
     final minor = MinorProgramme(
-      id: widget.minor?.id ?? '',
+      id: _id,
       name: _name.text.trim(),
       description: _description.text.trim(),
       minCourses: int.tryParse(_minCourses.text.trim()),

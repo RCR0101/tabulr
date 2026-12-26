@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import '../services/ui/secure_logger.dart';
 import '../constants/app_constants.dart';
 import '../models/prerequisite.dart';
 import '../services/data/courses_master_service.dart';
@@ -44,32 +43,44 @@ class PrerequisitesRepository {
   /// first load lands each call used to start its own full collection scan.
   Future<List<CoursePrerequisites>> _loadAll() {
     if (_cache != null) return Future.value(_cache!);
-    return _inflight ??= _fetchAll().whenComplete(() => _inflight = null);
+    final running = _inflight;
+    if (running != null) return running;
+    late final Future<List<CoursePrerequisites>> load;
+    load = _fetchAll().whenComplete(() {
+      if (identical(_inflight, load)) _inflight = null;
+    });
+    return _inflight = load;
   }
 
+  /// Moves on every edit, so a load from before one is not kept.
+  int _generation = 0;
+
   Future<List<CoursePrerequisites>> _fetchAll() async {
+    final generation = _generation;
+    List<CoursePrerequisites> keep(List<Map<String, dynamic>> rows) {
+      final all = rows.map(CoursePrerequisites.fromMap).toList();
+      if (generation == _generation) _cache = all;
+      return all;
+    }
+
     final cached = await _localCache.readIfFresh(
       _cacheKey,
       metadataRef: _metadataRef,
     );
     if (cached != null) {
-      _cache = cached
-          .map((m) => CoursePrerequisites.fromMap(m))
-          .toList();
-      return _cache!;
+      return keep(cached);
     }
 
     final readAt = DateTime.now();
     final snapshot = await _prereqsRef.read();
     final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
-    _cache = rawDocs
-        .map((m) => CoursePrerequisites.fromMap(m))
-        .toList();
     await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
-    return _cache!;
+    return keep(rawDocs);
   }
 
   void clearCache() {
+    _generation++;
+    _inflight = null;
     _cache = null;
     _localCache.invalidate(_cacheKey);
   }
@@ -79,30 +90,26 @@ class PrerequisitesRepository {
   void resetInMemoryCache() => _cache = null;
 
 
-  /// Create or replace a course's prerequisites (admin). Bumps the freshness
-  /// marker so other devices refresh, and clears the local cache.
-  Future<void> saveCoursePrerequisites(CoursePrerequisites course) async {
-    await _prereqsRef.doc(courseCodeToDocId(course.courseCode)).set(course.toMap());
-    await _bumpMetadata();
-    clearCache();
-  }
+  /// Create or replace a course's prerequisites (admin).
+  Future<void> saveCoursePrerequisites(CoursePrerequisites course) => _write(
+    (b) => b.set(
+      _prereqsRef.doc(courseCodeToDocId(course.courseCode)),
+      course.toMap(),
+    ),
+  );
 
-  Future<void> deleteCoursePrerequisites(String courseCode) async {
-    await _prereqsRef.doc(courseCodeToDocId(courseCode)).delete();
-    await _bumpMetadata();
-    clearCache();
-  }
+  Future<void> deleteCoursePrerequisites(String courseCode) =>
+      _write((b) => b.delete(_prereqsRef.doc(courseCodeToDocId(courseCode))));
 
-  /// Best-effort: a failed freshness bump must not fail the save.
-  Future<void> _bumpMetadata() async {
-    try {
-      await _metadataRef.set(
-        {'lastUpdated': DateTime.now().toIso8601String()},
-        SetOptions(merge: true),
-      );
-    } catch (e) {
-      SecureLogger.warning('PREREQ_REPO', 'Metadata freshness bump failed (non-fatal)', {'error': e.toString()});
-    }
+  /// Moves the freshness marker in the same write, so other devices refetch.
+  Future<void> _write(void Function(WriteBatch batch) edit) async {
+    final batch = _firestore.batch();
+    edit(batch);
+    batch.set(_metadataRef, {
+      'lastUpdated': DateTime.now().toUtc().toIso8601String(),
+    }, SetOptions(merge: true));
+    await batch.commit();
+    clearCache();
   }
 
   Future<List<CoursePrerequisites>> searchCourses(String query) async {

@@ -108,6 +108,18 @@ void main() {
         reason: 'a newer marker must force a refetch');
   });
 
+  test('a load that began before an edit is not kept', () async {
+    final db = await seed(courses: 5);
+    final repo = PrerequisitesRepository()..firestoreForTest = db;
+    final slow = repo.getCoursesWithPrerequisites();
+    await repo.deleteCoursePrerequisites((await coursesOf(db).get()).docs.first.data()['course_code'] as String);
+    await slow;
+
+    expect((await repo.getCoursesWithPrerequisites()).length, 4);
+    repo.resetInMemoryCache();
+    expect((await repo.getCoursesWithPrerequisites()).length, 4);
+  });
+
   test('an unbumped marker keeps serving the cache', () async {
     final db = await seed(courses: 5);
     final repo = PrerequisitesRepository()..firestoreForTest = db;

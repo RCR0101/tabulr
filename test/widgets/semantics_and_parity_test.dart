@@ -420,14 +420,16 @@ void main() {
                   .subtract(const Duration(hours: 1))
                   .toIso8601String(),
         });
+        final ref = db.doc('meta/current');
+        await cache.readIfFresh(keyA, metadataRef: ref);
+        await cache.readIfFresh(keyB, metadataRef: ref);
         await cache.write(keyA, [
           {'id': 1},
-        ]);
+        ], readAt: DateTime.now());
         await cache.write(keyB, [
           {'id': 2},
-        ]);
+        ], readAt: DateTime.now());
 
-        final ref = db.doc('meta/current');
         final results = await Future.wait([
           cache.readIfFresh(keyA, metadataRef: ref),
           cache.readIfFresh(keyB, metadataRef: ref),

@@ -101,6 +101,9 @@ class BranchStructureService {
   List<String>? _availableBranches;
   bool _loaded = false;
 
+  /// Moves on every edit, so a load from before one is not kept.
+  int _generation = 0;
+
   static const _cacheKey = 'branch_structures';
 
   CollectionReference<Map<String, dynamic>> get _branchesRef =>
@@ -111,6 +114,7 @@ class BranchStructureService {
 
   Future<void> _ensureLoaded() async {
     if (_loaded) return;
+    final generation = _generation;
 
     final sw = Stopwatch()..start();
     var cacheHit = false;
@@ -118,6 +122,7 @@ class BranchStructureService {
       _cacheKey,
       metadataRef: _metadataRef,
     );
+    if (generation != _generation) return _ensureLoaded();
     if (cached != null) {
       cacheHit = true;
       _populateFromRawDocs(cached);
@@ -137,6 +142,7 @@ class BranchStructureService {
       rawDocs.add(data);
     }
     await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
+    if (generation != _generation) return _ensureLoaded();
     _populateFromRawDocs(rawDocs);
     sw.stop();
     SecureLogger.performance('fetch_branch_structures', sw.elapsed, {
@@ -364,10 +370,18 @@ class BranchStructureService {
     clearCache();
   }
 
-  Future<void> createOverride(String code) =>
-      _branchesRef.doc(code).set({'branch_code': code, 'cdcs': {}});
+  Future<void> createOverride(String code) async {
+    final batch = _firestore.batch()
+      ..set(_branchesRef.doc(code), {'branch_code': code, 'cdcs': {}})
+      ..set(_metadataRef, {
+        'lastUpdated': DateTime.now().toIso8601String(),
+      }, SetOptions(merge: true));
+    await batch.commit();
+    clearCache();
+  }
 
   void clearCache() {
+    _generation++;
     _cache.clear();
     _availableBranches = null;
     _loaded = false;

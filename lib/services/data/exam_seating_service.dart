@@ -151,10 +151,14 @@ class ExamSeatingService {
   List<ExamSeating>? _cachedExams;
   String? _cachedCampusId;
 
+  /// Moves on every refresh, so a load from before one is not kept.
+  int _generation = 0;
+
   String get _cacheKey => 'exam_seating_${CampusService.campusId}';
 
   /// Awaitable so a reload can't read the on-disk copy before it's gone.
   Future<void> invalidateCache() async {
+    _generation++;
     _cachedExams = null;
     _cachedCampusId = null;
     await _localCache.invalidate(_cacheKey);
@@ -176,6 +180,7 @@ class ExamSeatingService {
       return _cachedExams!;
     }
 
+    final generation = _generation;
     // Pinned to the campus this call started for, in case it changes mid-load.
     final cacheKey = 'exam_seating_$campusId';
     try {
@@ -186,7 +191,7 @@ class ExamSeatingService {
         metadataRef: _firestore.doc('admin_metadata/$cacheKey'),
       );
       if (localData != null) {
-        return _remember(campusId, _parseRawDocs(localData));
+        return _remember(campusId, generation, _parseRawDocs(localData));
       }
 
       final readAt = DateTime.now();
@@ -200,7 +205,7 @@ class ExamSeatingService {
       }).toList();
 
       await _localCache.write(cacheKey, rawDocs, readAt: readAt);
-      return _remember(campusId, _parseRawDocs(rawDocs));
+      return _remember(campusId, generation, _parseRawDocs(rawDocs));
     } catch (e) {
       SecureLogger.error('EXAM_SEATING', 'Error fetching exam seating', e);
       return [];
@@ -209,8 +214,12 @@ class ExamSeatingService {
 
   /// Keeps [exams] in memory only while [campusId] is still the current
   /// campus; either way the caller gets the campus it asked for.
-  List<ExamSeating> _remember(String campusId, List<ExamSeating> exams) {
-    if (campusId == CampusService.campusId) {
+  List<ExamSeating> _remember(
+    String campusId,
+    int generation,
+    List<ExamSeating> exams,
+  ) {
+    if (campusId == CampusService.campusId && generation == _generation) {
       _cachedExams = exams;
       _cachedCampusId = campusId;
     }

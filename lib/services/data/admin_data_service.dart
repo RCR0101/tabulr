@@ -516,30 +516,30 @@ class AdminDataService {
         rows.where((data) => (data['docId'] as String).toLowerCase().contains(q)));
   }
 
-  Future<void> saveExamSeating(String campusId, String docId, Map<String, dynamic> data) async {
-    await _examRef(campusId).doc(docId).set({
-      ...data,
-      'updated_at': FieldValue.serverTimestamp(),
-    });
-    _invalidate('exam', campusId);
-    await _bumpExamSeatingMarker(campusId);
-  }
+  Future<void> saveExamSeating(String campusId, String docId, Map<String, dynamic> data) =>
+      _writeWithMarker('exam', campusId, (b) => b.set(_examRef(campusId).doc(docId), {
+            ...data,
+            'updated_at': FieldValue.serverTimestamp(),
+          }));
 
-  Future<void> deleteExamSeating(String campusId, String docId) async {
-    await _examRef(campusId).doc(docId).delete();
-    _invalidate('exam', campusId);
-    await _bumpExamSeatingMarker(campusId);
-  }
+  Future<void> deleteExamSeating(String campusId, String docId) =>
+      _writeWithMarker('exam', campusId, (b) => b.delete(_examRef(campusId).doc(docId)));
 
-  /// Clients and MCP cache exam seating until this marker moves.
-  Future<void> _bumpExamSeatingMarker(String campusId) async {
-    try {
-      await _db.doc('admin_metadata/exam_seating_$campusId').set(
-          {'lastUpdated': DateTime.now().toUtc().toIso8601String()},
-          SetOptions(merge: true));
-    } catch (_) {
-      // Non-fatal: the seating write itself landed.
-    }
+  /// Students and MCP keep their copy until the marker moves, so it moves in
+  /// the same write as the edit. [kind] is 'exam' or 'profs'.
+  Future<void> _writeWithMarker(
+    String kind,
+    String campusId,
+    void Function(WriteBatch batch) edit,
+  ) async {
+    final batch = _db.batch();
+    edit(batch);
+    final marker = kind == 'exam' ? 'exam_seating' : 'professors';
+    batch.set(_db.doc('admin_metadata/${marker}_$campusId'), {
+      'lastUpdated': DateTime.now().toUtc().toIso8601String(),
+    }, SetOptions(merge: true));
+    await batch.commit();
+    _invalidate(kind, campusId);
   }
 
   // ── Professors ──
@@ -569,31 +569,13 @@ class AdminDataService {
   }
 
   /// A field set to null is removed.
-  Future<void> saveProfessor(String campusId, String docId, Map<String, dynamic> data) async {
-    await _profsRef(campusId).doc(docId).set({
-      for (final e in data.entries) e.key: e.value ?? FieldValue.delete(),
-    }, SetOptions(merge: true));
-    _invalidate('profs', campusId);
-    await _bumpProfessorsMarker(campusId);
-  }
+  Future<void> saveProfessor(String campusId, String docId, Map<String, dynamic> data) =>
+      _writeWithMarker('profs', campusId, (b) => b.set(_profsRef(campusId).doc(docId), {
+            for (final e in data.entries) e.key: e.value ?? FieldValue.delete(),
+          }, SetOptions(merge: true)));
 
-  Future<void> deleteProfessor(String campusId, String docId) async {
-    await _profsRef(campusId).doc(docId).delete();
-    _invalidate('profs', campusId);
-    await _bumpProfessorsMarker(campusId);
-  }
-
-  /// Students keep the professor list until this marker moves; without the
-  /// bump an edit took up to the cache's 72h to reach them.
-  Future<void> _bumpProfessorsMarker(String campusId) async {
-    try {
-      await _db.doc('admin_metadata/professors_$campusId').set(
-          {'lastUpdated': DateTime.now().toUtc().toIso8601String()},
-          SetOptions(merge: true));
-    } catch (_) {
-      // The edit itself landed; students just see it when their cache expires.
-    }
-  }
+  Future<void> deleteProfessor(String campusId, String docId) =>
+      _writeWithMarker('profs', campusId, (b) => b.delete(_profsRef(campusId).doc(docId)));
 
   // ── Chamber reports from students ──
 
@@ -634,7 +616,7 @@ class AdminDataService {
     final d = suggestion.data();
     final campusId = d['campus'] as String;
     final chamber = (d['chamber'] as String).trim();
-    await (_db.batch()
+    await _writeWithMarker('profs', campusId, (b) => b
           ..set(_profsRef(campusId).doc(d['professorId'] as String), {
             'chamber': chamber,
             'chamberSearch': chamber.toLowerCase(),
@@ -644,10 +626,7 @@ class AdminDataService {
             'status': 'accepted',
             'reviewedBy': reviewer,
             'reviewedAt': FieldValue.serverTimestamp(),
-          }))
-        .commit();
-    _invalidate('profs', campusId);
-    await _bumpProfessorsMarker(campusId);
+          }));
   }
 
   Future<void> rejectChamberSuggestion(DocumentReference<Map<String, dynamic>> ref, {required String reviewer}) {

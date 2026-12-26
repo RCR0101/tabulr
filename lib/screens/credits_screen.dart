@@ -63,9 +63,8 @@ class _CreditsScreenState extends State<CreditsScreen> {
   static List<_Person>? _memAdmins;
 
   static const _contributorsCacheKey = 'credits_contributors';
-  static const _adminsCacheKey = 'credits_admins';
 
-  /// Credits change very rarely, so cache for 30 days rather than the default 72h.
+  /// For GitHub's list, which allows few requests from one campus network.
   static const _cacheTtlHours = 24 * 30;
 
   final LocalCacheService _localCache = LocalCacheService();
@@ -85,9 +84,8 @@ class _CreditsScreenState extends State<CreditsScreen> {
   }
 
   Future<void> _loadAdmins() async {
-    final cached = _memAdmins ?? await _readCache(_adminsCacheKey);
+    final cached = _memAdmins;
     if (cached != null) {
-      _memAdmins = cached;
       if (mounted) {
         setState(() {
           _admins = cached;
@@ -111,7 +109,6 @@ class _CreditsScreenState extends State<CreditsScreen> {
               .toList();
       if (_admins.isNotEmpty) {
         _memAdmins = _admins;
-        await _writeCache(_adminsCacheKey, _admins);
       }
     } catch (_) {
       // Leave empty on failure; the section shows a friendly note.

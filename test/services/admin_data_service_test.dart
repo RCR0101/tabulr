@@ -81,6 +81,22 @@ void main() {
     expect(saved['rooms'], [{'room': 'F102', 'other': 1}]);
   });
 
+  test('exam seating and professor edits move the stamp students go by', () async {
+    Future<Object?> stamp(String kind) async =>
+        (await db.doc('admin_metadata/${kind}_goa').get()).data()?['lastUpdated'];
+    for (final (kind, save, delete) in [
+      ('exam_seating', () => service.saveExamSeating('goa', 'a', {'rooms': []}), () => service.deleteExamSeating('goa', 'a')),
+      ('professors', () => service.saveProfessor('goa', 'a', {'name': 'A'}), () => service.deleteProfessor('goa', 'a')),
+    ]) {
+      await save();
+      final first = await stamp(kind);
+      expect(first, isNotNull, reason: kind);
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      await delete();
+      expect(await stamp(kind), isNot(first), reason: kind);
+    }
+  });
+
   test('a professor email can be cleared, and the timetable stays', () async {
     final profs = db.collection('reference').doc('professors').collection('hyderabad-entries');
     await profs.doc('a').set({'name': 'A', 'email': 'x@y.z', 'schedule': [1]});

@@ -20,6 +20,9 @@ class MinorService {
 
   List<MinorProgramme>? _cache;
 
+  /// Moves on every edit and refresh, so a load from before one is not kept.
+  int _generation = 0;
+
   /// Session-cached minors for quick palette lookup without extra reads.
   List<MinorProgramme> get cached =>
       _cache == null ? const [] : List.unmodifiable(_cache!);
@@ -33,25 +36,33 @@ class MinorService {
   /// Drops the cache so the next read hits Firestore. Called after an admin
   /// edit so the student-facing list reflects it without a restart.
   void invalidateCache() {
+    _generation++;
     _cache = null;
     _localCache.invalidate(_cacheKey);
   }
 
-  Future<void> _bumpMetadata() async {
-    try {
-      await _metadataRef.set(
-        {'lastUpdated': DateTime.now().toUtc().toIso8601String()},
-        SetOptions(merge: true),
-      );
-    } catch (_) {
-      // Non-fatal: the write itself succeeded.
-    }
+  /// Students keep the minors until the marker moves, so it moves in the same
+  /// write as the edit.
+  Future<void> _write(void Function(WriteBatch batch) edit) {
+    final batch = _firestore.batch();
+    edit(batch);
+    batch.set(_metadataRef, {
+      'lastUpdated': DateTime.now().toUtc().toIso8601String(),
+    }, SetOptions(merge: true));
+    return batch.commit();
   }
 
   /// All minors, alphabetical. Returns an empty list rather than throwing so a
   /// fetch failure degrades to an empty state instead of breaking the screen.
   Future<List<MinorProgramme>> getMinors({bool forceRefresh = false}) async {
     if (!forceRefresh && _cache != null) return _cache!;
+    final generation = forceRefresh ? ++_generation : _generation;
+    Future<List<MinorProgramme>> keep(List<MinorProgramme> minors) async {
+      final titled = await _withCourseTitles(minors);
+      if (generation == _generation) _cache = titled;
+      return titled;
+    }
+
     try {
       if (!forceRefresh) {
         final cached = await _localCache.readIfFresh(
@@ -63,8 +74,7 @@ class MinorService {
             for (final raw in cached)
               MinorProgramme.fromMap(raw, id: (raw['_id'] ?? '').toString()),
           ];
-          _cache = await _withCourseTitles(minors);
-          return _cache!;
+          return await keep(minors);
         }
       }
       final readAt = DateTime.now();
@@ -74,8 +84,7 @@ class MinorService {
         for (final m in minors) {'_id': m.id, ...m.toMap()},
       ];
       await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
-      _cache = await _withCourseTitles(minors);
-      return _cache!;
+      return await keep(minors);
     } catch (e) {
       SecureLogger.error('MINORS', 'Failed to load minors', e);
       return _cache ?? const [];
@@ -121,18 +130,19 @@ class MinorService {
     }
   }
 
+  /// For a minor being added. Picked once, so saving again after a failure
+  /// can't add it twice.
+  String newId() => _col.doc().id;
+
   Future<bool> upsert(MinorProgramme minor) async {
     try {
       final data = {
         ...minor.toMap(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
-      if (minor.id.isEmpty) {
-        await _col.add(data);
-      } else {
-        await _col.doc(minor.id).set(data, SetOptions(merge: true));
-      }
-      await _bumpMetadata();
+      await _write(
+        (b) => b.set(_col.doc(minor.id), data, SetOptions(merge: true)),
+      );
       invalidateCache();
       return true;
     } catch (e) {
@@ -146,12 +156,13 @@ class MinorService {
   Future<bool> setStatus(String id, MinorStatus status) async {
     if (id.isEmpty) return false;
     try {
-      await _col.doc(id).set({
-        'status': status.name,
-        'needsReview': status != MinorStatus.verified,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      await _bumpMetadata();
+      await _write(
+        (b) => b.set(_col.doc(id), {
+          'status': status.name,
+          'needsReview': status != MinorStatus.verified,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true)),
+      );
       invalidateCache();
       return true;
     } catch (e) {
@@ -162,8 +173,7 @@ class MinorService {
 
   Future<bool> delete(String id) async {
     try {
-      await _col.doc(id).delete();
-      await _bumpMetadata();
+      await _write((b) => b.delete(_col.doc(id)));
       invalidateCache();
       return true;
     } catch (e) {

@@ -76,30 +76,68 @@ class AcadDrivesService {
   CollectionReference<Map<String, dynamic>> get _submissionsRef =>
       _firestore.collection(FirestoreCollections.acadDrivesSubmissions);
 
-  /// How long the cached course index is served without refetching.
-  static const _indexCacheHours = 6;
+  /// Saved copies are only for when the Worker can't be reached.
+  static const _offlineCopyHours = 24 * 60;
 
-  /// Every course with files, from the crawler's `build-index`.
-  Future<List<AcadCourse>> fetchAllCoursesData({bool refresh = false}) async {
-    if (!refresh) {
-      if (_allCoursesCache != null) return _allCoursesCache!;
-      final cached =
-          await _localCache.read(_cacheKey, maxAgeHours: _indexCacheHours);
-      if (cached != null) {
-        return _allCoursesCache = cached.map(AcadCourse.fromJson).toList();
+  /// When the crawler built the index in use. A course's saved files are good
+  /// while it stays the same.
+  String? _version;
+  Future<List<AcadCourse>>? _indexLoad;
+
+  /// Every course with files, from the crawler's `build-index`. Fetched on each
+  /// visit, so a reload shows what the crawler last found.
+  Future<List<AcadCourse>> fetchAllCoursesData({bool refresh = false}) {
+    if (!refresh && _allCoursesCache != null) {
+      return Future.value(_allCoursesCache!);
+    }
+    return _indexLoad ??= _fetchIndex(
+      refresh,
+    ).whenComplete(() => _indexLoad = null);
+  }
+
+  Future<List<AcadCourse>> _fetchIndex(bool refresh) async {
+    try {
+      final response = await authedGet(
+        // The Worker lets browsers keep an answer for five minutes. A new
+        // address each time gets past that.
+        Uri.parse(
+          '${AppUrls.acadDrivesIndexUrl}?at=${clock().millisecondsSinceEpoch}',
+        ),
+        const Duration(seconds: 20),
+      );
+      if (response.statusCode != 200) {
+        throw Exception('Course index unavailable (${response.statusCode})');
       }
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final courses = (body['courses'] as List).cast<Map<String, dynamic>>();
+      final version = body['updatedAt'] as String?;
+      if (version != _version) {
+        // Courses opened earlier are from the old build.
+        _version = version;
+        _filesCache.clear();
+        _wordsCache.clear();
+      }
+      await _localCache.write(_cacheKey, courses);
+      return _allCoursesCache = courses.map(AcadCourse.fromJson).toList();
+    } catch (_) {
+      // Someone who pressed refresh is told it failed.
+      if (refresh) rethrow;
+      final saved = await _localCache.read(
+        _cacheKey,
+        maxAgeHours: _offlineCopyHours,
+      );
+      if (saved == null) rethrow;
+      return _allCoursesCache = saved.map(AcadCourse.fromJson).toList();
     }
-    final response = await authedGet(
-      Uri.parse(AppUrls.acadDrivesIndexUrl),
-      const Duration(seconds: 20),
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Course index unavailable (${response.statusCode})');
-    }
-    final body = jsonDecode(response.body) as Map<String, dynamic>;
-    final courses = (body['courses'] as List).cast<Map<String, dynamic>>();
-    await _localCache.write(_cacheKey, courses);
-    return _allCoursesCache = courses.map(AcadCourse.fromJson).toList();
+  }
+
+  /// What a page reload does: only the saved copies are left.
+  @visibleForTesting
+  void forgetForTest() {
+    _allCoursesCache = null;
+    _version = null;
+    _filesCache.clear();
+    _wordsCache.clear();
   }
 
   /// Must match `shardKey` in scripts/acad-drives/acad-drive-master.js.
@@ -110,24 +148,43 @@ class AcadDrivesService {
     );
   }
 
-  /// All of a course's files in one CDN read, cached on disk for 6 hours so
-  /// reopening a course across reloads avoids spending Worker daily requests.
+  /// [url] with the index's version, so a rebuilt file is never answered from
+  /// the browser's five-minute copy.
+  Uri _versioned(Uri url) =>
+      _version == null ? url : url.replace(queryParameters: {'v': _version!});
+
+  /// All of a course's files in one read. The saved copy is used while the
+  /// index hasn't been rebuilt since, which saves Worker requests.
   Future<AcadCourseFiles> fetchCourseFiles(
     String courseCode, {
     bool refresh = false,
   }) async {
     final cacheKey = 'acad_shard_${courseCode.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}';
-    if (!refresh) {
-      if (_filesCache[courseCode] != null) return _filesCache[courseCode]!;
-      final cached = await _localCache.read(cacheKey, maxAgeHours: _indexCacheHours);
-      if (cached != null && cached.isNotEmpty) {
-        final body = cached.first;
-        await ensureFileToken();
-        return _filesCache[courseCode] = _parseShardBody(body);
-      }
+    if (!refresh && _filesCache[courseCode] != null) {
+      return _filesCache[courseCode]!;
     }
-    final response =
-        await authedGet(shardUrl(courseCode), const Duration(seconds: 30));
+    try {
+      await fetchAllCoursesData(refresh: refresh);
+    } catch (_) {
+      // Without the index the files may still load.
+    }
+    final version = _version;
+    final saved =
+        refresh
+            ? null
+            : (await _localCache.read(
+              cacheKey,
+              maxAgeHours: _offlineCopyHours,
+            ))?.firstOrNull;
+    // No version means the index couldn't be reached: the saved copy will do.
+    if (saved != null && (version == null || saved['_version'] == version)) {
+      await ensureFileToken();
+      return _filesCache[courseCode] = _parseShardBody(saved);
+    }
+    final response = await authedGet(
+      _versioned(shardUrl(courseCode)),
+      const Duration(seconds: 30),
+    );
     if (response.statusCode == 404) {
       return const AcadCourseFiles(files: [], driveLinks: {});
     }
@@ -135,8 +192,13 @@ class AcadDrivesService {
       throw Exception('Course files unavailable (${response.statusCode})');
     }
     final body = jsonDecode(response.body) as Map<String, dynamic>;
-    await _localCache.write(cacheKey, [body]);
-    return _filesCache[courseCode] = _parseShardBody(body);
+    await _localCache.write(cacheKey, [
+      {...body, '_version': version},
+    ]);
+    final files = _parseShardBody(body);
+    // The index may have been rebuilt while this was loading.
+    if (version == _version) _filesCache[courseCode] = files;
+    return files;
   }
 
   final Map<String, AcadCourseWords> _wordsCache = {};
@@ -148,16 +210,19 @@ class AcadDrivesService {
     final uri = Uri.parse(
       shardUrl(courseCode).toString().replaceFirst('/files/', '/words/'),
     );
-    final response = await authedGet(uri, const Duration(seconds: 30));
+    final version = _version;
+    final response = await authedGet(_versioned(uri), const Duration(seconds: 30));
     if (response.statusCode != 200 && response.statusCode != 404) {
       throw Exception('Course words unavailable (${response.statusCode})');
     }
-    return _wordsCache[courseCode] =
+    final words =
         response.statusCode == 404
             ? const AcadCourseWords([], {})
             : AcadCourseWords.fromJson(
               jsonDecode(response.body) as Map<String, dynamic>,
             );
+    if (version == _version) _wordsCache[courseCode] = words;
+    return words;
   }
 
   AcadCourseFiles _parseShardBody(Map<String, dynamic> body) {

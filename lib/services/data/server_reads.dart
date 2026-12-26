@@ -13,12 +13,22 @@ extension ServerQuery<T> on Query<T> {
     if (snap.docs.isEmpty && snap.metadata.isFromCache) {
       throw const Unreachable();
     }
+    if (snap.metadata.isFromCache) OfflineAnswers.last = DateTime.now();
     return snap;
   });
 }
 
 extension ServerDocument<T> on DocumentReference<T> {
-  Future<DocumentSnapshot<T>> read() => retryRead(get);
+  Future<DocumentSnapshot<T>> read() => retryRead(() async {
+    final snap = await get();
+    if (snap.metadata.isFromCache) OfflineAnswers.last = DateTime.now();
+    return snap;
+  });
+}
+
+/// When a read last fell back to the copy Firestore keeps in the browser.
+abstract final class OfflineAnswers {
+  static DateTime? last;
 }
 
 class Unreachable implements Exception {

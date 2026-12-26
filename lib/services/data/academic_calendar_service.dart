@@ -102,18 +102,14 @@ class AcademicCalendarService {
     final sorted = [...events]..sort((a, b) => a.date.compareTo(b.date));
     final json = [for (final e in sorted) e.toJson()];
     final stamp = DateTime.now().toUtc().toIso8601String();
-    await _docRef(campusId).set({
-      'events': json,
-      'updatedAt': stamp,
-    }, SetOptions(merge: true));
-    try {
-      await _metadataRef(campusId).set(
-        {'lastUpdated': stamp},
-        SetOptions(merge: true),
-      );
-    } catch (_) {
-      // Non-fatal: the calendar doc itself was saved.
-    }
+    // One write: students keep the old calendar until the marker moves.
+    final batch = FirebaseFirestore.instance.batch()
+      ..set(_docRef(campusId), {
+        'events': json,
+        'updatedAt': stamp,
+      }, SetOptions(merge: true))
+      ..set(_metadataRef(campusId), {'lastUpdated': stamp}, SetOptions(merge: true));
+    await batch.commit();
     _byCampus[campusId] = sorted;
     await _localCache.write(_cacheKey(campusId), json);
   }

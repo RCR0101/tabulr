@@ -244,6 +244,9 @@ class ProfessorService extends ChangeNotifier {
     });
   }
 
+  /// The newest load. An older one finishing late is dropped.
+  int _loadSeq = 0;
+
   Future<void> loadProfessors({bool forceRefresh = false}) async {
     final campusId = CampusService.campusId;
     // An empty directory counts as loaded: not every campus has one.
@@ -259,6 +262,8 @@ class ProfessorService extends ChangeNotifier {
 
     // Pinned to the campus this load started for, in case it changes.
     final cacheKey = 'professors_$campusId';
+    final seq = ++_loadSeq;
+    bool current() => seq == _loadSeq && campusId == CampusService.campusId;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -269,7 +274,7 @@ class ProfessorService extends ChangeNotifier {
           cacheKey,
           metadataRef: _firestore.doc('admin_metadata/$cacheKey'),
         );
-        if (campusId != CampusService.campusId) return;
+        if (!current()) return;
         if (cached != null) {
           _professors = cached.map((m) => Professor.fromJson(m)).toList();
           _loadedCampusId = campusId;
@@ -289,7 +294,7 @@ class ProfessorService extends ChangeNotifier {
 
       final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
       await _localCache.write(cacheKey, rawDocs, readAt: readAt);
-      if (campusId != CampusService.campusId) return;
+      if (!current()) return;
       _professors = rawDocs.map((m) => Professor.fromJson(m)).toList();
       _loadedCampusId = campusId;
       _error = null; // a failed load for another campus may have set it
@@ -297,13 +302,13 @@ class ProfessorService extends ChangeNotifier {
       SecureLogger.info('ProfessorService', 'Loaded ${_professors.length} professors');
     } catch (e) {
       SecureLogger.error('ProfessorService', 'Failed to load professors', e);
-      if (campusId == CampusService.campusId) {
+      if (current()) {
         _error = getUserFriendlyError('Failed to load professors: $e');
       }
     } finally {
       // A superseded load must not hide the spinner of the current campus's
       // load, or the empty state flashes "No professors" while it runs.
-      if (campusId == CampusService.campusId) {
+      if (current()) {
         _isLoading = false;
         notifyListeners();
       }
