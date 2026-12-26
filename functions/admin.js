@@ -24,14 +24,6 @@ async function isAdminEmail(email) {
 // a large rebuild can't stampede the write path.
 const BATCH_LIMIT = 500;
 
-async function commitInBatches(db, items, add) {
-  for (let i = 0; i < items.length; i += BATCH_LIMIT) {
-    const batch = db.batch();
-    for (const item of items.slice(i, i + BATCH_LIMIT)) add(batch, item);
-    await batch.commit();
-  }
-}
-
 async function requireAdmin(request) {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Must be signed in");
@@ -413,7 +405,10 @@ exports.rebuildProfessorSchedules = onCall(
         throw new HttpsError("failed-precondition", "No pending roster for " + campus);
       }
       await db.doc(profsMetaKey).set({ profs: pending.profs });
+      const result = await rebuildSchedules(campus);
+      // Last, so a rebuild that failed can be tried again.
       await pendingRef.delete();
+      return result;
     }
 
     return rebuildSchedules(campus);
@@ -425,10 +420,36 @@ exports.rebuildProfessorSchedules = onCall(
 // changes (onTimetableChanged), so schedules never lag a new booklet.
 // `roster` stands in for the stored profs.json; `dryRun` returns the planned
 // writes without committing anything (used to review a rebuild against prod).
-async function rebuildSchedules(campus, { roster = null, dryRun = false } = {}) {
+//
+// One upload can start two of these, and an admin may edit a chamber meanwhile.
+// Every write checks the doc is as it was read; if not, or if the timetable
+// moved, it all starts again from what is there now.
+// ponytail: a professor added by hand mid-run (their id is random) can still be
+// doubled; adding inside a transaction that looks the name up would close it.
+async function rebuildSchedules(campus, { roster = null, dryRun = false, store = db } = {}) {
+  const versionNow = async () => (await store.doc(`campuses/${campus}/metadata/current`).get()).data()?.version;
+  let updated = 0;
+  for (let attempt = 1; ; attempt++) {
+    const version = await versionNow();
+    const progress = { written: 0 };
+    try {
+      const result = await rebuildOnce(store, campus, { roster, dryRun, progress });
+      if (dryRun) return result;
+      updated += progress.written;
+      if ((await versionNow()) === version) return { ...result, professorsUpdated: updated };
+      if (attempt >= 8) throw new Error("the timetable kept changing during the rebuild; run it again");
+    } catch (e) {
+      // 5: the doc was deleted, 6: another run added it, 9: it changed.
+      if (![5, 6, 9].includes(e.code) || attempt >= 8) throw e;
+      updated += progress.written;
+    }
+  }
+}
+
+async function rebuildOnce(db, campus, { roster, dryRun, progress }) {
     const professorsRef = db.collection(`reference/professors/${campus}-entries`);
     const existingSnap = await professorsRef.get();
-    const existing = existingSnap.docs.map((d) => ({ ...d.data(), _ref: d.ref }));
+    const existing = existingSnap.docs.map((d) => ({ ...d.data(), _ref: d.ref, _readAt: d.updateTime }));
 
     // Without an uploaded roster the professor docs themselves are the roster,
     // so schedules still follow the timetable on a campus nobody has set up.
@@ -529,13 +550,18 @@ async function rebuildSchedules(campus, { roster = null, dryRun = false } = {}) 
     let matchedCount = 0;
     let unmatchedCount = 0;
     const now = new Date();
+    const sameName = new Map();
     professorData.profs.forEach((prof, i) => {
       if (!prof.name) return;
 
       const profNameNormalized = prof.name.trim().toUpperCase();
       const schedule = mergedScheduleMap[profNameNormalized] || [];
       const prev = matched[i] || {};
-      const docRef = matched[i]?._ref || professorsRef.doc();
+      // Named after the professor, so two runs can't add the same one twice.
+      const slug = prof.name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-");
+      const nth = matched[i] ? 0 : (sameName.get(slug) || 0) + 1;
+      if (nth) sameName.set(slug, nth);
+      const docRef = matched[i]?._ref || professorsRef.doc(nth > 1 ? `new-${slug}-${nth}` : `new-${slug}`);
 
       if (schedule.length > 0) matchedCount++;
       else unmatchedCount++;
@@ -546,6 +572,7 @@ async function rebuildSchedules(campus, { roster = null, dryRun = false } = {}) 
       writes.push({
         ref: docRef,
         data: { ...fields, createdAt: prev.createdAt || now, updatedAt: now },
+        readAt: matched[i]?._readAt,
       });
     });
 
@@ -553,18 +580,28 @@ async function rebuildSchedules(campus, { roster = null, dryRun = false } = {}) 
       return { writes, existing, matched, respelled, withSchedule: matchedCount, withoutSchedule: unmatchedCount };
     }
 
-    await commitInBatches(db, writes, (batch, w) => batch.set(w.ref, w.data));
-
-    // Students' caches refresh when this moves, so leave it alone when nothing did.
-    if (writes.length > 0 || !(await db.doc(`admin_metadata/professors_${campus}`).get()).exists) {
-      await db.doc(`admin_metadata/professors_${campus}`).set({
-        totalProfessors: professorData.profs.length,
-        professorsWithSchedule: matchedCount,
-        professorsWithoutSchedule: unmatchedCount,
-        lastUpdated: new Date(),
-        version: "2.1.0",
-      });
+    // Students' caches refresh when this moves, so it moves with each batch, and
+    // stays put when nothing changed.
+    const markerRef = db.doc(`admin_metadata/professors_${campus}`);
+    const marker = () => ({
+      totalProfessors: professorData.profs.length,
+      professorsWithSchedule: matchedCount,
+      professorsWithoutSchedule: unmatchedCount,
+      lastUpdated: new Date(),
+      version: "2.1.0",
+    });
+    for (let i = 0; i < writes.length; i += BATCH_LIMIT - 1) {
+      const batch = db.batch();
+      const part = writes.slice(i, i + BATCH_LIMIT - 1);
+      for (const w of part) {
+        if (w.readAt) batch.update(w.ref, w.data, { lastUpdateTime: w.readAt });
+        else batch.create(w.ref, w.data);
+      }
+      batch.set(markerRef, marker());
+      await batch.commit();
+      progress.written += part.length;
     }
+    if (writes.length === 0 && !(await markerRef.get()).exists) await markerRef.set(marker());
 
     return {
       success: true,
