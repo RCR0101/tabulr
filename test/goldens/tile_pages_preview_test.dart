@@ -6,7 +6,6 @@ import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/utils/area_accent.dart';
 import 'package:timetable_maker/utils/design_constants.dart';
 import 'package:timetable_maker/widgets/app_workspaces.dart';
-import 'package:timetable_maker/widgets/cgpa/grade_tiles.dart';
 import 'package:timetable_maker/widgets/cgpa/semester_list.dart';
 import 'package:timetable_maker/widgets/common/app_tab_bar.dart';
 import 'package:timetable_maker/widgets/common/empty_state_widget.dart';
@@ -135,13 +134,6 @@ void main() {
                                     onSelectionChanged: (_) {},
                                   ),
                                 ],
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: GradeTiles(
-                                courses: data.semesters['1-2']!.courses,
-                                skipped: const {'MATH F112'},
                               ),
                             ),
                             SizedBox(

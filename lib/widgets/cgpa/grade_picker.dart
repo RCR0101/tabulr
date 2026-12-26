@@ -88,9 +88,24 @@ class _GradePickerState extends State<GradePicker> {
                 ],
               ),
               if (value != null)
-                TextButton(
-                  onPressed: () => _pick(null),
-                  child: const Text('Clear grade'),
+                // A tile as wide as the grid, set apart as it isn't a grade.
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: TextButton(
+                      onPressed: () => _pick(null),
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.onSurface,
+                        backgroundColor: scheme.surfaceContainerHigh,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppDesign.innerBorderRadius(context),
+                        ),
+                      ),
+                      child: const Text('Clear grade'),
+                    ),
+                  ),
                 ),
             ],
           ),

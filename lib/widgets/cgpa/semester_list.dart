@@ -69,11 +69,7 @@ class SemesterList extends StatelessWidget {
                     children: [
                       Text('SGPA ${s.sgpa.toStringAsFixed(2)}'),
                       const SizedBox(height: 5),
-                      GradeTiles(
-                        courses: s.courses,
-                        height: 7,
-                        showGrades: false,
-                      ),
+                      GradeTiles(courses: s.courses),
                     ],
                   ),
                   _ => const Text('No courses yet'),
