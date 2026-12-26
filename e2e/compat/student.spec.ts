@@ -1,4 +1,4 @@
-import { expect, FAILED, fence, labels, open, seen, tap, test } from './app';
+import { expect, FAILED, fence, labels, middle, open, seen, tap, test } from './app';
 import { list, put, student } from './seed';
 
 const PAGES = [
@@ -37,6 +37,22 @@ test('a course that no longer runs is taken off, and says so', async ({ page, us
   await seen(page, /OLD F999/);
   await expect.poll(async () => JSON.stringify(await list(`users/${user}H/timetables`))).not.toContain('OLD F999');
   expect(JSON.stringify(await list(`users/${user}H/timetables`))).toContain('CS F211');
+});
+
+test('dragging a class onto another section switches to it', async ({ page, user, isMobile }, info) => {
+  test.skip(isMobile || info.project.name === 'iPad', 'touch holds first, which the widget tests cover');
+  await student(user);
+  await open(page, '/timetables', user);
+  await tap(page, /^Plan A/);
+  await tap(page, /^Got it$/);
+  await page.mouse.move(...await middle(page, /^CS F211 L1, /));
+  await page.mouse.down();
+  const [x, y] = await middle(page, /^CS F211 L1, /);
+  await page.mouse.move(x + 15, y + 5, { steps: 4 });
+  await page.mouse.move(...await middle(page, /^Switch to L2/), { steps: 8 });
+  await page.mouse.up();
+  await seen(page, /^CS F211 L2, /);
+  expect((await labels(page)).filter((l) => /^(CS F211 L1, |Switch to )/.test(l))).toEqual([]);
 });
 
 test('signing in works while a signed-out tab is open', async ({ page, context, user }) => {

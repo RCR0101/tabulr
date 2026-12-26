@@ -114,6 +114,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                         ),
                       ],
                     ),
+                    _buildStatsLink(context, scheme),
                   ],
                 );
               }
@@ -135,6 +136,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                             children: [
                               _buildTitle(context, scheme, withMenu: false),
                               details,
+                              _buildStatsLink(context, scheme),
                             ],
                           ),
                         ),
@@ -344,11 +346,18 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
               ).textTheme.labelMedium?.copyWith(height: 1.4),
             ),
           ],
-          const SizedBox(height: 10),
-          // Looks like what it is, a link to the stats: it read as plain grey
-          // stats, so nobody found that tapping it opened anything.
-          // Pulled left, so that its icon stays in line with the text above.
-          Transform.translate(
+        ],
+      ),
+    );
+  }
+
+  /// Looks like what it is, a link to the stats: it read as plain grey
+  /// stats, so nobody found that tapping it opened anything.
+  /// Pulled left, so that its icon stays in line with the text above.
+  Widget _buildStatsLink(BuildContext context, ColorScheme scheme) {
+    return Padding(
+      padding: EdgeInsets.only(left: _titleInset, top: 10),
+      child: Transform.translate(
             offset: const Offset(-8, 0),
             child: InkWell(
             onTap: widget.onStats,
@@ -391,8 +400,6 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             ),
           ),
           ),
-        ],
-      ),
     );
   }
 }

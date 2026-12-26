@@ -12,22 +12,24 @@ export const labels = (page: Page): Promise<string[]> => page.evaluate(`${NODES}
 export const seen = (page: Page, what: RegExp) =>
   expect.poll(async () => (await labels(page)).filter((l) => what.test(l)).length, { message: `on screen: ${what}`, timeout: 40_000 }).toBeGreaterThan(0);
 
-/** Clicks where [what] sits. The canvas takes the pointer, so nodes can't be clicked. */
-export async function tap(page: Page, what: RegExp) {
+/** The middle of [what], once it has stopped moving: pop-ups slide in. */
+export async function middle(page: Page, what: RegExp): Promise<[number, number]> {
   await seen(page, what);
   const where = () => page.evaluate<number[]>(`(() => {
     const r = ${NODES}.filter((x) => ${what}.test(x[1])).at(-1)?.[0].getBoundingClientRect();
     return r ? [r.x + r.width / 2, r.y + r.height / 2] : [];
   })()`);
-  // Pop-ups slide in: wait until it stops moving.
   let at = await where();
   await expect.poll(async () => {
     const before = at;
     at = await where();
     return at.length > 0 && String(at) === String(before);
   }, { message: `holds still: ${what}`, intervals: [250] }).toBe(true);
-  await page.mouse.click(at[0], at[1]);
+  return [at[0], at[1]];
 }
+
+/** Clicks where [what] sits. The canvas takes the pointer, so nodes can't be clicked. */
+export const tap = async (page: Page, what: RegExp) => page.mouse.click(...await middle(page, what));
 
 export async function open(page: Page, path: string, user?: string) {
   await page.goto(path + (user ? `?e2e_user=${user}@hyderabad.bits-pilani.ac.in` : ''), { waitUntil: 'commit' });
