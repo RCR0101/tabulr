@@ -61,6 +61,13 @@ void main() {
         'CSF211': 'Data Structures and Algorithms', 'CSF212': 'Database Systems', 'CSF215': 'Digital Design',
         'EEEF215': 'Digital Design', 'CSF241': 'Microprocessors Programming and Interfacing',
       },
+      units: const {'CSF111': 4, 'CSF213': 4, 'CSF211': 4, 'PHYF111': 4, 'BITSF225': 2, 'CSF212': 5},
+      needs: const {
+        'CSF211': [['CS F111']],
+        'CSF212': [['CS F211', 'CS F213'], ['CS F111']],
+        'CSF241': [['CS F215', 'EEE F215']],
+      },
+      current: const {'CSF211', 'CSF241'},
       report: const BottleneckReport(
         bottlenecks: [CourseBottleneck(code: 'CSF211', parity: OfferingParity.sem2Only, gatesDownstream: 2)],
         criticalPath: ['CSF211', 'CSF212', 'CSF241'],

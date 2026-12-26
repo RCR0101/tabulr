@@ -16,6 +16,7 @@ import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/timetable/course_palette.dart';
 import '../widgets/timetable_widget.dart';
+import '../widgets/week_print.dart';
 
 class TimetableComparisonScreen extends StatefulWidget {
   /// Compared directly instead of the saved timetables. The first two are
@@ -411,11 +412,31 @@ class _WeekFacts extends StatelessWidget {
       );
     }
 
+    // The weeks themselves first: the shapes differ before any number does.
+    final prints = TableRow(
+      children: [
+        const SizedBox.shrink(),
+        for (final t in [a, b])
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: WeekPrint(
+                sections: t.selectedSections,
+                tile: const Size(15, 10),
+                dayLetters: true,
+              ),
+            ),
+          ),
+      ],
+    );
+
     return TabulrSurface(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Table(
         children: [
           row('', names.$1, names.$2, head: true),
+          prints,
           for (final (label, of) in facts) row(label, of(x), of(y)),
         ],
       ),

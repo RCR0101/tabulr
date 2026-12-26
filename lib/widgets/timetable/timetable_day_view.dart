@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 
+import '../../constants/app_constants.dart';
 import '../../models/course.dart';
 import '../../models/timetable.dart';
 import '../../utils/datetime_utils.dart';
@@ -74,12 +76,16 @@ class _TimetableDayViewState extends State<TimetableDayView> {
     final blocks = TimetableBlockMap.fromSlots(widget.slots);
     final now = widget.now();
     final today = todayOfWeek(now);
+    final lastHour = blocks.occupiedHours.fold(
+      ScheduleConstants.classHours.last,
+      max,
+    );
     return Column(
       children: [
         Row(
           children: [
             for (final day in DayOfWeek.values)
-              Expanded(child: _dayTab(day, blocks.blocksFor(day), today)),
+              Expanded(child: _dayTab(day, blocks.blocksFor(day), today, lastHour)),
           ],
         ),
         const SizedBox(height: 4),
@@ -97,7 +103,12 @@ class _TimetableDayViewState extends State<TimetableDayView> {
     );
   }
 
-  Widget _dayTab(DayOfWeek day, List<CourseBlock> classes, DayOfWeek? today) {
+  Widget _dayTab(
+    DayOfWeek day,
+    List<CourseBlock> classes,
+    DayOfWeek? today,
+    int lastHour,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     final selected = day.index == _page;
     final color =
@@ -126,11 +137,15 @@ class _TimetableDayViewState extends State<TimetableDayView> {
             color: selected ? scheme.primaryContainer : null,
             borderRadius: AppDesign.chipBorderRadius(context),
           ),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                getDayName(day, abbreviated: true),
+                day == today ? 'Today' : getDayName(day, abbreviated: true),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight:
@@ -140,16 +155,11 @@ class _TimetableDayViewState extends State<TimetableDayView> {
                   color: color,
                 ),
               ),
-              Text(
-                day == today
-                    ? 'Today'
-                    : classes.isEmpty
-                    ? 'Free'
-                    : '${classes.length}',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: color.withValues(alpha: 0.75),
-                ),
+              const SizedBox(height: 4),
+              _DayColumn(
+                classes: classes,
+                palette: widget.palette,
+                lastHour: lastHour,
               ),
             ],
           ),
@@ -182,58 +192,159 @@ class _TimetableDayViewState extends State<TimetableDayView> {
         now == null
             ? null
             : classes.where((b) => _start(b) > _minutes(now)).firstOrNull;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 24),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-          child: Text(
-            '${getDayName(day)} · ${_count(classes.length)}',
-            style: theme.textTheme.titleMedium,
-          ),
-        ),
-        for (final (i, block) in classes.indexed) ...[
-          if (i > 0 && _gapBefore(classes, i) > 0)
+    final first = classes.first.startHour;
+    final last = classes.map((b) => b.endHour).reduce(max);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Fills the screen when the day is short enough, so most days need no
+        // scrolling. Never too short for a class's three lines.
+        final least = MediaQuery.textScalerOf(context).scale(62) + 4;
+        final hour = ((box.maxHeight - 72) / (last - first + 1)).clamp(
+          least,
+          least * 1.35,
+        );
+        double top(int h) => (h - first) * hour;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 24),
+          children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 2, 4, 8),
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
               child: Text(
-                _gapBefore(classes, i) == 1
-                    ? '1 hour free'
-                    : '${_gapBefore(classes, i)} hours free',
-                style: TextStyle(fontSize: 12, color: muted),
+                '${getDayName(day)} · ${_count(classes.length)}',
+                style: theme.textTheme.titleMedium,
               ),
             ),
-          AgendaRow(
-            block: block,
-            accent: widget.palette.colorFor(block.slot.courseCode),
-            tag:
-                now == null
-                    ? null
-                    : _start(block) <= _minutes(now) &&
-                        _minutes(now) < _end(block)
-                    ? 'Now'
-                    : identical(block, next)
-                    ? 'Next'
-                    : null,
-            hasWarning: widget.incompleteSelectionWarnings.any(
-              (w) => w.startsWith(block.slot.courseCode),
-            ),
-            onTap:
-                widget.onSlotTap == null
-                    ? null
-                    : () => widget.onSlotTap!(block),
-            onRemove:
-                widget.onRemoveSection == null
-                    ? null
-                    : () => widget.onRemoveSection!(
-                      block.slot.courseCode,
-                      block.slot.sectionId,
+            SizedBox(
+              height: top(last + 1),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(40) + 6,
+                    child: _hours(first, last, hour, now),
+                  ),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder:
+                          (context, lane) => Stack(
+                            children: [
+                              for (final (i, block) in classes.indexed)
+                                if (i > 0)
+                                  if (_gapBefore(classes, i) case final free
+                                      when free > 0)
+                                    Positioned(
+                                      left: 0,
+                                      right: 0,
+                                      top: top(block.startHour - free),
+                                      height: free * hour,
+                                      child: _free(free),
+                                    ),
+                              for (final laid in TimetableBlockMap.layOut(
+                                classes,
+                              ))
+                                Positioned(
+                                  top: top(laid.block.startHour),
+                                  height: laid.block.span * hour,
+                                  left:
+                                      laid.lane *
+                                      lane.maxWidth /
+                                      laid.laneCount,
+                                  width: lane.maxWidth / laid.laneCount,
+                                  child: _tile(laid.block, now, next),
+                                ),
+                            ],
+                          ),
                     ),
-          ),
-        ],
-      ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
+
+  /// When each hour starts, and a mark beside the time it is now. It stays out
+  /// of the classes, so it never crosses their words.
+  Widget _hours(int first, int last, double hour, DateTime? now) {
+    final scheme = Theme.of(context).colorScheme;
+    final at = now == null ? null : (_minutes(now) / 60 - 7 - first) * hour;
+    return ExcludeSemantics(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var h = first; h <= last; h++)
+            Positioned(
+              top: (h - first) * hour + 4,
+              left: 4,
+              child: Text(
+                ScheduleConstants.hourLabels[h] ?? '',
+                style: AppDesign.tabular(
+                  TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+          if (at != null && at >= 0 && at <= (last - first + 1) * hour)
+            Positioned(
+              top: at - 1.5,
+              right: 1,
+              child: Container(
+                width: 12,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: scheme.error,
+                  borderRadius: AppDesign.borderRadiusXxs,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _free(int hours) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.all(2),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: scheme.onSurface.withValues(alpha: 0.045),
+        borderRadius: AppDesign.cardBorderRadius(context),
+      ),
+      child: Text(
+        hours == 1 ? '1 hour free' : '$hours hours free',
+        style: TextStyle(fontSize: 12.5, color: AppDesign.muted(context)),
+      ),
+    );
+  }
+
+  Widget _tile(CourseBlock block, DateTime? now, CourseBlock? next) =>
+      DayClassTile(
+        block: block,
+        color: widget.palette.colorFor(block.slot.courseCode),
+        tag:
+            now == null
+                ? null
+                : _start(block) <= _minutes(now) && _minutes(now) < _end(block)
+                ? 'Now'
+                : identical(block, next)
+                ? 'Next'
+                : null,
+        hasWarning: widget.incompleteSelectionWarnings.any(
+          (w) => w.startsWith(block.slot.courseCode),
+        ),
+        onTap:
+            widget.onSlotTap == null ? null : () => widget.onSlotTap!(block),
+        onRemove:
+            widget.onRemoveSection == null
+                ? null
+                : () => widget.onRemoveSection!(
+                  block.slot.courseCode,
+                  block.slot.sectionId,
+                ),
+      );
 
   /// Free hours before class [i], measured from the latest class to end so far:
   /// with a clash on the day, that is not always the one listed above it.
@@ -249,4 +360,189 @@ class _TimetableDayViewState extends State<TimetableDayView> {
   static int _start(CourseBlock b) => (7 + b.startHour) * 60;
   static int _end(CourseBlock b) => (7 + b.endHour) * 60 + 50;
   static int _minutes(DateTime t) => t.hour * 60 + t.minute;
+}
+
+/// A day of the week print, for its tab.
+class _DayColumn extends StatelessWidget {
+  const _DayColumn({
+    required this.classes,
+    required this.palette,
+    required this.lastHour,
+  });
+
+  final List<CourseBlock> classes;
+  final CoursePalette palette;
+  final int lastHour;
+
+  static const _hour = 4.2;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget tile(int start, int hours, Color color) => Positioned(
+      top: (start - 1) * _hour,
+      left: 0,
+      right: 0,
+      height: hours * _hour - 1.2,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(1.5),
+        ),
+      ),
+    );
+    return SizedBox(
+      width: 22,
+      height: lastHour * _hour,
+      child: Stack(
+        children: [
+          for (var h = 1; h <= lastHour; h++)
+            tile(h, 1, scheme.onSurface.withValues(alpha: 0.09)),
+          for (final b in classes)
+            tile(b.startHour, b.span, palette.colorFor(b.slot.courseCode)),
+          // An hour with two classes in it.
+          for (var h = 1; h <= lastHour; h++)
+            if (classes.where((b) => b.startHour <= h && b.endHour >= h).length >
+                1)
+              tile(h, 1, scheme.error),
+        ],
+      ),
+    );
+  }
+}
+
+/// One class, as tall as it is long.
+class DayClassTile extends StatelessWidget {
+  const DayClassTile({
+    super.key,
+    required this.block,
+    required this.color,
+    required this.hasWarning,
+    this.tag,
+    this.onTap,
+    this.onRemove,
+  });
+
+  final CourseBlock block;
+  final Color color;
+  final bool hasWarning;
+
+  /// "Now" or "Next", on today's classes.
+  final String? tag;
+  final VoidCallback? onTap;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    // Course colours are made to be read against the page, so the page's own
+    // colour reads on them.
+    final ink = Theme.of(context).colorScheme.surface;
+    final slot = block.slot;
+    final small = TextStyle(fontSize: 12, height: 1.25, color: ink);
+    return Semantics(
+      label:
+          '${tag == null ? '' : '$tag: '}${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
+      button: true,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: AppTappable(
+          onTap: onTap,
+          onColor: ink,
+          borderRadius: AppDesign.cardBorderRadius(context),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 5, 4, 5),
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: AppDesign.cardBorderRadius(context),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${slot.courseCode} ${slot.sectionId}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.25,
+                                fontWeight: FontWeight.w700,
+                                color: ink,
+                              ),
+                            ),
+                          ),
+                          if (tag case final tag?) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: ink,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                tag,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w700,
+                                  color: color,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (hasWarning) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              size: 14,
+                              color: ink,
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (slot.courseTitle.isNotEmpty &&
+                          slot.courseTitle != slot.courseCode)
+                        Text(
+                          slot.courseTitle,
+                          maxLines: block.span > 1 ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: small,
+                        ),
+                      Text(
+                        [
+                          // The hours beside it already say when a short one is.
+                          if (block.span > 1) block.timeRangeLabel,
+                          roomLabel(slot.room),
+                          if (slot.instructor.isNotEmpty) slot.instructor,
+                        ].join('  ·  '),
+                        maxLines: block.span > 1 ? 3 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: small,
+                      ),
+                    ],
+                  ),
+                ),
+                if (onRemove != null)
+                  IconButton(
+                    onPressed: onRemove,
+                    icon: const Icon(Icons.close, size: 16),
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Remove ${slot.courseCode} ${slot.sectionId}',
+                    color: ink,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

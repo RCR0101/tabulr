@@ -149,7 +149,17 @@ void main() {
             updatedAt: DateTime(2026, 8, 2),
             campus: Campus.hyderabad,
             availableCourses: const [],
-            selectedSections: const [],
+            selectedSections: [
+              SelectedSection(
+                courseCode: 'CS F211',
+                sectionId: 'L1',
+                section: makeSection(
+                  sectionId: 'L1',
+                  days: [DayOfWeek.M, DayOfWeek.W],
+                  hours: [2, 3],
+                ),
+              ),
+            ],
             clashWarnings: const [],
           );
           await tester.pumpWidget(
@@ -200,7 +210,9 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(
-            find.bySemanticsLabel('18 hours scheduled across the week'),
+            find.bySemanticsLabel(
+              RegExp('^4 hours of classes a week, Monday 9 AM to 11 AM, Tuesday free'),
+            ),
             findsOneWidget,
           );
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

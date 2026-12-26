@@ -21,7 +21,7 @@ const _longFiles = {
   'lib/screens/calendar_screen.dart': 1569,
   'lib/services/ui/theme_service.dart': 1805,
   'lib/widgets/command_palette.dart': 1675,
-  'lib/widgets/timetable/timetable_grid.dart': 1978,
+  'lib/widgets/timetable/timetable_grid.dart': 1825,
   'lib/widgets/timetable_generator_widget.dart': 1497,
   'lib/widgets/timetable_widget.dart': 1488,
 };

@@ -6,6 +6,7 @@ import '../../models/course.dart';
 import '../../models/timetable_stats.dart';
 import '../../services/ui/responsive_service.dart';
 import '../../utils/design_constants.dart';
+import '../week_print.dart';
 
 class TimetableLibraryCard extends StatefulWidget {
   const TimetableLibraryCard({
@@ -89,7 +90,11 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 620;
-              final preview = _buildWeekPreview(context, scheme);
+              final preview = WeekPrint(
+                sections: widget.timetable.selectedSections,
+                tile: compact ? const Size(15, 10) : const Size(19, 11),
+                dayLetters: true,
+              );
               final details = _buildDetails(context, scheme, metadata);
 
               if (compact) {
@@ -97,13 +102,18 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildTitle(context, scheme, withMenu: true),
-                    const SizedBox(height: 16),
-                    // On the title's left edge, like everything under it.
-                    Padding(
-                      padding: EdgeInsets.only(left: _titleInset),
-                      child: preview,
+                    // Beside the details, so the card stays short on a phone.
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: details),
+                        const SizedBox(width: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, right: 4),
+                          child: preview,
+                        ),
+                      ],
                     ),
-                    details,
                   ],
                 );
               }
@@ -129,7 +139,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                           ),
                         ),
                         const SizedBox(width: 28),
-                        SizedBox(width: 210, child: preview),
+                        preview,
                         const SizedBox(width: 22),
                         Icon(
                           Icons.arrow_forward_rounded,
@@ -323,8 +333,11 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
           if (widget.courseCodes.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
-              widget.courseCodes.join('   '),
-              maxLines: 2,
+              // A code never breaks in the middle.
+              widget.courseCodes
+                  .map((c) => c.replaceAll(' ', '\u00a0'))
+                  .join('   '),
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(
                 context,
@@ -382,71 +395,4 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
       ),
     );
   }
-
-  Widget _buildWeekPreview(BuildContext context, ColorScheme scheme) {
-    final maxHours = widget.stats.hoursPerDay.values.fold<int>(
-      0,
-      (max, value) => value > max ? value : max,
-    );
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label: '${widget.stats.totalHoursPerWeek} hours scheduled across the week',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var i = 0; i < DayOfWeek.values.length; i++) ...[
-            if (i > 0) const SizedBox(width: 5),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    height: 42,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: FractionallySizedBox(
-                        heightFactor:
-                            maxHours == 0
-                                ? .08
-                                : (widget.stats.hoursPerDay[DayOfWeek
-                                            .values[i]] ??
-                                        0) /
-                                    maxHours,
-                        widthFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: widget.accent.withValues(alpha: .82),
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(3),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    _dayLabel(DayOfWeek.values[i]),
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  String _dayLabel(DayOfWeek day) => switch (day) {
-    DayOfWeek.M => 'M',
-    DayOfWeek.T => 'T',
-    DayOfWeek.W => 'W',
-    DayOfWeek.Th => 'Th',
-    DayOfWeek.F => 'F',
-    DayOfWeek.S => 'S',
-  };
 }

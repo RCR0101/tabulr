@@ -9,6 +9,7 @@ import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
 import 'admin_workspace.dart';
+import '../common/tabulr_mark.dart';
 
 export '../../models/data_freshness.dart' show FreshnessRow;
 
@@ -67,7 +68,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
           if (!snap.hasData) {
             return const Padding(
               padding: EdgeInsets.all(AppDesign.spacingMd),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: TileLoader()),
             );
           }
           final now = DateTime.now();

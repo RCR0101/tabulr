@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/core/timetable_generator_controller.dart';
 import '../../services/core/timetable_ranker.dart';
 import '../../utils/design_constants.dart';
+import '../common/tabulr_mark.dart';
 
 class GenerateButton extends StatelessWidget {
   const GenerateButton({
@@ -246,7 +247,7 @@ class EmptyResults extends StatelessWidget {
           ),
           if (isGenerating) ...[
             const SizedBox(height: 20),
-            CircularProgressIndicator(color: scheme.primary, strokeWidth: 3),
+            const TileLoader(),
           ],
         ],
       ),

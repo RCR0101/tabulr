@@ -9,6 +9,7 @@ import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import 'common/app_button.dart';
 import 'common/app_dialog.dart';
+import 'common/tabulr_mark.dart';
 
 class ShareTimetableDialog extends StatefulWidget {
   final Timetable timetable;
@@ -130,7 +131,7 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
           _error != null
               ? Text(_error!, style: TextStyle(color: scheme.error))
               : !_ready
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: TileLoader())
               : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/models/timetable_display.dart';
+import 'package:timetable_maker/utils/app_scroll_behavior.dart';
 import 'package:timetable_maker/widgets/timetable/course_palette.dart';
 import 'package:timetable_maker/widgets/timetable/timetable_agenda.dart';
 import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
@@ -640,6 +642,119 @@ void main() {
       await tester.pumpAndSettle();
       expect(swapped, 'MATH F211 L1>L2');
       expect(find.textContaining('Other sections'), findsNothing);
+    });
+
+    group('picking a class up', () {
+      String? swapped;
+      var clicks = 0;
+      const source = ValueKey('block-MATH F211-L1-2');
+      final hidden = find.textContaining('Other sections');
+
+      Future<void> pump(WidgetTester tester) async {
+        swapped = null;
+        clicks = 0;
+        await tester.pumpWidget(MaterialApp(
+          // The app's own, where a mouse drag scrolls.
+          scrollBehavior: const AppScrollBehavior(),
+          home: Scaffold(
+            // Narrow, so the column added for Tuesday also makes it scroll.
+            body: SizedBox(
+              width: 560,
+              height: 500,
+              child: Builder(
+                builder: (context) => TimetableGrid(
+                  slots: week,
+                  layout: TimetableLayout.vertical,
+                  size: TimetableSize.medium,
+                  palette: CoursePalette.forCourses(
+                    context,
+                    week.map((s) => s.courseCode),
+                  ),
+                  alternatives: [math],
+                  onSlotTap: (_) => clicks++,
+                  onSectionSwap: (code, from, to) => swapped = '$code $from>$to',
+                ),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> dropOnL2(WidgetTester tester, TestGesture hand) async {
+        await hand.moveBy(const Offset(12, 0));
+        await tester.pump();
+        await tester.pump();
+        await hand.moveTo(
+          tester.getCenter(find.byKey(const ValueKey('ghost-L2-DayOfWeek.T-4'))),
+        );
+        await tester.pump();
+        await hand.up();
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('a mouse drags it straight onto another section', (tester) async {
+        await pump(tester);
+        final hand = await tester.startGesture(
+          tester.getCenter(find.byKey(source)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await dropOnL2(tester, hand);
+        expect(swapped, 'MATH F211 L1>L2');
+        expect(hidden, findsNothing);
+        expect(clicks, 0);
+      });
+
+      testWidgets('a finger holds it first', (tester) async {
+        await pump(tester);
+        final hand = await tester.startGesture(
+          tester.getCenter(find.byKey(source)),
+        );
+        await tester.pump(const Duration(milliseconds: 450));
+        await dropOnL2(tester, hand);
+        expect(swapped, 'MATH F211 L1>L2');
+        expect(hidden, findsNothing);
+      });
+
+      testWidgets('let go anywhere else, nothing changes', (tester) async {
+        await pump(tester);
+        final hand = await tester.startGesture(
+          tester.getCenter(find.byKey(source)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await hand.moveBy(const Offset(12, 0));
+        await tester.pump();
+        expect(hidden, findsOneWidget);
+        await hand.moveBy(const Offset(0, 200));
+        await hand.up();
+        await tester.pumpAndSettle();
+        expect(swapped, isNull);
+        expect(hidden, findsNothing);
+      });
+
+      testWidgets('a shaky click is still a click', (tester) async {
+        await pump(tester);
+        final hand = await tester.startGesture(
+          tester.getCenter(find.byKey(source)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await hand.moveBy(const Offset(3, 2));
+        await tester.pump();
+        await hand.up();
+        await tester.pumpAndSettle();
+        expect(clicks, 1);
+        expect(hidden, findsNothing);
+      });
+
+      testWidgets('holding again puts the sections away', (tester) async {
+        await pump(tester);
+        await tester.longPress(find.byKey(source));
+        await tester.pumpAndSettle();
+        expect(hidden, findsOneWidget);
+        await tester.longPress(find.byKey(source));
+        await tester.pumpAndSettle();
+        expect(hidden, findsNothing);
+      });
     });
 
     for (final layout in TimetableLayout.values) {

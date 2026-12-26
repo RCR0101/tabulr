@@ -9,6 +9,7 @@ import '../utils/design_constants.dart';
 import '../widgets/disclaimer_widget.dart';
 import '../widgets/error_dialog.dart';
 import '../widgets/common/tabulr_surface.dart';
+import '../widgets/common/tabulr_mark.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, this.signInWithGoogle, this.continueAsGuest});
@@ -213,11 +214,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _logo() {
-    return SizedBox(
-      width: 174,
-      height: 58,
-      child: Image.asset('images/full_logo_bg.png', fit: BoxFit.contain),
-    );
+    return const TabulrWordmark(height: 44);
   }
 
   Widget _buildAuthPanel({bool compact = false}) {

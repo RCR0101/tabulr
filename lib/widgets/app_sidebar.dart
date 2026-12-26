@@ -4,6 +4,7 @@ import 'tutorial_service.dart';
 import '../utils/area_accent.dart';
 import '../utils/design_constants.dart';
 import 'app_workspaces.dart';
+import 'common/tabulr_mark.dart';
 
 /// Shared desktop/tablet rail. It deliberately knows nothing about Firebase.
 class AppSidebar extends StatelessWidget {
@@ -65,13 +66,7 @@ class AppSidebar extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Image.asset(
-                            'images/logo_nobg.png',
-                            width: 40,
-                            height: 40,
-                            fit: BoxFit.contain,
-                            semanticLabel: 'Tabulr logo',
-                          ),
+                          const TabulrMark(),
                           Expanded(
                             child: AnimatedSwitcher(
                               duration: motion,

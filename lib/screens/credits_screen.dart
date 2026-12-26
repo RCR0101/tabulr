@@ -10,6 +10,7 @@ import '../utils/design_constants.dart';
 import '../utils/name_utils.dart';
 import '../widgets/app_tools.dart';
 import '../widgets/common/tabulr_surface.dart';
+import '../widgets/common/tabulr_mark.dart';
 
 /// A person shown in the credits (creator, contributor, or admin).
 class _Person {
@@ -227,7 +228,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
       return [
         const Padding(
           padding: EdgeInsets.symmetric(vertical: AppDesign.spacingMd),
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(child: TileLoader()),
         ),
       ];
     }
@@ -242,7 +243,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
       return [
         const Padding(
           padding: EdgeInsets.symmetric(vertical: AppDesign.spacingMd),
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(child: TileLoader()),
         ),
       ];
     }
@@ -270,11 +271,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
             borderRadius: AppDesign.cardBorderRadius(context),
           ),
           alignment: Alignment.center,
-          child: Image.asset(
-            'images/logo_nobg.png',
-            fit: BoxFit.contain,
-            semanticLabel: 'Tabulr logo',
-          ),
+          child: const TabulrMark(height: 44),
         ),
         const SizedBox(height: AppDesign.spacingSm + 4),
         Text(

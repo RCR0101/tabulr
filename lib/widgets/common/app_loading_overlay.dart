@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
+import 'tabulr_mark.dart';
 
 /// A modal spinner over the current route, with an optional [message]. Dismiss
 /// it by popping the route.
@@ -20,10 +21,7 @@ class AppLoadingOverlay {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const SizedBox.square(
-                    dimension: 24,
-                    child: CircularProgressIndicator(strokeWidth: 3),
-                  ),
+                  const TileLoader(size: 32),
                   if (message != null) ...[
                     const SizedBox(width: 20),
                     Flexible(child: Text(message)),

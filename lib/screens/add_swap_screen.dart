@@ -18,6 +18,7 @@ import '../widgets/course_list_widget.dart';
 import '../widgets/quick_replace_view.dart';
 import '../widgets/section_preview.dart';
 import '../widgets/timetable_widget.dart';
+import '../widgets/common/tabulr_mark.dart';
 
 /// Every way to change which courses are on a timetable: add from the catalogue
 /// beside the week it has to fit into, or replace one that no longer works.
@@ -263,7 +264,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
         Expanded(
           child:
               _onlyFitting && fits == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: TileLoader())
                   : visible.isEmpty
                   ? EmptyStateWidget(
                     icon: Icons.search_off,

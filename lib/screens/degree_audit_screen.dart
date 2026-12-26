@@ -20,6 +20,9 @@ import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import 'course_screen.dart';
 import '../widgets/degree_card.dart';
+import '../widgets/degree_wall.dart';
+import '../services/core/timetable_service.dart';
+import '../services/data/config_service.dart';
 
 /// The student's transcript against their degree's core courses, plus electives
 /// cleared. See [DegreeAuditor].
@@ -45,6 +48,11 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
 
   /// Course names by normalised code. The rows fall back to codes alone.
   Map<String, String> _titles = const {};
+  Map<String, double> _units = const {};
+
+  /// For the wall: what each course asks for first, and what is being taken.
+  Map<String, List<List<String>>> _needs = const {};
+  Set<String> _current = const {};
 
   @override
   void initState() {
@@ -136,8 +144,14 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       return;
     }
     final audit = loaded.audit;
-    final report = await _analyzeBottlenecks(audit);
-    final titles = await _loadTitles();
+    // Each falls back to nothing, so none of them can hold up the audit.
+    final (report, (titles, units), needs, current) =
+        await (
+          _analyzeBottlenecks(audit),
+          _loadTitles(),
+          _loadNeeds(),
+          _loadCurrent(),
+        ).wait;
 
     if (!mounted) return;
     setState(() {
@@ -145,6 +159,9 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       _branch = loaded.primaryBranch;
       _record = loaded.record;
       _titles = titles;
+      _units = units;
+      _needs = needs;
+      _current = current;
       _laterYearsPending =
           (loaded.batch ?? 0) >= 2026 &&
           loaded.cores.entries.every((e) => e.key.startsWith('1-') || e.value.isEmpty);
@@ -154,13 +171,53 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
     });
   }
 
-  Future<Map<String, String>> _loadTitles() async {
+  Future<(Map<String, String>, Map<String, double>)> _loadTitles() async {
     try {
       final master = CoursesMasterService();
       await master.loadForCampus();
+      return (
+        {
+          for (final c in master.allCourses)
+            normalizeCourseCode(c.courseCode): c.title,
+        },
+        {
+          for (final c in master.allCourses)
+            if (c.effectiveCredits > 0)
+              normalizeCourseCode(c.courseCode): c.effectiveCredits,
+        },
+      );
+    } catch (_) {
+      return const (<String, String>{}, <String, double>{});
+    }
+  }
+
+  Future<Map<String, List<List<String>>>> _loadNeeds() async {
+    try {
       return {
-        for (final c in master.allCourses)
-          normalizeCourseCode(c.courseCode): c.title,
+        for (final c
+            in await PrerequisitesRepository().getCoursesWithPrerequisites())
+          normalizeCourseCode(c.courseCode): [
+            for (final g in c.groups)
+              if (g.isNotEmpty) [for (final o in g.options) o.courseCode],
+          ],
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// The courses on the timetable every page opens on, while its term lasts.
+  Future<Set<String>> _loadCurrent() async {
+    try {
+      final timetable = await startingTimetable(
+        await TimetableService().getAllTimetables(),
+      );
+      if (timetable == null || ConfigService().isPastTerm(timetable.term)) {
+        return const {};
+      }
+      return {
+        for (final s in timetable.selectedSections)
+          normalizeCourseCode(s.courseCode),
       };
     } catch (_) {
       return const {};
@@ -280,6 +337,9 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
       audit: audit,
       record: _record,
       titles: _titles,
+      units: _units,
+      needs: _needs,
+      current: _current,
       report: _report,
       electiveReq: _electiveReq,
       laterYearsPending: _laterYearsPending,
@@ -297,6 +357,9 @@ class DegreeAuditView extends StatefulWidget {
     required this.audit,
     required this.record,
     this.titles = const {},
+    this.units = const {},
+    this.needs = const {},
+    this.current = const {},
     this.report,
     this.electiveReq,
     this.laterYearsPending = false,
@@ -311,6 +374,11 @@ class DegreeAuditView extends StatefulWidget {
 
   /// Keyed by [normalizeCourseCode].
   final Map<String, String> titles;
+
+  /// See [DegreeWall].
+  final Map<String, double> units;
+  final Map<String, List<List<String>>> needs;
+  final Set<String> current;
   final BottleneckReport? report;
   final ElectiveRequirement? electiveReq;
   final bool laterYearsPending;
@@ -410,9 +478,9 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                     Text(
                       widget.electiveReq != null
                           ? 'Core (CDC) status uses your branch chart. Elective targets '
-                              '(Bulletin 2025–26): DEL ${widget.electiveReq!.delTargetLabel}, '
-                              'HUEL ${widget.electiveReq!.huelTargetLabel}, '
-                              'Open ${widget.electiveReq!.opelTargetLabel}.'
+                              '(Bulletin 2025–26): discipline ${widget.electiveReq!.delTargetLabel}, '
+                              'humanities ${widget.electiveReq!.huelTargetLabel}, '
+                              'open ${widget.electiveReq!.opelTargetLabel}.'
                           : 'Core (CDC) courses only. Elective targets shown here are '
                               'from Bulletin 2025–26 (2025 & earlier batches).',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -433,59 +501,37 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
     final audit = widget.audit;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final (_, done, _) = _look(CoreStatus.cleared);
     final left = audit.total - audit.cleared;
 
-    final progress = Row(
-      mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
+    final progress = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox.square(
-          dimension: 92,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CircularProgressIndicator(
-                value: audit.fractionCleared,
-                strokeWidth: 9,
-                strokeCap: StrokeCap.round,
-                backgroundColor: done.withValues(alpha: 0.15),
-                color: done,
-              ),
-              Center(
-                child: Text(
-                  '${(audit.fractionCleared * 100).floor()}%',
-                  style: AppDesign.tabular(
-                    text.titleLarge!.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ],
-          ),
+        Text(
+          '${audit.cleared} of ${audit.total} core courses cleared',
+          style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
         ),
-        const SizedBox(width: AppDesign.spacingLg),
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${audit.cleared} of ${audit.total} core courses cleared',
-                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: AppDesign.spacingXs),
-              Text(
-                audit.coreComplete ? 'All your core courses are done.' : '$left left',
-                style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
+        const SizedBox(height: 2),
+        Text(
+          audit.coreComplete
+              ? 'All your core courses are done.'
+              : '$left left. Tap a course to see what it needs.',
+          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: AppDesign.spacingMd),
+        DegreeWall(
+          audit: audit,
+          titles: widget.titles,
+          units: widget.units,
+          needs: widget.needs,
+          current: widget.current,
+          onOpenCourse: (code) => CourseScreen.open(context, code),
         ),
       ],
     );
     final req = widget.electiveReq;
     String fmtUnits(double u) => u == u.truncateToDouble() ? '${u.toInt()} U' : '${u.toStringAsFixed(1)} U';
     final delTile = _stat(
-      'DELs',
+      'Discipline electives',
       audit.clearedDels,
       scheme.primary,
       subtitle: req != null
@@ -493,7 +539,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
           : fmtUnits(audit.delUnitsCleared),
     );
     final huelTile = _stat(
-      'HUELs',
+      'Humanities electives',
       audit.clearedHuels,
       scheme.tertiary,
       subtitle: req != null
@@ -501,7 +547,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
           : fmtUnits(audit.huelUnitsCleared),
     );
     final opelTile = _stat(
-      'OPELs',
+      'Open electives',
       audit.clearedOpels,
       scheme.secondary,
       subtitle: req != null
@@ -554,21 +600,14 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
 
     return TabulrSurface(
       padding: const EdgeInsets.all(AppDesign.spacingLg),
-      child: wide
-          ? Row(
-              children: [
-                Expanded(flex: 5, child: progress),
-                const SizedBox(width: AppDesign.spacingLg),
-                Expanded(flex: 6, child: stats),
-              ],
-            )
-          : Column(
-              children: [
-                progress,
-                const SizedBox(height: AppDesign.spacingLg),
-                stats,
-              ],
-            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          progress,
+          const SizedBox(height: AppDesign.spacingLg),
+          stats,
+        ],
+      ),
     );
   }
 
@@ -594,7 +633,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
           ),
           Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: text.labelSmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -733,7 +772,9 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    'from ${item.overflowFrom}',
+                                    item.overflowFrom == 'DEL'
+                                        ? 'extra discipline elective'
+                                        : 'from ${item.overflowFrom}',
                                     style: text.labelSmall?.copyWith(
                                       color: scheme.primary,
                                       fontSize: 12,
@@ -789,7 +830,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
     }
 
     final delCard = groupCard(
-      title: 'Discipline (DEL)',
+      title: 'Discipline',
       icon: Icons.school_outlined,
       color: scheme.primary,
       items: audit.delCourses,
@@ -797,7 +838,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
       target: req?.delTargetLabel,
     );
     final huelCard = groupCard(
-      title: 'Humanities (HUEL)',
+      title: 'Humanities',
       icon: Icons.library_books_outlined,
       color: scheme.tertiary,
       items: audit.huelCourses,
@@ -805,7 +846,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
       target: req?.huelTargetLabel,
     );
     final opelCard = groupCard(
-      title: 'Open (OPEL)',
+      title: 'Open',
       icon: Icons.explore_outlined,
       color: scheme.secondary,
       items: audit.opelCourses,

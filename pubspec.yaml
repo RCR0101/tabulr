@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.5.183+287
+version: 2.5.184+288
 
 environment:
   sdk: ^3.7.0
@@ -102,9 +102,6 @@ flutter:
   assets:
     - assets/fonts/SpaceGrotesk-OFL.txt
     - assets/course_descriptions.json
-    - images/full_logo_bg.png
-    - images/logo_bg.png
-    - images/logo_nobg.png
     # Claude and OpenAI marks, from Simple Icons (CC0). White, tinted in code.
     - images/mark_claude.png
     - images/mark_openai.png

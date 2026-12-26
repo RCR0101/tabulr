@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_typeahead/flutter_typeahead.dart';
-import '../constants/app_constants.dart';
 import '../services/data/exam_seating_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/config_service.dart';
@@ -26,6 +25,7 @@ import 'course_screen.dart';
 import '../widgets/tutorial_service.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/common/app_dropdown.dart';
+import '../widgets/exam_seat_card.dart';
 
 /// A combined exam's code with its slash restored for display. The stored id
 /// uses a hyphen.
@@ -550,11 +550,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   }
 
   Widget _buildCompactDashboard() {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final duration =
-        reduceMotion ? Duration.zero : AppDesign.animDurationNormal;
     final sortedCourses = List<ExamSeating>.from(_selectedCourses)
       ..sort((a, b) => _compareExamDates(a.examDate, b.examDate));
+    final next = _nextWithRoom(sortedCourses);
 
     return RefreshIndicator(
       onRefresh: _reloadExamData,
@@ -587,7 +585,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
-                  (context, index) => _examCard(sortedCourses[index], duration),
+                  (context, index) => _examCard(sortedCourses[index], next),
                   childCount: sortedCourses.length,
                 ),
               ),
@@ -700,7 +698,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                     trailing:
                         exam.examDate.isNotEmpty
                             ? Text(
-                              _examDayLabel(exam.examDate) ?? exam.examDate,
+                              examDayLabel(exam.examDate) ?? exam.examDate,
                               style: TextStyle(
                                 color: scheme.primary,
                                 fontSize: 12,
@@ -845,120 +843,13 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     }
   }
 
-  /// "24 Nov" from a parseable exam date, else null.
-  String? _examDayLabel(String raw) {
-    final dt = parseExamDate(raw);
-    return dt == null ? null : formatDayMonth(dt);
-  }
-
-  /// The session token — AN/FN, or a start time like "9:30 AM" — else null.
-  String? _sessionLabel(String raw) {
-    final u = raw.toUpperCase();
-    if (RegExp(r'\bAN\b').hasMatch(u)) return 'AN';
-    if (RegExp(r'\bFN\b').hasMatch(u)) return 'FN';
-    final t = RegExp(
-      r'\d{1,2}:\d{2}\s*(AM|PM)',
-      caseSensitive: false,
-    ).firstMatch(raw);
-    return t?.group(0)?.replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
-  }
-
-  /// Days-until label; null once the exam is in the past or unparseable.
-  ({String text, bool urgent})? _countdown(String raw) {
-    final dt = parseExamDate(raw);
-    if (dt == null) return null;
-    final now = DateTime.now();
-    final days =
-        DateTime(
-          dt.year,
-          dt.month,
-          dt.day,
-        ).difference(DateTime(now.year, now.month, now.day)).inDays;
-    if (days < 0) return null;
-    if (days == 0) return (text: 'today', urgent: true);
-    if (days == 1) return (text: 'tomorrow', urgent: true);
-    return (text: 'in $days days', urgent: days <= 3);
-  }
-
-  /// A small rounded pill used for the date / session / countdown metadata.
-  Widget _metaChip(IconData? icon, String label, {Color? fg, Color? bg}) {
-    final scheme = Theme.of(context).colorScheme;
-    final foreground = fg ?? scheme.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: bg ?? scheme.surfaceContainerHighest,
-        borderRadius: AppDesign.chipBorderRadius(context),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: foreground),
-            const SizedBox(width: 5),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: foreground,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The room-lookup result strip (found / not-found), tinted by [color].
-  Widget _resultBox({
-    required IconData icon,
-    required Color color,
-    required String title,
-    required String subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: color.withValues(alpha: 0.9),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSelectedCourses({EdgeInsets padding = EdgeInsets.zero}) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final duration =
         reduceMotion ? Duration.zero : AppDesign.animDurationNormal;
     final sortedCourses = List<ExamSeating>.from(_selectedCourses)
       ..sort((a, b) => _compareExamDates(a.examDate, b.examDate));
+    final next = _nextWithRoom(sortedCourses);
 
     return AnimatedSwitcher(
       duration: duration,
@@ -975,7 +866,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
           itemBuilder: (context, index) {
             if (index == 0) return _sectionHeader();
             if (sortedCourses.isEmpty) return _emptyExamPlan();
-            return _examCard(sortedCourses[index - 1], duration);
+            return _examCard(sortedCourses[index - 1], next);
           },
         ),
       ),
@@ -1083,211 +974,42 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     );
   }
 
-  Widget _examCard(ExamSeating course, Duration duration) {
-    final scheme = Theme.of(context).colorScheme;
-    final room = _searchResults[course.courseCode];
-    final hasSearched = _searchResults.containsKey(course.courseCode);
-    final date = parseExamDate(course.examDate);
-    final dayLabel = _examDayLabel(course.examDate);
-    final session = _sessionLabel(course.examDate);
-    final countdown = _countdown(course.examDate);
+  /// The next exam, when its room is known: shown as the slip.
+  String? _nextWithRoom(List<ExamSeating> sorted) =>
+      sorted
+          .where(
+            (e) =>
+                _searchResults[e.courseCode] != null &&
+                daysToExam(e.examDate, DateTime.now()) != null,
+          )
+          .firstOrNull
+          ?.courseCode;
+
+  Widget _examCard(ExamSeating course, String? next) {
     // One paper can be shared by several course codes.
     final codes = examCourseCodes(course.courseCode).toList();
-
-    return Container(
+    return ExamSeatCard(
       key: ValueKey(course.courseCode),
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: AppDesign.cardColor(context),
-        borderRadius: AppDesign.cardBorderRadius(context),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.shadow.withValues(alpha: 0.035),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+      exam: course,
+      title: displayExamCode(course.courseCode),
+      room: _searchResults[course.courseCode],
+      searched: _searchResults.containsKey(course.courseCode),
+      slip: course.courseCode == next,
+      onRemove: () => _removeCourse(course),
+      actions: [
+        if (AppDestinations.of(DrawerScreen.acadDrives).isVisible)
+          TextButton.icon(
+            onPressed: () => AppShell.openAcadDrives(codes.first),
+            icon: const Icon(Icons.folder_open_outlined, size: 18),
+            label: const Text('Past papers & notes'),
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (date != null) ...[
-                  _dateTile(date),
-                  const SizedBox(width: 14),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        displayExamCode(course.courseCode),
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      if (course.courseTitle.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          course.courseTitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                      if (dayLabel != null ||
-                          session != null ||
-                          countdown != null) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            if (date == null && dayLabel != null)
-                              _metaChip(
-                                Icons.calendar_today_outlined,
-                                dayLabel,
-                              ),
-                            if (session != null)
-                              _metaChip(
-                                null,
-                                session,
-                                fg: scheme.onPrimaryContainer,
-                                bg: scheme.primaryContainer,
-                              ),
-                            if (countdown != null)
-                              _metaChip(
-                                Icons.schedule_rounded,
-                                countdown.text,
-                                fg:
-                                    countdown.urgent
-                                        ? AppDesign.warning(context)
-                                        : scheme.onSurfaceVariant,
-                                bg:
-                                    countdown.urgent
-                                        ? AppDesign.warning(
-                                          context,
-                                        ).withValues(alpha: 0.12)
-                                        : scheme.surfaceContainerHighest,
-                              ),
-                          ],
-                        ),
-                      ] else if (course.examDate.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        _metaChip(Icons.event_outlined, course.examDate),
-                      ],
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  color: scheme.onSurfaceVariant,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _removeCourse(course),
-                  tooltip: 'Remove course',
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  if (AppDestinations.of(DrawerScreen.acadDrives).isVisible)
-                    TextButton.icon(
-                      onPressed: () => AppShell.openAcadDrives(codes.first),
-                      icon: const Icon(Icons.folder_open_outlined, size: 18),
-                      label: const Text('Past papers & notes'),
-                    ),
-                  for (final code in codes)
-                    TextButton.icon(
-                      onPressed: () => CourseScreen.open(context, code),
-                      icon: const Icon(Icons.info_outline_rounded, size: 18),
-                      label: Text(
-                        codes.length == 1 ? 'Course details' : '$code details',
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            AnimatedSize(
-              duration: duration,
-              curve: Curves.easeOutCubic,
-              child: AnimatedSwitcher(
-                duration: duration,
-                child:
-                    !hasSearched
-                        ? const SizedBox.shrink(key: ValueKey('not-searched'))
-                        : Padding(
-                          key: ValueKey(
-                            room == null ? 'not-found' : 'room-found',
-                          ),
-                          padding: const EdgeInsets.only(top: 14),
-                          child:
-                              room != null
-                                  ? _resultBox(
-                                    icon: Icons.check_circle_rounded,
-                                    color: AppDesign.success(context),
-                                    title: 'Room ${room.roomNo}',
-                                    subtitle:
-                                        switch ((room.idFrom, room.idTo)) {
-                                          (final from?, final to?) =>
-                                            'IDs $from to $to',
-                                          _ => 'Everyone taking this course',
-                                        },
-                                  )
-                                  : _resultBox(
-                                    icon: Icons.warning_amber_rounded,
-                                    color: AppDesign.warning(context),
-                                    title: 'No room found',
-                                    subtitle:
-                                        'Your ID is not in this course\'s seating list',
-                                  ),
-                        ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _dateTile(DateTime date) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: 72,
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: scheme.primary,
-        borderRadius: AppDesign.cardBorderRadius(context),
-      ),
-      child: Column(
-        children: [
-          Text(
-            '${date.day}',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: scheme.onPrimary,
-              fontWeight: FontWeight.w800,
-              fontSize: 26,
-              height: 1,
-            ),
+        for (final code in codes)
+          TextButton.icon(
+            onPressed: () => CourseScreen.open(context, code),
+            icon: const Icon(Icons.info_outline_rounded, size: 18),
+            label: Text(codes.length == 1 ? 'Course details' : '$code details'),
           ),
-          const SizedBox(height: 4),
-          Text(
-            DayConstants.monthNames[date.month].toUpperCase(),
-            style: TextStyle(
-              color: scheme.onPrimary.withValues(alpha: 0.82),
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
-              letterSpacing: 0.7,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

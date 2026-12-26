@@ -13,6 +13,7 @@ import '../services/ui/responsive_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/core/clash_detector.dart';
 import '../utils/design_constants.dart';
+import 'week_print.dart';
 
 class CourseListWidget extends StatelessWidget {
   final List<Course> courses;
@@ -358,6 +359,7 @@ class CourseListWidget extends StatelessWidget {
               onShortlist == null
                   ? null
                   : () => onShortlist!(course.courseCode),
+          selectedSections: selectedSections,
           buildSectionStates: () => _buildSectionStates(course),
           onToggle:
               (sectionId, isSelected) =>
@@ -436,6 +438,7 @@ class _CourseCard extends StatefulWidget {
     this.covers,
     this.shortlisted = false,
     this.onShortlist,
+    required this.selectedSections,
     required this.buildSectionStates,
     required this.onToggle,
     required this.onPreview,
@@ -456,6 +459,8 @@ class _CourseCard extends StatefulWidget {
   final String? covers;
   final bool shortlisted;
   final VoidCallback? onShortlist;
+  /// The week so far, drawn behind each section's own hours.
+  final List<SelectedSection> selectedSections;
   final List<_SectionState> Function() buildSectionStates;
   final void Function(String sectionId, bool isSelected) onToggle;
   final void Function(_SectionState state) onPreview;
@@ -902,6 +907,22 @@ class _CourseCardState extends State<_CourseCard> {
       ),
       child: Row(
         children: [
+          if (!section.isUnscheduled) ...[
+            // The words beside it say the same, so it is silent.
+            WeekPrint(
+              sections: widget.selectedSections,
+              candidates: [
+                SelectedSection(
+                  courseCode: course.courseCode,
+                  sectionId: section.sectionId,
+                  section: section,
+                ),
+              ],
+              tile: const Size(8, 5),
+              semanticLabel: '',
+            ),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -932,7 +953,6 @@ class _CourseCardState extends State<_CourseCard> {
                           fontSize: 12,
                           color: textColor.withValues(alpha: 0.85),
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],

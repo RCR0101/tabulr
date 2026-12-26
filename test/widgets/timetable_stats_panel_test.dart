@@ -110,7 +110,7 @@ void main() {
     );
     await tester.tap(find.text('Exams'));
     await tester.pumpAndSettle();
-    expect(find.text('next day'), findsOneWidget);
+    expect(find.text('Next day'), findsOneWidget);
     expect(find.text('2 days free'), findsOneWidget);
     expect(find.text('2 exams in 2 days, from 10 Mar'), findsOneWidget);
   });

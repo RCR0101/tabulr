@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../models/course.dart';
+import '../models/timetable.dart';
 import '../models/timetable_constraints.dart';
 import '../services/core/timetable_ranker.dart';
 import '../utils/design_constants.dart';
+import 'timetable/course_palette.dart';
+import 'week_print.dart';
 import 'common/app_dialog.dart';
 import 'common/app_button.dart';
 
@@ -142,78 +145,26 @@ class GeneratedTimetableCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Course sections with details
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: timetable.sections.map((section) {
-                final isOptional = timetable.optionalCourseCodes.contains(section.courseCode);
-                final schedule = TimeSlotInfo.getFormattedSchedule(section.section.schedule);
-                final instructor = section.section.instructor;
-                final shortInstructor = instructor.length > 20 ? '${instructor.substring(0, 18)}…' : instructor;
-
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isOptional
-                        ? Theme.of(context).colorScheme.tertiaryContainer.withValues(alpha: AppDesign.opacityLow)
-                        : Theme.of(context).colorScheme.primaryContainer.withValues(alpha: AppDesign.opacityLow),
-                    borderRadius: AppDesign.innerBorderRadius(context),
-                    border: Border.all(
-                      color: isOptional
-                          ? Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.3)
-                          : Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Column(
+            LayoutBuilder(
+              builder: (context, box) {
+                final print = WeekPrint(
+                  sections: _selected,
+                  tile: const Size(19, 12),
+                  dayLetters: true,
+                );
+                if (box.maxWidth < 480) {
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${section.courseCode} - ${section.sectionId}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isOptional
-                              ? Theme.of(context).colorScheme.tertiary
-                              : Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                      if (shortInstructor.isNotEmpty)
-                        Text(shortInstructor, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: AppDesign.opacityMedium))),
-                      if (schedule.isNotEmpty)
-                        Text(schedule, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                    ],
-                  ),
+                    spacing: 12,
+                    children: [print, _sections(context)],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 18,
+                  children: [print, Expanded(child: _sections(context))],
                 );
-              }).toList(),
-            ),
-
-            const SizedBox(height: 12),
-
-            Text(
-              'Hours per day:',
-              style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: AppDesign.opacityMedium)),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: DayOfWeek.values.map((day) {
-                final hours = timetable.hoursPerDay[day] ?? 0;
-                return Expanded(
-                  child: Column(
-                    children: [
-                      Text(day.name, style: const TextStyle(fontSize: 12)),
-                      Text(
-                        hours.toString(),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: hours > 6 ? AppDesign.danger(context) : AppDesign.success(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
+              },
             ),
 
             const SizedBox(height: 12),
@@ -251,6 +202,62 @@ class GeneratedTimetableCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  List<SelectedSection> get _selected => [
+    for (final s in timetable.sections)
+      SelectedSection(
+        courseCode: s.courseCode,
+        sectionId: s.sectionId,
+        section: s.section,
+      ),
+  ];
+
+  /// Every section, its colour matching the week beside it.
+  Widget _sections(BuildContext context) {
+    final palette = CoursePalette.forSections(context, _selected);
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: timetable.sections.map((section) {
+        final isOptional = timetable.optionalCourseCodes.contains(section.courseCode);
+        final schedule = TimeSlotInfo.getFormattedSchedule(section.section.schedule);
+        final instructor = section.section.instructor;
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: isOptional
+                ? Theme.of(context).colorScheme.tertiaryContainer.withValues(alpha: AppDesign.opacityLow)
+                : Theme.of(context).colorScheme.primaryContainer.withValues(alpha: AppDesign.opacityLow),
+            borderRadius: AppDesign.innerBorderRadius(context),
+            border: Border.all(
+              color: isOptional
+                  ? Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.3)
+                  : Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${section.courseCode} - ${section.sectionId}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.colorFor(section.courseCode),
+                ),
+              ),
+              if (instructor.isNotEmpty)
+                Text(instructor, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: AppDesign.opacityMedium))),
+              if (schedule.isNotEmpty)
+                Text(schedule, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            ],
+          ),
+        );
+      }).toList(),
     );
   }
 

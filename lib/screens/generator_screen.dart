@@ -16,6 +16,7 @@ import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/common/tabulr_mark.dart';
 
 /// How the editor should consume a chosen generated timetable.
 enum GeneratorApplyMode { applyToCurrent, saveAsNew }
@@ -221,9 +222,7 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  CircularProgressIndicator(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+                  const TileLoader(),
                   const SizedBox(height: 16),
                   Text(
                     'Loading courses…',

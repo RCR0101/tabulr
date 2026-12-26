@@ -13,7 +13,9 @@ import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
 import 'course_palette.dart';
 import '../section_preview.dart';
+import 'section_drag.dart';
 import 'timetable_blocks.dart';
+import 'timetable_ghosts.dart';
 
 /// Which cell fields a block should render. Enumerated rather than
 /// stringly-keyed so an unknown field is a compile error, not a silent no-op.
@@ -274,8 +276,9 @@ class _TimetableGridState extends State<TimetableGrid>
             : Stack(
                 children: [
                   _buildBody(context, blocks, geometry),
+                  // Low down, where a drop is least likely to be aimed.
                   Positioned(
-                    top: 8,
+                    bottom: 8,
                     left: 0,
                     right: 0,
                     child: _ghostBanner(context, blocks),
@@ -700,6 +703,10 @@ class _TimetableGridState extends State<TimetableGrid>
       final height =
           geo.vertical ? geo.rowExtent * span : geo.rowExtent * share;
       children.add(Positioned(
+        // A class being dragged keeps its place when other sections appear.
+        key: ValueKey(
+          '${instead.containsKey(block) ? 'instead' : 'at'}-${block.sectionKey}-${block.startHour}-${block.endHour}',
+        ),
         top: geo.vertical ? along * geo.rowExtent : laid.lane * height,
         left: geo.vertical ? laid.lane * width : along * geo.columnExtent,
         width: width,
@@ -739,7 +746,7 @@ class _TimetableGridState extends State<TimetableGrid>
           final count = _alternativesFor(source).length;
           final label = count == 0
               ? 'No other ${source.slot.sectionId[0]} sections for ${source.slot.courseCode}'
-              : 'Other sections of ${source.slot.courseCode} · tap one to switch';
+              : 'Other sections of ${source.slot.courseCode} · tap one, or drop on it';
           banner = Center(
             key: ValueKey('ghost-banner-${source.sectionKey}'),
             child: Material(
@@ -759,12 +766,14 @@ class _TimetableGridState extends State<TimetableGrid>
                       color: scheme.onInverseSurface,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onInverseSurface,
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onInverseSurface,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -792,7 +801,7 @@ class _TimetableGridState extends State<TimetableGrid>
               opacity: animation,
               child: SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(0, -0.15),
+                  begin: const Offset(0, 0.15),
                   end: Offset.zero,
                 ).animate(animation),
                 child: child,
@@ -842,14 +851,15 @@ class _TimetableGridState extends State<TimetableGrid>
         startHour: start,
         endHour: end,
         slot: source.slot,
-      )] = _GhostTiles(
+      )] = GhostTiles(
         children: [
           for (final section in sections)
-            _GhostCard(
+            GhostCard(
               key: ValueKey('ghost-${section.sectionId}-$day-$start'),
               section: section,
               accent: accent,
               clashes: clashes,
+              from: source.sectionKey,
               onTap: () {
                 widget.onSectionSwap!(
                   source.slot.courseCode,
@@ -893,7 +903,7 @@ class _TimetableGridState extends State<TimetableGrid>
     for (final entry in section.schedule) {
       if (!entry.days.contains(day) || entry.hours.isEmpty) continue;
       for (final (start, end) in _runs(entry.hours)) {
-        final card = _GhostCard(
+        final card = GhostCard(
           key: ValueKey('preview-${section.sectionId}-$day-$start'),
           section: section,
           courseCode: course.courseCode,
@@ -920,7 +930,7 @@ class _TimetableGridState extends State<TimetableGrid>
           ),
         )] =
             day == firstDay && tiles.isEmpty
-                ? _ScrollIntoView(key: ValueKey(preview), child: card)
+                ? ScrollIntoView(key: ValueKey(preview), child: card)
                 : card;
       }
     }
@@ -989,6 +999,8 @@ class _TimetableGridState extends State<TimetableGrid>
           incompleteWarning: warning,
           clashPulse: clashPulse,
           isGhostSource: focus.ghostKey == block.sectionKey,
+          isQuiet:
+              focus.ghostKey != null && focus.ghostKey != block.sectionKey,
           onAlternatives: _canGhost ? () => _toggleGhosts(block) : null,
           onEnter: () => _focus.value = _focus.value.copyWith(hoveredKey: block.sectionKey),
           onExit: () {
@@ -1000,6 +1012,7 @@ class _TimetableGridState extends State<TimetableGrid>
             _selectSection(block.sectionKey);
             widget.onSlotTap?.call(block);
           },
+          onDragCancel: () => _selectSection(null),
           onRemove: widget.onRemoveSection == null
               ? null
               : () => widget.onRemoveSection!(block.slot.courseCode, block.slot.sectionId),
@@ -1261,9 +1274,11 @@ class _BlockCard extends StatelessWidget {
     required this.onEnter,
     required this.onExit,
     required this.onTap,
+    required this.onDragCancel,
     required this.onRemove,
     this.clashPulse,
     this.isGhostSource = false,
+    this.isQuiet = false,
     this.onAlternatives,
   });
 
@@ -1281,6 +1296,7 @@ class _BlockCard extends StatelessWidget {
   final VoidCallback onEnter;
   final VoidCallback onExit;
   final VoidCallback onTap;
+  final VoidCallback onDragCancel;
   final VoidCallback? onRemove;
 
   /// Non-null while this block shares its cell with another section.
@@ -1289,7 +1305,11 @@ class _BlockCard extends StatelessWidget {
   /// True while this block's alternatives are being shown as ghosts.
   final bool isGhostSource;
 
-  /// Long-press (or the hover chip) to show the course's other sections.
+  /// True while another class's sections are showing: it steps back, but its
+  /// words stay dark enough to read.
+  final bool isQuiet;
+
+  /// Long-press, a drag or the hover chip to show the course's other sections.
   final VoidCallback? onAlternatives;
 
   bool _shows(TimetableField field) => visibleFields.contains(field);
@@ -1299,12 +1319,16 @@ class _BlockCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final slot = block.slot;
+    final accent =
+        isQuiet ? scheme.onSurface.withValues(alpha: 0.75) : this.accent;
 
     final inset = height < 44 ? 1.5 : 2.5;
     final metrics = _CardMetrics.forHeight(height, textScaler);
 
     final emphasis = isSelected ? 0.10 : (isHovered ? 0.06 : 0.0);
-    final fill = accent.withValues(alpha: (isDark ? 0.16 : 0.10) + emphasis);
+    final fill = accent.withValues(
+      alpha: isQuiet ? 0.05 : (isDark ? 0.16 : 0.10) + emphasis,
+    );
 
     // Hover never fires for a finger, so selection shows the button too. A thin
     // lane fits only one: close while other sections show, else remove.
@@ -1441,6 +1465,7 @@ class _BlockCard extends StatelessWidget {
                             (narrow ? metrics.codeLine : 0),
                         constraints.maxWidth,
                       ),
+                      accent: accent,
                       stackCode: narrow,
                       codeInset: narrow ? 0 : reserved,
                     ),
@@ -1489,12 +1514,33 @@ class _BlockCard extends StatelessWidget {
         onEnter: (_) => onEnter(),
         onExit: (_) => onExit(),
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          onLongPress: onAlternatives,
-          child: card,
+        child: _draggable(
+          GestureDetector(
+            onTap: onTap,
+            onLongPress: onAlternatives,
+            child: card,
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _draggable(Widget child) {
+    final toggle = onAlternatives;
+    if (toggle == null) return child;
+    return SectionDrag(
+      sectionKey: block.sectionKey,
+      isShowing: isGhostSource,
+      onShow: () => isGhostSource ? null : toggle(),
+      onHide: onDragCancel,
+      onClick: onTap,
+      feedback: SectionTile(
+        block: block,
+        color: accent,
+        width: width,
+        height: height,
+      ),
+      child: child,
     );
   }
 
@@ -1540,6 +1586,7 @@ class _BlockCard extends StatelessWidget {
     ColorScheme scheme,
     _CardMetrics metrics,
     _ContentPlan plan, {
+    required Color accent,
     required double codeInset,
     required bool stackCode,
   }) {
@@ -1639,206 +1686,6 @@ class _BlockCard extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Splits one slot between the sections that meet in it: side by side, then in
-/// rows.
-class _GhostTiles extends StatelessWidget {
-  const _GhostTiles({required this.children});
-
-  final List<Widget> children;
-
-  /// Enough for a section id like "T10".
-  static const double _minWidth = 36;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, box) {
-          final columns = (box.maxWidth ~/ _minWidth).clamp(1, children.length);
-          return Column(
-            children: [
-              for (var i = 0; i < children.length; i += columns)
-                Expanded(
-                  child: Row(
-                    children: [
-                      for (final child in children.skip(i).take(columns))
-                        Expanded(child: child),
-                    ],
-                  ),
-                ),
-            ],
-          );
-        },
-      );
-}
-
-/// Where an alternative section would sit: a dashed card, in the error colour
-/// when it would clash.
-class _GhostCard extends StatelessWidget {
-  const _GhostCard({
-    super.key,
-    required this.section,
-    required this.accent,
-    required this.clashes,
-    this.courseCode,
-    this.onTap,
-  });
-
-  final Section section;
-  final Color accent;
-  final bool clashes;
-
-  /// Named on a preview, whose course may not be on the grid yet.
-  final String? courseCode;
-
-  /// Null on a preview, which is added from the list it came from.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tint = clashes ? scheme.error : accent;
-    final radius =
-        (ThemeGeometry.of(context).cardRadius * 0.75).clamp(4.0, 12.0);
-    return Semantics(
-      label:
-          '${onTap == null ? 'Preview of $courseCode' : 'Switch to'} ${section.sectionId}${clashes ? ', clashes' : ''}',
-      button: onTap != null,
-      child: AppTappable(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(radius),
-          child: Padding(
-            padding: const EdgeInsets.all(1.5),
-            child: CustomPaint(
-              painter: _DashedBorderPainter(
-                color: tint.withValues(alpha: 0.9),
-                fill: tint.withValues(alpha: 0.10),
-                radius: radius,
-              ),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  // Shrinks with its share of the slot rather than cutting the
-                  // id short, which is the one thing that tells these apart.
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (courseCode case final code?)
-                          Text(
-                            code,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.2,
-                              fontWeight: FontWeight.w700,
-                              color: tint,
-                            ),
-                          ),
-                        Text(
-                          section.sectionId,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.2,
-                            fontWeight: FontWeight.w700,
-                            color: tint,
-                          ),
-                        ),
-                        if (clashes)
-                          Text(
-                            'clash',
-                            style: TextStyle(
-                              fontSize: 11,
-                              height: 1.2,
-                              fontWeight: FontWeight.w600,
-                              color: tint,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-    );
-  }
-}
-
-/// Brings a preview into view when it first appears outside the visible part of
-/// the week. Does nothing when it is already on screen.
-class _ScrollIntoView extends StatefulWidget {
-  const _ScrollIntoView({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  State<_ScrollIntoView> createState() => _ScrollIntoViewState();
-}
-
-class _ScrollIntoViewState extends State<_ScrollIntoView> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      for (final policy in [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        if (!mounted) return;
-        await Scrollable.ensureVisible(
-          context,
-          duration:
-              MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : AppDesign.motionFast,
-          alignmentPolicy: policy,
-        );
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
-class _DashedBorderPainter extends CustomPainter {
-  const _DashedBorderPainter({
-    required this.color,
-    required this.fill,
-    required this.radius,
-  });
-
-  final Color color;
-  final Color fill;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(radius),
-    );
-    canvas.drawRRect(rrect, Paint()..color = fill);
-    final path = Path()..addRRect(rrect);
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    const dash = 5.0, gap = 4.0;
-    for (final metric in path.computeMetrics()) {
-      double d = 0;
-      while (d < metric.length) {
-        canvas.drawPath(metric.extractPath(d, d + dash), stroke);
-        d += dash + gap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorderPainter old) =>
-      old.color != color || old.fill != fill || old.radius != radius;
 }
 
 class _PopBadge extends StatefulWidget {
@@ -1951,7 +1798,7 @@ class _ContentPlan {
     var remaining = height - metrics.codeLine;
 
     // Painted lines are slightly taller than `fontSize * height`.
-    const rounding = 0.5;
+    const rounding = 1.0;
 
     bool take(double lineHeight) {
       if (remaining - metrics.gap - lineHeight < rounding) return false;

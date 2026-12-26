@@ -16,6 +16,8 @@ import '../widgets/common/app_tab_bar.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/timetable_widget.dart';
+import '../widgets/week_print.dart';
+import '../widgets/common/tabulr_mark.dart';
 
 /// Asks how many electives of each kind, and offers whole weeks with them in.
 class ElectiveFinderScreen extends StatefulWidget {
@@ -303,7 +305,7 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
         if (found == null)
           const Padding(
             padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: TileLoader()),
           )
         else if (found.problem case final problem?)
           EmptyStateWidget(
@@ -374,44 +376,63 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
           borderColor: selected ? scheme.primary : null,
           onTap: () => setState(() => _week = week),
           padding: const EdgeInsets.all(14),
-          child: Column(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 14,
             children: [
-              for (final (pool, course) in week.electives)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
+              // The words below it say the same, so it is silent.
+              WeekPrint(
+                sections: week.sections,
+                candidates: [
+                  for (final s in week.sections)
+                    if (week.electives.any((e) => e.$2.courseCode == s.courseCode))
+                      s,
+                ],
+                tile: const Size(11, 7),
+                semanticLabel: '',
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (pool, course) in week.electives)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              course.courseTitle,
-                              style: theme.textTheme.titleSmall,
-                            ),
-                            Text(
-                              '${course.courseCode} · ${pool.short} · '
-                              '${_times(week, course)}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    course.courseTitle,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                  Text(
+                                    '${course.courseCode} · ${pool.short} · '
+                                    '${_times(week, course)}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
+                            if (widget.shortlist.contains(course.courseCode))
+                              Icon(
+                                Icons.star_rounded,
+                                size: 18,
+                                color: scheme.primary,
+                                semanticLabel: 'On your shortlist',
+                              ),
                           ],
                         ),
                       ),
-                      if (widget.shortlist.contains(course.courseCode))
-                        Icon(
-                          Icons.star_rounded,
-                          size: 18,
-                          color: scheme.primary,
-                          semanticLabel: 'On your shortlist',
-                        ),
-                    ],
-                  ),
+                    Text(_facts(week.shape), style: theme.textTheme.bodySmall),
+                  ],
                 ),
-              Text(_facts(week.shape), style: theme.textTheme.bodySmall),
+              ),
             ],
           ),
         ),

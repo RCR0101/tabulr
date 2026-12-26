@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
+import '../common/tabulr_mark.dart';
 
 /// The edits a "Timetable changes-N" PDF proposes, checked against the live
 /// timetable, with a tick per row. Rows needing a human start unticked with
@@ -140,7 +141,7 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
     if (changes == null) {
       return const Padding(
         padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: TileLoader()),
       );
     }
     return SizedBox(

@@ -5,6 +5,7 @@ import '../services/ui/theme_service.dart';
 import 'area_accent.dart';
 import '../widgets/app_workspaces.dart';
 import '../widgets/workspace_navigation_scope.dart';
+import '../widgets/common/tabulr_mark.dart';
 
 class AppDesign {
   AppDesign._();
@@ -285,19 +286,8 @@ class AppDesign {
   }
 
   /// Standardized app-logo title (used by the home/timetable list app bars).
-  static Widget appLogo(BuildContext context, {double height = 50}) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: ClipRRect(
-        borderRadius: borderRadiusSm,
-        child: Image.asset(
-          'images/full_logo_bg.png',
-          height: height,
-          fit: BoxFit.contain,
-        ),
-      ),
-    );
-  }
+  static Widget appLogo(BuildContext context, {double height = 32}) =>
+      TabulrWordmark(height: height);
 
   /// Standardized icon + title (+ optional subtitle) app-bar title, with a
   /// tinted icon chip on the leading edge.

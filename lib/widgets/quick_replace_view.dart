@@ -20,6 +20,8 @@ import 'common/app_search_field.dart';
 import 'common/empty_state_widget.dart';
 import 'common/tabulr_surface.dart';
 import 'timetable_widget.dart';
+import 'week_print.dart';
+import 'common/tabulr_mark.dart';
 
 enum _Mode { section, course }
 
@@ -664,7 +666,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
     if (plans == null) {
       return const Padding(
         padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: TileLoader()),
       );
     }
     if (plans.isEmpty) {
@@ -737,6 +739,22 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                             : AppDesign.muted(context),
                   ),
                   const SizedBox(width: 10),
+                  // The words beside it say the same, so it is silent.
+                  WeekPrint(
+                    sections: plan.newSections,
+                    candidates: [
+                      for (final s in plan.newSections)
+                        if (plan.changes.any(
+                          (c) =>
+                              c.courseCode == s.courseCode &&
+                              c.toSectionId == s.sectionId,
+                        ))
+                          s,
+                    ],
+                    tile: const Size(9, 6),
+                    semanticLabel: '',
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

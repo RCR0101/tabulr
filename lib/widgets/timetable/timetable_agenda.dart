@@ -163,7 +163,6 @@ class _DaySection extends StatelessWidget {
 class AgendaRow extends StatelessWidget {
   const AgendaRow({
     super.key,
-    this.tag,
     required this.block,
     required this.accent,
     required this.hasWarning,
@@ -174,8 +173,6 @@ class AgendaRow extends StatelessWidget {
   final CourseBlock block;
   final Color accent;
 
-  /// "Now" or "Next", on today's classes.
-  final String? tag;
   final bool hasWarning;
   final VoidCallback? onTap;
   final VoidCallback? onRemove;
@@ -188,7 +185,7 @@ class AgendaRow extends StatelessWidget {
 
     return Semantics(
       label:
-          '${tag == null ? '' : '$tag: '}${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
+          '${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
       button: true,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 6),
@@ -241,10 +238,6 @@ class AgendaRow extends StatelessWidget {
                             color: scheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
-                        if (tag case final tag?) ...[
-                          const SizedBox(width: 8),
-                          _Tag(tag),
-                        ],
                         if (hasWarning) ...[
                           const SizedBox(width: 6),
                           Icon(

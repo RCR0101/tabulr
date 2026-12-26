@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/timetable.dart';
 import '../utils/design_constants.dart';
+import 'common/tabulr_mark.dart';
 
 /// Banner listing the clashes in the current timetable, collapsed to one line
 /// by default.
@@ -57,8 +58,10 @@ class ClashWarningsWidget extends StatelessWidget {
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       iconColor: accent,
       collapsedIconColor: accent,
-      leading: Icon(hasError ? Icons.error : Icons.warning_amber_rounded,
-          color: accent, size: 20),
+      leading: classCount > 0
+          ? const ClashMark()
+          : Icon(hasError ? Icons.error : Icons.warning_amber_rounded,
+              color: accent, size: 20),
       title: Text(
         summary,
         style: TextStyle(
@@ -84,10 +87,12 @@ class ClashWarningsWidget extends StatelessWidget {
                 color: statusColor.withValues(alpha: 0.1),
                 child: ListTile(
                   dense: true,
-                  leading: Icon(
-                    isError ? Icons.error : Icons.warning,
-                    color: statusColor,
-                  ),
+                  leading: _isClass(warning.type)
+                      ? const ClashMark()
+                      : Icon(
+                          isError ? Icons.error : Icons.warning,
+                          color: statusColor,
+                        ),
                   title: Text(warning.message),
                   subtitle: Text(
                     'Courses: ${warning.conflictingCourses.join(', ')}',
