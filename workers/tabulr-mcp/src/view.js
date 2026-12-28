@@ -14,7 +14,13 @@ export const VIEW_HTML = String.raw`<!doctype html>
 #app:empty{display:none}body:has(#app:empty){padding:0}h1{font-size:15px;margin:0 0 2px}.dim{color:var(--dim)}.small{font-size:12px}.meta{margin:4px 0 8px}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px;cursor:pointer;text-align:left}
 button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-weight:600}button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.open{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600}
+.brand{display:flex;align-items:center;gap:6px;font-weight:700;font-size:16px;letter-spacing:-.6px;margin-bottom:8px}
+.mark{display:grid;grid-template-columns:repeat(5,4px);gap:1px}.mark i{width:4px;height:4px;border-radius:1px}
+.open{background:light-dark(#243dd5,#a5b7ff);color:light-dark(white,#0c1643);border:none;border-radius:10px;font-weight:600;padding:9px 14px}
+.delta{border-left:3px solid light-dark(#243dd5,#a5b7ff);padding:2px 10px;margin:10px 0;overflow-wrap:anywhere}
+.cell.freed{background:repeating-linear-gradient(135deg,var(--soft),var(--soft) 3px,var(--line) 3px,var(--line) 5px)}
+.block.fixed{background:var(--soft);color:var(--dim);border-color:var(--line)}
+body{font-variant-numeric:tabular-nums}
 .grid{display:grid;gap:3px;margin:10px 0}.head{font-size:12px;font-weight:600;text-align:center;padding:2px}.hour{font-size:11px;color:var(--dim);text-align:right;padding:2px 4px 0 0;white-space:nowrap}
 .cell{background:var(--soft);border-radius:4px;min-height:34px}.block{border-radius:6px;padding:4px 6px;font-size:11.5px;line-height:1.25;overflow:hidden;background:var(--fill);border-left:3px solid var(--edge);color:light-dark(#1a1a19,#f5f4ef);z-index:1}
 .block b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.clash{outline:2px solid var(--bad);outline-offset:-2px}.stack{display:flex;flex-direction:column;gap:2px;z-index:1}
@@ -29,7 +35,11 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
   const app = document.getElementById('app');
   const DAYS = [['M','Monday'],['T','Tuesday'],['W','Wednesday'],['Th','Thursday'],['F','Friday'],['S','Saturday']];
   const HOURS = ['8AM','9AM','10AM','11AM','12PM','1PM','2PM','3PM','4PM','5PM','6PM','7PM'];
-  const HUES = [215, 150, 30, 285, 345, 185, 55, 250, 100, 315];
+  // The same sorted course order and accents as the Tabulr comparison view.
+  const ACCENTS = [
+    ['276be7','3b8ce4'],['197a82','35cec0'],['9a6700','d19924'],['7e2ea7','be9cfe'],['015813','9cf687'],
+    ['da1877','e15fa0'],['074cc1','83c9fe'],['26843b','3ab756'],['a92f57','d96c1b'],['b342a3','feb25e']
+  ];
   let data = null, picked = 0, wide = null, next = 1;
   const waiting = new Map();
   const send = (m) => window.parent.postMessage({ jsonrpc: '2.0', ...m }, '*');
@@ -51,13 +61,53 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
     return out;
   }
 
+  function openButton(link, label) {
+    const b = el('button', 'open', label);
+    const fallback = () => b.replaceWith(el('div', 'small', link));
+    b.onclick = () => request('ui/open-link', { url: link }).then((r) => { if (r && r.isError) fallback(); }, fallback);
+    return b;
+  }
+
   function draw() {
     app.textContent = '';
     if (!data) return report();
     const many = data.options || null;
     const tt = many ? many[picked] : data;
+    const brand = el('div', 'brand'), mark = el('span', 'mark');
+    for (let i = 2; i <= 18; i++) {
+      const tile = el('i');
+      if (i === 2) tile.style.gridColumn = '3';
+      const t = Math.min(1, (i % 5 + (3 - Math.floor(i / 5)) * .5) / 5);
+      const rgb = [35 - 4*t, 103 - 59*t, 146 + 95*t];
+      tile.style.background = 'light-dark(rgb(' + rgb.join(',') + '),rgb(' + rgb.map((x) => x*.65+89).join(',') + '))';
+      mark.append(tile);
+    }
+    brand.append(mark, el('span', '', 'tabulr')); app.append(brand);
     app.append(el('h1', '', data.name || (many ? 'Timetables' : 'Timetable')));
     if (data.timetable_for) app.append(el('div', 'dim small', data.timetable_for));
+    if (data.updated_at) app.append(el('div', 'dim small', 'Updated ' + data.updated_at + (data.snapshot_version ? ' · v' + data.snapshot_version : '')));
+    if (!tt || !tt.sections) {
+      if (data.note) app.append(el('div', 'dim small meta', data.note));
+      for (const change of data.changed || []) app.append(el('div', 'delta', change));
+      for (const group of data.changes || []) {
+        app.append(el('b', '', [data.course, group.type, group.now].filter(Boolean).join(' · ')));
+        for (const row of group.fits) {
+          const box = el('div', 'delta');
+          box.append(el('div', '', row.times));
+          for (const section of row.sections) {
+            const id = section.split(' (')[0];
+            const link = row.section_links?.[id] || (row.sections.length === 1 ? row.open_in_tabulr : null);
+            box.append(link?.startsWith('https://tabulr.net/s/') ? openButton(link, section) : el('div', 'small', section));
+          }
+          app.append(box);
+        }
+        for (const row of group.clash) app.append(el('div', 'warn small', row.sections.join(', ') + ' · ' + row.times + ' overlaps ' + row.clashes_with.join(', ')));
+      }
+      for (const clash of data.exam_clashes || []) app.append(el('div', 'warn small', clash));
+      return report();
+    }
+    for (const change of (tt.changed_since_saved || tt.changed || data.changed || [])) app.append(el('div', 'delta', change));
+    if (data.change_history === 'unavailable') app.append(el('div', 'dim small', 'Update history unavailable'));
     if (many && many.length > 1) {
       const tabs = el('div', 'tabs'); tabs.setAttribute('role', 'tablist');
       many.forEach((o, i) => {
@@ -69,30 +119,66 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
       app.append(tabs);
     }
     const meta = [tt.credit_hours != null ? tt.credit_hours + ' credit hours' : tt.units != null ? tt.units + ' units' : null, tt.best_for && !many ? tt.best_for : null].filter(Boolean);
+    const facts = tt.week || tt;
+    if (facts.free_days?.length) meta.push('Free ' + facts.free_days.join(', '));
+    if (facts.days_at_8am != null) meta.push(facts.days_at_8am + ' starts at 8 AM');
+    if (facts.gap_hours != null) meta.push(facts.gap_hours + ' gap hours');
+    if (tt.gap_hours_change != null) meta.push(tt.gap_hours_change === 0 ? 'Same gap hours' : Math.abs(tt.gap_hours_change) + (tt.gap_hours_change > 0 ? ' more' : ' fewer') + ' gap hours');
+    if (tt.gained_free_days?.length) meta.push('Now free on ' + tt.gained_free_days.join(', '));
+    if (tt.lost_free_days?.length) meta.push('No longer free on ' + tt.lost_free_days.join(', '));
     if (meta.length) app.append(el('div', 'dim small meta', meta.join(' · ')));
-    const color = new Map();
-    const items = [];
-    for (const s of tt.sections) {
-      if (!color.has(s.course)) color.set(s.course, HUES[color.size % HUES.length]);
-      for (const [day, from, len] of blocks(s.times)) items.push({ s, day, from, len });
+    if (tt.study) {
+      app.append(el('b', '', 'Common free time · ' + tt.study.duration + ' h'));
+      const rows = Object.entries(tt.study.dates || tt.study.windows).filter(([, slots]) => slots.length);
+      if (!rows.length) app.append(el('div', 'small', 'No shared time found'));
+      for (const [day, slots] of rows) app.append(el('div', 'small', day + ' · ' + slots.join(', ')));
+      if (tt.study.unknown_times) app.append(el('div', 'warn small', 'Some class times are missing'));
+      app.append(el('div', 'small dim', tt.study.note));
     }
+    const changes = tt.moves || data.differences;
+    const source = [];
+    if (changes) {
+      if (data.differences) app.append(el('b', '', changes.length ? 'Plan A → Plan B' : 'Same sections'));
+      for (const move of changes) {
+        const line = el('div', 'delta');
+        line.append(el('b', '', move.course + ' · ' + (move.from || 'Added') + ' → ' + (move.to || 'Removed')));
+        if (move.was) {
+          source.push(...blocks(move.was));
+          line.append(el('div', 'small', move.was.join(', ') + ' → ' + move.now.join(', ')));
+        }
+        if (move.instructor_changed) line.append(el('div', 'dim small', move.previous_instructor && move.instructor ?
+          move.previous_instructor + ' → ' + move.instructor : 'Instructor changes'));
+        app.append(line);
+      }
+    }
+    if (data.note) app.append(el('div', 'dim small', data.note));
+    if (data.search_limited) app.append(el('div', 'dim small', 'Search limit reached. More repairs may exist.'));
+    const all = (many || [tt]).flatMap((o) => o.sections);
+    const color = new Map([...new Set(all.map((s) => s.course))].sort().map((c, i) => [c, ACCENTS[i % ACCENTS.length]]));
+    const extent = [...all.flatMap((s) => blocks(s.times)), ...source];
+    const items = tt.sections.flatMap((s) => blocks(s.times).map(([day, from, len]) => ({ s, day, from, len })));
+    const before = data.differences ? many[1 - picked].sections.flatMap((s) => blocks(s.times)) : source;
+    const freed = (day, h) => before.some(([d, start, n]) => day === d && h >= start && h < start + n)
+      && !items.some((x) => x.day === day && h >= x.from && h < x.from + x.len);
     const hits = (a) => items.some((b) => b !== a && b.day === a.day && b.from < a.from + a.len && a.from < b.from + b.len);
     const card = (x, cls, extra) => {
-      const b = el('div', 'block' + cls + (hits(x) ? ' clash' : ''));
+      const fixed = changes && !changes.some((m) => m.course === x.s.course && (m.to === x.s.section || m.from === x.s.section));
+      const b = el('div', 'block' + cls + (hits(x) ? ' clash' : fixed ? ' fixed' : ''));
       paint(b, color.get(x.s.course));
-      b.append(el('b', '', x.s.title || x.s.course), el('span', '', [...extra, x.s.section, x.s.room].filter(Boolean).join(' · ')));
+      b.append(el('b', '', (hits(x) ? '⚠ ' : '') + (x.s.title || x.s.course)), el('span', '', [...extra, x.s.section, x.s.room].filter(Boolean).join(' · ')));
       b.title = [x.s.title, x.s.course, x.s.section, x.s.instructor, x.s.same_time ? 'Same time: ' + x.s.same_time.join(', ') : null].filter(Boolean).join(' · ');
       return b;
     };
-    const days = DAYS.map((_, i) => i).filter((i) => i < 5 || items.some((x) => x.day === i));
+    const days = DAYS.map((_, i) => i).filter((i) => i < 5 || extent.some(([d]) => d === i));
     wide = window.innerWidth >= 560;
     if (items.length && wide) {
-      const lo = Math.min(...items.map((x) => x.from)), hi = Math.max(...items.map((x) => x.from + x.len));
+      const lo = Math.min(...extent.map((x) => x[1])), hi = Math.max(...extent.map((x) => x[1] + x[2]));
+      if (changes?.length) app.append(el('div', 'dim small', 'Grey classes stay put. Stripes mark newly free hours.'));
       const g = el('div', 'grid');
       g.style.gridTemplateColumns = 'auto repeat(' + days.length + ', minmax(0, 1fr))';
       const put = (e, col, row, span) => { e.style.gridColumn = col; e.style.gridRow = row + ' / span ' + (span || 1); g.append(e); };
       days.forEach((d, i) => put(el('div', 'head', DAYS[d][1].slice(0, 3)), i + 2, 1));
-      for (let h = lo; h < hi; h++) { put(el('div', 'hour', HOURS[h]), 1, h - lo + 2); days.forEach((_, i) => put(el('div', 'cell'), i + 2, h - lo + 2)); }
+      for (let h = lo; h < hi; h++) { put(el('div', 'hour', HOURS[h]), 1, h - lo + 2); days.forEach((_, i) => put(el('div', freed(i, h) ? 'cell freed' : 'cell'), i + 2, h - lo + 2)); }
       for (let ci = 0; ci < days.length; ci++) {
         const mine = items.filter((x) => x.day === days[ci]).sort((a, b) => a.from - b.from);
         for (let i = 0; i < mine.length; ) {
@@ -116,8 +202,10 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
       app.append(box);
     }
     const warn = [].concat(
+      tt.draft ? ['Draft · Check these issues before registration'] : [],
+      (tt.times_unknown || []).map((s) => 'Time unknown for ' + s),
       (tt.not_met || []).map((w) => 'Couldn\'t keep ' + w),
-      tt.changed || tt.changed_since_saved || [], tt.class_clashes || [], tt.exam_clashes || [], tt.incomplete || [],
+      tt.not_in_current_timetable || [], tt.class_clashes || [], tt.exam_clashes || [], tt.incomplete || [],
       data.compulsory_missing ? [data.compulsory_missing] : [],
       (data.left_out || []).map((w) => 'Left out: ' + w),
       (data.compulsory_but_not_running || []).length ? ['Not running: ' + data.compulsory_but_not_running.join(', ')] : []
@@ -129,10 +217,7 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
     if (tt.registration && tt.registration.length) app.append(register(tt.registration, color, tt.exam_crunch || []));
     const link = String(tt.open_in_tabulr || '');
     if (link.startsWith('https://tabulr.net/s/')) {
-      const b = el('button', 'open', 'Open in Tabulr');
-      const fallback = () => b.replaceWith(el('div', 'small', link));
-      b.onclick = () => request('ui/open-link', { url: link }).then((r) => { if (r && r.isError) fallback(); }, fallback);
-      app.append(b);
+      app.append(openButton(link, tt.moves ? 'Review a copy in Tabulr' : tt.draft ? 'Open draft in Tabulr' : 'Open in Tabulr'));
     }
     report();
   }
@@ -161,9 +246,9 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
     if (crunch.length) { const f = el('footer', 'small'); crunch.forEach((c) => f.append(el('div', '', c))); box.append(f); }
     return box;
   }
-  function paint(e, hue) {
-    e.style.setProperty('--fill', 'light-dark(hsl(' + hue + ' 70% 92%), hsl(' + hue + ' 30% 24%))');
-    e.style.setProperty('--edge', 'light-dark(hsl(' + hue + ' 55% 42%), hsl(' + hue + ' 55% 62%))');
+  function paint(e, pair) {
+    e.style.setProperty('--edge', 'light-dark(#' + pair[0] + ',#' + pair[1] + ')');
+    e.style.setProperty('--fill', 'color-mix(in srgb, var(--edge) 15%, var(--bg))');
   }
   const report = () => send({ method: 'ui/notifications/size-changed', params: { width: document.documentElement.scrollWidth, height: data ? Math.ceil(document.body.getBoundingClientRect().height) : 0 } });
   function theme(ctx) {
@@ -175,7 +260,7 @@ button[aria-selected=true]{background:var(--soft);border-color:var(--dim);font-w
     let d = null;
     try { d = JSON.parse(result.content.find((c) => c.type === 'text').text); } catch (_) {}
     // A question, an error or a list of names has no week to draw.
-    const usable = d && !result.isError && (d.options ? d.options.length && d.options[0].sections : Array.isArray(d.sections) && d.sections[0] && d.sections[0].times);
+    const usable = d && !result.isError && (Array.isArray(d.changes) || (d.options ? d.options.length && d.options[0].sections : Array.isArray(d.sections) && d.sections[0] && d.sections[0].times));
     data = usable ? d : null; picked = 0; draw();
   }
   window.addEventListener('message', (e) => {

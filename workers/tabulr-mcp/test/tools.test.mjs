@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { Ask, SETTLED, ToolError, askAsText, normCode, parseBranch, resolveCourses } from '../src/names.js';
 import {
-  termOf, validate, coreCourses, forgottenCore, linkIn, checkTerm, searchCourses, getSections, checkTimetable, listElectives, getPrerequisites,
+  termOf, validate, coreCourses, forgottenCore, linkIn, checkTerm, searchCourses, getSections, compareWeeks, checkTimetable, listElectives, getPrerequisites,
   findPastPapers, readFile, shardId, semesterOf, openLink, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
 } from '../src/tools.js';
 
@@ -216,9 +216,12 @@ test('one section is swapped around the rest', () => {
   };
   const now = ['CS F111 L1', 'MATH F111 L1', 'MATH F111 T1'];
   const r = swapSection(s, { sections: now, course: 'maths', type: 'tutorial' });
+  const links = r.changes[0].fits[0].section_links;
+  assert.ok(linkIn([links.T4]).picks.some(([, id]) => id === 'T4'));
+  assert.equal(links.T3, r.changes[0].fits[0].open_in_tabulr);
   assert.deepEqual(r.changes, [{
     type: 'tutorial', now: 'T1 W 10AM',
-    fits: [{ sections: ['T3 (A)', 'T4 (B)'], times: 'Th 11AM', open_in_tabulr: 'https://tabulr.net/s/goa-x.CSF111_L1.MATHF111_L1_T3.833qg9.~My_timetable' }],
+    fits: [{ section_links: links, sections: ['T3 (A)', 'T4 (B)'], times: 'Th 11AM', open_in_tabulr: 'https://tabulr.net/s/goa-x.CSF111_L1.MATHF111_L1_T3.833qg9.~My_timetable' }],
     clash: [{ sections: ['T2 (X)'], times: 'M 8AM', clashes_with: ['Programming (CS F111) L1'] }],
   }]);
   const add = swapSection(s, { sections: ['CS F111 L1'], course: 'maths' });
@@ -242,6 +245,21 @@ test('the week is asked about once, and only if nothing was said', () => {
 test('a course not offered says so, and a typo gets suggestions', () => {
   err(() => getSections(snap, { courses: ['CS F211'] }), /^Data Structures & Algorithms \(CS F211\) is not offered at Hyderabad/);
   err(() => getSections(snap, { courses: ['CS F2l2'] }), /Did you mean Database Systems \(CS F212\)/);
+});
+
+test('one practical per course on typed picks, links and swaps', () => {
+  const sections = ['DBMS L1', 'DBMS P1', 'CS F212 P2'];
+  const linked = [['CSF212', 'L1'], ['CSF212', 'P1'], ['CSF212', 'P2']];
+  for (const input of [sections, linked]) {
+    err(() => checkTimetable(snap, { sections: input }), /P1.*P2/);
+    err(() => swapSection(snap, { sections: input, course: 'DBMS' }), /P1.*P2/);
+  }
+  const clean = checkTimetable(snap, { sections: ['DBMS L1', 'DBMS P1', 'CS F212 P1'] });
+  assert.equal(clean.sections.length, 2);
+  assert.equal(clean.draft, false);
+  const partial = checkTimetable(snap, { sections: ['DBMS L1'] });
+  assert.equal(partial.draft, true);
+  assert.equal(partial.clash_free, true);
 });
 
 test('check_timetable finds class clashes, exam clashes and missing types', () => {
@@ -564,4 +582,87 @@ test('a file is read in parts, and a scan says so', () => {
   assert.equal(readFile('Q1').parts, undefined);
   err(() => readFile(long, 3), /has 2 parts/);
   err(() => readFile(null), /scan/);
+});
+
+const registrationWeek = ['DBMS L1', 'DBMS P1', 'OOP L1', 'OOP P3', 'LICS L1', 'LICS T2'];
+
+test('the Flutter repair engine gives three checked, exact copies and respects locks', () => {
+  for (const campus of ['hyderabad', 'goa', 'pilani']) {
+    // The same controlled schedule under each campus's exam clock.
+    const site = { ...snap, campus };
+    const swap = (params) => swapSection(site, { sections: registrationWeek, course: 'DBMS', type: 'practical', ...params }, {});
+    assert.deepEqual(swap({}).changes[0].fits, []);
+    const unavailable = ['P1'];
+    const { options, search_limited } = swap({ unavailable });
+    assert.equal(search_limited, false);
+    assert.deepEqual(options.map((o) => o.moves[1].to).sort(), ['P1', 'P2', 'P5']);
+    for (const option of options) {
+      assert.equal(option.units, 11);
+      assert.equal(option.draft, false);
+      assert.equal(option.sections.length, 6);
+      assert.match(option.exam_crunch[0], /2 midsems on Wed 7 Oct/);
+      assert.deepEqual(option.moves.map((m) => [m.course, m.from, m.requested, m.instructor_changed]),
+        [['CS F212', 'P1', true, true], ['CS F213', 'P3', false, true]]);
+      assert.equal(option.moves[0].to, 'P2');
+      assert.deepEqual(linkIn([option.open_in_tabulr]).picks.map(([c, id]) => [normCode(c), id]), option.registration.flatMap((r) => r.sections.map((id) => [r.code, id])));
+      assert.equal(option.registration_table, undefined);
+    }
+    const fixed = swap({ unavailable, locked: ['OOP'] });
+    assert.equal(fixed.options.length, 0);
+    assert.deepEqual(fixed.unlock_to_review, ['CS F213']);
+    assert.equal(swap({ unavailable, maxAdditionalChanges: 0 }).options.length, 0);
+    err(() => swap({ unavailable: ['P9'] }), /unavailable/);
+  }
+});
+
+test('comparison separates section differences from hours, including a tie', () => {
+  const alt = ['DBMS L1', 'DBMS P2', 'OOP L1', 'OOP P1', 'LICS L1', 'LICS T2'];
+  const { options, differences } = compareWeeks(snap, registrationWeek, alt, {});
+  assert.equal(differences.length, 2);
+  assert.ok(differences.every((c) => c.instructor_changed));
+  assert.equal(options[0].gap_hours, options[1].gap_hours);
+  assert.deepEqual(options[0].hours_per_day, options[1].hours_per_day);
+});
+
+test('study windows use all plans, skip weekends and exclude the exam date', () => {
+  const q = { sections: registrationWeek, from: '2026-10-03', before: '2026-10-07', duration: 2 };
+  const { study } = checkTimetable(snap, q, {}, { snap, sections: ['DBMS L1', 'DBMS P3'] });
+  assert.deepEqual(Object.keys(study.dates), ['2026-10-05', '2026-10-06']);
+  assert.deepEqual(study.dates['2026-10-06'], ['11AM–1PM', '3PM–5PM', '4PM–6PM']);
+  err(() => checkTimetable(snap, { ...q, from: '2026-09-31' }), /real/);
+  err(() => checkTimetable(snap, { ...q, before: '2026-11-30' }), /31 days/);
+});
+
+test('required lab exclusions, lunch and units survive the compiled generator', async () => {
+  const build = async (args) => {
+    const req = generateRequest(snap, { mandatory: ['DBMS'], ...args });
+    const out = JSON.parse(await globalThis.tabulrGenerate(JSON.stringify(snap.courses), JSON.stringify(req)));
+    return out.error || describeOptions(snap, out, req).options;
+  };
+  assert.match(await build({ maxCredits: 3 }), /Mandatory load/);
+  assert.match(await build({ blockedLabs: ['T 7', 'Th 7', 'T 2'] }), /time exclusions/);
+  err(() => generateRequest(snap, { mandatory: ['DBMS'], blockedTimes: ['X 2'] }), /slot/);
+  for (const o of await build({ requireLunch: true, maxCredits: 4 })) {
+    assert.deepEqual(o.registration[0].sections, ['L1', 'P3']);
+    assert.equal(o.registration[0].if_full?.P3, undefined);
+  }
+});
+
+test('each same-time instructor link decodes to exactly the selected section', () => {
+  const copy = structuredClone(snap);
+  const list = copy.courses['CS F212'].sections;
+  list.push({ ...list.find((s) => s.sectionId === 'P2'), sectionId: 'P9', instructor: 'Guest faculty' });
+  const change = swapSection(copy, { sections: ['DBMS L1', 'DBMS P1'], course: 'DBMS', type: 'practical' }, {});
+  const links = change.changes[0].fits.find((r) => r.section_links).section_links;
+  for (const id of ['P2', 'P9']) {
+    assert.deepEqual(linkIn([links[id]]).picks, [['CSF212', 'L1'], ['CSF212', id]]);
+  }
+});
+
+test('an unknown time cannot be presented as a complete overlap-free plan', () => {
+  const copy = structuredClone(snap);
+  copy.courses['CS F212'].sections.find((s) => s.sectionId === 'P1').schedule = [];
+  const { draft, times_unknown, study } = checkTimetable(copy, { sections: ['DBMS L1', 'DBMS P1'], duration: 1 });
+  assert.ok(draft && study.unknown_times);
+  assert.deepEqual(times_unknown, ['CS F212 P1']);
 });

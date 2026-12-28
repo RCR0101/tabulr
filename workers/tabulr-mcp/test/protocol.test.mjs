@@ -174,7 +174,7 @@ test('timetable tools point at a view that can be read and declares no outside o
   const c = connect();
   const tools = (await c.modern('tools/list')).result.tools;
   const drawn = tools.filter((t) => t._meta?.ui?.resourceUri);
-  assert.deepEqual(drawn.map((t) => t.name), ['check_timetable', 'generate_timetables', 'my_timetables']);
+  assert.deepEqual(drawn.map((t) => t.name), ['check_timetable', 'swap_section', 'generate_timetables', 'my_timetables']);
   const { contents: [page] } = (await c.modern('resources/read', { uri: drawn[0]._meta.ui.resourceUri })).result;
   assert.equal(page.mimeType, 'text/html;profile=mcp-app');
   assert.equal(page._meta.ui.csp, undefined);
@@ -342,7 +342,7 @@ test('Pilani is judged by Hyderabad\'s record, and the answer says so', async ()
 test('prompts list and expand safely, and invalid arguments do not burn quota', async () => {
   const c = connect();
   const list = (await c.modern('prompts/list')).result;
-  assert.equal(list.prompts.length, 3);
+  assert.equal(list.prompts.length, 5);
   const got = (await c.modern('prompts/get', { name: 'plan_semester', arguments: { year_semester: '2-1', branch: 'A7' } })).result;
   assert.match(got.messages[0].content.text, /2-1.*branch A7/);
   assert.equal((await c.modern('prompts/get', { name: 'plan_semester', arguments: {} })).error.code, -32602);
@@ -431,4 +431,29 @@ test('the consent page may redirect to Google', async () => {
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src.match(/'Content-Security-Policy': .*/)[0], /form-action/);
+});
+
+test('a saved plan requires consent and a unique current name for checks, comparisons and repairs', async () => {
+  const call = async (name, args) => body(await connect().modern('tools/call', { name, arguments: args }));
+  const q = { savedPlan: 'Plan A' };
+  const plan = { name: 'Plan A', campus: 'hyderabad', picks: [['CS F212', 'L1'], ['CS F212', 'P1']] };
+  student = { on: false };
+  assert.ok((await call('check_timetable', q)).error);
+  try {
+    student = { on: true, branches: [], timetables: [plan, { ...plan, name: 'Plan B' }] };
+    const check = await call('check_timetable', q);
+    assert.equal(check.draft, false);
+    assert.equal(check.change_history, 'available');
+    assert.match(check.changed[0], /F101/);
+    const other = await call('check_timetable', { ...q, compareSaved: 'Plan B' });
+    assert.deepEqual(other.differences, []);
+    const repair = await call('swap_section', { ...q, course: 'DBMS', unavailable: ['P1'] });
+    assert.ok(repair.options.length > 0);
+    student.timetables = [{ ...plan, updated: '2026-09-03' }];
+    assert.equal((await call('check_timetable', q)).changed, undefined);
+    student.timetables = [plan, plan];
+    assert.match((await call('check_timetable', q)).error, /unique/);
+    student.timetables = [{ ...plan, term: '2024-1' }];
+    assert.match((await call('check_timetable', q)).error, /semester/);
+  } finally { student = { on: false }; }
 });

@@ -132,13 +132,17 @@ function examCrunch(snap, codes) {
 const MAX_BACKUPS = 3;
 
 /** Ids to fall back on if pick [p] is full: the same kind, clear of the other [picks], same time first. */
-function backupsFor(snap, picks, p) {
+function backupsFor(snap, picks, p, rules) {
   const me = sectionOf(snap, p.code, p.id);
   const at = (s) => meets(s).map((x) => x.join(' '));
   const busy = new Set(picks.filter((x) => x !== p).flatMap((x) => at(sectionOf(snap, x.code, x.id))));
   const when = times(me).join();
   return snap.courses[p.code].sections
     .filter((s) => s !== me && typeOf(s) === typeOf(me) && at(s).length && !at(s).some((x) => busy.has(x)))
+    .filter((s) => !rules || (!rules.unavailable?.has(p.code + '/' + s.sectionId) &&
+      meets(s).every(([day, h]) => !rules.blockedTimes?.includes(day + ' ' + h) &&
+        !(typeOf(s) === 'P' && rules.blockedLabs?.includes(day + ' ' + h)) &&
+        !(rules.requireLunch && (h === 5 || h === 6)))))
     .sort((a, b) => (times(b).join() === when) - (times(a).join() === when))
     .slice(0, MAX_BACKUPS).map((s) => s.sectionId.replace(/\s+/g, ''));
 }
@@ -149,7 +153,7 @@ function backupsFor(snap, picks, p) {
  * is full, and its exams. The view draws the rows; the table is the same
  * thing for assistants that only write.
  */
-function registration(snap, picks) {
+function registration(snap, picks, compact = false, rules) {
   const order = (a, b) => a.localeCompare(b, 'en', { numeric: true });
   const rank = (s) => 'LTP'.indexOf(typeOf(s)) + 1 || 9;
   const codes = [...new Set(picks.map((p) => p.code))].sort(order);
@@ -159,7 +163,7 @@ function registration(snap, picks) {
     const mine = picks.filter((p, i) => p.code === code && picks.findIndex((x) => x.code === code && x.id === p.id) === i)
       .map((p) => ({ p, s: sectionOf(snap, code, p.id) }))
       .sort((a, b) => rank(a.s) - rank(b.s) || order(a.s.sectionId, b.s.sectionId))
-      .map(({ p }) => ({ id: p.id.replace(/\s+/g, ''), backups: backupsFor(snap, picks, p) }));
+      .map(({ p }) => ({ id: p.id.replace(/\s+/g, ''), backups: backupsFor(snap, picks, p, rules) }));
     const spare = mine.filter((x) => x.backups.length);
     return {
       code, title: title(snap, code),
@@ -175,11 +179,11 @@ function registration(snap, picks) {
   const line = (cells) => `| ${cells.map((c) => String(c).replace(/\|/g, '/')).join(' | ')} |`;
   return {
     registration: rows,
-    registration_table: [
+    ...(!compact && { registration_table: [
       `**Course registration list** (${rows.length} ${rows.length === 1 ? 'course' : 'courses'}, ${total})`, '',
       line(['Code', 'Course', 'Sections', 'If full', inHours ? 'Credit hours' : 'Units', 'Midsem', 'Compre']), '|:--|:--|:--|:--|--:|:--|:--|',
       ...rows.map((r) => line([`**${r.code}**`, r.title, `**${r.sections.join(', ')}**`, spare(r), (inHours ? r.credit_hours : r.units) ?? '-', r.midsem, r.compre])),
-    ].join('\n'),
+    ].join('\n') }),
     ...(crunch.length ? { exam_crunch: crunch } : {}),
   };
 }
@@ -231,10 +235,9 @@ export function linkCheck(s) {
  * because next semester's "CS F213 L1" is another class. sharedFromPicks in
  * lib/services/data/timetable_sharing_service.dart reads it back.
  */
-export function openLink(snap, picks, name) {
+export function openLink(snap, picks, name, term = termOf(snap)) {
   const by = new Map();
   for (const { code, id } of picks) by.set(code, [...(by.get(code) ?? []), id]);
-  const term = termOf(snap);
   const body = [`${snap.campus}-${term?.id ?? 'x'}`, ...[...by].map(([code, ids]) => [code, ...ids].map((s) => s.replace(/\s+/g, '')).join('_'))].join('.');
   const called = (name ?? (term ? `Sem ${term.id.at(-1)} ${term.years}` : 'My timetable')).replace(/\./g, '');
   // Brackets would end a Markdown link early ("BITS F240 (RMIT)").
@@ -316,6 +319,20 @@ function sectionsOf(snap, code) {
 
 /** ["DBMS L1", ...] as [{code, id, section}]. [log]: the campus's timetable changes (changes.js). */
 function parsePicks(snap, sections, answers, log) {
+  if (sections?.length > 30) throw new ToolError('Use at most 30 sections in one timetable.');
+  const byType = new Map();
+  for (const pick of readPicks(snap, sections, answers, log)) {
+    const key = pick.code + '/' + typeOf(pick.section);
+    const prior = byType.get(key);
+    if (prior && prior.id !== pick.id) {
+      throw new ToolError(`${label(snap, pick.code)} has two sections of the same type. Choose one of ${prior.id} or ${pick.id}.`);
+    }
+    byType.set(key, pick);
+  }
+  return [...byType.values()];
+}
+
+function readPicks(snap, sections, answers, log) {
   if (!Array.isArray(sections) || !sections.length) {
     throw new ToolError('sections must list picks like ["DBMS L1", "CS F212 P2", "Maths 3 T3"]; get ids from get_sections.');
   }
@@ -400,9 +417,9 @@ function bothFree(...timetables) {
 }
 
 /** [friend]: another timetable, or a list of them, {snap, sections}, to compare free time with. */
-export function checkTimetable(snap, { sections }, answers, friend, log) {
+export function checkTimetable(snap, { sections, duration, from, before, compact, sectionsUpdated }, answers, friend, log, rules) {
   const picked = parsePicks(snap, sections, answers, log);
-  const changed = changesTo(snap, log, picked);
+  const changed = changesTo(snap, log, picked, sectionsUpdated);
   const slots = new Map();
   const clashes = [];
   for (const p of picked) for (const [day, h] of meets(p.section)) {
@@ -419,24 +436,80 @@ export function checkTimetable(snap, { sections }, answers, friend, log) {
   for (const c of codes) {
     const types = new Set((snap.courses[c].sections || []).map(typeOf));
     const have = new Set(picked.filter((p) => p.code === c).map((p) => typeOf(p.section)));
-    for (const t of types) if (!have.has(t)) missing.push(`${label(snap, c)} needs a ${{ L: 'lecture', T: 'tutorial', P: 'practical' }[t]} section`);
+    for (const t of types) if (!have.has(t)) missing.push(`${label(snap, c)} needs a ${{ L: 'lecture', T: 'tutorial', P: 'practical' }[t] ?? t} section`);
   }
+  const untimed = picked.filter((p) => !meets(p.section).length).map((p) => p.code + ' ' + p.id);
   const days = Object.fromEntries(DAYS.map((d) => [d, [...slots.keys()].filter((k) => k.split(' ')[0] === d).length]));
   const friends = Array.isArray(friend) ? friend : friend ? [friend] : [];
   return {
     codes, courses: codes.map((c) => label(snap, c)),
     sections: picked.map((p) => ({ title: title(snap, p.code), course: p.code, section: p.id, instructor: p.section.instructor, room: p.section.room, times: times(p.section) })),
     clash_free: !clashes.length && !exams.length,
+    draft: !!(missing.length || clashes.length || exams.length || untimed.length),
+    ...(untimed.length ? { times_unknown: untimed } : {}),
     class_clashes: [...new Set(clashes)], exam_clashes: exams, incomplete: missing,
     ...(changed.length ? { changed } : {}),
     hours_per_day: days,
-    ...registration(snap, picked),
+    ...registration(snap, picked, compact, rules),
+    ...(duration || from || before ? { study: studySlots(picked, friends, answers, duration ?? 1, from, before) } : {}),
     ...(friends.length === 1 ? { with_friend: withFriend(snap, picked, friends[0], answers) }
       : friends.length > 1 ? { with_friends: withFriends(snap, picked, friends, answers) } : {}),
     ...totalLoad(snap, codes),
     // The app can't hold two classes in one slot.
     ...(clashes.length ? {} : { open_in_tabulr: openLink(snap, picked) }),
   };
+}
+
+function studySlots(mine, friends, answers, duration, from, before) {
+  const all = [mine, ...friends.map((f) => parsePicks(f.snap, f.sections, answers))];
+  const free = bothFree(...all);
+  const windows = {};
+  for (const [day, list] of Object.entries(free)) {
+    const hours = new Set(list.split(', '));
+    windows[day] = [];
+    for (let h = 1; h + duration <= 11; h++) {
+      if (Array.from({ length: duration }, (_, i) => HOURS[h + i]).every((t) => hours.has(t))) {
+        windows[day].push(HOURS[h] + '–' + HOURS[h + duration]);
+      }
+    }
+  }
+  const note = 'Weekday class hours only, IST. Check exams, holidays, cancellations and personal events.';
+  const unknown = all.some((group) => group.some((p) => !meets(p.section).length));
+  if (!from && !before) return { duration, windows, unknown_times: unknown, note };
+  const date = (s) => {
+    if (!/^\d{4}-\d\d-\d\d$/.test(s) || !Number.isFinite(Date.parse(s)) ||
+        new Date(s).toISOString().slice(0, 10) !== s) throw new ToolError('Use real YYYY-MM-DD dates.');
+    return Date.parse(s);
+  };
+  const day = 86400000;
+  const start = from ? date(from) : date(new Date(Date.now() + 19800000).toISOString().slice(0, 10));
+  const end = before ? date(before) : start + 7 * day;
+  if (end <= start || end - start > 31 * day) throw new ToolError('Choose a date window of 1 to 31 days. The end date is excluded.');
+  const dates = {};
+  for (let t = start; t < end; t += day) {
+    const d = new Date(t);
+    const slots = windows[DAYS[d.getUTCDay() - 1]];
+    if (slots?.length) dates[d.toISOString().slice(0, 10)] = slots;
+  }
+  return { duration, dates, unknown_times: unknown, note };
+}
+
+export function compareWeeks(snap, sections, other, answers, log, updated = []) {
+  const pair = [sections, other].map((input) => parsePicks(snap, input, answers, log));
+  const options = pair.map((picks, i) => {
+    const { codes, ...result } = checkTimetable(snap, { sections: picks.map((p) => [p.code, p.id]), compact: true, sectionsUpdated: updated[i] }, answers, null, log);
+    const { free, early, gaps } = facts(snap, picks);
+    return { ...result, best_for: i ? 'Plan B' : 'Plan A', free_days: free, days_at_8am: early, gap_hours: gaps };
+  });
+  const index = pair.map((picks) => new Map(picks.map((p) => [p.code + '/' + typeOf(p.section), p])));
+  const differences = [];
+  for (const k of new Set([...index[0].keys(), ...index[1].keys()])) {
+    const a = index[0].get(k), b = index[1].get(k);
+    if (a?.id === b?.id) continue;
+    differences.push({ course: (a ?? b).code, from: a?.id ?? null, to: b?.id ?? null,
+      ...(a && b ? { instructor_changed: a.section.instructor !== b.section.instructor } : {}) });
+  }
+  return { name: 'Compare weeks', differences, options };
 }
 
 function withFriend(snap, mine, friend, answers) {
@@ -470,39 +543,105 @@ const SLOT_TYPES = { lecture: 'L', tutorial: 'T', practical: 'P' };
  * The other sections of [course] that fit around the rest of [sections],
  * grouped by time. Works for a course not in the timetable yet, too.
  */
-export function swapSection(snap, { sections, course, type }, answers) {
-  const picked = parsePicks(snap, sections, answers);
+export function swapSection(snap, { sections, sectionsUpdated, course, type, unavailable, locked, maxAdditionalChanges, preserveInstructors, preserveFreeDays }, answers, log) {
+  const picked = parsePicks(snap, sections, answers, log);
   const [code] = resolveCourses(snap, [course], answers);
   const doc = snap.courses[code];
   const have = picked.filter((p) => p.code === code);
-  const types = [...new Set((doc.sections || []).map(typeOf))].filter((t) => !type || t === SLOT_TYPES[type]);
+  const repairing = unavailable !== undefined;
+  if (!repairing && [locked, maxAdditionalChanges, preserveInstructors, preserveFreeDays].some((x) => x !== undefined)) {
+    throw new ToolError('Supply unavailable section IDs to search for a repair.');
+  }
+  const tight = (s) => s.toUpperCase().replace(/\s/g, '');
+  const full = new Set((unavailable ?? []).map((id) => {
+    const s = (doc.sections || []).find((s) => tight(s.sectionId) === tight(id));
+    if (!s || (type && typeOf(s) !== SLOT_TYPES[type])) throw new ToolError(`Check the unavailable section ${code} ${id}.`);
+    return s.sectionId;
+  }));
+  const targets = have.filter((p) => full.has(p.id));
+  if (repairing && !targets.length) throw new ToolError('Include the selected section that needs replacing in unavailable.');
+  const types = [...new Set((doc.sections || []).map(typeOf))].filter((t) =>
+    repairing ? targets.some((p) => typeOf(p.section) === t) : !type || t === SLOT_TYPES[type]);
+  const term = termOf(snap);
   if (!types.length) throw new ToolError(`${label(snap, code)} has no ${type} sections.`);
+  const unavailableIds = new Set([...full].map((id) => code + '/' + id));
   const result = types.map((t) => {
     const now = have.find((p) => typeOf(p.section) === t);
     const rest = picked.filter((p) => p !== now);
     const busy = new Map(rest.flatMap((p) => meets(p.section).map(([d, h]) => [`${d} ${h}`, `${label(snap, p.code)} ${p.id}`])));
     const groups = new Map();
-    for (const s of (doc.sections || []).filter((x) => typeOf(x) === t && x.sectionId !== now?.id)) {
+    for (const s of (doc.sections || []).filter((x) => typeOf(x) === t && x.sectionId !== now?.id && !full.has(x.sectionId) && meets(x).length)) {
       const when = times(s).join('; ');
       groups.set(when, [...(groups.get(when) ?? []), s]);
     }
     const fits = [], clash = [];
+    let validRest;
     for (const [when, same] of groups) {
       const against = [...new Set(meets(same[0]).map(([d, h]) => busy.get(`${d} ${h}`)).filter(Boolean))];
       const row = { sections: same.map((s) => `${s.sectionId} (${s.instructor})`), times: when };
       if (against.length) clash.push({ ...row, clashes_with: against });
-      else fits.push({ ...row, ...(now ? { open_in_tabulr: openLink(snap, picked.map((p) => (p === now ? { code, id: same[0].sectionId } : p))) } : {}) });
+      else {
+        const links = {};
+        // Each fit already cleared the busy-hour test. Missing types, exams
+        // and clashes among untouched sections are identical across fits.
+        if (now && !rest.some((p) => unavailableIds.has(p.code + '/' + p.id))) {
+          if (validRest === undefined) {
+            const option = picked.map((p) => p === now ? [code, same[0].sectionId] : [p.code, p.id]);
+            validRest = !checkTimetable(snap, { sections: option, compact: true }).draft;
+          }
+          if (validRest) {
+            for (const candidate of same) {
+              links[candidate.sectionId] = openLink(snap, picked.map((p) => p === now ? { code, id: candidate.sectionId } : p), undefined, term);
+            }
+          }
+        }
+        fits.push({ ...row, ...(links[same[0].sectionId] ? { open_in_tabulr: links[same[0].sectionId] } : {}),
+          ...(Object.keys(links).length > 1 ? { section_links: links } : {}) });
+      }
     }
     return {
       type: Object.keys(SLOT_TYPES).find((k) => SLOT_TYPES[k] === t) ?? t,
       now: now ? `${now.id} ${times(now.section).join('; ')}` : null, fits, clash,
     };
   });
+  if (repairing) {
+    const locks = locked?.length ? resolveCourses(snap, locked, answers) : [];
+    if (locks.includes(code) || locks.some((c) => !picked.some((p) => p.code === c))) throw new ToolError('Lock only other courses on this timetable.');
+    const courses = Object.fromEntries([...new Set(picked.map((p) => p.code))].map((c) => [c, snap.courses[c]]));
+    const start = checkTimetable(snap, { sections, sectionsUpdated, compact: true }, answers, null, log);
+    if (start.incomplete.length || start.times_unknown || start.exam_clashes.length) {
+      throw new ToolError('Check the timetable first. Repair needs complete sections with known times and no exam clashes.');
+    }
+    const request = { courses, course: code, picks: picked.map((p) => [p.code, p.id]), unavailable: [...full],
+      locked: locks, maxAdditionalChanges, preserveInstructors, preserveFreeDays };
+    const { error, limited, plans, unlock } = JSON.parse(globalThis.tabulrRepair(JSON.stringify(request)));
+    if (error) throw new ToolError('Could not evaluate those section times. Check the timetable and try again.');
+    const options = [];
+    for (const { picks, changes, ...detail } of plans) {
+      const { codes, ...checked } = checkTimetable(snap, { sections: picks, compact: true }, answers, null, null, { unavailable: unavailableIds });
+      if (checked.draft || checked.sections.length !== picked.length || !start.codes.every((c) => codes.includes(c))
+          || picks.some(([c, id]) => unavailableIds.has(c + '/' + id))
+          || picked.some((p) => locks.includes(p.code) && !picks.some(([c, id]) => c === p.code && id === p.id))) continue;
+      const moved = changes.map((c) => ({
+        ...c, previous_instructor: sectionOf(snap, c.course, c.from).instructor,
+        instructor: sectionOf(snap, c.course, c.to).instructor, was: times(sectionOf(snap, c.course, c.from)), now: times(sectionOf(snap, c.course, c.to)),
+      }));
+      const best_for = changes.map((c) => c.course + ' ' + c.to).join(' · ');
+      options.push({ ...checked, ...detail, moves: moved, best_for });
+    }
+    return {
+      name: 'Replace ' + code, ...(start.changed && { changed: start.changed }), changes: result, options, locked: locks, search_limited: limited,
+      ...(unlock ? { unlock_to_review: unlock } : {}),
+      note: options.length ? 'These fit the published timetable. Seat availability is unknown. Open the exact option to review and import a copy.'
+        : unlock ? `No fit with these locks. Ask before unlocking ${unlock.join(', ')} to review a repair.`
+        : `No repair found within ${maxAdditionalChanges ?? 2} extra moves${locks.length ? ' with ' + locks.join(', ') + ' fixed' : ''}.${limited ? ' Search limit reached.' : ''}`,
+    };
+  }
   const exams = have.length ? [] : examClashes(snap, [...new Set([...picked.map((p) => p.code), code])]).filter((x) => x.codes.includes(code));
   return {
     course: label(snap, code), changes: result,
     ...(exams.length ? { exam_clashes: exams.map((x) => `${x.kind} ${x.when}: ${x.codes.map((c) => label(snap, c)).join(' and ')}`) } : {}),
-    note: have.length ? 'Each link opens the whole timetable with the first section of that row swapped in.'
+    note: have.length ? 'Use section_links for a specific instructor. The row link uses its first section. A missing link means the whole plan still needs checking.'
       : 'Not in the timetable yet: pick one row of each type, then run check_timetable on the full list.',
   };
 }
@@ -776,7 +915,7 @@ export const PREFERENCE_FIELDS = {
   lunch: { type: 'boolean', title: 'Keep 12 to 2 PM free for lunch', default: false },
   compact: { type: 'boolean', title: 'Avoid long gaps between classes', default: false },
 };
-const PREFERENCE_ARGS = ['freeDays', 'earliest', 'latest', 'maxHoursPerDay', 'preferredInstructors', 'avoidedInstructors', 'minimizeGaps', 'protectLunch'];
+const PREFERENCE_ARGS = ['maxCredits', 'blockedTimes', 'blockedLabs', 'requireLunch', 'freeDays', 'earliest', 'latest', 'maxHoursPerDay', 'preferredInstructors', 'avoidedInstructors', 'minimizeGaps', 'protectLunch'];
 
 /**
  * The generator's request for [args]: names resolved, and the student's form
@@ -784,6 +923,9 @@ const PREFERENCE_ARGS = ['freeDays', 'earliest', 'latest', 'maxHoursPerDay', 'pr
  * haven't said anything about their week, what they'd like from it.
  */
 export function generateRequest(snap, args, answers = {}, canAsk = false, ref = null) {
+  for (const time of [...(args.blockedTimes ?? []), ...(args.blockedLabs ?? [])]) {
+    if (!/^(M|T|W|Th|F|S) (?:[1-9]|1[012])$/.test(time)) throw new ToolError('Use a day and a slot from 1 to 12, like "Th 7" for Thursday at 2PM.');
+  }
   const fields = {};
   const codes = (list) => (list || []).map((r) => resolveCourse(snap, r, answers, fields));
   let mandatory = [...new Set(codes(args.mandatory))].filter((c) => c !== answers.give_up);
@@ -993,7 +1135,7 @@ export function describeOptions(snap, out, req = {}) {
         const same = sameTime(snap, s.course, s.section);
         return { title: title(snap, s.course), ...s, ...(same.length ? { same_time: same } : {}) };
       }),
-      ...registration(snap, picksOf(o)),
+      ...registration(snap, picksOf(o), false, req),
       ...notMet(snap, req, picksOf(o)),
       open_in_tabulr: openLink(snap, picksOf(o), `${req.plan ?? `Sem ${termOf(snap)?.id.at(-1) ?? ''}`.trim()} ${short}`),
     })),

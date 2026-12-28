@@ -232,6 +232,18 @@ export function examSeating(snap, extra, { courses, bits_id }, answers, student,
 
 export const SAVED_OFF = 'The student has not let AI assistants see their saved timetables. They can turn it on in Tabulr: My timetables, Connect AI, then "Use my saved timetables". Until then, ask them for their sections.';
 
+export function savedPlan(snap, name, student) {
+  if (!student.on) throw new ToolError(SAVED_OFF);
+  if (!name.trim()) throw new ToolError('Give the saved timetable name.');
+  const matches = student.timetables.filter((t) => t.campus === snap.campus && t.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (matches.length !== 1) throw new ToolError('Use my_timetables to choose a unique saved name on this campus, or pass the plan link.');
+  const [plan] = matches;
+  const term = termOf(snap)?.id;
+  if (plan.term && term && shortTerm(plan.term) !== term) throw new ToolError('That saved plan is from another semester.');
+  if (!plan.picks.length) throw new ToolError('That saved plan has no sections.');
+  return plan;
+}
+
 export function savedTimetables(snap, { name }, student, log) {
   if (!student.on) throw new ToolError(SAVED_OFF);
   const all = newestFirst(student.timetables);
@@ -265,7 +277,7 @@ export function savedTimetables(snap, { name }, student, log) {
       // Already in Tabulr, so no link to import it again. Check the valid subset
       // even when one section was removed mid-semester, keeping the warning.
       const { open_in_tabulr, codes, ...check } = checkTimetable(snap, { sections: valid.map((p) => p.join(' ')) });
-      return { ...out[0], ...check };
+      return { ...out[0], ...check, draft: check.draft || valid.length !== one.picks.length };
     }
   }
   return { timetables: out, ...(hits.length > 20 ? { more: hits.length - 20 } : {}) };
