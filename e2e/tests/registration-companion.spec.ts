@@ -21,7 +21,12 @@ for (const mode of ['popup', 'floating', 'blocked']) {
         api.render(JSON.stringify(model));
       };
       if (mode === 'blocked') window.open = () => null;
+      (window as any).recover = () => {
+        model.rows[1].recovery = 'Try L3';
+        api.render(JSON.stringify(model));
+      };
       (window as any).replace = () => {
+        delete model.rows[1].recovery;
         model.rows[1].id = 'CS F213 L3';
         model.rows[1].code = 0;
         model.rows[1].state = 'open';
@@ -85,6 +90,11 @@ for (const mode of ['popup', 'floating', 'blocked']) {
       await win.getByRole('button', {name:'Full'}).click();
       await expect(page).toHaveTitle('CS F213 L2 full');
       await expect(win.getByText('Repairs ↗')).toBeVisible();
+      await win.setViewportSize({width:356,height:204});
+      await page.evaluate(() => (window as any).recover());
+      await expect(win.getByText('Try L3')).toBeVisible();
+      await expect(win.getByText('Review ↗')).toBeVisible();
+      await win.setViewportSize({width:320,height:150});
       await win.evaluate(() => { (window as any).oldUndo = document.querySelector('.undo-mark'); });
       await page.evaluate(() => (window as any).replace());
       await expect(win.locator('.undo-mark')).toHaveCount(0);

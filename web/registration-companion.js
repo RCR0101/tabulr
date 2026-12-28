@@ -186,7 +186,7 @@
       const info = el('article');
       const details = el('div');
       details.append(el('div', row.schedule || row.title, 'truncate'),
-        el('small', row.instructor || row.title, 'truncate'));
+        el('small', row.recovery || row.instructor || row.title, 'truncate'));
       details.title = [row.title, row.schedule, row.instructor].filter(Boolean).join('\n');
       info.append(details);
       function addCopy(value, label, cls) {
@@ -221,7 +221,7 @@
       } else {
         actions.append(button(row.state === 'full' ? 'Reopen' : 'Undo selected',
           () => mark(row, 'open'), 'undo'));
-        if (row.state === 'full') actions.append(button('Repairs ↗', () => window.focus(), 'primary'));
+        if (row.state === 'full') actions.append(button(row.recovery ? 'Review ↗' : 'Repairs ↗', () => window.focus(), 'primary'));
         else if (rows.some(pending)) actions.append(button('Next pending', () =>
           choose(rows.find(pending).id), 'primary'));
       }
