@@ -1,3 +1,4 @@
+import '../utils/page_info_helper.dart';
 import 'package:flutter/material.dart';
 
 import '../models/course.dart';
@@ -153,7 +154,8 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppDesign.appBar(context, title: 'Find electives that fit'),
+      appBar: AppDesign.appBar(context, title: 'Find electives that fit',
+          actions: [PageInfoHelper.infoButton(context, PageInfoHelper.electiveFinder)]),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {

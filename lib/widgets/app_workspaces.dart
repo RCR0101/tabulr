@@ -65,6 +65,7 @@ abstract final class AppWorkspaces {
       WorkspaceEntry.tool(AppTool.courseGuide),
       WorkspaceEntry.tool(AppTool.electives),
       WorkspaceEntry.screen(DrawerScreen.minors),
+      WorkspaceEntry.tool(AppTool.semesterPlan),
       WorkspaceEntry.tool(AppTool.degreeAudit),
     ]),
     WorkspaceInfo(
@@ -89,6 +90,7 @@ abstract final class AppWorkspaces {
       Icons.help_outline_rounded,
       [
         WorkspaceEntry.tool(AppTool.guide),
+        WorkspaceEntry.tool(AppTool.serviceStatus),
         WorkspaceEntry.screen(DrawerScreen.faq),
         WorkspaceEntry.screen(DrawerScreen.bugReport),
         WorkspaceEntry.tool(AppTool.credits),

@@ -15,7 +15,7 @@ class PageInfoHelper {
     );
     final anchor = topics.isEmpty ? null : topics.first.anchor;
 
-    AppDialog.adaptive(
+    AppDialog.adaptive<bool>(
       context: context,
       title: info.title,
       icon: Icons.info_outline,
@@ -102,23 +102,22 @@ class PageInfoHelper {
           ),
       actions: [
         if (anchor != null)
-          AppButton(
+          Builder(builder: (dialog) => AppButton(
             label: 'Read the guide',
             icon: Icons.auto_stories_outlined,
             variant: AppButtonVariant.ghost,
-            onTap: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).push(
-                FadeSlidePageRoute<void>(
-                  page: GuideScreen(initialAnchor: anchor),
-                  settings: RouteSettings(name: '/guide#$anchor'),
-                ),
-              );
-            },
-          ),
-        AppButton(label: 'Got it', onTap: () => Navigator.of(context).pop()),
+            onTap: () => Navigator.of(dialog).pop(true),
+          )),
+        Builder(builder: (dialog) => AppButton(
+          label: 'Got it', onTap: () => Navigator.of(dialog).pop())),
       ],
-    );
+    ).then((read) {
+      if (read != true || !context.mounted || anchor == null) return;
+      Navigator.of(context).push(FadeSlidePageRoute<void>(
+        page: GuideScreen(initialAnchor: anchor),
+        settings: RouteSettings(name: '/guide#$anchor'),
+      ));
+    });
   }
 
   static Widget infoButton(BuildContext context, PageInfo info, {Key? key}) {
@@ -135,6 +134,8 @@ class PageInfoHelper {
     purpose:
         'Build your timetable for the semester. Your courses, exams and week are all on this page.',
     features: [
+      FeatureInfo(Icons.push_pin_outlined, 'Favourite sections',
+          'pin a section in the browser or a replacement preview. Pins rise to the top within a course and do not lock it. Tap names, rooms and exam dates to copy them.'),
       FeatureInfo(
         Icons.library_books_outlined,
         'Course browser',
@@ -153,7 +154,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.touch_app_outlined,
         'Section details',
-        'tap a class to see its instructor, room and timings',
+        'tap a class for timings, instructor, room, upcoming exam and past papers. Sign in for exam seating.',
       ),
       FeatureInfo(
         Icons.undo_rounded,
@@ -163,12 +164,22 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.ios_share_rounded,
         'Share and export',
-        'send a link or code, or save it as a picture, calendar or .tt file',
+        'share busy hours or the full timetable, export a file or subscribe to a live calendar link',
+      ),
+      FeatureInfo(Icons.school_outlined, 'Add compulsory courses',
+        'choose your branch and year. The semester list follows the odd or even term offered on campus.'),
+      FeatureInfo(Icons.fact_check_outlined, 'Registration',
+        'open Use beside ERP on the web or Register on mobile. Mark selected or full sections and test backups.'),
+      FeatureInfo(Icons.history, 'Versions & changes',
+        'open the editor menu to name a checkpoint, recover a draft or review schedule changes'),
+      FeatureInfo(Icons.grid_on_outlined, 'Week preferences',
+        'choose course colours and hours to avoid. Tap a free cell to search sections or filter by HUEL, DEL, OPEL or CDC for your branch.',
+
       ),
       FeatureInfo(
         Icons.keyboard,
         'Ctrl+K / Cmd+K',
-        'search for anything in Tabulr',
+        'try a department and title like ME fluid mechanics, or next exam for papers and seating. Type ? for guides.',
       ),
       FeatureInfo(
         Icons.schedule_outlined,
@@ -183,17 +194,25 @@ class PageInfoHelper {
     purpose:
         'All your saved timetables, with their courses, units and how busy each week is.',
     features: [
+      FeatureInfo(Icons.link_rounded, 'Manage shared links',
+          'open More timetable actions to copy or revoke your timetable, availability and calendar links across devices.'),
       FeatureInfo(
-        Icons.swipe_right,
-        'Swipe Right',
-        'rename or duplicate a timetable',
+        Icons.more_vert,
+        'Plan menu',
+        'choose Duplicate and edit to open a separate copy. You can also rename, set a default or delete a plan',
       ),
-      FeatureInfo(Icons.swipe_left, 'Swipe Left', 'delete a timetable'),
+      FeatureInfo(
+        Icons.more_horiz_rounded,
+        'More timetable actions',
+        'open the menu beside sorting for deleted plans, conflicts and Clear all plans. On web you can also save one offline timetable.',
+      ),
       FeatureInfo(
         Icons.view_week_outlined,
         'Weekly preview',
         'see how busy each day is without opening the timetable',
       ),
+      FeatureInfo(Icons.swipe, 'Swipe a card',
+          'swipe right for Rename or Duplicate, or left for Delete when available'),
       FeatureInfo(
         Icons.drag_handle,
         'Custom Order',
@@ -207,7 +226,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.download,
         'Import',
-        'add a timetable someone shared with you',
+        'choose Share code or link, paste course and section codes, or read a screenshot on the web',
       ),
       FeatureInfo(
         Icons.compare,
@@ -217,7 +236,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.keyboard,
         'Ctrl+K / Cmd+K',
-        'search for anything in Tabulr',
+        'search for courses or tools, pin a result or type ? to browse the guide',
       ),
     ],
   );
@@ -274,7 +293,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.group,
         'Add a Friend',
-        'paste the link they shared with you',
+        'use Add a friend for a shared timetable or Availability link for busy hours only',
       ),
       FeatureInfo(
         Icons.schedule_rounded,
@@ -284,7 +303,12 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.touch_app,
         'Select & Save',
-        'pick a free slot and save it as an event on your own calendar',
+        'share a proposed time or save an event on your own calendar',
+      ),
+      FeatureInfo(
+        Icons.groups_outlined,
+        'Study groups',
+        'save the selection under a name. Reopening a group checks access to every link again.',
       ),
     ],
   );
@@ -423,6 +447,7 @@ class PageInfoHelper {
         'Courses taught',
         'open anyone to see what they teach now and taught before; a class listed under several codes counts once',
       ),
+      FeatureInfo(Icons.star_outline, 'Starred', 'star a person and use Starred to find them again on this device'),
       FeatureInfo(Icons.refresh, 'Refresh', 'reload the latest data'),
     ],
   );
@@ -432,6 +457,12 @@ class PageInfoHelper {
     purpose:
         'Choose your courses and what you want from your week. You get timetables with no clashes, best match first.',
     features: [
+      FeatureInfo(Icons.bookmarks_outlined, 'Generator presets',
+          'save preferences and ranking weights on this device or use a starter preset. Applying one keeps your current course choices.'),
+      FeatureInfo(Icons.playlist_add_check, 'Add my core courses',
+          'choose from the same odd or even semesters as Sample Timetables. These courses go in the mandatory list.'),
+      FeatureInfo(Icons.grid_on_outlined, 'Week preferences',
+          'hours marked in the editor are added to your time preferences. Check the suggested weeks for exceptions.'),
       FeatureInfo(
         Icons.playlist_add_check,
         'Courses',
@@ -628,7 +659,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.insights_outlined,
         'Stats',
-        'units, class hours, free days and gaps for each',
+        'compare gaps, 8 AM starts, latest finish, close exams and sections without a direct backup. A backup means a timetable fit, with no seat guarantee',
       ),
     ],
   );
@@ -676,6 +707,8 @@ class PageInfoHelper {
     purpose:
         'Every course Tabulr knows about, even ones not running this semester.',
     features: [
+      FeatureInfo(Icons.undo_rounded, 'Return to results',
+          'your search stays in place when you open a course and go back. Reset filters offers an Undo action. Find recently viewed courses in the command palette.'),
       FeatureInfo(
         Icons.library_books_outlined,
         'Search',
@@ -893,7 +926,181 @@ class PageInfoHelper {
     ],
   );
 
+  static const versions = PageInfo(
+    title: 'Versions & changes',
+    purpose: 'Keep a copy before you experiment, or return to an earlier version of this timetable.',
+    features: [
+      FeatureInfo(Icons.bookmark_add_outlined, 'Save checkpoint',
+          'Name a version you want to revisit. Your eight most recent named checkpoints sync when signed in.'),
+      FeatureInfo(Icons.cloud_done_outlined, 'Drafts',
+          'Wait for Synced before switching devices. Compare drafts with the open week. Removing a synced draft removes it across your account.'),
+      FeatureInfo(Icons.history, 'Automatic backups',
+          'Copies from earlier saves and conflicting edits stay on this device.'),
+      FeatureInfo(Icons.restore, 'Restore in editor',
+          'Check the preview first. Tabulr uses current class times and lets you review the week before saving.'),
+      FeatureInfo(Icons.copy_rounded, 'Recover as copy',
+          'Create a separate timetable to keep both versions. Use this if a section has disappeared.'),
+    ],
+  );
+
+  static const recovery = PageInfo(
+    title: 'Deleted plans & conflicts',
+    purpose: 'Recover a deleted timetable or an offline conflict as a separate plan.',
+    features: [
+      FeatureInfo(Icons.devices, 'Local history',
+          'The ten most recent copies are kept on this device for the current account and campus. Clearing browser storage removes them.'),
+      FeatureInfo(Icons.preview_outlined, 'Preview',
+          'Expand an entry to check its date, sections and weekly grid.'),
+      FeatureInfo(Icons.restore_from_trash_outlined, 'Recover as copy',
+          'Return to My timetables to open the recovered plan. The existing timetable stays unchanged.'),
+    ],
+  );
+
+  static const registration = PageInfo(
+    title: 'Registration',
+    purpose: 'Track your progress alongside the official registration portal. Tabulr cannot register you or check live seats.',
+    features: [
+      FeatureInfo(Icons.keyboard_rounded, 'Keyboard and undo',
+          'Use up and down to choose a section, S for Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the latest mark made here.'),
+      FeatureInfo(Icons.picture_in_picture_alt_outlined, 'Use beside ERP',
+          'On the web, move the checklist beside ERP or use the split icon for a separate window. Keep Registration open. For MATH F112, tap F112 to copy it. Copy the COM number separately if available.'),
+      FeatureInfo(Icons.check_box_outlined, 'Selected',
+          'Select a section to keep it in place during repairs. Tap it again to unlock it.'),
+      FeatureInfo(Icons.filter_list, 'Remaining',
+          'Show only sections you haven’t selected yet. Copy the details of one section or the entire list.'),
+      FeatureInfo(Icons.block, 'Full',
+          'Exclude a closed section. Review proposed moves and any lost free days before choosing Use this week.'),
+      FeatureInfo(Icons.science_outlined, 'Test closure',
+          'Rehearse up to two closures without changing your timetable. End rehearsal to return to real closures.'),
+      FeatureInfo(Icons.cloud_done_outlined, 'Marks',
+          'Real locks and closures sync when signed in. Reset clears those marks for this timetable and term on all devices.'),
+    ],
+  );
+
+  static const semesterPlan = PageInfo(
+    title: 'Semester planner',
+    purpose: 'Place courses in future semesters to check workload and prerequisite order before you decide what to take.',
+    features: [
+      FeatureInfo(Icons.add_circle_outline, 'Add a course',
+          'Use the plus beside a semester. Search by title or code and check when the course was last offered.'),
+      FeatureInfo(Icons.swap_vert_rounded, 'Move or remove',
+          'Open the menu beside a course to move it to another semester or remove it.'),
+      FeatureInfo(Icons.auto_awesome_mosaic_outlined, 'Build this semester',
+          'Check current offerings and credit units. Continue to the generator with the included courses. Your plan stays unchanged.'),
+      FeatureInfo(Icons.school_outlined, 'Check your plan',
+          'Review load warnings and remaining core requirements. Earlier planned courses count as passed only in this forecast.'),
+      FeatureInfo(Icons.cloud_sync_outlined, 'Sync',
+          'Sign in to keep a separate plan for each campus across devices.'),
+    ],
+  );
+
+  static const serviceStatus = PageInfo(
+    title: 'Service status',
+    purpose: 'Check which campus services this device can reach and when their data was last updated.',
+    features: [
+      FeatureInfo(Icons.refresh, 'Check again',
+          'A failed check can mean a connection or access problem. Sign in to include Academic Drives.'),
+      FeatureInfo(Icons.history, 'Update dates',
+          'A missing date means Tabulr could reach the service but could not verify the last update.'),
+      FeatureInfo(Icons.copy_rounded, 'Copy diagnostics',
+          'Include the version, campus and check results in a problem report. Account details are omitted.'),
+    ],
+  );
+
+  static const course = PageInfo(
+    title: 'Course details',
+    purpose: 'Look up a course, check its current sections and follow its prerequisite chain.',
+    features: [
+      FeatureInfo(Icons.copy_outlined, 'Course code',
+          'Copy the code to search for this course elsewhere.'),
+      FeatureInfo(Icons.account_tree_outlined, 'Requirements',
+          'Sign in to see prerequisites. Check whether you need every course listed or just one of the options.'),
+      FeatureInfo(Icons.history, 'Past offerings',
+          'Review previous semesters and instructors. Course history cannot guarantee the next offering.'),
+    ],
+  );
+
+  static const person = PageInfo(
+    title: 'Faculty details',
+    purpose: 'Find contact information, teaching times and courses associated with an instructor.',
+    features: [
+      FeatureInfo(Icons.place_outlined, 'Contact',
+          'Check the chamber and contact details where available.'),
+      FeatureInfo(Icons.calendar_month_outlined, 'Teaching schedule',
+          'Check class times before visiting. Gaps do not guarantee the instructor is available.'),
+      FeatureInfo(Icons.history, 'Course history',
+          'Open a course to see its requirements and previous offerings.'),
+    ],
+  );
+
+  static const electiveFinder = PageInfo(
+    title: 'Find electives that fit',
+    purpose: 'Try combinations of electives around your current week and compare the resulting schedules.',
+    features: [
+      FeatureInfo(Icons.tune, 'Choose a mix',
+          'Set the number you want from each pool. Use Only from my shortlist to narrow the results.'),
+      FeatureInfo(Icons.view_week_outlined, 'Compare weeks',
+          'Set your preferences, then inspect the sections in a suggested week before using it.'),
+    ],
+  );
+
+  static const shortlist = PageInfo(
+    title: 'Elective shortlist',
+    purpose: 'Compare starred electives side by side before deciding which ones to try.',
+    features: [
+      FeatureInfo(Icons.view_column_outlined, 'Compare',
+          'Scroll across to check the pool, workload, class schedule, midsem and comprehensive exam for each course.'),
+      FeatureInfo(Icons.info_outline, 'Course details',
+          'Open a course to check its requirements. Removing it from the shortlist leaves your timetable alone.'),
+    ],
+  );
+
+  static const about = PageInfo(
+    title: 'About Tabulr',
+    purpose: 'Meet the people who build Tabulr and maintain the academic data.',
+    features: [
+      FeatureInfo(Icons.groups_outlined, 'Contributors',
+          'See the project contributors and campus admins.'),
+      FeatureInfo(Icons.auto_stories_outlined, 'Using Tabulr',
+          'Open the student handbook to find instructions for a feature.'),
+    ],
+  );
+
+  static const signIn = PageInfo(
+    title: 'Signing in',
+    purpose: 'Choose where to keep your work before you start planning your week.',
+    features: [
+      FeatureInfo(Icons.login, 'Sign in with Google',
+          'Use the same account on each device. Select the same campus to find your saved plans.'),
+      FeatureInfo(Icons.person_outline, 'Continue as Guest',
+          'Guest work stays on this device. Export a .tt backup before clearing your browser data.'),
+    ],
+  );
+
+  static const maintenance = PageInfo(
+    title: 'Service interruption',
+    purpose: 'Tabulr is temporarily unavailable. Read the notice for details about this interruption.',
+    features: [
+      FeatureInfo(Icons.refresh, 'Try again',
+          'Check whether the service is available again. If it is still down, wait before retrying.'),
+      FeatureInfo(Icons.monitor_heart_outlined, 'When service returns',
+          'Open Service status under Help & support to check your campus data.'),
+    ],
+  );
+
   static final List<PageInfo> all = [
+    versions,
+    recovery,
+    registration,
+    semesterPlan,
+    serviceStatus,
+    course,
+    person,
+    electiveFinder,
+    shortlist,
+    about,
+    signIn,
+    maintenance,
     degreeAudit,
     timetableCreator,
     timetableList,

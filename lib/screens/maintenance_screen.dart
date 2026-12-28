@@ -1,3 +1,4 @@
+import '../utils/page_info_helper.dart';
 import 'package:flutter/material.dart';
 import '../services/ui/toast_service.dart';
 import '../widgets/common/app_toast.dart';
@@ -53,7 +54,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      body: Center(
+      body: Center(child: SingleChildScrollView(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Padding(
@@ -90,11 +91,13 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
                   isLoading: _checking,
                   onTap: _checking ? null : _retry,
                 ),
+                TextButton(onPressed: () => PageInfoHelper.show(context, PageInfoHelper.maintenance),
+                    child: const Text('What can I do?')),
               ],
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

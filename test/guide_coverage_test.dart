@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/utils/guide_content.dart';
 import 'package:timetable_maker/utils/page_info_helper.dart';
@@ -50,13 +52,33 @@ void main() {
   });
 
   test('every in-app page info is reused by a topic', () {
-    final used = {
-      for (final topic in guideTopics)
-        if (topic.pageInfo != null) topic.pageInfo!.title,
-    };
     for (final info in PageInfoHelper.all) {
-      expect(used, contains(info.title), reason: info.title);
+      expect(guideTopics.where((topic) => identical(topic.pageInfo, info)),
+          hasLength(1), reason: info.title);
     }
+  });
+
+  test('every student screen has page help or delegates to a documented screen', () {
+    // The toolbar can be in a part of the screen's library.
+    final parts = RegExp(r"^part '([^']+)';", multiLine: true);
+    bool hasHelp(File file) {
+      final source = file.readAsStringSync();
+      if (source.contains('PageInfoHelper')) return true;
+      return parts.allMatches(source).any((part) => File.fromUri(
+        file.uri.resolve(part[1]!),
+      ).readAsStringSync().contains('PageInfoHelper'));
+    }
+
+    final missing = Directory('lib/screens').listSync(recursive: true).whereType<File>()
+        .where((file) => file.path.endsWith('_screen.dart') &&
+            !file.path.startsWith('lib/screens/admin/')) // Covered by admin_guide_test.
+        .where((file) => !hasHelp(file))
+        .map((file) => file.uri.pathSegments.last);
+    expect(missing, unorderedEquals([
+      'admin_screen.dart', // Separate admin handbook.
+      'guide_screen.dart', // The handbook itself.
+      'timetable_editor_screen.dart', // Hosts HomeScreen.
+    ]));
   });
 
   test('page info entries are distinct and complete', () {

@@ -1,3 +1,5 @@
+import '../widgets/common/app_button_styles.dart';
+import '../utils/page_info_helper.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -253,9 +255,7 @@ class _AuthScreenState extends State<AuthScreen> {
               child: FilledButton.icon(
                 key: const ValueKey('google-sign-in-button'),
                 onPressed: _isLoading ? null : _signInWithGoogle,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                ),
+                style: AppButtonStyles.barAction,
                 icon:
                     _activeAction == _AuthAction.google
                         ? const SizedBox(
@@ -317,9 +317,7 @@ class _AuthScreenState extends State<AuthScreen> {
               child: OutlinedButton.icon(
                 key: const ValueKey('guest-sign-in-button'),
                 onPressed: _isLoading ? null : _continueAsGuest,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                ),
+                style: AppButtonStyles.barAction,
                 icon:
                     _activeAction == _AuthAction.guest
                         ? const SizedBox(
@@ -342,6 +340,11 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           const SizedBox(height: 16),
           const GuestModeDisclaimerWidget(),
+          TextButton.icon(
+            onPressed: () => PageInfoHelper.show(context, PageInfoHelper.signIn),
+            icon: const Icon(Icons.help_outline, size: 17),
+            label: const Text('What gets saved?'),
+          ),
         ],
       ),
     ).motionEntry(

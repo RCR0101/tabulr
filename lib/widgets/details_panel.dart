@@ -53,6 +53,7 @@ class DetailsPanel extends StatefulWidget {
     BuildContext context, {
     required String title,
     required Widget body,
+    Widget? info,
     Color? accent,
     VoidCallback? onClose,
     VoidCallback? onBack,
@@ -62,6 +63,7 @@ class DetailsPanel extends StatefulWidget {
         appBar: AppDesign.appBar(
           context,
           titleWidget: Text(title, style: TextStyle(color: accent)),
+          actions: [if (info != null) info],
         ),
         body: body,
       );
@@ -86,6 +88,7 @@ class DetailsPanel extends StatefulWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
+                if (info != null) info,
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
                   tooltip: 'Close',

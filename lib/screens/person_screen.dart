@@ -1,3 +1,4 @@
+import '../utils/page_info_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -101,6 +102,7 @@ class _PersonScreenState extends State<PersonScreen> {
       return DetailsPanel.frame(
         context,
         title: 'Faculty',
+        info: PageInfoHelper.infoButton(context, PageInfoHelper.person),
         onClose: widget.onClose,
         onBack: widget.onBack,
         body: _body(context, professor, record),

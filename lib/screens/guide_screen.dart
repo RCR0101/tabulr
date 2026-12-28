@@ -53,7 +53,7 @@ class _GuideScreenState extends State<GuideScreen> {
       for (final topic in section.topics) topic.anchor: GlobalKey(),
   };
 
-  late final _sectionKeys = {for (final s in _sections) s: GlobalKey()};
+  late final _sectionKeys = {for (final s in _sections) s.anchor: GlobalKey()};
 
   String _query = '';
 
@@ -129,7 +129,7 @@ class _GuideScreenState extends State<GuideScreen> {
   /// Scrolls to a topic, or to the title of its [section].
   Future<void> _jumpTo(String anchor, {GuideSection? section}) async {
     final target =
-        (section == null ? _keys[anchor] : _sectionKeys[section])
+        (section == null ? _keys[anchor] : _sectionKeys[section.anchor])
             ?.currentContext;
     if (target == null || !target.mounted) return;
 
@@ -277,7 +277,7 @@ class _GuideScreenState extends State<GuideScreen> {
       child: ListView(
         padding: const EdgeInsets.all(AppDesign.spacingSm),
         children: [
-          for (final (i, section) in _sections.indexed) ...[
+          for (final (i, section) in _visible.indexed) ...[
             Padding(
               padding: EdgeInsets.fromLTRB(10, i == 0 ? 8 : 24, 8, 8),
               child: Row(
@@ -363,14 +363,14 @@ class _GuideScreenState extends State<GuideScreen> {
             hint: 'Search: clash, share code, minors, exam seat…',
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
-          if (!wide) ...[
+          if (!wide && _visible.isNotEmpty) ...[
             const SizedBox(height: AppDesign.spacingSm),
             SizedBox(
               height: 38,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: [
-                  for (final section in _sections)
+                  for (final section in _visible)
                     Padding(
                       padding: const EdgeInsets.only(
                         right: AppDesign.spacingSm,
@@ -408,7 +408,7 @@ class _GuideScreenState extends State<GuideScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          key: _sectionKeys[section],
+          key: _sectionKeys[section.anchor],
           padding: const EdgeInsets.fromLTRB(
             AppDesign.spacingXs,
             AppDesign.spacingXl,

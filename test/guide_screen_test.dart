@@ -60,6 +60,15 @@ void main() {
     expect(find.text(topic.lead), findsOneWidget);
   });
 
+  Future<void> tapRailTopic(WidgetTester tester, GuideTopic topic) async {
+    final tile = find.byKey(ValueKey('guide-rail-${topic.anchor}'));
+    await tester.scrollUntilVisible(tile, 300, scrollable: find.descendant(
+      of: find.byType(ListView), matching: find.byType(Scrollable),
+    ).first);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+  }
+
   testWidgets('the rail scrolls the body to a far-off topic', (tester) async {
     await pumpGuide(tester, 1200);
     final topic = guideTopicAt('cgpa')!;
@@ -67,7 +76,7 @@ void main() {
     expect(lead, findsOneWidget);
     expect(tester.getTopLeft(lead).dy, greaterThan(1400));
 
-    await tester.tap(find.text(topic.title).first);
+    await tapRailTopic(tester, topic);
     await tester.pumpAndSettle();
 
     expect(tester.getTopLeft(lead).dy, lessThan(400));
@@ -80,7 +89,7 @@ void main() {
     await pumpGuide(tester, 1200);
     final topic = guideTopicAt('cgpa')!;
 
-    await tester.tap(find.text(topic.title).first);
+    await tapRailTopic(tester, topic);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 140));
 
@@ -92,6 +101,18 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('filtered phone chips still jump to matching sections', (tester) async {
+    await pumpGuide(tester, 390);
+    await tester.enterText(find.byType(TextField).first, 'checkpoint');
+    await tester.pumpAndSettle();
+    final section = guideSections[1];
+    final chip = find.widgetWithText(ActionChip, section.title);
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text(section.title).last).dy, inInclusiveRange(0, 200));
   });
 
   testWidgets('a phone chip scrolls to its section', (tester) async {

@@ -10,7 +10,51 @@ import 'acad_drives_service.dart';
 
 /// When each dataset students depend on was last uploaded, from the markers the
 /// upload paths already write.
+typedef StudentCheck = ({String label, bool reached, DateTime? stamp});
+
 abstract final class DataFreshnessService {
+  static const _limit = Duration(seconds: 8);
+  static Future<StudentCheck> _check(String label, Future<DateTime?> Function() probe) async {
+    try {
+      return (label: label, reached: true, stamp: await probe().timeout(_limit));
+    } catch (_) {
+      return (label: label, reached: false, stamp: null);
+    }
+  }
+
+  static Future<StudentCheck> _marker(String label, String path) => _check(label, () async {
+    final data = (await (firestoreForTest ?? FirebaseFirestore.instance)
+        .doc(path).get(const GetOptions(source: Source.server))).data();
+    for (final name in ['uploadedAt', 'updatedAt', 'lastUpdated']) {
+      final parsed = parseUploadStamp(data?[name]);
+      if (parsed != null) return parsed;
+    }
+    return null;
+  });
+
+  static Future<StudentCheck> timetable(String campus) =>
+      _marker('Timetables', 'campuses/$campus/metadata/current');
+
+  static Future<List<StudentCheck>> checkCampus(String campus, {required bool signedIn}) {
+    return Future.wait([
+      timetable(campus),
+      _marker('Academic calendar', 'campuses/$campus/academicCalendar/current'),
+      _marker('Exam seating', 'admin_metadata/exam_seating_$campus'),
+      _marker('Professor schedules', 'admin_metadata/professors_$campus'),
+      _check('Tabulr MCP', () async {
+        final url = AppUrls.mcpServer.replaceFirst(RegExp(r'/mcp$'), '/health');
+        final response = await http.get(Uri.parse(url));
+        if (response.statusCode != 200) throw StateError('Unavailable');
+        return parseUploadStamp((jsonDecode(response.body) as Map)['refreshedAt']);
+      }),
+      if (signedIn) _check('Academic Drives', () async {
+        final res = await AcadDrivesService.authedGet(Uri.parse(AppUrls.acadDrivesIndexUrl), _limit);
+        if (res.statusCode != 200) throw StateError('Unavailable');
+        return parseUploadStamp((jsonDecode(res.body) as Map)['updatedAt']);
+      }),
+    ]);
+  }
+
   /// Test seam: an in-memory Firestore.
   @visibleForTesting
   static FirebaseFirestore? firestoreForTest;

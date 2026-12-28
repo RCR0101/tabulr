@@ -53,7 +53,7 @@ void main() {
     );
     expect(
       AppWorkspaces.of(AppWorkspace.help).visibleEntries.map((e) => e.id),
-      ['guide', 'credits'],
+      ['guide', 'serviceStatus', 'credits'],
     );
     expect(AppWorkspaces.of(AppWorkspace.calendar).visibleEntries, isEmpty);
     expect(AppWorkspaces.of(AppWorkspace.admin).visibleEntries, isEmpty);

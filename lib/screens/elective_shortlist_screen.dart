@@ -1,3 +1,4 @@
+import '../utils/page_info_helper.dart';
 import 'package:flutter/material.dart';
 
 import '../models/course.dart';
@@ -60,7 +61,8 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppDesign.appBar(context, title: 'Shortlist'),
+      appBar: AppDesign.appBar(context, title: 'Shortlist',
+          actions: [PageInfoHelper.infoButton(context, PageInfoHelper.shortlist)]),
       body: SafeArea(
         child:
             _courses.isEmpty && _notRunning.isEmpty

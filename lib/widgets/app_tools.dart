@@ -1,3 +1,5 @@
+import '../screens/semester_plan_screen.dart' deferred as planning;
+import '../screens/service_status_screen.dart' deferred as status;
 import 'package:flutter/material.dart';
 import '../models/timetable_selection_link.dart';
 import '../utils/page_transitions.dart';
@@ -22,6 +24,8 @@ import 'common/deferred_screen.dart';
 
 /// Screens reached by pushing a route rather than switching the shell.
 enum AppTool {
+  semesterPlan,
+  serviceStatus,
   sampleTimetables,
   trimTimetable,
   courseGuide,
@@ -98,6 +102,20 @@ class AppToolInfo {
 abstract final class AppTools {
   /// Exhaustive: a new [AppTool] stops the build until it is described here.
   static AppToolInfo of(AppTool tool) => switch (tool) {
+    AppTool.semesterPlan => AppToolInfo(
+      tool: tool, icon: Icons.view_column_outlined, label: 'Semester planner',
+      description: 'Plan future semesters, credit loads and prerequisites',
+      segment: 'semester-plan',
+      build: (_) => DeferredScreen(load: planning.loadLibrary,
+          builder: () => planning.SemesterPlanScreen()),
+    ),
+    AppTool.serviceStatus => AppToolInfo(
+      tool: tool, icon: Icons.monitor_heart_outlined, label: 'Service status',
+      description: 'Check campus data, connection and last updates',
+      signedInOnly: false, segment: 'status',
+      build: (_) => DeferredScreen(load: status.loadLibrary,
+          builder: () => status.ServiceStatusScreen()),
+    ),
     AppTool.sampleTimetables => AppToolInfo(
       tool: tool,
       icon: Icons.calendar_view_week,

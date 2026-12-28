@@ -1,3 +1,4 @@
+import '../utils/page_info_helper.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -190,6 +191,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
+        actions: [PageInfoHelper.infoButton(context, PageInfoHelper.about)],
         titleWidget: AppDesign.iconTitle(
           context,
           icon: Icons.info_outline,
