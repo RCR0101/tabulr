@@ -33,6 +33,13 @@ class CourseDataService {
   final LocalCacheService _localCache = LocalCacheService();
 
   List<Course>? _cachedCourses;
+  Set<String>? _offeringCodes;
+  Set<String> get cachedOfferingCodes {
+    if (_cachedCampus != CampusService.currentCampus || _cachedBatch != currentStudentBatch()) {
+      return const {};
+    }
+    return _offeringCodes ??= Set.unmodifiable(_cachedCourses!.map((c) => c.courseCode));
+  }
   DateTime? _lastFetchTime;
   Campus? _cachedCampus;
 
@@ -116,6 +123,7 @@ class CourseDataService {
       }
       List<Course> finish(List<Course> courses, String? version) {
         if (stillCurrent()) {
+          _offeringCodes = null;
           _cachedCourses = courses;
           _lastFetchTime = DateTime.now();
           _cachedCampus = currentCampus;
@@ -388,6 +396,7 @@ class CourseDataService {
   }
 
   void clearCache() {
+    _offeringCodes = null;
     _cachedCourses = null;
     _lastFetchTime = null;
     _cachedCampus = null;

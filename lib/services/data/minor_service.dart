@@ -23,6 +23,8 @@ class MinorService {
   /// Moves on every edit and refresh, so a load from before one is not kept.
   int _generation = 0;
 
+  bool get isLoaded => _cache != null;
+
   /// Session-cached minors for quick palette lookup without extra reads.
   List<MinorProgramme> get cached =>
       _cache == null ? const [] : List.unmodifiable(_cache!);

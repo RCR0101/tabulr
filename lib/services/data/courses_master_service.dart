@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../ui/secure_logger.dart';
+import '../core/course_search_index.dart';
 import 'campus_service.dart';
 import 'local_cache_service.dart';
 import '../../constants/app_constants.dart';
@@ -60,7 +61,16 @@ class CoursesMasterService {
 
   final LocalCacheService _localCache = LocalCacheService();
 
-  Map<String, CourseMasterEntry> _cache = {};
+  Map<String, CourseMasterEntry> _entries = {};
+  CourseSearchIndex? _search;
+  CourseSearchIndex get searchIndex => _search ??= CourseSearchIndex(
+    _entries.values.map((c) => (c.courseCode, c.title)),
+  );
+
+  void _replaceCatalogue(Map<String, CourseMasterEntry> entries) {
+    _entries = entries;
+    _search = null;
+  }
   bool _loaded = false;
 
   // The in-flight load, shared by concurrent callers.
@@ -165,10 +175,10 @@ class CoursesMasterService {
     DateTime? readAt,
   }) async {
     if (loadedForCampus != CampusService.campusId) return;
-    _cache = {
+    _replaceCatalogue({
       for (final map in docs)
         map['course_code'] as String: CourseMasterEntry.fromMap(map)
-    };
+    });
     if (persist) {
       await _localCache.write(
         'courses_master_$loadedForCampus',
@@ -180,17 +190,17 @@ class CoursesMasterService {
   }
 
   String getTitle(String courseCode) {
-    return _cache[courseCode]?.title ?? courseCode;
+    return _entries[courseCode]?.title ?? courseCode;
   }
 
-  CourseMasterEntry? get(String courseCode) => _cache[courseCode];
+  CourseMasterEntry? get(String courseCode) => _entries[courseCode];
 
-  List<CourseMasterEntry> get allCourses => _cache.values.toList();
+  List<CourseMasterEntry> get allCourses => _entries.values.toList();
 
   bool get isLoaded => _loaded;
 
   void clear() {
-    _cache = {};
+    _replaceCatalogue({});
     _loaded = false;
     _inflight = null;
     _localCache.invalidate(_cacheKey);
@@ -200,7 +210,7 @@ class CoursesMasterService {
   /// can be tested without Firestore. Never call this from app code.
   @visibleForTesting
   void seedForTest(List<CourseMasterEntry> entries) {
-    _cache = {for (final e in entries) e.courseCode: e};
+    _replaceCatalogue({for (final e in entries) e.courseCode: e});
     _loaded = true;
     _inflight = null;
   }
@@ -209,7 +219,7 @@ class CoursesMasterService {
   /// [clear] would try to reach.
   @visibleForTesting
   void resetForTest() {
-    _cache = {};
+    _replaceCatalogue({});
     _loaded = false;
     _inflight = null;
   }
