@@ -26,6 +26,26 @@ void main() {
     return sync;
   }
 
+  test('named plans sync independently and concurrent names survive', () async {
+    final phone = device('phone');
+    final laptop = device('mac');
+    final a = phone.record('goa','semesterIndex');
+    final b = laptop.record('goa','semesterIndex');
+    await Future.wait([a.read(),b.read()]);
+    await a.write(['semesters.1|4052|First']);
+    await b.write(['semesters.2|4053|Second']);
+    await a.flush();
+    await b.flush();
+    expect(await a.read(),unorderedEquals(['semesters.1|4052|First','semesters.2|4053|Second']));
+    final copy = phone.record('goa','semesters.1');
+    await copy.read();
+    await copy.write(['CS F211','']);
+    await copy.flush();
+    expect(await laptop.record('goa','semesters.1').read(),['CS F211','']);
+    expect(await laptop.record('goa','semesters').read(),isEmpty);
+    expect(await laptop.record('goa','semesters.2').read(),isEmpty);
+  });
+
   const key = 'registration.2026-27-1.tt1';
   test('different devices merge marks and propagate removals and reset', () async {
     final phone = device('phone').record('goa',key);

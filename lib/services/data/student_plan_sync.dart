@@ -42,9 +42,9 @@ class StudentPlanSync {
   }
 
   static bool supports(String key) => const {
-    'semesters', 'avoid', 'colors', 'studyGroups',
-  }.contains(key) || key.startsWith('checkpoints.') ||
-      key.startsWith('draft.') || key.startsWith('registration.');
+    'semesters', 'semesterIndex', 'avoid', 'colors', 'studyGroups',
+  }.contains(key) || RegExp(r'^semesters\.\d+$').hasMatch(key) || key.startsWith('checkpoints.') ||
+      key.startsWith('draft.') || key.startsWith('registration.') || key.startsWith('registrationSetup.');
 
   PlanRecord record(String campus, String key) {
     if (!supports(key) || !Campus.values.any((c) => c.code == campus)) {
@@ -419,8 +419,9 @@ List<String> mergePlanRows(String key, List<String> base, List<String> local, Li
       ...remote.where((row) => !base.contains(row) || local.contains(row)),
     }.take(5).toList();
   }
-  if (key.startsWith('registration.') || key == 'colors') {
-    String identity(String row) => key == 'colors' ? row.split('|').first : row.substring(1);
+  final keyed = key == 'colors' || key == 'semesterIndex' || key.startsWith('registrationSetup.');
+  if (key.startsWith('registration.') || keyed) {
+    String identity(String row) => keyed ? row.split('|').first : row.substring(1);
     Map<String,String> marks(List<String> rows) =>
         {for (final r in rows) if (r.length > 1) identity(r): r};
     final before = marks(base), after = marks(local), result = marks(remote);
