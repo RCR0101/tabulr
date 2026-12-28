@@ -193,8 +193,7 @@ class TimetableBlockMap {
 
   bool get isEmpty => _byDay.isEmpty;
 
-  /// Course codes in order of first appearance, which is the order the palette
-  /// assigns accents in.
+  /// Course codes in order of first appearance.
   List<String> get courseCodesInOrder {
     final seen = <String>[];
     for (final day in DayOfWeek.values) {

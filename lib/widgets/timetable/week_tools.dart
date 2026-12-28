@@ -1,0 +1,405 @@
+import 'dart:async';
+import '../plan_sync_status.dart';
+import '../../services/core/plan_journal.dart';
+import 'package:flutter/material.dart';
+import '../../models/calendar_event.dart';
+import '../../models/course.dart';
+import '../../models/timetable.dart';
+import '../../services/core/registration.dart';
+import '../../services/core/timetable_editor_controller.dart';
+import '../../services/core/timetable_repair_service.dart';
+import '../../services/core/week_options.dart';
+import '../../services/core/clash_detector.dart';
+import '../../services/data/auth_service.dart';
+import '../../services/data/calendar_prefs_service.dart';
+import '../../services/data/branch_structure_service.dart';
+import '../../services/data/profile_service.dart';
+import 'free_hour_picker.dart';
+import '../../services/ui/toast_service.dart';
+import '../../utils/datetime_utils.dart';
+import '../../utils/design_constants.dart';
+import '../common/app_dialog.dart';
+import '../week_print.dart';
+import '../../utils/course_code.dart';
+import 'course_colour_scope.dart';
+import 'course_palette.dart';
+
+export 'course_colour_scope.dart' show WeekStyle;
+
+Iterable<Widget> emptyCells(BuildContext context,List<DayOfWeek> days,List<int> hours,
+    bool vertical,double width,double height) sync* {
+  final tools=WeekTools.of(context)!;
+  final busy=WeekShape.of(tools.week.selectedSections.map((s)=>s.section));
+  final avoid=WeekStyle.of(context)?.avoid;
+  for(final (i,d) in days.indexed) {
+    for(final (j,h) in hours.indexed) {
+      if(busy.hours[d]!.contains(h))continue;
+      final blocked=avoid?.contains('${d.name} $h')??false;
+      yield Positioned(left:(vertical?i:j)*width,top:(vertical?j:i)*height,width:width,height:height,
+        child:Semantics(label:'${getDayName(d)} ${TimeSlotInfo.getHourRangeName([h])} · ${blocked?"Avoid":"Free"}',
+          button:true,child:InkWell(onTap:()=>tools.slot(d,h),
+            child:blocked?const Icon(Icons.block_rounded,size:16):null)));
+    }
+  }
+}
+
+class WeekTools extends StatefulWidget {
+  const WeekTools({super.key,required this.editor,required this.child});
+  final TimetableEditorController editor;
+  final Widget child;
+  static WeekToolsState? of(BuildContext context) => context.findAncestorStateOfType<WeekToolsState>();
+  @override
+  State<WeekTools> createState()=>WeekToolsState();
+}
+
+class WeekToolsState extends State<WeekTools> {
+  Timetable get week=>widget.editor.currentTimetable!;
+  StudentStore get store => widget.editor.journal.store;
+  Registration? registration;
+  final _assessed = <String, String>{};
+  int _revision = -1;
+
+  // Only solve for the hovered target. Every meeting of that section
+  // participates, including meetings on other days.
+  String? assess(String code, String from, String to) {
+    final reg = registration;
+    if (reg == null || reg.week != week) return null;
+    final revision = widget.editor.selectionRevision.value;
+    if (revision != _revision) {
+      _revision = revision;
+      _assessed.clear();
+    }
+    return _assessed.putIfAbsent('$code $from $to', () {
+      final key = '$code $from';
+      if (reg.registered.contains(key)) return 'Locked';
+      if (reg.closed.contains('$code $to')) return 'Full';
+      final prefs = TimetableRepairPreferences(
+          registered: reg.locked, closed: {...reg.closed, key});
+      final plan = TimetableRepairService.planClosures(week, prefs,
+          targets: {key: to}, maxPlans: 1).firstOrNull;
+      if (plan == null) return 'No fit';
+      return plan.isDirect ? 'Fits' : 'Repair';
+    });
+  }
+  final colors=<String,int>{};
+  final avoided=<String>{};
+  @override
+  void initState(){
+    super.initState();
+    reload();
+  }
+  final _watches = <StreamSubscription<List<String>>>[];
+  int _load = 0;
+  void _stopWatching() {
+    for (final sub in _watches) {
+      sub.cancel();
+    }
+    _watches.clear();
+  }
+
+  void _applyColors(List<String> rows) {
+    colors..clear()..addAll(decodeCourseColours(rows));
+  }
+
+  @override
+  void dispose() {
+    _stopWatching();
+    super.dispose();
+  }
+
+  Future<void> reload() async {
+    final reg = Registration(week);
+    final turn = ++_load;
+    _stopWatching();
+    bool active() => mounted && turn == _load && reg.week == widget.editor.currentTimetable;
+    void watch(String key, void Function(List<String>) apply) {
+      final record = store.synced(key);
+      if (record != null) {
+        _watches.add(record.watch((rows) {
+          if (active()) setState(() => apply(rows));
+        }));
+      }
+    }
+    watch(reg.key, (rows) {
+      reg.apply(rows);
+      _assessed.clear();
+    });
+    watch('avoid', (rows) => avoided..clear()..addAll(rows));
+    // Standalone editors and weeks from another campus use their own store.
+    final localColors = context.getInheritedWidgetOfExactType<WeekStyle>()?.scope != store.scope;
+    if (localColors) watch('colors', _applyColors);
+    // Initialise each record independently. A slow colours read must never
+    // overwrite a newer registration event from the live listener.
+    Future<void> load(String key, void Function(List<String>) apply) async {
+      final rows = await store.list(key);
+      if (active()) setState(() => apply(rows));
+    }
+    await Future.wait([
+      load(reg.key, (rows) {
+        registration = reg..apply(rows);
+        _assessed.clear();
+      }),
+      load('avoid', (rows) => avoided..clear()..addAll(rows)),
+      if (localColors) load('colors', _applyColors),
+    ]);
+  }
+  @override
+  Widget build(BuildContext context) {
+    final shared = WeekStyle.of(context);
+    return WeekStyle(
+      colors: shared != null && shared.scope == store.scope ? shared.colors : Map.of(colors),
+      avoid: Set.of(avoided),
+      child: widget.child,
+    );
+  }
+
+  Future<void> swap(String code,String from,String to) async {
+    final tt=week;
+    final reg=Registration(tt);
+    await reg.load();
+    if(!mounted||tt!=week)return;
+    final rev=widget.editor.selectionRevision.value;
+    final key='$code $from';
+    if(reg.registered.contains(key)||reg.closed.contains('$code $to')){
+      ToastService.showInfo('Review the lock or closure in Registration mode first.');
+      return;
+    }
+    reg.simulate.add(key);
+    final plan=TimetableRepairService.planClosures(tt,reg.prefs,targets:{key:to},maxPlans:1).firstOrNull;
+    if(plan==null) {
+      ToastService.showInfo('No clash-free move found. Check locks, full sections and exams.');
+      return;
+    }
+    final ok=await AppDialog.adaptive<bool>(context:context,title:'Switch to $code $to?',
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        WeekPrint(sections:plan.newSections,compareWith:tt.selectedSections,dayLetters:true),
+        for(final change in plan.changes) Text(change.summary),
+        if(plan.lostFreeDays.isNotEmpty) Text('Loses ${plan.lostFreeDays.map((d)=>getDayName(d)).join(", ")} off'),
+      ]),actions:[
+        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Use this week')),
+      ]);
+    if(ok==true&&mounted&&tt==week&&rev==widget.editor.selectionRevision.value) {
+      final latest = registration;
+      if (latest != null && latest.week == tt && !latest.allows(plan.newSections)) {
+        ToastService.showInfo('Registration marks changed. Review the move again.');
+        return;
+      }
+      widget.editor.sectionShuffle(plan.newSections);
+    }
+  }
+
+  Future<void> slot(DayOfWeek day,int hour) async {
+    final tt=week;
+    if(WeekShape.of(tt.selectedSections.map((s)=>s.section)).hours[day]!.contains(hour)) return;
+    final key='${day.name} $hour';
+    final reg = Registration(tt);
+    await reg.load();
+    if (!mounted || tt != week) return;
+    final search = <HourMatch>[];
+    for(final c in tt.availableCourses){
+      if(!c.offersBasis(tt.creditBasis))continue;
+      for(final s in c.sections){
+        if(!s.schedule.any((e)=>e.days.contains(day)&&e.hours.contains(hour))) continue;
+        final proposed=[
+          for(final old in tt.selectedSections)
+            if(old.courseCode!=c.courseCode||old.section.type!=s.type) old,
+          SelectedSection(courseCode:c.courseCode,sectionId:s.sectionId,section:s),
+        ];
+        if(reg.allows(proposed) && !ClashDetector.detectClashes(proposed,tt.availableCourses).any((w)=>w.severity==ClashSeverity.error)){
+          search.add((course:c,section:s));
+        }
+      }
+    }
+    final profile = ProfileService().cached;
+    final profileBranches = [profile.primaryBranch, profile.secondaryBranch]
+        .whereType<String>().where((code) => code.isNotEmpty).toSet().toList();
+    final owner = AuthService().userDocId;
+    final revision = widget.editor.selectionRevision.value;
+    await AppDialog.open<void>(context: context, maxWidth: 600, builder: (ctx) => FreeHourPicker(
+      day: day, hour: hour, matches: search, selections: tt.selectedSections,
+      avoided: avoided.contains(key),
+      branches: profileBranches.isEmpty ? _slotBranches ?? const [] : profileBranches,
+      loadPools: (branches) async {
+        if (profileBranches.isEmpty) _slotBranches = branches;
+        return BranchStructureService().electivePoolsFor(branches);
+      },
+      onPreference: () async {
+        Navigator.pop(ctx);
+        if (!mounted || tt != widget.editor.currentTimetable) return;
+        final before = {...avoided};
+        if (!avoided.remove(key)) avoided.add(key);
+        final saved = await store.patch('avoid', before, avoided);
+        if (mounted) {
+          if (!saved) ToastService.showError('Could not save the time preference.');
+          await reload();
+        }
+      },
+      onEvent: owner == null ? null : () async {
+        Navigator.pop(ctx);
+        final title = await AppDialog.input(context: context, title: 'Weekly event',
+            hint: 'Project meeting', confirmLabel: 'Add');
+        if (title == null || title.trim().isEmpty || !mounted || AuthService().userDocId != owner) return;
+        try {
+          await CalendarPrefsService().addEvent(owner, CalendarEvent(
+            id: DateTime.now().microsecondsSinceEpoch.toString(), title: title.trim(),
+            day: day, hour: hour, durationHours: 1, type: 'custom',
+            startTime: TimeOfDay(hour: 7 + hour, minute: 0),
+            endTime: TimeOfDay(hour: 8 + hour, minute: 0)));
+          ToastService.showSuccess('Added to Calendar');
+        } catch (_) {
+          ToastService.showError('Could not save event. Try again.');
+        }
+      },
+      onPick: (row) {
+        Navigator.pop(ctx);
+        if (!mounted || tt != widget.editor.currentTimetable ||
+            revision != widget.editor.selectionRevision.value) {
+          ToastService.showInfo('The week changed. Reopen this hour to see updated sections.');
+          return;
+        }
+        final code = row.course.courseCode;
+        final id = row.section.sectionId;
+        if (registration?.closed.contains('$code $id') == true) {
+          ToastService.showInfo('This section was just marked full.');
+          return;
+        }
+        final old = tt.selectedSections.where((s) =>
+            s.courseCode == code && s.section.type == row.section.type).firstOrNull;
+        if (old == null) {
+          widget.editor.addSection(code, id);
+        } else {
+          swap(code, old.sectionId, id);
+        }
+      },
+    ));
+  }
+
+  List<String>? _slotBranches;
+
+  Future<void> customize()async{
+    final prefs = store;
+    final originalHours = {...avoided};
+    final parent = context.getInheritedWidgetOfExactType<WeekStyle>();
+    final shared = parent?.scope == prefs.scope ? parent : null;
+    final originalColors = Map.of(shared?.colors ?? colors);
+    final next = {...originalHours};
+    final picks = {...originalColors};
+    final storedKeys = {for (final code in picks.keys) normalizeCourseCode(code): code};
+    String keyFor(String code) => storedKeys[normalizeCourseCode(code)] ?? code;
+    final codes = {
+      for (final s in week.selectedSections) normalizeCourseCode(s.courseCode): s.courseCode,
+    }.values;
+    bool erase=false;
+    final ok=await AppDialog.open<bool>(context:context,maxWidth:580,builder:(ctx)=>StatefulBuilder(builder:(ctx,update){
+      final palette = AppDesign.timetableColors(ctx);
+      final resolved = CoursePalette.forSections(ctx, week.selectedSections, choices: picks);
+      final owners = <int, String>{
+        for (final code in codes)
+          if (picks[keyFor(code)] == resolved.slotFor(code)) resolved.slotFor(code): code,
+      };
+      Widget swatch(String code, int index) {
+        final owner = owners[index];
+        final locked = owner != null && owner != code;
+        final color = palette[index];
+        return IconButton(
+          tooltip: locked ? 'Reserved for $owner' : '$code colour ${index + 1}',
+          isSelected: resolved.slotFor(code) == index,
+          onPressed: locked ? null : () => update(() => picks[keyFor(code)] = index),
+          icon: locked
+              ? Icon(Icons.lock_outline, color: color, size: 16)
+              : Icon(Icons.circle_outlined, color: color),
+          selectedIcon: Icon(Icons.check_circle, color: color),
+        );
+      }
+
+      return SizedBox(height:610,child:Column(children:[
+        Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+          Expanded(child:Text('Week preferences',style:Theme.of(ctx).textTheme.titleLarge)),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save')),
+        ])),
+        Expanded(child:ListView(padding:const EdgeInsets.all(16),children:[
+          if (prefs.sync != null) ...[
+            PlanSyncStatus(prefs.synced('avoid'), label: 'Hours'),
+            PlanSyncStatus(prefs.synced('colors'), label: 'Colours'),
+            const SizedBox(height: 10),
+          ],
+          const Text('Tap or drag across hours to avoid in the generator. These are preferences, not hard limits.'),
+          const SizedBox(height:10),
+          Row(children:[const SizedBox(width:48),for(final d in DayOfWeek.values) Expanded(child:Center(child:Text(d.name)))]),
+          Row(children:[
+            Column(children:[for(int h=1;h<=12;h++)SizedBox(width:48,height:32,child:Center(child:Text('${(h+6)%12+1} ${h<5?"am":"pm"}')))]),
+            Expanded(child:LayoutBuilder(builder:(_,box){
+              void mark(Offset p,bool start){
+                final x=(p.dx/box.maxWidth*6).floor(), y=p.dy~/32;
+                if(x<0||x>=6||p.dy<0||y>=12)return;
+                final k='${DayOfWeek.values[x].name} ${y+1}';
+                if(start)erase=next.contains(k);
+                update((){if(erase){next.remove(k);}else{next.add(k);}});
+              }
+              return GestureDetector(onPanStart:(d)=>mark(d.localPosition,true),onPanUpdate:(d)=>mark(d.localPosition,false),
+                child:Column(children:[
+                  for(int h=1;h<=12;h++)
+                    Row(children:[for(final d in DayOfWeek.values)Expanded(child:Semantics(
+                      label:'${getDayName(d)} ${TimeSlotInfo.getHourRangeName([h])}',selected:next.contains('${d.name} $h'),
+                      child:InkWell(onTap:()=>mark(Offset((d.index+.5)*box.maxWidth/6,(h-.5)*32),true),
+                        child:Container(height:32,alignment:Alignment.center,decoration:BoxDecoration(border:Border.all(color:Theme.of(ctx).dividerColor),
+                          color:next.contains('${d.name} $h')?Theme.of(ctx).colorScheme.primaryContainer:null),
+                          child:next.contains('${d.name} $h')?const Icon(Icons.block,size:17):null))))]),
+                ]));
+            })),
+          ]),
+          Wrap(children:[
+            TextButton(onPressed:()=>update(next.clear),child:const Text('Clear hours')),
+            TextButton(onPressed:()async{
+              await ToastService.copy('blockedTimes: [${next.map((s)=>'"$s"').join(', ')}]',
+                  'Copied blocked times for MCP');
+            },child:const Text('Copy for MCP')),
+          ]),
+          Text('Course colours',style:Theme.of(ctx).textTheme.titleMedium),
+          const Text('Each course gets its own colour. Reset a custom colour to free it up.'),
+          for (final code in codes) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              Icon(Icons.circle, size: 12, color: resolved.colorFor(code)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(code)),
+              Text(
+                !picks.containsKey(keyFor(code)) ? 'Automatic'
+                    : owners[resolved.slotFor(code)] == code ? 'Custom' : 'Adjusted for this week',
+                style: Theme.of(ctx).textTheme.labelSmall,
+              ),
+              if (picks.containsKey(keyFor(code)))
+                IconButton(
+                  tooltip: 'Default colour',
+                  icon: const Icon(Icons.restart_alt),
+                  onPressed: () => update(() => picks.remove(keyFor(code))),
+                ),
+            ]),
+            LayoutBuilder(builder: (_, box) {
+              final columns = box.maxWidth >= palette.length * 48
+                  ? palette.length : (palette.length / 2).ceil();
+              return Wrap(children: [
+                for (var i = 0; i < palette.length; i++)
+                  SizedBox(width: box.maxWidth / columns, child: swatch(code, i)),
+              ]);
+            }),
+          ],
+        ])),
+      ]));
+    }));
+    if(ok==true) {
+      Iterable<String> encode(Map<String,int> map) =>
+          map.entries.map((e) => '${e.key}|${e.value}');
+      final results = await Future.wait([
+        prefs.patch('avoid', originalHours, next),
+        prefs.patch('colors', encode(originalColors), encode(picks)),
+      ]);
+      if (results.contains(false)) ToastService.showWarning('Some preferences could not be saved.');
+      if (mounted && prefs.sync == null) {
+        await shared?.refresh?.call();
+        if (mounted) await reload();
+      }
+    }
+  }
+}

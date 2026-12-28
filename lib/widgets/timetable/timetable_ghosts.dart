@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../models/app_theme.dart';
 import '../../models/course.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
@@ -48,6 +47,7 @@ class GhostCard extends StatelessWidget {
     this.courseCode,
     this.onTap,
     this.from,
+    this.assess,
   });
 
   final Section section;
@@ -62,37 +62,44 @@ class GhostCard extends StatelessWidget {
 
   /// The section that may be dropped here, which does what a tap does.
   final String? from;
+  final String? Function()? assess;
 
   @override
-  Widget build(BuildContext context) =>
-      from == null
-          ? _card(context, over: false)
-          : DragTarget<String>(
-            onWillAcceptWithDetails: (d) => d.data == from,
-            onAcceptWithDetails: (_) => onTap?.call(),
-            builder:
-                (context, held, _) => _card(context, over: held.isNotEmpty),
-          );
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final radius = AppDesign.blockBorderRadius(context, height: bounds.maxHeight);
+      if (from == null) return _card(context, radius, over: false);
+      return DragTarget<String>(
+        onWillAcceptWithDetails: (d) => d.data == from,
+        onAcceptWithDetails: (_) => onTap?.call(),
+        builder: (_, held, _) => _card(context, radius, over: held.isNotEmpty),
+      );
+    },
+  );
 
-  Widget _card(BuildContext context, {required bool over}) {
+  Widget _card(BuildContext context, BorderRadius radius, {required bool over}) {
     final scheme = Theme.of(context).colorScheme;
-    final tint = clashes ? scheme.error : accent;
-    final radius =
-        (ThemeGeometry.of(context).cardRadius * 0.75).clamp(4.0, 12.0);
+    final status = over ? assess?.call() : null;
+    final tint = switch (status) {
+      'Fits' => AppDesign.success(context),
+      'Repair' => AppDesign.warning(context),
+      null => clashes ? scheme.error : accent,
+      _ => scheme.error,
+    };
     return Semantics(
       label:
           '${onTap == null ? 'Preview of $courseCode' : 'Switch to'} ${section.sectionId}${clashes ? ', clashes' : ''}',
       button: onTap != null,
       child: AppTappable(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: radius,
           child: Padding(
             padding: const EdgeInsets.all(1.5),
             child: CustomPaint(
               painter: _DashedBorderPainter(
                 color: tint.withValues(alpha: 0.9),
                 fill: tint.withValues(alpha: over ? 0.32 : 0.10),
-                radius: radius,
+                radius: radius.topLeft.x,
               ),
               child: Center(
                 child: Padding(
@@ -123,9 +130,9 @@ class GhostCard extends StatelessWidget {
                             color: tint,
                           ),
                         ),
-                        if (clashes)
+                        if (clashes || status != null)
                           Text(
-                            'clash',
+                            status ?? 'clash',
                             style: TextStyle(
                               fontSize: 11,
                               height: 1.2,
@@ -239,9 +246,7 @@ class SectionTile extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: color,
     elevation: 6,
-    borderRadius: BorderRadius.circular(
-      (ThemeGeometry.of(context).cardRadius * 0.75).clamp(4.0, 12.0),
-    ),
+    borderRadius: AppDesign.blockBorderRadius(context, height: height),
     child: SizedBox(
       width: width,
       height: height,

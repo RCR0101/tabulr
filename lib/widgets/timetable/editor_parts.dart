@@ -1,3 +1,4 @@
+import '../common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/design_constants.dart';
@@ -112,9 +113,10 @@ class BuildActionsBar extends StatelessWidget {
                 onPressed: onAddSwap,
                 icon: const Icon(Icons.swap_horiz_rounded, size: 18),
                 label: const Text('Add / Replace'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 42),
-                  side: BorderSide(color: scheme.outline.withValues(alpha: 0.25)),
+                style: AppButtonStyles.toolbar.copyWith(
+                  side: WidgetStatePropertyAll(BorderSide(
+                    color: scheme.outline.withValues(alpha: 0.25),
+                  )),
                 ),
               ),
             ),
@@ -125,10 +127,7 @@ class BuildActionsBar extends StatelessWidget {
                 onPressed: onGenerate,
                 icon: const Icon(Icons.auto_awesome_mosaic_outlined, size: 18),
                 label: const Text('Generate'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 42),
-                  elevation: 0,
-                ),
+                style: AppButtonStyles.toolbar,
               ),
             ),
           ],
@@ -233,6 +232,7 @@ class MobileEditorDock extends StatelessWidget {
     required this.saving,
     required this.onCourses,
     required this.onBuild,
+    this.onRegister,
     required this.onSave,
   });
 
@@ -240,18 +240,34 @@ class MobileEditorDock extends StatelessWidget {
   final bool saving;
   final VoidCallback onCourses;
   final VoidCallback onBuild;
+  final VoidCallback? onRegister;
   final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
       final scheme = Theme.of(context).colorScheme;
+      Widget action(String label, IconData icon, VoidCallback tap, {Key? key}) => Expanded(
+        child: TextButton(
+          key: key,
+          onPressed: tap,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            minimumSize: const Size(0, 52),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 20),
+            const SizedBox(height: 2),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(label,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+          ]),
+        ),
+      );
       return Material(
         color: scheme.surface,
         child: SafeArea(
           top: false,
           child: Container(
-            height: 62,
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               border: Border(
                 top: BorderSide(color: scheme.outline.withValues(alpha: 0.14)),
@@ -259,27 +275,9 @@ class MobileEditorDock extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Expanded(
-                  child: TextButton.icon(
-                    key: TutorialKeys.courseBrowser,
-                    onPressed: onCourses,
-                    icon: const Icon(Icons.library_books_outlined, size: 19),
-                    label: const Text('Courses'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    key: TutorialKeys.generatorFab,
-                    onPressed: onBuild,
-                    icon: const Icon(
-                      Icons.auto_awesome_mosaic_outlined,
-                      size: 19,
-                    ),
-                    label: const Text('Build'),
-                    style: FilledButton.styleFrom(elevation: 0),
-                  ),
-                ),
+                action('Courses', Icons.library_books_outlined, onCourses, key: TutorialKeys.courseBrowser),
+                action('Build', Icons.auto_awesome_mosaic_outlined, onBuild, key: TutorialKeys.generatorFab),
+                if (onRegister != null) action('Register', Icons.fact_check_outlined, onRegister!),
                 const SizedBox(width: 8),
                 IconButton.outlined(
                   key: const ValueKey('mobile-editor-save'),

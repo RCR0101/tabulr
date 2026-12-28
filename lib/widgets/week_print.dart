@@ -19,6 +19,8 @@ class WeekPrint extends StatelessWidget {
     super.key,
     required this.sections,
     this.candidates = const [],
+    this.compareWith,
+    this.comparisonPalette,
     this.tile = const Size(17, 11),
     this.dayLetters = false,
     this.semanticLabel,
@@ -29,6 +31,10 @@ class WeekPrint extends StatelessWidget {
   /// Sections being considered: in their course's colour, over the week in
   /// grey. The ones they would replace are left out.
   final List<SelectedSection> candidates;
+
+  /// A second week on the same scale. Only changed sections keep their colour.
+  final List<SelectedSection>? compareWith;
+  final CoursePalette? comparisonPalette;
 
   /// One hour, with the gap around it.
   final Size tile;
@@ -53,6 +59,7 @@ class WeekPrint extends StatelessWidget {
     required Color Function(SelectedSection) colorOf,
     required Color clash,
     List<SelectedSection> candidates = const [],
+    int minRows = 0,
   }) {
     final all = [
       for (final s in sections)
@@ -63,7 +70,7 @@ class WeekPrint extends StatelessWidget {
           s,
       ...candidates,
     ];
-    final rows = rowsFor(all.map((s) => s.section));
+    final rows = max(minRows, rowsFor(all.map((s) => s.section)));
     final owners = <(int, int), Set<SelectedSection>>{};
     for (final s in all) {
       for (final (day, hour) in WeekShape.slotsOf(s.section)) {
@@ -105,21 +112,31 @@ class WeekPrint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final palette = CoursePalette.forSections(context, [
-      ...sections,
-      ...candidates,
-    ]);
+    final other = compareWith;
+    final palette =
+        comparisonPalette ??
+        CoursePalette.forSections(context, [...sections, ...candidates]);
     final busy = Color.alphaBlend(
       scheme.onSurface.withValues(alpha: 0.34),
       scheme.surface,
     );
+    final previous = {
+      for (final s in other ?? const <SelectedSection>[])
+        (s.courseCode, s.sectionId),
+    };
+    final freed = <(int, int)>{
+      for (final s in other ?? const <SelectedSection>[])
+        for (final (day, h) in WeekShape.slotsOf(s.section)) (day.index, h),
+    };
     final tiles = tilesOf(
       sections,
       candidates: candidates,
+      minRows: other == null ? 0 : rowsFor(other.map((s) => s.section)),
       clash: scheme.error,
       colorOf:
           (s) =>
-              candidates.isEmpty || candidates.contains(s)
+              !previous.contains((s.courseCode, s.sectionId)) &&
+                      (candidates.isEmpty || candidates.contains(s))
                   ? palette.colorFor(s.courseCode)
                   : busy,
     );
@@ -141,6 +158,10 @@ class WeekPrint extends StatelessWidget {
             ),
             painter: _PrintPainter(
               tiles: tiles,
+              freed: freed,
+              ink: scheme.onSurfaceVariant,
+              clash: scheme.error,
+              onClash: scheme.onError,
               tile: tile,
               free: scheme.onSurface.withValues(alpha: 0.08),
             ),
@@ -192,31 +213,70 @@ class _PrintPainter extends CustomPainter {
     required this.tiles,
     required this.tile,
     required this.free,
+    required this.freed,
+    required this.ink,
+    required this.clash,
+    required this.onClash,
   });
 
   final List<PrintTile> tiles;
   final Size tile;
   final Color free;
+  final Set<(int, int)> freed;
+  final Color ink;
+  final Color clash;
+  final Color onClash;
 
   @override
   void paint(Canvas canvas, Size size) {
     final gap = max(1.0, tile.shortestSide * 0.16);
     final radius = Radius.circular(tile.shortestSide * 0.24);
     for (final t in tiles) {
-      canvas.drawRRect(
-        RRect.fromLTRBR(
-          t.day * tile.width + gap / 2,
-          (t.start - 1) * tile.height + gap / 2,
-          (t.day + 1) * tile.width - gap / 2,
-          t.end * tile.height - gap / 2,
-          radius,
-        ),
-        Paint()..color = t.fill ?? free,
+      final rect = RRect.fromLTRBR(
+        t.day * tile.width + gap / 2,
+        (t.start - 1) * tile.height + gap / 2,
+        (t.day + 1) * tile.width - gap / 2,
+        t.end * tile.height - gap / 2,
+        radius,
       );
+      canvas.drawRRect(rect, Paint()..color = t.fill ?? free);
+      if (t.fill == null && freed.contains((t.day, t.start))) {
+        canvas.save();
+        canvas.clipRRect(rect);
+        final stripes =
+            Paint()
+              ..color = ink.withValues(alpha: .65)
+              ..strokeWidth = 1;
+        for (var x = rect.left - rect.height; x < rect.right; x += 3) {
+          canvas.drawLine(
+            Offset(x, rect.bottom),
+            Offset(x + rect.height, rect.top),
+            stripes,
+          );
+        }
+        canvas.restore();
+      } else if (t.fill == clash && tile.height >= 6) {
+        final cross =
+            Paint()
+              ..color = onClash
+              ..strokeWidth = 1.2;
+        final center = rect.outerRect.center;
+        final r = min(rect.width, rect.height) * .28;
+        for (final sign in [-1, 1]) {
+          final offset = Offset(r * sign, r);
+          canvas.drawLine(center - offset, center + offset, cross);
+        }
+      }
     }
   }
 
   @override
   bool shouldRepaint(_PrintPainter old) =>
-      old.tile != tile || old.free != free || !listEquals(old.tiles, tiles);
+      !setEquals(old.freed, freed) ||
+      old.ink != ink ||
+      old.clash != clash ||
+      old.onClash != onClash ||
+      old.tile != tile ||
+      old.free != free ||
+      !listEquals(old.tiles, tiles);
 }

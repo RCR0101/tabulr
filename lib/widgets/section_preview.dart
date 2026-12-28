@@ -1,3 +1,4 @@
+import 'common/app_dialog.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -184,11 +185,8 @@ Future<bool> showSectionPreview(
   required String action,
   required bool canTake,
 }) async {
-  final taken = await showModalBottomSheet<bool>(
+  final taken = await AppDialog.sheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     constraints: const BoxConstraints(maxWidth: 720),
     builder: (context) {
       final theme = Theme.of(context);

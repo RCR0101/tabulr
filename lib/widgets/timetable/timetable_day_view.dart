@@ -1,3 +1,4 @@
+import 'swap_highlight.dart';
 import 'dart:async';
 import 'dart:math' show max;
 
@@ -331,7 +332,7 @@ class _TimetableDayViewState extends State<TimetableDayView> {
       DayClassTile(
         block: block,
         color: widget.palette.colorFor(block.slot.courseCode),
-        tag:
+        tag: SwapHighlight.contains(context, block) ? 'Moved' :
             now == null
                 ? null
                 : _start(block) <= _minutes(now) && _minutes(now) < _end(block)
@@ -443,7 +444,7 @@ class DayClassTile extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: ink,
-                                borderRadius: BorderRadius.circular(999),
+                                borderRadius: AppDesign.pillBorderRadius,
                               ),
                               child: Text(
                                 tag,

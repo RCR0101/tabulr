@@ -16,10 +16,7 @@ const _maxLines = 1400;
 
 const _longFiles = {
   'lib/screens/home_screen.dart': 1673,
-  'lib/screens/calendar_screen.dart': 1525,
   'lib/widgets/command_palette.dart': 1675,
-  'lib/widgets/timetable/timetable_grid.dart': 1825,
-  'lib/widgets/timetable_widget.dart': 1488,
 };
 
 const _ui = ['lib/screens', 'lib/widgets'];

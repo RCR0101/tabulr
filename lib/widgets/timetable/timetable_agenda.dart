@@ -1,5 +1,7 @@
+import 'swap_highlight.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/app_theme.dart';
 import '../../models/course.dart';
 import '../../models/timetable.dart';
 import '../../utils/datetime_utils.dart';
@@ -179,8 +181,11 @@ class AgendaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final moved = SwapHighlight.contains(context, block);
+    final fill = accent.withValues(alpha: moved ? .24 : isDark ? 0.13 : 0.08);
     final slot = block.slot;
 
     return Semantics(
@@ -195,9 +200,9 @@ class AgendaRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: accent.withValues(alpha: isDark ? 0.13 : 0.08),
+            color: fill,
             borderRadius: AppDesign.cardBorderRadius(context),
-            border: Border.all(color: accent.withValues(alpha: 0.22)),
+            border: Border.all(color: moved ? accent : accent.withValues(alpha: 0.22)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,7 +228,10 @@ class AgendaRow extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: accent,
+                              color: readableAccent(
+                                accent,
+                                Color.alphaBlend(fill, theme.scaffoldBackgroundColor),
+                              ),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -307,7 +315,7 @@ class _Tag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: scheme.primary.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppDesign.pillBorderRadius,
       ),
       child: Text(
         text,
