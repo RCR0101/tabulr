@@ -250,7 +250,13 @@ final List<GuideSection> guideSections = [
         icon: Icons.checklist_rounded,
         lead:
             'Open a timetable with sections and choose Registration, or Register on the phone toolbar. Tap Selected to lock a section during repairs. Use beside ERP opens a compact web checklist. Press the arrow keys to move, S to mark Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the last mark, even after the companion advances. The catalogue date shows the latest upload. Check seats and complete registration on the official portal.',
-        keywords: ['register', 'remaining', 'closed', 'full', 'marks', 'backup', 'portal', 'ERP', 'floating', 'companion', 'split screen'],
+        steps: [
+          'Use the ranking icon beside a section to order backups. Choose Fewest backups first to prioritise the least flexible sections.',
+          'Choose Practise to try random closures and repairs without saving marks.',
+          'When a section fills up, mark it Full. Review the recommended swap and any other moves before applying it.',
+          'Open Review selection to compare your Selected marks with the starting timetable. Confirm the result in ERP.',
+        ],
+        keywords: ['practise', 'rehearsal', 'fallback', 'reconciliation', 'register', 'remaining', 'closed', 'full', 'marks', 'backup', 'portal', 'ERP', 'floating', 'companion', 'split screen'],
       ),
       const GuideTopic(
         title: 'Versions & changes',

@@ -9,6 +9,7 @@ class TimetableRepairPreferences {
     this.lockedCourseCodes = const {},
     this.registered = const {},
     this.closed = const {},
+    this.fallbacks = const {},
     this.maxAdditionalChanges = 2,
   });
 
@@ -18,6 +19,17 @@ class TimetableRepairPreferences {
   final int maxAdditionalChanges;
   final Set<String> registered;
   final Set<String> closed;
+  final Map<String,List<String>> fallbacks;
+  static String component(SelectedSection item) => '${item.courseCode} ${item.section.type.name}';
+
+  int rank(String component, String? section) {
+    final order=fallbacks[component]??const <String>[];
+    final index=section==null?-1:order.indexOf(section);
+    return index<0 ? order.length : index;
+  }
+
+  int preferenceCost(TimetableRepairPlan plan) => plan.changes.where((c)=>c.requested)
+      .fold(0,(n,c)=>n+rank('${c.courseCode} ${c.sectionType.name}',c.toSectionId));
   bool accepts(List<SelectedSection> sections) {
     if (registered.isEmpty && closed.isEmpty) return true;
     final keys = sections.map((s) => '${s.courseCode} ${s.sectionId}').toSet();
@@ -109,6 +121,13 @@ abstract final class TimetableRepairService {
           (target == null || target == a.sectionId) &&
           !a.isUnscheduled && !prefs.closed.contains('${s.courseCode} ${a.sectionId}')).toList();
       if (choices.isEmpty) return [];
+      final key=TimetableRepairPreferences.component(s);
+      if(prefs.fallbacks.containsKey(key)){
+        choices.sort((a,b){
+          final order=prefs.rank(key,a.sectionId).compareTo(prefs.rank(key,b.sectionId));
+          return order!=0?order:a.sectionId.compareTo(b.sectionId);
+        });
+      }
       options.add(choices);
     }
     if (options.fold(1,(n,g)=>n*g.length)>_candidateCombinationLimit) onLimit?.call();
@@ -117,7 +136,7 @@ abstract final class TimetableRepairService {
       final next = [...tt.selectedSections];
       for (final (i,old) in affected.indexed) {
         next[next.indexOf(old)] = SelectedSection(courseCode:old.courseCode,
-          sectionId:group[i].sectionId,section:group[i],comCode:old.comCode);
+          sectionId:group[i].sectionId,section:group[i],comCode:old.comCode,swatch:old.swatch);
       }
       seeds.add(next);
     }
@@ -361,6 +380,7 @@ abstract final class TimetableRepairService {
               sectionId: alternative.sectionId,
               section: alternative,
               comCode: current.comCode,
+              swatch: current.swatch,
             );
             queue.add(_RepairState(next, state.additionalChanges + 1));
           }
@@ -371,6 +391,12 @@ abstract final class TimetableRepairService {
     if (cursor < queue.length) onLimit?.call();
     final plans =
         plansByState.values.toList()..sort((a, b) {
+          if(preferences.fallbacks.isNotEmpty){
+            final other=a.collateralChanges.length.compareTo(b.collateralChanges.length);
+            if(other!=0)return other;
+            final rank=preferences.preferenceCost(a).compareTo(preferences.preferenceCost(b));
+            if(rank!=0)return rank;
+          }
           final byDisruption = a.disruptionScore.compareTo(b.disruptionScore);
           if (byDisruption != 0) return byDisruption;
           return _stateKey(a.newSections).compareTo(_stateKey(b.newSections));

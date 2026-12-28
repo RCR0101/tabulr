@@ -7,7 +7,6 @@ import '../../models/course.dart';
 import '../../models/timetable.dart';
 import '../../services/core/registration.dart';
 import '../../services/core/timetable_editor_controller.dart';
-import '../../services/core/timetable_repair_service.dart';
 import '../../services/core/week_options.dart';
 import '../../services/core/clash_detector.dart';
 import '../../services/data/auth_service.dart';
@@ -73,10 +72,7 @@ class WeekToolsState extends State<WeekTools> {
       final key = '$code $from';
       if (reg.registered.contains(key)) return 'Locked';
       if (reg.closed.contains('$code $to')) return 'Full';
-      final prefs = TimetableRepairPreferences(
-          registered: reg.locked, closed: {...reg.closed, key});
-      final plan = TimetableRepairService.planClosures(week, prefs,
-          targets: {key: to}, maxPlans: 1).firstOrNull;
+      final plan = reg.targetedRepair(key, to);
       if (plan == null) return 'No fit';
       return plan.isDirect ? 'Fits' : 'Repair';
     });
@@ -120,10 +116,16 @@ class WeekToolsState extends State<WeekTools> {
         }));
       }
     }
-    watch(reg.key, (rows) {
-      reg.apply(rows);
+    void applyMarks(List<String> rows) {
+      registration = reg..apply(rows);
       _assessed.clear();
-    });
+    }
+    void applySetup(List<String> rows) {
+      reg.applySetup(rows);
+      _assessed.clear();
+    }
+    watch(reg.key, applyMarks);
+    watch(reg.setupKey, applySetup);
     watch('avoid', (rows) => avoided..clear()..addAll(rows));
     // Standalone editors and weeks from another campus use their own store.
     final localColors = context.getInheritedWidgetOfExactType<WeekStyle>()?.scope != store.scope;
@@ -135,10 +137,8 @@ class WeekToolsState extends State<WeekTools> {
       if (active()) setState(() => apply(rows));
     }
     await Future.wait([
-      load(reg.key, (rows) {
-        registration = reg..apply(rows);
-        _assessed.clear();
-      }),
+      load(reg.key, applyMarks),
+      load(reg.setupKey, applySetup),
       load('avoid', (rows) => avoided..clear()..addAll(rows)),
       if (localColors) load('colors', _applyColors),
     ]);
@@ -164,8 +164,7 @@ class WeekToolsState extends State<WeekTools> {
       ToastService.showInfo('Review the lock or closure in Registration mode first.');
       return;
     }
-    reg.simulate.add(key);
-    final plan=TimetableRepairService.planClosures(tt,reg.prefs,targets:{key:to},maxPlans:1).firstOrNull;
+    final plan = reg.targetedRepair(key, to);
     if(plan==null) {
       ToastService.showInfo('No clash-free move found. Check locks, full sections and exams.');
       return;
@@ -194,7 +193,7 @@ class WeekToolsState extends State<WeekTools> {
     if(WeekShape.of(tt.selectedSections.map((s)=>s.section)).hours[day]!.contains(hour)) return;
     final key='${day.name} $hour';
     final reg = Registration(tt);
-    await reg.load();
+    await reg.loadMarks();
     if (!mounted || tt != week) return;
     final search = <HourMatch>[];
     for(final c in tt.availableCourses){
