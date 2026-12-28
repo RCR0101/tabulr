@@ -36,6 +36,13 @@ jobs:
       - run: flutter analyze --no-pub
         if: matrix.part == 0
       - run: flutter test --no-pub --total-shards 3 --shard-index ${{ matrix.part }}
+      - name: Save visual regression diffs
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: visual-diffs-${{ matrix.part }}
+          path: test/goldens/failures/
+          if-no-files-found: ignore
 
   backend-and-workers-tests:
     runs-on: ubuntu-latest

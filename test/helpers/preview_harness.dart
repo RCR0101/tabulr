@@ -1,11 +1,11 @@
-/// Shared by `test/goldens/*_preview_test.dart`, which write PNGs instead of
-/// asserting. Material icons render as `□`.
+/// Shared by preview-only captures and checked visual regressions.
 library;
 
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,20 +60,39 @@ void usePreviewSurface(WidgetTester tester, Size physicalSize) {
   });
 }
 
-/// Captures the rendered frame to `test/goldens/<name>.png`.
+/// Writes a 2x inspection copy. Checked frames also have a 1x reference
+/// updated only by flutter test --update-goldens.
 Future<void> capturePreview(
   WidgetTester tester,
   String name, {
   Finder? boundaryFinder,
+  bool verify = false,
 }) {
   return tester.runAsync(() async {
-    final boundary = tester.firstRenderObject(
+    final boundary = tester.firstRenderObject<RenderRepaintBoundary>(
       boundaryFinder ?? find.byType(RepaintBoundary),
     );
-    final image = await (boundary as dynamic).toImage(pixelRatio: 2.0);
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    File(
-      'test/goldens/$name.png',
-    ).writeAsBytesSync(bytes!.buffer.asUint8List());
+    Future<Uint8List> png(double scale) async {
+      final image = await boundary.toImage(pixelRatio: scale);
+      try {
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        return bytes!.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    }
+
+    File('test/goldens/$name.png').writeAsBytesSync(await png(2));
+    if (!verify) return;
+    final comparator = LocalFileComparator(
+      File('test/goldens/$name.png').absolute.uri,
+    );
+    final reference = Uri.parse('baselines/$name.png');
+    final actual = await png(1);
+    if (autoUpdateGoldenFiles) {
+      await comparator.update(reference, actual);
+    } else {
+      expect(await comparator.compare(actual, reference), isTrue);
+    }
   });
 }

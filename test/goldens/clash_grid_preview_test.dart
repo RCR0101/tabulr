@@ -9,7 +9,7 @@ import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
 
 import '../helpers/preview_harness.dart';
 
-/// Renders a week with clashes to a PNG. Asserts nothing.
+/// Keep the current-time line inside the Monday clash in both themes.
 void main() {
   setUpAll(loadPreviewFont);
 
@@ -106,6 +106,7 @@ void main() {
               Expanded(
                 child: Builder(
                   builder: (context) => TimetableGrid(
+                    now: () => DateTime(2026, 12, 14, 9, 25),
                     slots: slots,
                     layout: TimetableLayout.vertical,
                     size: TimetableSize.medium,
@@ -122,7 +123,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await capturePreview(tester, 'clash_grid_$name');
+      await capturePreview(tester, 'clash_grid_$name', verify: true);
     });
   }
 }
