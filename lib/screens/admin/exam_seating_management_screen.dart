@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../utils/debouncer.dart';
+import 'campus_search_state.dart';
 import '../../services/data/admin_data_service.dart';
 import '../../services/data/admin_service.dart';
-import '../../services/data/campus_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../models/admin_todo.dart' show countOf;
 import '../../utils/design_constants.dart';
@@ -22,60 +21,13 @@ class ExamSeatingManagementScreen extends StatefulWidget {
 }
 
 class _ExamSeatingManagementScreenState
-    extends State<ExamSeatingManagementScreen> {
+    extends CampusSearchState<ExamSeatingManagementScreen> {
   final _crud = AdminDataService();
-  final _searchController = TextEditingController();
-  final _debounce = Debouncer(duration: const Duration(milliseconds: 400));
-  List<Map<String, dynamic>> _entries = [];
-  bool _loading = true;
-  String _campusId = CampusService.campusId;
+  @override
+  CampusFetch get fetchRows => _crud.fetchExamSeating;
 
   @override
-  void initState() {
-    super.initState();
-    // Force one fresh read per screen visit; the debounced search
-    // keystrokes afterwards are served from the cached rows.
-    _load(force: true);
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    _debounce.dispose();
-    super.dispose();
-  }
-
-  void _switchCampus(String id) {
-    setState(() => _campusId = id);
-    _load();
-  }
-
-  /// Only the newest load may land, or one campus's rows could be edited under
-  /// another.
-  int _loadSeq = 0;
-
-  Future<void> _load({bool force = false}) async {
-    final seq = ++_loadSeq;
-    setState(() => _loading = true);
-    try {
-      final q = _searchController.text.trim();
-      final rows = await _crud.fetchExamSeating(
-        _campusId,
-        query: q.isEmpty ? null : q,
-        forceRefresh: force,
-      );
-      if (seq != _loadSeq) return;
-      _entries = rows;
-    } catch (e) {
-      if (seq != _loadSeq) return;
-      ToastService.showError('Failed to load exam seating');
-    }
-    if (mounted) setState(() => _loading = false);
-  }
-
-  void _onSearchChanged(String _) {
-    _debounce.run(_load);
-  }
+  String get loadError => 'Failed to load exam seating';
 
   Future<void> _showDialog({Map<String, dynamic>? existing}) async {
     final isNew = existing == null;
@@ -294,12 +246,12 @@ class _ExamSeatingManagementScreenState
                                   if (confirm && ctx.mounted) {
                                     try {
                                       await _crud.deleteExamSeating(
-                                        _campusId,
+                                        campusId,
                                         existing['docId'],
                                       );
                                       ToastService.showSuccess('Deleted');
                                       if (ctx.mounted) Navigator.pop(ctx);
-                                      _load();
+                                      loadRows();
                                     } catch (e) {
                                       ToastService.showError('Delete failed');
                                     }
@@ -333,13 +285,13 @@ class _ExamSeatingManagementScreenState
                                           ? code.replaceAll(RegExp(r'\s+'), '_')
                                           : existing['docId'];
                                   await _crud
-                                      .saveExamSeating(_campusId, docId, {
+                                      .saveExamSeating(campusId, docId, {
                                         'exam_date': dateCtrl.text.trim(),
                                         'rooms': rooms,
                                       });
                                   ToastService.showSuccess('Saved');
                                   if (ctx.mounted) Navigator.pop(ctx);
-                                  _load();
+                                  loadRows();
                                 } catch (e) {
                                   ToastService.showError('Save failed');
                                 } finally {
@@ -365,7 +317,7 @@ class _ExamSeatingManagementScreenState
       );
     }
 
-    final searching = _searchController.text.trim().isNotEmpty;
+    final searching = searchController.text.trim().isNotEmpty;
     return Scaffold(
       appBar: AppDesign.appBar(context, title: 'Exam Seating'),
       floatingActionButton: FloatingActionButton.extended(
@@ -378,16 +330,16 @@ class _ExamSeatingManagementScreenState
         child: Column(
           children: [
             AdminCampusBar(
-              campusId: _campusId,
-              onCampus: _switchCampus,
-              controller: _searchController,
-              onSearch: _onSearchChanged,
+              campusId: campusId,
+              onCampus: switchCampus,
+              controller: searchController,
+              onSearch: searchChanged,
               hint: 'Search by course code',
             ),
             Expanded(
-              child: _loading
+              child: loading
                   ? const GenericListSkeleton()
-                  : _entries.isEmpty
+                  : rows.isEmpty
                       ? EmptyStateWidget(
                           icon: Icons.event_seat_rounded,
                           title: searching ? 'No course matches' : 'No exam seating yet',
@@ -397,8 +349,8 @@ class _ExamSeatingManagementScreenState
                         )
                       : ListView.builder(
                           padding: const EdgeInsets.only(bottom: 88),
-                          itemCount: _entries.length,
-                          itemBuilder: (_, i) => _row(_entries[i]),
+                          itemCount: rows.length,
+                          itemBuilder: (_, i) => _row(rows[i]),
                         ),
             ),
           ],

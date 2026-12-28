@@ -1,10 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import '../../utils/debouncer.dart';
+import 'campus_search_state.dart';
 import '../../services/data/admin_data_service.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/data/auth_service.dart';
-import '../../services/data/campus_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../models/admin_todo.dart' show countOf;
 import '../../utils/design_constants.dart';
@@ -25,64 +24,20 @@ class ProfessorManagementScreen extends StatefulWidget {
       _ProfessorManagementScreenState();
 }
 
-class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
+class _ProfessorManagementScreenState extends CampusSearchState<ProfessorManagementScreen> {
   final _crud = AdminDataService();
   // Kept across rebuilds: a fresh stream per build would resubscribe to
   // Firestore on every search keystroke.
   Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>>? _reports;
   String? _reportsCampus;
-  final _searchController = TextEditingController();
-  final _debounce = Debouncer(duration: const Duration(milliseconds: 400));
-  List<Map<String, dynamic>> _profs = [];
-  bool _loading = true;
-  late String _campusId = widget.campusId ?? CampusService.campusId;
+  @override
+  CampusFetch get fetchRows => _crud.fetchProfessors;
 
   @override
-  void initState() {
-    super.initState();
-    // Force one fresh read per screen visit; the debounced search
-    // keystrokes afterwards are served from the cached rows.
-    _load(force: true);
-  }
+  String get loadError => 'Failed to load professors';
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    _debounce.dispose();
-    super.dispose();
-  }
-
-  void _switchCampus(String id) {
-    setState(() => _campusId = id);
-    _load();
-  }
-
-  /// Only the newest load may land, or one campus's rows could be edited under
-  /// another.
-  int _loadSeq = 0;
-
-  Future<void> _load({bool force = false}) async {
-    final seq = ++_loadSeq;
-    setState(() => _loading = true);
-    try {
-      final q = _searchController.text.trim();
-      final rows = await _crud.fetchProfessors(
-        _campusId,
-        query: q.isEmpty ? null : q,
-        forceRefresh: force,
-      );
-      if (seq != _loadSeq) return;
-      _profs = rows;
-    } catch (e) {
-      if (seq != _loadSeq) return;
-      ToastService.showError('Failed to load professors');
-    }
-    if (mounted) setState(() => _loading = false);
-  }
-
-  void _onSearchChanged(String _) {
-    _debounce.run(_load);
-  }
+  String get initialCampus => widget.campusId ?? super.initialCampus;
 
   Future<void> _showDialog({Map<String, dynamic>? existing}) async {
     final isNew = existing == null;
@@ -195,12 +150,12 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                                   if (confirm && ctx.mounted) {
                                     try {
                                       await _crud.deleteProfessor(
-                                        _campusId,
+                                        campusId,
                                         existing['docId'],
                                       );
                                       ToastService.showSuccess('Deleted');
                                       if (ctx.mounted) Navigator.pop(ctx);
-                                      _load();
+                                      loadRows();
                                     } catch (e) {
                                       ToastService.showError('Delete failed');
                                     }
@@ -255,13 +210,13 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                                   data['contact'] =
                                       contact.isEmpty ? null : contact;
                                   await _crud.saveProfessor(
-                                    _campusId,
+                                    campusId,
                                     docId,
                                     data,
                                   );
                                   ToastService.showSuccess('Saved');
                                   if (ctx.mounted) Navigator.pop(ctx);
-                                  _load();
+                                  loadRows();
                                 } catch (e) {
                                   ToastService.showError('Save failed');
                                 } finally {
@@ -281,9 +236,9 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
   /// Chambers students reported for this campus. Hidden when there are none.
   Widget _buildChamberReports() {
     return StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
-      stream: _reportsCampus == _campusId
+      stream: _reportsCampus == campusId
           ? _reports
-          : (_reports = _crud.pendingChamberSuggestions(_reportsCampus = _campusId)),
+          : (_reports = _crud.pendingChamberSuggestions(_reportsCampus = campusId)),
       builder: (context, snap) {
         final docs = snap.data ?? const [];
         if (docs.isEmpty) return const SizedBox.shrink();
@@ -315,7 +270,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                           try {
                             await _crud.acceptChamberSuggestion(d, reviewer: reviewer);
                             ToastService.showSuccess('Chamber updated');
-                            _load(force: true);
+                            loadRows(force: true);
                           } catch (e) {
                             ToastService.showError('Could not apply: $e');
                           }
@@ -342,7 +297,7 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
       );
     }
 
-    final searching = _searchController.text.trim().isNotEmpty;
+    final searching = searchController.text.trim().isNotEmpty;
     return Scaffold(
       appBar: AppDesign.appBar(context, title: 'Professor Chambers'),
       floatingActionButton: FloatingActionButton.extended(
@@ -355,17 +310,17 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
         child: Column(
           children: [
             AdminCampusBar(
-              campusId: _campusId,
-              onCampus: _switchCampus,
-              controller: _searchController,
-              onSearch: _onSearchChanged,
+              campusId: campusId,
+              onCampus: switchCampus,
+              controller: searchController,
+              onSearch: searchChanged,
               hint: 'Search by name or chamber',
             ),
             _buildChamberReports(),
             Expanded(
-              child: _loading
+              child: loading
                   ? const GenericListSkeleton()
-                  : _profs.isEmpty
+                  : rows.isEmpty
                       ? EmptyStateWidget(
                           icon: Icons.person_search_rounded,
                           title: searching ? 'No professor matches' : 'No professors yet',
@@ -375,8 +330,8 @@ class _ProfessorManagementScreenState extends State<ProfessorManagementScreen> {
                         )
                       : ListView.builder(
                           padding: const EdgeInsets.only(bottom: 88),
-                          itemCount: _profs.length,
-                          itemBuilder: (_, i) => _row(_profs[i]),
+                          itemCount: rows.length,
+                          itemBuilder: (_, i) => _row(rows[i]),
                         ),
             ),
           ],
