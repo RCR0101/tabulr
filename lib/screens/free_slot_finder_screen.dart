@@ -1,3 +1,11 @@
+import '../services/data/student_plan_sync.dart';
+import '../widgets/plan_sync_status.dart';
+import 'dart:convert';
+import '../utils/app_routes.dart';
+import '../services/ui/native_share.dart';
+import '../services/core/plan_journal.dart';
+import '../services/data/timetable_sharing_service.dart';
+import '../services/data/availability.dart';
 import 'package:flutter/material.dart';
 import '../models/timetable.dart';
 import '../models/course.dart';
@@ -19,6 +27,8 @@ import '../widgets/command_palette.dart';
 import '../widgets/app_destinations.dart';
 import '../widgets/tutorial_service.dart';
 import '../utils/page_info_helper.dart';
+
+part 'study_groups.dart';
 
 /// Up to three times when nobody in [busy] has a class. Each set holds the
 /// hours one person is busy, as `<day index>-<hour>`. A gap between classes comes
@@ -102,7 +112,12 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   @override
   void initState() {
     super.initState();
-    _loadTimetables();
+    _loadTimetables().then((_) {
+      if (!mounted) return;
+      final code = AppRoutes.pendingAvailability;
+      AppRoutes.pendingAvailability = null;
+      if (code != null) _addAvailability(code);
+    });
     _registerPaletteActions();
   }
 
@@ -163,7 +178,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     _clearSelection();
     setState(() {
       _sources.add(_SlotSource(
-        id: tt.id,
+        id: tt.id, kind: "mine",
         name: tt.name,
         busySlots: _extractBusySlots(tt.selectedSections),
         color: _nextColor(),
@@ -270,6 +285,18 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
         _selDayIdx = dayIdx;
         _selStartHour = hour;
         _selEndHour = null;
+      }
+    });
+  }
+
+  void _appendGroup(List<_SlotSource> group, {bool replace = false}) {
+    _clearSelection();
+    setState(() {
+      if (replace) _sources.clear();
+      for (final s in group) {
+        if (_sources.any((p) => p.id == s.id)) continue;
+        _sources.add(_SlotSource(id: s.id, name: s.name, busySlots: s.busySlots,
+            color: _nextColor(), kind: s.kind));
       }
     });
   }
@@ -493,6 +520,10 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                 label: const Text('Add a friend'),
                 onPressed: _addFromCode,
               ),
+              ActionChip(label: const Text('Availability link'),
+                avatar: const Icon(Icons.link), onPressed: _pasteAvailability),
+              ActionChip(label: const Text('Study groups'),
+                avatar: const Icon(Icons.groups_outlined), onPressed: _groups),
             ],
           ),
         ],
@@ -600,18 +631,15 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
       ),
       child: Row(
         children: [
-          Icon(Icons.touch_app, size: 18, color: scheme.primary),
-          const SizedBox(width: 10),
+          IconButton(tooltip: 'Share proposed time', icon: const Icon(Icons.ios_share),
+              onPressed: () => shareText('Study break on ${_dayLabels[_selDayIdx!]} · ${_hourStartTime(_rangeStart)} – ${_hourEndTime(_rangeEnd)} IST?')),
           Expanded(
             child: Text(
               _selectionLabel,
               style: TextStyle(fontSize: 13, color: scheme.onSurface),
             ),
           ),
-          TextButton(
-            onPressed: _clearSelection,
-            child: const Text('Cancel'),
-          ),
+          IconButton(tooltip: 'Cancel', onPressed: _clearSelection, icon: const Icon(Icons.close)),
           if (hasRange)
             Semantics(
               label: 'Create event',
@@ -662,5 +690,6 @@ class _SlotSource {
   final Set<String> busySlots;
   final Color color;
 
-  _SlotSource({required this.id, required this.name, required this.busySlots, required this.color});
+  final String kind;
+  _SlotSource({this.kind = "share", required this.id, required this.name, required this.busySlots, required this.color});
 }

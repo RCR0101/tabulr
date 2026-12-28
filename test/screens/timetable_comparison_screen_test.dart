@@ -5,6 +5,7 @@ import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/screens/timetable_comparison_screen.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/utils/demo_data.dart';
+import 'package:timetable_maker/widgets/week_print.dart';
 
 import '../helpers/preview_harness.dart';
 
@@ -62,7 +63,7 @@ void main() {
         RepaintBoundary(
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: ThemeService().getLightThemeData(AppTheme.githubDark),
+            theme: ThemeService().getLightThemeData(AppTheme.tabulr),
             home: TimetableComparisonScreen(
               presetTimetables: [DemoData.timetable, _changed()],
             ),
@@ -72,6 +73,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('differ'), findsWidgets);
       expect(find.text('Not in this one'), findsWidgets);
+      final prints = tester.widgetList<WeekPrint>(find.byType(WeekPrint)).toList();
+      expect(prints, hasLength(2));
+      expect(prints.first.comparisonPalette, isNotNull);
+      expect(prints.first.comparisonPalette, same(prints.last.comparisonPalette));
+      expect(prints.first.compareWith, prints.last.sections);
+      expect(prints.last.compareWith, prints.first.sections);
       await capturePreview(tester, 'compare_$name');
       if (name == 'desktop') {
         await tester.tap(find.text('Both weeks'));

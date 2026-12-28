@@ -102,76 +102,71 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
                           child: TabulrSurface(
                             level: TabulrSurfaceLevel.panel,
                             clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              borderRadius: AppDesign.cardBorderRadius(context),
-                              onTap: () => Navigator.push(
-                                context,
-                                FadeSlidePageRoute(
-                                  page: _ArchivedTimetableDetailScreen(
-                                    timetable: tt,
-                                    semesterLabel: widget.semester.label,
-                                    slots: _buildSlots(tt),
-                                  ),
+                            onTap: () => Navigator.push(
+                              context,
+                              FadeSlidePageRoute(
+                                page: _ArchivedTimetableDetailScreen(
+                                  timetable: tt,
+                                  semesterLabel: widget.semester.label,
+                                  slots: _buildSlots(tt),
                                 ),
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppDesign.spacingMd,
-                                  vertical: AppDesign.spacingMd + 2,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDesign.spacingMd,
+                              vertical: AppDesign.spacingMd + 2,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(tt.name, style: Theme.of(context).textTheme.titleMedium),
-                                        ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                          decoration: BoxDecoration(
-                                            color: scheme.secondaryContainer,
-                                            borderRadius: AppDesign.chipBorderRadius(context),
-                                          ),
-                                          child: Text(
-                                            'Archived',
-                                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                              color: scheme.onSecondaryContainer,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                    Expanded(
+                                      child: Text(tt.name, style: Theme.of(context).textTheme.titleMedium),
                                     ),
-                                    if (courseCodes.isNotEmpty) ...[
-                                      const SizedBox(height: 10),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        children: courseCodes.map((code) => Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: scheme.surfaceContainerHighest,
-                                            borderRadius: AppDesign.chipBorderRadius(context),
-                                          ),
-                                          child: Text(
-                                            code,
-                                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                              color: scheme.onSurface.withValues(alpha: 0.8),
-                                            ),
-                                          ),
-                                        )).toList(),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: scheme.secondaryContainer,
+                                        borderRadius: AppDesign.chipBorderRadius(context),
                                       ),
-                                    ],
-                                    const SizedBox(height: AppDesign.spacingSm),
-                                    Text(
-                                      '${courseCodes.length} course${courseCodes.length != 1 ? 's' : ''}',
-                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                        color: scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
+                                      child: Text(
+                                        'Archived',
+                                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                          color: scheme.onSecondaryContainer,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
+                                if (courseCodes.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: courseCodes.map((code) => Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: scheme.surfaceContainerHighest,
+                                        borderRadius: AppDesign.chipBorderRadius(context),
+                                      ),
+                                      child: Text(
+                                        code,
+                                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                          color: scheme.onSurface.withValues(alpha: 0.8),
+                                        ),
+                                      ),
+                                    )).toList(),
+                                  ),
+                                ],
+                                const SizedBox(height: AppDesign.spacingSm),
+                                Text(
+                                  '${courseCodes.length} course${courseCodes.length != 1 ? 's' : ''}',
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         );

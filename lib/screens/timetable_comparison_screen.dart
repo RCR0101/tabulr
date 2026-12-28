@@ -1,3 +1,4 @@
+import '../services/core/week_comparison.dart';
 import 'package:flutter/material.dart';
 import '../services/ui/secure_logger.dart';
 import '../constants/app_constants.dart';
@@ -131,7 +132,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
     final changed = rows.where((r) => !r.isSame).toList();
     final same = rows.where((r) => r.isSame).toList();
     final names = (_nameOf(a), _nameOf(b));
-    final palette = CoursePalette.forSections(context, [
+    final palette = CoursePalette.comparison(context, [
       ...a.selectedSections,
       ...b.selectedSections,
     ]);
@@ -144,7 +145,12 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _WeekFacts(names: names, a: a, b: b),
+              _WeekFacts(names: names, a: a, b: b, palette: palette),
+              if (changed.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('Colour marks changes. Grey classes stay put. Stripes show hours free in only that week.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              ],
               const SizedBox(height: 24),
               Text(
                 changed.isEmpty
@@ -186,6 +192,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
       for (final r in compareSections(a, b))
         if (r.isSame) '${r.courseCode}-${r.first!.sectionId}',
     };
+    final palette = CoursePalette.comparison(context, [...a.selectedSections, ...b.selectedSections]);
     Widget week(Timetable t) => Expanded(
       child: Column(
         children: [
@@ -207,6 +214,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
               ),
               size: TimetableSize.fit,
               readOnly: true,
+              comparisonPalette: palette,
               fadedSections: same,
             ),
           ),
@@ -341,7 +349,9 @@ List<SectionDifference> compareSections(Timetable a, Timetable b) {
 
 /// The two weeks in numbers. Rows that differ are bold; neither is "better".
 class _WeekFacts extends StatelessWidget {
-  const _WeekFacts({required this.names, required this.a, required this.b});
+  const _WeekFacts({required this.names, required this.a, required this.b, required this.palette});
+
+  final CoursePalette palette;
 
   final (String, String) names;
   final Timetable a;
@@ -350,7 +360,22 @@ class _WeekFacts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final (x, y) = (TimetableStats.fromTimetable(a), TimetableStats.fromTimetable(b));
+    final first = WeekComparison(a), second = WeekComparison(b);
+    final (x, y) = (first.stats, second.stats);
+    final leftRigid = first.withoutBackup, rightRigid = second.withoutBackup;
+    String count(int? n) => n?.toString() ?? 'Unknown';
+    final gaps = x.totalGapHours - y.totalGapHours;
+    final early = x.earlyStartDays.length - y.earlyStartDays.length;
+    final advantages = <String>[];
+    for (final (name, sign) in [(names.$1, 1), (names.$2, -1)]) {
+      final reasons = [
+        if (gaps * sign < 0) '${gaps.abs()} fewer gap hour${gaps.abs() == 1 ? "" : "s"}',
+        if (early * sign < 0) '${early.abs()} fewer 8 AM start${early.abs() == 1 ? "" : "s"}',
+        if (leftRigid != null && rightRigid != null && (leftRigid - rightRigid) * sign < 0)
+          'fewer sections without a backup',
+      ];
+      if (reasons.isNotEmpty) advantages.add('$name has ${reasons.join(" and ")}.');
+    }
     String number(double v) =>
         v % 1 == 0 ? '${v.toInt()}' : v.toStringAsFixed(1);
     String days(List<DayOfWeek> days) =>
@@ -360,16 +385,12 @@ class _WeekFacts extends StatelessWidget {
     String hours(int n) => n == 0 ? 'None' : '$n ${n == 1 ? 'hour' : 'hours'}';
 
     final facts = <(String, String Function(TimetableStats))>[
-      (
-        x.creditBasis == y.creditBasis && x.creditBasis == CreditBasis.hours
-            ? 'Credit hours'
-            : 'Units',
-        (s) => number(s.totalCredits),
-      ),
+      ('Course load', (s) => '${number(s.totalCredits)} ${s.creditBasis.label}'),
       ('In class each week', (s) => hours(s.totalHoursPerWeek)),
       ('Free days', (s) => days(s.freeDays)),
       ('8 AM starts', (s) => days(s.earlyStartDays)),
       ('Gaps between classes', (s) => hours(s.totalGapHours)),
+      ('Longest stretch', (s) => hours(s.longestStreakHours)),
       (
         'Longest day',
         (s) =>
@@ -423,6 +444,8 @@ class _WeekFacts extends StatelessWidget {
               alignment: AlignmentDirectional.centerStart,
               child: WeekPrint(
                 sections: t.selectedSections,
+                comparisonPalette: palette,
+                compareWith: identical(t, a) ? b.selectedSections : a.selectedSections,
                 tile: const Size(15, 10),
                 dayLetters: true,
               ),
@@ -433,13 +456,24 @@ class _WeekFacts extends StatelessWidget {
 
     return TabulrSurface(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Table(
-        children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (advantages.isNotEmpty) Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(advantages.join(' '), style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
+        ),
+        Table(children: [
           row('', names.$1, names.$2, head: true),
           prints,
           for (final (label, of) in facts) row(label, of(x), of(y)),
-        ],
-      ),
+          row('Latest finish', first.latestFinish, second.latestFinish),
+          row('Close exam pairs', count(first.closeExamPairs), count(second.closeExamPairs)),
+          row('No direct backup', count(leftRigid), count(rightRigid)),
+        ]),
+        const Divider(),
+        Text('Close exams fall on the same or consecutive days. Backups fit without moving another section. Seat availability is unknown.',
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+      ]),
     );
   }
 }

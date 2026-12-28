@@ -1,3 +1,6 @@
+import 'services/core/plan_journal.dart';
+import 'services/data/student_plan_sync.dart';
+import 'widgets/timetable/course_colour_scope.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
@@ -112,10 +115,14 @@ Future<void> _start() async {
   if (kIsWeb) {
     web_utils.usePathUrlStrategy();
     // Read once, here, while Uri.base is still the URL the user arrived on.
+    if (Uri.base.path == '/free-slots') {
+      AppRoutes.pendingAvailability = Uri.base.queryParameters['availability'];
+    }
     AppRoutes.pendingShareCode = AppRoutes.shareCodeIn(Uri.base);
   }
 
   AuthService.onSignedOut = () {
+    StudentPlanSync.signOut();
     TutorialService().reset();
     CommandPaletteActions.setSavedTimetables(const []);
     AcadDrivesService.fileToken = null;
@@ -167,6 +174,7 @@ class _TimetableMakerAppState extends State<TimetableMakerApp> {
   /// rebuilds this widget goes through.
   late final Widget _home = const MaintenanceGate(child: AuthWrapper());
 
+  late final _accounts = AuthService().authStateChanges;
   String? _lastBootColors;
 
   void _persistBootColors(ThemeData effective) {
@@ -204,6 +212,16 @@ class _TimetableMakerAppState extends State<TimetableMakerApp> {
         // See [AppRouterDelegate].
         return MaterialApp.router(
           title: 'Tabulr',
+          builder: (context, child) => StreamBuilder(
+            stream: _accounts,
+            builder: (_, _) => StreamBuilder(
+              stream: CampusService.campusChangeStream,
+              builder: (_, _) => CourseColourScope(
+                store: StudentStore.current(),
+                child: child!,
+              ),
+            ),
+          ),
           theme: light,
           darkTheme: dark,
           themeMode: themeService.currentThemeMode,
@@ -282,6 +300,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
   int _epoch = 0;
 
   Future<void> _onRecovered() async {
+    unawaited(StudentPlanSync.current()?.resume());
     if (PageLeaveWarningService().hasUnsavedChanges) return;
     await Future.wait([
       ConfigService().loadSemesterDates(),
@@ -315,11 +334,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
         _authReady = true;
         if (_syncedUid != user.uid) {
           _syncedUid = user.uid;
+          unawaited(StudentPlanSync.current()?.resume());
           _syncThemeFromFirestore();
         }
         if (mounted) setState(() {});
       } else if (!_wasPreviouslyAuthenticated || _syncedUid != null) {
         // Another tab may have signed out, so this one still holds the account.
+        StudentPlanSync.signOut();
         if (_syncedUid != null) unawaited(_authService.forgetAccount());
         _wasPreviouslyAuthenticated = false;
         // Signing out drops the cached settings, so the next sign-in has to

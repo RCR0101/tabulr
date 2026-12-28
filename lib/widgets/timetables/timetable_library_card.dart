@@ -1,3 +1,4 @@
+import '../common/app_action_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
@@ -83,82 +84,80 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
     final card = Material(
       color: scheme.surface,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: AppActionRow(
         onTap: () => widget.onOpen(context),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 620;
-              final preview = WeekPrint(
-                sections: widget.timetable.selectedSections,
-                tile: compact ? const Size(15, 10) : const Size(19, 11),
-                dayLetters: true,
-              );
-              final details = _buildDetails(context, scheme, metadata);
+        padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 620;
+            final preview = WeekPrint(
+              sections: widget.timetable.selectedSections,
+              tile: compact ? const Size(15, 10) : const Size(19, 11),
+              dayLetters: true,
+            );
+            final details = _buildDetails(context, scheme, metadata);
 
-              if (compact) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildTitle(context, scheme, withMenu: true),
-                    // Beside the details, so the card stays short on a phone.
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: details),
-                        const SizedBox(width: 12),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6, right: 4),
-                          child: preview,
-                        ),
-                      ],
-                    ),
-                    _buildStatsLink(context, scheme),
-                  ],
-                );
-              }
-
-              // The menu sits in the card's corner, clear of the open arrow.
-              return Stack(
-                // The menu's hover reaches past the corner.
-                clipBehavior: Clip.none,
+            if (compact) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 40),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          flex: 5,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _buildTitle(context, scheme, withMenu: false),
-                              details,
-                              _buildStatsLink(context, scheme),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 28),
-                        preview,
-                        const SizedBox(width: 22),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ],
-                    ),
+                  _buildTitle(context, scheme, withMenu: true),
+                  // Beside the details, so the card stays short on a phone.
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: details),
+                      const SizedBox(width: 12),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, right: 4),
+                        child: preview,
+                      ),
+                    ],
                   ),
-                  Positioned(
-                    top: -6,
-                    right: -6,
-                    child: _buildMenu(scheme),
-                  ),
+                  _buildStatsLink(context, scheme),
                 ],
               );
-            },
-          ),
+            }
+
+            // The menu sits in the card's corner, clear of the open arrow.
+            return Stack(
+              // The menu's hover reaches past the corner.
+              clipBehavior: Clip.none,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 40),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildTitle(context, scheme, withMenu: false),
+                            details,
+                            _buildStatsLink(context, scheme),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 28),
+                      preview,
+                      const SizedBox(width: 22),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  top: -6,
+                  right: -6,
+                  child: _buildMenu(scheme),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -277,6 +276,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
 
   Widget _buildMenu(ColorScheme scheme) {
     return PopupMenuButton<String>(
+      clipBehavior: Clip.antiAlias,
       tooltip: 'Plan actions',
       onSelected: (value) {
         switch (value) {
@@ -302,7 +302,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             const PopupMenuItem(value: 'rename', child: Text('Rename')),
             const PopupMenuItem(
               value: 'duplicate',
-              child: Text('Duplicate'),
+              child: Text('Duplicate and edit'),
             ),
             if (widget.canDelete)
               PopupMenuItem(
@@ -359,44 +359,42 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
       padding: EdgeInsets.only(left: _titleInset, top: 10),
       child: Transform.translate(
             offset: const Offset(-8, 0),
-            child: InkWell(
+            child: AppActionRow(
             onTap: widget.onStats,
             borderRadius: AppDesign.buttonBorderRadius(context),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: ResponsiveService.isMobile(context) ? 14 : 6,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.insights_rounded, size: 16, color: scheme.primary),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      widget.stats.hasExamClusters
-                          ? widget.stats.tightestExams!.label
-                          : widget.stats.summaryLine,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Stats',
+            padding: EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: ResponsiveService.isMobile(context) ? 14 : 6,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.insights_rounded, size: 16, color: scheme.primary),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    widget.stats.hasExamClusters
+                        ? widget.stats.tightestExams!.label
+                        : widget.stats.summaryLine,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Stats',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.primary,
+                    fontWeight: FontWeight.w600,
                   ),
-                ],
-              ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+              ],
             ),
           ),
           ),
