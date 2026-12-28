@@ -820,9 +820,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1180),
+        constraints: AppDesign.boardBounds,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
+          padding: const EdgeInsets.fromLTRB(AppDesign.pageGutter, 22, AppDesign.pageGutter, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1002,9 +1002,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Widget _buildLibraryFooter() {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1180),
+        constraints: AppDesign.boardBounds,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          padding: const EdgeInsets.fromLTRB(AppDesign.pageGutter, 12, AppDesign.pageGutter, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

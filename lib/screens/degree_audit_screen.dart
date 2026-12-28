@@ -430,7 +430,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180),
+          constraints: AppDesign.boardBounds,
           child: Padding(
             padding: const EdgeInsets.all(AppDesign.spacingMd),
             child: LayoutBuilder(

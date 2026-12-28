@@ -63,9 +63,26 @@ class SectionHeader extends StatelessWidget {
     };
     final quiet = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final heading = Row(
+      crossAxisAlignment:
+          subtitle == null
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: AppDesign.iconSizeSm, color: scheme.primary),
+          SizedBox(
+            height:
+                subtitle == null
+                    ? null
+                    : MediaQuery.textScalerOf(
+                          context,
+                        ).scale(titleStyle?.fontSize ?? 14) *
+                        (titleStyle?.height ?? 1.2),
+            child: Icon(
+              icon,
+              size: AppDesign.iconSizeSm,
+              color: scheme.primary,
+            ),
+          ),
           const SizedBox(width: AppDesign.spacingSm),
         ],
         Expanded(

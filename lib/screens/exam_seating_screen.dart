@@ -527,9 +527,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
           if (constraints.maxWidth >= 980) {
             return Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1180),
+                constraints: AppDesign.boardBounds,
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(AppDesign.pageGutter),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

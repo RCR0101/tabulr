@@ -305,7 +305,7 @@ ThemeData _buildTheme(_Palette palette, Brightness brightness, ThemeGeometry g) 
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
-      titleSpacing: 20,
+      titleSpacing: 16,
       titleTextStyle: textTheme.titleLarge,
     ),
     dialogTheme: DialogThemeData(

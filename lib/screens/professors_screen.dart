@@ -276,7 +276,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
       body: DetailsPanel.beside(
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
+            constraints: AppDesign.listBounds,
             child: _list(context),
           ),
         ),

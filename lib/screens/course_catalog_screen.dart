@@ -413,7 +413,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       body: DetailsPanel.beside(
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
+            constraints: AppDesign.listBounds,
             child:
                 _loading
                     ? const GenericListSkeleton(count: 6)

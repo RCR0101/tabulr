@@ -329,15 +329,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
           if (compact) _buildMobileDaySelector(theme),
           if (_calendar.selected != null && !_examsMatchTimetable)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: Text(
-                ConfigService().isPastTerm(_calendar.selected!.term)
-                    ? 'Exams are hidden: this timetable is from an earlier semester.'
-                    : 'Exams are hidden: this timetable is for '
-                        '${_calendar.selected!.campus.displayName}, and Tabulr is set to '
-                        '${CampusService.currentCampus.displayName}.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+              padding: EdgeInsets.fromLTRB(compact ? 10 : 20, 8, compact ? 10 : 20, 0),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  ConfigService().isPastTerm(_calendar.selected!.term)
+                      ? 'Exams are hidden: this timetable is from an earlier semester.'
+                      : 'Exams are hidden: this timetable is for '
+                          '${_calendar.selected!.campus.displayName}, and Tabulr is set to '
+                          '${CampusService.currentCampus.displayName}.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),

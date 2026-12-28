@@ -919,7 +919,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         children: [
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: _pageInset),
             child: Row(
               children: [
                 _buildProfileMenu(),
@@ -988,10 +988,12 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     );
   }
 
+  double get _pageInset => ResponsiveService.isMobile(context) ? 12 : 20;
+
   Widget _buildCGPASummary() {
     final theme = Theme.of(context);
     final data = _controller.cgpaData;
-    final side = ResponsiveService.isMobile(context) ? 12.0 : 20.0;
+    final side = _pageInset;
     final semesters = data.semesters.length;
     final courses = data.uniqueCourseCount;
     final quiet = theme.textTheme.bodyMedium?.copyWith(
@@ -1002,7 +1004,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       key: TutorialKeys.cgpaSummary,
       padding: EdgeInsets.fromLTRB(side, 4, side, 8),
       child: AccentPanel(
-        padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
         child: Row(
           children: [
             Column(
@@ -1079,7 +1081,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             : 'units';
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      margin: EdgeInsets.fromLTRB(_pageInset, 0, _pageInset, 6),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: scheme.errorContainer,
@@ -1106,7 +1108,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
   Widget _buildSemesterView(String semesterName) {
     final semester = _controller.cgpaData.semesters[semesterName];
     final courses = semester?.courses ?? const <CourseEntry>[];
-    final side = ResponsiveService.isMobile(context) ? 12.0 : 20.0;
+    final side = _pageInset;
 
     return Column(
       children: [
@@ -1183,7 +1185,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       ],
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+      padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: Row(
         children: [
           Expanded(

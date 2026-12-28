@@ -15,6 +15,12 @@ class AppDesign {
   static TextStyle tabular(TextStyle style) =>
       style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
+  // Include the page gutters in the width so headers and scrolling content
+  // share the same left and right edges.
+  static const listBounds = BoxConstraints(maxWidth: 1000);
+  static const boardBounds = BoxConstraints(maxWidth: 1180);
+  static const pageGutter = spacingMd;
+
   // Border radii
   static const double radiusXxs = 2.0;
   static const double radiusXs = 4.0;
