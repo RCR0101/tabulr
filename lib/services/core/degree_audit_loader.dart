@@ -15,6 +15,8 @@ typedef LoadedDegreeAudit = ({
   int? batch,
   AcademicRecord record,
   Map<String, List<CdcSlot>> cores,
+  Set<String> dels,
+  Set<String> huels,
   DegreeAudit audit,
   ElectiveRequirement? electiveReq,
 });
@@ -65,6 +67,8 @@ Future<LoadedDegreeAudit?> loadDegreeAudit() async {
     batch: batch,
     record: record,
     cores: cores,
+    dels: dels,
+    huels: huels,
     audit: DegreeAuditor.audit(
       cdcsBySemester: cores,
       record: record,
