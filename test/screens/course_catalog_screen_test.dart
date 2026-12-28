@@ -118,6 +118,39 @@ void main() {
     },
   );
 
+  testWidgets('phone returns from course details to the same search and offset', (t) async {
+    usePreviewSurface(t, const Size(780, 1688));
+    CoursesMasterService().seedForTest([
+      for (var i = 10; i < 60; i++)
+        CourseMasterEntry(courseCode: 'CS F2$i', title: 'Algorithms $i', credits: 4, type: 'Normal'),
+    ]);
+    CourseCatalogScreen.historyForTest = CourseHistory.empty;
+    CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+    CourseScreen.offeredForTest = const [];
+    CourseScreen.signedInForTest = false;
+    addTearDown(() {
+      CourseScreen.offeredForTest = null;
+      CourseScreen.signedInForTest = null;
+    });
+    await t.pumpWidget(const MaterialApp(home: CourseCatalogScreen()));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'algorithms');
+    await t.pump(const Duration(milliseconds: 250));
+    await t.pumpAndSettle();
+    final target = find.text('CS F225');
+    await t.scrollUntilVisible(target, 260, scrollable: find.descendant(
+        of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await t.pumpAndSettle();
+    final y = t.getTopLeft(target).dy;
+    await t.tap(target);
+    await t.pumpAndSettle();
+    expect(find.byType(CourseScreen), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('algorithms'), findsOneWidget);
+    expect(t.getTopLeft(target).dy, closeTo(y, 1));
+  });
+
   testWidgets('a course opens beside the list, and stays there', (
     tester,
   ) async {

@@ -1,3 +1,4 @@
+import 'common/section_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import '../screens/course_screen.dart';
@@ -322,6 +323,7 @@ class CourseListWidget extends StatelessWidget {
     }
 
     return ListView.builder(
+      key: PageStorageKey(showOnlySelected ? 'plan-courses' : 'catalog-courses'),
       // Pre-build extra rows off-screen so fast wheel/trackpad scrolling
       // doesn't reveal blank gaps before items paint.
       scrollCacheExtent: ScrollCacheExtent.pixels(800),
@@ -471,6 +473,7 @@ class _CourseCard extends StatefulWidget {
 }
 
 class _CourseCardState extends State<_CourseCard> {
+  final _expansion = PageStorageBucket();
   bool _builtSections = false;
   bool _expanded = false;
 
@@ -544,7 +547,7 @@ class _CourseCardState extends State<_CourseCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ExpansionTile(
+              PageStorage(bucket: _expansion, child: ExpansionTile(
                 expansionAnimationStyle: AnimationStyle(
                   duration:
                       reduceMotion ? Duration.zero : AppDesign.motionStandard,
@@ -601,7 +604,13 @@ class _CourseCardState extends State<_CourseCard> {
                         ),
                       ),
                     ),
-                  for (final state in sectionStates)
+                  if (sectionStates.isNotEmpty)
+                    ValueListenableBuilder(
+                      valueListenable: SectionPins.current,
+                      builder: (_, pins, _) => Column(children: [
+                        for (final pinned in [true, false])
+                          for (final state in sectionStates)
+                            if (pins.contains('${course.courseCode} ${state.section.sectionId}') == pinned)
                     SectionPreviewTarget(
                       key: ValueKey('section-${state.section.sectionId}'),
                       preview:
@@ -611,8 +620,10 @@ class _CourseCardState extends State<_CourseCard> {
                       onOpen: selectable ? () => widget.onPreview(state) : null,
                       child: _sectionRow(context, state),
                     ),
+                      ]),
+                    ),
                 ],
-              ),
+              )),
               if (_hasClashes) _clashFooter(context),
             ],
           ),
@@ -939,38 +950,17 @@ class _CourseCardState extends State<_CourseCard> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        // Schedule and room on the section's own line, instead
-                        // of a "Room:" and a "Schedule:" line beneath it.
-                        [
-                          section.isUnscheduled
-                              ? 'No fixed timings, so it can\'t clash'
-                              : TimeSlotInfo.compactSchedule(section.schedule),
-                          if (!section.isUnscheduled) roomLabel(section.room),
-                        ].join('  ·  '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: textColor.withValues(alpha: 0.85),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: Text(
+                      section.isUnscheduled ? 'No fixed timings, so it can’t clash'
+                          : TimeSlotInfo.compactSchedule(section.schedule),
+                      style: TextStyle(fontSize: 12, color: textColor.withValues(alpha: .85)),
+                    )),
+                    SectionPinButton(course.courseCode, section.sectionId),
                   ],
                 ),
-                if (section.instructor.isNotEmpty)
-                  Text(
-                    // Wraps: students pick a section by its instructor.
-                    section.instructor
-                        .split(',')
-                        .map((n) => n.trim())
-                        .where((n) => n.isNotEmpty)
-                        .join(', '),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      height: 1.4,
-                      color: textColor.withValues(alpha: 0.65),
-                    ),
-                  ),
+                SectionFacts(section, style: TextStyle(
+                  fontSize: 11.5, height: 1.4, color: textColor.withValues(alpha: .75),
+                )),
                 // A clash and "you already chose" read differently.
                 if (state.conflict != null)
                   _reason(

@@ -111,7 +111,7 @@ class ElectiveTimetableBanner extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: scheme.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(AppDesign.radiusSm),
+        borderRadius: AppDesign.innerBorderRadius(context),
         border: Border.all(color: scheme.primary.withValues(alpha: 0.25)),
       ),
       child: Row(

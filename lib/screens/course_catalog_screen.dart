@@ -1,3 +1,4 @@
+import '../services/ui/toast_service.dart';
 import '../utils/name_utils.dart';
 import 'dart:async';
 
@@ -402,6 +403,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
           subtitle: 'Every course, and when it last ran',
         ),
         actions: [
+          if (_query.isNotEmpty || _poolFilter != _CatalogPoolFilter.all ||
+              _offeringFilter != _CatalogOfferingFilter.all)
+            IconButton(tooltip: 'Reset filters', icon: const Icon(Icons.filter_alt_off_outlined),
+              onPressed: _resetFilters),
           PageInfoHelper.infoButton(context, PageInfoHelper.courseCatalog),
         ],
       ),
@@ -435,6 +440,28 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     );
   }
 
+  void _resetFilters() {
+    final query = _searchController.text;
+    final pool = _poolFilter;
+    final offering = _offeringFilter;
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _poolFilter = _CatalogPoolFilter.all;
+      _offeringFilter = _CatalogOfferingFilter.all;
+    });
+    ToastService.showInfo('Filters cleared', actionLabel: 'Undo', onAction: () {
+      if (!mounted || _searchController.text.isNotEmpty ||
+          _poolFilter != _CatalogPoolFilter.all || _offeringFilter != _CatalogOfferingFilter.all) { return; }
+      _searchController.text = query;
+      setState(() {
+        _query = query.trim().toLowerCase();
+        _poolFilter = pool;
+        _offeringFilter = offering;
+      });
+    });
+  }
+
   Widget _buildLoadedBody(BuildContext context) {
     final visible = _visibleEntries();
     final isMobile = ResponsiveService.isMobile(context);
@@ -454,16 +481,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                             ? 'Nothing matches "$_query" with the active filters.'
                             : 'Try clearing the pool or offering filter.',
                     actionLabel: 'Reset filters',
-                    onAction: () {
-                      _searchController.clear();
-                      setState(() {
-                        _query = '';
-                        _poolFilter = _CatalogPoolFilter.all;
-                        _offeringFilter = _CatalogOfferingFilter.all;
-                      });
-                    },
+                    onAction: _resetFilters,
                   )
                   : ListView.builder(
+                    key: PageStorageKey('catalog-${CampusService.campusId}'),
                     scrollCacheExtent: ScrollCacheExtent.pixels(600),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
@@ -682,65 +703,61 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
         clipBehavior: Clip.antiAlias,
         borderColor:
             _panel == entry.courseCode ? scheme.primary : null,
-        child: InkWell(
-          onTap: () => _open(context, entry.courseCode),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        onTap: () => _open(context, entry.courseCode),
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Text(
-                      entry.courseCode,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    CourseRecordBadge(
-                      record: _record,
-                      courseCode: entry.courseCode,
-                    ),
-                    const Spacer(),
-                    if (poolLabel != null) ...[
-                      _pill(context, poolLabel, scheme.secondary),
-                      const SizedBox(width: 6),
-                    ],
-                    _pill(context, credits, scheme.primary),
-                  ],
+                Text(
+                  entry.courseCode,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
                 ),
-                if (entry.title.isNotEmpty) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    entry.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: scheme.onSurface.withValues(alpha: 0.85),
-                    ),
-                  ),
+                const SizedBox(width: 8),
+                CourseRecordBadge(
+                  record: _record,
+                  courseCode: entry.courseCode,
+                ),
+                const Spacer(),
+                if (poolLabel != null) ...[
+                  _pill(context, poolLabel, scheme.secondary),
+                  const SizedBox(width: 6),
                 ],
-                if (_mentions[entry.courseCode] case final mention?) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    'Covers: $mention',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                offeringBadge,
+                _pill(context, credits, scheme.primary),
               ],
             ),
-          ),
+            if (entry.title.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text(
+                entry.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: scheme.onSurface.withValues(alpha: 0.85),
+                ),
+              ),
+            ],
+            if (_mentions[entry.courseCode] case final mention?) ...[
+              const SizedBox(height: 5),
+              Text(
+                'Covers: $mention',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            offeringBadge,
+          ],
         ),
       ),
     );
