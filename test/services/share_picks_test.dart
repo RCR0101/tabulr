@@ -30,6 +30,11 @@ void main() {
   String link(String body, [String name = '']) =>
       'https://tabulr.net/s/$body.${TimetableSharingService.linkCheck(body)}${name.isEmpty ? '' : '.~$name'}';
 
+  test('import rejects different practicals but ignores a repeated pick', () async {
+    await expectLater(open(link('hyderabad-2026-1.CSF212_P1.CSF212_P2')), refuses('Choose one'));
+    expect((await open(link('hyderabad-2026-1.CSF212_P1_P1')))!.sections, hasLength(1));
+  });
+
   test('opens the sections named in the link', () async {
     // Written out in full: the server's own test expects this exact link.
     final data = await open(

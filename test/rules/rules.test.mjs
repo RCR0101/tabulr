@@ -140,6 +140,40 @@ await test('a different BITS student cannot read the report either', async () =>
 });
 
 // ───────────────────────────────────────────────────────────────────────────
+group('student plans');
+await test('only the owner can read and write planning records', async () => {
+  const path = 'users/f20220123H/student_plans/example';
+  const data = { revision: 1, rows: ['+CS F111 L1'] };
+  await assertSucceeds(setDoc(doc(user(HYD), path), data));
+  await assertSucceeds(getDoc(doc(user(HYD), path)));
+  await assertFails(getDoc(doc(user(OTHER), path)));
+  await assertFails(setDoc(doc(user(OTHER), path), data));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+});
+
+group('availability');
+await test('limited, expiring, non-enumerable busy hours with owner-only revocation', async () => {
+  const path = 'availability/a-2f8a1c04-aaaa-4bbb-8ccc-ddddeeeeffff';
+  const mine = doc(user(HYD), path);
+  const friend = doc(user(OTHER), path);
+  const row = { ownerId: HYD.split('@')[0], days: [0,1,2,3,4,4095],
+    expiresAt: new Date(Date.now()+86400000) };
+  for (const bad of [{ownerId: 'invalid'}, {days: [1]}, {room: 'private'},
+    {days: [0,1,2,3,4,4096]}, {expiresAt: new Date(0)},
+    {expiresAt: new Date(Date.now()+31*86400000)}]) {
+    await assertFails(setDoc(mine, {...row, ...bad}));
+  }
+  await assertSucceeds(setDoc(mine,row));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),path)));
+  await assertSucceeds(getDoc(friend));
+  await assertFails(getDocs(collection(user(HYD),'availability')));
+  await assertFails(deleteDoc(friend));
+  await assertFails(updateDoc(mine, {days: row.days}));
+  await seed(db => updateDoc(doc(db,path), {expiresAt:new Date(0)}));
+  await assertFails(getDoc(friend));
+  await assertSucceeds(deleteDoc(mine));
+});
+
 group('shared_timetables: capability URLs must not be enumerable');
 
 await seed(async (db) => {
@@ -163,6 +197,26 @@ await test('owner can create their own share', async () => {
   await assertSucceeds(
     setDoc(doc(user(HYD), 'shared_timetables/new-share-1'), { ownerId: 'f20220123H', name: 'x' }),
   );
+});
+
+await test('only the owner can query their links and a revoked URL stays dead', async () => {
+  const mine = user(HYD);
+  const other = user(OTHER);
+  const id = 'shared_timetables/revoke-test';
+  const data = { ownerId: 'f20220123', name: 'Test' };
+  await assertSucceeds(setDoc(doc(mine, id), data));
+  for (const owner of ['f20220123', 'f20220123H']) {
+    await assertSucceeds(getDocs(query(collection(mine, 'shared_timetables'), where('ownerId', '==', owner))));
+    await assertFails(getDocs(query(collection(other, 'shared_timetables'), where('ownerId', '==', owner))));
+  }
+  for (const [db, allowed] of [[mine, assertSucceeds], [other, assertFails]]) {
+    await allowed(getDocs(query(collection(db, 'availability'), where('ownerId', '==', data.ownerId))));
+  }
+  await assertFails(getDocs(collection(mine, 'availability')));
+  await assertFails(setDoc(doc(other, id), { revoked: true }));
+  await assertSucceeds(setDoc(doc(mine, id), { revoked: true }));
+  await assertFails(setDoc(doc(mine, id), data));
+  await assertFails(deleteDoc(doc(mine, id)));
 });
 
 await test('cannot create a share owned by someone else', async () => {

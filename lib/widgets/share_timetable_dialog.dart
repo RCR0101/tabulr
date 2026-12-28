@@ -1,3 +1,5 @@
+import 'common/app_button_styles.dart';
+import '../services/ui/native_share.dart';
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
@@ -58,9 +60,14 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
   Future<void> _upload() async {
     setState(() => _error = null);
     try {
-      await TimetableSharingService()
-          .uploadShare(_code, widget.timetable)
+      final save = widget.onNewCode;
+      final code = await TimetableSharingService()
+          .publish(widget.timetable.copyWith(shareId: () => _code))
           .timeout(AppDurations.saveTimeout);
+      if (_code != code) {
+        _code = code;
+        await save(code);
+      }
       if (mounted) setState(() => _ready = true);
     } catch (e) {
       if (mounted) {
@@ -161,11 +168,11 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                   TextButton.icon(
+                    onPressed: _isRevoking ? null : () => shareText(AppRoutes.shareUrl(_code)),
+                    icon: const Icon(Icons.ios_share), label: const Text('Share link')),
+                  TextButton.icon(
                     onPressed: _isRevoking ? null : _revoke,
-                    style: TextButton.styleFrom(
-                      foregroundColor: scheme.error,
-                      padding: EdgeInsets.zero,
-                    ),
+                    style: AppButtonStyles.danger(context),
                     icon:
                         _isRevoking
                             ? const SizedBox.square(

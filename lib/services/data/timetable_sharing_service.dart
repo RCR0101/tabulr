@@ -1,5 +1,4 @@
 import 'dart:math';
-import '../ui/secure_logger.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../models/course.dart';
@@ -105,13 +104,13 @@ class TimetableSharingService {
 
   String generateShareId() => _generateUuid();
 
-  Future<void> uploadShare(String code, Timetable timetable) async {
+  Map<String, dynamic> _snapshot(Timetable timetable) {
     final user = _authService.currentUser;
     final ownerName = user?.displayName ?? 'Anonymous';
     final campus = timetable.campus.code;
     final sectionsJson = timetable.selectedSections.map((s) => s.toJson()).toList();
 
-    await _firestore.collection(FirestoreCollections.sharedTimetables).doc(code).set({
+    return {
       'name': timetable.name,
       'ownerName': ownerName,
       // Everyone with the link can read this document, so never the BITS id.
@@ -123,20 +122,30 @@ class TimetableSharingService {
       if (timetable.term != null && timetable.term!.isNotEmpty)
         'term': timetable.term,
       'createdAt': FieldValue.serverTimestamp(),
-    });
+    };
   }
 
-  Future<String> revokeAndReshare(Timetable timetable) async {
-    if (timetable.shareId != null) {
-      try {
-        await _firestore.collection(FirestoreCollections.sharedTimetables).doc(timetable.shareId).delete();
-      } catch (e) {
-        SecureLogger.warning('SHARING', 'Failed to delete old share before reshare (non-fatal)', {'error': e.toString()});
-      }
-    }
+  // A different device may have revoked this saved timetable's old link.
+  Future<String> publish(Timetable week) async {
+    final ref = _firestore.collection(FirestoreCollections.sharedTimetables).doc(week.shareId!);
+    final previous = await ref.get(const GetOptions(source: Source.server));
+    final code = previous.data()?['revoked'] == true ? generateShareId() : ref.id;
+    await ref.parent.doc(code).set(_snapshot(week));
+    return code;
+  }
 
-    final newCode = _generateUuid();
-    await uploadShare(newCode, timetable);
+  Future<void> revoke(String code) => _firestore
+      .collection(FirestoreCollections.sharedTimetables).doc(code).set({'revoked': true});
+
+  Future<String> revokeAndReshare(Timetable timetable) async {
+    final shares = _firestore.collection(FirestoreCollections.sharedTimetables);
+    final batch = _firestore.batch();
+    if (timetable.shareId != null) {
+      batch.set(shares.doc(timetable.shareId), {'revoked': true});
+    }
+    final newCode = generateShareId();
+    batch.set(shares.doc(newCode), _snapshot(timetable));
+    await batch.commit();
     return newCode;
   }
 
@@ -206,6 +215,7 @@ class TimetableSharingService {
     }
     String squash(String s) => s.replaceAll(RegExp(r'\s'), '');
     final byCode = {for (final c in available) squash(c.courseCode): c};
+    final byType = <(String, SectionType), String>{};
     final picked = <Course>{};
     final sections = <SelectedSection>[];
     for (final part in rest) {
@@ -219,6 +229,13 @@ class TimetableSharingService {
             '$courseCode $id is not in the current timetable. Ask your assistant to build it again.',
           );
         }
+        final key = (course.courseCode, section.type);
+        final prior = byType[key];
+        if (prior == section.sectionId) continue;
+        if (prior != null) {
+          throw FormatException('Choose one of $courseCode $prior or ${section.sectionId} before importing.');
+        }
+        byType[key] = section.sectionId;
         picked.add(course);
         sections.add(SelectedSection(
           courseCode: course.courseCode,
@@ -261,6 +278,7 @@ class TimetableSharingService {
     if (!doc.exists) return null;
 
     final data = doc.data()!;
+    if (data['revoked'] == true) return null;
     final sectionsRaw = data['sections'] as List<dynamic>? ?? [];
     final sections = <SelectedSection>[];
     for (final s in sectionsRaw) {

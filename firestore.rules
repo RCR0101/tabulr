@@ -356,6 +356,28 @@ service cloud.firestore {
     // Firebase uid, which says nothing about the person. Older shares (and app
     // versions still open in a tab) hold a BITS id: those open for BITS
     // accounts only, until the owner shares again.
+    match /availability/{code} {
+      function mask(n) {
+        return n is int && n >= 0 && n < 4096;
+      }
+      function validWeek(days) {
+        return days is list && days.size() == 6
+          && mask(days[0]) && mask(days[1]) && mask(days[2])
+          && mask(days[3]) && mask(days[4]) && mask(days[5]);
+      }
+      allow get: if isSignedIn() && resource.data.expiresAt > request.time;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn() && writesAllowed()
+        && code.matches('a-[a-f0-9-]{36}')
+        && request.resource.data.keys().hasOnly(['ownerId', 'days', 'expiresAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && validWeek(request.resource.data.days)
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(30, 'd');
+      allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
     match /shared_timetables/{docId} {
       function ownsShare(ownerId) {
         return (isSignedIn() && ownerId == request.auth.uid) || isOwner(ownerId);
@@ -377,10 +399,15 @@ service cloud.firestore {
           && request.resource.data.get(field, '').size() <= most;
       }
       allow get: if isBitsEmail() || (isSignedIn()
-        && (resource == null || resource.data.ownerId.matches('ext_.*|[A-Za-z0-9]{28}')));
-      allow list: if false;
+        && (resource == null || resource.data.get('revoked', false) == true
+          || resource.data.ownerId.matches('ext_.*|[A-Za-z0-9]{28}')));
+      allow list: if ownsShare(resource.data.ownerId);
       allow create: if writesAllowed() && validShare();
-      allow update: if writesAllowed() && ownsShare(resource.data.ownerId) && validShare();
+      // A revoked URL contains no owner or schedule. No client can overwrite
+      // or delete that marker, including a stale editor with the old code.
+      allow update: if writesAllowed() && ownsShare(resource.data.ownerId)
+        && (validShare() || (request.resource.data.keys().hasOnly(['revoked'])
+          && request.resource.data.revoked == true));
       allow delete: if writesAllowed() && ownsShare(resource.data.ownerId);
     }
 

@@ -35,6 +35,8 @@ class CalendarFeedService {
     return ref.id;
   }
 
+  Future<void> revoke(String token) => _col.doc(token).delete();
+
   /// Deletes every link for this timetable, since two quick taps can create
   /// two.
   Future<void> turnOff({required String owner, required String timetableId}) async {

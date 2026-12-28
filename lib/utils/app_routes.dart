@@ -36,6 +36,7 @@ abstract final class AppRoutes {
 
   /// Set when the app was opened on a `/s/<code>` link, cleared by whoever acts
   /// on it. Static because the shell is built long after the URL is read.
+  static String? pendingAvailability;
   static String? pendingShareCode;
 
   static String pathFor(DrawerScreen screen) =>
