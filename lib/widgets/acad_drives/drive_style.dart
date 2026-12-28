@@ -1,3 +1,4 @@
+import '../../models/acad_drive_search.dart';
 import 'package:flutter/material.dart';
 import '../../models/acad_resource_type.dart';
 
@@ -9,9 +10,6 @@ String? pyqLabel(List<int>? pyq) {
   if (pyq.length < 3) return label;
   return '$label · ${pyq[1] == pyq[2] ? '${pyq[1]}' : '${pyq[1]}–${pyq[2]}'}';
 }
-
-/// The index lists files no course matched under this code.
-const unsortedCourseCode = 'unclassified';
 
 /// A hue per resource type, shown with the type's name: never colour alone.
 Color driveTypeColor(AcadResourceType type, BuildContext context) {
@@ -46,3 +44,19 @@ Color driveHueColor(double hue, BuildContext context) {
   final dark = Theme.of(context).brightness == Brightness.dark;
   return HSLColor.fromAHSL(1, hue, dark ? .7 : .62, dark ? .72 : .40).toColor();
 }
+
+const driveCourseSortLabels = {
+  CourseSortOption.fileCountDesc: 'Most files',
+  CourseSortOption.pyqDesc: 'Most past papers',
+  CourseSortOption.fileCountAsc: 'Fewest files',
+  CourseSortOption.nameAsc: 'Code A–Z',
+  CourseSortOption.nameDesc: 'Code Z–A',
+};
+
+const driveFileSortLabels = {
+  FileSortOption.yearDesc: 'Newest first',
+  FileSortOption.nameAsc: 'Name A–Z',
+  FileSortOption.nameDesc: 'Name Z–A',
+  FileSortOption.sizeDesc: 'Largest first',
+  FileSortOption.sizeAsc: 'Smallest first',
+};

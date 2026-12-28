@@ -59,14 +59,14 @@ class AppShell extends StatefulWidget {
   }
 
   /// Sets the course Acad Drives shows next, without going there.
-  static void requestAcadCourse(String code) {
+  static void requestAcadCourse(String code, {bool papers = false}) {
     final shell = _active;
-    if (shell == null) return;
     final c = code.trim().toUpperCase();
     // Acad Drives not built yet starts on it; one already built opens it.
-    shell._launchCourse = c;
+    shell?._launchCourse = c;
+    shell?._launchPapers = papers;
     AcadDrivesScreen.requestedCourse.value = null;
-    AcadDrivesScreen.requestedCourse.value = c;
+    AcadDrivesScreen.requestedCourse.value = (code: c, papers: papers);
   }
 
   /// The tab the mounted shell is showing, or null when none is mounted.
@@ -96,6 +96,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   late DrawerScreen _currentScreen;
   String? _launchCourse;
+  bool _launchPapers = false;
   AppTool? _currentTool;
   String? _guideAnchor;
   final Set<AppTool> _visitedTools = {};
@@ -350,6 +351,7 @@ class _AppShellState extends State<AppShell> {
       ),
       DrawerScreen.acadDrives => AcadDrivesScreen(
         initialCourse: _launchCourse,
+        initialPapers: _launchPapers,
       ),
       DrawerScreen.profChambers => DeferredScreen(
         load: professors_screen.loadLibrary,

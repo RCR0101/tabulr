@@ -1,3 +1,6 @@
+import '../widgets/common/app_button_styles.dart';
+import '../widgets/common/app_sort_button.dart';
+import '../widgets/common/section_header.dart';
 import '../services/ui/secure_logger.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -14,6 +17,7 @@ import '../services/ui/page_leave_warning_service.dart';
 import '../services/data/auth_service.dart';
 import '../utils/design_constants.dart';
 import '../models/acad_file.dart';
+import '../models/acad_file_groups.dart';
 import '../models/acad_resource_type.dart';
 import '../widgets/acad_tag_editor.dart';
 import '../widgets/common/shimmer_loading.dart';
@@ -22,7 +26,7 @@ import '../widgets/app_destinations.dart';
 import '../widgets/tutorial_service.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_dropdown.dart';
-import '../widgets/common/app_button.dart';
+import '../models/acad_drive_search.dart';
 import '../widgets/common/app_search_field.dart';
 import '../services/data/courses_master_service.dart';
 import '../utils/page_info_helper.dart';
@@ -35,18 +39,16 @@ import '../widgets/acad_drives/exam_papers_row.dart';
 import '../widgets/acad_drives/drive_message.dart';
 import '../widgets/acad_drives/drive_style.dart';
 import '../widgets/acad_drives/submit_drive_dialog.dart';
-import '../widgets/acad_drives/download_failures_dialog.dart';
+import '../widgets/acad_drives/drive_download.dart';
 import '../widgets/acad_drives/file_info_dialog.dart';
 import '../widgets/acad_drives/report_file_dialog.dart';
 
-enum CourseSortOption { nameAsc, nameDesc, fileCountAsc, fileCountDesc, pyqDesc }
-
-/// Newest first goes by the term a paper was set in (undated files last); the
-/// crawl date on a file means nothing to a student, so it is not offered.
-enum FileSortOption { yearDesc, nameAsc, nameDesc, sizeDesc, sizeAsc }
+part 'acad_drives_browser.dart';
 
 class AcadDrivesScreen extends StatefulWidget {
-  const AcadDrivesScreen({super.key, this.initialCourse});
+  const AcadDrivesScreen({super.key, this.initialCourse, this.initialPapers = false});
+
+  final bool initialPapers;
 
   /// Opens straight on this course's files, for links from other screens.
   final String? initialCourse;
@@ -56,7 +58,7 @@ class AcadDrivesScreen extends StatefulWidget {
   static Set<String>? enrolledCodesForTest;
 
   /// A course another page asked to show (see AppShell.openAcadDrives).
-  static final requestedCourse = ValueNotifier<String?>(null);
+  static final requestedCourse = ValueNotifier<({String code, bool papers})?>(null);
 
   /// Exam dates per course and today's date, for tests.
   @visibleForTesting
@@ -129,7 +131,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     final initial = widget.initialCourse?.trim().toUpperCase();
     if (initial != null && initial.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadCourseFiles(initial);
+        if (!mounted || _fileRequestId != 0) return;
+        _loadCourseFiles(initial, papers: widget.initialPapers);
       });
     }
     _loadCourses().then((_) {
@@ -180,8 +183,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 
   void _onRequestedCourse() {
-    final code = AcadDrivesScreen.requestedCourse.value;
-    if (code != null && mounted) _loadCourseFiles(code);
+    final request = AcadDrivesScreen.requestedCourse.value;
+    if (request != null && mounted) {
+      _loadCourseFiles(request.code, papers: request.papers);
+    }
   }
 
   Future<void> _loadEnrolledCourses() async {
@@ -261,13 +266,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     ];
   }
 
-  /// Opens a course straight on its past papers.
-  Future<void> _openPapers(String code) async {
-    await _loadCourseFiles(code);
-    if (mounted && _selectedCourse == code) setState(() => _typeFilter = AcadResourceType.pyq);
-  }
-
-  Future<void> _loadCourseFiles(String courseCode, {bool refresh = false}) async {
+  Future<void> _loadCourseFiles(String courseCode, {bool refresh = false, bool papers = false}) async {
     final requestId = ++_fileRequestId;
     setState(() {
       _isLoadingFiles = true;
@@ -276,7 +275,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       _filesFailed = false;
       _selectedDriveLinks = {};
       _courseFiles = [];
-      _typeFilter = null;
+      if (!refresh) _typeFilter = papers ? AcadResourceType.pyq : null;
       _mineOnly = false;
       _byFolder = false;
       _collapsedDrives.clear();
@@ -383,23 +382,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   List<AcadCourse> get _sortedCourses {
     final key = (_courses, _courseSortOption, _enrolledCourseCodes);
     if (_sortedMemo case (final k, final v) when k == key) return v;
-    final sorted = List.of(_courses);
-    int byCode(AcadCourse a, AcadCourse b) =>
-        a.code.toLowerCase().compareTo(b.code.toLowerCase());
-    int byCount(AcadCourse a, AcadCourse b) => a.fileCount.compareTo(b.fileCount);
-    sorted.sort(switch (_courseSortOption) {
-      CourseSortOption.nameAsc => byCode,
-      CourseSortOption.nameDesc => (a, b) => byCode(b, a),
-      CourseSortOption.fileCountAsc => byCount,
-      CourseSortOption.fileCountDesc => (a, b) => byCount(b, a),
-      CourseSortOption.pyqDesc => (a, b) => b.pastPaperCount.compareTo(a.pastPaperCount),
-    });
-    bool unsorted(AcadCourse c) => c.code == unsortedCourseCode;
-    final result = [
-      ...sorted.where(_isEnrolledCourse),
-      ...sorted.where((c) => !_isEnrolledCourse(c) && !unsorted(c)),
-      ...sorted.where(unsorted),
-    ];
+    final result = sortAcadCourses(_courses, _courseSortOption, _enrolledCourseCodes);
     _sortedMemo = (key, result);
     return result;
   }
@@ -407,74 +390,47 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   (Object, List<AcadCourse>)? _sortedMemo;
 
   List<AcadCourse> get _filteredCourses {
-    if (_searchQuery.isEmpty) return _sortedCourses;
-    final query = _searchQuery.toLowerCase();
-    return _sortedCourses.where((course) {
-      return course.codes.any((c) => c.toLowerCase().contains(query)) ||
-          course.name.toLowerCase().contains(query);
-    }).toList();
+    return filterAcadCourses(_sortedCourses, _searchQuery);
   }
 
   /// Files the search found by what they say, not their name.
-  Set<String> _inside = const {};
+  (String, String, Set<String>)? _matches;
+  Set<String> get _inside => switch (_matches) {
+    (final code, final query, final ids)
+        when code == _selectedCourse && query == _searchQuery => ids,
+    _ => const <String>{},
+  };
 
   Future<void> _searchInside() async {
     final code = _selectedCourse;
     final query = _searchQuery;
     if (code == null || code == unsortedCourseCode || query.trim().length < 3) {
-      if (_inside.isNotEmpty) setState(() => _inside = const {});
       return;
     }
     try {
       final words = await _drivesService.fetchCourseWords(code);
       // They typed on, or moved to another course.
       if (!mounted || code != _selectedCourse || query != _searchQuery) return;
-      setState(() => _inside = words.search(query));
+      setState(() => _matches = (code, query, words.search(query)));
     } catch (e) {
       SecureLogger.warning('ACAD_DRIVES', 'Search inside files failed', {'error': e.toString()});
     }
   }
 
-  static bool _nameHas(AcadFile file, String query) =>
-      file.name.toLowerCase().contains(query) ||
-      file.path.toLowerCase().contains(query) ||
-      file.tags.join(' ').toLowerCase().contains(query);
-
   List<AcadFile> get _filteredFiles {
-    final key = (_courseFiles, _searchQuery, _typeFilter, _fileSortOption, _mineOnly, _inside);
-    final mine = _mineOnly ? _myInstructorTokens : const <String>{};
+    final key = (
+      _courseFiles, _searchQuery, _typeFilter, _fileSortOption, _inside,
+      ifMine: _mineOnly ? (_myInstructors, _selectedCourse, _courses) : null,
+    );
     if (_filesMemo case (final k, final v) when k == key) return v;
-    final query = _searchQuery.toLowerCase();
-    final filtered = _courseFiles.where((file) {
-      if (_typeFilter != null &&
-          file.type != _typeFilter) {
-        return false;
-      }
-      if (_mineOnly && !acadMentions(file, mine)) return false;
-      if (query.isEmpty) return true;
-      return _nameHas(file, query) || _inside.contains(file.id);
-    }).toList();
-
-    // Keys computed once per file, not once per comparison. Name breaks ties.
-    final names = {
-      for (final f in filtered) f: f.name.toLowerCase(),
-    };
-    final keys = {
-      for (final f in filtered)
-        f: switch (_fileSortOption) {
-          FileSortOption.yearDesc => -acadTermKey(f),
-          FileSortOption.nameAsc || FileSortOption.nameDesc => 0,
-          FileSortOption.sizeAsc => f.size,
-          FileSortOption.sizeDesc => -(f.size),
-        },
-    };
-    final byNameDesc = _fileSortOption == FileSortOption.nameDesc;
-    filtered.sort((a, b) {
-      final c = keys[a]!.compareTo(keys[b]!);
-      if (c != 0) return c;
-      final n = names[a]!.compareTo(names[b]!);
-      return byNameDesc ? -n : n;
-    });
+    final filtered = filterAcadFiles(
+      _courseFiles,
+      search: _searchQuery,
+      order: _fileSortOption,
+      type: _typeFilter,
+      instructorTokens: _mineOnly ? _myInstructorTokens : null,
+      inside: _inside,
+    );
     _filesMemo = (key, filtered);
     return filtered;
   }
@@ -497,16 +453,11 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     }
   }
 
-  /// The zip being made. Cancelling lets go of it, so another can start.
-  DriveZip? _zip;
-
-  void _showFailures(List<DownloadFailure> failures) {
-    if (mounted) showDownloadFailures(context, failures);
-  }
+  late final _downloads = DriveDownload(_drivesService);
 
   /// Every recent paper and solution for one exam, in a zip to keep offline.
   Future<void> _saveExamPack(String code, String exam) async {
-    if (_zip != null) return;
+    if (_downloads.busy) return;
     final AcadCourseFiles course;
     try {
       course = await _drivesService.fetchCourseFiles(code);
@@ -529,127 +480,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     await _downloadAsZip('$code $label papers', tree);
   }
 
-  Future<void> _downloadAsZip(String zipName, FolderTree folderTree) async {
-    if (!kIsWeb) {
-      ToastService.showError('Mass download is only available on web');
-      return;
-    }
-    if (_zip != null) return;
-
-    final zip = DriveZip(folderTree.collectAllFiles());
-    final failures = zip.failures;
-    if (zip.total == 0) {
-      ToastService.showError('None of these files can be downloaded',
-          actionLabel: 'See why', onAction: () => _showFailures(failures));
-      return;
-    }
-
-    _zip = zip;
-    final navigator = Navigator.of(context);
-    final total = zip.total;
-    final progressNotifier = ValueNotifier<String>('Preparing $total files…');
-    final progressValue = ValueNotifier<double>(0);
-
-    AppDialog.open<void>(
-      context: context,
-      dismissible: false,
-      builder:
-          (ctx) => PopScope(
-            canPop: false,
-            child: AppDialogFrame(
-              title: 'Making your zip',
-              subtitle: zipName,
-              icon: Icons.folder_zip_outlined,
-              content: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ValueListenableBuilder<String>(
-                    valueListenable: progressNotifier,
-                    builder: (_, text, _) => Text(text),
-                  ),
-                  const SizedBox(height: 12),
-                  ValueListenableBuilder<double>(
-                    valueListenable: progressValue,
-                    builder:
-                        (_, value, _) => LinearProgressIndicator(
-                          value: value > 0 ? value : null,
-                          minHeight: 6,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                  ),
-                ],
-              ),
-              actions: [
-                AppButton(
-                  label: 'Cancel',
-                  variant: AppButtonVariant.ghost,
-                  onTap: () {
-                    zip.cancelled = true;
-                    _zip = null;
-                    Navigator.of(ctx).pop();
-                    ToastService.showInfo('Download cancelled');
-                  },
-                ),
-              ],
-            ),
-          ),
-    );
-
-    try {
-      await _drivesService.ensureFileToken();
-      await zip.fetch((done) {
-        progressValue.value = done / total;
-        progressNotifier.value = 'Downloading $done/$total files…';
-      });
-
-      // Cancel has closed the pop-up, here and below: popping again would
-      // close the page.
-      if (zip.cancelled) return;
-
-      if (zip.fetched == 0) {
-        navigator.pop();
-        ToastService.showError('None of the ${failures.length} files could be downloaded',
-            actionLabel: 'See why', onAction: () => _showFailures(failures));
-        return;
-      }
-
-      progressNotifier.value = 'Creating zip…';
-      progressValue.value = 0;
-
-      await Future.delayed(const Duration(milliseconds: 50));
-
-      final zipBytes = await zip.encode();
-      if (zip.cancelled) return;
-      navigator.pop();
-
-      if (zipBytes == null) {
-        ToastService.showError('Couldn\'t create zip file');
-        return;
-      }
-
-      final sanitized = zipName.replaceAll(RegExp(r'[^\w\s\-.]'), '_');
-      web_utils.downloadBlob(zipBytes, '$sanitized.zip');
-
-      if (failures.isEmpty) {
-        ToastService.showSuccess('Downloaded ${zip.fetched} files');
-      } else {
-        ToastService.showWarning(
-            'Downloaded ${zip.fetched} files; ${failures.length} are missing from the zip',
-            actionLabel: 'See which', onAction: () => _showFailures(failures));
-      }
-    } catch (e) {
-      if (zip.cancelled) return;
-      navigator.pop();
-      SecureLogger.error('UI', 'Download failed', e);
-      ToastService.showError(
-        'The download didn\'t finish. Check your connection and try again.',
-      );
-    } finally {
-      if (identical(_zip, zip)) _zip = null;
-      progressNotifier.dispose();
-      progressValue.dispose();
-    }
-  }
+  Future<void> _downloadAsZip(String name, FolderTree tree) =>
+      _downloads.start(context, name, DriveZip(tree.collectAllFiles()));
 
   /// False, not an error, where Firebase isn't up: whether to offer tagging must
   /// never be what stops a course's files from showing.
@@ -700,56 +532,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
     PageLeaveWarningService().clear('acadDrives');
   }
-
-  static const _courseSortLabels = {
-    CourseSortOption.fileCountDesc: 'Most files',
-    CourseSortOption.pyqDesc: 'Most past papers',
-    CourseSortOption.fileCountAsc: 'Fewest files',
-    CourseSortOption.nameAsc: 'Code A–Z',
-    CourseSortOption.nameDesc: 'Code Z–A',
-  };
-
-  static const _fileSortLabels = {
-    FileSortOption.yearDesc: 'Newest first',
-    FileSortOption.nameAsc: 'Name A–Z',
-    FileSortOption.nameDesc: 'Name Z–A',
-    FileSortOption.sizeDesc: 'Largest first',
-    FileSortOption.sizeAsc: 'Smallest first',
-  };
-
-  void _showSortPicker<T>({
-    required String title,
-    required T current,
-    required Map<T, String> labels,
-    required ValueChanged<T> onPick,
-  }) {
-    AppDialog.adaptive(
-      context: context,
-      title: title,
-      icon: Icons.swap_vert_rounded,
-      content: Column(
-        children: [
-          for (final e in labels.entries)
-            AppDialogOption(
-              title: e.value,
-              selected: e.key == current,
-              onTap: () {
-                setState(() => onPick(e.key));
-                Navigator.pop(context);
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// A sort control that names the order in force, so it reads as a value.
-  Widget _sortButton(String label, VoidCallback onTap) => TextButton.icon(
-    onPressed: onTap,
-    icon: const Icon(Icons.swap_vert_rounded, size: 18),
-    label: Text(label),
-    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-  );
 
   AcadCourse? _courseEntryFor(String? code) {
     if (code == null) return null;
@@ -919,299 +701,17 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
   }
 
-  Widget _sectionHeader(
-    String title, {
-    Key? key,
-    String? caption,
-    Widget? trailing,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      key: key,
-      padding: EdgeInsets.fromLTRB(16, 18, trailing == null ? 16 : 8, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: title,
-                    style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  if (caption != null)
-                    TextSpan(
-                      text: '   $caption',
-                      style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (trailing != null) trailing,
-        ],
-      ),
-    );
-  }
+  void _toggleCourseStar(String code) =>
+      setState(() => UserSettingsService().toggleStarredCourse(code));
 
-  Widget _courseRow(AcadCourse course, {bool compact = false}) {
-    final code = course.code;
-    final starredCodes = UserSettingsService().starredCourses;
-    return CourseRow(
-      course: course,
-      compact: compact,
-      selected: code == _selectedCourse,
-      starred: starredCodes.contains(code),
-      onTap: () => _loadCourseFiles(code),
-      onToggleStar:
-          compact || code == unsortedCourseCode
-              ? null
-              : () {
-                UserSettingsService().toggleStarredCourse(code);
-                setState(() {});
-              },
-    );
-  }
+  void _sortCourses(CourseSortOption option) =>
+      setState(() => _courseSortOption = option);
 
-  Widget _buildCoursesView() {
-    final mobile = ResponsiveService.isMobile(context);
-    if (_isLoading) return AcadDrivesSkeleton(grid: !mobile);
-    if (_coursesFailed) {
-      return DriveMessage(
-        icon: Icons.cloud_off_rounded,
-        title: "Couldn't load the course list",
-        body: 'Check your connection and try again.',
-        action: FilledButton(
-          onPressed: _refreshCourses,
-          child: const Text('Try again'),
-        ),
-      );
-    }
+  void _openDepartment(String department) =>
+      setState(() => _department = department);
 
-    final courses = _filteredCourses;
-    final searching = _searchQuery.isNotEmpty;
-    if (courses.isEmpty) {
-      return DriveMessage(
-        icon: Icons.search_off_rounded,
-        title: searching ? 'No course matches "$_searchQuery"' : 'No courses yet',
-        body:
-            searching
-                ? 'Try the course code, like CS F111, or a word from its name, like Chemistry.'
-                : 'Nobody has shared a drive yet. If you have one, share it.',
-        action:
-            searching
-                ? TextButton(
-                  onPressed: _clearResourceSearch,
-                  child: const Text('Clear search'),
-                )
-                : null,
-      );
-    }
-
-    final starredCodes = UserSettingsService().starredCourses;
-    // A search covers every course, whichever department is open.
-    final department = searching ? null : _department;
-    final home = !searching && department == null;
-    final enrolled =
-        home ? courses.where(_isEnrolledCourse).toList() : const <AcadCourse>[];
-    final starred =
-        home
-            ? courses
-                .where((c) => !_isEnrolledCourse(c) && starredCodes.contains(c.code))
-                .toList()
-            : const <AcadCourse>[];
-    final rest =
-        searching
-            ? courses
-            : department != null
-            ? courses.where((c) => departmentsOf(c).contains(department)).toList()
-            : courses
-                .where((c) => !_isEnrolledCourse(c) && !starredCodes.contains(c.code))
-                .toList();
-    // Over a thousand courses in one list is no way to find anything.
-    final byDepartment = home && rest.length > 40;
-    bool unsorted(AcadCourse c) => c.code == unsortedCourseCode;
-
-    Widget section(List<AcadCourse> items) => SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      sliver:
-          mobile
-              ? SliverList.separated(
-                itemCount: items.length,
-                itemBuilder: (_, i) => _courseRow(items[i]),
-                separatorBuilder: (_, __) => const SizedBox(height: 6),
-              )
-              : SliverLayoutBuilder(
-                builder: (context, box) {
-                  // Rows as tall as their tallest course: a fixed height cut
-                  // long names off.
-                  final columns = (box.crossAxisExtent / 440).ceil();
-                  return SliverList.separated(
-                    itemCount: (items.length / columns).ceil(),
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder:
-                        (_, row) => IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 8,
-                            children: [
-                              for (var c = 0; c < columns; c++)
-                                Expanded(
-                                  child:
-                                      items.elementAtOrNull(row * columns + c) == null
-                                          ? const SizedBox()
-                                          : _courseRow(items[row * columns + c]),
-                                ),
-                            ],
-                          ),
-                        ),
-                  );
-                },
-              ),
-    );
-
-    String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
-    final today = AcadDrivesScreen.clockForTest?.call() ?? DateTime.now();
-    final upcoming = [
-      for (final MapEntry(key: code, value: e) in _myExams.entries)
-        if (acadNextExam(midsem: e.midsem, compre: e.compre, today: today) case final next?)
-          (code: code, exam: next.exam, date: next.date, today: today),
-    ]..sort((a, b) => a.date.compareTo(b.date));
-    // One order for every section, so the control sits on each header.
-    final sortButton = _sortButton(
-      _courseSortLabels[_courseSortOption]!,
-      () => _showSortPicker(
-        title: 'Sort courses',
-        current: _courseSortOption,
-        labels: _courseSortLabels,
-        onPick: (v) => _courseSortOption = v,
-      ),
-    );
-    final grouped = enrolled.isNotEmpty || starred.isNotEmpty;
-
-    return RefreshIndicator(
-      onRefresh: _refreshCourses,
-      child: CustomScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          if (home)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  'Past papers, slides and notes shared by seniors, sorted by course.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          if (home && upcoming.isNotEmpty) ...[
-            SliverToBoxAdapter(
-              child: _sectionHeader('Exams coming up'),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverList.separated(
-                itemCount: upcoming.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 6),
-                itemBuilder: (_, i) {
-                  final (:code, :exam, :date, :today) = upcoming[i];
-                  return ExamPapersRow(
-                    code: code,
-                    exam: exam,
-                    date: date,
-                    today: today,
-                    papers: pyqLabel(_courseEntryFor(code)?.pastPapers),
-                    onOpen: () => _openPapers(code),
-                    onSave: () => _saveExamPack(code, exam),
-                  );
-                },
-              ),
-            ),
-          ],
-          if (enrolled.isNotEmpty) ...[
-            SliverToBoxAdapter(
-              child: _sectionHeader(
-                'Your courses',
-                key: TutorialKeys.acadDrivesYourCourses,
-                trailing: sortButton,
-              ),
-            ),
-            section(enrolled),
-          ],
-          if (starred.isNotEmpty) ...[
-            SliverToBoxAdapter(
-              child: _sectionHeader('Starred', trailing: sortButton),
-            ),
-            section(starred),
-          ],
-          if (byDepartment) ...[
-            SliverToBoxAdapter(
-              child: _sectionHeader(
-                'By department',
-                caption: plural(rest.length, 'course'),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverToBoxAdapter(
-                child: DepartmentGrid(
-                  // Yours are counted too: opening one shows them all.
-                  departments: departmentCounts(
-                    courses.where((c) => !unsorted(c)),
-                  ),
-                  onOpen: (d) => setState(() => _department = d),
-                ),
-              ),
-            ),
-            const SliverPadding(padding: EdgeInsets.only(top: 8)),
-            section(rest.where(unsorted).toList()),
-          ] else ...[
-            SliverToBoxAdapter(
-              child: _sectionHeader(
-                searching
-                    ? 'Matching courses'
-                    : department != null
-                    ? departmentName(department)
-                    : grouped
-                    ? 'All courses'
-                    : 'Courses',
-                caption: plural(rest.length, 'course'),
-                trailing: sortButton,
-              ),
-            ),
-            section(rest),
-          ],
-          const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCourseNavigator() {
-    final department = _department;
-    final courses =
-        department == null
-            ? _sortedCourses
-            : [
-              for (final c in _sortedCourses)
-                if (departmentsOf(c).contains(department)) c,
-            ];
-    return Container(
-      width: 280,
-      decoration: _panel(context),
-      clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: 16),
-      child: ListView.builder(
-        padding: const EdgeInsets.all(6),
-        itemCount: courses.length,
-        itemBuilder: (_, i) => _courseRow(courses[i], compact: true),
-      ),
-    );
-  }
+  void _removeBookmarkRow(AcadFile file) =>
+      setState(() => _bookmarkedFiles.removeWhere((f) => f.id == file.id));
 
   /// Files per resource type in the open course; files the crawler never
   /// classified count as Other.
@@ -1281,12 +781,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       child:
           starred
               ? FilledButton.tonalIcon(
-                onPressed: () => setState(() => UserSettingsService().toggleStarredCourse(code)),
+                onPressed: () => _toggleCourseStar(code),
                 icon: const Icon(Icons.star_rounded, size: 18),
                 label: const Text('Starred'),
               )
               : OutlinedButton.icon(
-                onPressed: () => setState(() => UserSettingsService().toggleStarredCourse(code)),
+                onPressed: () => _toggleCourseStar(code),
                 icon: const Icon(Icons.star_outline_rounded, size: 18),
                 label: const Text('Star'),
               ),
@@ -1326,7 +826,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                           Text(ask, style: text.bodySmall?.copyWith(color: driveTypeColor(AcadResourceType.pyq, context), fontWeight: FontWeight.w600)),
                           TextButton(
                             onPressed: _showSubmitDialog,
-                            style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
+                            style: AppButtonStyles.inline,
                             child: const Text('Share yours'),
                           ),
                         ],
@@ -1423,16 +923,13 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         size: 18,
       ),
       label: Text(byFolder ? 'Group by type' : 'Show folders'),
-      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+      style: AppButtonStyles.compact,
     );
-    final sort = _sortButton(
-      _fileSortLabels[_fileSortOption]!,
-      () => _showSortPicker(
-        title: 'Sort files',
-        current: _fileSortOption,
-        labels: _fileSortLabels,
-        onPick: (v) => _fileSortOption = v,
-      ),
+    final sort = AppSortButton(
+      title: 'Sort files',
+      value: _fileSortOption,
+      labels: driveFileSortLabels,
+      onChanged: (v) => setState(() => _fileSortOption = v),
     );
     final choose = canGroupByType || mine > 0;
     return Padding(
@@ -1583,7 +1080,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           _searchQuery.isNotEmpty &&
                   !_showingBookmarks &&
                   _inside.contains(fileId) &&
-                  !_nameHas(file, _searchQuery.toLowerCase())
+                  !acadNameMatches(file, _searchQuery.toLowerCase())
               ? _searchQuery.trim()
               : null,
       onInfo: () => showAcadFileInfo(context, file),
@@ -1607,7 +1104,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       if (_typeFilter == null)
         (type: type, label: type.label, whole: true, files: group)
       else
-        for (final (label, sub) in _subGroups(type, group))
+        for (final (label, sub) in acadFileGroups(type, group))
           (type: type, label: label, whole: false, files: sub),
   ];
 
@@ -1648,7 +1145,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             );
           }
           if (i > 0) {
-            return _fileRow(files[i - 1], examShown: !whole && _byExam(type));
+            return _fileRow(files[i - 1], examShown: !whole && groupByExam(type));
           }
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
@@ -1699,132 +1196,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
           );
         },
       ),
-    );
-  }
-
-  /// Papers split by exam; everything else by the drive it came from, since
-  /// one senior's drive is one consistent set (one instructor, one year).
-  static bool _byExam(AcadResourceType t) =>
-      t == AcadResourceType.pyq || t == AcadResourceType.solutions;
-
-  /// Groups in display order; files keep the sort order chosen above.
-  static List<(String, List<AcadFile>)> _subGroups(
-    AcadResourceType type,
-    List<AcadFile> files,
-  ) {
-    final groups = <String, List<AcadFile>>{};
-    for (final f in files) {
-      final key = _byExam(type)
-          ? acadExamLabel(f.exam) ?? 'Exam not marked'
-          : f.driveName ?? 'Drive';
-      groups.putIfAbsent(key, () => []).add(f);
-    }
-    const examOrder = ['Mid-sem', 'Compre', 'Quiz', 'Test', 'Exam not marked'];
-    final keys = groups.keys.toList()
-      ..sort(_byExam(type)
-          ? (a, b) => examOrder.indexOf(a).compareTo(examOrder.indexOf(b))
-          : (a, b) => groups[b]!.length.compareTo(groups[a]!.length));
-    return [for (final k in keys) (k, groups[k]!)];
-  }
-
-  Widget _buildBookmarksView() {
-    if (_isLoadingFiles) {
-      return const GenericListSkeleton(count: 8, itemHeight: 56);
-    }
-    if (_bookmarkedFiles.isEmpty) {
-      return DriveMessage(
-        icon: Icons.bookmarks_outlined,
-        title: 'Nothing saved yet',
-        body:
-            'Open a course and tap the bookmark next to any file to keep it here.',
-        action: OutlinedButton(
-          onPressed: _goBackToCourses,
-          child: const Text('Browse courses'),
-        ),
-      );
-    }
-
-    final q = _searchQuery.toLowerCase();
-    String codeOf(AcadFile f) =>
-        f.courseCodes?.firstOrNull ?? '';
-    final groups = <String, List<AcadFile>>{};
-    for (final file in _bookmarkedFiles) {
-      final code = codeOf(file);
-      if (q.isNotEmpty &&
-          !file.name.toLowerCase().contains(q) &&
-          !code.toLowerCase().contains(q)) {
-        continue;
-      }
-      groups.putIfAbsent(code, () => []).add(file);
-    }
-    if (groups.isEmpty) {
-      return DriveMessage(
-        icon: Icons.search_off_rounded,
-        title: 'No saved file matches "$_searchQuery"',
-        body: 'Search by file name or course code.',
-        action: TextButton(
-          onPressed: _clearResourceSearch,
-          child: const Text('Clear search'),
-        ),
-      );
-    }
-
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final codes = groups.keys.toList()..sort();
-    return CustomScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(
-              'Saved files',
-              style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-        for (final code in codes)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
-            sliver: DecoratedSliver(
-              decoration: _panel(context),
-              sliver: SliverList.builder(
-                itemCount: 1 + groups[code]!.length,
-                itemBuilder: (context, i) {
-                  if (i == 0) {
-                    final title = _courseEntryFor(code)?.name ?? '';
-                    return ListTile(
-                      dense: true,
-                      title: Text(
-                        code.isEmpty ? 'Other files' : code,
-                        style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: title.isEmpty ? null : Text(title),
-                      trailing:
-                          code.isEmpty
-                              ? null
-                              : TextButton(
-                                onPressed: () => _loadCourseFiles(code),
-                                child: const Text('Open course'),
-                              ),
-                      textColor: scheme.onSurface,
-                    );
-                  }
-                  final file = groups[code]![i - 1];
-                  return _fileRow(
-                    file,
-                    showDrive: true,
-                    afterToggle: () => setState(
-                      () => _bookmarkedFiles.removeWhere((f) => f.id == file.id),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
-      ],
     );
   }
 

@@ -1,3 +1,4 @@
+import '../common/app_action_row.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
@@ -47,50 +48,48 @@ class ExamPapersRow extends StatelessWidget {
     return Material(
       color: AppDesign.cardColor(context),
       borderRadius: radius,
-      child: InkWell(
+      child: AppActionRow(
         borderRadius: radius,
         onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          child: Row(
-            children: [
-              Icon(Icons.event_note_rounded, color: hue, size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$code · ${acadExamLabel(exam)} $when',
-                      style: text.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        child: Row(
+          children: [
+            Icon(Icons.event_note_rounded, color: hue, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$code · ${acadExamLabel(exam)} $when',
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    Text(
-                      '${_shortDate(date)} · ${papers ?? 'No past papers yet'}',
-                      style: text.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                  ),
+                  Text(
+                    '${_shortDate(date)} · ${papers ?? 'No past papers yet'}',
+                    style: text.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              if (kIsWeb && papers != null)
-                IconButton(
-                  onPressed: onSave,
-                  icon: const Icon(Icons.download_rounded, size: 20),
-                  tooltip: 'Save the ${acadExamLabel(exam)} papers for offline',
-                ),
-              Text(
-                'See papers',
-                style: text.labelLarge?.copyWith(
-                  color: hue,
-                  fontWeight: FontWeight.w700,
-                ),
+            ),
+            if (kIsWeb && papers != null)
+              IconButton(
+                onPressed: onSave,
+                icon: const Icon(Icons.download_rounded, size: 20),
+                tooltip: 'Save the ${acadExamLabel(exam)} papers for offline',
               ),
-              Icon(Icons.chevron_right_rounded, color: hue),
-            ],
-          ),
+            Text(
+              'See papers',
+              style: text.labelLarge?.copyWith(
+                color: hue,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: hue),
+          ],
         ),
       ),
     );

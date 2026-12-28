@@ -16,10 +16,10 @@ class DriveZip {
     for (final (:path, :file) in files) {
       final url = file.url;
       final uri = url == null ? null : Uri.tryParse(url);
-      if (uri == null) {
+      if (uri == null || uri.scheme == 'https' && uri.host.isEmpty) {
         failures.add((path: path, url: null, reason: downloadFailureReason()));
       } else if (uri.scheme != 'https') {
-        failures.add((path: path, url: url, reason: downloadFailureReason(insecure: true)));
+        failures.add((path: path, url: null, reason: downloadFailureReason(insecure: true)));
       } else {
         _wanted.add((path: path, uri: uri));
       }
@@ -29,6 +29,11 @@ class DriveZip {
   final List<DownloadFailure> failures = [];
   final List<({String path, Uri uri})> _wanted = [];
   final List<({String path, Uint8List bytes})> _fetched = [];
+
+  final List<({String path, Uri uri})> _retryable = [];
+
+  /// Separate archive so a retry never holds on to downloaded bytes.
+  DriveZip retryBatch() => DriveZip(const []).._wanted.addAll(_retryable);
 
   /// Set to stop before the next file.
   bool cancelled = false;
@@ -59,9 +64,17 @@ class DriveZip {
           _fetched.add((path: path, bytes: response.bodyBytes));
         } else {
           daySpent = response.headers['x-limit'] == 'day';
+          final status = response.statusCode;
+          if (daySpent) {
+            _retryable.clear();
+          } else if (status == 408 || status == 429 || status >= 500) {
+            _retryable.add((path: path, uri: uri));
+          }
           failed(downloadFailureReason(status: response.statusCode, daily: daySpent));
         }
       } catch (e) {
+        if (cancelled) return;
+        _retryable.add((path: path, uri: uri));
         failed(downloadFailureReason(error: e));
       }
       onProgress(i + 1);

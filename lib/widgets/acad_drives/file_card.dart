@@ -1,3 +1,4 @@
+import '../common/app_action_row.dart';
 import 'drive_style.dart';
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
@@ -109,25 +110,23 @@ class FileCard extends StatelessWidget {
                           style: text.bodySmall?.copyWith(color: scheme.primary),
                         ),
                       if (onOpenSolution != null)
-                        InkWell(
+                        AppActionRow(
                           onTap: onOpenSolution,
                           borderRadius: AppDesign.chipBorderRadius(context),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.task_alt_rounded, size: 14, color: driveTypeColor(AcadResourceType.solutions, context)),
-                                const SizedBox(width: 3),
-                                Text(
-                                  'Solution',
-                                  style: text.labelSmall?.copyWith(
-                                    color: driveTypeColor(AcadResourceType.solutions, context),
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.task_alt_rounded, size: 14, color: driveTypeColor(AcadResourceType.solutions, context)),
+                              const SizedBox(width: 3),
+                              Text(
+                                'Solution',
+                                style: text.labelSmall?.copyWith(
+                                  color: driveTypeColor(AcadResourceType.solutions, context),
+                                  fontWeight: FontWeight.w700,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                     ],
@@ -146,6 +145,7 @@ class FileCard extends StatelessWidget {
                 color: isBookmarked ? scheme.primary : scheme.onSurfaceVariant,
               ),
             PopupMenuButton<String>(
+              clipBehavior: Clip.antiAlias,
               tooltip: 'More',
               icon: Icon(Icons.more_vert_rounded, size: 20, color: scheme.onSurfaceVariant),
               onSelected: (value) => switch (value) {

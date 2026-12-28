@@ -33,6 +33,32 @@ void main() {
       return http.Response('', 429, headers: {'x-limit': 'day'});
     }));
     expect((asked, zip.fetched, zip.failures.length), (1, 0, 3));
+    expect(zip.retryBatch().total, 0);
+  });
+
+  test('retry requests only transient failures with original folder paths', () async {
+    final zip = DriveZip([
+      file('ok'), file('gone'), file('retry'), file('network'),
+      file('plain', 'http://x.test/plain'), file('absent', 'NA'),
+    ]);
+    await http.runWithClient(() => zip.fetch((_) {}), () => MockClient((r) async {
+      if (r.url.path == '/network') throw http.ClientException('offline');
+      return http.Response('', switch (r.url.path) {
+        '/gone' => 404, '/retry' => 503, _ => 200,
+      });
+    }));
+    final retry = zip.retryBatch();
+    expect(retry.total, 2);
+    final paths = <String>[];
+    await http.runWithClient(() => retry.fetch((_) {}), () => MockClient((r) async {
+      paths.add(r.url.path);
+      return http.Response('file', 200);
+    }));
+    expect(paths, ['/retry', '/network']);
+    final archive = ZipDecoder().decodeBytes((await retry.encode())!);
+    expect(archive.files.map((f) => f.name), ['PYQ/retry', 'PYQ/network']);
+    expect(retry.retryBatch().total, 0);
+    expect(zip.fetched, 1);
   });
 
   test('cancelling stops at once', () async {

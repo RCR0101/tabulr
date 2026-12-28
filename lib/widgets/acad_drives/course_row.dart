@@ -1,3 +1,5 @@
+import '../common/app_action_row.dart';
+import '../../models/acad_drive_search.dart';
 import 'drive_style.dart';
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
@@ -42,69 +44,68 @@ class CourseRow extends StatelessWidget {
               ? Colors.transparent
               : AppDesign.cardColor(context),
       borderRadius: AppDesign.cardBorderRadius(context),
-      child: InkWell(
+      child: AppActionRow(
         borderRadius: AppDesign.cardBorderRadius(context),
         onTap: onTap,
-        child: Padding(
-          padding:
-              compact
-                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
-                  : EdgeInsets.fromLTRB(14, 10, onToggleStar == null ? 14 : 2, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: unsorted ? 'Unsorted files' : code),
-                        if (aliases.isNotEmpty)
-                          TextSpan(
-                            text: '  also ${aliases.join(', ')}',
-                            style: text.labelSmall?.copyWith(color: muted, fontWeight: FontWeight.w500),
-                          ),
-                      ]),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: ink,
+        selected: selected,
+        padding:
+            compact
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+                : EdgeInsets.fromLTRB(14, 10, onToggleStar == null ? 14 : 2, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: unsorted ? 'Unsorted files' : code),
+                      if (aliases.isNotEmpty)
+                        TextSpan(
+                          text: '  also ${aliases.join(', ')}',
+                          style: text.labelSmall?.copyWith(color: muted, fontWeight: FontWeight.w500),
+                        ),
+                    ]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                  if (title.isNotEmpty)
+                    Text(
+                      title,
+                      style: text.bodySmall?.copyWith(color: muted),
+                    ),
+                  if (!compact && pyq != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        pyq,
+                        style: text.labelMedium?.copyWith(color: muted),
                       ),
                     ),
-                    if (title.isNotEmpty)
-                      Text(
-                        title,
-                        style: text.bodySmall?.copyWith(color: muted),
-                      ),
-                    if (!compact && pyq != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          pyq,
-                          style: text.labelMedium?.copyWith(color: muted),
-                        ),
-                      ),
-                  ],
-                ),
+                ],
               ),
-              if (!compact) ...[
-                const SizedBox(width: 10),
-                Text(filesLabel, style: text.labelMedium?.copyWith(color: muted)),
-              ],
-              if (onToggleStar != null)
-                IconButton(
-                  onPressed: onToggleStar,
-                  icon: Icon(
-                    starred ? Icons.star_rounded : Icons.star_outline_rounded,
-                    size: 22,
-                  ),
-                  color: starred ? scheme.tertiary : scheme.onSurfaceVariant,
-                  tooltip: starred ? 'Remove star' : 'Star: keep at the top',
-                ),
+            ),
+            if (!compact) ...[
+              const SizedBox(width: 10),
+              Text(filesLabel, style: text.labelMedium?.copyWith(color: muted)),
             ],
-          ),
+            if (onToggleStar != null)
+              IconButton(
+                onPressed: onToggleStar,
+                icon: Icon(
+                  starred ? Icons.star_rounded : Icons.star_outline_rounded,
+                  size: 22,
+                ),
+                color: starred ? scheme.tertiary : scheme.onSurfaceVariant,
+                tooltip: starred ? 'Remove star' : 'Star: keep at the top',
+              ),
+          ],
         ),
       ),
     );

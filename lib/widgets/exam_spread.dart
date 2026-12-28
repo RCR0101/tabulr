@@ -1,3 +1,4 @@
+import 'common/app_tappable.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../models/course.dart';
 import '../models/timetable_stats.dart';
 import '../utils/design_constants.dart';
 import 'timetable/course_palette.dart';
+import 'course_exam_actions.dart';
 
 /// Every exam in date order with the free days before it, which is what
 /// decides whether an exam week is manageable.
@@ -138,6 +140,7 @@ class ExamSpread extends StatelessWidget {
   }) {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.surface;
+    final radius = AppDesign.cardBorderRadius(context);
     // Not by colour alone: the words say why the day is hard.
     final note =
         exams.length > 1
@@ -175,38 +178,48 @@ class ExamSpread extends StatelessWidget {
           ),
           for (final exam in exams)
             Expanded(
-              child: Container(
-                margin: const EdgeInsets.all(2),
-                constraints: const BoxConstraints(minHeight: 52),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color:
-                      palette?.colorFor(exam.courseCode) ??
-                      theme.colorScheme.primary,
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      exam.courseCode,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: ink,
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Tooltip(
+                  message: 'Past papers · ${exam.courseCode}',
+                  child: AppTappable(
+                    borderRadius: radius,
+                    onColor: ink,
+                    onTap: () => openPapers(context, exam.courseCode),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            palette?.colorFor(exam.courseCode) ??
+                            theme.colorScheme.primary,
+                        borderRadius: radius,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            exam.courseCode,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: ink,
+                            ),
+                          ),
+                          Text(
+                            TimeSlotInfo.getTimeSlotName(
+                              exam.timeSlot,
+                              campus: campus,
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(color: ink),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      TimeSlotInfo.getTimeSlotName(
-                        exam.timeSlot,
-                        campus: campus,
-                      ),
-                      style: theme.textTheme.bodySmall?.copyWith(color: ink),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

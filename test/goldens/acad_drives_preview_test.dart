@@ -245,7 +245,7 @@ void main() {
 
       // Another page (Course History) asks for a course: it opens.
       addTearDown(() => AcadDrivesScreen.requestedCourse.value = null);
-      AcadDrivesScreen.requestedCourse.value = 'CS F111';
+      AcadDrivesScreen.requestedCourse.value = (code: 'CS F111', papers: false);
       await _settle(tester);
       expect(find.text('58 files from 4 drives shared by students'), findsOneWidget);
     }, () => _client);
