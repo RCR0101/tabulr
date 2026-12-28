@@ -68,11 +68,12 @@ export default async function seed() {
 /** Documents under a path, for checking what the app saved. */
 export async function list(path: string): Promise<any[]> {
   const r = await fetch(`${BASE}/${path}`, { headers: { Authorization: 'Bearer owner' } });
+  if (!r.ok) throw new Error(`list ${path}: ${r.status} ${await r.text()}`);
   return ((await r.json()) as any).documents ?? [];
 }
 
-/** A returning student: tours seen, one timetable with a course that no longer runs. */
-export async function student(id: string) {
+/** By default one section is stale. Sync tests use two active sections. */
+export async function student(id: string, options: { currentSections?: boolean } = {}) {
   const now = '2026-12-24T00:00:00.000Z';
   const pick = (courseCode: string, days: string[], hour: number) => ({
     courseCode, sectionId: 'L1',
@@ -82,7 +83,10 @@ export async function student(id: string) {
   await put(`users/${id}H/timetables/t1`, {
     timetableData: {
       id: 't1', name: 'Plan A', createdAt: now, updatedAt: now, campus: 'hyderabad', term: '2026-2027_sem2', clashWarnings: [],
-      selectedSections: [pick('CS F211', ['DayOfWeek.M'], 3), pick('OLD F999', ['DayOfWeek.T'], 4)],
+      selectedSections: options.currentSections
+        ? [pick('CS F211', ['DayOfWeek.T', 'DayOfWeek.Th', 'DayOfWeek.S'], 2),
+           pick('CS F212', ['DayOfWeek.M', 'DayOfWeek.W', 'DayOfWeek.F'], 3)]
+        : [pick('CS F211', ['DayOfWeek.M'], 3), pick('OLD F999', ['DayOfWeek.T'], 4)],
     },
   });
 }

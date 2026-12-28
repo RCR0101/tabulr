@@ -28,6 +28,12 @@ the emulators keep running. Never deploy `build/web-e2e`.
 right Dart file, so that build also needs `--source-maps`. CI runs the suite in
 all 9 setups on every push to `main`.
 
+The Chrome job also pairs the desktop with a separate Pixel 7 browser context in [student-sync.spec.ts](compat/student-sync.spec.ts). It checks an offline selection, an online closure, reconnection, sign-out and return through another account, then simultaneous reopens. It checks both screens and the stored registration rows. From `e2e`, run it alone after the compatibility build.
+
+```sh
+npx playwright test -c playwright.compat.config.ts student-sync.spec.ts --project Chrome
+```
+
 ## Crawler (`crawl/`)
 
 Presses every button on every page, as a computer and as a phone, against the same local
@@ -76,7 +82,20 @@ data; look at them before committing.
 ## Release check (`tests/smoke.spec.ts`)
 
 Starts the real release build and fails on any crash. CI runs it on the files
-that will go live; Deploy Production runs it on tabulr.net.
+that will go live. Deploy Production runs it on tabulr.net.
+
+The release job also runs `tests/mobile-smoke.spec.ts` against the same build
+with Pixel 7 Chromium and iPhone 14 WebKit emulation. One cold start per engine
+checks the guest button, rotation and horizontal overflow, then verifies touch
+actionability without signing in. The compatibility matrix still handles real
+student workflows on seeded emulators, including iPad and in-app browsers.
+The companion checks use a local test page and never contact ERP.
+
+Run the quick checks from `e2e` against a local build on port 8080.
+
+```sh
+npx playwright test tests/mobile-smoke.spec.ts tests/registration-companion.spec.ts --project chromium --project webkit --project firefox
+```
 
 ## Routing (`routing.spec.ts`)
 

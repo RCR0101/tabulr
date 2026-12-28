@@ -57,3 +57,19 @@ test.describe('graphics', () => {
     }, { timeout: 20_000 }).toBe(true);
   });
 });
+
+test('shared URLs have distinct cards before Flutter starts', async ({ request }) => {
+  for (const [path, artwork] of [
+    ['/', 'home'], ['/profile', 'profile'], ['/cgpa', 'cgpa'],
+    ['/acad-drives/CS%20F111', 'acad-drives'], ['/s/demo', 'shared'],
+  ]) {
+    const response = await request.get(path);
+    expect(response.ok()).toBeTruthy();
+    const body = await response.text();
+    expect(body).toContain('flutter_bootstrap.js');
+    expect(body).toContain(`property="og:image" content="https://tabulr.net/previews/${artwork}.png"`);
+    if (artwork === 'shared') expect(body).not.toContain('/s/demo');
+    const image = await request.get(`/previews/${artwork}.png`);
+    expect(image.headers()['content-type']).toContain('image/png');
+  }
+});

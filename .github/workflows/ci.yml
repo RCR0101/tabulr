@@ -223,7 +223,7 @@ jobs:
           npm ci --silent
           node serve.mjs 8080 &
           sleep 2
-          npx playwright test tests/smoke.spec.ts tests/offline.spec.ts --project chromium --project firefox --project webkit
+          npx playwright test tests/smoke.spec.ts tests/offline.spec.ts tests/mobile-smoke.spec.ts tests/registration-companion.spec.ts --project chromium --project firefox --project webkit
 
   build-browser-tests:
     runs-on: ubuntu-latest
