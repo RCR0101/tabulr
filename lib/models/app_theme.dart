@@ -1,24 +1,36 @@
 import 'package:flutter/material.dart';
 
 enum AppTheme {
-  githubDark('GitHub', Icons.code),
-  draculaDark('Dracula', Icons.brightness_2),
-  nordDark('Nord', Icons.ac_unit),
-  tokyoNightDark('Tokyo Night', Icons.nightlight_round),
-  gruvboxDark('Gruvbox', Icons.grain),
-  catppuccinDark('Catppuccin', Icons.pets),
-  solarizedDark('Solarized', Icons.wb_sunny),
-  arcticFrost('Arctic Frost', Icons.severe_cold),
-  amoledDark('AMOLED', Icons.brightness_1),
-  sunset('Sunset', Icons.wb_twilight),
-  forest('Forest', Icons.forest_outlined),
-  rosePine('Rosé Pine', Icons.local_florist_outlined),
-  oneDark('One Dark', Icons.data_object_rounded),
-  monokai('Monokai', Icons.terminal_rounded),
-  kanagawa('Kanagawa', Icons.waves_rounded),
-  everforest('Everforest', Icons.park_outlined);
+  githubDark('GitHub', Icons.code, 'Graphite · Green · Blue', 6, 6, 14),
+  draculaDark('Dracula', Icons.brightness_2, 'Violet · Neon mint · Pink', 10, 12, 16),
+  nordDark('Nord', Icons.ac_unit, 'Fjord · Glacier · Heather', 9, 10, 10),
+  tokyoNightDark('Tokyo Night', Icons.nightlight_round, 'Neon blue · Orchid · Aqua', 7, 9, 7),
+  gruvboxDark('Gruvbox', Icons.grain, 'Mustard · Olive · Clay', 5, 7, 5),
+  catppuccinDark('Catppuccin', Icons.pets, 'Peach · Mauve · Pistachio', 24, 20, 24),
+  solarizedDark('Solarized', Icons.wb_sunny, 'Lagoon · Ochre · Iris', 6, 8, 6),
+  arcticFrost('Arctic Frost', Icons.severe_cold, 'Ice · Iris · Aurora', 16, 17, 19),
+  amoledDark('AMOLED', Icons.brightness_1, 'Ink · Silver · Paper', 4, 5, 4),
+  sunset('Sunset', Icons.wb_twilight, 'Tangerine · Berry · Honey', 19, 15, 21),
+  forest('Forest', Icons.forest_outlined, 'Pine · Fern · Amber', 13, 11, 17),
+  rosePine('Rosé Pine', Icons.local_florist_outlined, 'Rose · Foam · Iris', 20, 18, 22),
+  oneDark('One Dark', Icons.data_object_rounded, 'Orchid · Steel · Sand', 8, 8, 8),
+  monokai('Monokai', Icons.terminal_rounded, 'Lime · Hot pink · Cyan', 4, 6, 12),
+  kanagawa('Kanagawa', Icons.waves_rounded, 'Indigo · Rice paper · Rust', 7, 7, 11),
+  everforest('Everforest', Icons.park_outlined, 'Sage · Apricot · Lake', 14, 14, 16),
+  tabulr('Tabulr', Icons.grid_view_rounded, 'Cobalt · Sky · Gold', 12, 14, 12);
 
-  const AppTheme(this.displayName, this.icon);
+  const AppTheme(this.displayName, this.icon, this.paletteLabel,
+      this._buttonRadius, this._inputRadius, this._chipRadius);
+  final String paletteLabel;
+  final double _buttonRadius, _inputRadius, _chipRadius;
+
+  // Controls can express the palette without changing layout or typography.
+  ThemeGeometry get geometry => ThemeGeometry.brand.copyWith(
+    buttonRadius: _buttonRadius,
+    inputRadius: _inputRadius,
+    chipRadius: _chipRadius,
+  );
+
   final String displayName;
   final IconData icon;
 }
@@ -125,60 +137,32 @@ Color readableAccent(Color color, Color background) {
   return result;
 }
 
-/// One colour for each main area of the app, picked from a theme's accents.
+/// Timetables uses the primary colour. These are the other three workspaces.
 class AreaColors {
-  const AreaColors._(this.degree, this.calendar, this.explore);
+  const AreaColors({required this.degree, required this.calendar, required this.explore});
 
   final Color degree;
   final Color calendar;
   final Color explore;
 
-  /// Themes order their accents differently, so each area takes the closest
-  /// unused one to its hue: violet, teal and pink.
-  factory AreaColors.from(
-    List<Color> accents, {
-    required Color primary,
-    required Color background,
-  }) {
-    double hue(Color c) => HSLColor.fromColor(c).hue;
-    double apart(double a, double b) {
-      final d = (a - b).abs();
-      return d > 180 ? 360 - d : d;
-    }
-
-    // Timetables already has the main colour.
-    final taken = [primary];
-    Color take(double target) {
-      double cost(Color c) {
-        final h = hue(c);
-        return apart(h, target) +
-            40 * (1 - HSLColor.fromColor(c).saturation) +
-            // Areas should look different, and red means a clash.
-            (taken.any((t) => apart(h, hue(t)) < 15) ? 180 : 0) +
-            (apart(h, 0) < 10 ? 90 : 0);
-      }
-
-      final best = accents.reduce((a, b) => cost(a) <= cost(b) ? a : b);
-      taken.add(best);
-      return readableAccent(best, background);
-    }
-
-    final explore = take(325);
-    // Violet is taken in themes whose main colour is violet.
-    final degree = take(apart(hue(primary), 265) < 25 ? 215 : 270);
-    final calendar = take(175);
-    return AreaColors._(degree, calendar, explore);
-  }
+  AreaColors lerp(AreaColors other, double t) => AreaColors(
+    degree: Color.lerp(degree, other.degree, t)!,
+    calendar: Color.lerp(calendar, other.calendar, t)!,
+    explore: Color.lerp(explore, other.explore, t)!,
+  );
 }
 
 class TimetableTheme extends ThemeExtension<TimetableTheme> {
   final List<Color> accents;
   final AreaColors? areas;
-  const TimetableTheme(this.accents, {this.areas});
+  // Use the same hue distances in both modes, even when shades differ.
+  final List<double>? referenceHues;
+  const TimetableTheme(this.accents, {this.areas, this.referenceHues});
 
   @override
   TimetableTheme copyWith({List<Color>? accents}) =>
-      TimetableTheme(accents ?? this.accents, areas: areas);
+      TimetableTheme(accents ?? this.accents, areas: areas,
+          referenceHues: accents == null ? referenceHues : null);
 
   @override
   TimetableTheme lerp(covariant TimetableTheme? other, double t) {
@@ -193,7 +177,10 @@ class TimetableTheme extends ThemeExtension<TimetableTheme> {
               t,
             )!,
       ),
-      areas: t < 0.5 ? areas : other.areas,
+      referenceHues: t < .5 ? referenceHues : other.referenceHues,
+      areas: areas != null && other.areas != null
+          ? areas!.lerp(other.areas!, t)
+          : t < .5 ? areas : other.areas,
     );
   }
 }

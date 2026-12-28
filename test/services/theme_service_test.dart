@@ -86,10 +86,16 @@ void main() {
     expect(service.currentTheme, AppTheme.githubDark);
   });
 
-  test('a clean install (no theme keys) keeps the default', () async {
-    await prefsWith({});
+  test('an explicit GitHub choice survives the new default', () async {
+    await prefsWith({StorageKeys.selectedThemeName: 'githubDark'});
     await service.initialize();
     expect(service.currentTheme, AppTheme.githubDark);
+  });
+
+  test('a clean install starts in Tabulr', () async {
+    await prefsWith({});
+    await service.initialize();
+    expect(service.currentTheme, AppTheme.tabulr);
   });
 
   group('bundled typography', () {

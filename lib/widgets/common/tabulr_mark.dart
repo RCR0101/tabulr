@@ -8,6 +8,16 @@ class TabulrMark extends StatelessWidget {
 
   final double height;
 
+  // Also the starting positions for the Take Lite animation.
+  static const rows = [(2, 4), (0, 4), (0, 4), (0, 3)];
+
+  static Color tileColor(int x, int y, {required bool dark}) {
+    final t = ((x + (3 - y) * 0.5) / 5).clamp(0.0, 1.0);
+    final color =
+        Color.lerp(const Color(0xFF236792), const Color(0xFF1F2CF1), t)!;
+    return dark ? Color.lerp(color, Colors.white, 0.35)! : color;
+  }
+
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Tabulr logo',
@@ -26,25 +36,19 @@ class _MarkPainter extends CustomPainter {
 
   final bool dark;
 
-  static const _rows = [(2, 4), (0, 4), (0, 4), (0, 3)];
-
   @override
   void paint(Canvas canvas, Size size) {
     // Tiles of 20 with gaps of 4, on a mark of 116 by 92.
     canvas.scale(size.height / 92);
-    for (final (y, (from, to)) in _rows.indexed) {
+    for (final (y, (from, to)) in TabulrMark.rows.indexed) {
       for (var x = from; x <= to; x++) {
-        final t = ((x + (3 - y) * 0.5) / 5).clamp(0.0, 1.0);
-        final color =
-            Color.lerp(const Color(0xFF236792), const Color(0xFF1F2CF1), t)!;
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Rect.fromLTWH(x * 24, y * 24, 20, 20),
             const Radius.circular(6),
           ),
           // The logo's deep blue sinks into a dark page.
-          Paint()
-            ..color = dark ? Color.lerp(color, Colors.white, 0.35)! : color,
+          Paint()..color = TabulrMark.tileColor(x, y, dark: dark),
         );
       }
     }

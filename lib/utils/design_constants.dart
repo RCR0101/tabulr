@@ -30,6 +30,19 @@ class AppDesign {
   static final BorderRadius borderRadiusLg = BorderRadius.circular(radiusLg);
   static final BorderRadius borderRadiusXl = BorderRadius.circular(radiusXl);
 
+  /// End caps on tags, progress tracks, dots and accent strokes stay fully
+  /// rounded independent of the surrounding card geometry.
+  static const pillBorderRadius = BorderRadius.all(Radius.circular(999));
+
+  /// Grid blocks, dashed alternatives and drag previews share the same curve.
+  /// Keep flat sides on the shortest one-hour blocks.
+  static BorderRadius blockBorderRadius(BuildContext context, {double? height}) {
+    final radius = ThemeGeometry.of(context).cardRadius * .75;
+    return BorderRadius.circular(
+      radius.clamp(4.0, height != null && height < 44 ? 6.0 : 12.0),
+    );
+  }
+
   static BorderRadius cardBorderRadius(BuildContext context) =>
       BorderRadius.circular(ThemeGeometry.of(context).cardRadius);
 

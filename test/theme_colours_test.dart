@@ -44,7 +44,49 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    test('palettes stay visually distinct in ${brightness.name} mode', () {
+      final seen = <AppTheme, List<Color>>{};
+      for (final theme in AppTheme.values) {
+        final data = brightness == Brightness.dark
+            ? ThemeService().getDarkThemeData(theme)
+            : ThemeService().getLightThemeData(theme);
+        final areas = data.extension<TimetableTheme>()!.areas!;
+        final colors = [data.scaffoldBackgroundColor, data.colorScheme.primary,
+          areas.degree, areas.calendar, areas.explore];
+        for (final other in seen.entries) {
+          // Compare the canvas and four workspace colours together. Two themes
+          // can share a blue, but should not look alike across the whole app.
+          final sum = colors.indexed.fold<double>(0, (sum, pair) =>
+              sum + pow(_apart(pair.$2, other.value[pair.$1]), 2));
+          expect(sqrt(sum / colors.length), greaterThan(7),
+              reason: '${theme.displayName} and ${other.key.displayName}');
+        }
+        seen[theme] = colors;
+      }
+    });
+  }
+
   for (final theme in AppTheme.values) {
+    test('${theme.name} keeps each course hue across modes', () {
+      final light = ThemeService().getLightThemeData(theme).extension<TimetableTheme>()!.accents;
+      final dark = ThemeService().getDarkThemeData(theme).extension<TimetableTheme>()!.accents;
+      expect(light, hasLength(10));
+      expect(dark, hasLength(light.length));
+
+      double hue(Color colour) {
+        final lab = _oklab(colour, null);
+        return atan2(lab[2], lab[1]) * 180 / pi;
+      }
+
+      for (final (i, colour) in light.indexed) {
+        // Allow small perceptual shifts as the shade changes for contrast.
+        final delta = (hue(colour) - hue(dark[i])).abs();
+        expect(min(delta, 360 - delta), lessThan(10), reason: 'swatch $i');
+        expect(dark[i].computeLuminance(), greaterThan(colour.computeLuminance()));
+      }
+    });
+
     for (final dark in [false, true]) {
       testWidgets('${theme.name} ${dark ? 'dark' : 'light'}', (tester) async {
         final data = dark ? ThemeService().getDarkThemeData(theme) : ThemeService().getLightThemeData(theme);
@@ -67,6 +109,22 @@ void main() {
           expect(_contrast(colour, scheme.surface), greaterThanOrEqualTo(4.5), reason: name);
         }
 
+        final areas = data.extension<TimetableTheme>()!.areas!;
+        for (final color in [scheme.primary, areas.degree, areas.calendar, areas.explore]) {
+          for (final surface in [scheme.surface, data.scaffoldBackgroundColor,
+            data.inputDecorationTheme.fillColor!]) {
+            expect(_contrast(color, surface), greaterThanOrEqualTo(4.5),
+                reason: 'workspace ink $color on $surface');
+          }
+        }
+        expect(_contrast(scheme.onSurfaceVariant, scheme.surfaceContainerHighest),
+            greaterThanOrEqualTo(4.5), reason: 'muted labels on filled surfaces');
+
+        expect(courses, data.extension<TimetableTheme>()!.accents,
+            reason: 'the picker and timetable should use the same swatches');
+        for (final colour in courses) {
+          expect(_contrast(colour, scheme.surface), greaterThanOrEqualTo(4.5));
+        }
         final six = courses.take(6).toList();
         expect(_closest(six), greaterThan(15), reason: 'the first six courses');
         expect(_closest(six, _deutan), greaterThan(7.5), reason: 'the first six, green-blind');

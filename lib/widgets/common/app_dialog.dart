@@ -7,8 +7,8 @@ import '../../utils/design_constants.dart';
 import 'app_button.dart';
 import 'app_tappable.dart';
 
-/// Every pop-up in the app: a sheet from the bottom on phones, a dialog on
-/// wider screens.
+/// Adaptive routes share the workspace colour, shape and dismissal behaviour.
+/// Use [sheet] for interactions that always belong at the bottom.
 class AppDialog {
   AppDialog._();
 
@@ -35,6 +35,62 @@ class AppDialog {
         ),
   );
 
+  /// A bounded workspace. The child owns scrolling (for example a tab view
+  /// or a lazy list). Use [adaptive] for ordinary scrolling text and forms.
+  static Future<T?> panel<T>({
+    required BuildContext context,
+    required String title,
+    required WidgetBuilder builder,
+    required double maxWidth,
+    required double maxHeight,
+    IconData? icon,
+    double phoneFraction = .9,
+  }) => open<T>(
+    context: context,
+    maxWidth: maxWidth,
+    builder: (ctx) {
+      final frame = AppDialogFrame.panel(
+        title: title,
+        icon: icon,
+        content: Builder(builder: builder),
+      );
+      return ResponsiveService.isMobile(ctx)
+          ? FractionallySizedBox(heightFactor: phoneFraction, child: frame)
+          : SizedBox(width: maxWidth, height: maxHeight, child: frame);
+    },
+  );
+
+  /// Use when a bottom sheet is part of the interaction even on desktop.
+  /// The feature owns its scroll view, bottom insets and any custom handle.
+  static Future<T?> sheet<T>({
+    required BuildContext context,
+    required WidgetBuilder builder,
+    bool dismissible = true,
+    bool showDragHandle = true,
+    bool isScrollControlled = true,
+    BoxConstraints? constraints,
+  }) {
+    final area = context.getInheritedWidgetOfExactType<AreaAccent>()?.workspace;
+    return showModalBottomSheet<T>(
+      context: context,
+      constraints: constraints,
+      isScrollControlled: isScrollControlled,
+      showDragHandle: showDragHandle && dismissible,
+      useSafeArea: true,
+      isDismissible: dismissible,
+      enableDrag: dismissible,
+      clipBehavior: Clip.antiAlias,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(ThemeGeometry.of(context).dialogRadius),
+        ),
+      ),
+      builder:
+          (_) => AreaAccent(workspace: area, child: Builder(builder: builder)),
+    );
+  }
+
   /// For a pop-up that keeps state of its own. [builder] returns an
   /// [AppDialogFrame], or a widget that builds one.
   static Future<T?> open<T>({
@@ -43,26 +99,11 @@ class AppDialog {
     double? maxWidth,
     bool dismissible = true,
   }) {
-    // Pop-ups sit above the page, so its colour has to be carried over.
-    final area =
-        context.getInheritedWidgetOfExactType<AreaAccent>()?.workspace;
-    Widget child(BuildContext ctx) =>
-        AreaAccent(workspace: area, child: Builder(builder: builder));
-
     if (ResponsiveService.isMobile(context)) {
-      return showModalBottomSheet<T>(
+      return sheet<T>(
         context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        isDismissible: dismissible,
-        enableDrag: dismissible,
-        clipBehavior: Clip.antiAlias,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(ThemeGeometry.of(context).dialogRadius),
-          ),
-        ),
+        dismissible: dismissible,
+        showDragHandle: false,
         builder:
             (ctx) => Padding(
               padding: EdgeInsets.only(
@@ -79,16 +120,21 @@ class AppDialog {
                       height: 4,
                       decoration: BoxDecoration(
                         color: Theme.of(ctx).colorScheme.outlineVariant,
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: AppDesign.pillBorderRadius,
                       ),
                     ),
-                    Flexible(child: child(ctx)),
+                    Flexible(child: Builder(builder: builder)),
                   ],
                 ),
               ),
             ),
       );
     }
+
+    // Pop-ups sit above the page, so its colour has to be carried over.
+    final area = context.getInheritedWidgetOfExactType<AreaAccent>()?.workspace;
+    Widget child(BuildContext ctx) =>
+        AreaAccent(workspace: area, child: Builder(builder: builder));
 
     final navigator = Navigator.of(context, rootNavigator: true);
     final capturedThemes = InheritedTheme.capture(
@@ -190,6 +236,7 @@ class AppDialog {
     required String message,
     required Future<bool> Function() save,
     String verb = 'leave',
+    VoidCallback? onDiscard,
   }) async {
     final keep = await adaptive<bool>(
       context: context,
@@ -215,7 +262,10 @@ class AppDialog {
       ],
     );
     if (keep == null) return false;
-    if (!keep) return true;
+    if (!keep) {
+      onDiscard?.call();
+      return true;
+    }
     final saved = await save();
     // A slow save can finish after they have left some other way.
     return saved &&
@@ -271,8 +321,19 @@ class AppDialogFrame extends StatelessWidget {
     this.actions,
     this.icon,
     this.iconColor,
-  });
+  }) : _panel = false;
 
+  const AppDialogFrame.panel({
+    super.key,
+    required this.title,
+    required this.content,
+    this.subtitle,
+    this.icon,
+  }) : _panel = true,
+       actions = null,
+       iconColor = null;
+
+  final bool _panel;
   final String title;
   final String? subtitle;
   final Widget content;
@@ -354,15 +415,18 @@ class AppDialogFrame extends StatelessWidget {
             ],
           ),
         ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(side, 0, side, 20),
-            child: DefaultTextStyle.merge(
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-              child: content,
+        if (_panel)
+          Expanded(child: content)
+        else
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(side, 0, side, 20),
+              child: DefaultTextStyle.merge(
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+                child: content,
+              ),
             ),
           ),
-        ),
         if (actions.isNotEmpty)
           DecoratedBox(
             decoration: BoxDecoration(

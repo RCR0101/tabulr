@@ -54,7 +54,7 @@ void main() {
 
       expect(settings.userId, 'user-1');
       expect(settings.themeMode, AppThemeMode.system);
-      expect(settings.themeVariant, theme_service.AppTheme.githubDark);
+      expect(settings.themeVariant, theme_service.AppTheme.tabulr);
       expect(settings.sortOrder, TimetableListSortOrder.dateModifiedDesc);
       expect(settings.timetableSettings, isEmpty);
       expect(settings.customTimetableOrder, isEmpty);

@@ -158,7 +158,7 @@ class UserSettings {
       ),
       themeVariant: AppTheme.values.firstWhere(
         (e) => e.toString() == json['themeVariant'],
-        orElse: () => AppTheme.githubDark,
+        orElse: () => json['themeVariant'] == null ? AppTheme.tabulr : AppTheme.githubDark,
       ),
       sortOrder: TimetableListSortOrder.values.firstWhere(
         (e) => e.toString() == json['sortOrder'],
@@ -190,7 +190,7 @@ class UserSettings {
     return UserSettings(
       userId: userId,
       themeMode: AppThemeMode.system,
-      themeVariant: AppTheme.githubDark,
+      themeVariant: AppTheme.tabulr,
       sortOrder: TimetableListSortOrder.dateModifiedDesc,
       timetableSettings: {},
       customTimetableOrder: [],

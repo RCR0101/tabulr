@@ -7,72 +7,26 @@ export '../../models/app_theme.dart';
 
 part 'theme_palettes.dart';
 
-class _ThemeColors {
-  final Brightness brightness;
-  final Color background;
-  final Color surface;
-  final Color primary;
-  final Color secondary;
-  final Color tertiary;
-  final Color onTertiary;
-  final Color error;
-  final Color onPrimary;
-  final Color onSecondary;
-  final Color onSurface;
-  final Color onError;
-  final Color outline;
-  final double cardElevation;
-  final double buttonElevation;
-  final Color? inputFill;
-  final Color? borderColor;
-  final Color? labelColor;
-  final Color? hintColor;
-  final double focusedBorderWidth;
-  final Color? headingRowColor;
-  final Color? dataRowColor;
-  final Color? collapsedIconColor;
-  final Color? buttonForeground;
-  final Color? appBarForeground;
-  final Color? surfaceContainerHighest;
-  final Color? surfaceContainer;
-  final Color? surfaceContainerHigh;
-  final Color? surfaceContainerLow;
-  final List<Color>? timetableAccents;
-  final ThemeGeometry geometry;
+typedef _Palette = ({
+  _ThemeColors dark,
+  _ThemeColors light,
+  List<({Color light, Color dark})> courses,
+});
 
+class _ThemeColors {
   const _ThemeColors({
-    required this.brightness,
     required this.background,
     required this.surface,
-    required this.primary,
-    required this.secondary,
-    required this.tertiary,
-    required this.onTertiary,
-    required this.error,
-    required this.onPrimary,
-    required this.onSecondary,
     required this.onSurface,
-    required this.onError,
-    required this.outline,
-    this.cardElevation = 2,
-    this.buttonElevation = 1,
-    this.inputFill,
-    this.borderColor,
-    this.labelColor,
-    this.hintColor,
-    this.focusedBorderWidth = 1.0,
-    this.headingRowColor,
-    this.dataRowColor,
-    this.collapsedIconColor,
-    this.buttonForeground,
-    this.appBarForeground,
-    this.surfaceContainerHighest,
-    this.surfaceContainer,
-    this.surfaceContainerHigh,
-    this.surfaceContainerLow,
-    this.timetableAccents,
-    this.geometry = const ThemeGeometry(),
+    required this.primary,
+    required this.degree,
+    required this.calendar,
+    required this.explore,
+    required this.error,
   });
+
+  final Color background, surface, onSurface;
+  final Color primary, degree, calendar, explore, error;
 }
 
 TextTheme _buildTextTheme(Color onSurface, ThemeGeometry g) {
@@ -227,11 +181,10 @@ class _TabulrPageTransitionsBuilder extends PageTransitionsBuilder {
   }
 }
 
-ThemeData _buildTheme(_ThemeColors c) {
-  final isDark = c.brightness == Brightness.dark;
+ThemeData _buildTheme(_Palette palette, Brightness brightness, ThemeGeometry g) {
+  final isDark = brightness == Brightness.dark;
+  final c = isDark ? palette.dark : palette.light;
   final base = isDark ? ThemeData.dark() : ThemeData.light();
-  final effectiveBorderColor = c.borderColor ?? c.outline;
-  const g = ThemeGeometry.brand;
 
   double contrastRatio(Color foreground, Color background) {
     final lighter = foreground.computeLuminance() + 0.05;
@@ -246,80 +199,42 @@ ThemeData _buildTheme(_ThemeColors c) {
     return blackRatio >= whiteRatio ? Colors.black : Colors.white;
   }
 
-  // Page and card colours lean towards the theme's own colour. AMOLED's pure
-  // black is the point of that theme, so black stays black.
-  Color warm(Color color, double amount) =>
-      color.computeLuminance() == 0
-          ? color
-          : Color.alphaBlend(c.primary.withValues(alpha: amount), color);
-  Color? warmOrNull(Color? color) => color == null ? null : warm(color, 0.04);
-  final background = warm(c.background, isDark ? 0.04 : 0.05);
-  final surface = warm(c.surface, isDark ? 0.05 : 0.02);
-  // Both are used for text, so both have to be readable.
-  final primary = readableAccent(c.primary, surface);
-  final error = readableAccent(c.error, surface);
-  final inputFill = warm(c.inputFill ?? c.surface, isDark ? 0.04 : 0.01);
-
+  // Use the exact canvas and card colours. A blanket primary wash would
+  // turn ink, paper and graphite into very similar tinted surfaces.
+  final background = c.background;
+  final surface = c.surface;
   final onSurface = readableOn(surface, c.onSurface);
-  final labelColor =
-      c.labelColor == null ? null : readableAccent(c.labelColor!, surface);
-  final onPrimary = readableOn(primary, c.onPrimary);
-  final onSecondary = readableOn(c.secondary, c.onSecondary);
-  final onTertiary = readableOn(c.tertiary, c.onTertiary);
-  final onError = readableOn(error, c.onError);
   final textTheme = _buildTextTheme(onSurface, g);
+  final outline = Color.lerp(surface, onSurface, isDark ? .21 : .24)!;
+  final surfaceContainerLowest = isDark ? background : surface;
+  final surfaceContainerLow = Color.lerp(surface, background, .32)!;
+  final surfaceContainer = Color.lerp(surface, onSurface, isDark ? .055 : .06)!;
+  final surfaceContainerHigh = Color.lerp(surface, onSurface, isDark ? .085 : .09)!;
+  final surfaceContainerHighest = Color.lerp(surface, onSurface, isDark ? .125 : .13)!;
+  final inputFill = isDark ? surfaceContainer : surfaceContainerLow;
 
-  // The palettes don't set every Material 3 role, and unset ones fall back to
-  // Material's own colours. Derive them from the theme.
-  Color tintedSurface(Color accent, double alpha) =>
-      Color.alphaBlend(accent.withValues(alpha: alpha), surface);
-  Color darken(Color color, double amount) {
-    final hsl = HSLColor.fromColor(color);
-    return hsl
-        .withLightness((hsl.lightness - amount).clamp(0.0, 1.0))
-        .toColor();
-  }
+  // Workspace icons and labels appear on the page, on cards and in search.
+  // Use the least contrasting background to keep the same ink across them.
+  final backdrop = contrastRatio(onSurface, background) < contrastRatio(onSurface, inputFill)
+      ? background : inputFill;
+  Color inkFor(Color color) => readableAccent(color, backdrop);
+  final primary = inkFor(c.primary);
+  final secondary = inkFor(c.degree);
+  final tertiary = inkFor(c.calendar);
+  final error = readableAccent(c.error, surface);
+  final labelColor = readableAccent(Color.lerp(onSurface, surface, .30)!, surfaceContainerHighest);
+  final onPrimary = readableOn(primary, isDark ? background : surface);
+  final onSecondary = readableOn(secondary, isDark ? background : surface);
+  final onTertiary = readableOn(tertiary, isDark ? background : surface);
+  final onError = readableOn(error, isDark ? background : surface);
 
-  // Light themes need a darker accent for text on the pale tint.
-  final containerAlpha = isDark ? 0.22 : 0.16;
-  Color onContainer(Color accent, Color container) =>
-      readableOn(container, isDark ? accent : darken(accent, 0.24));
-
-  final primaryContainer = tintedSurface(primary, containerAlpha);
-  final secondaryContainer = tintedSurface(c.secondary, containerAlpha);
-  final tertiaryContainer = tintedSurface(c.tertiary, containerAlpha);
-  final errorContainer = tintedSurface(error, containerAlpha);
-
-  final Color surfaceContainerLowest;
-  final Color surfaceContainerLow;
-  final Color surfaceContainer;
-  final Color surfaceContainerHigh;
-  final Color surfaceContainerHighest;
-  if (isDark) {
-    surfaceContainerLowest = background;
-    surfaceContainerLow =
-        warmOrNull(c.surfaceContainerLow) ?? Color.lerp(background, surface, 0.55)!;
-    surfaceContainer =
-        warmOrNull(c.surfaceContainer) ?? Color.lerp(surface, onSurface, 0.03)!;
-    surfaceContainerHigh =
-        warmOrNull(c.surfaceContainerHigh) ?? Color.lerp(surface, onSurface, 0.06)!;
-    surfaceContainerHighest =
-        warmOrNull(c.surfaceContainerHighest) ?? Color.lerp(surface, onSurface, 0.10)!;
-  } else {
-    final bgBrighter =
-        background.computeLuminance() >= surface.computeLuminance();
-    final brightest = bgBrighter ? background : surface;
-    final muted = bgBrighter ? surface : background;
-    surfaceContainerLowest = brightest;
-    surfaceContainerLow =
-        warmOrNull(c.surfaceContainerLow) ?? Color.lerp(brightest, muted, 0.45)!;
-    surfaceContainer =
-        warmOrNull(c.surfaceContainer) ?? Color.lerp(brightest, muted, 0.80)!;
-    surfaceContainerHigh =
-        warmOrNull(c.surfaceContainerHigh) ?? Color.lerp(muted, onSurface, 0.04)!;
-    surfaceContainerHighest =
-        warmOrNull(c.surfaceContainerHighest) ?? Color.lerp(muted, onSurface, 0.08)!;
-  }
+  Color container(Color accent) => Color.lerp(surface, accent, isDark ? .19 : .13)!;
+  final primaryContainer = container(primary);
+  final secondaryContainer = container(secondary);
+  final tertiaryContainer = container(tertiary);
+  final errorContainer = container(error);
+  Color onContainer(Color accent, Color fill) =>
+      readableAccent(Color.lerp(accent, onSurface, .36)!, fill);
 
   // One neutral tint for everything clickable, as Flutter's own buttons have.
   final hover = onSurface.withValues(alpha: isDark ? 0.08 : 0.06);
@@ -331,6 +246,13 @@ ThemeData _buildTheme(_ThemeColors c) {
     }
     return states.contains(WidgetState.hovered) ? hover : null;
   });
+
+  final menuShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(g.cardRadius),
+    side: g.cardBorderWidth > 0
+        ? BorderSide(color: outline.withValues(alpha: 0.3), width: g.cardBorderWidth)
+        : BorderSide.none,
+  );
 
   return base.copyWith(
     textTheme: textTheme,
@@ -345,8 +267,8 @@ ThemeData _buildTheme(_ThemeColors c) {
     colorScheme: (isDark ? const ColorScheme.dark() : const ColorScheme.light())
         .copyWith(
           primary: primary,
-          secondary: c.secondary,
-          tertiary: c.tertiary,
+          secondary: secondary,
+          tertiary: tertiary,
           onTertiary: onTertiary,
           surface: surface,
           error: error,
@@ -354,7 +276,7 @@ ThemeData _buildTheme(_ThemeColors c) {
           onSecondary: onSecondary,
           onSurface: onSurface,
           onError: onError,
-          outline: c.outline,
+          outline: outline,
           surfaceContainerLowest: surfaceContainerLowest,
           surfaceContainerLow: surfaceContainerLow,
           surfaceContainer: surfaceContainer,
@@ -364,20 +286,21 @@ ThemeData _buildTheme(_ThemeColors c) {
           primaryContainer: primaryContainer,
           onPrimaryContainer: onContainer(primary, primaryContainer),
           secondaryContainer: secondaryContainer,
-          onSecondaryContainer: onContainer(c.secondary, secondaryContainer),
+          onSecondaryContainer: onContainer(secondary, secondaryContainer),
           tertiaryContainer: tertiaryContainer,
-          onTertiaryContainer: onContainer(c.tertiary, tertiaryContainer),
+          onTertiaryContainer: onContainer(tertiary, tertiaryContainer),
           errorContainer: errorContainer,
           onErrorContainer: onContainer(error, errorContainer),
-          // labelColor is the theme's muted text tone; null keeps the M3 default.
           onSurfaceVariant: labelColor,
-          outlineVariant: c.outline.withValues(alpha: 0.45),
+          outlineVariant: outline.withValues(alpha: 0.45),
           surfaceTint: primary,
-          inversePrimary: primary,
+          inverseSurface: onSurface,
+          onInverseSurface: surface,
+          inversePrimary: readableAccent(primary, onSurface),
         ),
     appBarTheme: AppBarTheme(
       backgroundColor: background,
-      foregroundColor: c.appBarForeground ?? onSurface,
+      foregroundColor: onSurface,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
@@ -386,6 +309,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       titleTextStyle: textTheme.titleLarge,
     ),
     dialogTheme: DialogThemeData(
+      clipBehavior: Clip.antiAlias,
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -408,7 +332,7 @@ ThemeData _buildTheme(_ThemeColors c) {
         side:
             g.cardBorderWidth > 0
                 ? BorderSide(
-                  color: c.outline.withValues(alpha: isDark ? 0.38 : 0.42),
+                  color: outline.withValues(alpha: isDark ? 0.38 : 0.42),
                   width: g.cardBorderWidth,
                 )
                 : BorderSide.none,
@@ -437,8 +361,8 @@ ThemeData _buildTheme(_ThemeColors c) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: primary,
-        foregroundColor: c.buttonForeground ?? onPrimary,
-        elevation: c.buttonElevation,
+        foregroundColor: onPrimary,
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(g.buttonRadius),
         ),
@@ -464,7 +388,7 @@ ThemeData _buildTheme(_ThemeColors c) {
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: Colors.transparent,
       labelColor: primary,
-      unselectedLabelColor: labelColor ?? onSurface.withValues(alpha: 0.7),
+      unselectedLabelColor: labelColor.withValues(alpha: 0.7),
       labelStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       unselectedLabelStyle: textTheme.labelLarge,
       overlayColor: ink,
@@ -478,7 +402,7 @@ ThemeData _buildTheme(_ThemeColors c) {
           (states) =>
               states.contains(WidgetState.selected)
                   ? onPrimary
-                  : labelColor ?? onSurface,
+                  : labelColor,
         ),
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) =>
@@ -497,78 +421,66 @@ ThemeData _buildTheme(_ThemeColors c) {
         ),
       ),
     ),
-    inputDecorationTheme:
-        c.inputFill != null
-            ? InputDecorationTheme(
-              filled: true,
-              fillColor: inputFill,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(g.inputRadius),
-                borderSide: BorderSide(color: effectiveBorderColor),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(g.inputRadius),
-                borderSide: BorderSide(color: effectiveBorderColor),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(g.inputRadius),
-                borderSide: BorderSide(
-                  color: primary,
-                  width: c.focusedBorderWidth,
-                ),
-              ),
-              labelStyle: TextStyle(color: labelColor),
-              hintStyle: TextStyle(color: c.hintColor),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
-              ),
-            )
-            : null,
-    chipTheme:
-        c.inputFill != null
-            ? ChipThemeData(
-              backgroundColor: surfaceContainerHigh,
-              selectedColor: primary,
-              checkmarkColor: onPrimary,
-              labelStyle: textTheme.labelLarge?.copyWith(
-                color: WidgetStateColor.resolveWith(
-                  (states) =>
-                      states.contains(WidgetState.selected)
-                          ? onPrimary
-                          : onSurface,
-                ),
-              ),
-              secondaryLabelStyle: textTheme.labelLarge?.copyWith(
-                color: onPrimary,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular((g.cardRadius - 4).clamp(3, 8)),
-              ),
-              side: BorderSide.none,
-              elevation: 0,
-              pressElevation: 0,
-            )
-            : null,
-    dataTableTheme:
-        c.headingRowColor != null
-            ? DataTableThemeData(
-              headingRowColor: WidgetStateProperty.all(c.headingRowColor!),
-              dataRowColor: WidgetStateProperty.all(c.dataRowColor!),
-              dividerThickness: 1,
-            )
-            : null,
-    expansionTileTheme:
-        c.headingRowColor != null
-            ? ExpansionTileThemeData(
-              backgroundColor: c.headingRowColor!,
-              collapsedBackgroundColor: c.dataRowColor!,
-              iconColor: primary,
-              collapsedIconColor: c.collapsedIconColor ?? labelColor,
-            )
-            : null,
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: inputFill,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(g.inputRadius),
+        borderSide: BorderSide(color: outline),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(g.inputRadius),
+        borderSide: BorderSide(color: outline),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(g.inputRadius),
+        borderSide: BorderSide(
+          color: primary,
+          width: 2,
+        ),
+      ),
+      labelStyle: TextStyle(color: labelColor),
+      hintStyle: TextStyle(color: labelColor),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 12,
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: surfaceContainerHigh,
+      selectedColor: primary,
+      checkmarkColor: onPrimary,
+      labelStyle: textTheme.labelLarge?.copyWith(
+        color: WidgetStateColor.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected)
+                  ? onPrimary
+                  : onSurface,
+        ),
+      ),
+      secondaryLabelStyle: textTheme.labelLarge?.copyWith(
+        color: onPrimary,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(g.chipRadius),
+      ),
+      side: BorderSide.none,
+      elevation: 0,
+      pressElevation: 0,
+    ),
+    dataTableTheme: DataTableThemeData(
+      headingRowColor: WidgetStateProperty.all(surfaceContainer),
+      dataRowColor: WidgetStateProperty.all(surface),
+      dividerThickness: 1,
+    ),
+    expansionTileTheme: ExpansionTileThemeData(
+      backgroundColor: surfaceContainer,
+      collapsedBackgroundColor: surface,
+      iconColor: primary,
+      collapsedIconColor: labelColor,
+    ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
-    dividerTheme: DividerThemeData(color: c.outline.withValues(alpha: 0.4)),
+    dividerTheme: DividerThemeData(color: outline.withValues(alpha: 0.4)),
     listTileTheme: ListTileThemeData(
       iconColor: labelColor,
       selectedColor: primary,
@@ -587,23 +499,21 @@ ThemeData _buildTheme(_ThemeColors c) {
         overlayColor: ink,
       ),
     ),
+    menuTheme: MenuThemeData(style: MenuStyle(
+      shape: WidgetStatePropertyAll(menuShape),
+      backgroundColor: WidgetStatePropertyAll(surface),
+      surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+      padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
+    )),
     popupMenuTheme: PopupMenuThemeData(
       color: surface,
       surfaceTintColor: Colors.transparent,
-      elevation: c.cardElevation > 0 ? c.cardElevation + 2 : 0,
+      elevation: 4,
       textStyle: textTheme.bodyMedium?.copyWith(color: onSurface),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(g.cardRadius),
-        side:
-            g.cardBorderWidth > 0
-                ? BorderSide(
-                  color: c.outline.withValues(alpha: 0.3),
-                  width: g.cardBorderWidth,
-                )
-                : BorderSide.none,
-      ),
+      shape: menuShape,
     ),
     bottomSheetTheme: BottomSheetThemeData(
+      clipBehavior: Clip.antiAlias,
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -643,7 +553,7 @@ ThemeData _buildTheme(_ThemeColors c) {
                 : Colors.transparent,
       ),
       checkColor: WidgetStateProperty.all(onPrimary),
-      side: BorderSide(color: effectiveBorderColor, width: 1.5),
+      side: BorderSide(color: outline, width: 1.5),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
     ),
     switchTheme: SwitchThemeData(
@@ -746,14 +656,15 @@ ThemeData _buildTheme(_ThemeColors c) {
     visualDensity: VisualDensity.adaptivePlatformDensity,
     extensions: [
       g,
-      if (c.timetableAccents != null) TimetableTheme(
-          c.timetableAccents!,
-          areas: AreaColors.from(
-            c.timetableAccents!,
-            primary: primary,
-            background: background,
-          ),
-        ),
+      TimetableTheme(
+        List<Color>.unmodifiable([
+          for (final pair in palette.courses) isDark ? pair.dark : pair.light,
+        ]),
+        referenceHues: List.unmodifiable([
+          for (final pair in palette.courses) HSLColor.fromColor(pair.light).hue,
+        ]),
+        areas: AreaColors(degree: secondary, calendar: tertiary, explore: inkFor(c.explore)),
+      ),
     ],
   );
 }
@@ -763,7 +674,7 @@ class ThemeService extends ChangeNotifier {
   factory ThemeService() => _instance;
   ThemeService._internal();
 
-  AppTheme _currentTheme = AppTheme.githubDark;
+  AppTheme _currentTheme = AppTheme.tabulr;
   ThemeMode _currentThemeMode = ThemeMode.system;
   final Map<(AppTheme, Brightness), ThemeData> _themeCache = {};
   AppTheme get currentTheme => _currentTheme;
@@ -781,7 +692,9 @@ class ThemeService extends ChangeNotifier {
     } else {
       // Migrate from old integer-based storage
       final oldIndex = prefs.getInt(StorageKeys.selectedTheme);
-      if (oldIndex != null) {
+      if (oldIndex == null) {
+        _currentTheme = AppTheme.tabulr;
+      } else {
         _currentTheme = _migrateOldThemeIndex(oldIndex);
         await prefs.setString(
           StorageKeys.selectedThemeName,
@@ -869,14 +782,14 @@ class ThemeService extends ChangeNotifier {
   ThemeData getLightThemeData(AppTheme theme) {
     return _themeCache.putIfAbsent(
       (theme, Brightness.light),
-      () => _buildTheme(_themeColors[theme]!.light),
+      () => _buildTheme(_themeColors[theme]!, Brightness.light, theme.geometry),
     );
   }
 
   ThemeData getDarkThemeData(AppTheme theme) {
     return _themeCache.putIfAbsent(
       (theme, Brightness.dark),
-      () => _buildTheme(_themeColors[theme]!.dark),
+      () => _buildTheme(_themeColors[theme]!, Brightness.dark, theme.geometry),
     );
   }
 }

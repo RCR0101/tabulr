@@ -4,8 +4,11 @@ import '../models/user_settings.dart' as user_settings;
 import '../services/ui/responsive_service.dart';
 import '../services/ui/theme_preferences_controller.dart';
 import '../services/ui/theme_service.dart';
+import '../utils/demo_data.dart';
 import '../utils/design_constants.dart';
+import 'week_print.dart';
 import 'common/app_tappable.dart';
+import 'common/app_dialog.dart';
 
 class ThemeSelectorWidget extends StatelessWidget {
   const ThemeSelectorWidget({super.key});
@@ -25,6 +28,7 @@ class ThemeSelectorWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final themeService = ThemeService();
+    final themes = [AppTheme.tabulr, ...AppTheme.values.where((t) => t != AppTheme.tabulr)];
     final preferences = ThemePreferencesController();
 
     return ListenableBuilder(
@@ -57,7 +61,8 @@ class ThemeSelectorWidget extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final columns = constraints.maxWidth >= 560 ? 2 : 1;
+                  final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                  final columns = constraints.maxWidth >= 560 && textScale <= 1.35 ? 2 : 1;
                   return GridView.builder(
                     padding: const EdgeInsets.fromLTRB(
                       AppDesign.spacingMd,
@@ -69,11 +74,11 @@ class ThemeSelectorWidget extends StatelessWidget {
                       crossAxisCount: columns,
                       mainAxisSpacing: AppDesign.spacingMd,
                       crossAxisSpacing: AppDesign.spacingMd,
-                      mainAxisExtent: 174,
+                      mainAxisExtent: 170 + 42 * (textScale - 1).clamp(0.0, 2.0),
                     ),
-                    itemCount: AppTheme.values.length,
+                    itemCount: themes.length,
                     itemBuilder: (context, index) {
-                      final theme = AppTheme.values[index];
+                      final theme = themes[index];
                       final themeData = themeService.getThemeData(
                         theme,
                         platformBrightness: platformBrightness,
@@ -172,107 +177,16 @@ class _ModeSelector extends StatelessWidget {
   }
 }
 
-class ThemeSelectorDialog extends StatelessWidget {
-  const ThemeSelectorDialog({super.key});
-
-  static Future<void> show(BuildContext context) {
-    if (ResponsiveService.isMobile(context)) {
-      final dialogRadius = ThemeGeometry.of(context).dialogRadius;
-      return showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) {
-          final scheme = Theme.of(ctx).colorScheme;
-          return ClipRRect(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(dialogRadius),
-            ),
-            child: Container(
-              color: scheme.surface,
-              height: MediaQuery.sizeOf(ctx).height * 0.88,
-              child: const ThemeSelectorDialog(),
-            ),
-          );
-        },
-      );
-    }
-
-    return showDialog<void>(
-      context: context,
-      builder: (context) => const ThemeSelectorDialog(),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isMobile = ResponsiveService.isMobile(context);
-    final scheme = Theme.of(context).colorScheme;
-    final content = Column(
-      children: [
-        if (isMobile)
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 4),
-            child: Container(
-              width: 32,
-              height: 4,
-              decoration: BoxDecoration(
-                color: scheme.onSurface.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(AppDesign.radiusXxs),
-              ),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: AppDesign.buttonBorderRadius(context),
-                ),
-                child: Icon(
-                  Icons.palette_outlined,
-                  color: scheme.onPrimaryContainer,
-                  size: 19,
-                ),
-              ),
-              const SizedBox(width: AppDesign.spacingSm + 4),
-              Expanded(
-                child: Text(
-                  'Appearance',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded),
-                tooltip: 'Close',
-              ),
-            ],
-          ),
-        ),
-        Divider(height: 1, color: scheme.outlineVariant),
-        const Expanded(child: ThemeSelectorWidget()),
-      ],
-    );
-
-    if (isMobile) return SafeArea(top: false, child: content);
-
-    return Dialog(
-      backgroundColor: scheme.surface,
-      shape: AppDesign.dialogShape(context),
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        width: 680,
-        height: MediaQuery.sizeOf(context).height * 0.78,
-        child: content,
-      ),
-    );
-  }
+abstract final class ThemeSelectorDialog {
+  static Future<void> show(BuildContext context) => AppDialog.panel<void>(
+    context: context,
+    title: 'Appearance',
+    icon: Icons.palette_outlined,
+    maxWidth: 680,
+    maxHeight: MediaQuery.sizeOf(context).height * .78,
+    phoneFraction: .88,
+    builder: (_) => const ThemeSelectorWidget(),
+  );
 }
 
 class ThemeToggleButton extends StatelessWidget {
@@ -339,7 +253,9 @@ class ThemePreviewCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: '${theme.displayName} theme',
+      excludeSemantics: true,
+      label: '${theme.displayName} theme, ${theme.paletteLabel}, ${effectiveBrightness.name}',
+      onTap: isSelected ? null : onTap,
       child: Material(
         color: Colors.transparent,
         child: AppTappable(
@@ -405,189 +321,110 @@ class _ThemePreviewContent extends StatelessWidget {
     final themeData = Theme.of(context);
     final scheme = themeData.colorScheme;
     final geometry = ThemeGeometry.of(context);
-    final accents =
-        themeData.extension<TimetableTheme>()?.accents ??
-        [scheme.primary, scheme.secondary, scheme.tertiary];
-
+    final areas = themeData.extension<TimetableTheme>()?.areas;
+    final swatches = [
+      (Icons.calendar_view_week_rounded, scheme.primary),
+      (Icons.school_rounded, areas?.degree ?? scheme.secondary),
+      (Icons.event_rounded, areas?.calendar ?? scheme.tertiary),
+      (Icons.explore_rounded, areas?.explore ?? scheme.primary),
+    ];
     return ColoredBox(
       color: themeData.scaffoldBackgroundColor,
-      child: Column(
-        children: [
-          Container(
-            height: 43,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            color: scheme.surface,
-            child: Row(
+      child: Column(children: [
+        Container(
+          color: scheme.surface,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(geometry.buttonRadius),
+              ),
+              child: Icon(theme.icon, size: 19, color: scheme.onPrimaryContainer),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(theme.icon, size: 16, color: scheme.primary),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    theme.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: themeData.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Text(
-                  brightness == Brightness.dark ? 'DARK' : 'LIGHT',
-                  key: ValueKey('theme-preview-brightness-${theme.name}'),
-                  style: themeData.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 9,
-                    letterSpacing: 0.7,
-                  ),
-                ),
-                if (selected) ...[
-                  const SizedBox(width: 6),
-                  Icon(Icons.check_circle, color: scheme.primary, size: 15),
-                ],
+                Text(theme.displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: themeData.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                Text(theme.paletteLabel, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: themeData.textTheme.bodySmall?.copyWith(
+                        fontSize: 11, color: scheme.onSurfaceVariant)),
               ],
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(9),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: scheme.surface,
-                        borderRadius: BorderRadius.circular(
-                          geometry.cardRadius,
-                        ),
-                        border: Border.all(color: scheme.outlineVariant),
-                      ),
-                      child: Column(
-                        children: [
-                          _PreviewClass(
-                            label: 'M',
-                            color: accents[0 % accents.length],
-                            widthFactor: 0.82,
-                          ),
-                          const SizedBox(height: 5),
-                          _PreviewClass(
-                            label: 'T',
-                            color: accents[1 % accents.length],
-                            widthFactor: 0.62,
-                          ),
-                          const SizedBox(height: 5),
-                          _PreviewClass(
-                            label: 'W',
-                            color: accents[2 % accents.length],
-                            widthFactor: 0.74,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 4,
-                    child: Column(
-                      children: [
-                        Container(
-                          height: 29,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          alignment: Alignment.centerLeft,
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(
-                              geometry.inputRadius,
-                            ),
-                            border: Border.all(color: scheme.outlineVariant),
-                          ),
-                          child: Text(
-                            'Search courses',
-                            maxLines: 1,
-                            overflow: TextOverflow.clip,
-                            style: themeData.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 9,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        Container(
-                          height: 30,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: scheme.primary,
-                            borderRadius: BorderRadius.circular(
-                              geometry.buttonRadius,
-                            ),
-                          ),
-                          child: Text(
-                            'Generate',
-                            style: themeData.textTheme.labelSmall?.copyWith(
-                              color: scheme.onPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 9,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            )),
+            const SizedBox(width: 4),
+            Text(
+              brightness == Brightness.dark ? 'DARK' : 'LIGHT',
+              key: ValueKey('theme-preview-brightness-${theme.name}'),
+              style: themeData.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant, fontSize: 9, letterSpacing: .7,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PreviewClass extends StatelessWidget {
-  const _PreviewClass({
-    required this.label,
-    required this.color,
-    required this.widthFactor,
-  });
-
-  final String label;
-  final Color color;
-  final double widthFactor;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Expanded(
-      child: Row(
-        children: [
-          SizedBox(
-            width: 11,
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontSize: 8,
+            if (selected) ...[
+              const SizedBox(width: 5),
+              Icon(Icons.check_circle, color: scheme.primary, size: 17),
+            ],
+          ]),
+        ),
+        Expanded(child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            Expanded(child: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(geometry.inputRadius),
+                border: Border.all(color: scheme.outlineVariant),
               ),
-            ),
-          ),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: widthFactor,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.24),
-                    borderRadius: AppDesign.innerBorderRadius(context),
-                    border: Border.all(color: color.withValues(alpha: 0.7)),
-                  ),
+              child: FittedBox(
+                fit: BoxFit.fill,
+                child: WeekPrint(
+                  sections: DemoData.timetable.selectedSections,
+                  tile: const Size(19, 8),
+                  semanticLabel: '',
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(child: Row(children: [
+                  for (final (icon, color) in swatches)
+                    Expanded(child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Color.lerp(scheme.surface, color, .12),
+                          borderRadius: BorderRadius.circular(geometry.chipRadius),
+                        ),
+                        child: Icon(icon, size: 15, color: readableAccent(
+                            color, Color.lerp(scheme.surface, color, .12)!)),
+                      ),
+                    )),
+                ])),
+                const SizedBox(height: 10),
+                Expanded(child: Container(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(geometry.buttonRadius),
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(
+                    'Generate',
+                    style: themeData.textTheme.labelMedium?.copyWith(
+                      color: scheme.onPrimary, fontWeight: FontWeight.w700,
+                    ),
+                  )),
+                )),
+              ],
+            )),
+          ]),
+        )),
+      ]),
     );
   }
 }

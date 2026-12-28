@@ -36,6 +36,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('appearance works on a narrow phone with large text', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 780);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeService().getDarkThemeData(AppTheme.tabulr),
+      home: const MediaQuery(data: MediaQueryData(
+        size: Size(320, 780), textScaler: TextScaler.linear(2),
+      ), child: Scaffold(body: ThemeSelectorWidget())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text(AppTheme.tabulr.paletteLabel), findsOneWidget);
+    expect(find.byType(ThemePreviewCard), findsWidgets);
+  });
+
   testWidgets('shared card geometry stays stable across palettes', (
     tester,
   ) async {

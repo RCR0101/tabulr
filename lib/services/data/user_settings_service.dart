@@ -456,7 +456,7 @@ class UserSettingsService extends ChangeNotifier {
 
   AppThemeMode get themeMode => _userSettings?.themeMode ?? AppThemeMode.system;
 
-  theme_service.AppTheme get themeVariant => _userSettings?.themeVariant ?? theme_service.AppTheme.githubDark;
+  theme_service.AppTheme get themeVariant => _userSettings?.themeVariant ?? theme_service.AppTheme.tabulr;
 
   TimetableListSortOrder get sortOrder => _userSettings?.sortOrder ?? TimetableListSortOrder.dateModifiedDesc;
 
