@@ -140,6 +140,9 @@ jobs:
       - name: Build release web app
         run: flutter build web --no-pub --wasm --release --dart-define=LOGGER_API_KEY=${{ secrets.LOGGER_API_KEY }} --dart-define=FIREBASE_AUTH_DOMAIN=tabulr.net --dart-define=BUILD_COMMIT=${{ github.sha }} --source-maps
 
+      - name: Stage local screenshot reader
+        run: npm ci --prefix tool/ocr --ignore-scripts && node tool/ocr/stage.mjs
+
       # Turn a crash report back into Dart lines (scripts/crashes.mjs). Kept for
       # as long as the logs are, and not served.
       - name: Take out the source maps
@@ -228,6 +231,7 @@ jobs:
       # Not in git. Without it the page asks for it and gets index.html.
       - run: dart run tool/web_firebase_config.dart --auth-domain tabulr.net
       - run: flutter build web --no-pub --wasm --release --source-maps --dart-define=E2E=true --dart-define=BUILD_COMMIT=${{ github.sha }} -o build/web-e2e
+      - run: npm ci --prefix tool/ocr --ignore-scripts && node tool/ocr/stage.mjs build/web-e2e
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
