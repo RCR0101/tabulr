@@ -26,7 +26,7 @@ List<({int need, int done})> minorSlots(
   final left = total - runs.fold<int>(0, (sum, r) => sum + r.need);
   if (left > 0) {
     final used = runs.fold<int>(0, (sum, r) => sum + r.done);
-    runs.add((need: left, done: (progress.clearedCount - used).clamp(0, left)));
+    runs.add((need: left, done: (progress.countedCourses - used).clamp(0, left)));
   }
   return runs;
 }
@@ -110,7 +110,7 @@ class MinorCard extends StatelessWidget {
                           text:
                               done
                                   ? 'All courses done  ·  '
-                                  : '${progress.clearedCount} of $_needed '
+                                  : '${progress.countedCourses} of $_needed '
                                       'done  ·  ',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
@@ -274,8 +274,10 @@ class MinorCard extends StatelessWidget {
           '${progress.failed.length == 1 ? '' : 's'} to repeat',
           style: bad,
         ),
-      if (progress.meetsCourseCount && !progress.meetsGroups)
-        Text('Enough courses, but one group below is still short', style: bad),
+      if (progress.meetsCourseCount)
+        for (final group in progress.groups)
+          if (group.remaining > 0)
+            Text('${group.name} · ${group.remaining} more needed', style: bad),
       if (cgpa != null)
         Text(
           'CGPA ${cgpa.toStringAsFixed(2)} in these courses, '
@@ -293,14 +295,14 @@ class MinorCard extends StatelessWidget {
     MinorGroupProgress? done,
   ) {
     final theme = Theme.of(context);
-    final need = group.required;
-    final met = done?.isSatisfied == true;
-    final loose = minor.groups.where((g) => g.required == null).length;
+    // Infer a choice count only when all the other groups are compulsory.
+    final choices = minor.groups.where((g) => !g.isMandatory).length == 1
+        ? minor.electiveCourses
+        : null;
+    final need = group.required ?? ((choices ?? 0) > 0 ? choices : null);
+    final met = need != null && done != null && done.cleared >= need;
     // Never blank: a missing minimum would look like one already met.
     final demand = switch (need) {
-      // The only group without a number takes whatever the core leaves.
-      null when loose == 1 && (minor.electiveCourses ?? 0) > 0 =>
-        'Choose ${minor.electiveCourses} of ${group.courses.length}',
       null => 'The Bulletin gives no number for this group',
       _ when group.isMandatory => 'Take all $need',
       _ => 'Choose $need of ${group.courses.length}',

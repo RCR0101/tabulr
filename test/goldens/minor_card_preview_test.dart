@@ -62,6 +62,48 @@ void main() {
     ]);
   });
 
+  testWidgets('two core courses and four electives show 5 of 6 done', (
+    tester,
+  ) async {
+    final minor = MinorProgramme(
+      id: 'six',
+      name: 'Six-course minor',
+      minCourses: 6,
+      groups: [
+        _minor.groups.first,
+        MinorCourseGroup(
+          name: 'Electives',
+          courses: [..._minor.groups.last.courses, _c('CS F429', 'Elective')],
+        ),
+      ],
+    );
+    final grades = recordOf({
+      for (final course in minor.groups.expand((g) => g.courses))
+        if (course.code != 'BITS F464') course.code: (grade: 'A', credits: 3),
+    });
+    final progress = MinorProgress.of(minor, grades);
+    expect(minorSlots(minor, progress), [(need: 3, done: 2), (need: 3, done: 3)]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: MinorCard(
+              minor: minor,
+              progress: progress,
+              record: grades,
+              open: true,
+              onToggle: () {},
+              onOpenCourse: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('5 of 6 done', findRichText: true), findsOneWidget);
+    expect(find.text('Core courses · 1 more needed'), findsOneWidget);
+    expect(find.text('Choose 3 of 4  ·  done'), findsOneWidget);
+  });
+
   for (final (name, theme, width) in [
     ('phone_light', ThemeService().getLightThemeData(AppTheme.githubDark), 390.0),
     ('phone_dark', ThemeService().getDarkThemeData(AppTheme.draculaDark), 390.0),

@@ -229,9 +229,7 @@ void main() {
       expect(split().mandatoryCourses, 0);
     });
 
-    test('enough courses but no core is not complete', () {
-      // The failure the group counts exist to catch: three electives clears
-      // the 5-course bar on nothing but pool courses.
+    test('electives alone fill only the elective places', () {
       final progress = MinorProgress.of(
         split(coreRequired: 3, electiveRequired: 2),
         recordOf({
@@ -243,8 +241,32 @@ void main() {
       expect(progress.meetsGroups, isFalse);
       expect(progress.meetsCoursework, isFalse);
       expect(progress.groups.first.cleared, 0);
+      expect(progress.countedCourses, 2);
       expect(progress.groups.first.isSatisfied, isFalse);
       expect(progress.groups.last.isSatisfied, isTrue);
+    });
+
+    test('extra electives cannot fill a missing core requirement', () {
+      final minor = split(coreRequired: 3, electiveRequired: 2);
+      final grades = <String, ({String grade, double credits})>{
+        'BITS F464': (grade: 'A', credits: 3),
+        'CS F320': (grade: 'A', credits: 3),
+        'CS F415': (grade: 'A', credits: 3),
+        'CS F425': (grade: 'A', credits: 3),
+        'CS F429': (grade: 'A', credits: 3),
+      };
+      final progress = MinorProgress.of(minor, recordOf(grades));
+      expect(progress.clearedCount, 5);
+      expect(progress.clearedUnits, 15);
+      expect(progress.countedCourses, 4);
+      expect(progress.fraction, 4 / 5);
+      expect(progress.meetsCoursework, isFalse);
+
+      grades['MATH F432'] = (grade: 'A', credits: 3);
+      final complete = MinorProgress.of(minor, recordOf(grades));
+      expect(complete.countedCourses, 5);
+      expect(complete.fraction, 1);
+      expect(complete.meetsCoursework, isTrue);
     });
 
     test('clearing the minimum in every group completes the minor', () {

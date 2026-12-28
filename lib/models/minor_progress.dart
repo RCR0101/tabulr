@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'academic_record.dart';
 import 'minor_programme.dart';
 
@@ -19,6 +21,9 @@ class MinorGroupProgress {
 
   /// Null when [required] is unknown — "can't tell", not "no".
   bool? get isSatisfied => required == null ? null : cleared >= required!;
+
+  /// Places still reserved for this group in the overall course count.
+  int get remaining => max(0, (required ?? 0) - cleared);
 }
 
 /// How far a student is through one minor, measured against their CGPA record.
@@ -75,10 +80,16 @@ class MinorProgress {
 
   bool get hasStarted => cleared.isNotEmpty || failed.isNotEmpty;
 
-  /// 0–1, capped: clearing more than the minimum does not overfill the bar.
+  /// Extra electives can fill free choices, but cannot replace missing core
+  /// courses or any other group's minimum.
+  int get countedCourses {
+    final reserved = groups.fold<int>(0, (sum, group) => sum + group.remaining);
+    return (requiredCourses - reserved).clamp(0, clearedCount);
+  }
+
   double get fraction {
     if (requiredCourses <= 0) return 0;
-    return (clearedCount / requiredCourses).clamp(0.0, 1.0);
+    return countedCourses / requiredCourses;
   }
 
   bool get meetsCourseCount =>
