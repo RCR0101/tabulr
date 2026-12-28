@@ -41,7 +41,7 @@ class TimetableLibraryCard extends StatefulWidget {
   final bool isCustomSort;
   final bool canDelete;
   final String updatedLabel;
-  final ValueChanged<BuildContext> onOpen;
+  final VoidCallback onOpen;
   final VoidCallback onStats;
   final VoidCallback onRename;
   final VoidCallback onDuplicate;
@@ -85,7 +85,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
       color: scheme.surface,
       clipBehavior: Clip.antiAlias,
       child: AppActionRow(
-        onTap: () => widget.onOpen(context),
+        onTap: widget.onOpen,
         padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
         child: LayoutBuilder(
           builder: (context, constraints) {

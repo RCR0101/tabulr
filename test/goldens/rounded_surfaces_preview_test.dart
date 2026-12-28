@@ -81,7 +81,7 @@ void main() {
                       isCustomSort: i == 0,
                       canDelete: true,
                       updatedLabel: '2 days ago',
-                      onOpen: (_) {},
+                      onOpen: () {},
                       onStats: () {},
                       onRename: () {},
                       onDuplicate: () {},

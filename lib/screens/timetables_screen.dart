@@ -765,16 +765,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     );
   }
 
-  Future<void> _openTimetableFromCard(
-    Timetable timetable,
-    BuildContext cardContext,
-  ) async {
-    final box = cardContext.findRenderObject() as RenderBox?;
-    final rect =
-        box != null
-            ? box.localToGlobal(Offset.zero) & box.size
-            : Offset.zero & MediaQuery.sizeOf(context);
-    final scheme = Theme.of(context).colorScheme;
+  Future<void> _openTimetableFromCard(Timetable timetable) async {
     await Navigator.push<bool>(
       context,
       ExpandPageRoute(
@@ -782,9 +773,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           timetableId: timetable.id,
           initialTimetable: timetable,
         ),
-        sourceRect: rect,
-        sourceColor: scheme.surface,
-        sourceBorderRadius: AppDesign.borderRadiusXl,
       ),
     );
     if (mounted) _loadTimetables();
@@ -992,7 +980,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           _userSettingsService.sortOrder == TimetableListSortOrder.custom,
       canDelete: _sortedTimetables.length > 1,
       updatedLabel: _formatDate(timetable.updatedAt),
-      onOpen: (cardContext) => _openTimetableFromCard(timetable, cardContext),
+      onOpen: () => _openTimetableFromCard(timetable),
       onStats:
           () => showTimetableStats(
             context,

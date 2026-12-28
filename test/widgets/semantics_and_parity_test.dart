@@ -198,7 +198,7 @@ void main() {
                   isCustomSort: false,
                   canDelete: true,
                   updatedLabel: 'Today',
-                  onOpen: (_) {},
+                  onOpen: () {},
                   onStats: () {},
                   onRename: () {},
                   onDuplicate: () {},

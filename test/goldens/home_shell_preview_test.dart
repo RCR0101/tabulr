@@ -106,7 +106,7 @@ void main() {
                               isCustomSort: false,
                               canDelete: true,
                               updatedLabel: 'Edited 16 Dec',
-                              onOpen: (_) {},
+                              onOpen: () {},
                               onStats: () {},
                               onRename: () {},
                               onDuplicate: () {},
