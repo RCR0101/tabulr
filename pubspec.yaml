@@ -53,8 +53,11 @@ dependencies:
   archive: ^3.6.1
   flutter_animate: ^4.5.2
   flutter_slidable: ^3.1.1
+  fuzzy: ^0.5.2
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   # Virtual clock for time-based tests (Debouncer). Ships transitively with
