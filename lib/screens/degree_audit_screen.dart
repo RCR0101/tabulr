@@ -21,6 +21,7 @@ import '../widgets/common/tabulr_surface.dart';
 import 'course_screen.dart';
 import '../widgets/degree_card.dart';
 import '../widgets/degree_wall.dart';
+import '../widgets/semester_destination.dart';
 import '../services/core/timetable_service.dart';
 import '../services/data/config_service.dart';
 
@@ -1047,6 +1048,12 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
               ],
             ),
           ),
+          if (r.status != CoreStatus.cleared)
+            IconButton(
+              tooltip: 'Plan ${codes.join(" / ")}',
+              icon: const Icon(Icons.playlist_add_rounded),
+              onPressed: () => planFromAudit(context, r.slot),
+            ),
           const SizedBox(width: AppDesign.spacingSm),
           Text(
             grade == null ? word : '$word · $grade',

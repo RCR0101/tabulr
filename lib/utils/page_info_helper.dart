@@ -911,7 +911,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.fact_check_outlined,
         'Core progress',
-        'what is done and what is left, from the grades you have added',
+        'Use the add-to-plan icon beside an outstanding core to choose a plan, course and semester. Completed cores come from your grades.',
       ),
       FeatureInfo(
         Icons.account_tree_outlined,
@@ -977,16 +977,43 @@ class PageInfoHelper {
     ],
   );
 
+  static const semesterScenario = PageInfo(
+    title: 'What if?',
+    purpose: 'Test a semester plan without changing your academic record.',
+    features: [
+      FeatureInfo(Icons.event_outlined, 'Compare by date',
+          'Choose the end of a semester or the start of PS-II. The left side shows the original plan and the right side shows the preview.'),
+      FeatureInfo(Icons.balance, 'Balance workload',
+          'Pin courses to keep them in place. Balance looks for individual moves that reduce load differences without adding known prerequisite warnings. Check actual offerings.'),
+      FeatureInfo(Icons.replay, 'Test a repeat',
+          'Choose a course and an expected grade. Only letter grades affect the CGPA estimate. A repeat replaces the earlier grade.'),
+      FeatureInfo(Icons.workspace_premium_outlined, 'Explore a minor',
+          'Review missing core requirements and elective overlap. A match is a planning aid. Check double counting and eligibility with your department.'),
+      FeatureInfo(Icons.save_outlined, 'Keep the result',
+          'Reset discards changes. Apply updates the open plan in one undoable edit. Save as new keeps both plans. Grades and pins stay in the preview.'),
+    ],
+  );
+
   static const semesterPlan = PageInfo(
     title: 'Semester planner',
     purpose: 'Place courses in future semesters to check workload and prerequisite order before you decide what to take.',
     features: [
+      FeatureInfo(Icons.view_agenda_outlined, 'Semester plans',
+          'Open the plan name to create, copy or rename a plan and set its first semester. Set your joining year in Profile for year labels.'),
       FeatureInfo(Icons.add_circle_outline, 'Add a course',
-          'Use the plus beside a semester. Search by title or code and check when the course was last offered.'),
+          'Use Suggest CDCs to see unplanned cores, including retakes. Use the plus beside a semester. Search by title or code and check when the course was last offered.'),
       FeatureInfo(Icons.swap_vert_rounded, 'Move or remove',
-          'Open the menu beside a course to move it to another semester or remove it.'),
+          'Drag a course by its grip or use its menu to move or remove it. Undo reverses recent edits in the open plan.'),
       FeatureInfo(Icons.auto_awesome_mosaic_outlined, 'Build this semester',
           'Check current offerings and credit units. Continue to the generator with the included courses. Your plan stays unchanged.'),
+      FeatureInfo(Icons.account_tree_outlined, 'Dependencies and availability',
+          'Hover over a course or choose Highlight dependencies in its menu. Paths include alternatives. Estimates use up to four matching semesters with recorded offerings.'),
+      FeatureInfo(Icons.balance, 'Balance workload',
+          'Preview moves across semesters. Pin courses first in What if? to keep them fixed. Placement, thesis and unknown or mixed loads stay put. Check actual offerings.'),
+      FeatureInfo(Icons.science_outlined, 'What if?',
+          'Try moves, repeat grades and minor courses without changing your transcript. Compare through a semester or before PS-II. Apply placements or save a separate plan.'),
+      FeatureInfo(Icons.school_outlined, 'Graduation outlook',
+          'Compare passed and projected cores and check elective gaps. Planned courses stay out of your transcript. Confirm graduation eligibility with your department.'),
       FeatureInfo(Icons.school_outlined, 'Check your plan',
           'Review load warnings and remaining core requirements. Earlier planned courses count as passed only in this forecast.'),
       FeatureInfo(Icons.cloud_sync_outlined, 'Sync',
@@ -1093,6 +1120,7 @@ class PageInfoHelper {
     recovery,
     registration,
     semesterPlan,
+    semesterScenario,
     serviceStatus,
     course,
     person,
