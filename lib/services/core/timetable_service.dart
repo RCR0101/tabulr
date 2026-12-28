@@ -240,34 +240,29 @@ class TimetableService {
     }
   }
 
+  Timetable _emptyTimetable() {
+    final now = DateTime.now();
+    return Timetable(
+      id: now.millisecondsSinceEpoch.toString(),
+      name: 'My Timetable',
+      createdAt: now,
+      updatedAt: now,
+      campus: CampusService.currentCampus,
+      availableCourses: [],
+      selectedSections: [],
+      clashWarnings: [],
+    );
+  }
+
   // Load timetable using Firestore for authenticated users or local storage for guests
   Future<Timetable> loadTimetable() async {
     final readAt = _saveSeq;
     try {
-      Timetable? timetable;
-      
-      if (_authService.isAuthenticated) {
-        timetable = await _firestoreService.loadTimetable();
-        timetable ??= await _loadFromLocalStorage();
-      } else {
-        // Guest user - load from local storage
-        timetable = await _loadFromLocalStorage();
-      }
+      final remote = _authService.isAuthenticated
+          ? await _firestoreService.loadTimetable()
+          : null;
+      final timetable = remote ?? await _loadFromLocalStorage() ?? _emptyTimetable();
 
-      if (timetable == null) {
-        final now = DateTime.now();
-        timetable = Timetable(
-          id: now.millisecondsSinceEpoch.toString(),
-          name: 'My Timetable',
-          createdAt: now,
-          updatedAt: now,
-          campus: CampusService.currentCampus,
-          availableCourses: [],
-          selectedSections: [],
-          clashWarnings: [],
-        );
-      }
-      
       if (CampusService.currentCampus != timetable.campus) {
         await CampusService.setCampus(timetable.campus);
       }
@@ -278,17 +273,7 @@ class TimetableService {
       return timetable;
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error loading timetable: $e');
-      final now = DateTime.now();
-      final timetable = Timetable(
-        id: now.millisecondsSinceEpoch.toString(),
-        name: 'My Timetable',
-        createdAt: now,
-        updatedAt: now,
-        campus: CampusService.currentCampus,
-        availableCourses: [],
-        selectedSections: [],
-        clashWarnings: [],
-      );
+      final timetable = _emptyTimetable();
       await _loadCoursesFromFirestore(timetable, readAt: readAt);
       return timetable;
     }
@@ -523,67 +508,9 @@ class TimetableService {
     }
   }
 
-  /// Adds a section and persists the timetable. The returned [AddSectionCheck]
-  /// explains any refusal; pass [allowExamClash] to override an exam collision.
-  Future<AddSectionCheck> addSection(
-    String courseCode,
-    String sectionId,
-    Timetable timetable, {
-    bool allowExamClash = false,
-  }) async {
-    try {
-      final course = timetable.availableCourses.firstWhere(
-        (c) => c.courseCode == courseCode,
-        orElse: () => throw Exception('Course not found: $courseCode'),
-      );
-
-      final section = course.addableSections.firstWhere(
-        (s) => s.sectionId == sectionId,
-        orElse: () => throw Exception('Section not found: $sectionId'),
-      );
-
-      final newSelection = SelectedSection(
-        courseCode: courseCode,
-        sectionId: sectionId,
-        section: section,
-        // A course printed both ways has to say which row it was taken under,
-        // or it is read back as the first one, normally units.
-        comCode: course.hasVariantChoice
-            ? course.variantOn(timetable.creditBasis)?.comCode
-            : null,
-      );
-
-      final check = ClashDetector.evaluateAdd(
-        newSelection,
-        timetable.selectedSections,
-        timetable.availableCourses,
-        allowExamClash: allowExamClash,
-      );
-
-      if (check.isAllowed) {
-        timetable.selectedSections.add(newSelection);
-        timetable.clashWarnings.clear();
-        timetable.clashWarnings.addAll(
-          ClashDetector.detectClashes(timetable.selectedSections, timetable.availableCourses)
-        );
-        await saveTimetable(timetable);
-      } else {
-        _logRefusal('addSection', courseCode, sectionId, check, allowExamClash);
-      }
-      return check;
-    } catch (e) {
-      SecureLogger.error('TIMETABLE_SVC', 'Error in addSection: $e', e, null, {
-        'courseCode': courseCode,
-        'sectionId': sectionId,
-      });
-      rethrow;
-    }
-  }
-
   /// Records why an add was refused, so a "why can't I add this?" report can be
   /// answered from logs without reproducing the user's timetable.
   void _logRefusal(
-    String origin,
     String courseCode,
     String sectionId,
     AddSectionCheck check,
@@ -591,7 +518,7 @@ class TimetableService {
   ) {
     SecureLogger.info(
       'TIMETABLE_SVC',
-      '$origin refused $courseCode-$sectionId (${check.blockedBy!.name}): ${check.message}',
+      'addSectionWithoutSaving refused $courseCode-$sectionId (${check.blockedBy!.name}): ${check.message}',
       {
         'courseCode': courseCode,
         'sectionId': sectionId,
@@ -603,19 +530,7 @@ class TimetableService {
     );
   }
 
-  Future<void> removeSection(String courseCode, String sectionId, Timetable timetable) async {
-    timetable.selectedSections.removeWhere(
-      (s) => s.courseCode == courseCode && s.sectionId == sectionId,
-    );
-    timetable.clashWarnings.clear();
-    timetable.clashWarnings.addAll(
-      ClashDetector.detectClashes(timetable.selectedSections, timetable.availableCourses)
-    );
-    await saveTimetable(timetable);
-  }
-
-  // Non-saving versions for manual save functionality
-  /// In-memory counterpart of [addSection]; the caller persists separately.
+  /// Evaluates and applies a section in memory. The caller controls saving.
   AddSectionCheck addSectionWithoutSaving(
     String courseCode,
     String sectionId,
@@ -655,12 +570,9 @@ class TimetableService {
 
       if (check.isAllowed) {
         timetable.selectedSections.add(newSelection);
-        timetable.clashWarnings.clear();
-        timetable.clashWarnings.addAll(
-          ClashDetector.detectClashes(timetable.selectedSections, timetable.availableCourses)
-        );
+        _refreshClashes(timetable);
       } else {
-        _logRefusal('addSectionWithoutSaving', courseCode, sectionId, check, allowExamClash);
+        _logRefusal(courseCode, sectionId, check, allowExamClash);
       }
       return check;
     } catch (e) {
@@ -676,10 +588,16 @@ class TimetableService {
     timetable.selectedSections.removeWhere(
       (s) => s.courseCode == courseCode && s.sectionId == sectionId,
     );
-    timetable.clashWarnings.clear();
-    timetable.clashWarnings.addAll(
-      ClashDetector.detectClashes(timetable.selectedSections, timetable.availableCourses)
-    );
+    _refreshClashes(timetable);
+  }
+
+  void _refreshClashes(Timetable timetable) {
+    timetable.clashWarnings
+      ..clear()
+      ..addAll(ClashDetector.detectClashes(
+        timetable.selectedSections,
+        timetable.availableCourses,
+      ));
   }
 
   List<TimetableSlot> generateTimetableSlots(List<SelectedSection> selectedSections, List<Course> availableCourses, {Campus? campus}) {
