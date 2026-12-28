@@ -177,9 +177,12 @@ exports.calendarFeed = onRequest({ region: REGION, memory: "256MiB", maxInstance
   const current = (await appConfig()).current_term;
   const pastTerm = Boolean(current && tt.term && tt.term !== current);
   const saved = pastTerm ? [] : tt.selectedSections || [];
-  const ctx = await context(campus, saved, await studentIdOf(feed.owner));
+  const [ctx, prefs] = await Promise.all([
+    context(campus, saved, await studentIdOf(feed.owner)),
+    db.doc(`users/${feed.owner}/calendar_prefs/data`).get(),
+  ]);
   const ics = buildIcs({
-    selections: liveSections(saved, ctx.courses), campus, ...ctx,
+    selections: liveSections(saved, ctx.courses), campus, ...ctx, calendarPrefs: prefs.data(),
     ...(pastTerm ? { academicEvents: [] } : {}),
     options: feed.options || {}, timetableId: feed.timetableId, calendarName: tt.name,
   });

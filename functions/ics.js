@@ -102,6 +102,9 @@ const DEFAULT_OPTIONS = {
  */
 function buildIcs(p) {
   const o = { ...DEFAULT_OPTIONS, ...(p.options || {}) };
+  const prefs = p.calendarPrefs;
+  const cancelled = new Set(p.timetableId && prefs?.selectedTimetableId === p.timetableId &&
+    Array.isArray(prefs.cancelled) ? prefs.cancelled : []);
   const events = p.academicEvents || [];
   const sd = p.semesterDates || {};
   const window = classWindow(events, sd);
@@ -144,14 +147,22 @@ function buildIcs(p) {
         if (!wd) continue;
         let first = toDate(window.start);
         while (first.getUTCDay() !== wd) first = addDays(first, 1);
-        for (const run of runs(entry.hours || [])) {
+        const dates = [];
+        for (let d = first; d <= toDate(window.end); d = addDays(d, 7)) dates.push(iso(d));
+        const cancelledAt = (date, hour) =>
+          cancelled.has(`${iso(addDays(toDate(date), 1 - wd))}:class-${dayName.split(".")[1]}-${hour}`);
+        // Keep a lab together unless the user cancelled only part of it.
+        const series = runs(entry.hours || []).flatMap((block) =>
+          block.length > 1 && dates.some((d) => !off.has(d) &&
+            block.some((hour) => cancelledAt(d, hour) !== cancelledAt(d, block[0])))
+            ? block.map((hour) => [hour]) : [block]);
+        for (const run of series) {
           const h = HOUR_START[run[0]];
           if (h === undefined) continue;
-          const dates = [];
-          for (let d = first; d <= toDate(window.end); d = addDays(d, 7)) dates.push(iso(d));
-          const kept = dates.filter((d) => !off.has(d));
+          const skip = (d) => off.has(d) || cancelledAt(d, run[0]);
+          const kept = dates.filter((d) => !skip(d));
           if (kept.length === 0) continue;
-          const skipped = dates.filter((d) => off.has(d) && d > kept[0]);
+          const skipped = dates.filter((d) => skip(d) && d > kept[0]);
           const desc = [
             o.showSectionId && `${TYPE_LABEL[s.type] || "Class"} · Section ${sel.sectionId}`,
             o.showInstructor && s.instructor && `Instructor: ${s.instructor}`,

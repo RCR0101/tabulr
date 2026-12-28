@@ -163,3 +163,14 @@ test("no term dates at all: no class events, and no crash", () => {
   assert.ok(ics.includes("Mid-Sem Exam"), "exams have their own dates");
   assert.ok(buildIcs({ selections: [], courses: {}, campus: "hyderabad", calendarName: "turned off" }).endsWith("END:VCALENDAR\r\n"));
 });
+
+test("calendar cancellations follow the selected week, hour, day and timetable", () => {
+  const prefs = { selectedTimetableId: "tt7", cancelled: ["2026-09-07:class-F-2", "2026-09-07:event-test-3"] };
+  assert.equal(build({calendarPrefs: {...prefs, selectedTimetableId: "other"}}), build());
+  const series = vevents(unfold(build({calendarPrefs: prefs}))).filter(e => e.includes("RRULE:FREQ=WEEKLY"));
+  const fri = series.filter(e => e.includes("BYDAY=FR"));
+  assert.equal(fri.length, 2);
+  assert.match(fri[0], /20260911T090000/);
+  assert.doesNotMatch(fri[1], /20260911T100000/);
+  assert.equal(series.filter(e => e.includes("BYDAY=MO")).length, 1);
+});
