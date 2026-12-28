@@ -1,0 +1,676 @@
+import '../widgets/common/app_button_styles.dart';
+import '../widgets/common/app_notice.dart';
+import 'package:flutter/services.dart';
+import '../utils/page_info_helper.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../utils/datetime_utils.dart';
+import '../services/data/data_freshness_service.dart';
+import '../services/data/student_plan_sync.dart';
+import '../services/ui/registration_window.dart'
+    if (dart.library.js_interop) '../services/ui/registration_window_web.dart' as companion;
+import '../widgets/plan_sync_status.dart';
+import '../widgets/timetable/course_palette.dart';
+import '../utils/design_constants.dart';
+import 'package:flutter/material.dart';
+import '../models/course.dart';
+import '../models/timetable.dart';
+import '../services/core/registration.dart';
+import '../services/core/timetable_editor_controller.dart';
+import '../services/core/timetable_repair_service.dart';
+import '../services/core/clash_detector.dart';
+import '../services/ui/toast_service.dart';
+import '../widgets/week_print.dart';
+import '../widgets/common/app_dialog.dart';
+
+class RegistrationScreen extends StatefulWidget {
+  const RegistrationScreen({super.key,required this.editor});
+  final TimetableEditorController editor;
+  @override
+  State<RegistrationScreen> createState()=>_RegistrationState();
+}
+
+class _RegistrationState extends State<RegistrationScreen> {
+  late final session = Registration(widget.editor.currentTimetable!);
+  Timetable get tt => session.week;
+  final flexibility = <String,String>{};
+  bool ready=false, limited=false, working=false;
+  int generation=0;
+  List<TimetableRepairPlan> plans=[];
+  StreamSubscription<List<String>>? _updates;
+
+  late final _marks = session.store.synced(session.key);
+  late final _catalogue = DataFreshnessService.timetable(tt.campus.code);
+  bool _showing = false, _popup = false, _writing = false, _failed = false;
+  String? _hint;
+  final _history = <({String id, String before, String after})>[];
+  final _rows = <String, GlobalKey>{};
+  String? _cursor;
+
+  String? get _undoId {
+    if (_history.isEmpty) return null;
+    final last = _history.last;
+    return session.active.contains(last.id) && session.status(last.id) == last.after
+        ? last.id : null;
+  }
+
+  void _undoMark() {
+    if (_writing || _undoId == null) return;
+    final last = _history.removeLast();
+    update(last.id, last.before, record: false);
+  }
+
+  void _move(List<SelectedSection> items, int delta) {
+    if (items.isEmpty) return;
+    final index = items.indexWhere((s) => Registration.id(s) == _cursor);
+    final next = index < 0 ? (delta > 0 ? 0 : items.length - 1) : (index + delta) % items.length;
+    final id = Registration.id(items[next]);
+    setState(() => _cursor = id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_list.hasClients) return;
+      // The section column may be outside the list's build range.
+      if (_rows[id]?.currentContext == null) _list.jumpTo(_list.position.maxScrollExtent);
+      void reveal() {
+        final row = _rows[id]?.currentContext;
+        if (mounted && row != null) Scrollable.ensureVisible(row, alignment: .45);
+      }
+      if (_rows[id]?.currentContext == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => reveal());
+      } else {
+        reveal();
+      }
+    });
+  }
+
+  String _windowData() {
+    final scheme = Theme.of(context).colorScheme;
+    String hex(Color c) => '#${(c.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, "0")}';
+    return jsonEncode(session.companionData(
+      busy: _writing,
+      undo: _undoId,
+      sync: _failed ? 'Save failed' : _writing ? 'Saving…' : switch (_marks?.state.value) {
+        null => 'Local',
+        PlanSyncState.checking => 'Checking…',
+        PlanSyncState.synced => 'Synced',
+        PlanSyncState.pending => 'Syncing…',
+        PlanSyncState.offline => 'Sync pending',
+        PlanSyncState.failed => 'Sync failed',
+      },
+      theme: {
+        'bg': hex(scheme.surface),
+        'ink': hex(scheme.onSurface),
+        'accent': hex(scheme.primary),
+        'on': hex(scheme.onPrimary),
+        'danger': hex(scheme.error),
+      },
+    ));
+  }
+
+  void _publish() {
+    if (!_showing || !mounted) return;
+    if (session.store.sync?.active == false) {
+      companion.closeWindow();
+      _showing = false;
+      return;
+    }
+    companion.renderWindow(_windowData());
+  }
+
+  Future<void> _openCompanion() async {
+    String result;
+    try {
+      _showing = true;
+      result = await companion.openWindow(_windowData(), (id, state) {
+        if (!mounted || !_showing) return;
+        if (state == 'closed') {
+          setState(() { _showing = false; _hint = null; });
+        } else if (state == 'undo' && id == _undoId &&
+            identical(tt, widget.editor.currentTimetable) && session.store.sync?.active != false) {
+          _undoMark();
+        } else if (!_writing && session.active.contains(id) &&
+            identical(tt, widget.editor.currentTimetable) && session.store.sync?.active != false &&
+            (state == 'open' || session.status(id) == 'open' && (state == 'registered' || state == 'full'))) {
+          update(id, state);
+        }
+      }, _popup);
+    } catch (_) {
+      result = 'blocked';
+    }
+    if (!mounted) return;
+    setState(() {
+      _showing = const ['floating', 'popup', 'active'].contains(result);
+      _popup = result == 'retry';
+      _hint = switch (result) {
+        'floating' => 'Drag the window beside ERP. Keep Registration open here.',
+        'popup' => 'Tile the new window beside ERP. Keep Registration open here.',
+        'retry' => 'Floating window unavailable. Try a separate window instead.',
+        'blocked' => 'Allow pop-ups for Tabulr or tile this page beside ERP.',
+        _ => _hint,
+      };
+    });
+  }
+
+  @override
+  void dispose() {
+    _marks?.state.removeListener(_publish);
+    if (_showing) companion.closeWindow();
+    _list.dispose();
+    _updates?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _marks?.state.addListener(_publish);
+    _updates = _marks?.watch((rows) {
+      if (!mounted) return;
+      final previous = {for (final m in _history) m.id: session.status(m.id)};
+      session.apply(rows);
+      _history.removeWhere((m) => previous[m.id] != session.status(m.id));
+      if (ready) refresh();
+    });
+    _updates?.onDone(() {
+      if (mounted && _showing) {
+        companion.closeWindow();
+        setState(() { _showing = false; _hint = null; });
+      }
+    });
+    session.load().then((_){
+      if(mounted) {
+        setState(()=>ready=true);
+        refresh();
+      }
+    });
+  }
+
+  Future<void> refresh() async {
+    _publish();
+    final token=++generation;
+    setState((){
+      plans=[];
+      limited=false;
+      flexibility.clear();
+      working=true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds:16));
+    if(!mounted || generation!=token) return;
+    if(session.blocked.isNotEmpty || session.simulate.isNotEmpty) {
+      plans=session.options(limited:()=>limited=true);
+    } else {
+      for(final item in tt.selectedSections) {
+        final id=Registration.id(item);
+        if(session.locked.contains(id)) continue;
+        await Future<void>.delayed(const Duration(milliseconds:4));
+        if(!mounted || generation!=token) return;
+        var capped=false;
+        final options = TimetableRepairService.planClosures(tt,TimetableRepairPreferences(
+          registered:session.locked, closed:{...session.closed,id}),onLimit:()=>capped=true);
+        final direct=options.where((p)=>p.isDirect).length;
+        flexibility[id] = options.isEmpty ? (capped?'Search limit reached':'No backup found') :
+            direct>0 ? '$direct direct backup${direct==1?"":"s"} found' :
+            'Needs ${options.first.collateralChanges.length} other move(s)';
+      }
+    }
+    setState(()=>working=false);
+  }
+
+  Future<void> update(String id,String state, {bool record = true}) async {
+    if(state=='test'){
+      if(!session.simulate.remove(id)) {
+        if(session.simulate.length>=2) {
+          ToastService.showInfo('Test up to two additional closures at a time.');
+          return;
+        }
+        session.simulate.add(id);
+      }
+    } else {
+      if (_writing) return;
+      final before = session.status(id);
+      if (before == state) return;
+      if (record && session.active.contains(id)) {
+        _history.add((id: id, before: before, after: state));
+      }
+      session.mark(id,state);
+      if (mounted) setState(() {});
+      await _persistMarks();
+    }
+    if (!mounted) return;
+    refresh();
+    if ((session.simulate.contains(id) || state == 'full') && _list.hasClients) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _list.jumpTo(0);
+      } else {
+        _list.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+      }
+    }
+  }
+
+  String line(SelectedSection item) {
+    final c=tt.availableCourses.where((c)=>c.courseCode==item.courseCode).firstOrNull;
+    final code = session.comCode(item, c);
+    return [Registration.id(item), if(code!=null && code>0)'COM $code',
+      TimeSlotInfo.compactSchedule(item.section.schedule),item.section.instructor].where((s)=>s.isNotEmpty).join(' · ');
+  }
+
+  Future<void> copy(String s) => ToastService.copy(s, 'Copied registration details');
+
+  Future<void> reset() async {
+    final confirmed = await AppDialog.confirm(
+      context: context,
+      title: 'Reset registration?',
+      message: session.store.sync == null
+          ? 'Clear recorded closures and locks for this timetable. Your sections stay unchanged.'
+          : 'Clear closures and locks for this timetable on all devices? Your sections stay unchanged.',
+      confirmLabel: 'Reset',
+    );
+    if (!mounted || !confirmed) return;
+    if (_writing) return;
+    _history.clear();
+    session.registered.clear();
+    session.closed.clear();
+    session.simulate.clear();
+    await _persistMarks();
+    if (mounted) refresh();
+  }
+
+  Future<void> _persistMarks() async {
+    _writing = true;
+    _failed = false;
+    _publish();
+    try {
+      _failed = !await session.save();
+    } catch (_) {
+      _failed = true;
+    } finally {
+      _writing = false;
+    }
+    if (_failed && mounted) ToastService.showError('Could not store registration progress.');
+  }
+
+  final _list = ScrollController();
+  bool _pendingOnly = false;
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final editor = widget.editor;
+    final sections = tt.selectedSections;
+    final scheme = Theme.of(context).colorScheme;
+    final missing = editor.service.getIncompleteSelectionWarnings(sections, tt.availableCourses);
+    final conflicts = ClashDetector.detectClashes(sections, tt.availableCourses);
+    final stale = session.registered.difference(session.active);
+    final done = sections.isNotEmpty && session.locked.length == sections.length &&
+        missing.isEmpty && stale.isEmpty && conflicts.isEmpty;
+    final wide = MediaQuery.sizeOf(context).width >= 980 &&
+        MediaQuery.textScalerOf(context).scale(1) <= 1.25;
+    final palette = CoursePalette.forSections(context, sections);
+    final pending = sections.where((s) => !session.locked.contains(Registration.id(s))).toList();
+    final visible = _pendingOnly ? pending : sections;
+
+    Widget actions() => Row(children: [
+      if (editor.undoRedo.canUndo) ...[
+        IconButton.outlined(
+          tooltip: 'Undo last edit',
+          onPressed: _saving ? null : () { editor.undo(); refresh(); },
+          icon: const Icon(Icons.undo_rounded),
+        ),
+        const SizedBox(width: 10),
+      ],
+      Expanded(child: FilledButton.icon(
+        style: AppButtonStyles.prominent,
+        icon: Icon(done ? Icons.task_alt_rounded : Icons.save_outlined, size: 19),
+        onPressed: _saving ? null : () async {
+          setState(() => _saving = true);
+          final saved = await editor.saveTimetable();
+          if (!context.mounted) return;
+          setState(() => _saving = false);
+          if (saved) Navigator.pop(context);
+        },
+        label: Text(_saving ? 'Saving…' : done ? 'Save selected timetable' : 'Save current plan'),
+      )),
+    ]);
+
+    final summary = _summary(context, wide, done);
+    final checklist = ListView(
+      controller: _list,
+      padding: EdgeInsets.fromLTRB(wide ? 0 : 16, wide ? 0 : 12, wide ? 0 : 16, 28),
+      children: [
+        if (!wide) summary,
+        for (final warning in missing) _notice(warning),
+        if (conflicts.isNotEmpty) _notice('${conflicts.length} clashes to review in the editor'),
+        for (final id in stale) ListTile(
+          title: Text('$id was selected but is missing here'),
+          trailing: TextButton(onPressed: () => update(id, 'open'), child: const Text('Unlock')),
+        ),
+        if (session.closed.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, children: [
+            for (final id in session.closed) InputChip(
+              label: Text('$id full'),
+              onDeleted: () => update(id, 'open'),
+              deleteButtonTooltipMessage: 'Reopen $id',
+            ),
+          ]),
+        ],
+        if (session.simulate.isNotEmpty || session.blocked.isNotEmpty)
+          _alternatives(stale.isEmpty),
+        if (sections.isEmpty)
+          const Padding(padding: EdgeInsets.all(24), child: Text('Add a course in the editor first.'))
+        else ...[
+          SizedBox(height: wide ? 4 : 12),
+          Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8, children: [
+              Text('Sections', style: Theme.of(context).textTheme.titleLarge),
+              if (_undoId != null)
+                TextButton.icon(onPressed: _writing ? null : _undoMark,
+                  icon: const Icon(Icons.undo_rounded, size: 17), label: const Text('Undo mark')),
+              if (MediaQuery.sizeOf(context).width >= 640)
+                Tooltip(message: '↑ ↓ Move · S Selected · F Full · R Reopen · Ctrl/⌘ Z Undo mark',
+                triggerMode: TooltipTriggerMode.tap,
+                child: Icon(Icons.keyboard_outlined, color: scheme.onSurfaceVariant)),
+              FilterChip(
+                label: Text('Remaining (${pending.length})'),
+                selected: _pendingOnly,
+                onSelected: (value) => setState(() => _pendingOnly = value),
+              ),
+            ]),
+          const SizedBox(height: 10),
+          if (working) const LinearProgressIndicator(minHeight: 2),
+          Material(
+            color: AppDesign.cardColor(context),
+            borderRadius: AppDesign.cardBorderRadius(context),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              if (visible.isEmpty) const Padding(
+                padding: EdgeInsets.all(22), child: Text('All sections selected.')),
+              for (final (index, item) in visible.indexed) ...[
+                if (index != 0) Divider(height: 1, color: scheme.outlineVariant.withAlpha(100)),
+                ColoredBox(
+                  key: _rows.putIfAbsent(Registration.id(item), () => GlobalKey()),
+                  color: _cursor == Registration.id(item) ? scheme.primary.withAlpha(32) : Colors.transparent,
+                  child: _section(item, palette.colorFor(item.courseCode)),
+                ),
+              ],
+            ]),
+          ),
+        ],
+      ],
+    );
+
+    void markCurrent(String state) {
+      final id = _cursor;
+      if (id == null || !visible.any((s) => Registration.id(s) == id) || _writing) return;
+      if (state != 'open' && session.status(id) != 'open') return;
+      if (_pendingOnly && state == 'registered') _move(visible, 1);
+      update(id, state);
+    }
+    return CallbackShortcuts(bindings: {
+      if (ready) ...{
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(visible, 1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(visible, -1),
+        const SingleActivator(LogicalKeyboardKey.keyS, includeRepeats: false): () => markCurrent('registered'),
+        const SingleActivator(LogicalKeyboardKey.keyF, includeRepeats: false): () => markCurrent('full'),
+        const SingleActivator(LogicalKeyboardKey.keyR, includeRepeats: false): () => markCurrent('open'),
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true, includeRepeats: false): _undoMark,
+        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, includeRepeats: false): _undoMark,
+      },
+    }, child: Focus(autofocus: true, child: Scaffold(
+      appBar: AppBar(title: const Text('Registration'), actions: [
+        IconButton(tooltip: 'Copy registration details',
+          onPressed: sections.isEmpty ? null : () => copy(sections.map(line).join('\n')),
+          icon: const Icon(Icons.copy_all_outlined)),
+        IconButton(tooltip: 'Reset registration', onPressed: ready && !_writing ? reset : null,
+          icon: const Icon(Icons.restart_alt)),
+        PageInfoHelper.infoButton(context, PageInfoHelper.registration),
+        const SizedBox(width: 6),
+      ]),
+      bottomNavigationBar: wide || !ready || sections.isEmpty ? null :
+          SafeArea(top: false, child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: actions())),
+      body: !ready ? const Center(child: CircularProgressIndicator()) : SafeArea(
+        child: Center(child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: wide ? 1170 : 740),
+          child: wide ? Padding(padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 322, child: ListView(children: [
+                summary,
+                if (sections.isNotEmpty) ...[const SizedBox(height: 14), actions()],
+              ])),
+              const SizedBox(width: 28),
+              Expanded(child: checklist),
+            ])) : checklist,
+        )),
+      ),
+    )));
+  }
+
+  Widget _summary(BuildContext context, bool wide, bool done) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final count = tt.selectedSections.length;
+    final marked = session.locked.length;
+    final accent = done ? AppDesign.success(context) : scheme.primary;
+    final total = widget.editor.currentTotalCredits();
+    final credits = total == total.round() ? total.toStringAsFixed(0) : total.toString();
+    return Material(
+      color: AppDesign.cardColor(context),
+      borderRadius: AppDesign.cardBorderRadius(context),
+      child: Padding(
+        padding: EdgeInsets.all(wide ? 22 : 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(tt.name, style: theme.textTheme.titleLarge,
+                maxLines: 2, overflow: TextOverflow.ellipsis)),
+            const SizedBox(width: 10),
+            Text('$credits ${tt.creditBasis.label}', style: theme.textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant)),
+          ]),
+          if (wide) ...[
+            const SizedBox(height: 24),
+            Center(child: WeekPrint(sections: tt.selectedSections,
+                tile: const Size(34, 15), dayLetters: true)),
+          ],
+          SizedBox(height: wide ? 22 : 14),
+          Row(children: [
+            Text('$marked / $count', style: theme.textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w700, color: accent)),
+            const SizedBox(width: 10),
+            const Expanded(child: Text('selected')),
+            if (done) Icon(Icons.verified_rounded, color: accent),
+          ]),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: count == 0 ? 0 : marked / count, minHeight: 7,
+            borderRadius: AppDesign.pillBorderRadius, color: accent,
+            backgroundColor: scheme.onSurface.withAlpha(24),
+          ),
+          const SizedBox(height: 14),
+          if (kIsWeb && count > 0) ...[
+            Row(children: [Expanded(child: FilledButton.tonalIcon(
+              onPressed: _openCompanion,
+              icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 19),
+              label: Text(_showing ? 'Show companion' : _popup ? 'Open separate window' : 'Use beside ERP'),
+            )),
+            if (!_showing && !_popup) IconButton(
+              tooltip: 'Open a separate window for split screen',
+              onPressed: () { _popup = true; _openCompanion(); },
+              icon: const Icon(Icons.vertical_split_outlined, size: 20),
+            )]),
+            if (_hint != null) Padding(padding: const EdgeInsets.only(top: 6),
+              child: Text(_hint!, style: theme.textTheme.bodySmall)),
+            const SizedBox(height: 10),
+          ],
+          PlanSyncStatus(_marks, label: 'Marks'),
+          const SizedBox(height: 4),
+          FutureBuilder<StudentCheck>(future: _catalogue, builder: (_, snapshot) {
+            final check = snapshot.data;
+            final date = check?.stamp?.toLocal();
+            final status = check == null ? 'Checking catalogue…' :
+                !check.reached ? 'Catalogue update unverified' :
+                date == null ? 'Catalogue date unavailable' :
+                'Latest upload ${formatDayMonthYear(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
+            return Text('${tt.campus.displayName} · $status', style: theme.textTheme.bodySmall);
+          }),
+          const SizedBox(height: 6),
+          Text('Mark a section as Selected to lock it during repairs. Register on the official portal. Tabulr can’t see live seats.',
+              style: theme.textTheme.bodySmall?.copyWith(height: 1.45, color: scheme.onSurfaceVariant)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _notice(String message) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: AppNotice.inline(message, tone: NoticeTone.warning),
+  );
+
+  Widget _alternatives(bool canApply) {
+    final theme = Theme.of(context);
+    final practice = session.simulate.isNotEmpty;
+    final color = practice ? theme.colorScheme.primary : AppDesign.warning(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 14, bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withAlpha(16),
+        border: Border.all(color: color.withAlpha(80)),
+        borderRadius: AppDesign.cardBorderRadius(context),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(practice ? Icons.science_outlined : Icons.alt_route, color: color),
+          const SizedBox(width: 8),
+          Expanded(child: Text(practice ? 'Rehearsal' : 'Available repairs',
+              style: theme.textTheme.titleMedium)),
+          if (practice) TextButton(
+            onPressed: () { session.simulate.clear(); refresh(); },
+            child: const Text('End rehearsal'),
+          ),
+        ]),
+        if (practice) ...[
+          Text('What if ${session.simulate.join(" and ")} filled up?'),
+          const SizedBox(height: 4),
+          Text('Test closures stay in this session. Your timetable hasn’t changed.',
+              style: theme.textTheme.bodySmall),
+        ],
+        if (!working && plans.isEmpty)
+          _notice(session.explainFailure() ?? 'No repair found within two additional moves. Review locks or swap a course.'),
+        if (limited) _notice('Search limit reached. More combinations may exist.'),
+        for (final (index, plan) in plans.indexed) Card(child: ExpansionTile(
+          key: ValueKey(plan),
+          initiallyExpanded: index == 0,
+          title: Text(plan.changes.map((c) => c.summary).join('\n')),
+          subtitle: Text('${plan.instructorChangeCount} instructor changes · ${plan.lostFreeDays.length} free days lost'),
+          children: [
+            WeekPrint(sections: plan.newSections, compareWith: tt.selectedSections, dayLetters: true),
+            if (!practice) Padding(padding: const EdgeInsets.all(12), child: Wrap(
+              spacing: 6, runSpacing: 6, children: [
+                for (final c in plan.changes)
+                  if (c.toSectionId != null) TextButton(
+                    onPressed: () => update('${c.courseCode} ${c.toSectionId}', 'full'),
+                    child: Text('${c.courseCode} ${c.toSectionId} full too')),
+                FilledButton(onPressed: !canApply ? null : () {
+                  if (!identical(widget.editor.currentTimetable, tt) || !session.allows(plan.newSections)) return;
+                  if (widget.editor.sectionShuffle(plan.newSections)) refresh();
+                }, child: const Text('Use this week')),
+              ])),
+          ],
+        )),
+      ]),
+    );
+  }
+
+  Widget _section(SelectedSection item, Color accent) {
+    final id = Registration.id(item);
+    final locked = session.registered.contains(id);
+    final full = session.closed.contains(id);
+    final practice = session.simulate.contains(id);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final course = tt.availableCourses.where((c) => c.courseCode == item.courseCode).firstOrNull;
+    final code = session.comCode(item, course);
+    final details = [
+      TimeSlotInfo.compactSchedule(item.section.schedule, longDays: true),
+      if (code != null && code > 0) 'COM $code',
+      item.section.instructor,
+    ].where((s) => s.isNotEmpty).join('  ·  ');
+    final secondary = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final status = locked ? 'Locked' : full ? 'Marked full' : practice ? 'Rehearsal' : flexibility[id];
+    final statusColor = locked ? AppDesign.success(context) : full ? scheme.error :
+        practice ? scheme.primary : scheme.onSurfaceVariant;
+
+    final copyButton = IconButton(icon: const Icon(Icons.copy_rounded, size: 18),
+        tooltip: 'Copy $id', onPressed: () => copy(line(item)));
+    final buttons = Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      _mark('Selected', locked, AppDesign.success(context),
+          locked ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+          () => update(id, locked ? 'open' : 'registered')),
+      if (!locked) _mark('Full', full, scheme.error, Icons.block,
+          () => update(id, full ? 'open' : 'full')),
+      if (!locked && !full) TextButton.icon(
+        onPressed: () => update(id, 'test'),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          backgroundColor: practice ? scheme.primary.withAlpha(24) : null,
+        ),
+        icon: const Icon(Icons.science_outlined, size: 16),
+        label: const Text('Test closure'),
+      ),
+    ]);
+    return LayoutBuilder(key: ValueKey(id), builder: (_, constraints) {
+      final inline = constraints.maxWidth >= 690 * MediaQuery.textScalerOf(context).scale(1);
+      final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 4, height: 32, decoration: BoxDecoration(
+              color: accent, borderRadius: AppDesign.pillBorderRadius)),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(id, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            if (course != null) Text(course.courseTitle, style: secondary),
+          ])),
+          if (!inline) copyButton,
+        ]),
+        if (details.isNotEmpty) Padding(
+          padding: const EdgeInsets.only(top: 5, bottom: 6),
+          child: Text(details, style: theme.textTheme.bodyMedium),
+        ),
+        if (status != null) Row(children: [
+          Icon(locked ? Icons.lock_outline_rounded : full ? Icons.block :
+              practice ? Icons.science_outlined : Icons.alt_route_rounded,
+              size: 15, color: statusColor),
+          const SizedBox(width: 5),
+          Expanded(child: Text(status, style: secondary?.copyWith(color: statusColor))),
+        ]),
+      ]);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        child: inline ? Row(children: [
+          Expanded(child: info),
+          const SizedBox(width: 8),
+          ConstrainedBox(constraints: BoxConstraints(maxWidth: constraints.maxWidth * .49),
+              child: buttons),
+          copyButton,
+        ]) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          info, const SizedBox(height: 6), buttons,
+        ]),
+      );
+    });
+  }
+
+  Widget _mark(String label, bool active, Color color, IconData icon, VoidCallback tap) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(selected: active, child: OutlinedButton.icon(
+      onPressed: tap,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        foregroundColor: active ? color : scheme.onSurface,
+        backgroundColor: active ? color.withAlpha(22) : null,
+        side: BorderSide(color: active ? color : scheme.outline.withAlpha(94)),
+      ),
+      icon: Icon(icon, size: 16),
+      label: Text(label),
+    ));
+  }
+}

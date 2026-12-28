@@ -203,8 +203,8 @@ void main() {
         await open(tester,
             backups: const {'CS F211': ['BIO F111']},
             theme: brightness == Brightness.dark
-                ? ThemeService().getDarkThemeData(AppTheme.githubDark)
-                : ThemeService().getLightThemeData(AppTheme.githubDark))();
+                ? ThemeService().getDarkThemeData(AppTheme.tabulr)
+                : ThemeService().getLightThemeData(AppTheme.tabulr))();
         await tester.tap(find.text('Data Structures and Algorithms').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Section is full'));

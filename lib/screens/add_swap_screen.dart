@@ -1,5 +1,7 @@
+import '../services/core/registration.dart';
 import '../utils/name_utils.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/academic_record.dart';
 import '../models/course.dart';
@@ -23,8 +25,13 @@ import '../widgets/common/tabulr_mark.dart';
 /// Every way to change which courses are on a timetable: add from the catalogue
 /// beside the week it has to fit into, or replace one that no longer works.
 class AddSwapScreen extends StatefulWidget {
+  final Registration? registration;
+  final ({String code, String id})? initialRepair;
+
   const AddSwapScreen({
     super.key,
+    this.initialRepair,
+    this.registration,
     required this.timetable,
     required this.courses,
     required this.onSectionToggle,
@@ -80,6 +87,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
   /// Codes that fit the week as it stands, or null while they are worked out.
   Set<String>? _fitting;
   int _fitSeq = 0;
+  int _edit = 0;
 
   Timetable get _tt => widget.timetable;
 
@@ -99,7 +107,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
 
   void _onSelectionChanged() {
     if (!mounted) return;
-    setState(() {});
+    setState(() => _edit++);
     _findFitting();
   }
 
@@ -133,7 +141,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppDesign.appBar(
         context,
         title: 'Add or replace',
@@ -171,6 +179,9 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
             child:
                 _replacing
                     ? QuickReplaceView(
+                      key: ValueKey(_edit),
+                      initialRepair: widget.initialRepair,
+                      registration: widget.registration,
                       availableCourses: _tt.availableCourses,
                       selectedSections: _tt.selectedSections,
                       onApply: widget.onReplace,
@@ -183,6 +194,13 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
           ),
         ],
       ),
+    );
+    if (widget.initialRepair == null) return page;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.pop(context, true),
+      },
+      child: Focus(autofocus: true, child: page),
     );
   }
 

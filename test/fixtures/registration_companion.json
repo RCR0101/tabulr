@@ -1,0 +1,8 @@
+{
+  "name": "Week A", "sync": "Synced", "busy": false, "undo": null,
+  "theme": {"bg":"#0b1822","ink":"#dae2ef","accent":"#54d9ef","on":"#092633","danger":"#ff8b98"},
+  "rows": [
+    {"id":"MATH F112 P1","course":"MATH F112","title":"Mathematics","state":"open","schedule":"M W · 10:00-10:50 AM","instructor":"A. Kumar","code":1234},
+    {"id":"CS F213 L2","course":"CS F213","title":"Programming","state":"open","schedule":"M W · 11:00-11:50 AM","instructor":"A. Kumar","code":1235}
+  ]
+}

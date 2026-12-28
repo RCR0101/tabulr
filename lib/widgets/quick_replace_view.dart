@@ -1,3 +1,5 @@
+import 'common/section_actions.dart';
+import '../services/core/registration.dart';
 import '../utils/name_utils.dart';
 import '../utils/course_utils.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +22,7 @@ import 'common/app_search_field.dart';
 import 'common/empty_state_widget.dart';
 import 'common/tabulr_surface.dart';
 import 'timetable_widget.dart';
+import 'timetable/course_palette.dart';
 import 'week_print.dart';
 import 'common/tabulr_mark.dart';
 
@@ -30,8 +33,13 @@ enum _Pool { all, shortlist, humanities, discipline }
 /// For when a section fills up or a course has to go: lists the ways out, least
 /// disruptive first.
 class QuickReplaceView extends StatefulWidget {
+  final Registration? registration;
+  final ({String code, String id})? initialRepair;
+
   const QuickReplaceView({
     super.key,
+    this.initialRepair,
+    this.registration,
     required this.availableCourses,
     required this.selectedSections,
     required this.onApply,
@@ -82,6 +90,8 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
   List<TimetableRepairPlan>? _plans = const [];
   TimetableRepairPlan? _plan;
   int _planSeq = 0;
+  bool _limited = false;
+  Set<String> _unlock = const {};
 
   bool _keepFreeDays = true;
   bool _keepInstructors = true;
@@ -104,6 +114,13 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
   void initState() {
     super.initState();
     _loadPools();
+    final repair = widget.initialRepair;
+    if (repair != null && _before.any((s) =>
+        s.courseCode == repair.code && s.sectionId == repair.id)) {
+      _course = _byCode[repair.code];
+      _full.add(repair.id);
+      _replan();
+    }
   }
 
   @override
@@ -227,6 +244,9 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
         course != null &&
         (_mode == _Mode.section ? _full.isNotEmpty : candidate != null);
     setState(() {
+      _beforeVisible = false;
+      _limited = false;
+      _unlock = const {};
       _plan = null;
       _plans = ready ? null : const [];
     });
@@ -238,6 +258,8 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
       preserveFreeDays: _keepFreeDays,
       preserveInstructors: _keepInstructors,
       lockedCourseCodes: _locked,
+      closed: widget.registration?.closed ?? const {},
+      registered: widget.registration?.registered ?? const {},
     );
     final plans =
         _mode == _Mode.section
@@ -246,6 +268,8 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
               availableCourses: widget.availableCourses,
               courseCode: course.courseCode,
               unavailableSectionIds: _full,
+              onLimit: () => _limited = true,
+              onUnlockSuggestion: (codes) => _unlock = codes,
               preferences: preferences,
             )
             : TimetableRepairService.planCourseReplacement(
@@ -263,6 +287,13 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
   }
 
   void _apply() {
+    if (_before.length != widget.selectedSections.length ||
+        !_before.asMap().entries.every((e) => identical(e.value, widget.selectedSections[e.key]))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Your week changed. Reopen Replace to review it.')),
+      );
+      return;
+    }
     final course = _course!;
     final taken = _mode == _Mode.course ? _candidate : null;
     if (!widget.onApply(_plan!.newSections)) return;
@@ -348,9 +379,9 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
               ),
             ),
             AppButton(
-              label: 'Use this week',
-              icon: Icons.check_rounded,
-              onTap: _apply,
+              label: _beforeVisible ? 'Review changes' : 'Use this week',
+              icon: _beforeVisible ? Icons.compare_arrows : Icons.check_rounded,
+              onTap: _beforeVisible ? () => setState(() => _beforeVisible = false) : _apply,
             ),
           ],
         ),
@@ -358,17 +389,24 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
     );
   }
 
+  bool _beforeVisible = false;
   Widget _buildWeek() {
-    final sections = _plan?.newSections ?? _before;
+    final sections = _beforeVisible ? _before : _plan?.newSections ?? _before;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-          child: Text(
-            _plan == null ? 'Your week now' : 'Your week after the change',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          child: _plan == null
+              ? const Text('Your week now')
+              : SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('Before')),
+                    ButtonSegment(value: false, label: Text('After')),
+                  ],
+                  selected: {_beforeVisible},
+                  onSelectionChanged: (s) => setState(() => _beforeVisible = s.single),
+                ),
         ),
         Expanded(
           child: TimetableWidget(
@@ -376,6 +414,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
               sections,
               widget.availableCourses,
             ),
+            comparisonPalette: CoursePalette.comparison(context, [..._before, ...?_plan?.newSections]),
             selectedSections: sections,
             availableCourses: widget.availableCourses,
             readOnly: true,
@@ -673,13 +712,26 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
       if (_mode == _Mode.section && _full.isEmpty) {
         return const SizedBox.shrink();
       }
-      return EmptyStateWidget(
-        icon: Icons.event_busy_outlined,
-        title: 'No way to fit this in',
-        subtitle: _whyNothingFits,
-      );
+      return Column(children: [
+        EmptyStateWidget(
+          icon: Icons.event_busy_outlined,
+          title: _limited ? 'Search limit reached' : 'No fit found',
+          subtitle: _unlock.isEmpty ? _whyNothingFits : 'A repair is possible if ${_unlock.join(', ')} can move.',
+        ),
+        if (_unlock.isNotEmpty)
+          TextButton(
+            onPressed: () {
+              _locked.removeAll(_unlock);
+              _replan();
+            },
+            child: Text('Unlock ${_unlock.join(', ')} and review'),
+          ),
+      ]);
     }
-    return Column(children: [for (final p in plans) _buildPlan(p)]);
+    return Column(children: [
+      if (_limited) const Text('Search limit reached. More options may exist.'),
+      for (final p in plans) _buildPlan(p),
+    ]);
   }
 
   String get _whyNothingFits {
@@ -705,7 +757,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
       return 'Your other courses already clash with each other. Fix that first.';
     }
     if (_locked.isNotEmpty) return 'Try letting one of your other courses move.';
-    return 'Every option clashes, even after moving two other sections.';
+    return 'No fit found within two extra moves. Try swapping the course.';
   }
 
   Widget _buildPlan(TimetableRepairPlan plan) {
@@ -721,72 +773,67 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
         child: TabulrSurface(
           level:
               selected ? TabulrSurfaceLevel.raised : TabulrSurfaceLevel.panel,
-          child: InkWell(
-            onTap: () => setState(() => _plan = plan),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
+          onTap: () => setState(() { _plan = plan; _beforeVisible = false; }),
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+                size: 20,
+                color:
                     selected
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    size: 20,
-                    color:
-                        selected
-                            ? theme.colorScheme.primary
-                            : AppDesign.muted(context),
-                  ),
-                  const SizedBox(width: 10),
-                  // The words beside it say the same, so it is silent.
-                  WeekPrint(
-                    sections: plan.newSections,
-                    candidates: [
-                      for (final s in plan.newSections)
-                        if (plan.changes.any(
-                          (c) =>
-                              c.courseCode == s.courseCode &&
-                              c.toSectionId == s.sectionId,
-                        ))
-                          s,
-                    ],
-                    tile: const Size(9, 6),
-                    semanticLabel: '',
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final c in asked) _buildNewSection(plan, c),
-                        const SizedBox(height: 4),
-                        if (moved.isEmpty)
-                          _note(
-                            Icons.check_circle_outline,
-                            'Nothing else moves',
-                            AppDesign.success(context),
-                          )
-                        else
-                          for (final c in moved)
-                            _note(
-                              Icons.swap_horiz_rounded,
-                              'Also moves ${c.courseCode} ${c.fromSectionId} to '
-                              '${c.toSectionId}${_when(plan, c)}',
-                              AppDesign.warning(context),
-                            ),
-                        for (final day in plan.lostFreeDays)
-                          _note(
-                            Icons.event_busy_outlined,
-                            '${getDayName(day)} is no longer free',
-                            AppDesign.warning(context),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                        ? theme.colorScheme.primary
+                        : AppDesign.muted(context),
               ),
-            ),
+              const SizedBox(width: 10),
+              // The words beside it say the same, so it is silent.
+              WeekPrint(
+                sections: plan.newSections,
+                compareWith: _before,
+                comparisonPalette: CoursePalette.comparison(context, [..._before, ...plan.newSections]),
+                tile: const Size(9, 6),
+                semanticLabel: '',
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final c in asked) _buildNewSection(plan, c),
+                    const SizedBox(height: 4),
+                    if (moved.isEmpty)
+                      _note(
+                        Icons.check_circle_outline,
+                        'Nothing else moves',
+                        AppDesign.success(context),
+                      )
+                    else
+                      for (final c in moved)
+                        _note(
+                          Icons.swap_horiz_rounded,
+                          'Also moves ${c.courseCode} ${c.fromSectionId} to '
+                          '${c.toSectionId}${_when(plan, c)}',
+                          AppDesign.warning(context),
+                        ),
+                    for (final c in plan.changes.where((c) => c.instructorChanged))
+                      _note(
+                        Icons.person_outline,
+                        '${c.courseCode} · ${c.fromInstructor} → ${c.toInstructor}',
+                        AppDesign.muted(context),
+                      ),
+                    for (final day in plan.lostFreeDays)
+                      _note(
+                        Icons.event_busy_outlined,
+                        '${getDayName(day)} is no longer free',
+                        AppDesign.warning(context),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -834,21 +881,19 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                   style: theme.textTheme.titleSmall,
                 ),
                 Text(times.isEmpty ? 'No fixed time' : times),
-                if (section.instructor.trim().isNotEmpty)
-                  Text(
-                    section.instructor,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppDesign.muted(context),
-                    ),
-                  ),
+                SectionFacts(section,
+                  style: theme.textTheme.bodySmall?.copyWith(color: AppDesign.muted(context))),
               ],
             ),
           ),
-          if (_mode == _Mode.section)
-            TextButton(
-              onPressed: () => _markFull(section.sectionId, true),
-              child: const Text('Full too'),
-            ),
+          Column(children: [
+            SectionPinButton(change.courseCode, section.sectionId),
+            if (_mode == _Mode.section)
+              TextButton(
+                onPressed: () => _markFull(section.sectionId, true),
+                child: const Text('Full too'),
+              ),
+          ]),
         ],
       ),
     );
