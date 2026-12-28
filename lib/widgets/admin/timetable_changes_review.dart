@@ -1,3 +1,4 @@
+import '../common/app_button_styles.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -195,7 +196,7 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
                         Text('${c['reason']}', style: TextStyle(color: color)),
                       if (_shots[key] != null) ...[
                         TextButton.icon(
-                          style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                          style: AppButtonStyles.inline,
                           onPressed: () => setState(() => _open.contains(key) ? _open.remove(key) : _open.add(key)),
                           icon: Icon(_open.contains(key) ? Icons.expand_less : Icons.picture_as_pdf_outlined, size: 18),
                           label: Text(_open.contains(key) ? 'Hide the PDF' : 'What the PDF says'),

@@ -104,20 +104,9 @@ class _ExamSeatingManagementScreenState
 
           Widget roomCard(int idx) {
             final r = rooms[idx];
-            final roomCtrl = TextEditingController(
-              text: r['roomNo']?.toString() ?? '',
-            );
-            final fromCtrl = TextEditingController(
-              text: r['idFrom']?.toString() ?? '',
-            );
-            final toCtrl = TextEditingController(
-              text: r['idTo']?.toString() ?? '',
-            );
-            final countCtrl = TextEditingController(
-              text: r['studentCount']?.toString() ?? '',
-            );
-
+            // Preserve the correct field state when a sibling room is removed.
             return Container(
+              key: ObjectKey(r),
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
@@ -129,8 +118,8 @@ class _ExamSeatingManagementScreenState
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: roomCtrl,
+                        child: TextFormField(
+                          initialValue: r['roomNo']?.toString() ?? '',
                           style: AppDesign.fieldText(context, size: 14),
                           decoration: AppDesign.inputDecoration(
                             ctx,
@@ -143,8 +132,8 @@ class _ExamSeatingManagementScreenState
                       const SizedBox(width: 8),
                       SizedBox(
                         width: 60,
-                        child: TextField(
-                          controller: countCtrl,
+                        child: TextFormField(
+                          initialValue: r['studentCount']?.toString() ?? '',
                           keyboardType: TextInputType.number,
                           style: AppDesign.fieldText(context, size: 14),
                           decoration: AppDesign.inputDecoration(
@@ -163,6 +152,7 @@ class _ExamSeatingManagementScreenState
                         ),
                         onPressed:
                             () => setDialogState(() => rooms.removeAt(idx)),
+                        tooltip: 'Remove room',
                         padding: const EdgeInsets.only(left: 8),
                         constraints: const BoxConstraints(
                           minWidth: 28,
@@ -175,8 +165,8 @@ class _ExamSeatingManagementScreenState
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: fromCtrl,
+                        child: TextFormField(
+                          initialValue: r['idFrom']?.toString() ?? '',
                           style: AppDesign.fieldText(context, size: 12),
                           decoration: AppDesign.inputDecoration(
                             ctx,
@@ -194,8 +184,8 @@ class _ExamSeatingManagementScreenState
                         ),
                       ),
                       Expanded(
-                        child: TextField(
-                          controller: toCtrl,
+                        child: TextFormField(
+                          initialValue: r['idTo']?.toString() ?? '',
                           style: AppDesign.fieldText(context, size: 12),
                           decoration: AppDesign.inputDecoration(
                             ctx,

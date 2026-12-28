@@ -17,7 +17,6 @@ const _maxLines = 1400;
 const _longFiles = {
   'lib/screens/home_screen.dart': 1673,
   'lib/screens/acad_drives_screen.dart': 2017,
-  'lib/screens/admin/course_management_screen.dart': 1437,
   'lib/screens/calendar_screen.dart': 1525,
   'lib/widgets/command_palette.dart': 1675,
   'lib/widgets/timetable/timetable_grid.dart': 1825,

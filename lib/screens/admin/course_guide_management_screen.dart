@@ -1,3 +1,4 @@
+import '../../widgets/common/app_button_styles.dart';
 import 'dart:async';
 import '../../services/ui/secure_logger.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +8,7 @@ import '../../services/data/admin_service.dart';
 import '../../services/data/branch_structure_service.dart';
 import '../../services/data/courses_master_service.dart';
 import '../../services/ui/toast_service.dart';
-import '../../services/ui/page_leave_warning_service.dart';
+import '../../widgets/admin/admin_edits.dart';
 import '../../utils/branch_constants.dart' as constants;
 import '../../utils/design_constants.dart';
 import '../../utils/page_transitions.dart';
@@ -35,7 +36,9 @@ class CourseGuideManagementScreen extends StatefulWidget {
 
 class _CourseGuideManagementScreenState
     extends State<CourseGuideManagementScreen> {
-  static const _leaveSource = 'courseGuide';
+  late final _edits = AdminEdits(
+    'courseGuide', message: "This branch has changes you haven't saved.", write: _save,
+  );
 
   final _branches = BranchStructureService();
   final _masterService = CoursesMasterService();
@@ -57,8 +60,6 @@ class _CourseGuideManagementScreenState
   List<String> _dels = [];
   List<String> _huels = [];
   bool _loading = false;
-  bool _saving = false;
-  bool _dirty = false;
   bool _initLoading = true;
 
   // Bumped to rebuild the branch dropdown, which otherwise keeps a cancelled
@@ -75,33 +76,9 @@ class _CourseGuideManagementScreenState
 
   @override
   void dispose() {
-    // Never leave a stale unload prompt armed on the screens that come after.
-    PageLeaveWarningService().clear(_leaveSource);
+    _edits.dispose();
     super.dispose();
   }
-
-  /// Single choke point for dirty state: keeps the Save button and the web
-  /// refresh/close prompt in lockstep so neither can be armed without the other.
-  void _setDirty(bool value) {
-    if (value) _edits++;
-    if (_dirty != value) setState(() => _dirty = value);
-    PageLeaveWarningService().setUnsaved(_leaveSource, value);
-  }
-
-  /// Counts edits, so a save only clears the dirty flag when nothing changed
-  /// while it ran.
-  int _edits = 0;
-
-  Future<bool> _confirmDiscard({String verb = 'leave'}) =>
-      AppDialog.confirmLeave(
-        context: context,
-        message: 'This branch has changes you haven\'t saved.',
-        verb: verb,
-        save: () async {
-          await _save();
-          return !_dirty;
-        },
-      );
 
   Future<void> _init() async {
     await Future.wait([_loadMasterCourses(), _loadDualDegreeOverrides()]);
@@ -128,23 +105,18 @@ class _CourseGuideManagementScreenState
     }
   }
 
-  /// Only the newest load may land. Checking the branch isn't enough after A →
-  /// B → A.
-  int _loadSeq = 0;
-
   Future<void> _loadBranch(String branchCode) async {
-    final seq = ++_loadSeq;
+    final seq = _edits.beginLoad();
     setState(() => _loading = true);
-    _setDirty(false);
     try {
       final branch = await _branches.readForEditing(branchCode);
-      if (seq != _loadSeq) return;
+      if (!_edits.current(seq)) return;
       _shared = branch.cdcs;
       _byBatch = branch.byBatch;
       _dels = branch.dels;
       _huels = branch.huels;
     } catch (e) {
-      if (seq != _loadSeq) return;
+      if (!_edits.current(seq)) return;
       // Deselect rather than show blank maps: editing those and saving would
       // wipe the branch's CDCs, DELs and HUELs.
       _selectedBranch = null;
@@ -157,27 +129,12 @@ class _CourseGuideManagementScreenState
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _save() async {
-    if (_selectedBranch == null) return;
-    final edits = _edits;
-    setState(() => _saving = true);
-    try {
-      await _branches.save(BranchStructure(
-        branchCode: _selectedBranch!,
-        cdcs: _shared,
-        dels: _dels,
-        huels: _huels,
-        byBatch: _byBatch,
-      ));
-      if (!mounted) return;
-      if (edits == _edits) _setDirty(false);
-      ToastService.showSuccess(
-        'Saved ${constants.branchCodeToName[_selectedBranch] ?? _selectedBranch}',
-      );
-    } catch (e) {
-      ToastService.showError('Save failed');
-    }
-    if (mounted) setState(() => _saving = false);
+  Future<String> _save() async {
+    final code = _selectedBranch!;
+    await _branches.save(BranchStructure(
+      branchCode: code, cdcs: _shared, dels: _dels, huels: _huels, byBatch: _byBatch,
+    ));
+    return 'Saved ${constants.branchCodeToName[code] ?? code}';
   }
 
   /// Course codes already spoken for at [semester], alternatives included, so
@@ -203,7 +160,7 @@ class _CourseGuideManagementScreenState
         }
       }
     });
-    if (changed) _setDirty(true);
+    if (changed) _edits.changed();
   }
 
   /// Adds the picked courses as a single optional CDC: the student takes
@@ -226,12 +183,12 @@ class _CourseGuideManagementScreenState
           .putIfAbsent(semester, () => [])
           .add(CdcSlot([for (final c in picked) c.courseCode]).encode());
     });
-    _setDirty(true);
+    _edits.changed();
   }
 
   void _removeCourse(String semester, int index) {
     setState(() => _cdcs[semester]!.removeAt(index));
-    _setDirty(true);
+    _edits.changed();
   }
 
   Future<void> _addElective(List<String> list, String label) async {
@@ -250,19 +207,19 @@ class _CourseGuideManagementScreenState
         }
       }
     });
-    if (changed) _setDirty(true);
+    if (changed) _edits.changed();
   }
 
   void _removeElective(List<String> list, int index) {
     setState(() => list.removeAt(index));
-    _setDirty(true);
+    _edits.changed();
   }
 
   Future<void> _showCreateDualDegreeDialog() async {
     // Creating an override switches to it, discarding unsaved edits on the
     // current branch — confirm before opening the dialog.
-    if (_dirty) {
-      final ok = await _confirmDiscard(verb: 'continue');
+    if (_edits.dirty) {
+      final ok = await _edits.confirm(context, verb: 'continue');
       if (!mounted || !ok) return;
     }
     String? msc;
@@ -412,13 +369,8 @@ value: be,
       }
     }
 
-    return PopScope(
-      canPop: !_dirty,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        final navigator = Navigator.of(context);
-        if (await _confirmDiscard() && navigator.canPop()) navigator.pop();
-      },
+    return AdminEditGuard(
+      edits: _edits,
       child: Scaffold(
         appBar: AppDesign.appBar(
           context,
@@ -429,16 +381,7 @@ value: be,
               tooltip: 'Create dual-degree override',
               onPressed: _showCreateDualDegreeDialog,
             ),
-            if (_dirty)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: AppButton(
-                  label: 'Save',
-                  icon: Icons.check_rounded,
-                  isLoading: _saving,
-                  onTap: _saving ? null : _save,
-                ),
-              ),
+            AdminSaveAction(_edits),
           ],
         ),
         body:
@@ -470,8 +413,8 @@ value: be,
                             if (v == null || v == _selectedBranch) return;
                             // Switching discards unsaved edits, so confirm
                             // first.
-                            if (_dirty) {
-                              final ok = await _confirmDiscard(
+                            if (_edits.dirty) {
+                              final ok = await _edits.confirm(context,
                                 verb: 'switch',
                               );
                               if (!mounted) return;
@@ -578,148 +521,46 @@ value: be,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: scheme.outline.withValues(
-                      alpha: AppDesign.opacityDivider,
-                    ),
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.primary.withValues(alpha: 0.1),
-                      borderRadius: AppDesign.chipBorderRadius(context),
-                    ),
-                    child: Text(
-                      'Year ${semester.split('-')[0]} / Sem ${semester.split('-')[1]}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${courses.length} courses',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppDesign.muted(context),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (inherited)
+            _CourseGroupHeader(
+              title: 'Year ${semester.split('-')[0]} / Sem ${semester.split('-')[1]}',
+              count: courses.length,
+              color: scheme.primary,
+              actions: [
+                if (inherited)
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _cdcs[semester] = [...courses]);
+                      _edits.changed();
+                    },
+                    child: const Text('Change for this batch'),
+                  )
+                else if (groupOwned)
+                  AppInlineAction(
+                    label: 'Branch Groups',
+                    icon: Icons.lock_outline_rounded,
+                    onPressed: _openBranchGroups,
+                  )
+                else ...[
+                  if (_batch != null)
                     TextButton(
                       onPressed: () {
-                        setState(() => _cdcs[semester] = [...courses]);
-                        _setDirty(true);
+                        setState(() => _cdcs.remove(semester));
+                        _edits.changed();
                       },
-                      child: const Text('Change for this batch'),
-                    )
-                  else if (groupOwned)
-                    InkWell(
-                      borderRadius: AppDesign.buttonBorderRadius(context),
-                      onTap: _openBranchGroups,
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.lock_outline_rounded,
-                              size: 14,
-                              color: AppDesign.muted(context),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Branch Groups',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.primary,
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 16,
-                              color: scheme.primary,
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  else ...[
-                    if (_batch != null)
-                      TextButton(
-                        onPressed: () {
-                          setState(() => _cdcs.remove(semester));
-                          _setDirty(true);
-                        },
-                        child: const Text('Use shared'),
-                      ),
-                    InkWell(
-                      borderRadius: AppDesign.buttonBorderRadius(context),
-                      onTap: () => _addCourse(semester),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.add_rounded,
-                              size: 16,
-                              color: scheme.primary,
-                            ),
-                            const SizedBox(width: 2),
-                            Text(
-                              'Add',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: const Text('Use shared'),
                     ),
-                    const SizedBox(width: 4),
-                    InkWell(
-                      borderRadius: AppDesign.buttonBorderRadius(context),
-                      onTap: () => _addChoice(semester),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.alt_route_rounded,
-                              size: 16,
-                              color: scheme.tertiary,
-                            ),
-                            const SizedBox(width: 2),
-                            Text(
-                              'Optional',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.tertiary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                  AppInlineAction(
+                    label: 'Add',
+                    onPressed: () => _addCourse(semester),
+                  ),
+                  AppInlineAction(
+                    label: 'Optional',
+                    icon: Icons.alt_route_rounded,
+                    color: scheme.tertiary,
+                    onPressed: () => _addChoice(semester),
+                  ),
                 ],
-              ),
+              ],
             ),
             if (inherited)
               Padding(
@@ -787,73 +628,16 @@ value: be,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: scheme.outline.withValues(
-                      alpha: AppDesign.opacityDivider,
-                    ),
-                  ),
+            _CourseGroupHeader(
+              title: title,
+              count: list.length,
+              color: scheme.tertiary,
+              actions: [
+                AppInlineAction(
+                  label: 'Add',
+                  onPressed: () => _addElective(list, shortLabel),
                 ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.tertiary.withValues(alpha: 0.12),
-                      borderRadius: AppDesign.chipBorderRadius(context),
-                    ),
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.tertiary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${list.length} courses',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppDesign.muted(context),
-                    ),
-                  ),
-                  const Spacer(),
-                  InkWell(
-                    borderRadius: AppDesign.buttonBorderRadius(context),
-                    onTap: () => _addElective(list, shortLabel),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.add_rounded,
-                            size: 16,
-                            color: scheme.primary,
-                          ),
-                          const SizedBox(width: 2),
-                          Text(
-                            'Add',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: scheme.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
             if (list.isEmpty)
               Padding(
@@ -918,17 +702,9 @@ value: be,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          InkWell(
-            borderRadius: AppDesign.buttonBorderRadius(context),
-            onTap: () => _removeElective(list, index),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(
-                Icons.close_rounded,
-                size: 16,
-                color: scheme.error.withValues(alpha: 0.7),
-              ),
-            ),
+          AppRemoveButton(
+            tooltip: 'Remove $code',
+            onPressed: () => _removeElective(list, index),
           ),
         ],
       ),
@@ -981,17 +757,9 @@ value: be,
             ),
           ),
           if (!locked)
-            InkWell(
-              borderRadius: AppDesign.buttonBorderRadius(context),
-              onTap: () => _removeCourse(semester, index),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 16,
-                  color: scheme.error.withValues(alpha: 0.7),
-                ),
-              ),
+            AppRemoveButton(
+              tooltip: 'Remove $entry',
+              onPressed: () => _removeCourse(semester, index),
             ),
         ],
       ),
@@ -1045,4 +813,57 @@ value: be,
       ),
     );
   }
+}
+
+/// Keep actions together when a batch has extra controls or labels grow.
+class _CourseGroupHeader extends StatelessWidget {
+  const _CourseGroupHeader({
+    required this.title,
+    required this.count,
+    required this.color,
+    required this.actions,
+  });
+
+  final String title;
+  final int count;
+  final Color color;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: AppDesign.dividerColor(context))),
+    ),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                borderRadius: AppDesign.chipBorderRadius(context),
+              ),
+              child: Text(
+                title,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color),
+              ),
+            ),
+            Text(
+              '$count ${count == 1 ? 'course' : 'courses'}',
+              style: TextStyle(fontSize: 12, color: AppDesign.muted(context)),
+            ),
+          ],
+        ),
+        Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
+      ],
+    ),
+  );
 }

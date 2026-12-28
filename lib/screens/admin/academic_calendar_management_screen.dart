@@ -4,7 +4,7 @@ import '../../utils/datetime_utils.dart';
 import '../../models/academic_calendar_event.dart';
 import '../../services/data/academic_calendar_service.dart';
 import '../../services/data/admin_service.dart';
-import '../../services/ui/page_leave_warning_service.dart';
+import '../../widgets/admin/admin_edits.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
@@ -27,15 +27,15 @@ class AcademicCalendarManagementScreen extends StatefulWidget {
 
 class _AcademicCalendarManagementScreenState
     extends State<AcademicCalendarManagementScreen> {
-  static const _leaveSource = 'academicCalendar';
+  late final _edits = AdminEdits(
+    'academicCalendar', message: "This calendar has changes you haven't saved.", write: _save,
+  );
 
   final _service = AcademicCalendarService();
 
   String _campusId = CampusConstants.ids.first;
   List<AcademicCalendarEvent> _events = [];
   bool _loading = true;
-  bool _saving = false;
-  bool _dirty = false;
 
   @override
   void initState() {
@@ -45,36 +45,9 @@ class _AcademicCalendarManagementScreenState
 
   @override
   void dispose() {
-    PageLeaveWarningService().clear(_leaveSource);
+    _edits.dispose();
     super.dispose();
   }
-
-  /// One choke point for dirty state so the Save button and the web
-  /// refresh/close prompt can't fall out of step.
-  void _setDirty(bool value) {
-    if (value) _edits++;
-    if (_dirty != value) setState(() => _dirty = value);
-    PageLeaveWarningService().setUnsaved(_leaveSource, value);
-  }
-
-  /// Counts edits, so a save only clears the dirty flag when nothing changed
-  /// while it ran.
-  int _edits = 0;
-
-  Future<bool> _confirmDiscard({String verb = 'leave'}) =>
-      AppDialog.confirmLeave(
-        context: context,
-        message: 'This calendar has changes you haven\'t saved.',
-        verb: verb,
-        save: () async {
-          await _save();
-          return !_dirty;
-        },
-      );
-
-  /// Only the newest load may land. Checking the campus isn't enough after A →
-  /// B → A.
-  int _loadSeq = 0;
 
   /// The campus whose events `_events` holds, or null until loaded. Save
   /// replaces the whole field, so Add and Save stay off until this matches the
@@ -84,20 +57,19 @@ class _AcademicCalendarManagementScreenState
   bool get _ready => !_loading && _loadedCampus == _campusId;
 
   Future<void> _load() async {
-    final seq = ++_loadSeq;
+    final seq = _edits.beginLoad();
     final campusId = _campusId;
     setState(() => _loading = true);
     try {
       final events = await _service.load(campusId: campusId, force: true);
-      if (!mounted || seq != _loadSeq) return;
+      if (!mounted || !_edits.current(seq)) return;
       setState(() {
         _events = [...events];
         _loadedCampus = campusId;
         _loading = false;
       });
-      _setDirty(false);
     } catch (e) {
-      if (!mounted || seq != _loadSeq) return;
+      if (!mounted || !_edits.current(seq)) return;
       setState(() => _loading = false);
       ToastService.showError('Failed to load calendar');
     }
@@ -106,13 +78,13 @@ class _AcademicCalendarManagementScreenState
   Future<void> _switchCampus(String id) async {
     // Re-tapping the current chip retries a failed load.
     if (id == _campusId && _loadedCampus == id) return;
-    if (_dirty && !await _confirmDiscard(verb: 'switch')) return;
+    if (_edits.dirty && !await _edits.confirm(context, verb: 'switch')) return;
+    if (!mounted) return;
     setState(() {
       _campusId = id;
       _events = [];
       _loadedCampus = null;
     });
-    _setDirty(false);
     await _load();
   }
 
@@ -135,27 +107,18 @@ class _AcademicCalendarManagementScreenState
       }
       _sortEvents();
     });
-    _setDirty(true);
+    _edits.changed();
   }
 
   void _delete(int index) {
     setState(() => _events.removeAt(index));
-    _setDirty(true);
+    _edits.changed();
   }
 
-  Future<void> _save() async {
-    final edits = _edits;
-    setState(() => _saving = true);
-    try {
-      await _service.save(_campusId, _events);
-      if (!mounted) return;
-      if (edits == _edits) _setDirty(false);
-      ToastService.showSuccess('Calendar saved for ${_campusLabel(_campusId)}');
-    } catch (e) {
-      ToastService.showError('Save failed');
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+  Future<String> _save() async {
+    final campus = _campusId;
+    await _service.save(campus, List.of(_events));
+    return 'Calendar saved for ${_campusLabel(campus)}';
   }
 
   static String _campusLabel(String id) => CampusConstants.labels[id] ?? id;
@@ -169,34 +132,14 @@ class _AcademicCalendarManagementScreenState
       );
     }
 
-    return PopScope(
-      canPop: !_dirty,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        final navigator = Navigator.of(context);
-        if (await _confirmDiscard() && navigator.canPop()) navigator.pop();
-      },
+    return AdminEditGuard(
+      edits: _edits,
       child: Scaffold(
         appBar: AppDesign.appBar(
           context,
           title: 'Academic Calendar',
           actions: [
-            if (_dirty)
-              Padding(
-                padding: const EdgeInsets.only(right: AppDesign.spacingSm),
-                child: TextButton.icon(
-                  onPressed: _saving || !_ready ? null : _save,
-                  icon:
-                      _saving
-                          ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                          : const Icon(Icons.save_rounded, size: 18),
-                  label: const Text('Save'),
-                ),
-              ),
+            AdminSaveAction(_edits, enabled: _ready, variant: AppButtonVariant.ghost),
             IconButton(
               icon: const Icon(Icons.add_rounded),
               tooltip: 'Add entry',

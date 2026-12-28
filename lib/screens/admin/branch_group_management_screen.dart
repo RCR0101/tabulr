@@ -1,13 +1,15 @@
+import '../../widgets/admin/admin_add_chip.dart';
+import '../../widgets/common/app_button_styles.dart';
+import '../../widgets/common/app_notice.dart';
 import 'package:flutter/material.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/data/branch_group_service.dart';
 import '../../services/data/courses_master_service.dart';
 import '../../services/ui/toast_service.dart';
-import '../../services/ui/page_leave_warning_service.dart';
+import '../../widgets/admin/admin_edits.dart';
 import '../../utils/branch_constants.dart' as constants;
 import '../../utils/design_constants.dart';
 import '../../widgets/common/course_picker.dart';
-import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/admin/admin_workspace.dart';
 import '../../widgets/common/shimmer_loading.dart';
@@ -25,7 +27,9 @@ class BranchGroupManagementScreen extends StatefulWidget {
 
 class _BranchGroupManagementScreenState
     extends State<BranchGroupManagementScreen> {
-  static const _leaveSource = 'branchGroups';
+  late final _edits = AdminEdits(
+    'branchGroups', message: "These groups have changes you haven't saved.", write: _save,
+  );
 
   final _service = BranchGroupService();
   final _masterService = CoursesMasterService();
@@ -33,8 +37,6 @@ class _BranchGroupManagementScreenState
   List<BranchGroup> _groups = [];
   List<CourseMasterEntry> _allCourses = [];
   bool _loading = true;
-  bool _saving = false;
-  bool _dirty = false;
 
   @override
   void initState() {
@@ -44,32 +46,9 @@ class _BranchGroupManagementScreenState
 
   @override
   void dispose() {
-    // Never leave a stale unload prompt armed on the screens that come after.
-    PageLeaveWarningService().clear(_leaveSource);
+    _edits.dispose();
     super.dispose();
   }
-
-  /// Single choke point for dirty state: keeps the Save button and the web
-  /// refresh/close prompt in lockstep so neither can be armed without the other.
-  void _setDirty(bool value) {
-    if (value) _edits++;
-    if (_dirty != value) setState(() => _dirty = value);
-    PageLeaveWarningService().setUnsaved(_leaveSource, value);
-  }
-
-  /// Counts edits, so a save only clears the dirty flag when nothing changed
-  /// while it ran.
-  int _edits = 0;
-
-  Future<bool> _confirmDiscard() =>
-      AppDialog.confirmLeave(
-        context: context,
-        message: 'These groups have changes you haven\'t saved.',
-        save: () async {
-          await _save();
-          return !_dirty;
-        },
-      );
 
   Future<void> _load() async {
     setState(() => _loading = true);
@@ -83,18 +62,9 @@ class _BranchGroupManagementScreenState
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _save() async {
-    final edits = _edits;
-    setState(() => _saving = true);
-    try {
-      await _service.saveGroups(_groups);
-      if (!mounted) return;
-      if (edits == _edits) _setDirty(false);
-      ToastService.showSuccess('Groups saved');
-    } catch (e) {
-      ToastService.showError('Save failed');
-    }
-    if (mounted) setState(() => _saving = false);
+  Future<String> _save() async {
+    await _service.saveGroups(List.of(_groups));
+    return 'Groups saved';
   }
 
   // ── Group CRUD ────────────────────────────────────────────────────────────
@@ -113,14 +83,14 @@ class _BranchGroupManagementScreenState
         ),
       );
     });
-    _setDirty(true);
+    _edits.changed();
   }
 
   Future<void> _renameGroup(BranchGroup group) async {
     final name = await _promptName('Rename Group', group.name);
     if (name == null || name.isEmpty) return;
     setState(() => group.name = name);
-    _setDirty(true);
+    _edits.changed();
   }
 
   Future<void> _deleteGroup(BranchGroup group) async {
@@ -136,7 +106,7 @@ class _BranchGroupManagementScreenState
     );
     if (ok) {
       setState(() => _groups.remove(group));
-      _setDirty(true);
+      _edits.changed();
     }
   }
 
@@ -154,7 +124,7 @@ class _BranchGroupManagementScreenState
 
   void _removeCourse(List<String> list, int index) {
     setState(() => list.removeAt(index));
-    _setDirty(true);
+    _edits.changed();
   }
 
   Future<void> _addCourse(
@@ -166,7 +136,7 @@ class _BranchGroupManagementScreenState
     if (code == null || code.isEmpty) return;
     if (list.contains(code)) return;
     setState(() => list.add(code));
-    _setDirty(true);
+    _edits.changed();
   }
 
   Future<String?> _showCoursePicker(String groupName, String sem) => pickCourse(
@@ -188,12 +158,12 @@ class _BranchGroupManagementScreenState
       target.branches.add(code);
       target.branches.sort();
     });
-    _setDirty(true);
+    _edits.changed();
   }
 
   void _removeBranch(BranchGroup group, String code) {
     setState(() => group.branches.remove(code));
-    _setDirty(true);
+    _edits.changed();
   }
 
   Future<void> _showAddBranchDialog(BranchGroup target) async {
@@ -247,13 +217,8 @@ class _BranchGroupManagementScreenState
     }
 
     final scheme = Theme.of(context).colorScheme;
-    return PopScope(
-      canPop: !_dirty,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        final navigator = Navigator.of(context);
-        if (await _confirmDiscard() && navigator.canPop()) navigator.pop();
-      },
+    return AdminEditGuard(
+      edits: _edits,
       child: Scaffold(
         appBar: AppDesign.appBar(
           context,
@@ -264,16 +229,7 @@ class _BranchGroupManagementScreenState
               tooltip: 'New group',
               onPressed: _loading ? null : _createGroup,
             ),
-            if (_dirty)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: AppButton(
-                  label: 'Save',
-                  icon: Icons.check_rounded,
-                  isLoading: _saving,
-                  onTap: _saving ? null : _save,
-                ),
-              ),
+            AdminSaveAction(_edits),
           ],
         ),
         body:
@@ -284,44 +240,20 @@ class _BranchGroupManagementScreenState
                   child: ListView(
                     padding: const EdgeInsets.all(AppDesign.spacingMd),
                     children: [
-                      _infoBanner(scheme, context),
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: AppDesign.spacingMd),
+                        child: AppNotice(
+                          'Groups set the first-year CDCs for semesters 1-1 and 1-2. '
+                          'Edit courses or move branches between groups, then save. '
+                          'Each branch inherits its group’s CDCs.',
+                        ),
+                      ),
                       for (final g in _groups) _groupCard(g, scheme, context),
                       _ungroupedCard(scheme, context),
                       const SizedBox(height: 60),
                     ],
                   ),
                 ),
-      ),
-    );
-  }
-
-  Widget _infoBanner(ColorScheme scheme, BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppDesign.spacingMd),
-      padding: const EdgeInsets.all(AppDesign.spacingSm + 4),
-      decoration: BoxDecoration(
-        color: scheme.primary.withValues(alpha: 0.06),
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border(left: BorderSide(color: scheme.primary, width: 3)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.info_outline_rounded, size: 18, color: scheme.primary),
-          const SizedBox(width: AppDesign.spacingSm),
-          Expanded(
-            child: Text(
-              'Groups segment the first-year CDCs (Sem 1-1 & 1-2). Edit a '
-              'group\'s courses or move branches between groups, then Save — '
-              'each branch inherits its group\'s CDCs.',
-              style: TextStyle(
-                fontSize: 12,
-                color: scheme.onSurface.withValues(
-                  alpha: AppDesign.opacityHigh,
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -376,6 +308,7 @@ class _BranchGroupManagementScreenState
                     ),
                   ),
                   PopupMenuButton<String>(
+                    clipBehavior: Clip.antiAlias,
                     icon: Icon(
                       Icons.more_vert_rounded,
                       size: 18,
@@ -416,11 +349,9 @@ class _BranchGroupManagementScreenState
                           onRemove: () => _removeBranch(group, code),
                           context: context,
                         ),
-                      _addChip(
-                        'Add branch',
-                        scheme,
-                        () => _showAddBranchDialog(group),
-                        context,
+                      AdminAddChip(
+                        label: 'Add branch',
+                        onTap: () => _showAddBranchDialog(group),
                       ),
                     ],
                   ),
@@ -459,11 +390,9 @@ class _BranchGroupManagementScreenState
                   onRemove: () => _removeCourse(codes, i),
                   context: context,
                 ),
-              _addChip(
-                'Add course',
-                scheme,
-                () => _addCourse(group, sem, codes),
-                context,
+              AdminAddChip(
+                label: 'Add course',
+                onTap: () => _addCourse(group, sem, codes),
               ),
             ],
           ),
@@ -581,51 +510,9 @@ class _BranchGroupManagementScreenState
                 ),
               ),
             ],
-            InkWell(
-              borderRadius: AppDesign.chipBorderRadius(context),
-              onTap: onRemove,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 15,
-                  color: scheme.error.withValues(alpha: 0.75),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _addChip(
-    String label,
-    ColorScheme scheme,
-    VoidCallback onTap,
-    BuildContext context,
-  ) {
-    return InkWell(
-      borderRadius: AppDesign.chipBorderRadius(context),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          borderRadius: AppDesign.chipBorderRadius(context),
-          border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.add_rounded, size: 14, color: scheme.primary),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: scheme.primary,
-              ),
+            AppRemoveButton(
+              tooltip: 'Remove $label',
+              onPressed: onRemove,
             ),
           ],
         ),

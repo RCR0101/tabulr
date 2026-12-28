@@ -1,3 +1,6 @@
+import '../../widgets/common/app_tappable.dart';
+import '../../widgets/common/app_action_row.dart';
+import '../../widgets/common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 import '../../services/ui/secure_logger.dart';
 import '../../utils/debouncer.dart';
@@ -182,7 +185,6 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
   ) {
     final schedule = (section['schedule'] as List?) ?? [];
     section['schedule'] = schedule;
-    final scheme = Theme.of(context).colorScheme;
 
     return Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -200,29 +202,10 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                 ),
               ),
               const Spacer(),
-              InkWell(
-              borderRadius: AppDesign.borderRadiusSm,
-                onTap:
-                    () => setDialogState(
-                      () =>
-                          schedule.add({'days': <String>[], 'hours': <int>[]}),
-                    ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add_rounded, size: 14, color: scheme.primary),
-                      const SizedBox(width: 2),
-                      Text(
-                        'Add',
-                        style: TextStyle(fontSize: 11, color: scheme.primary),
-                      ),
-                    ],
-                  ),
+              AppInlineAction(
+                label: 'Add',
+                onPressed: () => setDialogState(
+                  () => schedule.add({'days': <String>[], 'hours': <int>[]}),
                 ),
               ),
             ],
@@ -298,7 +281,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                   }),
               icon: const Icon(Icons.add, size: 16),
               label: const Text('Add row'),
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              style: AppButtonStyles.compact,
             ),
           ],
         ),
@@ -413,61 +396,26 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
           children: [
             Row(
               children: [
-                for (var di = 0; di < _dayLabels.length; di++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 2),
-                    child: InkWell(
-                      borderRadius: AppDesign.buttonBorderRadius(context),
-                      onTap:
-                          () => setDialogState(() {
-                            final dv = _dayValues[di];
-                            if (days.contains(dv)) {
-                              days.remove(dv);
-                            } else {
-                              days.add(dv);
-                            }
+                Expanded(
+                  child: Wrap(
+                    spacing: 2,
+                    runSpacing: 3,
+                    children: [
+                      for (final (di, day) in _dayValues.indexed)
+                        AppChoiceButton.dense(
+                          label: _dayLabels[di],
+                          selected: days.contains(day),
+                          onTap: () => setDialogState(() {
+                            if (!days.remove(day)) days.add(day);
                             entry['days'] = days;
                           }),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
                         ),
-                        decoration: BoxDecoration(
-                          color:
-                              days.contains(_dayValues[di])
-                                  ? scheme.primary.withValues(alpha: 0.15)
-                                  : Colors.transparent,
-                          borderRadius: AppDesign.buttonBorderRadius(context),
-                          border: Border.all(
-                            color:
-                                days.contains(_dayValues[di])
-                                    ? scheme.primary.withValues(alpha: 0.5)
-                                    : scheme.outline.withValues(alpha: 0.2),
-                          ),
-                        ),
-                        child: Text(
-                          _dayLabels[di],
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color:
-                                days.contains(_dayValues[di])
-                                    ? scheme.primary
-                                    : AppDesign.muted(context),
-                          ),
-                        ),
-                      ),
-                    ),
+                    ],
                   ),
-                const Spacer(),
-                InkWell(
-                  borderRadius: AppDesign.borderRadiusSm,
-                  onTap: () => setDialogState(() => schedule.removeAt(ei)),
-                  child: Icon(
-                    Icons.close_rounded, size: 14,
-                    color: scheme.error.withValues(alpha: 0.7),
-                  ),
+                ),
+                AppRemoveButton(
+                  tooltip: 'Remove schedule ${ei + 1}',
+                  onPressed: () => setDialogState(() => schedule.removeAt(ei)),
                 ),
               ],
             ),
@@ -477,48 +425,17 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
               runSpacing: 3,
               children: [
                 for (final h in _hourLabels.keys)
-                  InkWell(
-                    borderRadius: AppDesign.buttonBorderRadius(context),
-                    onTap:
-                        () => setDialogState(() {
-                          if (hours.contains(h)) {
-                            hours.remove(h);
-                          } else {
-                            hours.add(h);
-                            hours.sort();
-                          }
-                          entry['hours'] = hours;
-                        }),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            hours.contains(h)
-                                ? scheme.secondary.withValues(alpha: 0.15)
-                                : Colors.transparent,
-                        borderRadius: AppDesign.buttonBorderRadius(context),
-                        border: Border.all(
-                          color:
-                              hours.contains(h)
-                                  ? scheme.secondary.withValues(alpha: 0.5)
-                                  : scheme.outline.withValues(alpha: 0.15),
-                        ),
-                      ),
-                      child: Text(
-                        _hourLabels[h]!,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color:
-                              hours.contains(h)
-                                  ? scheme.secondary
-                                  : AppDesign.muted(context),
-                        ),
-                      ),
-                    ),
+                  AppChoiceButton.dense(
+                    label: _hourLabels[h]!,
+                    selected: hours.contains(h),
+                    accent: scheme.secondary,
+                    onTap: () => setDialogState(() {
+                      if (!hours.remove(h)) {
+                        hours.add(h);
+                        hours.sort();
+                      }
+                      entry['hours'] = hours;
+                    }),
                   ),
               ],
             ),
@@ -718,8 +635,8 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: InkWell(
-              borderRadius: AppDesign.borderRadiusSm,
+                        child: AppTappable(
+                          borderRadius: AppDesign.inputBorderRadius(ctx),
                           onTap: () async {
                             final picked = await showDatePicker(
                               context: ctx,
@@ -747,7 +664,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                               color: scheme.surfaceContainerHighest.withValues(
                                 alpha: 0.3,
                               ),
-                              borderRadius: AppDesign.cardBorderRadius(context),
+                              borderRadius: AppDesign.inputBorderRadius(ctx),
                               border: Border.all(
                                 color: scheme.outline.withValues(alpha: 0.15),
                               ),
@@ -826,7 +743,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHighest.withValues(alpha: 0.2),
-                borderRadius: AppDesign.cardBorderRadius(context),
+                borderRadius: AppDesign.inputBorderRadius(ctx),
                 border: Border(
                   left: BorderSide(
                     color:

@@ -1,3 +1,5 @@
+import '../../widgets/admin/admin_add_chip.dart';
+import '../../widgets/common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/data/courses_master_service.dart';
@@ -282,21 +284,18 @@ class _DuplicateCoursesManagementScreenState
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   for (final code in group) _codeChip(index, code, scheme),
-                  _addChip(() => _addCode(index), scheme, context),
+                  AdminAddChip(
+                    label: 'Add course to group ${index + 1}',
+                    compact: true,
+                    onTap: () => _addCode(index),
+                  ),
                 ],
               ),
             ),
-            InkWell(
-              borderRadius: AppDesign.chipBorderRadius(context),
-              onTap: () => _deleteGroup(index),
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Icon(
-                  Icons.delete_outline_rounded,
-                  size: 16,
-                  color: scheme.error.withValues(alpha: 0.7),
-                ),
-              ),
+            AppRemoveButton(
+              tooltip: 'Delete group ${index + 1}',
+              onPressed: () => _deleteGroup(index),
+              icon: Icons.delete_outline_rounded,
             ),
           ],
         ),
@@ -340,40 +339,13 @@ class _DuplicateCoursesManagementScreenState
                   color: scheme.onSurface,
                 ),
               ),
-              InkWell(
-                borderRadius: AppDesign.chipBorderRadius(context),
-                onTap: () => _removeCode(groupIndex, code),
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 3),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 13,
-                    color: scheme.error.withValues(alpha: 0.7),
-                  ),
-                ),
+              AppRemoveButton(
+                tooltip: 'Remove $code',
+                onPressed: () => _removeCode(groupIndex, code),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _addChip(
-    VoidCallback onTap,
-    ColorScheme scheme,
-    BuildContext context,
-  ) {
-    return InkWell(
-      borderRadius: AppDesign.chipBorderRadius(context),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          borderRadius: AppDesign.chipBorderRadius(context),
-          border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
-        ),
-        child: Icon(Icons.add_rounded, size: 15, color: scheme.primary),
       ),
     );
   }

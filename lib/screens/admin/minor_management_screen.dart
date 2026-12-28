@@ -235,6 +235,7 @@ class _MinorManagementScreenState extends State<MinorManagementScreen> {
   Widget _statusChip(BuildContext context, MinorProgramme m) {
     final color = statusColor(context, m.status);
     return PopupMenuButton<MinorStatus>(
+      clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.chipBorderRadius(context),
       tooltip: 'Set status',
       onSelected: (s) => _setStatus(m, s),
@@ -704,6 +705,7 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
             child:
                 _groups.length > 1
                     ? PopupMenuButton<int>(
+                      clipBehavior: Clip.antiAlias,
                       icon: const Icon(Icons.drive_file_move_outline, size: 18),
                       tooltip: 'Move to group',
                       padding: EdgeInsets.zero,

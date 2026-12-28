@@ -1,3 +1,4 @@
+import '../common/app_button_styles.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
@@ -228,29 +229,10 @@ mixin AdminForm<T extends StatefulWidget> on State<T> {
           ),
         Align(
           alignment: Alignment.centerLeft,
-          child: InkWell(
-            onTap: () {
-              setStateIfMounted(
-                () => controllers.add(TextEditingController()),
-              );
-            },
-            borderRadius: AppDesign.buttonBorderRadius(context),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: AppDesign.spacingXs,
-                horizontal: AppDesign.spacingSm,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.add_rounded, size: 16, color: scheme.primary),
-                  const SizedBox(width: AppDesign.spacingXs),
-                  Text(
-                    'Add header',
-                    style: TextStyle(fontSize: 13, color: scheme.primary),
-                  ),
-                ],
-              ),
+          child: AppInlineAction(
+            label: 'Add header',
+            onPressed: () => setStateIfMounted(
+              () => controllers.add(TextEditingController()),
             ),
           ),
         ),

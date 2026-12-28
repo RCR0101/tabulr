@@ -48,7 +48,7 @@ class _BugAttentionBadgeState extends State<BugAttentionBadge> {
           message: '$n bug report${n == 1 ? '' : 's'} need a look',
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: color, borderRadius: AppDesign.pillBorderRadius),
             child: Text(
               '$n',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
