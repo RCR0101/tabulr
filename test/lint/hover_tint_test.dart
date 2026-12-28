@@ -12,13 +12,19 @@ void main() {
   test('hover colour comes from the theme, not from each widget', () {
     final own = RegExp(r'\b(hoverColor|overlayColor|splashColor):');
     // The palette highlights the selected row itself, for mouse and keyboard.
-    const allowed = ['theme_service.dart', 'command_palette.dart'];
+    const palette = {'command_palette.dart', 'palette_results.dart'};
+    bool overridesTint(File file) {
+      final source = file.readAsStringSync();
+      return own.hasMatch(palette.contains(file.uri.pathSegments.last)
+          ? source.replaceAll('hoverColor: Colors.transparent,', '')
+          : source);
+    }
     final offenders = [
       for (final f in Directory('lib').listSync(recursive: true))
         if (f is File &&
             f.path.endsWith('.dart') &&
-            !allowed.any(f.path.endsWith) &&
-            own.hasMatch(f.readAsStringSync()))
+            !f.path.endsWith('theme_service.dart') &&
+            overridesTint(f))
           f.path,
     ];
     expect(offenders, isEmpty);

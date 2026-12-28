@@ -8,9 +8,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 import 'package:timetable_maker/widgets/app_destinations.dart';
+import 'package:timetable_maker/screens/acad_drives_screen.dart';
 import 'package:timetable_maker/widgets/app_tools.dart';
 import 'package:timetable_maker/widgets/command_palette.dart';
 
+import 'package:timetable_maker/models/course.dart';
+import '../helpers/test_data.dart';
 import '../helpers/layout_audit.dart';
 
 class _Auth extends Mock implements FirebaseAuth {}
@@ -22,6 +25,49 @@ void main() {
     CommandPaletteActions.resetForTest();
     CoursesMasterService().resetForTest();
   });
+  testWidgets('a viewed course appears without having to search again', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    CoursesMasterService().seedForTest([
+      CourseMasterEntry(courseCode:'CS F211',title:'Data Structures',credits:4,type:'Normal'),
+    ]);
+    await CommandPaletteActions.openedCourse('CS F211');
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () => CommandPalette.show(context,
+        onNavigate: (_) {}, currentScreen:null), child: const Text('Open')),
+    ))));
+    await t.tap(find.text('Open'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('RECENTLY VIEWED COURSES'), findsOneWidget);
+    expect(find.text('CS F211 · Data Structures'), findsOneWidget);
+  });
+
+  testWidgets('a pinned tool survives closing the palette and can be unpinned', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    CoursesMasterService().seedForTest([]);
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () => CommandPalette.show(context, onNavigate: (_) {}, currentScreen:null),
+          child: const Text('Open')),
+    ))));
+    await t.tap(find.text('Open'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField),'Service status');
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Pin Service status'));
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    CommandPaletteActions.resetForTest();
+    await t.tap(find.text('Open'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Unpin Service status'), findsOneWidget);
+    await t.tap(find.byTooltip('Unpin Service status'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Pin Service status'), findsOneWidget);
+    await t.tap(find.byTooltip('Keyboard shortcuts'));
+    await t.pumpAndSettle();
+    expect(find.text('Also open with / outside text fields'), findsOneWidget);
+  });
+
   for (final size in [const Size(1200, 800), const Size(390, 844)]) {
     testWidgets('command palette is usable at ${size.width}', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -33,27 +79,29 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: FilledButton(
-                  onPressed: () => CommandPalette.show(
-                    context,
-                    onNavigate: (_) {},
-                    currentScreen: null,
-                    contextEntries: [
-                      CommandPaletteEntry(
-                        label: 'Unique Test Action',
-                        subtitle: 'A context command used by this test',
-                        icon: Icons.bolt_rounded,
-                        category: CommandCategory.context,
-                        onSelect: () => selections++,
-                      ),
-                    ],
+            builder:
+                (context) => Scaffold(
+                  body: Center(
+                    child: FilledButton(
+                      onPressed:
+                          () => CommandPalette.show(
+                            context,
+                            onNavigate: (_) {},
+                            currentScreen: null,
+                            contextEntries: [
+                              CommandPaletteEntry(
+                                label: 'Unique Test Action',
+                                subtitle: 'A context command used by this test',
+                                icon: Icons.bolt_rounded,
+                                category: CommandCategory.context,
+                                onSelect: () => selections++,
+                              ),
+                            ],
+                          ),
+                      child: const Text('Open palette'),
+                    ),
                   ),
-                  child: const Text('Open palette'),
                 ),
-              ),
-            ),
           ),
         ),
       );
@@ -65,12 +113,35 @@ void main() {
         find.byKey(const ValueKey('command-palette-surface')),
         findsOneWidget,
       );
-      expect(find.text('Ctrl+K'), findsOneWidget);
+      expect(
+        find.text('Ctrl+K'),
+        size.width < 600 ? findsNothing : findsOneWidget,
+      );
       expect(find.text('Unique Test Action'), findsOneWidget);
 
+      if (size.width < 600) {
+        await tester.tap(find.byTooltip('Search scope'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Plans & Courses').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Lookup'), findsOneWidget);
+        await tester.tap(find.byTooltip('Search scope'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('All').last);
+        await tester.pumpAndSettle();
+      }
+
+      final origin = tester.getTopLeft(find.byType(TextField));
       await tester.enterText(find.byType(TextField), 'unique test');
       await tester.pumpAndSettle();
       expect(find.text('Unique Test Action'), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(TextField)), origin);
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('command-palette-surface')))
+            .height,
+        lessThan(410),
+      );
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
@@ -141,54 +212,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('past papers go through the page, so the editor can close first', (tester) async {
-    CoursesMasterService().seedForTest([
-      CourseMasterEntry(
-        courseCode: 'CS F211',
-        title: 'Data Structures and Algorithms',
-        credits: 4,
-        type: 'Normal',
-      ),
-    ]);
-    final auth = _Auth();
-    when(() => auth.currentUser).thenReturn(_User());
-    AuthService().authForTest = auth;
-    addTearDown(() => AuthService().authForTest = null);
-    final went = <DrawerScreen>[];
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => CommandPalette.show(context, onNavigate: went.add, currentScreen: null),
-          child: const Text('go'),
+  testWidgets(
+    'past papers go through the page, so the editor can close first',
+    (tester) async {
+      CoursesMasterService().seedForTest([
+        CourseMasterEntry(
+          courseCode: 'CS F211',
+          title: 'Data Structures and Algorithms',
+          credits: 4,
+          type: 'Normal',
         ),
-      ),
-    ));
-    await tester.tap(find.text('go'));
-    await tester.pumpAndSettle();
-    // Multi-word intent query ("dsa pyq") narrows to past papers.
-    await tester.enterText(find.byType(TextField), 'dsa pyq');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Past papers: CS F211'));
-    await tester.pumpAndSettle();
-    expect(went, [DrawerScreen.acadDrives]);
-  });
+      ]);
+      final auth = _Auth();
+      when(() => auth.currentUser).thenReturn(_User());
+      AuthService().authForTest = auth;
+      addTearDown(() => AuthService().authForTest = null);
+      final went = <DrawerScreen>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed:
+                      () => CommandPalette.show(
+                        context,
+                        onNavigate: went.add,
+                        currentScreen: null,
+                      ),
+                  child: const Text('go'),
+                ),
+          ),
+        ),
+      );
+      for (final query in ['dsa pyq', 'pyq dsa']) {
+        await tester.tap(find.text('go'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pumpAndSettle();
+        expect(find.text('Past papers: CS F211'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(went.single, DrawerScreen.acadDrives);
+        expect(AcadDrivesScreen.requestedCourse.value, (
+          code: 'CS F211',
+          papers: true,
+        ));
+        AcadDrivesScreen.requestedCourse.value = null;
+        went.clear();
+      }
+    },
+  );
 
-  test('CommandPaletteActions registers and clears AppTool context entries', () {
-    CommandPaletteActions.registerTool(AppTool.electives, () => [
-      CommandPaletteEntry(
-        label: 'Show Humanities Electives (HUEL)',
-        icon: Icons.library_books_outlined,
-        category: CommandCategory.context,
-        onSelect: () {},
-      ),
-    ]);
-    expect(
-      CommandPaletteActions.entriesForTool(AppTool.electives).map((e) => e.label),
-      ['Show Humanities Electives (HUEL)'],
-    );
-    CommandPaletteActions.unregisterTool(AppTool.electives);
-    expect(CommandPaletteActions.entriesForTool(AppTool.electives), isEmpty);
-  });
+  test(
+    'CommandPaletteActions registers and clears AppTool context entries',
+    () {
+      CommandPaletteActions.registerTool(
+        AppTool.electives,
+        () => [
+          CommandPaletteEntry(
+            label: 'Show Humanities Electives (HUEL)',
+            icon: Icons.library_books_outlined,
+            category: CommandCategory.context,
+            onSelect: () {},
+          ),
+        ],
+      );
+      expect(
+        CommandPaletteActions.entriesForTool(
+          AppTool.electives,
+        ).map((e) => e.label),
+        ['Show Humanities Electives (HUEL)'],
+      );
+      CommandPaletteActions.unregisterTool(AppTool.electives);
+      expect(CommandPaletteActions.entriesForTool(AppTool.electives), isEmpty);
+    },
+  );
 
   testWidgets(
     'supports guide keywords, mode prefixes, saved plans, cached courses, and persisted recents',
@@ -240,7 +338,10 @@ void main() {
       // '@' surfaces cached courses with spacing-insensitive matching & saved plans.
       await tester.enterText(find.byType(TextField), '@csf320');
       await tester.pumpAndSettle();
-      expect(find.text('CS F320 · Foundations of Data Science'), findsOneWidget);
+      expect(
+        find.text('CS F320 · Foundations of Data Science'),
+        findsOneWidget,
+      );
 
       await tester.enterText(find.byType(TextField), '@morning ideal');
       await tester.pumpAndSettle();
@@ -250,47 +351,187 @@ void main() {
       expect(openedPlan, 'Morning Ideal');
 
       // Recent selection was recorded and persists in SharedPreferences.
-      expect(
-        CommandPaletteActions.recentLabels,
-        contains('Open Morning Ideal'),
-      );
+      expect(CommandPaletteActions.recentIds, contains('plan/tt-fall'));
     },
   );
+
+  testWidgets(
+    'recent plans keep their scope and same-name plans remain distinct',
+    (t) async {
+      SharedPreferences.setMockInitialValues({});
+      var opened = '';
+      CommandPaletteActions.setSavedTimetables([
+        for (final id in ['first', 'second'])
+          SavedTimetablePaletteItem(
+            id: id,
+            name: 'Morning',
+            subtitle: id,
+            onOpen: (_) => opened = id,
+          ),
+      ]);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed:
+                      () => CommandPalette.show(
+                        context,
+                        onNavigate: (_) {},
+                        currentScreen: null,
+                      ),
+                  child: const Text('Search'),
+                ),
+          ),
+        ),
+      );
+      for (final id in ['second', 'first']) {
+        await t.tap(find.text('Search'));
+        await t.pumpAndSettle();
+        await t.enterText(find.byType(TextField), '@morning');
+        await t.pumpAndSettle();
+        expect(find.text('Open Morning'), findsNWidgets(2));
+        await t.tap(find.text(id));
+        await t.pumpAndSettle();
+        expect(opened, id);
+      }
+    },
+  );
+
+  testWidgets('LICS finds Logic in Computer Science', (t) async {
+    CoursesMasterService().seedForTest([
+      CourseMasterEntry(
+        courseCode: 'CS F214',
+        title: 'Logic in Computer Science',
+        credits: 3,
+        type: 'Normal',
+      ),
+    ]);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommandPalette(onNavigate: (_) {}, currentScreen: null),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'lics');
+    await t.pumpAndSettle();
+    expect(find.text('CS F214 · Logic in Computer Science'), findsOneWidget);
+  });
+
+  for (final width in [320.0, 390.0, 1200.0]) {
+    testWidgets('review section, availability and exam commands at $width', (
+      t,
+    ) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = Size(width, 760);
+      if (width == 320) {
+        t.platformDispatcher.textScaleFactorTestValue = 1.45;
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
+      if (width < 600) t.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(t.view.reset);
+      final plan = makeTimetable(
+        courses: [
+          makeCourse(
+            courseCode: 'CS F212',
+            courseTitle: 'Database Systems',
+            sections: [
+              makeSection(
+                sectionId: 'P1',
+                type: SectionType.P,
+                days: [DayOfWeek.Th],
+                hours: [7, 8],
+              ),
+            ],
+          ),
+        ],
+      );
+      RepairTarget? selected;
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed:
+                      () => CommandPalette.show(
+                        context,
+                        onNavigate: (_) {},
+                        currentScreen: null,
+                        activePlan: plan,
+                        onRepair: (target, _) => selected = target,
+                      ),
+                  child: const Text('Search'),
+                ),
+          ),
+        ),
+      );
+      await t.tap(find.text('Search'));
+      await t.pumpAndSettle();
+      for (final (q, label) in [
+        ('free thu 2pm', 'CS F212 P1 · Thursday 2PM'),
+        ('free tue 2', 'No listed class · Tuesday 2PM'),
+        ('my 8ams', '0 weekly 8 AM starts · Test'),
+        ('next exam', 'No upcoming exam listed'),
+        ('dbms p1 full', 'Replace CS F212 P1'),
+      ]) {
+        await t.enterText(find.byType(TextField), q);
+        await t.pumpAndSettle();
+        expect(find.text(label), findsOneWidget);
+        expect(t.takeException(), isNull);
+      }
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(selected, (code: 'CS F212', id: 'P1'));
+      expect(plan.selectedSections.single.sectionId, 'P1');
+    });
+  }
 
   group('scrolling', () {
     Future<void> pumpMany(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: CommandPalette(
-            onNavigate: (_) {},
-            currentScreen: null,
-            contextEntries: [
-              for (var i = 0; i < 40; i++)
-                CommandPaletteEntry(
-                  label: 'Entry $i',
-                  subtitle: 'Number $i',
-                  icon: Icons.circle,
-                  category: CommandCategory.context,
-                  onSelect: () {},
-                ),
-            ],
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CommandPalette(
+              onNavigate: (_) {},
+              currentScreen: null,
+              contextEntries: [
+                for (var i = 0; i < 40; i++)
+                  CommandPaletteEntry(
+                    label: 'Entry $i',
+                    subtitle: 'Number $i',
+                    icon: Icons.circle,
+                    category: CommandCategory.context,
+                    onSelect: () {},
+                  ),
+              ],
+            ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
     }
 
-    ScrollPosition position(WidgetTester tester) => tester
-        .state<ScrollableState>(find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ))
-        .position;
+    ScrollPosition position(WidgetTester tester) =>
+        tester
+            .state<ScrollableState>(
+              find.descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              ),
+            )
+            .position;
 
-    testWidgets('the list is the same length scrolled down and back up', (tester) async {
+    testWidgets('the list is the same length scrolled down and back up', (
+      tester,
+    ) async {
       await pumpMany(tester);
       final extent = position(tester).maxScrollExtent;
       final first = tester.getRect(find.text('Entry 1'));
@@ -314,17 +555,24 @@ void main() {
       }
       final list = tester.getRect(find.byType(ListView));
       final row = tester.getRect(find.text('Entry 5'));
-      expect(list.contains(row.topLeft) && list.contains(row.bottomRight), isTrue);
+      expect(
+        list.contains(row.topLeft) && list.contains(row.bottomRight),
+        isTrue,
+      );
     });
 
-    testWidgets('rows passing under a still cursor are not selected', (tester) async {
+    testWidgets('rows passing under a still cursor are not selected', (
+      tester,
+    ) async {
       await pumpMany(tester);
-      bool selected(String label) => tester
-          .getSemantics(find.text(label))
-          .getSemanticsData()
-          .flagsCollection
-          .isSelected
-          .toBoolOrNull() ?? false;
+      bool selected(String label) =>
+          tester
+              .getSemantics(find.text(label))
+              .getSemanticsData()
+              .flagsCollection
+              .isSelected
+              .toBoolOrNull() ??
+          false;
       final semantics = tester.ensureSemantics();
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);

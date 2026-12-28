@@ -1,3 +1,4 @@
+import '../widgets/common/app_button_styles.dart';
 import '../utils/name_utils.dart';
 import 'dart:async';
 
@@ -35,6 +36,7 @@ import '../widgets/app_tools.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dropdown.dart';
+import '../widgets/common/app_menu_choice.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/deferred_screen.dart';
 import '../widgets/common/inline_error_card.dart';
@@ -698,24 +700,14 @@ class _ElectivesScreenState extends State<ElectivesScreen>
         trailing:
             _secondary == null
                 ? null
-                : InkWell(
-                  onTap: () {
+                : TextButton(
+                  style: AppButtonStyles.inline,
+                  onPressed: () {
                     _secondary = null;
                     _selectionExpanded = false;
                     _onSelectionChanged();
                   },
-                  borderRadius: AppDesign.innerBorderRadius(context),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      'Clear',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.primary,
-                      ),
-                    ),
-                  ),
+                  child: const Text('Clear'),
                 ),
         child: AppDropdown<BranchInfo>(
           isExpanded: true,
@@ -994,12 +986,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                       state.unavailable > 0 ? 'See all in Catalog' : 'Course Catalog',
                       style: const TextStyle(fontSize: 12),
                     ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 30),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.compact,
-                    ),
+                    style: AppButtonStyles.inline,
                   ),
                 ],
               ),
@@ -1185,25 +1172,15 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   Widget _buildMobilePoolTitle() {
     final current = _pool;
     return PopupMenuButton<int>(
+      clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.buttonBorderRadius(context),
       tooltip: 'Switch elective pool',
+      menuPadding: const EdgeInsets.symmetric(vertical: 4),
       onSelected: (index) => _tabs.animateTo(index),
       itemBuilder:
           (context) => [
             for (final (index, pool) in ElectivePool.values.indexed)
-              PopupMenuItem(
-                value: index,
-                child: Row(
-                  children: [
-                    Icon(
-                      pool == current ? Icons.check_circle_rounded : pool.icon,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(pool.label),
-                  ],
-                ),
-              ),
+              AppMenuChoice(value: index, label: pool.label, icon: pool.icon, selected: pool == current),
           ],
       child: Row(
         mainAxisSize: MainAxisSize.min,

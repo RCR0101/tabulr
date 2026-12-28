@@ -1,0 +1,221 @@
+part of 'home_screen.dart';
+
+extension _EditorPalette on HomeScreenState {
+  void _preserveColours(List<SelectedSection> before, List<SelectedSection> after) {
+    if (!mounted) return;
+    final shared = context.getInheritedWidgetOfExactType<WeekStyle>();
+    final picks = shared?.scope == editor.journal.store.scope
+        ? shared?.colors : weekTools.currentState?.colors;
+    CoursePalette.preserveOnEdit(context, before, after, choices: picks);
+  }
+
+  Future<void> shareTimetable() async {
+    final tt = currentTimetable;
+    if (tt == null) return;
+    if (!authService.isAuthenticated) {
+      ToastService.showInfo('Sign in with Google to share timetables.');
+      return;
+    }
+    if (tt.selectedSections.isEmpty) {
+      ToastService.showWarning('Add some courses before sharing');
+      return;
+    }
+
+    if (await chooseShare(context, tt) != true || !mounted) return;
+    // Assign a persistent shareId if this timetable doesn't have one yet
+    if (tt.shareId == null) {
+      try {
+        await _setShareId(tt, TimetableSharingService().generateShareId());
+      } catch (_) {
+        ToastService.showError('Could not save the link. Review your timetable and try again.');
+        return;
+      }
+    }
+
+    final current = currentTimetable;
+    if (!mounted || current == null || current.id != tt.id || current.shareId == null) return;
+    await ShareTimetableDialog.show(
+      context,
+      current,
+      onNewCode: (code) => _setShareId(
+          currentTimetable?.id == current.id ? currentTimetable! : current, code),
+    );
+  }
+
+  Future<void> _setShareId(Timetable tt, String id) async {
+    final updated = tt.copyWith(shareId: () => id);
+    await timetableService.saveTimetable(updated);
+    if (mounted && currentTimetable == tt) editor.currentTimetable = updated;
+  }
+
+  void _history() {
+    if (currentTimetable == null) return;
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) =>
+        PlanHistoryScreen(editor:editor, repair:(target) => openAddSwap(replacing:true, repair:target))));
+  }
+
+  Widget _registrationAction() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+    child: FilledButton.tonalIcon(
+      onPressed: _register,
+      icon: const Icon(Icons.fact_check_outlined, size: 18),
+      label: const Text('Registration'),
+      style: AppButtonStyles.barAction,
+    ),
+  );
+
+  void _register() {
+    if (currentTimetable == null) return;
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RegistrationScreen(editor:editor)))
+        .then((_) => weekTools.currentState?.reload());
+  }
+
+  Future<void> _offerRecovery() async {
+    final week = currentTimetable;
+    if (week == null) return;
+    final draft = (await editor.journal.entries('draft')).where(
+        (d) => PlanJournal.snapshot(d.week) != PlanJournal.snapshot(week)).firstOrNull;
+    if (draft == null || !mounted || currentTimetable?.id != week.id || hasUnsavedChanges ||
+        PlanJournal.snapshot(draft.week) == PlanJournal.snapshot(week)) { return; }
+    ToastService.showWarning('An unsaved draft is available in Versions & changes.',actionLabel:'Review', onAction: () {
+      if (mounted) _history();
+    });
+  }
+
+  void _showCommandPalette({String initialQuery = ''}) {
+    CommandPalette.show(
+      context,
+      initialQuery: initialQuery,
+      currentScreen: DrawerScreen.timetables,
+      contextEntries: [
+        CommandPaletteEntry(label:'Week preferences',subtitle:'Paint hours to avoid and pick course colours',
+          icon:Icons.grid_on,category:CommandCategory.context,onSelect:()=>weekTools.currentState?.customize()),
+        CommandPaletteEntry(label:'Registration mode',subtitle:'Lock selected sections, mark full sections and test backups',
+          icon:Icons.fact_check_outlined,category:CommandCategory.context,onSelect:_register),
+        CommandPaletteEntry(label:'Versions & changes',subtitle:'Recover a draft, checkpoint or review changes',
+          icon:Icons.history,category:CommandCategory.context,onSelect:_history),
+        CommandPaletteEntry(
+          label: 'TT Generator',
+          subtitle: 'Auto-generate optimal timetables',
+          icon: Icons.auto_awesome_mosaic,
+          category: CommandCategory.context,
+          onSelect: openGenerator,
+        ),
+        CommandPaletteEntry(
+          label: 'Add courses',
+          subtitle: 'Search every course and see it on your week',
+          icon: Icons.swap_horiz,
+          category: CommandCategory.context,
+          onSelect: openAddSwap,
+        ),
+        CommandPaletteEntry(
+          label: 'Add compulsory courses',
+          subtitle: 'Your branch\'s core courses (CDCs)',
+          icon: Icons.school,
+          category: CommandCategory.context,
+          onSelect: autoLoadCDCs,
+        ),
+        if ((currentTimetable?.selectedSections.isNotEmpty ?? false)) ...[
+          CommandPaletteEntry(
+            label: 'Replace a course',
+            subtitle: 'A section is full, or a course has to go',
+            icon: Icons.find_replace,
+            category: CommandCategory.context,
+            onSelect: () => openAddSwap(replacing: true),
+          ),
+          CommandPaletteEntry(
+            label: 'Clear timetable',
+            subtitle: 'Remove all courses from this timetable',
+            icon: Icons.delete_sweep,
+            category: CommandCategory.context,
+            onSelect: clearTimetable,
+          ),
+        ],
+        if (hasUnsavedChanges && !isSaving)
+          CommandPaletteEntry(
+            label: 'Save timetable',
+            subtitle: 'Save current changes',
+            icon: Icons.save,
+            category: CommandCategory.context,
+            shortcut: PlatformShortcuts.save(context),
+            onSelect: saveTimetable,
+          ),
+        if (undoRedoService.canUndo)
+          CommandPaletteEntry(
+            label: 'Undo',
+            subtitle: undoRedoService.undoDescription ?? 'Undo last change',
+            icon: Icons.undo,
+            category: CommandCategory.context,
+            shortcut: PlatformShortcuts.undo(context),
+            onSelect: undo,
+          ),
+        if (undoRedoService.canRedo)
+          CommandPaletteEntry(
+            label: 'Redo',
+            subtitle: undoRedoService.redoDescription ?? 'Redo last change',
+            icon: Icons.redo,
+            category: CommandCategory.context,
+            shortcut: PlatformShortcuts.redo(context),
+            onSelect: redo,
+          ),
+        CommandPaletteEntry(
+          label: 'Share timetable',
+          subtitle: 'Share via code',
+          icon: Icons.share,
+          category: CommandCategory.context,
+          onSelect: shareTimetable,
+        ),
+        CommandPaletteEntry(
+          label: 'Export as image',
+          subtitle: 'Save timetable as PNG',
+          icon: Icons.image,
+          category: CommandCategory.context,
+          onSelect:
+              () => exportTimetableToPng(
+                context,
+                currentTimetable,
+                timetableService,
+              ),
+        ),
+        CommandPaletteEntry(
+          label: 'Export to Calendar',
+          subtitle: 'Save as .ics file',
+          icon: Icons.calendar_today,
+          category: CommandCategory.context,
+          onSelect: () => exportTimetableToIcs(context, currentTimetable),
+        ),
+        CommandPaletteEntry(
+          label: 'Live calendar link',
+          subtitle: 'Subscribe so your calendar updates itself',
+          icon: Icons.event_repeat_rounded,
+          category: CommandCategory.context,
+          onSelect: () => showLiveCalendarLink(context, currentTimetable),
+        ),
+        CommandPaletteEntry(
+          label: 'Export timetable file',
+          subtitle: 'Save as .tt file',
+          icon: Icons.file_upload,
+          category: CommandCategory.context,
+          onSelect: () => exportTimetableToFile(context, currentTimetable),
+        ),
+        CommandPaletteEntry(
+          label: 'Import timetable file',
+          subtitle: 'Load from .tt file',
+          icon: Icons.file_download,
+          category: CommandCategory.context,
+          onSelect: importFromTT,
+        ),
+      ],
+      activePlan: currentTimetable,
+      onRepair:
+          (target, query) =>
+              openAddSwap(replacing: true, repair: target, query: query),
+      onNavigate: navigateToShellScreen,
+      selectionLink: selectionLink,
+      onToggleTheme: () => ThemeSelectorDialog.show(context),
+      onReplayTour:
+          () => TutorialService().showEditorTutorial(context, force: true),
+      onSignOut: logout,
+    );
+  }
+}

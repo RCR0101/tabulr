@@ -23,8 +23,11 @@ class TimetableEditorScreen extends StatefulWidget {
   final String timetableId;
   final Timetable? initialTimetable;
 
+  final ({String code, String id})? initialRepair;
+
   const TimetableEditorScreen({
     super.key,
+    this.initialRepair,
     required this.timetableId,
     this.initialTimetable,
   });
@@ -146,6 +149,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
     return AppDialog.confirmLeave(
       context: context,
       message: 'This timetable has changes you haven\'t saved.',
+      onDiscard: () => _editorKey.currentState?.editor.discardDraft(),
       save: () async {
         final editor = _editorKey.currentState;
         return editor != null && await editor.saveTimetable();
@@ -189,6 +193,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
       child: HomeScreen(
         key: _editorKey,
         timetable: _timetable!,
+        initialRepair: widget.initialRepair,
         onUnsavedChangesChanged: _onUnsavedChangesChanged,
       ),
     );

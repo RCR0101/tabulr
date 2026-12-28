@@ -1,3 +1,4 @@
+import '../widgets/common/app_dialog.dart';
 import 'package:flutter/material.dart';
 import '../models/academic_record.dart';
 import '../models/course.dart';
@@ -29,7 +30,8 @@ class MinorsScreen extends StatefulWidget {
   /// an add button.
   final TimetableSelectionLink? selectionLink;
 
-  const MinorsScreen({super.key, this.selectionLink});
+  final String? initialMinorId;
+  const MinorsScreen({super.key, this.selectionLink, this.initialMinorId});
 
   @override
   State<MinorsScreen> createState() => _MinorsScreenState();
@@ -60,6 +62,11 @@ class _MinorsScreenState extends State<MinorsScreen> {
   void initState() {
     super.initState();
     _future = _service.getMinors();
+    if (widget.initialMinorId case final id?) {
+      _expanded.add(id);
+      final minor = _service.cached.where((m) => m.id == id).firstOrNull;
+      if (minor != null) _search.text = _query = minor.name;
+    }
   }
 
   int? _recordRevision;
@@ -83,10 +90,8 @@ class _MinorsScreenState extends State<MinorsScreen> {
   /// Sections for one course, in a sheet.
   void _openSections(Course course) {
     final link = widget.selectionLink!;
-    showModalBottomSheet<void>(
+    AppDialog.sheet<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
       builder:
           (context) => SafeArea(
             child: SizedBox(

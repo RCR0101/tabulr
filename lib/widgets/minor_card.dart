@@ -1,3 +1,4 @@
+import 'common/app_action_row.dart';
 import 'package:flutter/material.dart';
 
 import '../models/academic_record.dart';
@@ -68,94 +69,89 @@ class MinorCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            button: true,
+          AppActionRow(
             expanded: open,
-            child: InkWell(
-              onTap: onToggle,
-              borderRadius: AppDesign.cardBorderRadius(context),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            onTap: onToggle,
+            borderRadius: AppDesign.cardBorderRadius(context),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            minor.name,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                    Expanded(
+                      child: Text(
+                        minor.name,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                        const SizedBox(width: 12),
-                        AnimatedRotation(
-                          turns: open ? 0.5 : 0,
-                          duration:
-                              still ? Duration.zero : AppDesign.motionFast,
-                          child: Icon(
-                            Icons.expand_more_rounded,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    _slots(context),
-                    const SizedBox(height: 10),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          if (progress.hasStarted)
-                            TextSpan(
-                              text:
-                                  done
-                                      ? 'All courses done  ·  '
-                                      : '${progress.clearedCount} of $_needed '
-                                          'done  ·  ',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color:
-                                    done
-                                        ? AppDesign.success(context)
-                                        : scheme.onSurface,
-                              ),
-                            ),
-                          TextSpan(text: _shape),
-                        ],
                       ),
-                      style: theme.textTheme.bodyMedium?.copyWith(
+                    ),
+                    const SizedBox(width: 12),
+                    AnimatedRotation(
+                      turns: open ? 0.5 : 0,
+                      duration:
+                          still ? Duration.zero : AppDesign.motionFast,
+                      child: Icon(
+                        Icons.expand_more_rounded,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    if (minor.description.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        minor.description,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ],
-                    if (!open && _core.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            const TextSpan(
-                              text: 'Core  ',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            TextSpan(text: _core.join(', ')),
-                          ],
-                        ),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
-              ),
+                const SizedBox(height: 10),
+                _slots(context),
+                const SizedBox(height: 10),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      if (progress.hasStarted)
+                        TextSpan(
+                          text:
+                              done
+                                  ? 'All courses done  ·  '
+                                  : '${progress.clearedCount} of $_needed '
+                                      'done  ·  ',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color:
+                                done
+                                    ? AppDesign.success(context)
+                                    : scheme.onSurface,
+                          ),
+                        ),
+                      TextSpan(text: _shape),
+                    ],
+                  ),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                if (minor.description.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    minor.description,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
+                if (!open && _core.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(
+                          text: 'Core  ',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        TextSpan(text: _core.join(', ')),
+                      ],
+                    ),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           AnimatedSize(

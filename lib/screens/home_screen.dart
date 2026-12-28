@@ -1,3 +1,11 @@
+import '../widgets/common/app_button_styles.dart';
+import '../widgets/availability_dialog.dart';
+import '../widgets/timetable/week_tools.dart';
+import '../widgets/timetable/course_palette.dart';
+import '../services/core/registration.dart';
+import '../services/core/plan_journal.dart';
+import 'plan_history_screen.dart';
+import 'registration_screen.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -62,6 +70,9 @@ import '../widgets/timetable_stats_panel.dart';
 import '../widgets/timetable_widget.dart';
 import '../widgets/tutorial_service.dart';
 
+part 'editor_palette.dart';
+part 'editor_toolbar.dart';
+
 /// Ctrl/Cmd+Z, left alone while a text box has focus: it has its own undo.
 class _UndoKeys extends SingleActivator {
   const _UndoKeys({super.control, super.meta, super.shift})
@@ -83,8 +94,11 @@ class HomeScreen extends StatefulWidget {
   @visibleForTesting
   final TimetableService? timetableService;
 
+  final ({String code, String id})? initialRepair;
+
   const HomeScreen({
     super.key,
+    this.initialRepair,
     this.timetable,
     this.onUnsavedChangesChanged,
     this.timetableService,
@@ -102,6 +116,9 @@ class HomeScreenState extends State<HomeScreen> {
   final UserSettingsService userSettingsService = UserSettingsService();
   final GlobalKey timetableKey = GlobalKey();
   List<Course> filteredCourses = [];
+  String _lastSearch = '';
+  CourseFilters _lastFilters = const CourseFilters();
+  final _courseScroll = PageStorageBucket();
   bool _isLoading = true;
 
   // Bumped per timetable load; a stale campus-change reload that finishes late
@@ -113,6 +130,7 @@ class HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    CommandPaletteActions.restoreRecents();
     HardwareKeyboard.instance.addHandler(_handleGlobalCommandPaletteKey);
     _loadAcademicRecord();
     loadElectivePools();
@@ -124,10 +142,17 @@ class HomeScreenState extends State<HomeScreen> {
       filteredCourses = currentTimetable!.availableCourses;
       _isLoading = false;
     }
+    if (!_isStandalone && widget.initialRepair == null) _offerRecovery();
+    final repair = widget.initialRepair;
+    if (repair != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) openAddSwap(replacing: true, repair: repair);
+      });
+    }
     initializeUserSettings();
     // Robust auto-start (survives the cold-start auth/layout race); recovers the
     // Tools menu spotlight for users who skipped the full editor tour.
-    TutorialService().autoStartEditor(context, isMounted: () => mounted);
+    if (repair == null) TutorialService().autoStartEditor(context, isMounted: () => mounted);
   }
 
   @override
@@ -137,8 +162,13 @@ class HomeScreenState extends State<HomeScreen> {
         widget.timetable != null &&
         !identical(widget.timetable, oldWidget.timetable)) {
       setState(() {
+        if (widget.timetable!.id != oldWidget.timetable?.id) {
+          _lastSearch = '';
+          _lastFilters = const CourseFilters();
+          _includeSectionless = false;
+        }
         editor.currentTimetable = widget.timetable;
-        filteredCourses = currentTimetable!.availableCourses;
+        filteredCourses = _lastFilters.apply(currentTimetable!.availableCourses, _lastSearch, _electivePools);
       });
     }
   }
@@ -206,8 +236,9 @@ class HomeScreenState extends State<HomeScreen> {
             clashWarnings: [],
             creditBasis: currentTimetable!.creditBasis,
             term: term.isEmpty ? null : term,
-          );
-          filteredCourses = newCourses;
+          )..cloudRevision = currentTimetable!.cloudRevision;
+          weekTools.currentState?.reload();
+          filteredCourses = _lastFilters.apply(newCourses, _lastSearch, _electivePools);
         });
         markUnsaved(true);
         ToastService.showInfo(
@@ -258,6 +289,7 @@ class HomeScreenState extends State<HomeScreen> {
         filteredCourses = timetable.availableCourses;
         _isLoading = false;
       });
+      _offerRecovery();
       TimetableChangesNotice.notify(context, timetable.reconciliation);
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
@@ -278,6 +310,7 @@ class HomeScreenState extends State<HomeScreen> {
       pageLeaveWarning.enableWarning(value);
     },
     onCourseAdded: _warnAboutPrerequisites,
+    onSelectionEdited: _preserveColours,
     onError: showErrorDialog,
   )..addListener(_editorChanged);
 
@@ -373,138 +406,8 @@ class HomeScreenState extends State<HomeScreen> {
 
   // Handled at the keyboard level so Cmd/Ctrl+K still works once focus has left
   // the editor. Only the topmost route responds.
-  bool _handleGlobalCommandPaletteKey(KeyEvent event) {
-    if (!mounted) return false;
-    if (event is! KeyDownEvent) return false;
-    if (event.logicalKey != LogicalKeyboardKey.keyK) return false;
-    final keyboard = HardwareKeyboard.instance;
-    if (!keyboard.isMetaPressed && !keyboard.isControlPressed) return false;
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isCurrent) return false;
-    _showCommandPalette();
-    return true;
-  }
-
-  void _showCommandPalette() {
-    CommandPalette.show(
-      context,
-      currentScreen: DrawerScreen.timetables,
-      contextEntries: [
-        CommandPaletteEntry(
-          label: 'TT Generator',
-          subtitle: 'Auto-generate optimal timetables',
-          icon: Icons.auto_awesome_mosaic,
-          category: CommandCategory.context,
-          onSelect: openGenerator,
-        ),
-        CommandPaletteEntry(
-          label: 'Add courses',
-          subtitle: 'Search every course and see it on your week',
-          icon: Icons.swap_horiz,
-          category: CommandCategory.context,
-          onSelect: openAddSwap,
-        ),
-        CommandPaletteEntry(
-          label: 'Add compulsory courses',
-          subtitle: 'Your branch\'s core courses (CDCs)',
-          icon: Icons.school,
-          category: CommandCategory.context,
-          onSelect: autoLoadCDCs,
-        ),
-        if ((currentTimetable?.selectedSections.isNotEmpty ?? false)) ...[
-          CommandPaletteEntry(
-            label: 'Replace a course',
-            subtitle: 'A section is full, or a course has to go',
-            icon: Icons.find_replace,
-            category: CommandCategory.context,
-            onSelect: () => openAddSwap(replacing: true),
-          ),
-          CommandPaletteEntry(
-            label: 'Clear timetable',
-            subtitle: 'Remove all courses from this timetable',
-            icon: Icons.delete_sweep,
-            category: CommandCategory.context,
-            onSelect: clearTimetable,
-          ),
-        ],
-        if (hasUnsavedChanges && !isSaving)
-          CommandPaletteEntry(
-            label: 'Save timetable',
-            subtitle: 'Save current changes',
-            icon: Icons.save,
-            category: CommandCategory.context,
-            shortcut: PlatformShortcuts.save(context),
-            onSelect: saveTimetable,
-          ),
-        if (undoRedoService.canUndo)
-          CommandPaletteEntry(
-            label: 'Undo',
-            subtitle: undoRedoService.undoDescription ?? 'Undo last change',
-            icon: Icons.undo,
-            category: CommandCategory.context,
-            shortcut: PlatformShortcuts.undo(context),
-            onSelect: undo,
-          ),
-        if (undoRedoService.canRedo)
-          CommandPaletteEntry(
-            label: 'Redo',
-            subtitle: undoRedoService.redoDescription ?? 'Redo last change',
-            icon: Icons.redo,
-            category: CommandCategory.context,
-            shortcut: PlatformShortcuts.redo(context),
-            onSelect: redo,
-          ),
-        CommandPaletteEntry(
-          label: 'Share timetable',
-          subtitle: 'Share via code',
-          icon: Icons.share,
-          category: CommandCategory.context,
-          onSelect: shareTimetable,
-        ),
-        CommandPaletteEntry(
-          label: 'Export as image',
-          subtitle: 'Save timetable as PNG',
-          icon: Icons.image,
-          category: CommandCategory.context,
-          onSelect: () => exportTimetableToPng(context, currentTimetable, timetableService),
-        ),
-        CommandPaletteEntry(
-          label: 'Export to Calendar',
-          subtitle: 'Save as .ics file',
-          icon: Icons.calendar_today,
-          category: CommandCategory.context,
-          onSelect: () => exportTimetableToIcs(context, currentTimetable),
-        ),
-        CommandPaletteEntry(
-          label: 'Live calendar link',
-          subtitle: 'Subscribe so your calendar updates itself',
-          icon: Icons.event_repeat_rounded,
-          category: CommandCategory.context,
-          onSelect: () => showLiveCalendarLink(context, currentTimetable),
-        ),
-        CommandPaletteEntry(
-          label: 'Export timetable file',
-          subtitle: 'Save as .tt file',
-          icon: Icons.file_upload,
-          category: CommandCategory.context,
-          onSelect: () => exportTimetableToFile(context, currentTimetable),
-        ),
-        CommandPaletteEntry(
-          label: 'Import timetable file',
-          subtitle: 'Load from .tt file',
-          icon: Icons.file_download,
-          category: CommandCategory.context,
-          onSelect: importFromTT,
-        ),
-      ],
-      onNavigate: navigateToShellScreen,
-      selectionLink: selectionLink,
-      onToggleTheme: () => ThemeSelectorDialog.show(context),
-      onReplayTour:
-          () => TutorialService().showEditorTutorial(context, force: true),
-      onSignOut: logout,
-    );
-  }
+  bool _handleGlobalCommandPaletteKey(KeyEvent event) =>
+      mounted && CommandPaletteActions.handleKey(context, event, _showCommandPalette);
 
   Widget wrapWithKeyboardShortcuts(Widget child) {
     return CallbackShortcuts(
@@ -561,6 +464,8 @@ class HomeScreenState extends State<HomeScreen> {
     final tt = currentTimetable;
     if (tt == null) return;
     setState(() {
+      _lastSearch = query;
+      _lastFilters = filters;
       _includeSectionless = filters.includeSectionless;
       filteredCourses = filters.apply(
         tt.availableCourses,
@@ -619,9 +524,8 @@ class HomeScreenState extends State<HomeScreen> {
 
     try {
       final autoLoadService = AutoLoadCDCService();
-      final result = await AppDialog.open<AutoLoadCDCResult>(
-        context: context,
-        builder: (_) => const AutoLoadCDCDialog(),
+      final result = await AutoLoadCDCDialog.forTimetable(
+        context, tt.availableCourses, term: tt.term,
       );
 
       if (!mounted) return;
@@ -678,38 +582,6 @@ class HomeScreenState extends State<HomeScreen> {
         showErrorDialog('Error clearing timetable: $e');
       }
     }
-  }
-
-  Future<void> shareTimetable() async {
-    final tt = currentTimetable;
-    if (tt == null) return;
-    if (!authService.isAuthenticated) {
-      ToastService.showInfo('Sign in with Google to share timetables.');
-      return;
-    }
-    if (tt.selectedSections.isEmpty) {
-      ToastService.showWarning('Add some courses before sharing');
-      return;
-    }
-
-    // Assign a persistent shareId if this timetable doesn't have one yet
-    if (tt.shareId == null) {
-      await _setShareId(tt, TimetableSharingService().generateShareId());
-    }
-
-    final current = currentTimetable!;
-    if (!mounted) return;
-    await ShareTimetableDialog.show(
-      context,
-      current,
-      onNewCode: (code) => _setShareId(current, code),
-    );
-  }
-
-  Future<void> _setShareId(Timetable tt, String id) async {
-    final updated = tt.copyWith(shareId: () => id);
-    if (mounted) editor.currentTimetable = updated;
-    await timetableService.saveTimetable(updated);
   }
 
   void showErrorDialog(String message) {
@@ -788,14 +660,23 @@ class HomeScreenState extends State<HomeScreen> {
   }
 
   /// [replacing] opens it on replacing a course instead of adding one.
-  Future<void> openAddSwap({bool replacing = false}) async {
+  Future<void> openAddSwap({
+    bool replacing = false,
+    RepairTarget? repair,
+    String? query,
+  }) async {
     final tt = currentTimetable;
     if (tt == null) return;
 
-    await Navigator.push(
+    final registration = Registration(tt);
+    await registration.load();
+    if (!mounted || currentTimetable != tt) return;
+    final escaped = await Navigator.push<bool>(
       context,
-      FadeSlidePageRoute(
+      FadeSlidePageRoute<bool>(
         page: AddSwapScreen(
+          initialRepair: repair,
+          registration: registration,
           timetable: tt,
           // Not coursesInBasis: a filter left on in the editor would hide
           // courses here with nothing on screen saying so.
@@ -805,7 +686,17 @@ class HomeScreenState extends State<HomeScreen> {
           ],
           record: _academicRecord,
           allowSectionClash: () => allowSectionClash,
-          onReplace: sectionShuffle,
+          onReplace: (sections) {
+            if (!identical(tt, currentTimetable)) {
+              ToastService.showError('The timetable changed. Reopen Replace to review it.');
+              return false;
+            }
+            if (!registration.allows(sections)) {
+              ToastService.showInfo('Review locked or full sections in Registration mode.');
+              return false;
+            }
+            return sectionShuffle(sections);
+          },
           shortlist: UserSettingsService().electiveShortlist,
           backups: UserSettingsService().electiveBackups,
           onBackupsChanged: UserSettingsService().setElectiveBackups,
@@ -823,6 +714,9 @@ class HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+    if (escaped == true && mounted && repair != null) {
+      _showCommandPalette(initialQuery: query ?? '${repair.code} ${repair.id} full');
+    }
   }
 
   // -- Shared helpers --
@@ -911,7 +805,9 @@ class HomeScreenState extends State<HomeScreen> {
   Widget buildCoursesPanel({VoidCallback? onPanelChanged}) {
     final tt = currentTimetable!;
     final scheme = Theme.of(context).colorScheme;
-    return Material(
+    return PageStorage(bucket: _courseScroll, child: KeyedSubtree(
+      key: PageStorageKey('course-panel-${tt.campus.code}-${tt.id}'),
+      child: Material(
       color: scheme.surface,
       child: Column(
         children: [
@@ -920,6 +816,8 @@ class HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
             child: SearchFilterWidget(
               key: TutorialKeys.courseSearch,
+              initialQuery: _lastSearch,
+              initialFilters: _lastFilters,
               onSearchChanged: (query, filters) {
                 onSearchChanged(query, filters);
                 onPanelChanged?.call();
@@ -961,9 +859,10 @@ class HomeScreenState extends State<HomeScreen> {
           if (ResponsiveService.isDesktop(context)) BuildActionsBar(onAddSwap: openAddSwap, onGenerate: openGenerator),
         ],
       ),
-    );
+    )));
   }
 
+  final weekTools = GlobalKey<WeekToolsState>();
   Widget buildTimetablePanel() {
     final tt = currentTimetable!;
     final isMobile =
@@ -989,7 +888,7 @@ class HomeScreenState extends State<HomeScreen> {
               children: [
                 Positioned.fill(child: RepaintBoundary(
               key: timetableKey,
-              child: TimetableWidget(
+              child: WeekTools(key:weekTools,editor:editor,child:TimetableWidget(
                 timetableSlots: timetableService.generateTimetableSlots(
                   tt.selectedSections,
                   tt.availableCourses,
@@ -1024,11 +923,16 @@ class HomeScreenState extends State<HomeScreen> {
                   );
                 },
                 availableCourses: tt.availableCourses,
+                campusCode: tt.campus.code,
                 selectedSections: tt.selectedSections,
                 creditBasis: tt.creditBasis,
                 onCreditBasisChanged: setCreditBasis,
                 onReplace: () => openAddSwap(replacing: true),
-                onSwitchSection: addSection,
+                onSwitchSection: (code,id){
+                  final target=tt.availableCourses.firstWhere((c)=>c.courseCode==code).sections.firstWhere((s)=>s.sectionId==id);
+                  final old=tt.selectedSections.firstWhere((s)=>s.courseCode==code && s.section.type==target.type);
+                  weekTools.currentState?.swap(code,old.sectionId,id);
+                },
                 onUndo: isMobile ? undo : null,
                 onRedo: isMobile ? redo : null,
                 canUndo: isMobile && undoRedoService.canUndo,
@@ -1039,7 +943,7 @@ class HomeScreenState extends State<HomeScreen> {
                 allowCreditBypass: allowCreditBypass,
                 currentCredits: editor.currentTotalCredits(),
                 onBypassChanged: setBypassAllowed,
-              ),
+              )),
             )),
                 // Outside the RepaintBoundary, so exports never include it.
                 if (tt.selectedSections.isEmpty)
@@ -1071,258 +975,6 @@ class HomeScreenState extends State<HomeScreen> {
       onUndo: undo,
       onReplaceCourse: () => openAddSwap(replacing: true),
     );
-  }
-
-  Widget buildEditorTitle({required bool standalone}) {
-    if (standalone) return AppDesign.appLogo(context, height: 32);
-
-    final scheme = Theme.of(context).colorScheme;
-    final compact = !ResponsiveService.isDesktop(context);
-    final status =
-        isSaving
-            ? 'Saving'
-            : hasUnsavedChanges
-            ? 'Unsaved'
-            : 'Saved';
-    final statusColor =
-        isSaving || hasUnsavedChanges
-            ? scheme.primary
-            : AppDesign.success(context);
-
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: currentTimetable!.name),
-          if (!compact)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: statusColor,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      status,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-  }
-
-  List<Widget> buildCommonActions() {
-    final isCompactLayout = !ResponsiveService.isDesktop(context);
-    return [
-      IconButton(
-        key: TutorialKeys.commandPalette,
-        icon: const Icon(Icons.search_rounded),
-        onPressed: _showCommandPalette,
-        tooltip: isCompactLayout
-            ? 'Search actions'
-            : 'Search actions  ·  ${PlatformShortcuts.commandPalette(context)}',
-      ),
-      if (!isCompactLayout) ...[
-        IconButton(
-          onPressed: undoRedoService.canUndo ? undo : null,
-          icon: const Icon(Icons.undo_rounded),
-          tooltip: undoRedoService.undoDescription ??
-              'Undo (${PlatformShortcuts.undo(context)})',
-        ),
-        IconButton(
-          onPressed: undoRedoService.canRedo ? redo : null,
-          icon: const Icon(Icons.redo_rounded),
-          tooltip: undoRedoService.redoDescription ??
-              'Redo (${PlatformShortcuts.redo(context)})',
-        ),
-      ],
-      if (!isCompactLayout)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          child: FilledButton.icon(
-            key: const ValueKey('editor-save'),
-            onPressed: hasUnsavedChanges && !isSaving ? saveTimetable : null,
-            icon:
-                isSaving
-                    ? const SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                    : Icon(
-                      hasUnsavedChanges ? Icons.save_outlined : Icons.check,
-                      size: 17,
-                    ),
-            label: Text(
-              isSaving
-                  ? 'Saving'
-                  : hasUnsavedChanges
-                  ? 'Save'
-                  : 'Saved',
-            ),
-            style: FilledButton.styleFrom(
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-            ),
-          ),
-        ),
-      if (!isCompactLayout) ...[
-        CampusSelectorWidget(
-          key: TutorialKeys.campusSelector,
-          confirmSwitch: () => confirmCampusSwitch(),
-          onCampusChanged: onCampusChanged,
-        ),
-        PopupMenuButton<String>(
-          icon: const Icon(Icons.download_rounded),
-          tooltip: 'Export & calendar sync',
-          onSelected: (value) {
-            switch (value) {
-              case 'import_tt':
-                importFromTT();
-                break;
-              case 'export_tt':
-                exportTimetableToFile(context, currentTimetable);
-                break;
-              case 'export_ics':
-                exportTimetableToIcs(context, currentTimetable);
-                break;
-              case 'calendar_feed':
-                showLiveCalendarLink(context, currentTimetable);
-                break;
-              case 'export_png':
-                exportTimetableToPng(context, currentTimetable, timetableService);
-                break;
-            }
-          },
-          itemBuilder:
-              (context) => [
-                _menuRow('export_ics', Icons.calendar_today_outlined, 'Export calendar (.ics)'),
-                if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
-                  _menuRow('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
-                _menuRow('export_png', Icons.image_outlined, 'Export image (.png)'),
-                const PopupMenuDivider(),
-                _menuRow('import_tt', Icons.file_download_outlined, 'Import .tt file'),
-                _menuRow('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
-              ],
-        ),
-        IconButton(
-          key: TutorialKeys.shareButton,
-          icon: const Icon(Icons.ios_share_rounded),
-          onPressed: shareTimetable,
-          tooltip: 'Share timetable',
-        ),
-      ],
-      PopupMenuButton<String>(
-        key: TutorialKeys.toolsMenu,
-        icon: const Icon(Icons.more_horiz_rounded),
-        tooltip: 'Editor menu',
-        onSelected: (value) {
-          final tool = AppTools.byName(value);
-          if (tool != null) {
-            openTool(tool);
-            return;
-          }
-          switch (value) {
-            case 'share':
-              shareTimetable();
-              break;
-            case 'page_info':
-              PageInfoHelper.show(context, PageInfoHelper.timetableCreator);
-              break;
-            case 'appearance':
-              ThemeSelectorDialog.show(context);
-              break;
-            case 'import_tt':
-              importFromTT();
-              break;
-            case 'export_tt':
-              exportTimetableToFile(context, currentTimetable);
-              break;
-            case 'export_ics':
-              exportTimetableToIcs(context, currentTimetable);
-              break;
-            case 'calendar_feed':
-              showLiveCalendarLink(context, currentTimetable);
-              break;
-            case 'export_png':
-              exportTimetableToPng(context, currentTimetable, timetableService);
-              break;
-            case 'logout':
-              logout();
-              break;
-            case 'github':
-              openGitHub();
-              break;
-          }
-        },
-        itemBuilder:
-            (context) => [
-              if (isCompactLayout) ...[
-                CampusSelectorWidget.menuEntry<String>(
-                  context,
-                  confirmSwitch: () => confirmCampusSwitch(),
-                  onCampusChanged: onCampusChanged,
-                ),
-                _menuRow('share', Icons.ios_share_rounded, 'Share timetable'),
-              ],
-              _menuRow('page_info', Icons.info_outline_rounded, 'About this editor'),
-              for (final info in AppTools.editorMenu)
-                PopupMenuItem(
-                  value: info.tool.name,
-                  child: ListTile(
-                    leading: Icon(info.icon),
-                    title: Text(info.label),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              if (isCompactLayout) ...[
-                const PopupMenuDivider(),
-                _menuRow('import_tt', Icons.file_download_outlined, 'Import .tt file'),
-                _menuRow('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
-                _menuRow('export_ics', Icons.calendar_today_outlined, 'Export calendar'),
-                if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
-                  _menuRow('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
-                _menuRow('export_png', Icons.image_outlined, 'Export image'),
-              ],
-              const PopupMenuDivider(),
-              _menuRow('appearance', Icons.palette_outlined, 'Appearance'),
-              // Guests sign in the same way: leaving guest mode opens the
-              // sign-in page.
-              if (authService.isAuthenticated || authService.isGuest)
-                PopupMenuItem(
-                  value: 'logout',
-                  child: ListTile(
-                    leading: Icon(
-                      authService.isGuest
-                          ? Icons.login_rounded
-                          : Icons.logout_rounded,
-                    ),
-                    title: Text(authService.isGuest ? 'Sign in' : 'Sign out'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              _menuRow('github', Icons.star_border_rounded, 'Star on GitHub'),
-            ],
-      ),
-      const SizedBox(width: 6),
-    ];
   }
 
   Widget buildBodyLayout(bool isWideScreen) {
@@ -1407,6 +1059,7 @@ class HomeScreenState extends State<HomeScreen> {
           unsaved: hasUnsavedChanges,
           saving: isSaving,
           onCourses: _showMobileCourses,
+          onRegister: currentTimetable?.selectedSections.isNotEmpty == true ? _register : null,
           onBuild: () => _showMobileBuildActions(context),
           onSave: saveTimetable,
         ),
@@ -1419,11 +1072,9 @@ class HomeScreenState extends State<HomeScreen> {
     // The sheet is a separate route, so editor setState calls do not rebuild it.
     final revision = ValueNotifier<int>(0);
     try {
-      await showModalBottomSheet<void>(
+      await AppDialog.sheet<void>(
         context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: scheme.surface,
+        showDragHandle: false,
         builder:
             (sheetContext) => ValueListenableBuilder<int>(
               valueListenable: revision,
@@ -1479,11 +1130,7 @@ class HomeScreenState extends State<HomeScreen> {
       );
     } finally {
       revision.dispose();
-      // A reopened sheet has a fresh, blank search field; its results must match.
-      final tt = currentTimetable;
-      if (mounted && tt != null) {
-        setState(() => filteredCourses = tt.availableCourses);
-      }
+
     }
   }
 
@@ -1557,7 +1204,7 @@ class HomeScreenState extends State<HomeScreen> {
         await timetableService.saveTimetable(updatedImportedTimetable);
 
         if (!mounted) return;
-        filteredCourses = updatedImportedTimetable.availableCourses;
+        filteredCourses = _lastFilters.apply(updatedImportedTimetable.availableCourses, _lastSearch, _electivePools);
         editor.currentTimetable = updatedImportedTimetable;
         // Those steps belong to the timetable this one replaced.
         undoRedoService.clear();
@@ -1580,6 +1227,7 @@ class HomeScreenState extends State<HomeScreen> {
       final leave = await AppDialog.confirmLeave(
         context: context,
         message: 'This timetable has changes you haven\'t saved.',
+        onDiscard: editor.discardDraft,
         verb: guest ? 'sign in' : 'sign out',
         save: saveTimetable,
       );

@@ -14,11 +14,6 @@ const _utilsUsingUi = {
 
 const _maxLines = 1400;
 
-const _longFiles = {
-  'lib/screens/home_screen.dart': 1673,
-  'lib/widgets/command_palette.dart': 1675,
-};
-
 const _ui = ['lib/screens', 'lib/widgets'];
 
 final _usesUi = RegExp(
@@ -65,6 +60,35 @@ void main() {
     );
   });
 
+  test('route presentation, dropdowns and tabs stay in shared controls', () {
+    final rawCalls = uses(
+      _ui,
+      RegExp(
+        r'\b(?:showDialog|showAdaptiveDialog|showModalBottomSheet|DropdownButton(?:FormField)?|TabBar)\s*(?:<[^;()]*>)?\s*\(',
+      ),
+    );
+    expect(
+      rawCalls.where((line) => !line.startsWith('lib/widgets/common/')),
+      isEmpty,
+      reason:
+          'Use AppDialog, AppDropdown or AppTabBar. Add reusable variants in widgets/common.',
+    );
+  });
+
+  test('UI delegates local storage to services', () {
+    expect(
+      uses(
+        _ui,
+        RegExp(
+          r'package:shared_preferences/|\bSharedPreferences(?:Async|WithCache)?\.',
+        ),
+      ),
+      isEmpty,
+      reason:
+          'Use StudentStore for student records or a typed data service for local settings.',
+    );
+  });
+
   test('screens and widgets reach Firestore through a service', () {
     expect(
       uses(_ui, RegExp(r'FirebaseFirestore\s*\.\s*instance')),
@@ -89,31 +113,18 @@ void main() {
     );
   });
 
-  test('long files only get shorter', () {
-    final lengths = {
-      for (final f in dartFiles(['lib'])) f.path: f.readAsLinesSync().length,
-    };
+  test('all libraries and parts stay within the file size limit', () {
+    final oversized = <String>[];
+    for (final file in dartFiles(['lib'])) {
+      final lines = file.readAsLinesSync().length;
+      if (lines > _maxLines) oversized.add('${file.path} has $lines lines');
+    }
     expect(
-      [
-        for (final MapEntry(key: path, value: n) in lengths.entries)
-          if (n > (_longFiles[path] ?? _maxLines))
-            '$path has $n lines, the limit is ${_longFiles[path] ?? _maxLines}',
-      ],
+      oversized,
       isEmpty,
       reason:
-          'Move a dialog, a section or the logic into its own file. Do not '
-          'raise the limit.',
-    );
-    expect(
-      [
-        for (final MapEntry(key: path, value: limit) in _longFiles.entries)
-          if ((lengths[path] ?? 0) <= _maxLines)
-            '$path: take it off the list'
-          else if (lengths[path]! < limit - 50)
-            '$path: lower its limit to ${lengths[path]}',
-      ],
-      isEmpty,
-      reason: 'These files got shorter. Update _longFiles in this test.',
+          'Keep files within $_maxLines lines. Extract a dialog, a section '
+          'or its logic into a separate file.',
     );
   });
 }

@@ -1,3 +1,5 @@
+import 'common/app_action_row.dart';
+import '../services/ui/toast_service.dart';
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
@@ -159,35 +161,14 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
     final scheme = Theme.of(context).colorScheme;
     final ascending = _sortDirection == SortDirection.ascending;
 
-    Widget field(SortColumn column, String label) {
-      final selected = _sortColumn == column;
-      return Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: Material(
-          color: selected
-              ? scheme.primary.withValues(alpha: 0.14)
-              : Colors.transparent,
-          borderRadius: AppDesign.cardBorderRadius(context),
-          child: InkWell(
-            borderRadius: AppDesign.cardBorderRadius(context),
-            onTap: () => setState(() => _sortColumn = column),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected
-                      ? scheme.primary
-                      : scheme.onSurface.withValues(alpha: 0.65),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+    Widget field(SortColumn column, String label) => Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: AppChoiceButton(
+        label: label,
+        selected: _sortColumn == column,
+        onTap: () => setState(() => _sortColumn = column),
+      ),
+    );
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -202,26 +183,14 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
         const SizedBox(width: 4),
         // Direction is its own button, so reversing never depends on which
         // field happens to be active.
-        Tooltip(
-          message: ascending ? 'Ascending' : 'Descending',
-          child: Material(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
-            borderRadius: AppDesign.cardBorderRadius(context),
-            child: InkWell(
-              borderRadius: AppDesign.cardBorderRadius(context),
-              onTap: () => setState(() => _sortDirection = ascending
-                  ? SortDirection.descending
-                  : SortDirection.ascending),
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Icon(
-                  ascending ? Icons.arrow_upward : Icons.arrow_downward,
-                  size: 15,
-                  color: scheme.onSurface.withValues(alpha: 0.75),
-                ),
-              ),
-            ),
-          ),
+        IconButton(
+          tooltip: ascending ? 'Ascending' : 'Descending',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => setState(() => _sortDirection = ascending
+              ? SortDirection.descending
+              : SortDirection.ascending),
+          icon: Icon(ascending ? Icons.arrow_upward : Icons.arrow_downward,
+              size: 16, color: scheme.onSurfaceVariant),
         ),
       ],
     );
@@ -320,7 +289,9 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
               fontSize: 13, color: scheme.onSurfaceVariant));
     }
 
-    return Column(
+    return Tooltip(message: 'Copy exam date', child: InkWell(
+      onTap: () => ToastService.copy('${formatDayMonthYear(date)} $time'.trim(), 'Exam date copied'),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -356,7 +327,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
             overflow: TextOverflow.ellipsis,
           ),
       ],
-    );
+    )));
   }
 
   List<ExamData> _getExamData() {

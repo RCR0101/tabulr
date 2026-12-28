@@ -1,3 +1,6 @@
+import 'common/app_action_row.dart';
+import 'common/app_button_styles.dart';
+import '../services/ui/toast_service.dart';
 import 'package:flutter/material.dart';
 import '../utils/course_utils.dart';
 import '../utils/datetime_utils.dart';
@@ -16,11 +19,15 @@ class SearchFilterWidget extends StatefulWidget {
   /// Whether the elective-type chips can filter, which needs the student's
   /// branch.
   final bool hasBranch;
+  final String initialQuery;
+  final CourseFilters initialFilters;
 
   const SearchFilterWidget({
     super.key,
     required this.onSearchChanged,
     this.hasBranch = false,
+    this.initialQuery = '',
+    this.initialFilters = const CourseFilters(),
   });
 
   @override
@@ -52,11 +59,33 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
   final _debounce = Debouncer(duration: const Duration(milliseconds: 250));
 
   void _updateSearchDebounced() {
+    setState(() {});
     _debounce.run(_updateSearch);
   }
 
-  void _updateSearch() {
-    final filters = CourseFilters(
+  @override
+  void initState() {
+    super.initState();
+    _apply(widget.initialQuery, widget.initialFilters);
+  }
+
+  void _apply(String query, CourseFilters filters) {
+    _searchController.text = query;
+    _instructorController.text = filters.instructor;
+    _courseCodeController.text = filters.courseCode;
+    _minCreditsController.text = filters.minCredits?.toString() ?? '';
+    _maxCreditsController.text = filters.maxCredits?.toString() ?? '';
+    _minCredits = filters.minCredits;
+    _maxCredits = filters.maxCredits;
+    _selectedMidSemDate = filters.midSemDate;
+    _selectedEndSemDate = filters.endSemDate;
+    _selectedDays..clear()..addAll(filters.days);
+    _selectedHours..clear()..addAll(filters.hours);
+    _selectedPools..clear()..addAll(filters.electivePools);
+    _includeSectionless = filters.includeSectionless;
+  }
+
+  CourseFilters get _filters => CourseFilters(
       instructor: _instructorController.text,
       courseCode: _courseCodeController.text,
       midSemDate: _selectedMidSemDate,
@@ -69,7 +98,8 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       electivePools: {..._selectedPools},
     );
 
-    widget.onSearchChanged(_searchController.text, filters);
+  void _updateSearch() {
+    widget.onSearchChanged(_searchController.text, _filters);
   }
 
   /// Picks an exam date within that exam's window. Cancelling clears the
@@ -147,24 +177,8 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
     _updateSearch();
   }
 
-  Widget _presetLink(String label, {required bool active, required VoidCallback onTap}) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppDesign.chipBorderRadius(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? scheme.primary : scheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _presetLink(String label, {required bool active, required VoidCallback onTap}) =>
+      AppChoiceButton(label: label, selected: active, onTap: onTap);
 
   String _shortHourLabel(int hour, String range) {
     final start = range.split('-').first.trim();
@@ -206,7 +220,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: scheme.primary,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppDesign.pillBorderRadius,
       ),
       child: Text(
         '$count',
@@ -257,21 +271,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
     final text = active ? '$label: ${formatDayMonth(value)}' : label;
     return OutlinedButton.icon(
       onPressed: () => _pickExamDate(midSem: midSem),
-      style: OutlinedButton.styleFrom(
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        backgroundColor: active
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerLow,
-        foregroundColor: active
-            ? scheme.onPrimaryContainer
-            : scheme.onSurface,
-        side: BorderSide(
-          color: active
-              ? scheme.primary.withValues(alpha: 0.5)
-              : scheme.outline.withValues(alpha: 0.35),
-        ),
-      ),
+      style: AppButtonStyles.filter(context, active: active),
       icon: Icon(
         Icons.calendar_today_rounded,
         size: 14,
@@ -321,22 +321,16 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       _searchController.text.isNotEmpty || _activeFilterCount > 0;
 
   void _clearFilters() {
-    setState(() {
-      _searchController.clear();
-      _instructorController.clear();
-      _courseCodeController.clear();
-      _minCreditsController.clear();
-      _maxCreditsController.clear();
-      _selectedMidSemDate = null;
-      _selectedEndSemDate = null;
-      _minCredits = null;
-      _maxCredits = null;
-      _selectedDays.clear();
-      _selectedHours.clear();
-      _selectedPools.clear();
-      _includeSectionless = false;
-    });
+    if (!_hasActiveFilters) return;
+    final query = _searchController.text;
+    final filters = _filters;
+    setState(() => _apply('', const CourseFilters()));
     _updateSearch();
+    ToastService.showInfo('Filters cleared', actionLabel: 'Undo', onAction: () {
+      if (!mounted || _hasActiveFilters) return;
+      setState(() => _apply(query, filters));
+      _updateSearch();
+    });
   }
 
   @override
@@ -495,9 +489,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                             ],
                           ],
                         ),
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                        ),
+                        style: AppButtonStyles.compact,
                       ),
                       const Spacer(),
                       if (_hasActiveFilters)
@@ -506,9 +498,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                           icon: const Icon(Icons.clear_all_rounded, size: 16),
                           label: const Text('Clear',
                               style: TextStyle(fontSize: 13)),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                          ),
+                          style: AppButtonStyles.compact,
                         ),
                     ],
                   ),
@@ -538,20 +528,8 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                       _showAdvancedFilters = !_showAdvancedFilters;
                     });
                   },
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                    backgroundColor: _showAdvancedFilters || activeCount > 0
-                        ? scheme.primaryContainer
-                        : scheme.surfaceContainerLow,
-                    foregroundColor: _showAdvancedFilters || activeCount > 0
-                        ? scheme.onPrimaryContainer
-                        : scheme.onSurface,
-                    side: BorderSide(
-                      color: _showAdvancedFilters || activeCount > 0
-                          ? scheme.primary.withValues(alpha: 0.45)
-                          : scheme.outline.withValues(alpha: 0.35),
-                    ),
+                  style: AppButtonStyles.filter(
+                    context, active: _showAdvancedFilters || activeCount > 0,
                   ),
                   icon: Icon(
                     _showAdvancedFilters ? Icons.expand_less : Icons.tune_rounded,
@@ -628,12 +606,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                           if (activeCount > 0)
                             TextButton(
                               onPressed: _clearFilters,
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
+                              style: AppButtonStyles.inline,
                               child: const Text('Clear all', style: TextStyle(fontSize: 12)),
                             ),
                         ],

@@ -1,3 +1,7 @@
+import '../widgets/common/section_actions.dart';
+import '../utils/page_info_helper.dart';
+import '../services/ui/toast_service.dart';
+import '../widgets/command_palette.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/week_print.dart';
@@ -42,6 +46,7 @@ class CourseScreen extends StatefulWidget {
   const CourseScreen({
     super.key,
     required this.code,
+    this.showRequirements = false,
     this.accent,
     this.onClose,
     this.onBack,
@@ -50,6 +55,7 @@ class CourseScreen extends StatefulWidget {
   });
 
   final String code;
+  final bool showRequirements;
 
   /// Its colour on the week it was opened from.
   final Color? accent;
@@ -102,7 +108,7 @@ class _CourseScreenState extends State<CourseScreen> {
   String? _pool;
   bool _allSections = false;
   bool _allPeople = false;
-  int _tab = 0;
+  late int _tab = widget.showRequirements ? 1 : 0;
 
   Color get _accent => widget.accent ?? AreaAccent.of(context);
 
@@ -111,6 +117,7 @@ class _CourseScreenState extends State<CourseScreen> {
   @override
   void initState() {
     super.initState();
+    CommandPaletteActions.openedCourse(widget.code);
     _load(_Part.offered);
     // Guests can only read the timetable.
     if (!_signedIn) return;
@@ -236,7 +243,8 @@ class _CourseScreenState extends State<CourseScreen> {
     context,
     title: widget.code,
     accent: widget.accent,
-    onClose: widget.onClose,
+    info: PageInfoHelper.infoButton(context, PageInfoHelper.course),
+        onClose: widget.onClose,
     onBack: widget.onBack,
     body: _body(context),
   );
@@ -276,7 +284,17 @@ class _CourseScreenState extends State<CourseScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _requirements(context),
+                            if (widget.showRequirements)
+                              Focus(
+                                autofocus: true,
+                                child: Semantics(
+                                  header: true,
+                                  label: 'Prerequisites for ${widget.code}',
+                                  child: _requirements(context),
+                                ),
+                              )
+                            else
+                              _requirements(context),
                             gap,
                             _pastSemesters(context),
                           ],
@@ -349,6 +367,8 @@ class _CourseScreenState extends State<CourseScreen> {
                   color: running ? AppDesign.success(context) : null,
                 ),
               CourseRecordBadge(record: _record, courseCode: widget.code),
+              IconButton(tooltip: 'Copy course code', icon: const Icon(Icons.copy_outlined, size: 17),
+                  onPressed: () => ToastService.copy(widget.code, 'Course code copied')),
             ],
           ),
           if (_signedIn) ...[
@@ -460,6 +480,7 @@ class _CourseScreenState extends State<CourseScreen> {
             ],
           ),
         ),
+        CopyFactButton(label, value),
         if (onTap != null)
           Icon(
             Icons.chevron_right_rounded,
@@ -575,11 +596,6 @@ class _CourseScreenState extends State<CourseScreen> {
 
   Widget _section(BuildContext context, Section section) {
     final theme = Theme.of(context);
-    final who = [
-      if (section.instructor.trim().isNotEmpty)
-        section.instructor.split(',').map((n) => titleCaseName(n.trim())).join(', '),
-      if (!section.isUnscheduled) roomLabel(section.room),
-    ].join('  ·  ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -618,11 +634,12 @@ class _CourseScreenState extends State<CourseScreen> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (who.isNotEmpty) Text(who, style: _quiet(context)),
+                SectionFacts(section, style: _quiet(context)),
               ],
             ),
           ),
-          if (section.schedule.isNotEmpty) ...[
+          SectionPinButton(widget.code, section.sectionId),
+          if (section.schedule.isNotEmpty && MediaQuery.sizeOf(context).width >= 480) ...[
             const SizedBox(width: 12),
             WeekPrint(
               sections: [

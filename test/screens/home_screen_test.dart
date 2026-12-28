@@ -17,6 +17,11 @@ import 'package:timetable_maker/models/timetable_constraints.dart' show Constrai
 import 'package:timetable_maker/screens/generator_screen.dart';
 import 'package:timetable_maker/screens/home_screen.dart';
 import 'package:timetable_maker/screens/timetable_editor_screen.dart';
+import 'package:timetable_maker/screens/plan_history_screen.dart';
+import 'package:timetable_maker/services/core/plan_journal.dart';
+import 'package:timetable_maker/services/core/timetable_editor_controller.dart';
+import 'package:timetable_maker/services/data/student_plan_sync.dart';
+import 'package:timetable_maker/utils/guide_content.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/campus_service.dart';
@@ -25,14 +30,32 @@ import 'package:timetable_maker/services/data/courses_master_service.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
 import 'package:timetable_maker/services/ui/export_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
+import 'package:timetable_maker/services/data/branch_structure_service.dart';
+import 'package:timetable_maker/widgets/auto_load_cdc_dialog.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 import 'package:timetable_maker/widgets/campus_selector_widget.dart';
 import 'package:timetable_maker/widgets/export_options_dialog.dart';
 import 'package:timetable_maker/widgets/timetable_generator_widget.dart';
 
 import '../helpers/fake_path_provider.dart';
 import '../helpers/test_data.dart';
+import '../helpers/preview_harness.dart';
+import 'package:timetable_maker/screens/timetables_screen.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/utils/demo_data.dart';
 
+class _HistoryEditor extends Mock implements TimetableEditorController {}
 class _Auth extends Mock implements FirebaseAuth {}
+
+// The timetable library's Connect AI button listens to AdminService.
+class _CoreWithStorage extends MockFirebaseApp {
+  @override
+  Future<List<CoreInitializeResponse>> initializeCore() async {
+    final apps = await super.initializeCore();
+    apps.single.options.storageBucket = 'demo-test.appspot.com';
+    return apps;
+  }
+}
 
 void main() {
   final service = TimetableService();
@@ -40,7 +63,7 @@ void main() {
   // Some services take FirebaseFirestore.instance as they are created.
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    setupFirebaseCoreMocks();
+    TestFirebaseCoreHostApi.setUp(_CoreWithStorage());
     await Firebase.initializeApp();
   });
   setUp(() async {
@@ -306,6 +329,204 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Save as new'), findsOneWidget);
   });
+
+  testWidgets('editor and generator match compulsory semesters to campus offerings', (tester) async {
+    desktop(tester);
+    await AuthService().signInAsGuest();
+    final branches = BranchStructureService();
+    final db = FakeFirebaseFirestore();
+    addTearDown(() {
+      branches..clearCache()..firestoreForTest = null;
+    });
+    await tester.runAsync(() async {
+      await db.doc('reference/branches/data/A7').set({
+        'branch_code': 'A7',
+        'cdcs': {
+          '1-1': ['CS F111'], '1-2': ['MATH F112'],
+          '2-1': ['CS F211'], '2-2': ['CS F212'],
+        },
+      });
+      branches..clearCache()..firestoreForTest = db;
+      await branches.getAvailableBranches();
+    });
+
+    void expectSemesters(List<String> expected) {
+      final dropdown = tester.widgetList<AppDropdown<String>>(
+        find.descendant(of: find.byType(AutoLoadCDCSelector), matching: find.byType(AppDropdown<String>)),
+      ).singleWhere((field) => field.decoration?.hintText == 'Select semester');
+      expect(dropdown.items.map((item) => item.value), expected);
+    }
+
+    final week = makeTimetable(courses: [makeCourse()], selectedSections: []);
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: week)));
+    await settle(tester);
+    final dialog = editor(tester).autoLoadCDCs();
+    await tester.pumpAndSettle();
+    expect(find.text('Odd semesters for this timetable'), findsOneWidget);
+    expectSemesters(['1-1', '2-1']);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await dialog;
+
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: TimetableGeneratorWidget(
+      availableCourses: [makeCourse(courseCode: 'CS F212')],
+      onTimetableSelected: (_) {},
+    ))));
+    await tester.pumpAndSettle();
+    final add = find.text('Add my core courses');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text('Even semesters for this timetable'), findsOneWidget);
+    expectSemesters(['1-2', '2-2']);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // The unrestricted picker used for past grades must keep both terms.
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AutoLoadCDCDialog())));
+    await tester.pumpAndSettle();
+    expectSemesters(['1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '4-1', '4-2']);
+  });
+
+  testWidgets('versions combines healthy sync states and identifies the record to retry', (tester) async {
+    usePreviewSurface(tester, const Size(2560, 1700));
+    await tester.runAsync(loadPreviewFont);
+    final sync = StudentPlanSync('user', 'student', database: FakeFirebaseFirestore(),
+        isCurrent: () => true);
+    addTearDown(sync.close);
+    final week = DemoData.timetable.copyWith(name: 'Pilani loader');
+    final store = StudentStore('test.', sync: sync, campus: week.campus.code);
+    final journal = PlanJournal(store, week.id);
+    final editor = _HistoryEditor();
+    when(() => editor.currentTimetable).thenReturn(week);
+    when(() => editor.saveStatus).thenReturn('Saved');
+    when(() => editor.journal).thenReturn(journal);
+    const key = ValueKey('versions-synced');
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeService().getDarkThemeData(AppTheme.tabulr),
+      home: PlanHistoryScreen(editor: editor),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Synced'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    await capturePreview(tester, 'versions_synced', boundaryFinder: find.byKey(key));
+    journal.syncedDraft!.state.value = PlanSyncState.offline;
+    await tester.pumpAndSettle();
+    expect(find.text('Drafts · Sync pending'), findsOneWidget);
+    expect(find.text('Checkpoints · Synced'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+  });
+
+  for (final narrow in [true, false]) {
+    testWidgets('checkpoint preview and guide, phone $narrow', (tester) async {
+      usePreviewSurface(tester, narrow ? const Size(780, 1688) : const Size(2560, 1700));
+      await tester.runAsync(loadPreviewFont);
+      await AuthService().signInAsGuest();
+      final editor = TimetableEditorController(
+        service: service,
+        onUnsavedChanged: (_) {},
+        onCourseAdded: (_) {},
+        onError: fail,
+      )..currentTimetable = DemoData.timetable;
+      addTearDown(editor.dispose);
+      const key = ValueKey('versions-preview');
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeService().getDarkThemeData(AppTheme.tabulr),
+        home: PlanHistoryScreen(editor: editor),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('No versions yet'), findsOneWidget);
+      final name = narrow ? 'versions_phone' : 'versions_desktop';
+      await capturePreview(tester, '${name}_empty', boundaryFinder: find.byKey(key));
+      await tester.tap(find.text('Save checkpoint'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Before registration');
+      await tester.tap(find.text('Keep'));
+      await tester.pumpAndSettle();
+      expect(find.text('Checkpoints (1)'), findsOneWidget);
+      await tester.tap(find.text('Before registration'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Restore uses current class times'), findsOneWidget);
+      await capturePreview(tester, name, boundaryFinder: find.byKey(key));
+      await tester.tap(find.byTooltip('Page info'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Read the guide'));
+      await tester.pumpAndSettle();
+      expect(find.text(guideTopicAt('versions')!.lead), findsOneWidget);
+    });
+
+    testWidgets('registration opens directly from the editor and filters remaining sections, phone $narrow', (tester) async {
+      usePreviewSurface(tester, narrow ? const Size(780, 1688) : const Size(2560, 1700));
+      await tester.runAsync(loadPreviewFont);
+      await AuthService().signInAsGuest();
+      const key = ValueKey('registration-preview');
+      final week = DemoData.timetable;
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeService().getDarkThemeData(AppTheme.tabulr),
+        home: HomeScreen(timetable: week),
+      )));
+      await settle(tester);
+      final name = narrow ? 'register_phone' : 'register_desktop';
+      await capturePreview(tester, '${name}_entry', boundaryFinder: find.byKey(key));
+      await tester.tap(find.text(narrow ? 'Register' : 'Registration'));
+      await tester.pumpAndSettle();
+      expect(find.text('selected'), findsOneWidget);
+      expect(find.textContaining(RegExp('registered', caseSensitive: false)), findsNothing);
+      await tester.tap(find.text('Selected').first);
+      await tester.pumpAndSettle();
+      expect(find.text('1 / ${week.selectedSections.length}'), findsOneWidget);
+      await capturePreview(tester, name, boundaryFinder: find.byKey(key));
+      await tester.tap(find.textContaining('Remaining ('));
+      await tester.pumpAndSettle();
+      expect(find.text('Locked'), findsNothing);
+      await tester.tap(find.text('Test closure').first);
+      await tester.pumpAndSettle();
+      expect(find.text('End rehearsal'), findsOneWidget);
+      expect(find.text('Use this week'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('library menus keep secondary and destructive actions out of the list, phone $narrow', (tester) async {
+      usePreviewSurface(tester, narrow ? const Size(780, 1688) : const Size(2240, 1410));
+      when(() => (AuthService().authForTest! as _Auth).authStateChanges())
+          .thenAnswer((_) => const Stream<User?>.empty());
+      await tester.runAsync(() async {
+        await loadPreviewFont();
+        await savedWithOldRoom();
+      });
+      const key = ValueKey('library');
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeService().getDarkThemeData(AppTheme.tabulr),
+        home: const TimetablesScreen(),
+      )));
+      await settle(tester);
+      expect(find.text('Clear all plans'), findsNothing);
+      expect(find.text('Deleted plans & conflicts'), findsNothing);
+      final name = narrow ? 'library_phone' : 'library_desktop';
+      await capturePreview(tester, name, boundaryFinder: find.byKey(key));
+      await tester.tap(find.text('Import'));
+      await tester.pumpAndSettle();
+      expect(find.text('Share code or link'), findsOneWidget);
+      expect(find.text('Paste text'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More timetable actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Deleted plans & conflicts'), findsOneWidget);
+      await capturePreview(tester, '${name}_menu', boundaryFinder: find.byKey(key));
+      await tester.tap(find.text('Clear all plans'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear all timetables'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Plan'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
 
 class _User extends Mock implements User {}

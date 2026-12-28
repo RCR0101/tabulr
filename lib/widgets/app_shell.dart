@@ -112,6 +112,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    CommandPaletteActions.restoreRecents();
     // [Uri.base] tracks the live URL, so a rebuilt shell reopens where the user
     // is.
     _currentScreen = AppRoutes.screenIn(Uri.base) ?? widget.initialScreen;
@@ -178,19 +179,8 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
-  bool _handleGlobalCommandPaletteKey(KeyEvent event) {
-    if (!mounted) return false;
-    if (event is! KeyDownEvent) return false;
-    if (event.logicalKey != LogicalKeyboardKey.keyK) return false;
-    final keyboard = HardwareKeyboard.instance;
-    if (!keyboard.isMetaPressed && !keyboard.isControlPressed) return false;
-    // Only act when the shell is the topmost route; a pushed editor/dialog has
-    // its own handler and should win.
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isCurrent) return false;
-    _showCommandPalette();
-    return true;
-  }
+  bool _handleGlobalCommandPaletteKey(KeyEvent event) =>
+      mounted && CommandPaletteActions.handleKey(context, event, _showCommandPalette);
 
   void _onAccessChanged() {
     if (!mounted) return;

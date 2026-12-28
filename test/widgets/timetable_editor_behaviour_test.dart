@@ -1,4 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:timetable_maker/widgets/command_palette.dart';
+import 'package:timetable_maker/widgets/quick_replace_view.dart';
+import 'package:timetable_maker/services/core/timetable_repair_service.dart';
+import 'package:timetable_maker/services/data/courses_master_service.dart';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -81,6 +87,71 @@ void main() {
 
   List<String> on(Timetable tt) => [for (final s in tt.selectedSections) '${s.courseCode} ${s.sectionId}'];
 
+  testWidgets('DBMS P1 full previews the same three repairs as MCP and undoes both moves together', (tester) async {
+    final docs = jsonDecode(File('workers/tabulr-mcp/test/fixtures/hyderabad-mini.json').readAsStringSync())['courses'] as Map;
+    const picks = {'CS F212': ['L1', 'P1'], 'CS F213': ['L1', 'P3'], 'CS F214': ['L1', 'T2']};
+    final offered = [for (final key in picks.keys) Course.fromJson(docs[key], courseCode: key)];
+    final tt = makeTimetable(courses: offered, selectedSections: [
+      for (final c in offered)
+        for (final id in picks[c.courseCode]!)
+          makeSelectedSection(courseCode: c.courseCode, sectionId: id, section: c.sections.firstWhere((s) => s.sectionId == id)),
+    ]);
+    final original = on(tt);
+    expect(TimetableRepairService.planSectionRepair(
+      currentSections: tt.selectedSections,
+      availableCourses: offered,
+      courseCode: 'CS F212',
+      unavailableSectionIds: {'P1'},
+      preferences: const TimetableRepairPreferences(lockedCourseCodes: {'CS F213'}),
+    ), isEmpty);
+    tester.view.physicalSize = const Size(1440, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    CoursesMasterService().seedForTest([]);
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: tt, timetableService: _Service())));
+    final editor = tester.state<HomeScreenState>(find.byType(HomeScreen));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(CommandPalette), matching: find.byType(TextField)), 'dbms p1 full');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(QuickReplaceView), findsOneWidget);
+    for (final id in ['P1', 'P2', 'P5']) {
+      expect(find.textContaining('Also moves CS F213 P3 to $id'), findsOneWidget);
+    }
+    expect(on(tt), original);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(CommandPalette), findsOneWidget);
+    expect(find.text('dbms p1 full'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(on(tt), original);
+    await tester.tap(find.text('What should stay the same?'));
+    await tester.pumpAndSettle();
+    final lock = find.widgetWithText(FilterChip, 'CS F213');
+    await tester.tap(lock);
+    await tester.pumpAndSettle();
+    expect(find.text('Use this week'), findsNothing);
+    await tester.tap(find.text('Unlock CS F213 and review'));
+    await tester.pumpAndSettle();
+    expect(on(tt), original);
+    await tester.tap(find.text('Before'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use this week'), findsNothing);
+    await tester.tap(find.text('After'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use this week'));
+    await tester.pumpAndSettle();
+    expect(on(tt), containsAll(['CS F212 P2', 'CS F213 P1']));
+    editor.undo();
+    expect(on(tt), original);
+    await tester.pump();
+  });
+
   testWidgets('adding, switching and removing a section, undone and redone in single steps', (tester) async {
     final e = await open(tester);
     var changes = 0;
@@ -106,6 +177,23 @@ void main() {
     expect(on(e.tt), ['A F111 L2']);
     expect(changes, 6);
     await tester.pump();
+  });
+
+  testWidgets('an earlier alphabetical course cannot take a colour already on the grid', (tester) async {
+    final e = await open(tester);
+    e.tt.availableCourses.addAll([
+      makeCourse(courseCode: 'PHY F110'),
+      makeCourse(courseCode: 'BIO F111', sections: [makeSection(hours: [3])]),
+    ]);
+    e.editor.addSection('PHY F110', 'L1');
+    await tester.pumpAndSettle();
+    final original = e.tt.selectedSections.single.swatch;
+    expect(original, isNotNull);
+    e.editor.addSection('BIO F111', 'L1');
+    await tester.pumpAndSettle();
+    expect(e.tt.selectedSections.first.swatch, original);
+    expect(e.tt.selectedSections.last.swatch!.slot, isNot(original!.slot));
+    expect(e.tt.selectedSections, hasLength(2));
   });
 
   testWidgets('a class clash is refused, and leaves nothing to undo', (tester) async {
