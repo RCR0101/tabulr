@@ -31,6 +31,37 @@ void main() {
     expect(on({}), SemesterConstants.yearsOneToFour);
   });
 
+  test('term breaks a tie but campus offerings take priority at rollover', () {
+    const packages = [
+      {'1-1': ['CS F111'], '1-2': ['CS F112']},
+    ];
+    expect(SampleTimetableService.runningSemesters(packages, {}, term: '2026-2027_sem1'),
+        ['1-1', '2-1', '3-1', '4-1']);
+    expect(SampleTimetableService.runningSemesters(packages, {'CS F111', 'CS F112'},
+        term: '2026-2027_sem2'), ['1-2', '2-2', '3-2', '4-2']);
+    expect(SampleTimetableService.runningSemesters(packages, {'CS F112'},
+        term: '2026-2027_sem1'), ['1-2']);
+  });
+
+  test('semester matching recognises the code printed on the Goa timetable', () {
+    expect(SampleTimetableService.runningSemesters([
+      {'1-1': ['BITS U103'], '1-2': ['CS U112']},
+    ], {'ME U103'}), ['1-1']);
+  });
+
+  testWidgets('a previous pick from the opposite term cannot be submitted', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: AutoLoadCDCSelector(
+        initialValue: AutoLoadCDCResult(primaryBranch: 'A7', semester: '2-2'),
+        semesters: const ['1-1', '2-1'],
+        onSelected: (_) => fail('invalid semester submitted'),
+      ),
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.text('Select semester'), findsWidgets);
+    expect(find.text('Semester 2-2'), findsNothing);
+  });
+
   testWidgets('starts with CDC selection inline instead of opening a dialog', (
     tester,
   ) async {

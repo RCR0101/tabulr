@@ -54,7 +54,7 @@ void main() {
     ),
   );
 
-  testWidgets('renders tier badge, fit %, and relaxed-axis hint', (
+  testWidgets('renders tier badge, week facts, and relaxed-axis hint', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -62,7 +62,7 @@ void main() {
     );
 
     expect(find.text('Best trade-off'), findsOneWidget);
-    expect(find.text('Fit 82%'), findsOneWidget);
+    expect(find.text('5 free days · 1 8 AM start'), findsOneWidget);
     expect(find.textContaining('relaxes light days'), findsOneWidget);
     // Descriptive name, no ordering prefix.
     expect(find.text('3-day week, light days'), findsOneWidget);
@@ -81,10 +81,11 @@ void main() {
       host(_sampleRanked(tier: 1, closeness: 0.82, weak: [RankAxis.lightLoad])),
     );
 
-    await tester.tap(find.text('Fit 82%'));
+    await tester.tap(find.text('5 free days · 1 8 AM start'));
     await tester.pumpAndSettle();
 
     expect(find.text('Why this rank?'), findsWidgets);
+    expect(find.text('Fit 82%'), findsOneWidget);
     expect(find.text('Free days'), findsOneWidget);
     expect(find.text('Light, compact days'), findsOneWidget);
     expect(find.textContaining('better in every way'), findsOneWidget);
@@ -102,7 +103,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Fit 82%'));
+    await tester.tap(find.text('5 free days · 1 8 AM start'));
     await tester.pumpAndSettle();
     expect(find.text('Keep free days'), findsOneWidget);
 

@@ -46,8 +46,8 @@ void main() {
         await tester.pumpWidget(MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: b == Brightness.dark
-              ? ThemeService().getDarkThemeData(AppTheme.githubDark)
-              : ThemeService().getLightThemeData(AppTheme.githubDark),
+              ? ThemeService().getDarkThemeData(AppTheme.tabulr)
+              : ThemeService().getLightThemeData(AppTheme.tabulr),
           home: Scaffold(
             body: TimetableGeneratorWidget(
               availableCourses: _courses,

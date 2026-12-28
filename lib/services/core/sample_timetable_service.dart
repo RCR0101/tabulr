@@ -7,6 +7,7 @@ import '../../models/timetable.dart';
 import '../../models/timetable_constraints.dart';
 import '../data/auto_load_cdc_service.dart';
 import '../data/branch_structure_service.dart';
+import '../data/config_service.dart';
 import 'timetable_generator.dart';
 import 'timetable_ranker.dart';
 import 'timetable_service.dart';
@@ -46,7 +47,8 @@ abstract final class SampleTimetableService {
   /// The semesters whose core courses [courses] teaches, so 1-2, 2-2 and 3-2
   /// while a second-semester timetable is up. Read off the courses because the
   /// campuses upload theirs at different times.
-  static Future<List<String>> semestersFor(List<Course> courses) async {
+  static Future<List<String>> semestersFor(List<Course> courses, {String? term}) async {
+    final fallback = term == null || term.isEmpty ? ConfigService().currentTerm : term;
     try {
       final service = BranchStructureService();
       final packages = [
@@ -55,25 +57,38 @@ abstract final class SampleTimetableService {
       ];
       return runningSemesters(packages, {
         for (final c in courses) c.courseCode,
-      });
+      }, term: fallback);
     } catch (_) {
-      return SemesterConstants.yearsOneToFour;
+      return _termSemesters(fallback);
     }
+  }
+
+  // A sparse catalogue may not distinguish the two halves. Prefer the
+  // timetable stamp then, and keep the picker usable for unstamped weeks.
+  static List<String> _termSemesters(String term) {
+    final half = RegExp(r'^\d{4}-\d{4}_sem([12])$').firstMatch(term)?[1];
+    final semesters = SemesterConstants.yearsOneToFour;
+    if (half == null) return semesters;
+    return semesters.where((s) => s.endsWith('-$half')).toList();
   }
 
   @visibleForTesting
   static List<String> runningSemesters(
     List<Map<String, List<String>>> packages,
-    Set<String> offered,
-  ) {
+    Set<String> offered, {
+    String term = '',
+  }) {
+    final semesters = SemesterConstants.yearsOneToFour;
     double running(String half) {
       var found = 0, all = 0;
       for (final package in packages) {
         for (final MapEntry(key: semester, value: slots) in package.entries) {
-          if (!semester.endsWith(half)) continue;
+          if (!semester.endsWith(half) || !semesters.contains(semester)) continue;
           for (final slot in CdcSlot.parseAll(slots)) {
             all++;
-            if (slot.options.any(offered.contains)) found++;
+            if (slot.options.any((code) => AutoLoadCDCService.offeredCode(code, offered) != null)) {
+              found++;
+            }
           }
         }
       }
@@ -81,10 +96,10 @@ abstract final class SampleTimetableService {
     }
 
     final first = running('-1'), second = running('-2');
-    if (first == second) return SemesterConstants.yearsOneToFour;
+    if (first == second) return _termSemesters(term);
     final half = first > second ? '-1' : '-2';
     return [
-      for (final semester in SemesterConstants.yearsOneToFour)
+      for (final semester in semesters)
         if (semester.endsWith(half) &&
             packages.any((p) => p[semester]?.isNotEmpty ?? false))
           semester,

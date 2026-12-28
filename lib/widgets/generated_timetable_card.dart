@@ -1,8 +1,11 @@
+import 'common/app_tappable.dart';
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
 import '../models/timetable_constraints.dart';
 import '../services/core/timetable_ranker.dart';
+import '../services/core/week_options.dart';
+import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import 'timetable/course_palette.dart';
 import 'week_print.dart';
@@ -33,8 +36,21 @@ class GeneratedTimetableCard extends StatelessWidget {
 
   GeneratedTimetable get timetable => ranked.timetable;
 
+  String get _weekFacts {
+    if (timetable.sections.isEmpty || timetable.sections.any((s) => s.section.isUnscheduled)) {
+      return 'Some class times unknown';
+    }
+    final week = WeekShape.of(timetable.sections.map((s) => s.section));
+    final early = week.earlyDays.length;
+    final free = week.freeDays;
+    final days = free.isEmpty ? 'No free days' : free.length == 1
+        ? '${getDayName(free.first)} free' : '${free.length} free days';
+    return '$days · ${early == 0 ? 'No' : early} 8 AM ${early == 1 ? 'start' : 'starts'}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Padding(
@@ -53,15 +69,19 @@ class GeneratedTimetableCard extends StatelessWidget {
                           padding: const EdgeInsets.only(right: 4),
                           child: Tooltip(
                             message: 'Select to compare',
-                            child: InkWell(
-                              onTap: onToggleCompare,
-                              borderRadius: AppDesign.borderRadiusSm,
-                              child: Icon(
-                                selectedForCompare ? Icons.check_box : Icons.check_box_outline_blank,
-                                size: 20,
-                                color: selectedForCompare
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+                            child: Semantics(
+                              checked: selectedForCompare,
+                              child: AppTappable(
+                                onTap: onToggleCompare,
+                                borderRadius: AppDesign.innerBorderRadius(context),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Icon(
+                                    selectedForCompare ? Icons.check_box : Icons.check_box_outline_blank,
+                                    size: 20,
+                                    color: selectedForCompare ? scheme.primary : scheme.onSurfaceVariant,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -105,40 +125,30 @@ class GeneratedTimetableCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
-            // Tier + fit — tappable to explain the trade-off.
             Tooltip(
               message: 'Why this rank?',
               child: InkWell(
                 onTap: () => _showTradeoff(context),
                 borderRadius: AppDesign.buttonBorderRadius(context),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _tierBadge(context),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'Fit ${(ranked.closeness * 100).round()}%',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.75),
-                        ),
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: Text(_weekFacts, style: Theme.of(context).textTheme.titleSmall)),
+                        const SizedBox(width: 4),
+                        Icon(Icons.info_outline, size: 15, color: AppDesign.muted(context)),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    Icon(Icons.info_outline, size: 13, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55)),
-                    if (ranked.weakAxes.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'relaxes ${ranked.weakAxes.map((a) => a.shortLabel).join(', ')}',
-                          style: TextStyle(fontSize: 11, color: AppDesign.warning(context)),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                    _tierBadge(context),
+                    if (ranked.weakAxes.isNotEmpty)
+                      Text(
+                        'relaxes ${ranked.weakAxes.map((a) => a.shortLabel).join(', ')}',
+                        style: TextStyle(fontSize: 11, color: AppDesign.warning(context)),
                       ),
-                    ],
                   ],
                 ),
               ),

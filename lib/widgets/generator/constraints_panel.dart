@@ -1,3 +1,5 @@
+import '../common/app_button_styles.dart';
+import 'presets.dart';
 import '../../utils/name_utils.dart';
 import 'package:flutter/material.dart';
 
@@ -49,6 +51,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
           Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
           const SizedBox(height: 10),
         ],
+        if (widget.showInstructors) GeneratorPresets(widget.controller),
         _buildFreeDayRanking(),
         const SizedBox(height: 8),
             _buildCheckConstraint('Avoid back-to-back classes', widget.controller.avoidBackToBack, (v) => widget.controller.avoidBackToBack = v ?? false),
@@ -223,13 +226,11 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
               ),
             ),
             if (isBounded)
-              InkWell(
-                onTap: widget.controller.clearHoursWindow,
-                borderRadius: AppDesign.borderRadiusSm,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(Icons.close, size: 16, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
-                ),
+              IconButton(
+                tooltip: 'Clear class hours',
+                visualDensity: VisualDensity.compact,
+                onPressed: widget.controller.clearHoursWindow,
+                icon: const Icon(Icons.close, size: 16),
               ),
           ],
         ),
@@ -292,11 +293,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
                 if (widget.controller.freeDayPreference.isNotEmpty)
                   TextButton(
                     onPressed: widget.controller.clearFreeDayPreference,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
+                    style: AppButtonStyles.inline,
                     child: const Text('Clear', style: TextStyle(fontSize: 12)),
                   ),
               ],
@@ -465,11 +462,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
               onPressed: widget.controller.mandatoryCourses.isNotEmpty ? _showInstructorRankingDialog : null,
               icon: const Icon(Icons.sort, size: 16),
               label: const Text('Rank', style: TextStyle(fontSize: 12)),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
+              style: AppButtonStyles.inline,
             ),
           ],
         ),

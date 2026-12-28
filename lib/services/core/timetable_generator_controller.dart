@@ -1,9 +1,13 @@
+import 'dart:convert';
+import 'plan_journal.dart';
 import 'package:flutter/foundation.dart';
 import '../../models/course.dart';
 import '../../models/timetable_constraints.dart';
 import '../ui/secure_logger.dart';
 import 'timetable_generator.dart';
 import 'timetable_ranker.dart';
+
+part 'generator_preset.dart';
 
 enum ConstraintRelaxation { hoursWindow, freeDays, lunchBreak }
 
@@ -381,6 +385,15 @@ class TimetableGeneratorController extends ChangeNotifier {
   // ── Avoidance lists ────────────────────────────────────────────────────────
 
   /// Merges into the existing entry for that day so there is one chip per day.
+  Future<void> loadWeekPreferences(bool Function() mounted) async {
+    final values = await StudentStore.current().list('avoid');
+    if (!mounted()) return;
+    for(final d in DayOfWeek.values) {
+      final hours=[for(int h=1;h<=12;h++) if(values.contains('${d.name} $h'))h];
+      if(hours.isNotEmpty) addTimeAvoidance(TimeAvoidance(day:d,hours:hours));
+    }
+  }
+
   void addTimeAvoidance(TimeAvoidance avoidance) {
     final idx = _avoidTimes.indexWhere((a) => a.day == avoidance.day);
     if (idx >= 0) {
@@ -569,29 +582,40 @@ class TimetableGeneratorController extends ChangeNotifier {
         entry.key,
   ];
 
+  void applyPreset(GeneratorPreset preset) {
+    if (isGenerating) return;
+    _applyPreferences(preset.settings, preset.weights);
+    rankingResult = null;
+    _changed([constraints, importance, results]);
+  }
+
+  void _applyPreferences(TimetableConstraints s, Map<RankAxis, AxisImportance> weights) {
+    _avoidTimes..clear()..addAll(s.avoidTimes);
+    _avoidLabs..clear()..addAll(s.avoidLabs);
+    _maxHoursPerDay = s.maxHoursPerDay;
+    _preferredInstructors..clear()..addAll(s.preferredInstructors);
+    _avoidedInstructors..clear()..addAll(s.avoidedInstructors);
+    _avoidBackToBack = s.avoidBackToBackClasses;
+    _minimizeGaps = s.minimizeGaps;
+    _protectLunchBreak = s.protectLunchBreak;
+    _earliestStartSlot = s.earliestStartSlot;
+    _latestEndSlot = s.latestEndSlot;
+    _requireHoursWindow = s.requireHoursWindow;
+    _requireFreeDays = s.requireFreeDays;
+    _requireLunchFree = s.requireLunchFree;
+    _timeOfDayPreference = s.timeOfDayPreference;
+    _freeDayPreference..clear()..addAll(s.freeDayPreference);
+    _preferredMidsemSlot = s.preferredMidsemSlot;
+    _preferredCompreSlot = s.preferredCompreSlot;
+    _instructorRankings..clear()..addAll(s.instructorRankings);
+    _axisImportance..clear()..addAll(weights);
+  }
+
   void reset() {
     _mandatoryCourses.clear();
     _optionalCourses.clear();
     _optionalTarget = null;
-    _avoidTimes.clear();
-    _avoidLabs.clear();
-    _maxHoursPerDay = 8;
-    _preferredInstructors.clear();
-    _avoidedInstructors.clear();
-    _avoidBackToBack = false;
-    _minimizeGaps = false;
-    _protectLunchBreak = false;
-    _earliestStartSlot = null;
-    _latestEndSlot = null;
-    _requireHoursWindow = false;
-    _requireFreeDays = false;
-    _requireLunchFree = false;
-    _timeOfDayPreference = TimeOfDayPreference.none;
-    _freeDayPreference.clear();
-    _preferredMidsemSlot = null;
-    _preferredCompreSlot = null;
-    _instructorRankings.clear();
-    _axisImportance.clear();
+    _applyPreferences(TimetableConstraints(), const {});
     rankingResult = null;
     isGenerating = false;
     _changed([courses, constraints, importance, results]);

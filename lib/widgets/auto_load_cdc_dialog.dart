@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
 import '../models/cdc_slot.dart';
+import '../models/course.dart';
+import '../services/core/sample_timetable_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/profile_service.dart';
@@ -75,6 +77,12 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
   bool _editing = false;
   bool _fromProfile = false;
 
+  String get _semesterHint {
+    if (_semesters.every((s) => s.endsWith('-1'))) return 'Odd semesters for this timetable';
+    if (_semesters.every((s) => s.endsWith('-2'))) return 'Even semesters for this timetable';
+    return 'The ones for your degree and semester';
+  }
+
   bool get _canSubmit => _selectedBranch != null && _selectedSemester != null;
   bool get _canAdvance =>
       !_resolving &&
@@ -88,7 +96,9 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
     if (initial != null) {
       _selectedBranch = initial.primaryBranch;
       _selectedSecondaryBranch = initial.secondaryBranch;
-      _selectedSemester = initial.semester;
+      if (_semesters.contains(initial.semester)) {
+        _selectedSemester = initial.semester;
+      }
       _selectedBatch = initial.batch?.clamp(2024, 2026) ?? _detectedBatch;
       return;
     }
@@ -224,8 +234,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
     if (widget.dialogTitle case final title?) {
       return AppDialogFrame(
         title: title,
-        subtitle:
-            _choices == null ? 'The ones for your degree and semester' : null,
+        subtitle: _choices == null ? _semesterHint : null,
         icon: Icons.playlist_add_check_rounded,
         content: steps,
         actions: [
@@ -563,6 +572,31 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
 }
 
 class AutoLoadCDCDialog extends StatelessWidget {
+  /// Editor and generator use the campus timetable. CGPA entry also needs
+  /// past semesters, so it opens the unrestricted dialog directly.
+  static Future<AutoLoadCDCResult?> forTimetable(
+    BuildContext context,
+    List<Course> courses, {
+    String? term,
+  }) {
+    final semesters = SampleTimetableService.semestersFor(courses, term: term);
+    return AppDialog.open<AutoLoadCDCResult>(
+      context: context,
+      builder: (_) => FutureBuilder<List<String>>(
+        future: semesters,
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const AppDialogFrame(
+              title: 'Add compulsory courses',
+              content: LinearProgressIndicator(semanticsLabel: 'Finding semesters'),
+            );
+          }
+          return AutoLoadCDCDialog(semesters: snapshot.requireData);
+        },
+      ),
+    );
+  }
+
   const AutoLoadCDCDialog({
     super.key,
     this.title = 'Add compulsory courses',

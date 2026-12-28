@@ -16,6 +16,13 @@ class AutoLoadCDCService {
   @visibleForTesting
   static const printedAs = {'BITS U103': 'ME U103'};
 
+  /// Term detection and course loading must agree on campus-specific codes.
+  static String? offeredCode(String code, Set<String> offered) {
+    if (offered.contains(code)) return code;
+    final alternate = printedAs[code];
+    return alternate != null && offered.contains(alternate) ? alternate : null;
+  }
+
   /// The CDC codes for this degree at [semester] that the campus offers. Codes,
   /// not sections: the generator picks those. [chosen] answers the optional
   /// CDCs; unanswered ones load nothing.
@@ -37,10 +44,7 @@ class AutoLoadCDCService {
     final offered = {for (final c in availableCourses) c.courseCode};
     return [
       for (final code in CdcSlot.resolveSlots(slots, chosen))
-        if (offered.contains(code))
-          code
-        else if (offered.contains(printedAs[code]))
-          printedAs[code]!,
+        if (offeredCode(code, offered) case final match?) match,
     ];
   }
 

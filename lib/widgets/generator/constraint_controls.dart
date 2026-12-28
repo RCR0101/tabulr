@@ -1,3 +1,4 @@
+import '../common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
@@ -47,11 +48,7 @@ class ChipListSection extends StatelessWidget {
                   actionLabel == 'Rank' ? Icons.sort : Icons.add,
                   size: 16),
               label: Text(actionLabel, style: const TextStyle(fontSize: 12)),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
+              style: AppButtonStyles.inline,
             ),
           ],
         ),

@@ -11,6 +11,7 @@ import '../services/data/user_settings_service.dart';
 import '../services/core/sample_timetable_service.dart';
 import '../services/ui/toast_service.dart';
 import '../widgets/timetable_generator_widget.dart';
+import '../widgets/generator/semester_review.dart';
 import '../widgets/error_dialog.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
@@ -44,10 +45,12 @@ class GeneratorScreen extends StatefulWidget {
   const GeneratorScreen({
     super.key,
     this.currentCourses = const {},
+    this.semester,
     this.creditBasis = CreditBasis.units,
   });
 
   /// What the open timetable holds and counts in, offered as a starting point.
+  final SemesterDraft? semester;
   final Set<String> currentCourses;
   final CreditBasis creditBasis;
 
@@ -59,6 +62,7 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
   final CourseDataService _courseDataService = CourseDataService();
   List<Course> _availableCourses = [];
   bool _isLoading = true;
+  SemesterChoice? _choice;
   StreamSubscription<Campus>? _campusSubscription;
 
   // Bumped per load; a stale campus-change reload that finishes late compares
@@ -70,7 +74,18 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
     super.initState();
     _loadCourses();
 
-    _campusSubscription = CampusService.campusChangeStream.listen((_) {
+    final startingCampus = CampusService.currentCampus;
+    _campusSubscription = CampusService.campusChangeStream.listen((campus) {
+      if (!mounted) return;
+      if (widget.semester != null) {
+        if (campus == startingCampus) return;
+        final generator = ModalRoute.of(context);
+        if (generator != null && generator.isActive) {
+          Navigator.of(context).popUntil((route) => route == generator);
+          Navigator.pop(context);
+        }
+        return;
+      }
       _loadCourses();
     });
   }
@@ -122,7 +137,9 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
       section: s.section,
     )).toList();
 
-    final suggestedName = _nameFromOption(generated.id);
+    final semester = widget.semester;
+    final suggestedName = semester == null ? _nameFromOption(generated.id) :
+        'Semester ${semester.number} · ${_nameFromOption(generated.id)}';
 
     void finish(GeneratorApplyMode mode) {
       Navigator.pop(context); // dismiss dialog
@@ -151,6 +168,9 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
       context: context,
       title: 'Use this timetable?',
       subtitle:
+          semester != null ? (guest
+              ? 'Copy the sections to keep this option. Sign in to save multiple timetables.'
+              : 'Save as a new timetable. Your existing weeks and semester plan stay unchanged.') :
           guest
               ? 'It replaces the one you are editing. Guests have one timetable '
                   'at a time; sign in to keep more.'
@@ -176,7 +196,13 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
             variant: AppButtonVariant.secondary,
             onTap: () => finish(GeneratorApplyMode.saveAsNew),
           ),
-        AppButton(
+        if (semester != null && guest)
+          AppButton(label: 'Copy sections', onTap: () {
+            Navigator.pop(context);
+            ToastService.copy(timetableSections.map((s) => '${s.courseCode} ${s.sectionId}').join('\n'),
+                'Copied generated sections');
+          }),
+        if (semester == null) AppButton(
           label: 'Replace current',
           onTap: () => finish(GeneratorApplyMode.applyToCurrent),
         ),
@@ -234,6 +260,10 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
                 ],
               ),
             )
+              : widget.semester != null && _choice == null && _availableCourses.isNotEmpty
+                  ? SemesterReview(draft: widget.semester!, catalogue: _availableCourses,
+                      campus: CampusService.currentCampusDisplayName,
+                      start: (choice) => setState(() => _choice = choice))
               : _availableCourses.isEmpty
                   ? EmptyStateWidget(
                       icon: Icons.school_outlined,
@@ -248,7 +278,8 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
                   child: TimetableGeneratorWidget(
                     availableCourses: _availableCourses,
                     currentCourses: widget.currentCourses,
-                    creditBasis: widget.creditBasis,
+                    creditBasis: _choice?.basis ?? widget.creditBasis,
+                    mandatory: _choice?.codes ?? const {},
                     shortlist: UserSettingsService().electiveShortlist,
                     onTimetableSelected: _onTimetableSelected,
                   ),
