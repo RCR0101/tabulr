@@ -236,7 +236,7 @@ const examText = (exam) => {
  * an absolute path resolves against the filesystem root and the page renders
  * with no styling at all. Served from the site, absolute is correct.
  */
-function page({ title, description, canonical, body, cssHref = '/static-pages.css' }) {
+function page({ title, description, canonical, body, artwork = '/catalog', cssHref = '/static-pages.css' }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -252,7 +252,11 @@ function page({ title, description, canonical, body, cssHref = '/static-pages.cs
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(canonical)}">
-<meta property="og:image" content="${ORIGIN}/og-image.png">
+<meta property="og:image" content="${ORIGIN}/previews${artwork}.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(title)}">
+<meta name="twitter:image" content="${ORIGIN}/previews${artwork}.png">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
@@ -366,6 +370,7 @@ function landingPage({ title, description, heading, body, canonical, ctaHref, ct
     title,
     description,
     canonical,
+    artwork: ctaHref,
     cssHref,
     body: `<h1>${esc(heading)}</h1>
 <p class="lead">${esc(description)}</p>
@@ -474,10 +479,8 @@ const LANDING_PAGES = [
 ];
 
 /**
- * Only URLs that serve their own HTML. Every in-app route returns the same
- * index.html, so listing `/timetables`, `/cgpa` and friends would offer the
- * crawler five copies of one shell — the landing pages are what they were
- * meant to point at.
+ * Only landing pages have crawlable text. App routes have unique social
+ * previews but still boot the Flutter shell.
  */
 const PUBLIC_ROUTES = ['/', ...LANDING_PAGES.map((l) => `/${l.path}/`), '/courses/'];
 

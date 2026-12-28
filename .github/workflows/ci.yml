@@ -163,6 +163,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Render route previews into the release app
+        run: TABULR_WEB_DIR=build/web flutter test --no-pub test/tool/link_previews_test.dart
+
       - name: Generate crawlable pages
         run: node scripts/generate-static-pages.js
 
