@@ -4,7 +4,7 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.7%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-0175C2?logo=dart&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-backend-FFCA28?logo=firebase&logoColor=black)
-![Version](https://img.shields.io/badge/version-2.5.130-informational)
+![Version](https://img.shields.io/badge/version-2.5.191-informational)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
@@ -14,14 +14,14 @@ electives and minors, and share it all — across **Pilani, Goa, and Hyderabad**
 
 **Web** &bull; **macOS** &bull; **Windows** &bull; **Linux**
 
-> ~70k lines of Dart across 40+ screens and 50+ services, backed by Firebase and
-> a Cloud Functions backend.
+[Feature inventory and evaluation](docs/tabulr-feature-review.md) · [Student tools and sync](docs/student-tools.md) · [Maintainability and mobile tests](docs/maintainability-review.md) · [Widget guide](docs/widget-system.md)
 
 ## What it does
 
 ### Timetables
 - **Build** — browse the full course catalog, pick sections, and see clashes (class *and* exam) in real time
 - **Auto-generate** — set constraints (max hours/day, avoid slots, prefer instructors) and get ranked timetable options
+- **Registration** — lock selected sections, rehearse closures and compare backups before registering on the official portal
 - **Add / swap / quick-replace** — swap a single closed section while preserving the rest of your schedule
 - **Calendar view** — weekly grid with classes, exams, custom events, and professor office hours
 - **Compare** — side-by-side timetables and a common free-slot finder
@@ -29,6 +29,7 @@ electives and minors, and share it all — across **Pilani, Goa, and Hyderabad**
 - **Archive & export** — PNG (with exam dates), ICS for Google Calendar / Outlook, `.tt` file backup
 
 ### Academic planning
+- **Semester planner and degree audit** — check remaining requirements, plan future terms and review prerequisite order
 - **CGPA calculator** with duplicate-course guards and semester-by-semester breakdown
 - **CG booster & grade planner** — what grades do you need this sem to hit a target CGPA
 - **CGPA trajectory** — visualize your grade history and projections
@@ -42,7 +43,7 @@ electives and minors, and share it all — across **Pilani, Goa, and Hyderabad**
 
 ### Account & platform
 - Google sign-in, profile, and per-campus catalogs
-- 16 themes (GitHub, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED, Sunset, Forest, Rosé Pine, One Dark, Monokai, Kanagawa, Everforest) with light/dark/system modes
+- 17 themes (Tabulr, GitHub, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED, Sunset, Forest, Rosé Pine, One Dark, Monokai, Kanagawa, Everforest) with light/dark/system modes
 - **AI assistants**: students can connect Claude, ChatGPT and others to Tabulr and ask for timetables, past papers and degree progress in plain words
 - In-app bug reporting with a contributor reputation system
 - An **admin suite** for maintainers: course, exam-seating, professor, prerequisite, minor, and academic-calendar management, plus a bug tracker and duplicate-course cleanup
