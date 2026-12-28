@@ -59,6 +59,8 @@ abstract final class StorageKeys {
   static const String isAuthenticated = 'is_authenticated';
   static const String isGuest = 'is_guest';
   static const String selectedTheme = 'selected_theme';
+  static const String savedThemes = 'saved_themes';
+  static const String themeSeeds = 'custom_theme_seeds';
   static const String selectedThemeName = 'selected_theme_name';
   static const String themeMode = 'theme_mode';
   static const String userSettings = 'user_settings';

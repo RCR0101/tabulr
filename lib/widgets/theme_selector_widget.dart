@@ -9,6 +9,9 @@ import '../utils/design_constants.dart';
 import 'week_print.dart';
 import 'common/app_tappable.dart';
 import 'common/app_dialog.dart';
+import 'common/app_button.dart';
+
+part 'theme_creator.dart';
 
 class ThemeSelectorWidget extends StatelessWidget {
   const ThemeSelectorWidget({super.key});
@@ -28,12 +31,14 @@ class ThemeSelectorWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final themeService = ThemeService();
-    final themes = [AppTheme.tabulr, ...AppTheme.values.where((t) => t != AppTheme.tabulr)];
+
     final preferences = ThemePreferencesController();
 
     return ListenableBuilder(
       listenable: themeService,
       builder: (context, _) {
+        final custom = themeService.savedThemes;
+        final themes = [AppTheme.tabulr, ...themeService.presets.where((t) => t != AppTheme.tabulr)];
         final mode = _settingsMode(themeService.currentThemeMode);
         final platformBrightness = MediaQuery.platformBrightnessOf(context);
         final effectiveBrightness = switch (mode) {
@@ -41,6 +46,15 @@ class ThemeSelectorWidget extends StatelessWidget {
           user_settings.AppThemeMode.dark => Brightness.dark,
           user_settings.AppThemeMode.system => platformBrightness,
         };
+
+        Future<void> edit([SavedTheme? item]) async {
+          final result = await AppDialog.open<SavedTheme>(
+            context: context,
+            maxWidth: 480,
+            builder: (_) => _ThemeCreator(item: item, brightness: effectiveBrightness),
+          );
+          if (result != null) await preferences.applyCustom(result);
+        }
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -56,6 +70,15 @@ class ThemeSelectorWidget extends StatelessWidget {
                 mode: mode,
                 description: _modeDescription(mode),
                 onChanged: preferences.setThemeMode,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: AppButton(
+                label: 'Create theme',
+                icon: Icons.add_rounded,
+                variant: AppButtonVariant.secondary,
+                onTap: () => edit(),
               ),
             ),
             Expanded(
@@ -76,9 +99,34 @@ class ThemeSelectorWidget extends StatelessWidget {
                       crossAxisSpacing: AppDesign.spacingMd,
                       mainAxisExtent: 170 + 42 * (textScale - 1).clamp(0.0, 2.0),
                     ),
-                    itemCount: themes.length,
+                    itemCount: custom.length + themes.length,
                     itemBuilder: (context, index) {
-                      final theme = themes[index];
+                      if (index < custom.length) {
+                        final item = custom[index];
+                        return Stack(
+                          key: ValueKey('custom-theme-${item.id}'),
+                          fit: StackFit.expand,
+                          children: [
+                            ThemePreviewCard(
+                              theme: AppTheme.custom,
+                              name: item.name,
+                              themeData: themeService.preview(item.seeds, effectiveBrightness),
+                              effectiveBrightness: effectiveBrightness,
+                              isSelected: themeService.activeCustom?.id == item.id,
+                              onTap: () => preferences.applyCustom(item),
+                            ),
+                            PositionedDirectional(
+                              end: 6, top: 6,
+                              child: IconButton.filledTonal(
+                                tooltip: 'Edit ${item.name}',
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                onPressed: () => edit(item),
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+                      final theme = themes[index - custom.length];
                       final themeData = themeService.getThemeData(
                         theme,
                         platformBrightness: platformBrightness,
@@ -211,7 +259,7 @@ class ThemeToggleButton extends StatelessWidget {
           ),
           tooltip:
               'Appearance: $modeName, '
-              '${themeService.currentTheme.displayName}',
+              '${themeService.currentName}',
           iconSize: ResponsiveService.getTouchTargetSize(context),
           padding: EdgeInsets.all(
             ResponsiveService.getValue(
@@ -231,6 +279,7 @@ class ThemePreviewCard extends StatelessWidget {
   const ThemePreviewCard({
     super.key,
     required this.theme,
+    this.name,
     required this.themeData,
     required this.effectiveBrightness,
     required this.isSelected,
@@ -238,6 +287,7 @@ class ThemePreviewCard extends StatelessWidget {
   });
 
   final AppTheme theme;
+  final String? name;
   final ThemeData themeData;
   final Brightness effectiveBrightness;
   final bool isSelected;
@@ -254,7 +304,7 @@ class ThemePreviewCard extends StatelessWidget {
       button: true,
       selected: isSelected,
       excludeSemantics: true,
-      label: '${theme.displayName} theme, ${theme.paletteLabel}, ${effectiveBrightness.name}',
+      label: '${name ?? theme.displayName} theme, ${theme.paletteLabel}, ${effectiveBrightness.name}',
       onTap: isSelected ? null : onTap,
       child: Material(
         color: Colors.transparent,
@@ -292,6 +342,8 @@ class ThemePreviewCard extends StatelessWidget {
                   builder:
                       (previewContext) => _ThemePreviewContent(
                         theme: theme,
+                        name: name,
+                        reserveEditSpace: name != null,
                         brightness: effectiveBrightness,
                         selected: isSelected,
                       ),
@@ -308,13 +360,17 @@ class ThemePreviewCard extends StatelessWidget {
 class _ThemePreviewContent extends StatelessWidget {
   const _ThemePreviewContent({
     required this.theme,
+    this.name,
     required this.brightness,
     required this.selected,
+    this.reserveEditSpace = false,
   });
 
   final AppTheme theme;
+  final String? name;
   final Brightness brightness;
   final bool selected;
+  final bool reserveEditSpace;
 
   @override
   Widget build(BuildContext context) {
@@ -347,7 +403,7 @@ class _ThemePreviewContent extends StatelessWidget {
             Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(theme.displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                Text(name ?? theme.displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: themeData.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                 Text(theme.paletteLabel, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: themeData.textTheme.bodySmall?.copyWith(
@@ -355,14 +411,14 @@ class _ThemePreviewContent extends StatelessWidget {
               ],
             )),
             const SizedBox(width: 4),
-            Text(
+            if (reserveEditSpace) const SizedBox(width: 44) else Text(
               brightness == Brightness.dark ? 'DARK' : 'LIGHT',
               key: ValueKey('theme-preview-brightness-${theme.name}'),
               style: themeData.textTheme.labelSmall?.copyWith(
                 color: scheme.onSurfaceVariant, fontSize: 9, letterSpacing: .7,
               ),
             ),
-            if (selected) ...[
+            if (selected && name == null) ...[
               const SizedBox(width: 5),
               Icon(Icons.check_circle, color: scheme.primary, size: 17),
             ],

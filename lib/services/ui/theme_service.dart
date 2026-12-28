@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/app_constants.dart';
@@ -674,6 +675,27 @@ class ThemeService extends ChangeNotifier {
   factory ThemeService() => _instance;
   ThemeService._internal();
 
+  List<SavedTheme> _savedThemes = const [];
+  List<SavedTheme> get savedThemes => _savedThemes;
+  SavedTheme? get activeCustom => currentTheme == AppTheme.custom
+      ? _savedThemes.firstOrNull : null;
+  String get currentName => activeCustom?.name ?? currentTheme.displayName;
+  static const defaultSeeds = (primary: Color(0xff5268ed), accent: Color(0xffed8352));
+
+  Iterable<AppTheme> get presets => AppTheme.values.where((t) => t != AppTheme.custom);
+
+  ThemeData preview(ThemeSeeds pair, Brightness brightness) =>
+      _buildTheme(_customPalette(pair), brightness, AppTheme.custom.geometry);
+
+  _Palette _palette(AppTheme theme) => theme == AppTheme.custom
+      ? _customPalette(_savedThemes.firstOrNull?.seeds ?? defaultSeeds)
+      : _themeColors[theme]!;
+
+  void _replaceThemes(List<SavedTheme> themes) {
+    _savedThemes = List.unmodifiable(themes);
+    _themeCache.removeWhere((key, _) => key.$1 == AppTheme.custom);
+  }
+
   AppTheme _currentTheme = AppTheme.tabulr;
   ThemeMode _currentThemeMode = ThemeMode.system;
   final Map<(AppTheme, Brightness), ThemeData> _themeCache = {};
@@ -682,11 +704,21 @@ class ThemeService extends ChangeNotifier {
 
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString(StorageKeys.savedThemes);
+    Object? rows;
+    if (stored != null) {
+      try {
+        rows = jsonDecode(stored);
+      } on FormatException {
+        // A damaged local cache should not prevent startup.
+      }
+    }
+    _replaceThemes(decodeThemes(rows, legacy: prefs.getString(StorageKeys.themeSeeds)));
     final themeName = prefs.getString(StorageKeys.selectedThemeName);
 
     if (themeName != null) {
       _currentTheme = AppTheme.values.firstWhere(
-        (e) => e.name == themeName,
+        (e) => e.name == themeName && (e != AppTheme.custom || _savedThemes.isNotEmpty),
         orElse: () => AppTheme.githubDark,
       );
     } else {
@@ -735,11 +767,28 @@ class ThemeService extends ChangeNotifier {
     return oldToNew[oldIndex] ?? AppTheme.githubDark;
   }
 
-  Future<void> setTheme(AppTheme theme) async {
-    // Startup sets the same theme twice; skip the write and rebuild.
-    if (theme == _currentTheme) return;
+  Future<void> applyCustom(SavedTheme item) => setTheme(AppTheme.custom, themes: [
+    item,
+    ..._savedThemes.where((other) => other.id != item.id),
+  ]);
+
+  Future<void> removeCustom(String id) => setTheme(
+    activeCustom?.id == id ? AppTheme.tabulr : currentTheme,
+    themes: _savedThemes.where((item) => item.id != id).toList(),
+  );
+
+  Future<void> setTheme(AppTheme theme, {List<SavedTheme>? themes}) async {
+    if (theme == AppTheme.custom && (themes ?? _savedThemes).isEmpty) {
+      theme = AppTheme.tabulr;
+    }
+    if (theme == _currentTheme && themes == null) return;
+    if (themes != null) _replaceThemes(themes);
     _currentTheme = theme;
     final prefs = await SharedPreferences.getInstance();
+    if (themes != null) {
+      await prefs.setString(StorageKeys.savedThemes, jsonEncode(encodeThemes(themes)));
+      await prefs.remove(StorageKeys.themeSeeds);
+    }
     await prefs.setString(StorageKeys.selectedThemeName, theme.name);
     notifyListeners();
   }
@@ -782,14 +831,14 @@ class ThemeService extends ChangeNotifier {
   ThemeData getLightThemeData(AppTheme theme) {
     return _themeCache.putIfAbsent(
       (theme, Brightness.light),
-      () => _buildTheme(_themeColors[theme]!, Brightness.light, theme.geometry),
+      () => _buildTheme(_palette(theme), Brightness.light, theme.geometry),
     );
   }
 
   ThemeData getDarkThemeData(AppTheme theme) {
     return _themeCache.putIfAbsent(
       (theme, Brightness.dark),
-      () => _buildTheme(_themeColors[theme]!, Brightness.dark, theme.geometry),
+      () => _buildTheme(_palette(theme), Brightness.dark, theme.geometry),
     );
   }
 }

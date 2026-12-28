@@ -374,7 +374,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
         _authService.isAuthenticated &&
         userSettingsService.isReady) {
       final themeService = theme_service.ThemeService();
-      await themeService.setTheme(settings.themeVariant);
+      await themeService.setTheme(settings.themeVariant, themes: settings.savedThemes);
       final flutterMode = switch (settings.themeMode) {
         user_settings.AppThemeMode.light => ThemeMode.light,
         user_settings.AppThemeMode.dark => ThemeMode.dark,

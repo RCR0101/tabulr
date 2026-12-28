@@ -359,7 +359,17 @@ class _CommandPaletteState extends State<CommandPalette> {
     // instantly without opening the picker dialog.
     final themeService = ThemeService();
     final themePreferences = ThemePreferencesController();
-    for (final theme in AppTheme.values) {
+    for (final item in themeService.savedThemes) {
+      nonRecentEntries.add(CommandPaletteEntry(
+        id: 'custom-theme/${item.id}',
+        label: 'Theme: ${item.name}',
+        subtitle: themeService.activeCustom?.id == item.id ? 'Current theme' : 'Custom theme',
+        icon: AppTheme.custom.icon,
+        category: CommandCategory.action,
+        onSelect: () => themePreferences.applyCustom(item),
+      ));
+    }
+    for (final theme in themeService.presets) {
       nonRecentEntries.add(
         CommandPaletteEntry(
           label: 'Theme: ${theme.displayName}',

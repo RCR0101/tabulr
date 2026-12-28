@@ -6,6 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/models/user_settings.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
@@ -65,6 +66,21 @@ service cloud.firestore {
     await service.updateSortOrder(TimetableListSortOrder.alphabeticalAsc);
     expect(await stored(), containsPair('acadDriveBookmarks', ['from-phone']));
     expect((await stored())['sortOrder'], '${TimetableListSortOrder.alphabeticalAsc}');
+  });
+
+  test('named themes and selection survive an account reload', () async {
+    await service.initializeSettings(force: true);
+    const themes = [
+      (id: '2', name: 'Dawn', seeds: ThemeService.defaultSeeds),
+      (id: '1', name: 'Dusk', seeds: ThemeService.defaultSeeds),
+    ];
+    await service.updateThemeVariant(AppTheme.custom, themes: themes);
+    await service.clearSettings();
+    await service.initializeSettings(force: true);
+    expect(service.userSettings!.savedThemes, themes);
+    expect(service.themeVariant, AppTheme.custom);
+    await service.updateThemeVariant(AppTheme.tabulr, themes: []);
+    expect((await stored())['savedThemes'], isEmpty);
   });
 
   test('clearing the main timetable reaches the account', () async {

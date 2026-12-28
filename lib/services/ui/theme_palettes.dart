@@ -582,3 +582,77 @@ const _themeColors = <AppTheme, _Palette>{
     ],
   ),
 };
+
+// Choose the widest unoccupied hue gaps first. This keeps workspace accents
+// distinct even when both inputs are identical or completely neutral.
+_Palette _customPalette(ThemeSeeds seeds) {
+  final a = HSLColor.fromColor(seeds.primary);
+  final b = HSLColor.fromColor(seeds.accent);
+  final start = a.saturation > .03 ? a.hue : b.saturation > .03 ? b.hue : 222.0;
+  final hues = [start];
+  double distance(double hue) => hues.map((h) {
+    final d = (hue - h).abs();
+    return d > 180 ? 360 - d : d;
+  }).reduce((x, y) => x < y ? x : y);
+  if (b.saturation > .03 && distance(b.hue) >= 24) hues.add(b.hue);
+  while (hues.length < 4) {
+    final sorted = [...hues]..sort();
+    sorted.add(sorted.first + 360);
+    var gap = 0.0, next = 0.0;
+    for (var i = 1; i < sorted.length; i++) {
+      final width = sorted[i] - sorted[i - 1];
+      if (width > gap) {
+        gap = width;
+        next = sorted[i] - width / 2;
+      }
+    }
+    hues.add(next % 360);
+  }
+  final saturation = .48 + .18 * (a.saturation + b.saturation);
+  Color tone(double hue, double light, [double? sat]) =>
+      HSLColor.fromAHSL(1, hue, sat ?? saturation, light).toColor();
+
+  // Keep the ten calibrated pairs together for colour-blind separation.
+  // Compare hue and saturation independently of the chosen display mode.
+  double difference(HSLColor seed, Color target) {
+    final other = HSLColor.fromColor(target);
+    final delta = (seed.hue - other.hue).abs();
+    final hue = delta > 180 ? 360 - delta : delta;
+    return hue * seed.saturation + 45 * (seed.saturation - other.saturation).abs();
+  }
+
+  var matched = _themeColors[AppTheme.tabulr]!;
+  var best = double.infinity;
+  for (final palette in _themeColors.values) {
+    final score = difference(a, palette.light.primary) + difference(b, palette.light.degree);
+    if (score < best) {
+      matched = palette;
+      best = score;
+    }
+  }
+
+  _ThemeColors mode(bool dark) {
+    final reference = dark ? matched.dark : matched.light;
+    Color ink(HSLColor seed) => seed.withLightness(
+        seed.lightness.clamp(dark ? .63 : .22, dark ? .84 : .44)).toColor();
+    final tint = a.saturation * .32;
+    final primary = ink(a);
+    final accent = ink(b);
+    return _ThemeColors(
+      background: tone(start, dark ? .075 : .955, tint),
+      surface: tone(start, dark ? .12 : .995, tint),
+      onSurface: tone(start, dark ? .94 : .12, tint),
+      primary: primary,
+      degree: accent == primary ? tone(hues[1], dark ? .74 : .36) : accent,
+      calendar: tone(hues[2], dark ? .72 : .37),
+      explore: tone(hues[3], dark ? .75 : .34),
+      error: reference.error,
+    );
+  }
+
+  return (
+    dark: mode(true),
+    light: mode(false),
+    courses: matched.courses,
+  );
+}

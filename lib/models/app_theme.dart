@@ -17,7 +17,8 @@ enum AppTheme {
   monokai('Monokai', Icons.terminal_rounded, 'Lime · Hot pink · Cyan', 4, 6, 12),
   kanagawa('Kanagawa', Icons.waves_rounded, 'Indigo · Rice paper · Rust', 7, 7, 11),
   everforest('Everforest', Icons.park_outlined, 'Sage · Apricot · Lake', 14, 14, 16),
-  tabulr('Tabulr', Icons.grid_view_rounded, 'Cobalt · Sky · Gold', 12, 14, 12);
+  tabulr('Tabulr', Icons.grid_view_rounded, 'Cobalt · Sky · Gold', 12, 14, 12),
+  custom('My theme', Icons.palette_outlined, 'Custom colours', 12, 14, 12);
 
   const AppTheme(this.displayName, this.icon, this.paletteLabel,
       this._buttonRadius, this._inputRadius, this._chipRadius);
@@ -33,6 +34,58 @@ enum AppTheme {
 
   final String displayName;
   final IconData icon;
+}
+
+typedef ThemeSeeds = ({Color primary, Color accent});
+
+String hexColour(Color colour) =>
+    colour.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase();
+
+Color? parseColour(String value) {
+  final hex = value.trim().replaceFirst(RegExp(r'^#'), '');
+  if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
+  return Color(0xff000000 | int.parse(hex, radix: 16));
+}
+
+String encodeSeeds(ThemeSeeds seeds) =>
+    '${hexColour(seeds.primary)},${hexColour(seeds.accent)}';
+
+ThemeSeeds? decodeSeeds(Object? value) {
+  if (value is! String) return null;
+  final parts = value.split(',');
+  if (parts.length != 2) return null;
+  final a = parseColour(parts.first);
+  final b = parseColour(parts.last);
+  return a == null || b == null ? null : (primary: a, accent: b);
+}
+
+/// The first entry is the most recently applied custom theme. Identity is
+/// independent of the name so renames and duplicate names are safe.
+typedef SavedTheme = ({String id, String name, ThemeSeeds seeds});
+
+List<Map<String, String>> encodeThemes(List<SavedTheme> themes) => [
+  for (final theme in themes)
+    {'id': theme.id, 'name': theme.name, 'colours': encodeSeeds(theme.seeds)},
+];
+
+List<SavedTheme> decodeThemes(Object? rows, {Object? legacy}) {
+  if (rows is! List) {
+    final pair = decodeSeeds(legacy);
+    return pair == null ? const [] : [(id: 'original', name: 'My theme', seeds: pair)];
+  }
+  final ids = <String>{};
+  final themes = <SavedTheme>[];
+  for (final row in rows) {
+    if (row is! Map) continue;
+    final id = row['id'];
+    final name = row['name'];
+    final seeds = decodeSeeds(row['colours']);
+    if (id is String && id.isNotEmpty && name is String &&
+        name.trim().isNotEmpty && seeds != null && ids.add(id)) {
+      themes.add((id: id, name: name.trim(), seeds: seeds));
+    }
+  }
+  return List.unmodifiable(themes);
 }
 
 class ThemeGeometry extends ThemeExtension<ThemeGeometry> {

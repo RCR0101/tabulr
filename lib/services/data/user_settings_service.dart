@@ -220,7 +220,7 @@ class UserSettingsService extends ChangeNotifier {
     }
   }
 
-  Future<void> updateThemeVariant(theme_service.AppTheme themeVariant) async {
+  Future<void> updateThemeVariant(theme_service.AppTheme themeVariant, {required List<theme_service.SavedTheme> themes}) async {
     if (!isReady) {
       await initializeSettings(force: true);
     }
@@ -229,7 +229,7 @@ class UserSettingsService extends ChangeNotifier {
       return;
     }
 
-    _userSettings = _userSettings!.copyWith(themeVariant: themeVariant);
+    _userSettings = _userSettings!.copyWith(themeVariant: themeVariant, savedThemes: themes);
     notifyListeners();
 
     if (_authService.isAuthenticated) {

@@ -1035,6 +1035,7 @@ final List<GuideSection> guideSections = [
         steps: [
           'Open Appearance from the sidebar, or search for Change Theme.',
           'Choose Light, Dark or System. System follows your device.',
+          'Choose Create theme, name it and pick two colours with sliders or hex codes. Preview both modes, then Save & apply. Create another theme anytime, or use the pencil on a saved theme to rename, recolour or delete it. Search for its name in the command palette to switch.',
           'Compare the sample week, workspace icons and button shape on each card. The icons show Timetables, Degree, Week & Exams and Explore in order.',
           'Tap anywhere on a card to use its theme. Open Week preferences in the editor to choose a different colour for a course.',
         ],

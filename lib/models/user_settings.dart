@@ -89,6 +89,7 @@ class UserSettings {
   final String userId;
   final AppThemeMode themeMode;
   final AppTheme themeVariant;
+  final List<SavedTheme> savedThemes;
   final TimetableListSortOrder sortOrder;
   final Map<String, TimetableSettings> timetableSettings; // timetableId -> settings
   final List<String> customTimetableOrder; // for custom sorting
@@ -112,6 +113,7 @@ class UserSettings {
     required this.userId,
     required this.themeMode,
     required this.themeVariant,
+    this.savedThemes = const [],
     required this.sortOrder,
     required this.timetableSettings,
     required this.customTimetableOrder,
@@ -131,6 +133,7 @@ class UserSettings {
       'userId': userId,
       'themeMode': themeMode.toString(),
       'themeVariant': themeVariant.toString(),
+      'savedThemes': encodeThemes(savedThemes),
       'sortOrder': sortOrder.toString(),
       'timetableSettings': timetableSettings.map(
         (key, value) => MapEntry(key, value.toJson()),
@@ -156,6 +159,7 @@ class UserSettings {
         (e) => e.toString() == json['themeMode'],
         orElse: () => AppThemeMode.system,
       ),
+      savedThemes: decodeThemes(json['savedThemes'], legacy: json['themeSeeds']),
       themeVariant: AppTheme.values.firstWhere(
         (e) => e.toString() == json['themeVariant'],
         orElse: () => json['themeVariant'] == null ? AppTheme.tabulr : AppTheme.githubDark,
@@ -207,6 +211,7 @@ class UserSettings {
     String? userId,
     AppThemeMode? themeMode,
     AppTheme? themeVariant,
+    List<SavedTheme>? savedThemes,
     TimetableListSortOrder? sortOrder,
     Map<String, TimetableSettings>? timetableSettings,
     List<String>? customTimetableOrder,
@@ -224,6 +229,7 @@ class UserSettings {
       userId: userId ?? this.userId,
       themeMode: themeMode ?? this.themeMode,
       themeVariant: themeVariant ?? this.themeVariant,
+      savedThemes: savedThemes ?? this.savedThemes,
       sortOrder: sortOrder ?? this.sortOrder,
       timetableSettings: timetableSettings ?? this.timetableSettings,
       customTimetableOrder: customTimetableOrder ?? this.customTimetableOrder,
