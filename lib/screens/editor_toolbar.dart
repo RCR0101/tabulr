@@ -51,6 +51,66 @@ extension _EditorToolbar on HomeScreenState {
     );
   }
 
+  List<PopupMenuEntry<String>> _exportEntries({required bool compact}) {
+    final files = [
+      _menuRow('import_tt', Icons.file_download_outlined, 'Import .tt file'),
+      _menuRow('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
+    ];
+    return [
+      if (compact) ...files,
+      _menuRow('export_ics', Icons.calendar_today_outlined,
+          compact ? 'Export calendar' : 'Export calendar (.ics)'),
+      if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
+        _menuRow('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
+      _menuRow('export_png', Icons.image_outlined,
+          compact ? 'Export image' : 'Export image (.png)'),
+      if (!compact) ...[const PopupMenuDivider(), ...files],
+    ];
+  }
+
+  void _handleEditorMenu(String value) {
+    final tool = AppTools.byName(value);
+    if (tool != null) {
+      openTool(tool);
+      return;
+    }
+    switch (value) {
+      case 'preferences': weekTools.currentState?.customize(); break;
+      case 'register': _register(); break;
+      case 'versions': _history(); break;
+      case 'share':
+        shareTimetable();
+        break;
+      case 'page_info':
+        PageInfoHelper.show(context, PageInfoHelper.timetableCreator);
+        break;
+      case 'appearance':
+        ThemeSelectorDialog.show(context);
+        break;
+      case 'import_tt':
+        importFromTT();
+        break;
+      case 'export_tt':
+        exportTimetableToFile(context, currentTimetable);
+        break;
+      case 'export_ics':
+        exportTimetableToIcs(context, currentTimetable);
+        break;
+      case 'calendar_feed':
+        showLiveCalendarLink(context, currentTimetable);
+        break;
+      case 'export_png':
+        exportTimetableToPng(context, currentTimetable, timetableService);
+        break;
+      case 'logout':
+        logout();
+        break;
+      case 'github':
+        openGitHub();
+        break;
+    }
+  }
+
   List<Widget> buildCommonActions() {
     final isCompactLayout = !ResponsiveService.isDesktop(context);
     return [
@@ -114,35 +174,8 @@ extension _EditorToolbar on HomeScreenState {
         PopupMenuButton<String>(clipBehavior: Clip.antiAlias,
           icon: const Icon(Icons.download_rounded),
           tooltip: 'Export & calendar sync',
-          onSelected: (value) {
-            switch (value) {
-              case 'import_tt':
-                importFromTT();
-                break;
-              case 'export_tt':
-                exportTimetableToFile(context, currentTimetable);
-                break;
-              case 'export_ics':
-                exportTimetableToIcs(context, currentTimetable);
-                break;
-              case 'calendar_feed':
-                showLiveCalendarLink(context, currentTimetable);
-                break;
-              case 'export_png':
-                exportTimetableToPng(context, currentTimetable, timetableService);
-                break;
-            }
-          },
-          itemBuilder:
-              (context) => [
-                _menuRow('export_ics', Icons.calendar_today_outlined, 'Export calendar (.ics)'),
-                if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
-                  _menuRow('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
-                _menuRow('export_png', Icons.image_outlined, 'Export image (.png)'),
-                const PopupMenuDivider(),
-                _menuRow('import_tt', Icons.file_download_outlined, 'Import .tt file'),
-                _menuRow('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
-              ],
+          onSelected: _handleEditorMenu,
+          itemBuilder: (_) => _exportEntries(compact: false),
         ),
         IconButton(
           key: TutorialKeys.shareButton,
@@ -155,48 +188,7 @@ extension _EditorToolbar on HomeScreenState {
         key: TutorialKeys.toolsMenu,
         icon: const Icon(Icons.more_horiz_rounded),
         tooltip: 'Editor menu',
-        onSelected: (value) {
-          final tool = AppTools.byName(value);
-          if (tool != null) {
-            openTool(tool);
-            return;
-          }
-          switch (value) {
-            case 'preferences': weekTools.currentState?.customize(); break;
-            case 'register': _register(); break;
-            case 'versions': _history(); break;
-            case 'share':
-              shareTimetable();
-              break;
-            case 'page_info':
-              PageInfoHelper.show(context, PageInfoHelper.timetableCreator);
-              break;
-            case 'appearance':
-              ThemeSelectorDialog.show(context);
-              break;
-            case 'import_tt':
-              importFromTT();
-              break;
-            case 'export_tt':
-              exportTimetableToFile(context, currentTimetable);
-              break;
-            case 'export_ics':
-              exportTimetableToIcs(context, currentTimetable);
-              break;
-            case 'calendar_feed':
-              showLiveCalendarLink(context, currentTimetable);
-              break;
-            case 'export_png':
-              exportTimetableToPng(context, currentTimetable, timetableService);
-              break;
-            case 'logout':
-              logout();
-              break;
-            case 'github':
-              openGitHub();
-              break;
-          }
-        },
+        onSelected: _handleEditorMenu,
         itemBuilder:
             (context) => [
               if (isCompactLayout) ...[
@@ -222,12 +214,7 @@ extension _EditorToolbar on HomeScreenState {
                 ),
               if (isCompactLayout) ...[
                 const PopupMenuDivider(),
-                _menuRow('import_tt', Icons.file_download_outlined, 'Import .tt file'),
-                _menuRow('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
-                _menuRow('export_ics', Icons.calendar_today_outlined, 'Export calendar'),
-                if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
-                  _menuRow('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
-                _menuRow('export_png', Icons.image_outlined, 'Export image'),
+                ..._exportEntries(compact: true),
               ],
               const PopupMenuDivider(),
               _menuRow('appearance', Icons.palette_outlined, 'Appearance'),

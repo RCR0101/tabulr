@@ -32,7 +32,7 @@ import 'generator/constraints_panel.dart';
 import 'generator/generator_results_views.dart';
 import 'generator/ranking_importance_panel.dart';
 
-import '../models/app_theme.dart';
+import 'common/tabulr_surface.dart';
 
 part 'generator_results.dart';
 
@@ -200,220 +200,127 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         ],
       );
 
-  Widget _buildConfigurationPanel() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: Theme.of(context).colorScheme.outline),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
+  Widget _generatorPanel({
+    required IconData icon,
+    required String title,
+    required Widget child,
+    Widget? trailing,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return TabulrSurface(
+      borderColor: scheme.outline,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ColoredBox(
+            color: scheme.surface,
+            child: Padding(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(ThemeGeometry.of(context).cardRadius),
-                  topRight: Radius.circular(ThemeGeometry.of(context).cardRadius),
-                ),
-              ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.menu_book_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                    size: 20,
-                  ),
+                  Icon(icon, color: scheme.primary, size: 20),
                   const SizedBox(width: 8),
-                  Text(
-                    'Your courses',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
+                  if (trailing != null) trailing,
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildCourseSelection(),
-                  _buildPrereqWarning(),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+          child,
+        ],
       ),
     );
   }
 
-  Widget _buildConstraintsPanel() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: Theme.of(context).colorScheme.outline),
-      ),
-      // A transparent Material, or the card's colour hides the checkboxes' ink.
-      child: Material(
-        type: MaterialType.transparency,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        child: Column(
+  Widget _buildConfigurationPanel() => _generatorPanel(
+    icon: Icons.menu_book_outlined,
+    title: 'Your courses',
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        children: [_buildCourseSelection(), _buildPrereqWarning()],
+      ),
+    ),
+  );
+
+  Widget _buildConstraintsPanel() => _generatorPanel(
+    icon: Icons.tune,
+    title: 'What you want from the week',
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(ThemeGeometry.of(context).cardRadius),
-                topRight: Radius.circular(ThemeGeometry.of(context).cardRadius),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.tune,
-                  color: Theme.of(context).colorScheme.primary,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'What you want from the week',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          ConstraintsPanel(
+            controller: _ctrl,
+            availableCourses: widget.availableCourses,
           ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                ConstraintsPanel(
-                  controller: _ctrl,
-                  availableCourses: widget.availableCourses,
-                ),
-                _watch(
-                  _ctrl.importance,
-                  () => RankingImportancePanel(
-                    importance: _ctrl.axisImportance,
-                    onChanged: _ctrl.setAxisImportance,
-                    onReset: _ctrl.clearAxisImportance,
-                    folded: true,
-                  ),
-                ),
-              ],
+          _watch(
+            _ctrl.importance,
+            () => RankingImportancePanel(
+              importance: _ctrl.axisImportance,
+              onChanged: _ctrl.setAxisImportance,
+              onReset: _ctrl.clearAxisImportance,
+              folded: true,
             ),
           ),
         ],
-        ),
       ),
-    );
-  }
+    ),
+  );
 
-  Widget _buildResultsPanel() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: Theme.of(context).colorScheme.outline),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(ThemeGeometry.of(context).cardRadius),
-                  topRight: Radius.circular(ThemeGeometry.of(context).cardRadius),
+  Widget _buildResultsPanel() => _generatorPanel(
+    icon: Icons.view_list,
+    title: 'Generated Timetables',
+    trailing: _ctrl.rankedTimetables.isEmpty
+        ? null
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              borderRadius: AppDesign.cardBorderRadius(context),
+            ),
+            child: Text(
+              '${_ctrl.rankedTimetables.length} found',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+    // Distinct keys keep the switch between empty and populated results animated.
+    child: Expanded(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeIn,
+        child: _ctrl.rankedTimetables.isEmpty
+            ? KeyedSubtree(
+                key: const ValueKey('results-empty'),
+                child: EmptyResults(
+                  isGenerating: _ctrl.isGenerating,
+                  result: _ctrl.rankingResult,
+                  relaxations: _ctrl.hardConstraintRelaxations,
+                  onRelax: _applyRelaxation,
                 ),
+              )
+            : KeyedSubtree(
+                key: const ValueKey('results-list'),
+                child: _buildGeneratedTimetables(),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.view_list,
-                    color: Theme.of(context).colorScheme.primary,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Generated Timetables',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (_ctrl.rankedTimetables.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                        borderRadius: AppDesign.cardBorderRadius(context),
-                      ),
-                      child: Text(
-                        '${_ctrl.rankedTimetables.length} found',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            // The switcher only animates because the two branches have different
-            // keys.
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 260),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeIn,
-                child: _ctrl.rankedTimetables.isEmpty
-                    ? KeyedSubtree(
-                        key: const ValueKey('results-empty'),
-                        child: EmptyResults(
-                          isGenerating: _ctrl.isGenerating,
-                          result: _ctrl.rankingResult,
-                          relaxations: _ctrl.hardConstraintRelaxations,
-                          onRelax: _applyRelaxation,
-                        ),
-                      )
-                    : KeyedSubtree(
-                        key: const ValueKey('results-list'),
-                        child: _buildGeneratedTimetables(),
-                      ),
-              ),
-            ),
-          ],
-        ),
       ),
-    );
-  }
+    ),
+  );
 
   /// Adds the student's CDCs to the mandatory list, moving any that were
   /// optional.

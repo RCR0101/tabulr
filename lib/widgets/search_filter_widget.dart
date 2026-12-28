@@ -346,6 +346,21 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
     const mwfDays = [DayOfWeek.M, DayOfWeek.W, DayOfWeek.F];
     const tthDays = [DayOfWeek.T, DayOfWeek.Th];
 
+    final searchField = Semantics(
+      label: 'Search courses',
+      textField: true,
+      child: AppSearchField(
+        controller: _searchController,
+        hint: 'Search courses, instructors…',
+        onChanged: (_) => _updateSearchDebounced(),
+        onClear: () {
+          _searchController.clear();
+          _updateSearch();
+        },
+      ),
+    );
+    void toggleFilters() => setState(() => _showAdvancedFilters = !_showAdvancedFilters);
+
     final courseCodeField = TextField(
       controller: _courseCodeController,
       style: AppDesign.fieldText(context, size: 13),
@@ -450,28 +465,12 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
               context,
               mobile: Column(
                 children: [
-                  Semantics(
-                    label: 'Search courses',
-                    textField: true,
-                    child: AppSearchField(
-                      controller: _searchController,
-                      hint: 'Search courses, instructors…',
-                      onChanged: (_) => _updateSearchDebounced(),
-                      onClear: () {
-                        _searchController.clear();
-                        _updateSearch();
-                      },
-                    ),
-                  ),
+                  searchField,
                   SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 8)),
                   Row(
                     children: [
                       TextButton.icon(
-                        onPressed: () {
-                          setState(() {
-                            _showAdvancedFilters = !_showAdvancedFilters;
-                          });
-                        },
+                        onPressed: toggleFilters,
                         icon: Icon(
                           _showAdvancedFilters ? Icons.expand_less : Icons.tune_rounded,
                           size: 18,
@@ -507,27 +506,11 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
               desktop: Row(
               children: [
                 Expanded(
-                  child: Semantics(
-                    label: 'Search courses',
-                    textField: true,
-                    child: AppSearchField(
-                      controller: _searchController,
-                      hint: 'Search courses, instructors…',
-                      onChanged: (_) => _updateSearchDebounced(),
-                      onClear: () {
-                        _searchController.clear();
-                        _updateSearch();
-                      },
-                    ),
-                  ),
+                  child: searchField,
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _showAdvancedFilters = !_showAdvancedFilters;
-                    });
-                  },
+                  onPressed: toggleFilters,
                   style: AppButtonStyles.filter(
                     context, active: _showAdvancedFilters || activeCount > 0,
                   ),
