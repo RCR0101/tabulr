@@ -1,3 +1,4 @@
+import '../data/offline_card.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import '../../models/timetable.dart';
 import '../../models/course.dart';
 import '../../models/timetable_reconciliation.dart';
 import 'account_scoped_cache.dart';
+import 'plan_journal.dart';
 import 'clash_detector.dart';
 import '../data/auth_service.dart';
 import '../data/timetable_storage_service.dart';
@@ -24,7 +26,7 @@ enum TimetableSaveOutcome {
 }
 
 /// Merges account-scoped pending saves with cloud data. A local fallback only
-/// wins when it is newer, so successfully synced cloud state remains primary.
+/// wins on the same base revision even if the device clock is behind.
 List<Timetable> mergeTimetableCopies(
   List<Timetable> cloud,
   List<Timetable> local,
@@ -32,7 +34,7 @@ List<Timetable> mergeTimetableCopies(
   final merged = {for (final timetable in cloud) timetable.id: timetable};
   for (final timetable in local) {
     final existing = merged[timetable.id];
-    if (existing == null || timetable.updatedAt.isAfter(existing.updatedAt)) {
+    if (identical(newestTimetableCopy(existing, timetable), timetable)) {
       merged[timetable.id] = timetable;
     }
   }
@@ -85,6 +87,10 @@ Future<Timetable?> startingTimetable(
 Timetable? newestTimetableCopy(Timetable? cloud, Timetable? local) {
   if (cloud == null) return local;
   if (local == null) return cloud;
+  if (local.cloudRevision != null && local.cloudRevision == cloud.cloudRevision &&
+      local.updatedAt != cloud.updatedAt) {
+    return local;
+  }
   return local.updatedAt.isAfter(cloud.updatedAt) ? local : cloud;
 }
 
@@ -174,15 +180,22 @@ class TimetableService {
 
   // Save timetable using Firestore for authenticated users or local storage for guests.
   Future<TimetableSaveOutcome> saveTimetable(Timetable timetable) async {
+    final owner = _cacheOwner;
+    final journal = PlanJournal.forWeek(timetable);
     _savedIn[timetable.id] = ++_saveSeq;
     invalidateCache();
     final perfSw = Stopwatch()..start();
-    final updatedTimetable = timetable.copyWith(updatedAt: DateTime.now());
+    final updatedTimetable = timetable.copyWith(updatedAt: DateTime.now(),
+        selectedSections: List.of(timetable.selectedSections), clashWarnings: List.of(timetable.clashWarnings));
     try {
       if (_authService.isAuthenticated) {
         var synced = false;
         try {
           synced = await _firestoreService.saveTimetable(updatedTimetable);
+          if (synced) timetable.cloudRevision = updatedTimetable.cloudRevision;
+        } on TimetableConflict {
+          await journal.keep(updatedTimetable, 'Conflicting edits');
+          rethrow;
         } catch (e) {
           SecureLogger.error(
             'TIMETABLE_SVC',
@@ -190,6 +203,7 @@ class TimetableService {
             e,
           );
         }
+        if (_cacheOwner != owner) throw StateError('Account changed during save');
         if (synced) {
           try {
             await _removeLocalTimetableCopy(updatedTimetable.id);
@@ -408,6 +422,7 @@ class TimetableService {
         sectionId: sel.sectionId,
         section: fresh,
         comCode: sel.comCode,
+        swatch: sel.swatch,
       );
     }
 
@@ -483,8 +498,12 @@ class TimetableService {
         // Listed, or the next visit can't find it (see _loadFromLocalStorage).
         await _addTimetableToList(timetable.id);
       } else if (reconciliation?.hasChanges ?? false) {
-        // Direct write, not saveTimetable(), so updatedAt is preserved.
-        await _firestoreService.saveTimetable(timetable);
+        // Reconciliation is a new version too. An older tab must not write
+        // the former catalogue over it.
+        final revised = timetable.copyWith(updatedAt: DateTime.now());
+        if (await _firestoreService.saveTimetable(revised)) {
+          timetable.cloudRevision = revised.cloudRevision;
+        }
       }
       // Or the list goes on showing the copy from before the changes.
       if (reconciliation?.hasChanges ?? false) invalidateCache();
@@ -772,8 +791,9 @@ class TimetableService {
       if (_authService.isAuthenticated) {
         final pending = await _getAllTimetablesFromLocalStorage();
         final List<Timetable> cloud;
+        var cached = false;
         try {
-          cloud = await _firestoreService.getAllTimetables();
+          cloud = await _firestoreService.getAllTimetables(onCache: () => cached = true);
         } catch (_) {
           // Copies still waiting to upload are better than nothing, but they
           // are not the whole list, so they are not cached as it.
@@ -781,9 +801,21 @@ class TimetableService {
           await _hydrateCourses(pending, coursesFuture);
           return pending;
         }
-        timetables = mergeTimetableCopies(cloud, pending);
+        if (cacheOwner != _cacheOwner) throw StateError('Account changed during load');
+        if (cached) {
+          final ids = pending.map((t) => t.id).toSet();
+          final offline = [...pending, ...cloud.where((t) => !ids.contains(t.id))];
+          await _hydrateCourses(offline, coursesFuture);
+          return offline;
+        }
+        final safe = <Timetable>[];
+        final byId = {for (final tt in cloud) tt.id: tt};
+        for (final tt in pending) {
+          if (await _canReplay(tt, byId[tt.id])) safe.add(tt);
+        }
+        timetables = mergeTimetableCopies(cloud, safe);
         _retryPendingUploads(
-          pending.where((p) => timetables.any((t) => identical(t, p))),
+          safe.where((p) => timetables.any((t) => identical(t, p))),
         );
       } else {
         timetables = await _getAllTimetablesFromLocalStorage();
@@ -906,7 +938,9 @@ class TimetableService {
       final data = jsonEncode(timetable.toJson());
       final key = _localTimetableKey(timetable.id);
 
-      await prefs.setString(key, data);
+      if (!await prefs.setString(key, data)) {
+        throw StateError('Device storage is full');
+      }
 
       // Verify it was saved
       final savedData = prefs.getString(key);
@@ -927,7 +961,9 @@ class TimetableService {
 
       if (!timetableIds.contains(id)) {
         timetableIds.add(id);
-        await prefs.setStringList(_localTimetableListKey, timetableIds);
+        if (!await prefs.setStringList(_localTimetableListKey, timetableIds)) {
+          throw StateError('Device storage is full');
+        }
       }
       } catch (e) {
         SecureLogger.error('TIMETABLE_SVC', 'Error adding timetable to list: $e');
@@ -937,6 +973,25 @@ class TimetableService {
 
   /// A signed-in user's local copy is a cloud save that failed. Retry the
   /// upload, then drop it.
+  Future<bool> _canReplay(Timetable local, Timetable? cloud) async {
+    final identicalSave = local.updatedAt == cloud?.updatedAt &&
+        jsonEncode(local.toFirestoreJson()) == jsonEncode(cloud!.toFirestoreJson());
+    if (!identicalSave && local.cloudRevision == cloud?.cloudRevision &&
+        (cloud == null || local.cloudRevision != null)) {
+      return true;
+    }
+    final journal = PlanJournal.forWeek(local);
+    if (!identicalSave && !await journal.keep(local, 'Offline conflict', kind:'trash')) {
+      throw StateError('Low device storage. Your offline copy is still pending.');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_localTimetableKey(local.id));
+    if (raw != null && Timetable.fromJson(jsonDecode(raw)).updatedAt == local.updatedAt) {
+      await _removeLocalTimetableCopy(local.id);
+    }
+    return false;
+  }
+
   void _retryPendingUploads(Iterable<Timetable> pending) {
     for (final timetable in pending) {
       unawaited(() async {
@@ -961,9 +1016,10 @@ class TimetableService {
   }
 
     Future<void> _removeLocalTimetableCopy(String id, {bool guest = false}) async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_localKeyFor(id, guest));
+      final key = _localKeyFor(id, guest);
       final listKey = _localListKeyFor(guest);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(key);
       final timetableIds = prefs.getStringList(listKey) ?? [];
       if (timetableIds.remove(id)) {
         await prefs.setStringList(listKey, timetableIds);
@@ -1017,18 +1073,25 @@ class TimetableService {
 
   /// The newest saved copy of [id], cloud or local, without its catalogue.
   Future<Timetable?> _fetchTimetable(String id) async {
+    final owner = _cacheOwner;
     Timetable? cloud;
+    var cached = false;
     if (_authService.isAuthenticated) {
-      cloud = await _firestoreService.getTimetableById(id);
+      cloud = await _firestoreService.getTimetableById(id, onCache: () => cached = true);
     }
 
     Timetable? local;
     final prefs = await SharedPreferences.getInstance();
+    if (owner != _cacheOwner) return null;
     final data = prefs.getString(_localTimetableKey(id));
     if (data != null) {
       local = Timetable.fromJson(jsonDecode(data));
     }
 
+    if (cached) return local ?? cloud;
+    if (_authService.isAuthenticated && local != null && cloud != null && !await _canReplay(local,cloud)) {
+      local = null;
+    }
     final timetable = newestTimetableCopy(cloud, local);
     if (timetable == null) return null;
     if (_authService.isAuthenticated && identical(timetable, local)) {
@@ -1057,12 +1120,13 @@ class TimetableService {
   }
 
   Future<void> deleteTimetable(String id) async {
+    if (OfflineCard.id == id) OfflineCard.store(null);
     invalidateCache();
     try {
       if (_authService.isAuthenticated) {
         final success = await _firestoreService.deleteTimetableById(id);
         if (!success) {
-          SecureLogger.error('TIMETABLE_SVC', 'Failed to delete timetable from Firestore');
+          throw StateError('Cloud deletion failed. Try again when connected.');
         }
       }
 
@@ -1070,6 +1134,7 @@ class TimetableService {
       await _removeLocalTimetableCopy(id);
     } catch (e) {
       SecureLogger.error('TIMETABLE_SVC', 'Error deleting timetable: $e');
+      rethrow;
     }
     invalidateCache(); // see saveTimetable
   }

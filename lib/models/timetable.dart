@@ -22,6 +22,9 @@ class Timetable {
   final String? shareId;
   int projectCount;
 
+  // Optimistic concurrency token, never sent to another student.
+  String? cloudRevision;
+
   /// The term this timetable was built in, e.g. "2026-2027_sem1". One from a
   /// past term is a record and is never reconciled with the current catalogue.
   /// Null on old timetables, which adopt the current term.
@@ -54,11 +57,12 @@ class Timetable {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      if (cloudRevision != null) '_baseRevision': cloudRevision,
       'name': name,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
       'campus': campus.code,
-      'selectedSections': selectedSections.map((s) => s.toJson()).toList(),
+      'selectedSections': selectedSections.map((s) => s.toJson(includeSwatch: true)).toList(),
       'clashWarnings': clashWarnings.map((w) => w.toJson()).toList(),
       if (shareId != null) 'shareId': shareId,
       if (projectCount > 0) 'projectCount': projectCount,
@@ -74,7 +78,7 @@ class Timetable {
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
       'campus': campus.code,
-      'selectedSections': selectedSections.map((s) => s.toJson()).toList(),
+      'selectedSections': selectedSections.map((s) => s.toJson(includeSwatch: true)).toList(),
       'clashWarnings': clashWarnings.map((w) => w.toJson()).toList(),
       if (shareId != null) 'shareId': shareId,
       if (projectCount > 0) 'projectCount': projectCount,
@@ -106,7 +110,7 @@ class Timetable {
       term: json['term'] as String?,
       creditBasis: CreditBasis.values.asNameMap()[json['creditBasis']] ??
           CreditBasis.units,
-    );
+    )..cloudRevision = json['_baseRevision'] as String?;
   }
 
   Timetable copyWith({
@@ -136,7 +140,7 @@ class Timetable {
       projectCount: projectCount ?? this.projectCount,
       term: term ?? this.term,
       creditBasis: creditBasis ?? this.creditBasis,
-      );
+      )..cloudRevision = cloudRevision;
     }
 
     Timetable duplicateAs({
@@ -152,7 +156,7 @@ class Timetable {
         campus: campus,
         availableCourses: List<Course>.from(availableCourses),
         selectedSections: selectedSections
-            .map((section) => SelectedSection.fromJson(section.toJson()))
+            .map((section) => SelectedSection.fromJson(section.toJson(includeSwatch: true)))
             .toList(),
         clashWarnings: clashWarnings
             .map((warning) => ClashWarning.fromJson(warning.toJson()))
@@ -164,7 +168,10 @@ class Timetable {
     }
   }
 
-  /// A user's choice of one section within a course (e.g. CS F111 → L1).
+/// The swatch in this timetable and the campus preference when it was assigned.
+typedef CourseSwatch = ({int slot, int? preference});
+
+/// A user's choice of one section within a course (e.g. CS F111 → L1).
 /// Carries the full [Section] data for display without a catalog lookup.
 class SelectedSection {
   final String courseCode;
@@ -174,12 +181,14 @@ class SelectedSection {
   /// Which com cod this was taken under, for a course offered two ways. Null
   /// means the first variant.
   final int? comCode;
+  final CourseSwatch? swatch;
 
   SelectedSection({
     required this.courseCode,
     required this.sectionId,
     required this.section,
     this.comCode,
+    this.swatch,
   });
 
   SelectedSection withComCode(int? code) => SelectedSection(
@@ -187,10 +196,21 @@ class SelectedSection {
         sectionId: sectionId,
         section: section,
         comCode: code,
+        swatch: swatch,
       );
 
-  Map<String, dynamic> toJson() {
+  SelectedSection withSwatch(CourseSwatch value) => swatch == value ? this : SelectedSection(
+    courseCode: courseCode,
+    sectionId: sectionId,
+    section: section,
+    comCode: comCode,
+    swatch: value,
+  );
+
+  // Sharing and .tt exports use the recipient's own colour preferences.
+  Map<String, dynamic> toJson({bool includeSwatch = false}) {
     return {
+      if (includeSwatch && swatch != null) 'swatch': [swatch!.slot, swatch!.preference],
       'courseCode': courseCode,
       'sectionId': sectionId,
       'section': section.toJson(),
@@ -204,6 +224,11 @@ class SelectedSection {
       sectionId: json['sectionId'],
       section: Section.fromJson(json['section']),
       comCode: (json['comCode'] as num?)?.toInt(),
+      swatch: switch (json['swatch']) {
+        [int slot, int? preference] when slot >= 0 && slot < 256 =>
+            (slot: slot, preference: preference),
+        _ => null,
+      },
     );
   }
 }

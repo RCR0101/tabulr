@@ -1,3 +1,4 @@
+import '../data/offline_card.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/course.dart';
@@ -5,6 +6,7 @@ import '../../models/credit_mix.dart';
 import '../../models/timetable.dart';
 import '../ui/toast_service.dart';
 import 'clash_detector.dart';
+import 'plan_journal.dart';
 import 'sample_timetable_service.dart';
 import 'timetable_service.dart';
 import 'undo_redo_service.dart';
@@ -28,12 +30,15 @@ class TimetableEditorController extends ChangeNotifier {
     required this.service,
     required this.onUnsavedChanged,
     required this.onCourseAdded,
+    this.onSelectionEdited,
     required this.onError,
   });
 
   final TimetableService service;
   final ValueChanged<bool> onUnsavedChanged;
   final ValueChanged<String> onCourseAdded;
+  final void Function(List<SelectedSection> before, List<SelectedSection> after)? onSelectionEdited;
+  List<SelectedSection> _previousSections = const [];
   final ValueChanged<String> onError;
 
   final UndoRedoService undoRedo = UndoRedoService();
@@ -42,8 +47,28 @@ class TimetableEditorController extends ChangeNotifier {
   Timetable? get currentTimetable => _timetable;
   set currentTimetable(Timetable? value) {
     _timetable = value;
+    _previousSections = List.of(value?.selectedSections ?? const []);
+    if (value != null) {
+      final next = PlanJournal.forWeek(value);
+      if (_journal?.id != value.id || _journal?.store.scope != next.store.scope) {
+        _journal = next;
+      }
+      _journal!.changes(value);
+      if (!hasUnsavedChanges) _baseline = value.copyWith(selectedSections: List.of(value.selectedSections), clashWarnings: List.of(value.clashWarnings));
+    }
     notifyListeners();
   }
+
+  PlanJournal? _journal;
+  Timetable? _baseline;
+  TimetableSaveOutcome? lastSave;
+  bool saveFailed = false;
+  bool draftFailed = false;
+  PlanJournal get journal => _journal!;
+  void discardDraft() { _journal?.draft(null); }
+  String get saveStatus => isSaving ? 'Saving' : saveFailed ? 'Save failed' :
+    draftFailed ? 'Draft failed' : lastSave == TimetableSaveOutcome.savedLocallyAfterCloudFailure ? 'Sync pending' :
+    hasUnsavedChanges ? 'Unsaved' : lastSave == TimetableSaveOutcome.savedLocally ? 'On device' : 'Saved';
 
   bool isSaving = false;
   bool hasUnsavedChanges = false;
@@ -68,13 +93,28 @@ class TimetableEditorController extends ChangeNotifier {
   /// Marks the timetable dirty or clean. Every edit goes through here so the
   /// back guard and the browser's refresh prompt can't disagree.
   void markUnsaved(bool value) {
-    if (value) _editRevision++;
+    if (value) {
+      final rev = ++_editRevision;
+      final tt = currentTimetable;
+      if (tt != null) {
+        lastSave = null;
+        journal.draft(tt).then((ok) {
+          if (!_disposed && hasUnsavedChanges && rev == _editRevision && draftFailed == ok) {
+            draftFailed = !ok;
+            notifyListeners();
+          }
+        });
+      }
+    }
     hasUnsavedChanges = value;
     onUnsavedChanged(value);
     notifyListeners();
   }
 
-  void _changed() {
+  void _changed({bool restoring = false}) {
+    final sections = currentTimetable!.selectedSections;
+    if (!restoring) onSelectionEdited?.call(_previousSections, sections);
+    _previousSections = List.of(sections);
     markUnsaved(true);
     selectionRevision.value++;
   }
@@ -179,7 +219,7 @@ class TimetableEditorController extends ChangeNotifier {
       ..addAll(
         ClashDetector.detectClashes(tt.selectedSections, tt.availableCourses),
       );
-    _changed();
+    _changed(restoring: true);
   }
 
   void _applySnapshot(TimetableSnapshot snapshot) {
@@ -563,7 +603,18 @@ class TimetableEditorController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final saved = tt.copyWith(selectedSections:List.of(tt.selectedSections), clashWarnings:List.of(tt.clashWarnings));
+      final log = journal;
+      final before = _baseline;
       final outcome = await service.saveTimetable(tt);
+      if (OfflineCard.id == saved.id) OfflineCard.store(saved);
+      if (before != null && PlanJournal.snapshot(before) != PlanJournal.snapshot(saved)) {
+        await log.keep(before, 'Before save');
+      }
+      _baseline = saved;
+      lastSave = outcome;
+      saveFailed = draftFailed = false;
+      if (_editRevision == revision) await log.draft(null);
       if (_disposed) return true;
       final everythingKept = _editRevision == revision;
       final cloudPending =
@@ -584,6 +635,7 @@ class TimetableEditorController extends ChangeNotifier {
     } catch (e) {
       if (_disposed) return false;
       isSaving = false;
+      saveFailed = true;
       notifyListeners();
       onError('Error saving timetable: $e');
       return false;

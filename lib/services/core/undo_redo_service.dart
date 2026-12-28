@@ -33,6 +33,7 @@ class UndoRedoService extends ChangeNotifier {
               sectionId: s.sectionId,
               section: s.section,
               comCode: s.comCode,
+              swatch: s.swatch,
             ))
         .toList();
   }

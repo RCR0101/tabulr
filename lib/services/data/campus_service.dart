@@ -1,3 +1,4 @@
+import 'offline_card.dart';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,6 +72,7 @@ class CampusService {
   }
   
   static Future<void> setCampus(Campus campus) async {
+    if (_currentCampus != campus) OfflineCard.store(null);
     _currentCampus = campus;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(StorageKeys.selectedCampus, campus.index);

@@ -1,3 +1,4 @@
+import 'offline_card.dart';
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -134,7 +135,10 @@ class AuthService {
       // Stamps shipped logs with the app's user id, never the Firebase UID.
       RemoteLogSink().setUserId(userDocId);
       await _authSub?.cancel();
+      var lastUser = currentUser?.uid;
       _authSub = authStateChanges.listen((user) {
+        if (user?.uid != lastUser) OfflineCard.store(null);
+        lastUser = user?.uid;
         RemoteLogSink().setUserId(docIdFor(user));
       });
     } catch (e) {
@@ -296,6 +300,7 @@ class AuthService {
   /// Clears what this tab holds of the account that just signed out, here or in
   /// another tab.
   Future<void> forgetAccount() async {
+    OfflineCard.store(null);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(StorageKeys.isAuthenticated);

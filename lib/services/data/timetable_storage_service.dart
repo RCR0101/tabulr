@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/timetable.dart';
 import 'auth_service.dart';
@@ -5,13 +6,21 @@ import '../ui/secure_logger.dart';
 import '../../constants/app_constants.dart';
 import 'server_reads.dart';
 
+class TimetableConflict implements Exception {
+  const TimetableConflict();
+  @override
+  String toString() => 'This timetable changed on another device. Open version history to save your edits as a separate copy.';
+}
+
 class TimetableStorageService {
   static final TimetableStorageService _instance = TimetableStorageService._internal();
   factory TimetableStorageService() => _instance;
   TimetableStorageService._internal();
 
   // Resolved per use: a field would need Firebase up just to construct this.
-  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
+  @visibleForTesting
+  FirebaseFirestore? firestoreForTest;
+  FirebaseFirestore get _firestore => firestoreForTest ?? FirebaseFirestore.instance;
   final AuthService _authService = AuthService();
 
   String? get _userDocId => _authService.userDocId;
@@ -38,12 +47,24 @@ class TimetableStorageService {
         'lastUpdated': FieldValue.serverTimestamp(),
       };
 
-      await docRef
-          .set(timetableData, SetOptions(merge: true))
-          .timeout(AppDurations.saveTimeout);
+      final base = timetable.cloudRevision;
+      final next = timetable.updatedAt.toIso8601String();
+      final saved = await _firestore.runTransaction<bool>((tx) async {
+        final doc = await tx.get(docRef);
+        final revision = doc.data()?['timetableData']?['updatedAt'];
+        if (doc.exists ? revision != base : base != null) {
+          return false;
+        }
+        tx.set(docRef, timetableData);
+        return true;
+      }, timeout: AppDurations.saveTimeout);
+      if (!saved) throw const TimetableConflict();
+      timetable.cloudRevision = next;
 
       SecureLogger.dataOperation('save', 'timetable', true, {'timetableId': timetable.id});
       return true;
+    } on TimetableConflict {
+      rethrow;
     } catch (e) {
       SecureLogger.error('FIRESTORE', 'Failed to save timetable', e);
       return false;
@@ -84,7 +105,8 @@ class TimetableStorageService {
       }
 
       SecureLogger.dataOperation('load', 'timetable', true);
-      return Timetable.fromJson(timetableData as Map<String, dynamic>);
+      return Timetable.fromJson(timetableData as Map<String, dynamic>)
+              ..cloudRevision = timetableData['updatedAt'] as String?;
     } catch (e) {
       SecureLogger.error('FIRESTORE', 'Failed to load timetable', e);
       return null;
@@ -92,7 +114,7 @@ class TimetableStorageService {
   }
 
   // Multiple timetables support
-  Future<List<Timetable>> getAllTimetables() async {
+  Future<List<Timetable>> getAllTimetables({void Function()? onCache}) async {
     final perfSw = Stopwatch()..start();
     try {
       final user = _authService.currentUser;
@@ -113,13 +135,15 @@ class TimetableStorageService {
         throw Exception('Could not reach the server');
       }
 
+      if (querySnapshot.metadata.isFromCache) onCache?.call();
       final timetables = <Timetable>[];
       for (final doc in querySnapshot.docs) {
         try {
           final data = doc.data();
           final timetableData = data['timetableData'];
           if (timetableData != null) {
-            final timetable = Timetable.fromJson(timetableData as Map<String, dynamic>);
+            final timetable = Timetable.fromJson(timetableData as Map<String, dynamic>)
+              ..cloudRevision = timetableData['updatedAt'] as String?;
             timetables.add(timetable);
           }
         } catch (e) {
@@ -141,7 +165,7 @@ class TimetableStorageService {
     }
   }
 
-  Future<Timetable?> getTimetableById(String timetableId) async {
+  Future<Timetable?> getTimetableById(String timetableId, {void Function()? onCache}) async {
     try {
       final user = _authService.currentUser;
       if (user == null || _userDocId == null) {
@@ -156,6 +180,7 @@ class TimetableStorageService {
           .doc(timetableId)
           .read();
 
+      if (doc.metadata.isFromCache) onCache?.call();
       if (!doc.exists) {
         SecureLogger.info('FIRESTORE', 'Timetable not found', {'timetableId': timetableId});
         return null;
@@ -174,7 +199,8 @@ class TimetableStorageService {
       }
 
       SecureLogger.dataOperation('load', 'timetable', true, {'timetableId': timetableId});
-      return Timetable.fromJson(timetableData as Map<String, dynamic>);
+      return Timetable.fromJson(timetableData as Map<String, dynamic>)
+              ..cloudRevision = timetableData['updatedAt'] as String?;
     } catch (e) {
       SecureLogger.error('FIRESTORE', 'Failed to load timetable by ID', e, null, {'timetableId': timetableId});
       return null;
