@@ -141,6 +141,8 @@ void main() {
             ? ThemeService().getDarkThemeData(AppTheme.githubDark)
             : ThemeService().getLightThemeData(AppTheme.githubDark)));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('MATH F211'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('MATH F211'));
         await tester.pumpAndSettle();
         await capturePreview(tester, 'add_swap_${kind}_$name');
