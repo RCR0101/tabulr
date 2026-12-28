@@ -1,3 +1,4 @@
+import 'common/app_action_row.dart';
 import 'package:flutter/material.dart';
 
 import '../models/academic_record.dart';
@@ -157,33 +158,31 @@ class _CourseNodeState extends State<_CourseNode> {
           child: Row(
             children: [
               Expanded(
-                child: InkWell(
+                child: AppActionRow(
                   onTap: () => chain.onOpen(code),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(code, style: theme.textTheme.titleSmall),
-                            const SizedBox(width: 8),
-                            CourseRecordBadge(
-                              record: chain.record,
-                              courseCode: code,
-                            ),
-                          ],
-                        ),
-                        if (title.isNotEmpty && title != code)
-                          Text(title, style: theme.textTheme.bodyMedium),
-                        Text(
-                          note,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: noteColor,
+                  padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(code, style: theme.textTheme.titleSmall),
+                          const SizedBox(width: 8),
+                          CourseRecordBadge(
+                            record: chain.record,
+                            courseCode: code,
                           ),
+                        ],
+                      ),
+                      if (title.isNotEmpty && title != code)
+                        Text(title, style: theme.textTheme.bodyMedium),
+                      Text(
+                        note,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: noteColor,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),

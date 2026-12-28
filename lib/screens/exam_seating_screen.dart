@@ -1,3 +1,4 @@
+import '../widgets/common/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_typeahead/flutter_typeahead.dart';
@@ -43,11 +44,13 @@ class ExamSeatingScreen extends StatefulWidget {
   const ExamSeatingScreen({
     super.key,
     this.initialExams,
+    this.focusCourse,
     this.initialSelectedCourses = const [],
     this.initialStudentId,
   });
 
   /// Optional local data for previews and deterministic widget tests.
+  final String? focusCourse;
   final List<ExamSeating>? initialExams;
   final List<ExamSeating> initialSelectedCourses;
   final String? initialStudentId;
@@ -244,9 +247,16 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       timetable = null;
     }
     if (!mounted || _edits > 0) return;
+    final focus = widget.focusCourse;
     final codes = examPlanCodes({
       ...?timetable?.selectedSections.map((s) => s.courseCode),
     }, _savedCodes);
+    if (focus != null) {
+      codes.add(focus);
+      if (!_allExams.any((e) => e.rooms.isNotEmpty && examCoversCourse(e.courseCode, focus))) {
+        ToastService.showInfo('No published seating found for $focus. Check the official notice.');
+      }
+    }
     setState(() {
       _selectedCourses
         ..clear()
@@ -438,6 +448,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
                 ? [
                   saveButton,
                   PopupMenuButton<String>(
+                    clipBehavior: Clip.antiAlias,
                     icon: const Icon(Icons.more_vert),
                     tooltip: 'More',
                     onSelected: (value) {
@@ -875,51 +886,27 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
   Widget _sectionHeader() {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Your exam plan',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  _selectedCourses.isEmpty
-                      ? 'Add the exams you have this time.'
-                      : _planFrom == null
-                      ? 'Earliest first. Pull down to check for new seating.'
-                      : 'From "$_planFrom", earliest first.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
+    return SectionHeader.page(
+      'Your exam plan',
+      subtitle: _selectedCourses.isEmpty
+          ? 'Add the exams you have this time.'
+          : _planFrom == null
+          ? 'Earliest first. Pull down to check for new seating.'
+          : 'From "$_planFrom", earliest first.',
+      trailing: _selectedCourses.isEmpty ? null : Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          borderRadius: AppDesign.pillBorderRadius,
+        ),
+        child: Text(
+          '${_selectedCourses.length} course${_selectedCourses.length == 1 ? '' : 's'}',
+          style: TextStyle(
+            color: scheme.onPrimaryContainer,
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
           ),
-          if (_selectedCourses.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '${_selectedCourses.length} course${_selectedCourses.length == 1 ? '' : 's'}',
-                style: TextStyle(
-                  color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

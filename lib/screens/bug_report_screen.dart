@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../services/data/device_preferences.dart';
 import '../models/bug_report.dart';
 import '../utils/datetime_utils.dart';
 import '../services/data/auth_service.dart';
@@ -43,18 +43,17 @@ class _BugReportScreenState extends State<BugReportScreen> {
   static const _leaveSource = 'bugReport';
 
   /// When each report's conversation was last opened on this device.
-  SharedPreferences? _prefs;
-  static String _readKey(BugReport r) => 'bug_report_read_${r.id}';
+  DevicePreferences? _prefs;
 
   bool _hasNewReply(BugReport r) =>
       r.hasUnreadForUser &&
       r.lastAdminReplyAt!.millisecondsSinceEpoch >
-          (_prefs?.getInt(_readKey(r)) ?? 0);
+          (_prefs?.lastRead(r.id) ?? 0);
 
   void _toggleThread(BugReport r) {
     // On closing too: a reply may have come while it was open.
     if (r.lastAdminReplyAt case final at?) {
-      _prefs?.setInt(_readKey(r), at.millisecondsSinceEpoch);
+      _prefs?.markRead(r.id, at).ignore();
     }
     setState(() {
       if (!_openThreads.remove(r.id)) _openThreads.add(r.id);
@@ -76,9 +75,9 @@ class _BugReportScreenState extends State<BugReportScreen> {
         _descController.text.isNotEmpty,
       ),
     );
-    SharedPreferences.getInstance().then((prefs) {
+    DevicePreferences.open().then((prefs) {
       if (mounted) setState(() => _prefs = prefs);
-    });
+    }).ignore();
   }
 
   @override

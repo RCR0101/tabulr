@@ -78,7 +78,7 @@ class _AppTappableState extends State<AppTappable> {
                       ? widget.onColor?.withValues(alpha: 0.2) ??
                           Theme.of(context).hoverColor
                       : null,
-              borderRadius: widget.borderRadius ?? AppDesign.borderRadiusSm,
+              borderRadius: widget.borderRadius ?? AppDesign.innerBorderRadius(context),
               border:
                   _focused
                       ? Border.all(

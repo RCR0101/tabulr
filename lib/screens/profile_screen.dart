@@ -1,3 +1,4 @@
+import '../widgets/common/app_notice.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import '../models/user_profile.dart';
@@ -139,7 +140,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(AppDesign.spacingMd),
                     children: [
-                      _infoBanner(context),
+                      const AppNotice(
+                        'Set these once. Your curriculum, electives, degree audit, compulsory courses and exam rooms all use them.',
+                        icon: Icons.badge_outlined,
+                      ),
                       const SizedBox(height: AppDesign.spacingMd),
                       _card(context),
                       const SizedBox(height: AppDesign.spacingXl),
@@ -147,32 +151,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
-    );
-  }
-
-  Widget _infoBanner(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(AppDesign.spacingMd),
-      decoration: BoxDecoration(
-        color: scheme.primary.withValues(alpha: 0.06),
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border(left: BorderSide(color: scheme.primary, width: 3)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.badge_outlined, size: 18, color: scheme.primary),
-          const SizedBox(width: AppDesign.spacingSm),
-          Expanded(
-            child: Text(
-              'Set these once. Your curriculum, electives, degree audit, compulsory courses and exam rooms all use them.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.75),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 

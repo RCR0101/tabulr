@@ -55,7 +55,12 @@ class TabulrSurface extends StatelessWidget {
                 ? BorderSide.none
                 : BorderSide(color: borderColor!),
       ),
-      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+      child: onTap == null
+          ? content
+          : Semantics(
+              button: true,
+              child: InkWell(onTap: onTap, child: content),
+            ),
     );
 
     if (level != TabulrSurfaceLevel.raised) return surface;

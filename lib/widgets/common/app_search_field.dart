@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
 /// The app's search field, with a clear button when [controller] has text.
-class AppSearchField extends StatelessWidget {
-  final TextEditingController controller;
+class AppSearchField extends StatefulWidget {
+  /// Omit for a transient query. The caller owns any supplied controller.
+  final TextEditingController? controller;
   final String hint;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -19,7 +20,7 @@ class AppSearchField extends StatelessWidget {
 
   const AppSearchField({
     super.key,
-    required this.controller,
+    this.controller,
     this.hint = 'Search…',
     this.onChanged,
     this.onSubmitted,
@@ -29,12 +30,35 @@ class AppSearchField extends StatelessWidget {
     this.autofocus = false,
   });
 
+  @override
+  State<AppSearchField> createState() => _AppSearchFieldState();
+}
+
+class _AppSearchFieldState extends State<AppSearchField> {
+  TextEditingController? _local;
+  TextEditingController get controller =>
+      widget.controller ?? (_local ??= TextEditingController());
+
+  @override
+  void didUpdateWidget(AppSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != null && widget.controller == null) {
+      controller.value = oldWidget.controller!.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _local?.dispose();
+    super.dispose();
+  }
+
   void _clear() {
-    if (onClear != null) {
-      onClear!();
+    if (widget.onClear != null) {
+      widget.onClear!();
     } else {
       controller.clear();
-      onChanged?.call('');
+      widget.onChanged?.call('');
     }
   }
 
@@ -45,23 +69,27 @@ class AppSearchField extends StatelessWidget {
       builder: (context, value, _) {
         return TextField(
           controller: controller,
-          autofocus: autofocus,
-          focusNode: focusNode,
-          onChanged: onChanged,
-          onSubmitted: onSubmitted,
-          style: AppDesign.fieldText(context, size: dense ? 13 : 14),
+          autofocus: widget.autofocus,
+          focusNode: widget.focusNode,
+          onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
+          style: AppDesign.fieldText(context, size: widget.dense ? 13 : 14),
           decoration: AppDesign.inputDecoration(
             context,
-            hint: hint,
-            dense: dense,
+            hint: widget.hint,
+            dense: widget.dense,
             prefixIcon: Icon(Icons.search_rounded, size: AppDesign.iconSizeMd),
-            suffixIcon: value.text.isEmpty
-                ? null
-                : IconButton(
-                    icon: Icon(Icons.close_rounded, size: AppDesign.iconSizeMd),
-                    tooltip: 'Clear',
-                    onPressed: _clear,
-                  ),
+            suffixIcon:
+                value.text.isEmpty
+                    ? null
+                    : IconButton(
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: AppDesign.iconSizeMd,
+                      ),
+                      tooltip: 'Clear',
+                      onPressed: _clear,
+                    ),
           ),
         );
       },

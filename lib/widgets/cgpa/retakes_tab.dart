@@ -1,3 +1,4 @@
+import '../common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 import '../../models/cgpa_data.dart';
 import '../../utils/design_constants.dart';
@@ -528,12 +529,7 @@ class _RetakesTabState extends State<RetakesTab>
       title: 'Courses to consider · $ticked of ${open.length}',
       trailing: TextButton(
         // Compact, so this card's title line is as tall as the others'.
-        style: TextButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingSm),
-          minimumSize: Size.zero,
-        ),
+        style: AppButtonStyles.inline,
         onPressed: () {
           final allSelected = open.every((c) => c.selected);
           for (final c in open) {

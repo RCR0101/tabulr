@@ -179,10 +179,8 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
   }
 
   void _showMore(BuildContext context) {
-    showModalBottomSheet<void>(
+    AppDialog.sheet<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
       builder:
           (ctx) => SafeArea(
             child: ConstrainedBox(

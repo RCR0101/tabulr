@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import '../utils/design_constants.dart';
+import 'package:flutter/material.dart';
 
 /// Who is signed in, with sign-out; guests get a "Sign in" button. Knows
 /// nothing about Firebase, so tests can build it.
@@ -39,7 +39,8 @@ class AccountButton extends StatelessWidget {
       );
     }
     return PopupMenuButton<String>(
-      borderRadius: AppDesign.buttonBorderRadius(context),
+      clipBehavior: Clip.antiAlias,
+      borderRadius: AppDesign.pillBorderRadius,
       tooltip: 'Account',
       position: PopupMenuPosition.under,
       onSelected:

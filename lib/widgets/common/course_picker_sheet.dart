@@ -1,3 +1,4 @@
+import 'app_dialog.dart';
 import 'package:flutter/material.dart';
 import '../../services/data/courses_master_service.dart';
 import '../../utils/course_code.dart';
@@ -16,10 +17,8 @@ Future<List<CourseMasterEntry>?> showCoursePicker(
   Set<String> alreadyChosen = const {},
   String title = 'Add courses',
 }) {
-  return showModalBottomSheet<List<CourseMasterEntry>>(
+  return AppDialog.sheet<List<CourseMasterEntry>>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
     builder: (_) => _CoursePickerSheet(
       alreadyChosen: {for (final c in alreadyChosen) normalizeCourseCode(c)},
       title: title,

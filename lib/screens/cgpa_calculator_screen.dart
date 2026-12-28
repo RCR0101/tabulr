@@ -179,6 +179,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
   Widget _buildProfileMenu() {
     final active = _controller.profileId;
     return PopupMenuButton<String>(
+      clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.buttonBorderRadius(context),
       tooltip: 'Switch record',
       onSelected: _onProfileAction,
@@ -722,6 +723,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     final current = semesters[index];
 
     return PopupMenuButton<String>(
+      clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.buttonBorderRadius(context),
       key: TutorialKeys.semesterTabs,
       tooltip: 'Switch semester',
@@ -864,6 +866,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             onPressed: _loadData,
           ),
           PopupMenuButton<String>(
+            clipBehavior: Clip.antiAlias,
             key: TutorialKeys.cgpaActions,
             icon: const Icon(Icons.more_vert, size: 22),
             tooltip: 'More',
@@ -1033,6 +1036,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
               ),
             ),
             PopupMenuButton<VoidCallback>(
+              clipBehavior: Clip.antiAlias,
               tooltip: 'See it by semester',
               icon: const Icon(Icons.bar_chart_rounded),
               onSelected: (open) => open(),

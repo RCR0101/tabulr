@@ -1,3 +1,4 @@
+import '../common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/announcement_source.dart';
@@ -264,12 +265,7 @@ class _PostAnnouncementDialogState extends State<PostAnnouncementDialog> {
                     ? formatDayMonthYear(_selectedDate!)
                     : 'Pick event date *',
               ),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppDesign.buttonBorderRadius(context),
-                ),
-              ),
+              style: AppButtonStyles.formChoice,
             ),
             const SizedBox(height: 12),
             Row(
@@ -281,12 +277,7 @@ class _PostAnnouncementDialogState extends State<PostAnnouncementDialog> {
                     label: Text(
                       _startTime != null ? _fmtTime(_startTime!) : 'Start time',
                     ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: AppDesign.buttonBorderRadius(context),
-                      ),
-                    ),
+                    style: AppButtonStyles.formChoice,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -297,12 +288,7 @@ class _PostAnnouncementDialogState extends State<PostAnnouncementDialog> {
                     label: Text(
                       _endTime != null ? _fmtTime(_endTime!) : 'End time',
                     ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: AppDesign.buttonBorderRadius(context),
-                      ),
-                    ),
+                    style: AppButtonStyles.formChoice,
                   ),
                 ),
                 if (_startTime != null)

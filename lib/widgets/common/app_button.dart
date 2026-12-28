@@ -68,7 +68,9 @@ class _AppButtonState extends State<AppButton> {
                 key: const ValueKey('btn-loading'),
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2, color: fg, semanticsLabel: widget.label,
+                ),
               )
               : Row(
                 key: const ValueKey('btn-content'),

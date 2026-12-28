@@ -1,3 +1,4 @@
+import '../widgets/common/app_button_styles.dart';
 import 'dart:async';
 import '../utils/datetime_utils.dart';
 import '../utils/web_utils.dart' as web_utils;
@@ -584,6 +585,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
                 ),
               ),
               PopupMenuButton<String>(
+                clipBehavior: Clip.antiAlias,
                 tooltip: 'Switch timetable',
                 icon: const Icon(Icons.unfold_more_rounded),
                 onSelected: (id) {
@@ -864,6 +866,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   Widget _buildCardMenu(CourseAnnouncement announcement, bool isAuthor) {
     final flagged = _userStates[announcement.id]?.flag != null;
     return PopupMenuButton<VoidCallback>(
+      clipBehavior: Clip.antiAlias,
       tooltip: 'More for this update',
       icon: const Icon(Icons.more_vert, size: 20),
       onSelected: (action) => action(),
@@ -1012,10 +1015,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
                   'Accept & Correct',
                   style: TextStyle(fontSize: 12),
                 ),
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.colorScheme.error,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
+                style: AppButtonStyles.danger(context),
               ),
             ),
           ],

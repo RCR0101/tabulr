@@ -34,8 +34,8 @@ abstract final class ToastService {
   static void showError(String message, {String? actionLabel, VoidCallback? onAction}) =>
       presenter?.call(message: message, type: ToastType.error, actionLabel: actionLabel, onAction: onAction);
 
-  static void showInfo(String message) =>
-      presenter?.call(message: message, type: ToastType.info);
+  static void showInfo(String message, {String? actionLabel, VoidCallback? onAction}) =>
+      presenter?.call(message: message, type: ToastType.info, actionLabel: actionLabel, onAction: onAction);
 
   static void showWarning(String message, {String? actionLabel, VoidCallback? onAction}) =>
       presenter?.call(message: message, type: ToastType.warning, actionLabel: actionLabel, onAction: onAction);

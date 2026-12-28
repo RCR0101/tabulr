@@ -1,13 +1,14 @@
+import 'common/app_action_row.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import 'package:shared_preferences/shared_preferences.dart';
+import '../services/data/device_preferences.dart';
 
 import '../models/course.dart';
 import '../models/timetable.dart';
 import '../models/timetable_stats.dart';
 import '../services/core/week_options.dart';
-import '../services/ui/responsive_service.dart';
+import 'common/app_dialog.dart';
 import '../utils/design_constants.dart';
 import 'common/app_tab_bar.dart';
 import 'timetable/course_palette.dart';
@@ -52,60 +53,13 @@ Future<void> showTimetableStats(
     ),
   );
 
-  Widget title(BuildContext context) => Text(
-    'Timetable stats',
-    style: Theme.of(context).textTheme.titleLarge,
-  );
-
-  if (ResponsiveService.isMobile(context)) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder:
-          (context) => FractionallySizedBox(
-            heightFactor: 0.92,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  child: title(context),
-                ),
-                Expanded(child: body(context)),
-              ],
-            ),
-          ),
-    );
-  }
-  return showDialog<void>(
+  return AppDialog.panel<void>(
     context: context,
-    builder:
-        (context) => Dialog(
-          clipBehavior: Clip.antiAlias,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960, maxHeight: 720),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
-                  child: Row(
-                    children: [
-                      Expanded(child: title(context)),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(child: body(context)),
-              ],
-            ),
-          ),
-        ),
+    title: 'Timetable stats',
+    maxWidth: 960,
+    maxHeight: 720,
+    phoneFraction: .92,
+    builder: body,
   );
 }
 
@@ -141,7 +95,6 @@ class TimetableStatsPanel extends StatefulWidget {
 
 class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
   static const _shown = 5;
-  static const _wishesKey = 'timetable_stats_wishes';
 
   final Set<WeekWish> _wishes = {};
 
@@ -179,8 +132,8 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
 
   Future<void> _loadWishes() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getStringList(_wishesKey) ?? const [];
+      final prefs = await DevicePreferences.open();
+      final saved = prefs.wishes;
       if (!mounted || saved.isEmpty || _wishes.isNotEmpty) return;
       setState(
         () => _wishes.addAll(
@@ -205,8 +158,8 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
       }
     });
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_wishesKey, [for (final w in _wishes) w.name]);
+      final prefs = await DevicePreferences.open();
+      await prefs.saveWishes([for (final w in _wishes) w.name]);
     } catch (_) {
       // As above.
     }
@@ -559,41 +512,39 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
     }
     return [
       for (final MapEntry(key: name, value: others) in groups.entries) ...[
-        InkWell(
-          borderRadius: AppDesign.innerBorderRadius(context),
+        AppActionRow(
+          expanded: _open.contains(name),
           onTap:
               () => setState(() {
                 _previewed = null;
                 if (!_open.remove(name)) _open.add(name);
               }),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: name, style: theme.textTheme.titleSmall),
-                        TextSpan(
-                          text:
-                              '  ·  ${others.length} other '
-                              '${others.length == 1 ? 'section fits' : 'sections fit'}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: name, style: theme.textTheme.titleSmall),
+                      TextSpan(
+                        text:
+                            '  ·  ${others.length} other '
+                            '${others.length == 1 ? 'section fits' : 'sections fit'}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                Icon(
-                  _open.contains(name)
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
-                ),
-              ],
-            ),
+              ),
+              Icon(
+                _open.contains(name)
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+              ),
+            ],
           ),
         ),
         if (_open.contains(name))

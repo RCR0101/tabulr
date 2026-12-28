@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/ui/responsive_service.dart';
 import '../../utils/design_constants.dart';
 import 'app_search_field.dart';
+import 'app_dialog.dart';
 import 'app_tappable.dart';
 
 /// The app's only dropdown: a small rounded box for filters, or a full form
@@ -76,11 +77,8 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
     );
     final DropdownMenuItem<T>? picked;
     if (ResponsiveService.isMobile(context)) {
-      picked = await showModalBottomSheet(
+      picked = await AppDialog.sheet<DropdownMenuItem<T>>(
         context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
         builder:
             (context) => Padding(
               padding: MediaQuery.viewInsetsOf(context),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
 import '../models/academic_calendar_event.dart';
-import '../models/app_theme.dart';
+import 'common/app_dialog.dart';
 import '../services/data/academic_calendar_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/ui/responsive_service.dart';
@@ -20,35 +20,25 @@ Future<void> showAcademicCalendarSheet(
 }) {
   final id = campusId ?? CampusService.campusId;
 
-  if (ResponsiveService.isMobile(context)) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ThemeGeometry.of(context).dialogRadius)),
-      ),
-      builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.85,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
+  return AppDialog.open<void>(
+    context: context,
+    maxWidth: 560,
+    builder: (ctx) {
+      if (!ResponsiveService.isMobile(ctx)) {
+        return SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * .8,
+          child: AcademicCalendarList(campusId: id),
+        );
+      }
+      return DraggableScrollableSheet(
+        initialChildSize: .85,
+        minChildSize: .5,
+        maxChildSize: .95,
         expand: false,
         builder: (_, controller) =>
             AcademicCalendarList(campusId: id, scrollController: controller),
-      ),
-    );
-  }
-
-  return showDialog<void>(
-    context: context,
-    builder: (_) => Dialog(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 560,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-        ),
-        child: AcademicCalendarList(campusId: id),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -87,66 +77,16 @@ class _AcademicCalendarListState extends State<AcademicCalendarList> {
   @override
   Widget build(BuildContext context) {
     final events = _events;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _AcademicCalendarHeader(campusId: widget.campusId),
-        if (events == null)
-          const Expanded(child: GenericListSkeleton(itemHeight: 72))
-        else
-          Expanded(
-            child: AcademicCalendarAgenda(
+    return AppDialogFrame.panel(
+      title: 'Academic Calendar',
+      subtitle: Campus.fromCode(widget.campusId).displayName,
+      icon: Icons.event_note,
+      content: events == null
+          ? const GenericListSkeleton(itemHeight: 72)
+          : AcademicCalendarAgenda(
               events: events,
               scrollController: widget.scrollController,
             ),
-          ),
-      ],
-    );
-  }
-}
-
-class _AcademicCalendarHeader extends StatelessWidget {
-  const _AcademicCalendarHeader({required this.campusId});
-
-  final String campusId;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppDesign.spacingMd, AppDesign.spacingMd, AppDesign.spacingSm, 0),
-      child: Row(
-        children: [
-          Icon(Icons.event_note, size: AppDesign.iconSizeMd,
-              color: theme.colorScheme.primary),
-          const SizedBox(width: AppDesign.spacingSm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Academic Calendar',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  Campus.fromCode(campusId).displayName,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurface
-                        .withValues(alpha: AppDesign.opacityMedium),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close),
-            tooltip: 'Close',
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-        ],
-      ),
     );
   }
 }

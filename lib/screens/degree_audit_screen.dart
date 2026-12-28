@@ -696,7 +696,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: AppDesign.pillBorderRadius,
                   ),
                   child: Text(
                     '${items.length} · ${fmtUnits(units)}',
@@ -769,7 +769,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: scheme.primary.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(999),
+                                    borderRadius: AppDesign.pillBorderRadius,
                                   ),
                                   child: Text(
                                     item.overflowFrom == 'DEL'

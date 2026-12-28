@@ -345,6 +345,7 @@ class _GradePlanTabState extends State<GradePlanTab>
     final fixed = _fixed.containsKey(c.courseCode);
     final grade = _gradeOf(c);
     return PopupMenuButton<String>(
+      clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.inputBorderRadius(context),
       tooltip: fixed ? 'Fixed at $grade' : 'Fix the ${c.courseCode} grade',
       onSelected:

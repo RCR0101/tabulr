@@ -1,3 +1,4 @@
+import '../services/core/plan_journal.dart';
 import 'dart:async';
 
 import '../widgets/common/accent_panel.dart';
@@ -111,6 +112,20 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
   );
 
   List<_Person> _people = const [];
+  final _favorites = <String>{};
+  bool _onlyFavorites = false;
+
+  Future<void> _loadFavorites() async {
+    final store = StudentStore.current();
+    final names = await store.list('faculty');
+    if (mounted && store.scope == StudentStore.current().scope) {
+      setState(() {
+        _favorites..clear()..addAll(names);
+        _onlyFavorites = false;
+      });
+    }
+  }
+
   String _query = '';
   _Show _show = _Show.chamber;
 
@@ -133,11 +148,13 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
   @override
   void initState() {
     super.initState();
+    _loadFavorites();
     _people = _gather();
     _data.addListener(_onData);
     _load();
     // Any page can switch campus, not only the selector here.
     _campusSub = CampusService.campusChangeStream.listen((_) {
+      _loadFavorites();
       setState(() => _open = null);
       _load();
     });
@@ -195,7 +212,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
     final showing = _showing;
     final list = [
       for (final p in _people)
-        if (showing.includes(p) &&
+        if ((_onlyFavorites ? _favorites.contains(p.name) : showing.includes(p)) &&
             (_query.isEmpty || p.matches(_query)))
           p,
     ];
@@ -371,12 +388,14 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (mobile) _campusSelector(),
+              FilterChip(selected: _onlyFavorites, label: const Text('Starred'),
+                onSelected: (v) => setState(() => _onlyFavorites = v)),
               for (final s in _choices)
                 ChoiceChip(
                   label: Text(s.label),
-                  selected: _showing == s,
+                  selected: !_onlyFavorites && _showing == s,
                   showCheckmark: false,
-                  onSelected: (_) => setState(() => _show = s),
+                  onSelected: (_) => setState(() { _onlyFavorites = false; _show = s; }),
                 ),
               Text(
                 '$count ${count == 1 ? 'person' : 'people'}',
@@ -450,7 +469,16 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            InitialAvatar(person.name),
+            IconButton(
+              tooltip: _favorites.contains(person.name) ? 'Unstar ${person.name}' : 'Star ${person.name}',
+              icon: Icon(_favorites.contains(person.name) ? Icons.star : Icons.star_outline),
+              onPressed: () {
+                setState(() {
+                  if (!_favorites.remove(person.name)) _favorites.add(person.name);
+                });
+                StudentStore.current().put('faculty', _favorites.toList());
+              }),
+            if (MediaQuery.sizeOf(context).width > 460) InitialAvatar(person.name),
             const SizedBox(width: 14),
             Expanded(
               child: Column(

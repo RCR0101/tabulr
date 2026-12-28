@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/data/campus_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../utils/design_constants.dart';
+import 'common/app_menu_choice.dart';
 
 class CampusSelectorWidget extends StatefulWidget {
   final Function(Campus)? onCampusChanged;
@@ -79,8 +80,11 @@ class _CampusSelectorWidgetState extends State<CampusSelectorWidget> {
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<Campus>(
+      clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.chipBorderRadius(context),
-      initialValue: CampusService.currentCampus,
+      position: PopupMenuPosition.under,
+      menuPadding: const EdgeInsets.symmetric(vertical: 4),
+      offset: const Offset(0, 4),
       tooltip: 'Select campus',
       onSelected: (Campus campus) async {
         if (campus != CampusService.currentCampus) {
@@ -93,43 +97,15 @@ class _CampusSelectorWidgetState extends State<CampusSelectorWidget> {
           widget.onCampusChanged?.call(campus);
         }
       },
-      itemBuilder: (BuildContext context) {
-        return CampusService.allCampuses.map((Campus campus) {
-          final isSelected = campus == CampusService.currentCampus;
-          return PopupMenuItem<Campus>(
+      itemBuilder: (_) => [
+        for (final campus in CampusService.allCampuses)
+          AppMenuChoice(
             value: campus,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.location_city,
-                  size: 20,
-                  color: isSelected
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  CampusService.getCampusDisplayName(campus),
-                  style: TextStyle(
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    color: isSelected
-                      ? Theme.of(context).colorScheme.primary
-                      : null,
-                  ),
-                ),
-                if (isSelected) ...[
-                  const Spacer(),
-                  Icon(
-                    Icons.check,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ],
-              ],
-            ),
-          );
-        }).toList();
-      },
+            label: campus.displayName,
+            icon: Icons.location_city,
+            selected: campus == CampusService.currentCampus,
+          ),
+      ],
       // Ink, so the hover tint shows over the fill.
       child: Ink(
         padding: EdgeInsets.symmetric(
