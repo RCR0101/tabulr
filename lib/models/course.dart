@@ -375,9 +375,9 @@ class TimeSlotInfo {
   static String getHourRangeName(List<int> hours) {
     if (hours.isEmpty) return '';
     if (hours.length == 1) return getHourSlotName(hours.first);
-    hours.sort();
-    String startTime = hourSlotNames[hours.first]?.split('-')[0] ?? '';
-    String endTime = hourSlotNames[hours.last]?.split('-')[1] ?? '';
+    final sorted = [...hours]..sort();
+    String startTime = hourSlotNames[sorted.first]?.split('-')[0] ?? '';
+    String endTime = hourSlotNames[sorted.last]?.split('-')[1] ?? '';
     return '$startTime-$endTime';
   }
 

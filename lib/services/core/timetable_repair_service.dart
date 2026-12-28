@@ -1,12 +1,14 @@
 import '../../models/course.dart';
 import '../../models/timetable.dart';
-import 'clash_detector.dart';
+import 'schedule_clashes.dart';
 
 class TimetableRepairPreferences {
   const TimetableRepairPreferences({
     this.preserveFreeDays = true,
     this.preserveInstructors = true,
     this.lockedCourseCodes = const {},
+    this.registered = const {},
+    this.closed = const {},
     this.maxAdditionalChanges = 2,
   });
 
@@ -14,6 +16,13 @@ class TimetableRepairPreferences {
   final bool preserveInstructors;
   final Set<String> lockedCourseCodes;
   final int maxAdditionalChanges;
+  final Set<String> registered;
+  final Set<String> closed;
+  bool accepts(List<SelectedSection> sections) {
+    if (registered.isEmpty && closed.isEmpty) return true;
+    final keys = sections.map((s) => '${s.courseCode} ${s.sectionId}').toSet();
+    return keys.containsAll(registered) && !keys.any(closed.contains);
+  }
 }
 
 class TimetableRepairChange {
@@ -85,6 +94,39 @@ abstract final class TimetableRepairService {
   static const int _candidateCombinationLimit = 200;
   static const int _visitedStateLimit = 1200;
 
+  /// Joint section failures, including two different courses. No simulated
+  /// closure is persisted until the student explicitly marks it full.
+  static List<TimetableRepairPlan> planClosures(Timetable tt, TimetableRepairPreferences prefs,
+      {int maxPlans = 12, void Function()? onLimit, Map<String,String> targets = const {}}) {
+    final affected = tt.selectedSections.where((s) => prefs.closed.contains('${s.courseCode} ${s.sectionId}')).toList();
+    if (affected.isEmpty) return [];
+    final options = <List<Section>>[];
+    for (final s in affected) {
+      final c = _courseByCode(tt.availableCourses, s.courseCode);
+      if (c == null) return [];
+      final target = targets['${s.courseCode} ${s.sectionId}'];
+      final choices = c.sections.where((a) => a.type == s.section.type &&
+          (target == null || target == a.sectionId) &&
+          !a.isUnscheduled && !prefs.closed.contains('${s.courseCode} ${a.sectionId}')).toList();
+      if (choices.isEmpty) return [];
+      options.add(choices);
+    }
+    if (options.fold(1,(n,g)=>n*g.length)>_candidateCombinationLimit) onLimit?.call();
+    final seeds = <List<SelectedSection>>[];
+    for (final group in _cartesian(options)) {
+      final next = [...tt.selectedSections];
+      for (final (i,old) in affected.indexed) {
+        next[next.indexOf(old)] = SelectedSection(courseCode:old.courseCode,
+          sectionId:group[i].sectionId,section:group[i],comCode:old.comCode);
+      }
+      seeds.add(next);
+    }
+    return _planFromSeeds(original:tt.selectedSections,seeds:seeds,
+      requestedKeys: affected.map(_selectionKey).toSet(),
+      fixedCourseCodes:affected.map((s)=>s.courseCode).toSet(),
+      availableCourses:tt.availableCourses, preferences:prefs, maxPlans:maxPlans,onLimit:onLimit);
+  }
+
   static List<TimetableRepairPlan> planSectionRepair({
     required List<SelectedSection> currentSections,
     required List<Course> availableCourses,
@@ -92,6 +134,8 @@ abstract final class TimetableRepairService {
     required Set<String> unavailableSectionIds,
     TimetableRepairPreferences preferences = const TimetableRepairPreferences(),
     int maxPlans = 20,
+    void Function()? onLimit,
+    void Function(Set<String>)? onUnlockSuggestion,
   }) {
     final course = _courseByCode(availableCourses, courseCode);
     if (course == null || unavailableSectionIds.isEmpty) return const [];
@@ -113,6 +157,7 @@ abstract final class TimetableRepairService {
               .where(
                 (section) =>
                     section.type == selection.section.type &&
+                    !section.isUnscheduled &&
                     !unavailableSectionIds.contains(section.sectionId) &&
                     section.sectionId != selection.sectionId,
               )
@@ -121,6 +166,9 @@ abstract final class TimetableRepairService {
       options.add(alternatives);
     }
 
+    if (options.fold(1, (n, group) => n * group.length) > _candidateCombinationLimit) {
+      onLimit?.call();
+    }
     final requestedKeys = {
       for (final selection in affected) _selectionKey(selection),
     };
@@ -144,15 +192,40 @@ abstract final class TimetableRepairService {
       ]);
     }
 
-    return _planFromSeeds(
+    final plans = _planFromSeeds(
       original: currentSections,
       seeds: seeds,
       requestedKeys: requestedKeys,
       fixedCourseCodes: {courseCode},
+      onLimit: onLimit,
       availableCourses: availableCourses,
       preferences: preferences,
       maxPlans: maxPlans,
     );
+    // Only suggest unlocking if a second bounded search actually found a fit.
+    // Never include the speculative week in the selectable plans.
+    if (plans.isEmpty && onUnlockSuggestion != null && preferences.lockedCourseCodes.isNotEmpty) {
+      final trial = _planFromSeeds(
+        original: currentSections,
+        seeds: seeds,
+        requestedKeys: requestedKeys,
+        fixedCourseCodes: {courseCode},
+        availableCourses: availableCourses,
+        preferences: TimetableRepairPreferences(
+          registered: preferences.registered, closed: preferences.closed,
+          maxAdditionalChanges: preferences.maxAdditionalChanges,
+          preserveInstructors: preferences.preserveInstructors,
+          preserveFreeDays: preferences.preserveFreeDays,
+        ),
+        maxPlans: 1,
+      ).firstOrNull;
+      if (trial != null) {
+        final unlock = trial.collateralChanges.map((c) => c.courseCode).toSet()
+            .intersection(preferences.lockedCourseCodes);
+        if (unlock.isNotEmpty) onUnlockSuggestion(unlock);
+      }
+    }
+    return plans;
   }
 
   static List<TimetableRepairPlan> planCourseReplacement({
@@ -225,6 +298,7 @@ abstract final class TimetableRepairService {
     required List<Course> availableCourses,
     required TimetableRepairPreferences preferences,
     required int maxPlans,
+    void Function()? onLimit,
   }) {
     final plansByState = <String, TimetableRepairPlan>{};
     final visited = <String>{};
@@ -238,10 +312,10 @@ abstract final class TimetableRepairService {
         plansByState.length < maxPlans * 4) {
       final state = queue[cursor++];
       final stateKey = _stateKey(state.sections);
-      if (!visited.add(stateKey)) continue;
+      if (!visited.add(stateKey) || !preferences.accepts(state.sections)) continue;
 
       final clashes =
-          ClashDetector.detectClashes(state.sections, availableCourses)
+          ScheduleClashes.detectClashes(state.sections, availableCourses)
               .where((warning) => warning.severity == ClashSeverity.error)
               .toList();
       if (clashes.isEmpty) {
@@ -271,10 +345,13 @@ abstract final class TimetableRepairService {
         if (course == null) continue;
         for (var index = 0; index < state.sections.length; index++) {
           final current = state.sections[index];
-          if (current.courseCode != courseCode) continue;
+          if (current.courseCode != courseCode ||
+              preferences.registered.contains('$courseCode ${current.sectionId}')) { continue; }
           final alternatives = course.sections.where(
             (section) =>
                 section.type == current.section.type &&
+                !section.isUnscheduled &&
+                !preferences.closed.contains('$courseCode ${section.sectionId}') &&
                 section.sectionId != current.sectionId,
           );
           for (final alternative in alternatives) {
@@ -291,6 +368,7 @@ abstract final class TimetableRepairService {
       }
     }
 
+    if (cursor < queue.length) onLimit?.call();
     final plans =
         plansByState.values.toList()..sort((a, b) {
           final byDisruption = a.disruptionScore.compareTo(b.disruptionScore);
