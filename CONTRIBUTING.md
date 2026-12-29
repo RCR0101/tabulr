@@ -67,7 +67,7 @@ Screens may import services, models, widgets, and utils. Services may import mod
 
 ### Design language
 
-**Themes**: Material 3 color roles, manual `ThemeData` construction (not `useMaterial3: true`). 11 named themes (GitHub, Dracula, Nord, Tokyo Night, Gruvbox, Catppuccin, Solarized, Arctic Frost, AMOLED, Sunset, Forest) with dark + light variants. Each theme carries a `ThemeGeometry` extension for per-theme shape radii (`cardRadius`, `buttonRadius`, `dialogRadius`, `inputRadius`, `chipRadius`).
+**Themes**: Material 3 color roles, manual `ThemeData` construction (not `useMaterial3: true`). Named themes (`AppTheme` in `lib/models/app_theme.dart`) with dark + light variants. Each theme carries a `ThemeGeometry` extension for per-theme shape radii (`cardRadius`, `buttonRadius`, `dialogRadius`, `inputRadius`, `chipRadius`).
 
 **Typography**: Inter, bundled as `assets/fonts/Inter.ttf` and declared in `pubspec.yaml` (no `google_fonts` — the font ships with the app to avoid FOUT, trimmed to Latin, Greek and symbols). In new code, derive from `Theme.of(context).textTheme.*` rather than a raw `TextStyle(fontSize: ...)`; many older widgets still use raw styles.
 

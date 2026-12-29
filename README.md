@@ -4,7 +4,6 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.7%2B-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-0175C2?logo=dart&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-backend-FFCA28?logo=firebase&logoColor=black)
-![Version](https://img.shields.io/badge/version-3.0.0-informational)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
@@ -82,7 +81,7 @@ functions/        JS Cloud Functions (admin.js, index.js)
 scripts/          Data upload/convert tooling (courses, exams, timetables, prereqs)
 workers/          Cloudflare Workers: the AI assistant (MCP) server, Acad Drives files, CGPA encryption
 e2e/              Playwright cross-browser tests (loading, cache recovery, multi-tab)
-test/             152 Dart test files — property, fuzz, concurrency, and widget tests
+test/             Dart tests — property, fuzz, concurrency, and widget tests
 ```
 
 - **State management**: `ChangeNotifier` factory-singletons + `setState`. No Provider/Riverpod/BLoC.
@@ -99,7 +98,7 @@ Full conventions, dependency rules, and the design language are in
 - **Python & JS Cloud Functions** — server-side parsing and data sync
 - **Cloudflare R2** — academic-drive file storage
 - **syncfusion_flutter_pdf** — PDF/image export
-- Testing: `flutter_test` (63 suites) + **Playwright** across Chromium, Firefox, WebKit, and a Brave-like profile
+- Testing: `flutter_test` + **Playwright** across Chromium, Firefox, WebKit, and a Brave-like profile
 
 ## Contributing
 
