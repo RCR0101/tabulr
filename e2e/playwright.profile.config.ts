@@ -6,7 +6,7 @@ export default defineConfig({
   ...compat,
   testDir: './profile',
   fullyParallel: false,
-  workers: 1, // one at a time, or they slow each other down
+  workers: Number(process.env.WORKERS ?? 1), // one at a time, or they slow each other down
   timeout: 240_000,
   reporter: [['list']],
   outputDir: './test-results/profile-tmp',

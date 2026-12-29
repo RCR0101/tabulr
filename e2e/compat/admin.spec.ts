@@ -1,4 +1,4 @@
-import { expect, FAILED, labels, open, seen, tap, test } from './app';
+import { asAdmin, expect, FAILED, labels, open, seen, tap, test } from './app';
 import { put, student } from './seed';
 
 /** An admin for real in the security rules; only the callable that says so is faked. */
@@ -8,11 +8,7 @@ test.beforeEach(async ({ page, user }) => {
   await put('chamber_suggestions/one', {
     campus: 'goa', professorId: 'p', professorName: 'Test Person', chamber: 'B-1', submittedBy: 'x', status: 'pending', submittedAt: '2026-12-24',
   });
-  await page.route(/checkAdminStatus/, (r) => r.fulfill({
-    status: 200, contentType: 'application/json',
-    headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*, authorization, content-type, x-firebase-gmpid, x-firebase-client' },
-    body: JSON.stringify({ result: { isAdmin: true } }),
-  }));
+  await asAdmin(page);
 });
 
 test('the dashboard lists what is waiting, and opens it', async ({ page, user }, info) => {

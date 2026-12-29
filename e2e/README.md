@@ -11,7 +11,7 @@ to `main`. The rest are run by hand.
 
 ## Compatibility suite (`compat/`)
 
-Opens every student page and the main flows on 9 browser setups (Chrome, Edge,
+Opens every student page and does every main task on 9 browser setups (Chrome, Edge,
 Firefox, Safari, iPhone, iPad, Android, WhatsApp, Instagram). It uses fake data
 in local Firebase emulators and never touches the live project.
 
@@ -23,6 +23,16 @@ npx playwright test -c playwright.compat.config.ts --project Chrome --project Sa
 
 The table of results is written to `compat-results.md`. Stop it with Ctrl+C, or
 the emulators keep running. Never deploy `build/web-e2e`.
+
+| File | What it covers |
+| --- | --- |
+| `student.spec.ts` | Every page opens, and recovers after the server refuses or never answers |
+| `registration.spec.ts` | Registration day: a full section, the server going down or refusing everyone, a slow network, a new student, the window beside ERP, and wrong or late device clocks |
+| `tasks.spec.ts` | Every everyday task to the end: what was stored under the real security rules, and what the next visit shows. Also opens every admin tool |
+| `admin.spec.ts`, `student-sync.spec.ts`, `crash.spec.ts` | The admin to-do list, two devices at once, crash reports |
+
+The browsers run on Indian time, as students do. Use `laterVisit` for a second
+visit: it closes the first window, and crashes in the new one still fail the test.
 
 `WORKERS=5` runs more at once. `crash.spec.ts` crashes the app on purpose and checks that the report names the
 right Dart file, so that build also needs `--source-maps`. CI runs the suite in
@@ -38,11 +48,24 @@ npx playwright test -c playwright.compat.config.ts student-sync.spec.ts --projec
 
 Presses every button on every page, as a computer and as a phone, against the same local
 build and made-up data. It writes `test-results/crawl.jsonl` and screenshots. It takes about
-half an hour and is for hunting bugs, not for CI.
+half an hour and is for hunting bugs, not for CI. A crash or a blank page fails the run.
 
 ```sh
 npx playwright test -c playwright.crawl.config.ts
 ```
+
+### Things that don't fit (overflows)
+
+A release build never says when a page overflows: it just cuts the page off. So the suites
+above can't see it. Run the crawler on a **debug** build instead. It uses four small windows (the last is a phone with its keyboard up):
+a short laptop, a small phone and a phone held sideways. A page that doesn't fit then fails.
+
+```sh
+flutter build web --wasm --debug --dart-define=E2E=true -o build/web-debug
+cd e2e && WEB_ROOT=../build/web-debug npx playwright test -c playwright.crawl.config.ts
+```
+
+GitHub does this on every push with less time per page (`layout.yml`). It never holds up a release. `BUDGET` is milliseconds per page.
 
 ## Profiler (`profile/`)
 
@@ -52,17 +75,49 @@ timetable and generates one, recording the processor in Chrome each time.
 ```sh
 flutter build web --wasm --release --no-strip-wasm --source-maps --dart-define=E2E=true -o build/web-profile
 cd e2e
-npx playwright test -c playwright.profile.config.ts   # -g editor for one part
+npx playwright test -c playwright.profile.config.ts profile.spec   # -g editor for one part
 node profile/report.mjs && open test-results/profile/report.html
 ```
 
-The report ranks the paths and draws a flame graph for each. Every
+Name the file, as above: without it, `screens.spec.ts` runs too and replaces the
+pictures in `web/icons`.
+
+The report ranks the paths by longest freeze and draws a flame graph for each. Every
 `.cpuprofile` beside it also opens in Chrome DevTools (Performance) or
 speedscope.app. The processor is slowed 4 times, like a cheap phone; `SLOWER=1`
 turns that off. Each run starts with an empty browser, so graphics programs are
 compiled from scratch, as on a first visit. The tests need Flutter's
 screen-reader labels on, which adds some work students don't have. Compare two
 runs on the same computer only, and never deploy `build/web-profile`.
+
+### Every interaction
+
+`profile/interactions.spec.ts` records a flame graph for every button, text field
+and scroll on every page, and for what each button opens, one level down. The
+sidebar is measured once, on My timetables.
+
+```sh
+WORKERS=4 npx playwright test -c playwright.profile.config.ts interactions   # find the slow ones
+npx playwright test -c playwright.profile.config.ts interactions -g "interactions guide"   # then measure
+node profile/report.mjs && open test-results/interactions/report.html
+```
+
+Four at a time is for finding suspects only: on an M3 Max it read a median 1.55
+times too high, and up to 2.8 times. Quote numbers from a run without `WORKERS`.
+Each page has 150 seconds, and prints what it had no time for.
+
+Check a long freeze before fixing it: the screen-reader labels can be the whole
+cost. Scrolling the guide froze for about 500 ms with them on and 58 ms at most without.
+
+### Smoothness
+
+`profile/smooth.spec.ts` opens and closes what moves on the main pages and prints the longest
+waits between two pictures, in about a minute. 17 ms is perfect; over 34 ms can be seen.
+`PICTURES=1` also saves pictures part way through.
+
+```sh
+npx playwright test -c playwright.profile.config.ts smooth
+```
 
 ### Firebase reads and writes
 
@@ -78,6 +133,22 @@ Both use the same config and build. `-g "tap areas"` lists anything under
 44 px that a phone user has to hit. `profile/screens.spec.ts` retakes the
 pictures shown before installing (`web/icons/screenshot-*.png`) with made-up
 data; look at them before committing.
+
+## Stress
+
+`stress/stress.spec.ts` is registration day with everyone on at once: eight
+students in the app beside 200 loops of other loads and saves, a server that is
+slow and drops requests, an outage with students reloading, taps as fast as they
+go, and 41 timetables on a device slowed six times. It also fails if a normal
+visit starts using the Workers, which share 100,000 requests a day.
+
+```sh
+npx playwright test -c playwright.stress.config.ts   # about 20 minutes, on the compatibility build
+```
+
+It runs on the emulators and a made-up campus of Hyderabad's size, one test at a
+time. It shows that the app copes, not how fast Google's servers are. Never point
+it at the live site.
 
 ## Release check (`tests/smoke.spec.ts`)
 

@@ -1,5 +1,4 @@
-import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
-import { expect, FAILED, fence, labels, middle, open, seen, tap, test } from './app';
+import { expect, FAILED, labels, laterVisit, middle, open, seen, tap, test } from './app';
 import { list, put, student } from './seed';
 
 const PAGES = [
@@ -7,15 +6,14 @@ const PAGES = [
   'faq', 'bug-report', 'sample-timetables', 'course-guide', 'catalog', 'degree-audit', 'electives', 'compare', 'credits', 'guide', 'profile',
 ];
 
-/** The same device storage, but not the remembered sign-in, which would go to the real server. */
-async function laterVisit(page: Page, browser: Browser, options: BrowserContextOptions = {}) {
-  const device = await page.context().storageState();
-  for (const o of device.origins) o.localStorage = o.localStorage.filter((e) => !e.name.startsWith('firebase:'));
-  const again = await browser.newContext({ ...options, storageState: device });
-  await page.context().close();
-  await fence(again);
-  return again.newPage();
-}
+/** These read the drives Worker and GitHub, which tests can't reach, or explain error messages. */
+const OUTSIDE = ['acad-drives', 'credits', 'guide', 'faq'];
+
+/** What each page shows only once the student's own or the campus's data is in. */
+const SAVED: Record<string, RegExp> = {
+  timetables: /^Plan A/, catalog: /^CS F212/, 'free-slots': /^Plan A$/,
+  calendar: /Plan A/, announcements: /Plan A/, 'exam-seating': /3 May 2027/, minors: /Data Science/, compare: /two timetables/,
+};
 
 for (const path of PAGES) {
   test(`page ${path}`, async ({ page, user }) => {
@@ -24,8 +22,7 @@ for (const path of PAGES) {
     // Something to read, not just an empty frame.
     await expect.poll(async () => new Set(await labels(page)).size, { timeout: 25_000 }).toBeGreaterThan(1);
     await page.waitForTimeout(1500);
-    // These read the drives Worker and GitHub, which tests can't reach.
-    if (!['acad-drives', 'credits', 'guide'].includes(path)) expect((await labels(page)).filter((l) => FAILED.test(l))).toEqual([]);
+    if (!OUTSIDE.includes(path)) expect((await labels(page)).filter((l) => FAILED.test(l))).toEqual([]);
     expect(new URL(page.url()).pathname).toBe(`/${path}`);
   });
 }
@@ -62,6 +59,7 @@ test('dragging a class onto another section switches to it', async ({ page, user
   await page.mouse.move(x + 15, y + 5, { steps: 4 });
   await page.mouse.move(...await middle(page, /^Switch to L2/), { steps: 8 });
   await page.mouse.up();
+  await tap(page, /^Use this week$/); // it shows the new week first
   await seen(page, /^CS F211 L2, /);
   expect((await labels(page)).filter((l) => /^(CS F211 L1, |Switch to )/.test(l))).toEqual([]);
 });
@@ -128,25 +126,36 @@ test('search, then Back', async ({ page, user }) => {
   await seen(page, /^CS F212/);
 });
 
-for (const path of ['timetables', 'catalog', 'electives', 'cgpa', 'calendar', 'professors']) {
-  test(`recovers ${path}`, async ({ page, user }) => {
+for (const [how, path] of [
+  ...PAGES.map((p) => ['refuses', p]),
+  ...PAGES.map((p) => ['never answers', p]),
+]) {
+  test(`recovers ${path} after the server ${how}`, async ({ page, user, isMobile }, info) => {
+    test.skip(how === 'never answers' && !['Chrome', 'iPhone'].includes(info.project.name), 'the waiting is ours, not the browser\'s');
     await student(user);
     let down = true;
-    await page.route(/127\.0\.0\.1:8181/, (r) => (down ? r.abort() : r.continue()));
+    const stuck: (() => void)[] = [];
+    await page.route(/127\.0\.0\.1:8181/, async (r) => {
+      if (!down) return r.continue();
+      if (how === 'refuses') return r.abort();
+      await new Promise<void>((done) => stuck.push(done));
+      await r.abort().catch(() => {}); // given up on by then
+    });
     await open(page, `/${path}`, user);
-    await page.waitForTimeout(12_000);
+    await page.waitForTimeout(how === 'refuses' ? 12_000 : 30_000);
     down = false;
+    stuck.forEach((go) => go());
     // The connection is back: the page must load without a reload, by itself or
     // with the Retry it offers.
     await expect.poll(async () => {
       const now = await labels(page);
-      const retry = now.find((l) => /^(Retry|Try again)$/i.test(l));
+      const retry = OUTSIDE.includes(path) ? undefined : now.find((l) => /^(Retry|Try again)$/i.test(l));
       // It may recover by itself just before the tap.
       if (retry) await tap(page, new RegExp(`^${retry}$`)).catch(() => {});
-      return !retry && !now.some((l) => FAILED.test(l)) && new Set(now).size > 9;
-    }, { timeout: 30_000, intervals: [2000] }).toBe(true);
-    if (path === 'timetables') await seen(page, /^Plan A/);
-    if (path === 'catalog') await seen(page, /^CS F212/);
+      return !retry && (OUTSIDE.includes(path) || !now.some((l) => FAILED.test(l))) && new Set(now).size > 3;
+    }, { timeout: 40_000, intervals: [2000] }).toBe(true);
+    // A phone's calendar has no room for the timetable's name.
+    if (SAVED[path] && !(path === 'calendar' && isMobile)) await seen(page, SAVED[path]);
   });
 }
 

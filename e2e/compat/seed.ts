@@ -58,6 +58,12 @@ export default async function seed() {
     branch_code: 'A7', dels: [code(7)], huels: [code(4), code(5), code(6)],
     cdcs: { '2-1': [], '2-2': [code(0), code(1), code(2), code(3)] }, updated_at: now,
   });
+  await put(`${at}/exam_seating/CS_F211`, { exam_date: '3 May 2027', rooms: [
+    { roomNo: 'F102', idFrom: '2023A7PS0001H', idTo: '2023A7PS0500H', studentCount: 40 },
+    { roomNo: 'G208', idFrom: '2023A7PS0501H', idTo: '2023A7PS0999H', studentCount: 40 },
+  ] });
+  await put('minors/ds', { name: 'Data Science', description: '', minCourses: 2, minUnits: 6, campuses: ['hyderabad'], status: 'verified',
+    groups: [{ name: 'Core', required: 2, courses: [{ code: code(0) }, { code: code(7) }] }], updatedAt: now });
   await put('reference/branches/data/_metadata', { version: '2.0.0', lastUpdated: now, branches: ['A7'] });
   await put('reference/app_config', {
     current_term: '2026-2027_sem2', mcp_off: false, maintenance: false,

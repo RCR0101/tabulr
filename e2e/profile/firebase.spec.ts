@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { open, tap, test } from '../compat/app';
+import { go, open, tap, test } from '../compat/app';
 import { student } from '../compat/seed';
 import { planner } from './seed';
 
@@ -63,12 +63,12 @@ test('reads and writes', async ({ page, user }) => {
     await page.waitForTimeout(4000);
     for (const path of PAGES) {
       count.at(`${visit}: ${path}`);
-      await page.evaluate((p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate', { state: null })); }, `/${path}`);
+      await go(page, path);
       await page.waitForTimeout(1800);
     }
     if (visit === 'first visit') {
       count.at('open a timetable, change it and save');
-      await page.evaluate(() => { history.pushState(null, '', '/timetables'); dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      await go(page, 'timetables');
       await tap(page, /^Plan A/);
       await page.waitForTimeout(3000);
       await tap(page, /^Remove /); // on the class under the pointer

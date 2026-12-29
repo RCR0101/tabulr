@@ -2,12 +2,13 @@
  * Turns the .cpuprofile files into one page: a ranked list of paths, a flame
  * graph for each, and the functions that cost the most.
  *
- *   node profile/report.mjs        writes test-results/profile/report.html
+ *   node profile/report.mjs        writes report.html in test-results/profile,
+ *                                  test-results/interactions and test-results/firebase
  */
 import { SourceMap } from 'node:module';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
-const DIR = new URL('../test-results/profile/', import.meta.url).pathname;
+const RESULTS = new URL('../test-results/', import.meta.url).pathname;
 const BUILD = new URL('../../build/web-profile/', import.meta.url).pathname;
 const KINDS = ['Tabulr', 'Flutter', 'Graphics', 'Data', 'Other'];
 
@@ -94,19 +95,20 @@ td:first-child,th:first-child{text-align:left}th{color:var(--ink2);font-weight:5
 #paths button{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px}#paths tr[aria-current=true]{background:var(--line)}
 .stack{display:flex;gap:2px;height:10px;width:260px}.stack i{border-radius:2px}.key span{margin-right:18px}.key i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px}
 #flame{position:relative;overflow:hidden}#flame b{position:absolute;height:19px;box-sizing:border-box;border:0 solid var(--bg);border-width:0 1px 1px 0;border-radius:2px;font:12px/18px system-ui;padding:0 4px;overflow:hidden;white-space:nowrap;cursor:pointer;color:var(--on)}
-#flame b:hover,#flame b:focus{outline:2px solid var(--ink);z-index:1}#tip{min-height:42px;color:var(--ink2)}#tip strong{color:var(--ink)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:28px}.wrap{overflow-x:auto}
+#flame b:hover,#flame b:focus{outline:2px solid var(--ink);z-index:1}#tip{min-height:42px;color:var(--ink2)}#tip strong{color:var(--ink)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:28px}.wrap{overflow-x:auto}#list{max-height:45vh;overflow-y:auto}
 </style><h1>Where Tabulr spends its time</h1><p id="how"></p><div class="key" id="key"></div>
-<div class="wrap"><table id="paths"></table></div><h2 id="title"></h2><div id="tip"></div><div id="flame"></div><div class="two"><div class="wrap"><h2>Tabulr functions, with everything they call</h2><table id="ours"></table></div><div class="wrap"><h2>Busiest functions by themselves</h2><table id="self"></table></div></div>
+<div class="wrap" id="list"><table id="paths"></table></div><h2 id="title"></h2><div id="tip"></div><div id="flame"></div><div class="two"><div class="wrap"><h2>Tabulr functions, with everything they call</h2><table id="ours"></table></div><div class="wrap"><h2>Busiest functions by themselves</h2><table id="self"></table></div></div>
 <script>const D=/*DATA*/;const K=['Tabulr','Flutter','Graphics','Data and Firebase','Browser and other'],$=(i)=>document.getElementById(i),el=(t,x,p)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;p?.append(e);return e};
 $('how').textContent=D.how;K.forEach((k,i)=>{const s=el('span',null,$('key')),b=el('i',null,s);b.style.background='var(--k'+i+')';s.append(k)});
 const head=(t,l)=>{t.replaceChildren();const r=el('tr',null,t);l.forEach(x=>el('th',x,r))};
 head($('paths'),['Path','Busy ms','Longest freeze ms','Time frozen ms','Where']);let cur,zoom;
-D.paths.forEach(p=>{const r=el('tr',null,$('paths'));p.row=r;const b=el('button',p.name,el('td',null,r));b.onclick=()=>show(p);[p.busy,p.longest,p.blocked].forEach(x=>el('td',Math.round(x),r));const s=el('div',null,el('td',null,r));s.className='stack';s.title=K.map((k,i)=>k+' '+Math.round(p.kinds[i])+' ms').join(', ');p.kinds.forEach((v,i)=>{if(v/p.busy<.01)return;const e=el('i',null,s);e.style.cssText='flex:'+v+';background:var(--k'+i+')'})});
+const ranked=[...D.paths].sort((a,b)=>b.longest-a.longest||b.busy-a.busy);ranked.forEach(p=>{const r=el('tr',null,$('paths'));p.row=r;const b=el('button',p.name,el('td',null,r));b.onclick=()=>show(p);[p.busy,p.longest,p.blocked].forEach(x=>el('td',Math.round(x),r));const s=el('div',null,el('td',null,r));s.className='stack';s.title=K.map((k,i)=>k+' '+Math.round(p.kinds[i])+' ms').join(', ');p.kinds.forEach((v,i)=>{if(v/p.busy<.01)return;const e=el('i',null,s);e.style.cssText='flex:'+v+';background:var(--k'+i+')'})});
 const fn=(t,l)=>{head(t,['Function','Itself ms','With calls ms','Line']);l.forEach(f=>{const r=el('tr',null,t);el('td',f.label.slice(0,70),r);el('td',f.self,r);el('td',f.total,r);el('td',f.at,r).className='at'})};
-function show(p){D.paths.forEach(x=>x.row.setAttribute('aria-current',x===p));cur=p;$('title').textContent=p.name+': click a bar to zoom in, click the top bar to go back';fn($('ours'),p.ours);fn($('self'),p.self);draw({l:p.name,k:4,a:'',t:p.busy,s:0,c:p.tree})}
+function tree(i,x){Object.assign(D.paths[i],x);show(D.paths[i])}
+function show(p){if(!p.tree){el('script',null,document.body).src='flames/'+D.paths.indexOf(p)+'.js';return}D.paths.forEach(x=>x.row.setAttribute('aria-current',x===p));cur=p;$('title').textContent=p.name+': click a bar to zoom in, click the top bar to go back';fn($('ours'),p.ours);fn($('self'),p.self);draw({l:p.name,k:4,a:'',t:p.busy,s:0,c:p.tree})}
 function draw(top,up){const F=$('flame');F.replaceChildren();const W=F.clientWidth;let deep=0;const put=(x,left,d)=>{const w=x.t/top.t*W;if(w<2)return;deep=Math.max(deep,d);const b=el('b',w>30?x.l:'',F);b.tabIndex=0;b.style.cssText='left:'+left+'px;top:'+d*20+'px;width:'+w+'px;background:var(--k'+x.k+')';
 b.onmouseenter=b.onfocus=()=>{$('tip').replaceChildren();el('strong',x.l,$('tip'));$('tip').append('  '+x.t.toFixed(1)+' ms with calls, '+x.s.toFixed(1)+' ms itself, '+(x.t/cur.busy*100).toFixed(1)+'% of this path');el('div',K[x.k]+(x.a?' · '+x.a:''),$('tip'))};b.onclick=()=>x===top?(up&&draw(...up)):draw(x,[top,up]);b.onkeydown=e=>e.key==='Enter'&&b.onclick();let at=left;x.c.forEach(c=>{put(c,at,d+1);at+=c.t/top.t*W})};put(top,0,0);F.style.height=(deep+1)*20+'px';zoom=[top,up]}
-onresize=()=>draw(...zoom);show(D.paths[0])</script>`;
+onresize=()=>zoom&&draw(...zoom);show(ranked[0])</script>`;
 
 /** Documents read and written, as a flame graph: visit, page, then where the documents sit. */
 function firebase() {
@@ -139,14 +141,28 @@ function firebase() {
   console.log(`\n${dir}report.html`);
 }
 
+/** One page for the recordings under [dir]. Each flame graph is a file of its own, loaded when picked. */
+function cpu(dir) {
+  if (!existsSync(dir)) return;
+  const files = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.cpuprofile')).sort();
+  if (!files.length) return;
+  const how = readdirSync(dir, { recursive: true }).find((f) => f.endsWith('how.txt'));
+  rmSync(`${dir}flames`, { recursive: true, force: true });
+  mkdirSync(`${dir}flames`);
+  const paths = files.map((f, i) => {
+    const { tree, self, ours, ...row } = read(f.replace(/^.*\//, '').slice(0, -11).replace(/^\d+ /, ''), JSON.parse(readFileSync(dir + f, 'utf8')));
+    writeFileSync(`${dir}flames/${i}.js`, `tree(${i},${JSON.stringify({ tree, self, ours })})`);
+    return row;
+  });
+  // The files are numbered before sorting, so the page keeps that order and only the table is ranked.
+  const data = { how: how ? readFileSync(dir + how, 'utf8') : '', paths };
+  writeFileSync(`${dir}report.html`, PAGE.replace('/*DATA*/', () => JSON.stringify(data).replace(/</g, '\\u003c')));
+  for (const p of paths.toSorted((a, b) => b.longest - a.longest).slice(0, 40)) console.log(`${String(Math.round(p.busy)).padStart(6)} ms busy ${String(Math.round(p.longest)).padStart(5)} longest  ${p.name.padEnd(28)} ${KINDS.map((k, i) => `${k} ${Math.round(p.kinds[i])}`).join(', ')}`);
+  console.log(`\n${paths.length} recordings: ${dir}report.html\n`);
+}
+
 if (process.argv[1]?.endsWith('report.mjs')) {
   firebase();
-  const paths = !existsSync(DIR) ? process.exit() : readdirSync(DIR).filter((f) => f.endsWith('.cpuprofile')).sort()
-    .map((f) => read(f.slice(0, -11).replace(/^\d+ /, ''), JSON.parse(readFileSync(DIR + f, 'utf8'))));
-  let how = '';
-  try { how = readFileSync(`${DIR}how.txt`, 'utf8'); } catch { /* an older run */ }
-  paths.sort((a, b) => b.busy - a.busy);
-  writeFileSync(`${DIR}report.html`, PAGE.replace('/*DATA*/', () => JSON.stringify({ how, paths }).replace(/</g, '\\u003c')));
-  for (const p of paths) console.log(`${String(Math.round(p.busy)).padStart(6)} ms busy ${String(Math.round(p.longest)).padStart(5)} longest  ${p.name.padEnd(28)} ${KINDS.map((k, i) => `${k} ${Math.round(p.kinds[i])}`).join(', ')}`);
-  console.log(`\n${DIR}report.html`);
+  cpu(`${RESULTS}profile/`);
+  cpu(`${RESULTS}interactions/`);
 }

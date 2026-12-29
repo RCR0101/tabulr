@@ -6,7 +6,7 @@ async function registration(page: Page, user: string) {
   await open(page, '/timetables', user);
   await tap(page, /^Plan A/);
   await tap(page, /^(Register|Registration)$/);
-  await seen(page, /Marks · Synced/);
+  await seen(page, /Progress · Synced/);
 }
 
 async function signOut(page: Page) {

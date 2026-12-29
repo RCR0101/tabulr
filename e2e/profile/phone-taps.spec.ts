@@ -1,5 +1,5 @@
 import { devices } from '@playwright/test';
-import { open, tap, test } from '../compat/app';
+import { go, open, tap, test } from '../compat/app';
 import { student } from '../compat/seed';
 import { planner } from './seed';
 
@@ -21,7 +21,7 @@ test('tap areas', async ({ page, user }) => {
   await page.waitForTimeout(5000);
   for (const path of ['editor', ...PAGES]) {
     if (path === 'editor') await tap(page, /Plan A/);
-    else await page.evaluate((p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate', { state: null })); }, `/${path}`);
+    else await go(page, path);
     await page.waitForTimeout(2500);
     if (path === 'editor') await page.screenshot({ path: 'test-results/editor-phone.png' });
     for (const x of await small()) console.log(`TAP ${path} ${x.w}x${x.h} ${x.t}`);

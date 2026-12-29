@@ -19,9 +19,10 @@ export default defineConfig({
   reporter: [['list'], ['./compat/table-reporter.ts']],
   outputDir: './test-results/compat',
   globalSetup: './compat/seed.ts',
-  use: { baseURL: `http://127.0.0.1:${PORT}`, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
+  // Where students are. CI machines are on UTC, five and a half hours behind.
+  use: { timezoneId: 'Asia/Kolkata', baseURL: `http://127.0.0.1:${PORT}`, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   webServer: [
-    { command: `node serve.mjs ${PORT}`, env: { WEB_ROOT: '../build/web-e2e' }, port: PORT, reuseExistingServer: false },
+    { command: `node serve.mjs ${PORT}`, env: { WEB_ROOT: process.env.WEB_ROOT ?? '../build/web-e2e' }, port: PORT, reuseExistingServer: false },
     { command: 'cp ../firestore.rules compat/ && exec firebase emulators:start --config compat/firebase.json --project demo-tabulr --only auth,firestore', port: 8181, reuseExistingServer: false, timeout: 60_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 } },
   ],
   projects: [

@@ -1,39 +1,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, labels, open, seen, tap, test } from '../compat/app';
+import { expect, go, labels, open, seen, tap, test } from '../compat/app';
 import { student } from '../compat/seed';
+import { record, SLOWER, wheel } from './record';
 import { planner } from './seed';
 
 const OUT = 'test-results/profile';
-const SLOWER = Number(process.env.SLOWER ?? 4);
 const PAGES = ['calendar', 'free-slots', 'cgpa', 'exam-seating', 'professors', 'announcements', 'minors', 'faq',
   'sample-timetables', 'course-guide', 'catalog', 'degree-audit', 'electives', 'compare'];
 
-/** Records the CPU while [work] runs and for a moment after. */
-async function profile(page: Page, name: string, work: () => Promise<unknown>) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWER });
-  await cdp.send('Profiler.enable');
-  await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
-  await cdp.send('Profiler.start');
-  await work();
-  await page.waitForTimeout(1500);
-  const { profile } = await cdp.send('Profiler.stop');
-  writeFileSync(`${OUT}/${name}.cpuprofile`, JSON.stringify(profile));
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  await cdp.detach();
-}
-
-/** Changes page inside the running app, as Back and Forward do. */
-const go = (page: Page, path: string) => page.evaluate((p) => {
-  history.pushState(null, '', p);
-  dispatchEvent(new PopStateEvent('popstate', { state: null }));
-}, `/${path}`);
-
-const wheel = async (page: Page) => {
-  await page.mouse.move(760, 450);
-  for (let i = 0; i < 25; i++) { await page.mouse.wheel(0, 240); await page.waitForTimeout(30); }
-};
+const profile = (page: Page, name: string, work: () => Promise<unknown>) => record(page, `${OUT}/${name}`, work);
 
 test.beforeAll(() => {
   mkdirSync(OUT, { recursive: true });

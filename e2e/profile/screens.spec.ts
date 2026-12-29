@@ -1,4 +1,4 @@
-import { open, tap, test } from '../compat/app';
+import { go, open, tap, test } from '../compat/app';
 import { put, student } from '../compat/seed';
 
 /** Takes the pictures phones and computers show before installing: see README. */
@@ -39,7 +39,7 @@ for (const [name, width, height, scale] of [['phone', 412, 915, 2], ['wide', 128
       await page.clock.install({ time: new Date('2027-01-19T10:20:00+05:30') });
       const shot = async (as: string) => { await page.waitForTimeout(4000); await page.screenshot({ path: `../web/icons/screenshot-${name}-${as}.png` }); };
       if (name === 'phone') { await open(page, '/calendar', user); await shot('calendar'); }
-      if (name === 'phone') await page.evaluate(() => { history.pushState(null, '', '/timetables'); dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      if (name === 'phone') await go(page, 'timetables');
       else await open(page, '/timetables', user);
       await page.waitForTimeout(3000);
       await tap(page, /My semester/);
