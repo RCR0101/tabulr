@@ -14,7 +14,7 @@ electives and minors, and share it all — across **Pilani, Goa, and Hyderabad**
 
 **Web** &bull; **macOS** &bull; **Windows** &bull; **Linux**
 
-[Feature inventory and evaluation](docs/tabulr-feature-review.md) · [Student tools and sync](docs/student-tools.md) · [Maintainability and mobile tests](docs/maintainability-review.md) · [Widget guide](docs/widget-system.md)
+[Feature inventory and evaluation](docs/tabulr-feature-review.md) · [Student tools and sync](docs/student-tools.md) · [Widget guide](docs/widget-system.md)
 
 ## What it does
 
@@ -32,7 +32,7 @@ electives and minors, and share it all — across **Pilani, Goa, and Hyderabad**
 - **Semester planner and degree audit** — check remaining requirements, plan future terms and review prerequisite order
 - **CGPA calculator** with duplicate-course guards and semester-by-semester breakdown
 - **CG booster & grade planner** — what grades do you need this sem to hit a target CGPA
-- **CGPA trajectory** — visualize your grade history and projections
+- **CGPA trends** — visualize your grade history and projections
 - **Prerequisites explorer**, **course guide**, and **auto-loaded CDCs** by branch
 - **Electives & minors** — open, discipline, and humanities electives, plus minor catalogs
 

@@ -85,19 +85,13 @@ The prompts cover semester planning, exam preparation, minor planning, group stu
 
 | Area | Assessment | What I would change |
 | --- | --- | --- |
-| Registration and repair | Strongest workflow. The phone view gives Selected, Full and Test closure separate meanings. | When a section shows “No backup found”, explain the most useful blocker and let the student test one change without losing a lock. |
+| Registration and repair | Strongest workflow. The phone view gives Selected, Full and What if full? separate meanings. | When a section shows “No backup found”, explain the most useful blocker and let the student test one change without losing a lock. |
 | Design and navigation | The miniature week, course stripes and before-and-after grids are a recognisable visual language. Two icon menus and a secondary toolbar compete for space on the phone editor. | Keep Register visible. Give the menus distinct purposes and test whether first-time users can find recovery and preferences. |
 | Search and MCP | High value for students who know the vocabulary. Compact queries can start a full repair. | Show examples relevant to the current screen. Ask for a branch or course code when multiple departments teach the same title. |
 | Degree planning | Strong individual tools. A future-term list still requires work to turn into a week with sections. | Offer “Build this semester” when offerings are published. Carry the list into generation and explain unavailable, ineligible or uncertain choices separately. |
 | Trust and recovery | Checkpoints, concurrent drafts and scope-aware sync are valuable. It is possible to save a week built on stale source data. | Show catalogue age, status of the user’s save and the source of seat information separately at registration. |
 | Everyday usefulness | Calendar, resources and seating make the app useful after registration. | Test the route from a class to its next exam, room and relevant paper. Keep it in the context of that course. |
 | Accessibility | Strong theme coverage with contrast and colour separation tests. Dense controls and 10+ course weeks need human verification. | Test larger text, keyboard navigation and colour-vision differences on an actual phone. Keep the course code visible in every layout. |
-
-### What the search benchmark actually says
-
-The [benchmark](../tool/palette_benchmark.dart) now separates ambiguous titles from ten specific typo queries. The shortlist found the intended first result for all ten in a local run. See the [timings and fixture change](flutter-library-review.md#2-search-the-catalogue) before comparing runs.
-
-For `fluid mecanics`, CE F231, CHE F212 and ME F212 all match the title. A department qualifier can distinguish them. The benchmark also checks `ce fluid mecanics` and the longer title `fluid mecanics and machines` independently.
 
 ## What to prioritise next
 
@@ -116,6 +110,6 @@ For `fluid mecanics`, CE F231, CHE F212 and ME F212 all match the title. A depar
 
 The local verification run passed 1,961 Flutter tests and 97 MCP tests. Flutter analysis reported no issues. The suite covers collision handling, additions beyond ten courses, undo and redo, serialisation and the real editor callback. These checks cover regressions. Ease of use still needs student observation.
 
-The inventory follows the [workspace registry](../lib/widgets/app_workspaces.dart), [handbook](../lib/utils/guide_content.dart), [registration screen](../lib/screens/registration_screen.dart), [semester forecast](../lib/services/core/semester_forecast.dart), [sync implementation](../lib/services/data/student_plan_sync.dart) and [student tools notes](student-tools.md). The [earlier review](tabulr-product-review.md) records the historical baseline. Several of its suggestions are now implemented.
+The inventory follows the [workspace registry](../lib/widgets/app_workspaces.dart), [handbook](../lib/utils/guide_content.dart), [registration screen](../lib/screens/registration_screen.dart), [semester forecast](../lib/services/core/semester_forecast.dart), [sync implementation](../lib/services/data/student_plan_sync.dart) and [student tools notes](student-tools.md).
 
 The evaluation is a product judgement based on local evidence. No production analytics, live campus data checks, new device performance runs or student interviews were used. The proposed priorities and release checks are recommendations.

@@ -4,7 +4,7 @@
 
 | Where | What to try |
 | --- | --- |
-| Editor → Registration (Register on mobile) | Filter to remaining sections. Tap Selected to lock a section during repairs. Test one or two closures. Compare backups without changing the week. Mark a real closure full to apply a repair. Seat status comes from the student. |
+| Editor → Registration (Register on mobile) | Filter to remaining sections. Tap Selected once ERP gives you a section, and it stays in place. Use What if full? on one or two sections. Compare backups without changing the week. Mark a real closure full to apply a repair. Seat status comes from the student. |
 | Editor → Versions & changes | Name a checkpoint, recover a draft, inspect official schedule changes or restore a separate copy. |
 | My timetables | Open Import for a code, screenshot (web) or text. Use the menu beside sorting for deleted plans, conflicts and clearing plans. On web, this menu also offers one offline snapshot on a private browser. Refresh it by choosing the week again. |
 | Editor grid | Tap a free hour to search matching sections, mark it as preferred free or add a weekly event when signed in. Choose a branch to filter by HUEL, DEL, OPEL or CDC. Counts are courses. Check the meeting days before adding or swapping a section. Drag over an alternative to check the entire proposed week. Review other moves before applying. |
@@ -67,4 +67,4 @@ TABULR_WEB_DIR=build/web flutter test --no-pub test/tool/link_previews_test.dart
 
 The English OCR engine loads on demand. Students can paste text on all platforms. Check the recognised codes against the source image before importing. Recognition requires course and section IDs together.
 
-Run `e2e/tests/student-tools.spec.ts` with Playwright against the local release. Run `npm --prefix test/rules test` for the Firebase emulator checks and `node --test functions/test/*.test.js` for calendars and Functions. See [Flutter profiling](flutter-library-review.md) for frame budgets.
+Run `e2e/tests/student-tools.spec.ts` with Playwright against the local release. Run `npm --prefix test/rules test` for the Firebase emulator checks and `node --test functions/test/*.test.js` for calendars and Functions. See the [profiler](../e2e/README.md) for where the time goes.
