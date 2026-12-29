@@ -1,0 +1,65 @@
+# Only a debug build says when something doesn't fit on the screen. Presses
+# buttons on every page in four small windows. On its own because a release
+# waits for every job in CI, and this one shouldn't hold it up.
+name: Layout
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: layout
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        window: [Laptop, Android, Sideways, Typing]
+    env:
+      WEB_ROOT: ../build/web-debug
+      BUDGET: 20000
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - run: flutter pub get --enforce-lockfile
+      - run: cp lib/firebase_options.dart.sample lib/firebase_options.dart
+      - run: dart run tool/web_firebase_config.dart --auth-domain tabulr.net
+      - run: flutter build web --no-pub --wasm --debug --dart-define=E2E=true -o build/web-debug
+      - run: npm install -g --silent firebase-tools@15.0.0
+
+      - name: Look for things that don't fit
+        working-directory: e2e
+        run: |
+          npm ci --silent
+          npx playwright install --with-deps chromium
+          npx playwright test -c playwright.crawl.config.ts --workers 2 --project ${{ matrix.window }}
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: failure()
+        with:
+          name: failed-layout-${{ matrix.window }}
+          path: e2e/test-results
+          retention-days: 7

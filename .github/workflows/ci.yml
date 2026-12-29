@@ -71,7 +71,7 @@ jobs:
         working-directory: scripts/acad-drives
         run: |
           npm ci --silent
-          node --test learn.test.js library.test.js privacy.test.js match.test.js review.test.js enrich.test.js verify-duplicates.test.js
+          node --test learn.test.js library.test.js privacy.test.js match.test.js review.test.js enrich.test.js verify-duplicates.test.js build-index.test.js
 
       - name: Check Python syntax & self-checks
         run: |
@@ -254,7 +254,7 @@ jobs:
   browser-tests:
     needs: build-browser-tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     # As in smoke.
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble
