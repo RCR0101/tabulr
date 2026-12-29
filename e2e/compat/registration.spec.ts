@@ -181,6 +181,49 @@ test('the window beside ERP marks sections in the real app', async ({ page, user
   await expect.poll(() => marks(user)).toEqual(['+CS F212 L2', '-CS F212 L1']);
 });
 
+test('a closed course is swapped for the backup chosen earlier, in one tap', async ({ page, browser, user }) => {
+  await student(user, TWO);
+  await put(`users/${user}H/settings/preferences`, {
+    userId: `${user}H`, completedTutorials: ['onboarding_skipped'], lastUpdated: '2026-12-24T00:00:00.000Z',
+    electiveBackups: { 'CS F212': ['HSS F222'] },
+  });
+  await registration(page, user);
+  await seen(page, /Backups · HSS F222/);
+  await tap(page, /^Rank backups for CS F212 L1$/);
+  await seen(page, /^1 HSS F222 · /);
+  await tap(page, /^L2 /); // a section is tried before another course
+  await tap(page, /^Save backups$/);
+  await seen(page, /Backups · L2 → HSS F222/);
+  await tap(page, /^Full$/);
+  await tap(page, /^Swap to HSS F222$/);
+  await seen(page, /HSS F222 L1 Linguistics/);
+  await expect.poll(() => marks(user)).toEqual(['-CS F212 L1']);
+  await tap(page, /^Selected$/);
+  await tap(page, /^Save (current plan|selected timetable)$/);
+  await expect.poll(() => picks(user)).toEqual(['CS F211 L1', 'HSS F222 L1']);
+  const later = await laterVisit(page, browser);
+  await registration(later, user);
+  await seen(later, /HSS F222 L1 Linguistics/);
+  await seen(later, /Locked/);
+});
+
+test('the window beside ERP swaps a full section for its backup', async ({ page, user, isMobile }, info) => {
+  test.skip(isMobile || info.project.name === 'iPad', 'needs a second window');
+  await student(user, TWO);
+  await registration(page, user);
+  await tap(page, /^Rank backups for CS F212 L1$/);
+  await tap(page, /^L2 /);
+  await tap(page, /^Save backups$/);
+  await seen(page, /Backups · L2/);
+  const [erp] = await Promise.all([page.context().waitForEvent('page'), tap(page, /^Open a separate window for split screen$/)]);
+  await erp.getByRole('combobox').selectOption('CS F212 L1');
+  await erp.getByRole('button', { name: /^Full/ }).click();
+  await erp.getByRole('button', { name: 'Swap to L2' }).click();
+  await expect(erp.getByRole('combobox')).toHaveValue('CS F212 L2');
+  await erp.getByRole('button', { name: '✓ Selected' }).click();
+  await expect.poll(() => marks(user)).toEqual(['+CS F212 L2', '-CS F212 L1']);
+});
+
 /** The device's clock, moved. Everything else runs as usual. */
 const clock = (page: Page, now: string) => page.context().addInitScript((at) => {
   const ahead = at - Date.now(), Real = Date;

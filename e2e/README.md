@@ -27,7 +27,7 @@ the emulators keep running. Never deploy `build/web-e2e`.
 | File | What it covers |
 | --- | --- |
 | `student.spec.ts` | Every page opens, and recovers after the server refuses or never answers |
-| `registration.spec.ts` | Registration day: a full section, the server going down or refusing everyone, a slow network, a new student, the window beside ERP, and wrong or late device clocks |
+| `registration.spec.ts` | Registration day: a full section, swapping in a backup course, the server going down or refusing everyone, a slow network, a new student, the window beside ERP, and wrong or late device clocks |
 | `addresses.spec.ts` | Links to a timetable, its Registration page and a course: reload, Back, Forward and unsaved changes. Also backup files and jumping to a clash |
 | `phone.spec.ts` | The editor at a phone's own size: the whole week, switching a section, free time, Undo, search |
 | `keys.spec.ts` | The editor by keyboard and right-click on a computer, and details beside the list on a tablet |
