@@ -28,6 +28,7 @@ the emulators keep running. Never deploy `build/web-e2e`.
 | --- | --- |
 | `student.spec.ts` | Every page opens, and recovers after the server refuses or never answers |
 | `registration.spec.ts` | Registration day: a full section, the server going down or refusing everyone, a slow network, a new student, the window beside ERP, and wrong or late device clocks |
+| `addresses.spec.ts` | Links to a timetable, its Registration page and a course: reload, Back, Forward and unsaved changes. Also backup files and jumping to a clash |
 | `tasks.spec.ts` | Every everyday task to the end: what was stored under the real security rules, and what the next visit shows. Also opens every admin tool |
 | `admin.spec.ts`, `student-sync.spec.ts`, `crash.spec.ts` | The admin to-do list, two devices at once, crash reports |
 
