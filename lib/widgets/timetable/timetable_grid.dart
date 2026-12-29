@@ -1077,6 +1077,12 @@ class _TimetableGridState extends State<TimetableGrid>
             onFocus: (on) {
               // The one losing it is told after the one gaining it.
               if (!on && _focus.value.focusedId != id) return;
+              // Chrome drops the keyboard when the screen reader's elements
+              // move, as they do when the details open. Take it back.
+              final manager = FocusManager.instance;
+              if (!on && manager.primaryFocus == manager.rootScope) {
+                _nodes[id]?.requestFocus();
+              }
               if (on) _lastFocused = id;
               final ring = on && !_pressed;
               _focus.value = _focus.value.copyWith(
