@@ -24,10 +24,12 @@ class _RightClickState extends State<RightClick> {
     if (_over == over) return;
     _over = over;
     if (!kIsWeb) return;
+    // Not through BrowserContextMenu: SelectionArea builds differently while
+    // that says disabled, so the page inside it would be made again.
     unawaited(
-      over
-          ? BrowserContextMenu.disableContextMenu()
-          : BrowserContextMenu.enableContextMenu(),
+      SystemChannels.contextMenu.invokeMethod<void>(
+        over ? 'disableContextMenu' : 'enableContextMenu',
+      ),
     );
   }
 
