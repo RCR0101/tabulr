@@ -1,8 +1,40 @@
 import '../../models/course.dart';
 import '../../models/timetable.dart';
+import 'elective_fit.dart';
 import 'plan_journal.dart';
 import 'schedule_clashes.dart';
 import 'timetable_repair_service.dart';
+
+/// One of the student's own backups for a section, and whether it works now.
+class HotSwap {
+  const HotSwap(this.code, {this.section, this.plan, this.why});
+
+  /// The course to end up in, which is the same one when [section] is set.
+  final String code;
+  final String? section;
+
+  /// The week with the swap made, or null when it can't be: [why].
+  final TimetableRepairPlan? plan;
+  final String? why;
+
+  String get label => section ?? code;
+
+  /// The new sections of [code] in [plan], lecture first.
+  List<SelectedSection> get taken => [
+    for (final s in plan?.newSections ?? const <SelectedSection>[])
+      if (s.courseCode == code && (section == null || s.sectionId == section)) s,
+  ];
+
+  String get detail => why ?? [
+    for (final s in taken)
+      [
+        if (section == null) s.sectionId,
+        TimeSlotInfo.compactSchedule(s.section.schedule),
+      ].where((t) => t.isNotEmpty).join(' '),
+    if (plan!.collateralChanges.isNotEmpty)
+      'also moves ${plan!.collateralChanges.map((c) => '${c.courseCode} to ${c.toSectionId}').join(', ')}',
+  ].where((t) => t.isNotEmpty).join(' · ');
+}
 
 class Registration {
   Registration(this.week) : original = week.selectedSections.map(id).toSet();
@@ -79,6 +111,110 @@ class Registration {
         .toList();
   }
 
+  /// What to take instead of a course, by its code, first choice first. The
+  /// same list as in Add / Replace, kept with the student's settings.
+  Map<String, List<String>> courseBackups = const {};
+
+  /// The backups ranked for [key]: its other sections, then other courses.
+  List<HotSwap> hotSwaps(String key) {
+    final item = week.selectedSections.where((s) => id(s) == key).firstOrNull;
+    if (item == null) return const [];
+    return [
+      for (final to in chain(item)) _sectionSwap(item, to),
+      for (final code in courseBackups[item.courseCode] ?? const <String>[])
+        courseSwap(item.courseCode, code),
+    ];
+  }
+
+  HotSwap _sectionSwap(SelectedSection item, String to) {
+    if (closed.contains('${item.courseCode} $to')) {
+      return HotSwap(item.courseCode, section: to, why: 'Full');
+    }
+    final plan =
+        TimetableRepairService.planClosures(
+          week,
+          _oneAtATime({id(item)}),
+          targets: {id(item): to},
+          maxPlans: 1,
+        ).firstOrNull;
+    return HotSwap(
+      item.courseCode,
+      section: to,
+      plan: plan,
+      why: plan == null ? 'Clashes with your week' : null,
+    );
+  }
+
+  /// Other sections that are full stay where they are: each gets its own swap.
+  TimetableRepairPreferences _oneAtATime(Set<String> full) =>
+      TimetableRepairPreferences(
+        registered: locked,
+        closed: {...closed.difference(active), ...full},
+        fallbacks: fallbacks,
+      );
+
+  /// Course [from] dropped, and [to] taken in its place.
+  HotSwap courseSwap(String from, String to) {
+    HotSwap no(String why) => HotSwap(to, why: why);
+    final course =
+        week.availableCourses.where((c) => c.courseCode == to).firstOrNull;
+    if (course == null || course.sections.isEmpty) {
+      return no('Not offered this semester');
+    }
+    final rest = week.selectedSections.where((s) => s.courseCode != from).toList();
+    if (rest.any((s) => s.courseCode == to)) return no('Already on your timetable');
+    if (!course.offersBasis(week.creditBasis)) {
+      return no('Not offered in ${week.creditBasis.label}');
+    }
+    final held = locked.where((k) => k.startsWith('$from '));
+    if (held.isNotEmpty) return no('Unlock ${held.join(' and ')} first');
+
+    final open = <Section>[];
+    for (final type in SectionType.values) {
+      final all = course.sections.where((s) => s.type == type).toList();
+      if (all.isEmpty) continue;
+      final free = all.where((s) => !closed.contains('$to ${s.sectionId}'));
+      if (free.isEmpty) {
+        return no('Every ${switch (type) {
+          SectionType.L => 'lecture',
+          SectionType.T => 'tutorial',
+          SectionType.P => 'lab',
+        }} is marked full');
+      }
+      final timed = free.where((s) => !s.isUnscheduled);
+      open.addAll(timed.isEmpty ? free : timed);
+    }
+    final target = course.withSections(open);
+    final codes = {for (final s in rest) s.courseCode};
+    final courses = [
+      for (final c in week.availableCourses)
+        if (codes.contains(c.courseCode)) c,
+      target,
+    ];
+    final plan =
+        TimetableRepairService.planCourseReplacement(
+          currentSections: week.selectedSections,
+          availableCourses: courses,
+          sourceCourseCode: from,
+          replacementCourse: target,
+          creditBasis: week.creditBasis,
+          preferences: _oneAtATime(const {}),
+          maxPlans: 5,
+        ).firstOrNull;
+    if (plan != null) return HotSwap(to, plan: plan);
+    return no(
+      ElectiveFit(core: const [], selected: rest, catalog: courses).blockedBy(target) ??
+          'Clashes with your week',
+    );
+  }
+
+  /// [allows], but sections already here may stay although they are full.
+  bool allowsSwap(List<SelectedSection> proposed) {
+    final ids = proposed.map(id).toSet();
+    return ids.containsAll(locked) &&
+        !ids.difference(active).any(closed.contains);
+  }
+
   List<SelectedSection> priorityOrder(Map<String, int> counts) {
     final items = week.selectedSections;
     final positions = {for (final (i, s) in items.indexed) id(s): i};
@@ -102,6 +238,7 @@ class Registration {
       ),
     );
     copy.fallbacks.addAll(fallbacks);
+    copy.courseBackups = courseBackups;
     copy.registered.addAll(locked);
     copy.closed.addAll(closed);
     return copy;
@@ -188,6 +325,7 @@ class Registration {
     required Map<String, String> theme,
     List<SelectedSection>? ordered,
     Map<String, String> recovery = const {},
+    Map<String, HotSwap> swaps = const {},
   }) {
     final courses = {for (final c in week.availableCourses) c.courseCode: c};
     return {
@@ -200,6 +338,12 @@ class Registration {
         for (final s in ordered ?? week.selectedSections)
           {
             if (recovery[id(s)] case final hint?) 'recovery': hint,
+            if (swaps[id(s)] case final swap?)
+              'swap': {
+                'label': swap.label,
+                'detail': swap.detail,
+                'id': id(swap.taken.first),
+              },
             'id': id(s),
             'state': status(id(s)),
             'code': comCode(s, courses[s.courseCode]),

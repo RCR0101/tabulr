@@ -93,7 +93,7 @@
     };
     const picker = el('select', '', 'picker');
     picker.setAttribute('aria-label', 'Jump to section');
-    let current, advance;
+    let current, advance, swapped;
     const pending = row => row.state === 'open';
     function choose(id) {
       current = id;
@@ -110,6 +110,11 @@
       if (panel?.win !== win || data.busy || row.id !== current || !data.rows.includes(row)) return;
       advance = state === 'registered' ? row.id : null;
       send(row.id, state);
+    }
+    function swap(row) {
+      if (panel?.win !== win || data.busy || !data.rows.includes(row)) return;
+      swapped = row.swap.id;
+      send(row.id, 'swap');
     }
     function undo() {
       if (!data?.undo || data.busy || panel?.win !== win) return;
@@ -155,6 +160,8 @@
           rows.find(r => r.state === 'full') || row;
         advance = null;
       }
+      if (swapped && !row) row = rows.find(r => r.id === swapped);
+      if (row?.id === swapped) swapped = null;
       row ||= rows.find(pending) || rows[0];
       current = row.id;
       const selected = rows.filter(r => r.state === 'registered').length;
@@ -187,7 +194,7 @@
       const info = el('article');
       const details = el('div');
       details.append(el('div', row.schedule || row.title, 'truncate'),
-        el('small', row.recovery || row.instructor || row.title, 'truncate'));
+        el('small', (row.swap && row.swap.label + ' · ' + row.swap.detail) || row.recovery || row.instructor || row.title, 'truncate'));
       details.title = [row.title, row.schedule, row.instructor].filter(Boolean).join('\n');
       info.append(details);
       function addCopy(value, label, cls) {
@@ -222,7 +229,8 @@
       } else {
         actions.append(button(row.state === 'full' ? 'Reopen' : 'Undo selected',
           () => mark(row, 'open'), 'undo'));
-        if (row.state === 'full') actions.append(button(row.recovery ? 'Review ↗' : 'Repairs ↗', () => window.focus(), 'primary'));
+        if (row.swap) actions.append(button('Swap to ' + row.swap.label, () => swap(row), 'primary'));
+        else if (row.state === 'full') actions.append(button(row.recovery ? 'Review ↗' : 'Repairs ↗', () => window.focus(), 'primary'));
         else if (rows.some(pending)) actions.append(button('Next pending', () =>
           choose(rows.find(pending).id), 'primary'));
       }

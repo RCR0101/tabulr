@@ -26,7 +26,137 @@ Registration example() => Registration(
   ),
 )..applySetup(['CS F111 L|L4|L3|L2']);
 
+/// CS F111 with one other section, and three courses that could replace it.
+Registration hot() => Registration(
+  makeTimetable(
+    courses: [
+      makeCourse(sections: [makeSection(), makeSection(sectionId: 'L2', hours: [2])]),
+      makeCourse(courseCode: 'MATH F111', sections: [makeSection(hours: [4])]),
+      makeCourse(courseCode: 'HSS F330', courseTitle: 'Appreciation of Art', sections: [
+        makeSection(hours: [4]),
+        makeSection(sectionId: 'L2', hours: [6]),
+      ]),
+      makeCourse(courseCode: 'HSS F222', courseTitle: 'Linguistics', sections: [makeSection(hours: [4])]),
+      makeCourse(courseCode: 'GS F211', courseTitle: 'Politics', sections: [makeSection(hours: [7])]),
+    ],
+    selectedSections: [
+      makeSelectedSection(courseCode: 'CS F111', sectionId: 'L1', section: makeSection()),
+      makeSelectedSection(courseCode: 'MATH F111', sectionId: 'L1', section: makeSection(hours: [4])),
+    ],
+  ),
+)
+  ..applySetup(['CS F111 L|L2'])
+  ..courseBackups = const {
+    'CS F111': ['HSS F222', 'HSS F330', 'GS F211', 'BIO F999'],
+  };
+
 void main() {
+  group('hot swaps', () {
+    test('sections come first, then courses, each with a week or a reason', () {
+      final s = hot()..mark('CS F111 L1', 'full');
+      final swaps = s.hotSwaps('CS F111 L1');
+      expect([for (final h in swaps) h.label], ['L2', 'HSS F222', 'HSS F330', 'GS F211', 'BIO F999']);
+      expect(swaps[1].why, 'Its only lecture clashes with MATH F111');
+      expect(swaps.last.why, 'Not offered this semester');
+      final art = swaps[2];
+      expect(art.taken.single.sectionId, 'L2');
+      expect(art.plan!.newSections.map(Registration.id).toSet(), {'MATH F111 L1', 'HSS F330 L2'});
+      expect(s.allowsSwap(art.plan!.newSections), isTrue);
+      expect(s.active, contains('CS F111 L1'), reason: 'nothing changes until it is taken');
+    });
+
+    test('full sections and courses are passed over', () {
+      final s = hot()
+        ..mark('CS F111 L1', 'full')
+        ..mark('CS F111 L2', 'full')
+        ..mark('HSS F330 L2', 'full')
+        ..mark('GS F211 L1', 'full');
+      expect(
+        [for (final h in s.hotSwaps('CS F111 L1')) h.why],
+        ['Full', 'Its only lecture clashes with MATH F111', 'Its only lecture clashes with MATH F111',
+          'Every lecture is marked full', 'Not offered this semester'],
+      );
+    });
+
+    test('works while another course is full too, and leaves that one alone', () {
+      final s = hot()..mark('CS F111 L1', 'full')..mark('MATH F111 L1', 'full');
+      expect(s.options(), isEmpty, reason: 'MATH F111 has no other section');
+      final swaps = s.hotSwaps('CS F111 L1');
+      for (final swap in [swaps[0], swaps[2]]) {
+        expect(swap.plan!.newSections.map(Registration.id), contains('MATH F111 L1'));
+        expect(s.allowsSwap(swap.plan!.newSections), isTrue);
+      }
+    });
+
+    test('never drops or moves what the student already has on ERP', () {
+      final s = hot()..mark('MATH F111 L1', 'registered')..mark('CS F111 L1', 'full');
+      for (final swap in s.hotSwaps('CS F111 L1')) {
+        if (swap.plan case final plan?) {
+          expect(plan.newSections.map(Registration.id), contains('MATH F111 L1'));
+        }
+      }
+      s.mark('CS F111 L1', 'registered');
+      expect(s.courseSwap('CS F111', 'GS F211').why, 'Unlock CS F111 L1 first');
+      expect(s.courseSwap('CS F111', 'MATH F111').why, 'Already on your timetable');
+    });
+
+    test('the window beside ERP is told the swap', () {
+      final s = hot()..mark('CS F111 L1', 'full');
+      final rows = s.companionData(busy: false, undo: null, sync: '', theme: {},
+          swaps: {'CS F111 L1': s.hotSwaps('CS F111 L1')[2]})['rows'] as List;
+      expect(rows.first['swap'], containsPair('label', 'HSS F330'));
+      expect(rows.first['swap'], containsPair('id', 'HSS F330 L2'));
+      expect(rows.last, isNot(contains('swap')));
+    });
+
+    for (final width in [320.0, 1000.0]) {
+      testWidgets('are ranked with sections, and offered in order, at $width px', (t) async {
+        t.view.physicalSize = Size(width, 900);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        final s = hot()..courseBackups = const {'CS F111': ['HSS F222']};
+        Backups? result;
+        HotSwap? taken;
+        await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => ListView(children: [
+          TextButton(
+            onPressed: () async => result = await editFallbacks(context, s, s.week.selectedSections.first, shortlist: {'GS F211', 'MATH F111'}),
+            child: const Text('Edit'),
+          ),
+          HotSwapList({'CS F111 L1': (hot()..mark('CS F111 L1', 'full')).hotSwaps('CS F111 L1')}, onSwap: (_, swap) => taken = swap),
+        ])))));
+        expect(find.text('Swap'), findsNWidgets(3));
+        await t.tap(find.bySemanticsLabel('Swap to HSS F330'));
+        expect(taken!.code, 'HSS F330');
+
+        await t.tap(find.text('Edit'));
+        await t.pumpAndSettle();
+        expect(find.text('From your shortlist'), findsOneWidget);
+        expect(find.textContaining('MATH F111 ·'), findsNothing, reason: 'it is on the week');
+        await t.tap(find.textContaining('GS F211 ·'));
+        await t.pumpAndSettle();
+        await t.enterText(find.byType(TextField), 'art');
+        await t.pumpAndSettle();
+        final list = find.descendant(of: find.byType(Dialog), matching: find.byType(Scrollable)).first;
+        Future<void> show(Finder what, double by) async {
+          await t.dragUntilVisible(what, list, Offset(0, by));
+          await t.pumpAndSettle();
+        }
+
+        await show(find.textContaining('HSS F330 ·'), -60);
+        await t.tap(find.textContaining('HSS F330 ·'));
+        await t.pumpAndSettle();
+        await show(find.byTooltip('Move HSS F330 up'), 60);
+        await t.tap(find.byTooltip('Move HSS F330 up'));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        await t.tap(find.text('Save backups'));
+        await t.pumpAndSettle();
+        expect(result!.sections, ['L2']);
+        expect(result!.courses, ['HSS F222', 'HSS F330', 'GS F211']);
+      });
+    }
+  });
+
   test('targeted swaps respect full sections without changing marks', () {
     final reg = example()..mark('CS F111 L3', 'full');
     expect(reg.targetedRepair('CS F111 L1', 'L3'), isNull);
@@ -121,7 +251,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final s = example();
-    List<String>? result;
+    Backups? result;
     await t.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -153,6 +283,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Save backups'));
     await t.pumpAndSettle();
-    expect(result, ['L3', 'L2']);
+    expect(result!.sections, ['L3', 'L2']);
+    expect(result!.courses, isEmpty);
   });
 }

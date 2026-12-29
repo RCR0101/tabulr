@@ -135,6 +135,21 @@ class Course {
     this.endSemExam,
   }) : _storedVariants = variants;
 
+  /// This course with only some of its sections to choose from.
+  Course withSections(List<Section> some) => Course(
+    courseCode: courseCode,
+    courseTitle: courseTitle,
+    lectureCredits: lectureCredits,
+    practicalCredits: practicalCredits,
+    totalCredits: totalCredits,
+    totalCreditHours: totalCreditHours,
+    comCodes: comCodes,
+    variants: _storedVariants,
+    sections: some,
+    midSemExam: midSemExam,
+    endSemExam: endSemExam,
+  );
+
   Map<String, dynamic> toJson() {
     return {
       'courseCode': courseCode,

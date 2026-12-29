@@ -253,12 +253,13 @@ final List<GuideSection> guideSections = [
         lead:
             'Open a timetable with sections and choose Registration, or Register on the phone toolbar. Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Use beside ERP opens a compact web checklist. Press the arrow keys to move, S to mark Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the last mark, even after the companion advances. The catalogue date shows the latest upload. Check seats and complete registration on the official portal.',
         steps: [
-          'Use the ranking icon beside a section to order backups. Choose Fewest backups first to prioritise the least flexible sections.',
+          'Before registration day, use the ranking icon beside each section to choose backups: other sections first, then other courses to take instead. Choose Fewest backups first to see the riskiest sections at the top.',
+          'If a section fills up, tap Full. Your backups appear in order, and Swap puts one on your week in one tap, here or in the window beside ERP. Then get it on ERP.',
           'Choose Practise to try random closures and repairs without saving marks.',
-          'When a section fills up, mark it Full. Review the recommended swap and any other moves before applying it.',
+          'No backup ranked? After Full, Tabulr still lists other weeks that fit. Review any other moves before you use one.',
           'Open Review selection to compare your Selected marks with the starting timetable. Confirm the result in ERP.',
         ],
-        keywords: ['practise', 'rehearsal', 'fallback', 'reconciliation', 'register', 'remaining', 'closed', 'full', 'marks', 'backup', 'portal', 'ERP', 'floating', 'companion', 'split screen'],
+        keywords: ['practise', 'rehearsal', 'fallback', 'swap', 'hot swap', 'closed course', 'reconciliation', 'register', 'remaining', 'closed', 'full', 'marks', 'backup', 'portal', 'ERP', 'floating', 'companion', 'split screen'],
       ),
       const GuideTopic(
         title: 'Versions & changes',
@@ -356,7 +357,7 @@ final List<GuideSection> guideSections = [
           'Open Add / Replace, choose Replace one and pick the course.',
           'Section is full: say which of your sections is full. If an option turns out to be full as well, tap Full too.',
           'Swap the course: search for one, or pick an elective. Courses that fit your week come first.',
-          'Tap the bookmark on a course to save it as a backup. Backups stay at the top, in the order you saved them.',
+          'Tap the bookmark on a course to save it as a backup. Backups stay at the top, in the order you saved them, and Registration offers them if the course fills up.',
           'Open What should stay the same? to keep free days or instructors, or to stop a course from moving.',
           'Tap an option to see the new week, then tap Use this week and save. You can still undo it.',
           'If nothing is found, a bigger reshuffle might still work. Tabulr only looks at moving up to two other sections.',

@@ -4,10 +4,11 @@ import 'package:flutter/services.dart';
 import '../utils/page_info_helper.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import '../utils/datetime_utils.dart';
 import '../services/data/data_freshness_service.dart';
 import '../services/data/student_plan_sync.dart';
+import '../services/data/user_settings_service.dart';
 import '../services/ui/registration_window.dart'
     if (dart.library.js_interop) '../services/ui/registration_window_web.dart'
     as companion;
@@ -41,10 +42,52 @@ class _RegistrationState extends State<RegistrationScreen> {
   StreamSubscription<List<String>>? _setupUpdates;
   List<SelectedSection> get _ordered =>
       _priority ? session.priorityOrder(_counts) : tt.selectedSections;
+  final _settings = UserSettingsService();
+
+  /// For each full section, the backups the student ranked for it.
+  final _swaps = <String, List<HotSwap>>{};
+
+  bool get _somethingMissing =>
+      session.registered.difference(session.active).isNotEmpty;
+
+  void _swap(String id, HotSwap swap) {
+    final plan = swap.plan;
+    final from =
+        tt.selectedSections.where((s) => Registration.id(s) == id).firstOrNull;
+    if (plan == null ||
+        from == null ||
+        _somethingMissing ||
+        !identical(widget.editor.currentTimetable, tt) ||
+        !session.allowsSwap(plan.newSections)) {
+      return;
+    }
+    if (!widget.editor.sectionShuffle(plan.newSections)) return;
+    if (swap.section == null) {
+      // The rest still stand in, now for the backup itself.
+      final rest = [
+        for (final code in session.courseBackups[from.courseCode] ?? const <String>[])
+          if (code != swap.code) code,
+      ];
+      if (rest.isNotEmpty) _settings.setElectiveBackups(swap.code, rest);
+    }
+    _cursor = Registration.id(swap.taken.first);
+    ToastService.showSuccess('Swapped to ${swap.code} ${swap.taken.map((s) => s.sectionId).join(', ')}. Now get it on ERP.');
+    refresh();
+  }
+
   Future<void> _backups(SelectedSection item) async {
-    final order = await editFallbacks(context, session, item);
+    session.courseBackups = _settings.electiveBackups;
+    final order = await editFallbacks(
+      context,
+      session,
+      item,
+      shortlist: _settings.electiveShortlist,
+    );
     if (!mounted || order == null) return;
-    final ok = await session.saveChain(item, order);
+    if (!listEquals(order.courses, session.courseBackups[item.courseCode] ?? const [])) {
+      _settings.setElectiveBackups(item.courseCode, order.courses);
+    }
+    final ok = await session.saveChain(item, order.sections);
     if (!mounted) return;
     if (!ok) ToastService.showError('Could not save backup order.');
     refresh();
@@ -130,6 +173,15 @@ class _RegistrationState extends State<RegistrationScreen> {
         busy: _writing,
         ordered: _ordered,
         recovery: _recovery,
+        swaps:
+            working || _somethingMissing
+                ? const {}
+                : {
+                  for (final MapEntry(key: id, :value) in _swaps.entries)
+                    if (session.closed.contains(id))
+                      if (value.where((s) => s.plan != null).firstOrNull case final best?)
+                        id: best,
+                },
         undo: _undoId,
         sync:
             _failed
@@ -181,6 +233,12 @@ class _RegistrationState extends State<RegistrationScreen> {
             identical(tt, widget.editor.currentTimetable) &&
             session.store.sync?.active != false) {
           _undoMark();
+        } else if (state == 'swap') {
+          final best = _swaps[id]?.where((s) => s.plan != null).firstOrNull;
+          if (best != null && !_writing && session.store.sync?.active != false) {
+            _swap(id, best);
+          }
+          _publish(); // or its buttons stay off
         } else if (!_writing &&
             session.active.contains(id) &&
             identical(tt, widget.editor.currentTimetable) &&
@@ -270,6 +328,8 @@ class _RegistrationState extends State<RegistrationScreen> {
       plans = [];
       limited = false;
       flexibility.clear();
+      _swaps.clear();
+      session.courseBackups = _settings.electiveBackups;
       working = true;
     });
     _publish();
@@ -281,6 +341,9 @@ class _RegistrationState extends State<RegistrationScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 16));
     if (!mounted || generation != token) return;
     if (session.blocked.isNotEmpty || session.simulate.isNotEmpty) {
+      for (final id in {...session.blocked, ...session.simulate}) {
+        _swaps[id] = session.hotSwaps(id);
+      }
       plans = session.options(limited: () => limited = true);
     } else {
       final counts = <String, int>{};
@@ -317,8 +380,17 @@ class _RegistrationState extends State<RegistrationScreen> {
           onLimit: () => capped = true,
         );
         counts[id] = options.isEmpty ? (capped ? 1 : 0) : 2;
+        final ready =
+            options.isNotEmpty
+                ? null
+                : [
+                  for (final code in session.courseBackups[item.courseCode] ?? const <String>[])
+                    session.courseSwap(item.courseCode, code),
+                ].where((s) => s.plan != null).firstOrNull;
         flexibility[id] =
-            options.isEmpty
+            ready != null
+                ? 'No other section fits · ${ready.code} is ready'
+                : options.isEmpty
                 ? (capped ? 'Search limit reached' : 'No backup found')
                 : 'Needs ${options.first.collateralChanges.length} other move${options.first.collateralChanges.length == 1 ? '' : 's'}';
       }
@@ -957,7 +1029,11 @@ class _RegistrationState extends State<RegistrationScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  practice ? 'Rehearsal' : 'Weeks that still fit',
+                  practice
+                      ? 'Rehearsal'
+                      : _swaps.values.any((s) => s.isNotEmpty)
+                      ? 'Swap it out'
+                      : 'Weeks that still fit',
                   style: theme.textTheme.titleMedium,
                 ),
               ),
@@ -979,6 +1055,11 @@ class _RegistrationState extends State<RegistrationScreen> {
               style: theme.textTheme.bodySmall,
             ),
           ],
+          if (_swaps.values.any((s) => s.isNotEmpty)) ...[
+            HotSwapList(_swaps, onSwap: practice || !canApply ? null : _swap),
+            const SizedBox(height: 8),
+            Text('Other weeks that fit', style: theme.textTheme.titleMedium),
+          ],
           if (!working && plans.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -989,7 +1070,7 @@ class _RegistrationState extends State<RegistrationScreen> {
               ),
             ),
           if (_noCourses) const Text('Waiting for the course list…'),
-          if (!practice && !canApply && plans.isNotEmpty)
+          if (!practice && !canApply)
             _notice('Unlock the missing sections above to use one of these weeks.'),
           if (!working && plans.isEmpty)
             _notice(
@@ -1005,7 +1086,7 @@ class _RegistrationState extends State<RegistrationScreen> {
                 initiallyExpanded: index == 0,
                 title: Text(plan.changes.map((c) => c.summary).join('\n')),
                 subtitle: Text(
-                  '${plan.instructorChangeCount} instructor changes · ${plan.lostFreeDays.length} free days lost',
+                  '${plan.instructorChangeCount} instructor change${plan.instructorChangeCount == 1 ? '' : 's'} · ${plan.lostFreeDays.length} free day${plan.lostFreeDays.length == 1 ? '' : 's'} lost',
                 ),
                 children: [
                   WeekPrint(
@@ -1081,6 +1162,7 @@ class _RegistrationState extends State<RegistrationScreen> {
       item.section.instructor,
     ].where((s) => s.isNotEmpty).join('  ·  ');
     final chain = session.chain(item);
+    final others = session.courseBackups[item.courseCode] ?? const <String>[];
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
@@ -1112,7 +1194,7 @@ class _RegistrationState extends State<RegistrationScreen> {
       onPressed: () => copy(line(item)),
     );
     final rank =
-        session.backups(item).isEmpty
+        course == null
             ? null
             : IconButton(
               tooltip: 'Rank backups for $id',
@@ -1197,9 +1279,9 @@ class _RegistrationState extends State<RegistrationScreen> {
                 padding: const EdgeInsets.only(top: 5, bottom: 6),
                 child: Text(details, style: theme.textTheme.bodyMedium),
               ),
-            if (chain.isNotEmpty)
+            if (chain.isNotEmpty || others.isNotEmpty)
               Text(
-                'Backups · ${chain.map((s) => session.closed.contains("${item.courseCode} $s") ? "$s (full)" : s).join(" → ")}',
+                'Backups · ${[...chain.map((s) => session.closed.contains("${item.courseCode} $s") ? "$s (full)" : s), ...others].join(" → ")}',
                 style: secondary,
               ),
             // Keeps its height when empty: rows that change size move the

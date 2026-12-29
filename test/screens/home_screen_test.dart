@@ -394,6 +394,41 @@ void main() {
     expect(home.currentTimetable!.selectedSections.single.sectionId, 'L2');
   });
 
+  testWidgets('a full course is swapped for its backup in one tap, and the swap can be undone', (tester) async {
+    desktop(tester);
+    await AuthService().signInAsGuest();
+    await tester.runAsync(() => UserSettingsService().initializeSettings(force: true));
+    await tester.runAsync(() => UserSettingsService().setElectiveBackups('CS F211', ['HSS F222', 'HSS F235']));
+    addTearDown(() => UserSettingsService().setElectiveBackups('CS F211', const []));
+    addTearDown(() => UserSettingsService().setElectiveBackups('HSS F222', const []));
+    final courses = [
+      makeCourse(courseCode: 'CS F211', sections: [makeSection()]),
+      makeCourse(courseCode: 'HSS F222', sections: [makeSection(hours: [3])]),
+      makeCourse(courseCode: 'HSS F235', sections: [makeSection(hours: [4])]),
+    ];
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: makeTimetable(courses: courses, selectedSections: [
+      makeSelectedSection(courseCode: 'CS F211', sectionId: 'L1', section: courses.first.sections.first),
+    ]))));
+    await tester.pump();
+    final home = editor(tester);
+    Navigator.push(
+      tester.element(find.byType(HomeScreen)),
+      MaterialPageRoute<void>(builder: (_) => RegistrationScreen(editor: home.editor)),
+    );
+    await settle(tester);
+    expect(find.text('Backups · HSS F222 → HSS F235'), findsOneWidget);
+    expect(find.text('No other section fits · HSS F222 is ready'), findsOneWidget);
+    await tester.tap(find.text('Full'));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Swap to HSS F222'));
+    await settle(tester);
+    expect(home.currentTimetable!.selectedSections.single.courseCode, 'HSS F222');
+    expect(UserSettingsService().electiveBackups['HSS F222'], ['HSS F235'], reason: 'the next one stands in now');
+    await tester.tap(find.byTooltip('Undo last edit'));
+    await settle(tester);
+    expect(home.currentTimetable!.selectedSections.single.courseCode, 'CS F211');
+  });
+
   for (final narrow in [false, true]) {
     testWidgets('Registration buttons hold still while the course list and backups arrive, phone $narrow', (tester) async {
       narrow ? usePreviewSurface(tester, const Size(780, 3600)) : desktop(tester);
