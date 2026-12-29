@@ -442,7 +442,15 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                       actionIcon: Icons.refresh_rounded,
                       onAction: _loadAll,
                     )
-                    : ShortPage(minHeight: 420, child: _buildLoadedBody(context)),
+                    : ShortPage(
+                      minHeight: 420,
+                      child: LayoutBuilder(
+                        // Beside a course's details the list is as narrow as
+                        // on a phone.
+                        builder: (context, box) =>
+                            _buildLoadedBody(context, box.maxWidth < 600),
+                      ),
+                    ),
           ),
         ),
         _panel == null
@@ -478,9 +486,9 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     });
   }
 
-  Widget _buildLoadedBody(BuildContext context) {
+  Widget _buildLoadedBody(BuildContext context, bool narrow) {
     final visible = _visibleEntries();
-    final isMobile = ResponsiveService.isMobile(context);
+    final isMobile = narrow || ResponsiveService.isMobile(context);
     final noPools = _branch != null && _pools.isEmpty &&
         _poolFilter != _CatalogPoolFilter.all;
 
@@ -539,7 +547,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                   ),
                   sliver: SliverList.builder(
                     itemCount: visible.length,
-                    itemBuilder: (context, i) => _courseCard(visible[i]),
+                    itemBuilder: (context, i) => _courseCard(context, visible[i]),
                   ),
                 ),
             ],
@@ -725,7 +733,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     );
   }
 
-  Widget _courseCard(CourseMasterEntry entry) {
+  Widget _courseCard(BuildContext context, CourseMasterEntry entry) {
     final scheme = Theme.of(context).colorScheme;
     final timeline = _historyByCode[entry.courseCode];
     final poolLabel = _poolLabelFor(entry.courseCode);

@@ -69,26 +69,15 @@ import '../widgets/theme_selector_widget.dart';
 import '../widgets/timetable/editor_exports.dart';
 import '../widgets/timetable/editor_parts.dart';
 import '../widgets/timetable/swap_highlight.dart';
+import '../widgets/timetable/week_keys.dart';
 import '../widgets/timetable_changes_dialog.dart';
 import '../widgets/timetable_stats_panel.dart';
 import '../widgets/timetable_widget.dart';
 import '../widgets/tutorial_service.dart';
 
+part 'editor_keys.dart';
 part 'editor_palette.dart';
 part 'editor_toolbar.dart';
-
-/// Ctrl/Cmd+Z, left alone while a text box has focus: it has its own undo.
-class _UndoKeys extends SingleActivator {
-  const _UndoKeys({super.control, super.meta, super.shift})
-    : super(LogicalKeyboardKey.keyZ);
-
-  @override
-  bool accepts(KeyEvent event, HardwareKeyboard state) =>
-      FocusManager.instance.primaryFocus?.context
-              ?.findAncestorWidgetOfExactType<EditableText>() ==
-          null &&
-      super.accepts(event, state);
-}
 
 class HomeScreen extends StatefulWidget {
   final Timetable? timetable;
@@ -134,6 +123,13 @@ class HomeScreenState extends State<HomeScreen> {
   bool get _isStandalone => widget.timetable == null;
   bool _leaving = false;
 
+  final _weekKeys = WeekKeys();
+  final _editorFocus = FocusNode();
+  final _searchFocus = FocusNode();
+
+  // Kept, as a new tear-off would not equal the one to clear.
+  late final VoidCallback _openRegistration = _register;
+
   @override
   void initState() {
     super.initState();
@@ -149,7 +145,7 @@ class HomeScreenState extends State<HomeScreen> {
       filteredCourses = currentTimetable!.availableCourses;
       _isLoading = false;
     }
-    if (!_isStandalone) AppRoutes.openRegistration = _register;
+    if (!_isStandalone) AppRoutes.openRegistration = _openRegistration;
     if (widget.openRegistration && currentTimetable!.selectedSections.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _register();
@@ -191,10 +187,13 @@ class HomeScreenState extends State<HomeScreen> {
     // Leaving the editor (incl. discarding unsaved changes) must drop the web
     // beforeunload prompt so it doesn't linger on other screens.
     pageLeaveWarning.clear('timetable');
-    if (AppRoutes.openRegistration == _register) AppRoutes.openRegistration = null;
+    if (AppRoutes.openRegistration == _openRegistration) AppRoutes.openRegistration = null;
     HardwareKeyboard.instance.removeHandler(_handleGlobalCommandPaletteKey);
     editor.dispose();
     _clashSpot.dispose();
+    _weekKeys.dispose();
+    _editorFocus.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -360,6 +359,7 @@ class HomeScreenState extends State<HomeScreen> {
 
   // Wide layouts only: whether the course panel is folded to a rail. Not saved.
   bool _coursesCollapsed = false;
+  void _expandCourses() => setState(() => _coursesCollapsed = false);
 
   /// Wires a pushed browser screen to the timetable being edited. Null when no
   /// timetable is open, which leaves those screens read-only.
@@ -423,26 +423,6 @@ class HomeScreenState extends State<HomeScreen> {
   // the editor. Only the topmost route responds.
   bool _handleGlobalCommandPaletteKey(KeyEvent event) =>
       mounted && CommandPaletteActions.handleKey(context, event, _showCommandPalette);
-
-  Widget wrapWithKeyboardShortcuts(Widget child) {
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const _UndoKeys(control: true): undo,
-        const _UndoKeys(meta: true): undo,
-        const _UndoKeys(control: true, shift: true): redo,
-        const _UndoKeys(meta: true, shift: true): redo,
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
-          if (hasUnsavedChanges && !isSaving) saveTimetable();
-        },
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () {
-          if (hasUnsavedChanges && !isSaving) saveTimetable();
-        },
-        // Cmd/Ctrl+K is handled globally in _handleGlobalCommandPaletteKey so it
-        // survives focus drifting off this subtree.
-      },
-      child: Focus(autofocus: true, child: child),
-    );
-  }
 
   // -- Shared methods --
 
@@ -839,6 +819,7 @@ class HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
                   child: SearchFilterWidget(
                     key: TutorialKeys.courseSearch,
+                    searchFocus: _searchFocus,
                     initialQuery: _lastSearch,
                     initialFilters: _lastFilters,
                     onSearchChanged: (query, filters) {
@@ -945,15 +926,7 @@ class HomeScreenState extends State<HomeScreen> {
                   tt.id,
                   phone: ResponsiveService.isMobile(context),
                 ),
-                onLayoutChanged: (newLayout) {
-                  final phone = ResponsiveService.isMobile(context);
-                  userSettingsService.updateTimetableSettings(
-                    tt.id,
-                    null,
-                    phone ? null : newLayout,
-                    phoneLayout: phone ? newLayout : null,
-                  );
-                },
+                onLayoutChanged: _setLayout,
                 availableCourses: tt.availableCourses,
                 campusCode: tt.campus.code,
                 selectedSections: tt.selectedSections,
@@ -971,6 +944,7 @@ class HomeScreenState extends State<HomeScreen> {
                 canUndo: isMobile && undoRedoService.canUndo,
                 canRedo: isMobile && undoRedoService.canRedo,
                 clashSpot: _clashSpot,
+                keys: _weekKeys,
                 onShowStats: () => _showStatsSheet(context),
                 allowExamClash: allowExamClash,
                 allowSectionClash: allowSectionClash,
@@ -1081,7 +1055,7 @@ class HomeScreenState extends State<HomeScreen> {
                               child: IgnorePointer(
                                 ignoring: !collapsed,
                                 child: CollapsedCoursesRail(
-                                  onExpand: () => setState(() => _coursesCollapsed = false),
+                                  onExpand: _expandCourses,
                                   onAddSwap: openAddSwap,
                                   onGenerate: openGenerator,
                                 ),
@@ -1350,7 +1324,7 @@ class HomeScreenState extends State<HomeScreen> {
 
         return GestureDetector(
           onHorizontalDragUpdate: (_) {},
-          child: wrapWithKeyboardShortcuts(
+          child: _withShortcuts(
             Scaffold(
               appBar: AppDesign.appBar(
                 context,

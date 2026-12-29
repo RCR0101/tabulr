@@ -23,6 +23,8 @@ import 'timetable/timetable_agenda.dart';
 import 'timetable/timetable_day_view.dart';
 import 'timetable/timetable_blocks.dart';
 import 'timetable/timetable_grid.dart';
+import 'timetable/block_menu.dart';
+import 'timetable/week_keys.dart';
 import 'timetable/week_tools.dart';
 
 export '../models/timetable_display.dart';
@@ -111,7 +113,11 @@ class TimetableWidget extends StatefulWidget {
     this.fadedSections = const {},
     this.comparisonPalette,
     this.clashSpot,
+    this.keys,
   });
+
+  /// The editor's keys, for the week and its details panel.
+  final WeekKeys? keys;
 
   /// The clash to show; each new value scrolls to it.
   final ValueListenable<ClashSpot?>? clashSpot;
@@ -119,6 +125,21 @@ class TimetableWidget extends StatefulWidget {
   /// "code-section" keys drawn faintly on the grid.
   final Set<String> fadedSections;
   final CoursePalette? comparisonPalette;
+
+  /// In the order they are listed. Days as rows need twelve columns, which no
+  /// phone has room for.
+  static List<TimetableLayout> layoutsFor(BuildContext context) =>
+      !ResponsiveService.isDesktop(context)
+          ? [
+            if (ResponsiveService.isMobile(context)) TimetableLayout.day,
+            TimetableLayout.vertical,
+            TimetableLayout.agenda,
+          ]
+          : const [
+            TimetableLayout.horizontal,
+            TimetableLayout.vertical,
+            TimetableLayout.agenda,
+          ];
 
   @override
   State<TimetableWidget> createState() => _TimetableWidgetState();
@@ -141,11 +162,46 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   void initState() {
     super.initState();
     if (widget.size != TimetableSize.fit) _lastFixedSize = widget.size;
+    widget.keys?.addListener(_onKey);
+  }
+
+  @override
+  void dispose() {
+    widget.keys?.removeListener(_onKey);
+    super.dispose();
+  }
+
+  void _onKey() {
+    if (widget.keys?.last == WeekKey.dismiss && _inspectedBlock != null) {
+      setState(() => _inspectedBlock = null);
+    }
+  }
+
+  /// The details follow a class to its new section, and close when it goes.
+  void _followInspected() {
+    final open = _inspectedBlock;
+    if (open == null || open.slot.sectionId.isEmpty) return;
+    final blocks = TimetableBlockMap.fromSlots(widget.timetableSlots);
+    final sameKind = [
+      for (final day in DayOfWeek.values)
+        for (final b in blocks.blocksFor(day))
+          if (b.slot.courseCode == open.slot.courseCode &&
+              b.slot.sectionId.startsWith(open.slot.sectionId[0]))
+            b,
+    ];
+    if (sameKind.any((b) => b.sectionKey == open.sectionKey)) return;
+    _inspectedBlock = sameKind.firstOrNull;
+    if (_inspectedBlock != null) _lastInspected = _inspectedBlock;
   }
 
   @override
   void didUpdateWidget(TimetableWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.keys != widget.keys) {
+      oldWidget.keys?.removeListener(_onKey);
+      widget.keys?.addListener(_onKey);
+    }
+    _followInspected();
     if (widget.size != TimetableSize.fit) _lastFixedSize = widget.size;
   }
 
@@ -436,20 +492,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     );
   }
 
-  // Hours-as-columns needs twelve columns; on a phone that is unusable, so the
-  // agenda takes its place there.
-  List<TimetableLayout> get _layouts =>
-        _isMobile
-            ? [
-              if (ResponsiveService.isMobile(context)) TimetableLayout.day,
-              TimetableLayout.vertical,
-              TimetableLayout.agenda,
-            ]
-            : const [
-              TimetableLayout.horizontal,
-              TimetableLayout.vertical,
-              TimetableLayout.agenda,
-            ];
+  List<TimetableLayout> get _layouts => TimetableWidget.layoutsFor(context);
 
   Widget _buildLayoutMenu(BuildContext context, {required bool compact}) {
     final layouts = _layouts;
@@ -962,6 +1005,9 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         incompleteSelectionWarnings: widget.incompleteSelectionWarnings,
         onSlotTap: _showBlockDetail,
         onRemoveSection: widget.onRemoveSection,
+        onBlockMenu: widget.readOnly
+            ? null
+            : (block, at) => _showBlockMenu(block, at, null),
       );
     }
     return RepaintBoundary(
@@ -980,6 +1026,8 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         incompleteSelectionWarnings: widget.incompleteSelectionWarnings,
         onSlotTap: _showBlockDetail,
         onRemoveSection: widget.onRemoveSection,
+        keys: widget.keys,
+        onBlockMenu: widget.readOnly ? null : _showBlockMenu,
         fadedSections: widget.fadedSections,
         alternatives: widget.readOnly ? null : widget.availableCourses,
         onSectionSwap: widget.onSwitchSection == null || widget.readOnly
@@ -987,6 +1035,24 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             : (courseCode, _, toSectionId) =>
                 widget.onSwitchSection!(courseCode, toSectionId),
       ),
+    );
+  }
+
+  void _showBlockMenu(CourseBlock block, Offset at, VoidCallback? showOthers) {
+    final onRemove = widget.onRemoveSection;
+    showBlockMenu(
+      context,
+      at,
+      block: block,
+      course: widget.availableCourses
+          ?.where((c) => c.courseCode == block.slot.courseCode)
+          .firstOrNull,
+      campus: widget.campusCode,
+      onDetails: () => _showBlockDetail(block),
+      onOthers: showOthers,
+      onRemove: onRemove == null
+          ? null
+          : () => onRemove(block.slot.courseCode, block.slot.sectionId),
     );
   }
 

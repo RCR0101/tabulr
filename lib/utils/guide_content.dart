@@ -239,10 +239,11 @@ final List<GuideSection> guideSections = [
           'Add compulsory courses uses the same semesters as Sample Timetables. For an odd term choose 1-1, 2-1 and so on. For an even term choose 1-2, 2-2 and so on.',
           'Use Undo and Redo to step through edits. On a phone, Save and Register are in the bottom bar.',
           'Tap a free hour to find sections that fit. Choose a branch to filter by HUEL, DEL, OPEL or CDC. CDC shows the compulsory courses of one semester, which you can change. Drag a class to preview a swap, or press it to see its other sections and which of them fit.',
+          'On a computer you can also use the keyboard: arrows move between classes, Enter opens one, O shows its other sections and Delete removes it. Press ? to see every key. Right-click a class for the same actions, past papers and its exam room.',
           'If you leave with unsaved changes, Tabulr asks first.',
           'If a course is dropped from the official timetable, Tabulr removes it from yours and tells you which one.',
         ],
-        keywords: ['grid', 'week', 'edit', 'undo', 'redo', 'save'],
+        keywords: ['grid', 'week', 'edit', 'undo', 'redo', 'save', 'keyboard', 'shortcuts', 'right click'],
       ),
       const GuideTopic(
         title: 'Registration',

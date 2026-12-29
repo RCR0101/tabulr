@@ -6,6 +6,8 @@ import 'package:timetable_maker/widgets/courses_tab_widget.dart';
 import 'package:timetable_maker/widgets/quick_replace_view.dart';
 import 'package:timetable_maker/widgets/search_filter_widget.dart';
 import 'package:timetable_maker/widgets/tutorial_service.dart';
+import 'package:timetable_maker/widgets/timetable/timetable_agenda.dart';
+import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
 import 'package:timetable_maker/services/core/timetable_repair_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 
@@ -15,6 +17,7 @@ import 'package:firebase_core/firebase_core.dart';
 // ignore: depend_on_referenced_packages
 import 'package:firebase_core_platform_interface/test.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -192,6 +195,189 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 1));
     ConnectionWatch.resetForTest(); // no server here, so it keeps asking
+  });
+
+  group('keys', () {
+    final tile = find.descendant(of: find.byType(TimetableGrid), matching: find.text('A F111'));
+
+    // One class each on Monday, Tuesday and Friday.
+    Future<({HomeScreenState editor, Timetable tt})> week(WidgetTester tester) async {
+      final offered = [
+        courses().first,
+        makeCourse(courseCode: 'D F111', sections: [makeSection(days: [DayOfWeek.T], hours: [4])]),
+        makeCourse(courseCode: 'E F111', sections: [makeSection(days: [DayOfWeek.F], hours: [6])]),
+      ];
+      final tt = makeTimetable(courses: offered, selectedSections: [
+        for (final c in offered) makeSelectedSection(courseCode: c.courseCode, section: c.sections.first),
+      ]);
+      // Small enough that opening the details makes the week scroll sideways.
+      tester.view.physicalSize = const Size(1100, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: tt, timetableService: _Service())));
+      await tester.pumpAndSettle();
+      return (editor: tester.state<HomeScreenState>(find.byType(HomeScreen)), tt: tt);
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key, [int times = 1]) async {
+      for (var i = 0; i < times; i++) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    /// Onto Monday, whatever day the test runs on.
+    Future<void> monday(WidgetTester tester) => press(tester, LogicalKeyboardKey.arrowLeft, 6);
+
+    testWidgets('arrows walk the week, and act on the class they reach', (tester) async {
+      final (:editor, :tt) = await week(tester);
+      double ring(String code) => ((tester.widget<AnimatedContainer>(find.ancestor(
+              of: find.descendant(of: find.byType(TimetableGrid), matching: find.text(code)),
+              matching: find.byType(AnimatedContainer)).first).decoration! as BoxDecoration)
+          .border! as Border).top.width;
+      await monday(tester);
+      expect(ring('A F111'), greaterThan(2));
+      expect(ring('D F111'), 1);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.byTooltip('Close details'), findsOneWidget);
+      expect(find.text('Other sections'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.text('Other sections').hitTestable(), findsNothing);
+
+      await press(tester, LogicalKeyboardKey.keyO);
+      expect(find.textContaining('Other sections of A F111'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.textContaining('Other sections of A F111'), findsNothing);
+
+      final before = on(tt);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(on(tt), hasLength(before.length - 1));
+      expect(on(tt), contains('A F111 L1'), reason: 'the arrow had moved off Monday');
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(on(tt), hasLength(before.length - 2), reason: 'the next class was ready');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await press(tester, LogicalKeyboardKey.keyZ, 2);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(on(tt).toSet(), before.toSet());
+      await tester.pump(const Duration(seconds: 10));
+      expect(editor.mounted, isTrue);
+    });
+
+    testWidgets('a class keeps its screen reader element when its details open', (tester) async {
+      final handle = tester.ensureSemantics();
+      await week(tester);
+      await monday(tester);
+      final label = find.bySemanticsLabel(RegExp('^A F111 L1, '));
+      // It, and everything beside it on the week.
+      List<List<int>> path() {
+        final ids = <List<int>>[];
+        var node = tester.getSemantics(label);
+        for (var i = 0; i < 3; i++) {
+          node = node.parent!;
+          final beside = <int>[];
+          node.visitChildren((n) {
+            beside.add(n.id);
+            return true;
+          });
+          ids.add(beside);
+        }
+        return ids;
+      }
+
+      final before = path();
+      await press(tester, LogicalKeyboardKey.enter);
+      final after = path();
+      for (var i = 0; i < before.length; i++) {
+        expect(after[i], containsAll(before[i]), reason: 'Chrome drops the focus when an element is replaced');
+      }
+      handle.dispose();
+    });
+
+    testWidgets('a click, then Delete', (tester) async {
+      final (editor: _, :tt) = await week(tester);
+      await tester.tap(tile, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close details'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(on(tt), isNot(contains('A F111 L1')));
+      expect(find.text('Other sections').hitTestable(), findsNothing, reason: 'its details went too');
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('typing is only ever typing', (tester) async {
+      final (editor: _, :tt) = await week(tester);
+      final before = on(tt);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+      await tester.pumpAndSettle();
+      final typing = FocusManager.instance.primaryFocus!.context!
+          .findAncestorWidgetOfExactType<EditableText>();
+      expect(typing, isNotNull, reason: 'the search box has the keys now');
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '?');
+      for (final key in [LogicalKeyboardKey.delete, LogicalKeyboardKey.backspace, LogicalKeyboardKey.keyO, LogicalKeyboardKey.digit1]) {
+        await press(tester, key);
+      }
+      expect(find.text('Keyboard shortcuts'), findsNothing);
+      expect(find.byType(TimetableGrid), findsOneWidget);
+      expect(on(tt), before);
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('numbers change the view, and ? lists the keys', (tester) async {
+      await week(tester);
+      final settings = UserSettingsService();
+      await tester.runAsync(settings.initializeSettings);
+      await press(tester, LogicalKeyboardKey.digit3);
+      expect(find.byType(TimetableAgenda), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.digit2);
+      expect(find.byType(TimetableGrid), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '?');
+      await tester.pumpAndSettle();
+      expect(find.text('Keyboard shortcuts'), findsOneWidget);
+      expect(find.text('Agenda view'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.text('Keyboard shortcuts'), findsNothing);
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('right-click offers what can be done with a class', (tester) async {
+      final (editor: _, :tt) = await week(tester);
+      Future<void> menu() async {
+        await tester.tap(tile, buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        expect(find.text('Course page'), findsOneWidget);
+      }
+
+      await menu();
+      await tester.tap(find.text('Other sections'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Other sections of A F111'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      await menu();
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close details'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      await menu();
+      await tester.tap(find.text('Remove section').last);
+      await tester.pumpAndSettle();
+      expect(on(tt), isNot(contains('A F111 L1')));
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('open details follow a class to its new section', (tester) async {
+      final (editor: _, :tt) = await week(tester);
+      await tester.tap(tile, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('L2  ·  '));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use this week'));
+      await tester.pumpAndSettle();
+      expect(on(tt), contains('A F111 L2'));
+      expect(find.byTooltip('Close details'), findsOneWidget);
+      expect(find.textContaining('L1  ·  M '), findsOneWidget, reason: 'the other section is now L1');
+      await tester.pump(const Duration(seconds: 10));
+    });
   });
 
   group('on a phone', () {

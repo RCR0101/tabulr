@@ -177,6 +177,11 @@ class PageInfoHelper {
 
       ),
       FeatureInfo(
+        Icons.keyboard_outlined,
+        'Keyboard and right-click',
+        'on a computer, arrows move between classes, Enter opens one and Delete removes it. Press ? for every key, or right-click a class for its menu.',
+      ),
+      FeatureInfo(
         Icons.keyboard,
         'Ctrl+K / Cmd+K',
         'try a department and title like ME fluid mechanics, or next exam for papers and seating. Type ? for guides.',

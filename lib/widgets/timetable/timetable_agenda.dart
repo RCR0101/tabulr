@@ -9,6 +9,7 @@ import '../../utils/design_constants.dart';
 import 'course_palette.dart';
 import 'timetable_blocks.dart';
 import '../common/app_tappable.dart';
+import '../common/right_click.dart';
 
 /// A chronological list of classes grouped by day.
 class TimetableAgenda extends StatelessWidget {
@@ -19,8 +20,10 @@ class TimetableAgenda extends StatelessWidget {
     this.incompleteSelectionWarnings = const [],
     this.onSlotTap,
     this.onRemoveSection,
+    this.onBlockMenu,
   });
 
+  final void Function(CourseBlock block, Offset at)? onBlockMenu;
   final List<TimetableSlot> slots;
   final CoursePalette palette;
   final List<String> incompleteSelectionWarnings;
@@ -67,6 +70,7 @@ class TimetableAgenda extends StatelessWidget {
               incompleteSelectionWarnings: incompleteSelectionWarnings,
               onSlotTap: onSlotTap,
               onRemoveSection: onRemoveSection,
+              onBlockMenu: onBlockMenu,
             ),
         ],
       ),
@@ -94,8 +98,10 @@ class _DaySection extends StatelessWidget {
     required this.incompleteSelectionWarnings,
     required this.onSlotTap,
     required this.onRemoveSection,
+    required this.onBlockMenu,
   });
 
+  final void Function(CourseBlock block, Offset at)? onBlockMenu;
   final DayOfWeek day;
   final List<CourseBlock> blocks;
   final CoursePalette palette;
@@ -153,6 +159,7 @@ class _DaySection extends StatelessWidget {
             hasWarning: incompleteSelectionWarnings
                 .any((w) => w.startsWith(block.slot.courseCode)),
             onTap: onSlotTap == null ? null : () => onSlotTap!(block),
+            onMenu: onBlockMenu == null ? null : (at) => onBlockMenu!(block, at),
             onRemove: onRemoveSection == null
                 ? null
                 : () => onRemoveSection!(
@@ -172,7 +179,10 @@ class AgendaRow extends StatelessWidget {
     required this.hasWarning,
     required this.onTap,
     required this.onRemove,
+    this.onMenu,
   });
+
+  final ValueChanged<Offset>? onMenu;
 
   final CourseBlock block;
   final Color accent;
@@ -194,7 +204,7 @@ class AgendaRow extends StatelessWidget {
       label:
           '${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
       button: true,
-      child: Padding(
+      child: RightClick(onMenu: onMenu, child: Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: AppTappable(
         onTap: onTap,
@@ -301,7 +311,8 @@ class AgendaRow extends StatelessWidget {
         ),
       ),
       ),
-    ));
+    )));
+
   }
 }
 

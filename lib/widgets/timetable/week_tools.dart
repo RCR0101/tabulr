@@ -207,6 +207,10 @@ class WeekToolsState extends State<WeekTools> {
         TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
         FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Use this week')),
       ]);
+    // Once the question has gone, or the class slides over behind it.
+    if (ok == true && mounted && !MediaQuery.disableAnimationsOf(context)) {
+      await Future<void>.delayed(AppDesign.motionStandard);
+    }
     if(ok==true&&mounted&&tt==week&&rev==widget.editor.selectionRevision.value) {
       final latest = registration;
       if (latest != null && latest.week == tt && !latest.allows(plan.newSections)) {

@@ -28,7 +28,10 @@ class SearchFilterWidget extends StatefulWidget {
     this.hasBranch = false,
     this.initialQuery = '',
     this.initialFilters = const CourseFilters(),
+    this.searchFocus,
   });
+
+  final FocusNode? searchFocus;
 
   @override
   State<SearchFilterWidget> createState() => _SearchFilterWidgetState();
@@ -351,6 +354,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       textField: true,
       child: AppSearchField(
         controller: _searchController,
+        focusNode: widget.searchFocus,
         hint: 'Search courses, instructors…',
         onChanged: (_) => _updateSearchDebounced(),
         onClear: () {

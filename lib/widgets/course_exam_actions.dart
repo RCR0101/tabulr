@@ -30,6 +30,21 @@ void openPapers(BuildContext context, String code) {
       AcadDrivesScreen(initialCourse: code, initialPapers: true)));
 }
 
+bool canLookUpExamRoom(Course course, String campus) =>
+    nextExam(course, campus) != null && campus == CampusService.campusId &&
+    AppDestinations.of(DrawerScreen.examSeating).isVisible;
+
+Future<void> openExamRoom(BuildContext context, String code, String campus) async {
+  try {
+    await seating.loadLibrary();
+    if (!context.mounted || CampusService.campusId != campus || !isSignedIn()) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => seating.ExamSeatingScreen(focusCourse: code)));
+  } catch (_) {
+    ToastService.showError('Couldn’t open Exam Seating. Check your connection.');
+  }
+}
+
 class CourseExamActions extends StatelessWidget {
   const CourseExamActions({super.key, required this.course, required this.campus});
   final Course course;
@@ -38,8 +53,6 @@ class CourseExamActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final next = nextExam(course, campus);
-    final canLookUp = next != null && campus == CampusService.campusId &&
-        AppDestinations.of(DrawerScreen.examSeating).isVisible;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (next != null) ...[
         const SizedBox(height: 14),
@@ -47,17 +60,10 @@ class CourseExamActions extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium),
       ],
       Wrap(children: [
-        if (canLookUp) TextButton.icon(icon: const Icon(Icons.event_seat_outlined, size: 16),
-          label: const Text('Exam room'), onPressed: () async {
-            try {
-              await seating.loadLibrary();
-              if (!context.mounted || CampusService.campusId != campus || !isSignedIn()) return;
-              Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => seating.ExamSeatingScreen(focusCourse: course.courseCode)));
-            } catch (_) {
-              ToastService.showError('Couldn’t open Exam Seating. Check your connection.');
-            }
-          }),
+        if (canLookUpExamRoom(course, campus)) TextButton.icon(
+          icon: const Icon(Icons.event_seat_outlined, size: 16),
+          label: const Text('Exam room'),
+          onPressed: () => openExamRoom(context, course.courseCode, campus)),
         if (AppDestinations.of(DrawerScreen.acadDrives).isVisible)
           TextButton.icon(icon: const Icon(Icons.article_outlined, size: 16),
             label: const Text('Past papers'), onPressed: () => openPapers(context, course.courseCode)),

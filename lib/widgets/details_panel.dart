@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/timetable_selection_link.dart';
 import '../screens/course_screen.dart';
 import '../screens/person_screen.dart';
+import '../services/ui/responsive_service.dart';
 import '../utils/design_constants.dart';
 
 /// A course or a person shown beside the list it was picked from. Following a
@@ -27,25 +28,33 @@ class DetailsPanel extends StatefulWidget {
   final VoidCallback onClose;
   final TimetableSelectionLink? selectionLink;
 
-  /// Narrower than this there is no room beside the list, so open a page.
+  /// Whether there is room beside the list around [context], which must be
+  /// inside [beside]. If not, open a page.
   static bool fits(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= 1100;
+      context.getInheritedWidgetOfExactType<_Room>()?.fits ?? false;
 
   /// [list] with [panel] to its right, when there is one and it fits.
   static Widget beside(Widget list, Widget? panel) => LayoutBuilder(
-    builder:
-        (context, box) => Row(
+    builder: (context, box) {
+      // Two columns as wide as a phone: a tablet held upright, not a phone on
+      // its side, where both would be too short to read.
+      final fits = box.maxWidth >= 690 && !ResponsiveService.isMobile(context);
+      return _Room(
+        fits: fits,
+        child: Row(
           children: [
             Expanded(child: list),
-            if (panel != null && box.maxWidth >= 800) ...[
+            if (panel != null && fits) ...[
               const VerticalDivider(width: 1),
               SizedBox(
-                width: (box.maxWidth * 0.42).clamp(380.0, 560.0),
+                width: (box.maxWidth * 0.42).clamp(350.0, 560.0),
                 child: panel,
               ),
             ],
           ],
         ),
+      );
+    },
   );
 
   /// The page around [body], or just a header row when it is in a panel.
@@ -105,6 +114,15 @@ class DetailsPanel extends StatefulWidget {
 
   @override
   State<DetailsPanel> createState() => _DetailsPanelState();
+}
+
+class _Room extends InheritedWidget {
+  const _Room({required this.fits, required super.child});
+
+  final bool fits;
+
+  @override
+  bool updateShouldNotify(_Room oldWidget) => false; // only read when pressed
 }
 
 class _DetailsPanelState extends State<DetailsPanel> {

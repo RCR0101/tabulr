@@ -344,43 +344,46 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  label: 'Search faculty',
-                  textField: true,
-                  child: AppSearchField(
-                    controller: _searchController,
-                    focusNode: _searchFocusNode,
-                    hint:
-                        mobile
-                            ? 'Name, course'
-                            : 'Search by name, chamber, or a course they teach…',
-                    onSubmitted: (_) => _searchFocusNode.unfocus(),
-                    onClear: () {
-                      _searchController.clear();
-                      setState(() => _query = '');
-                    },
+          LayoutBuilder(builder: (context, box) {
+            final narrow = box.maxWidth < 560;
+            return Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    label: 'Search faculty',
+                    textField: true,
+                    child: AppSearchField(
+                      controller: _searchController,
+                      focusNode: _searchFocusNode,
+                      hint:
+                          narrow
+                              ? 'Name, course'
+                              : 'Search by name, chamber, or a course they teach…',
+                      onSubmitted: (_) => _searchFocusNode.unfocus(),
+                      onClear: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              AppDropdown<_Sort>(
-                value: _sort,
-                width: mobile ? 128 : 150,
-                height: 46,
-                isExpanded: true,
-                items: [
-                  for (final s in _Sort.values)
-                    DropdownMenuItem(value: s, child: Text(s.label)),
-                ],
-                onChanged: (s) {
-                  if (s != null) setState(() => _sort = s);
-                },
-              ),
-            ],
-          ),
+                const SizedBox(width: 8),
+                AppDropdown<_Sort>(
+                  value: _sort,
+                  width: narrow ? 128 : 150,
+                  height: 46,
+                  isExpanded: true,
+                  items: [
+                    for (final s in _Sort.values)
+                      DropdownMenuItem(value: s, child: Text(s.label)),
+                  ],
+                  onChanged: (s) {
+                    if (s != null) setState(() => _sort = s);
+                  },
+                ),
+              ],
+            );
+          }),
           const SizedBox(height: 10),
           Wrap(
             spacing: 12,

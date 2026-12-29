@@ -24,7 +24,17 @@ class _BlockCard extends StatelessWidget {
     this.isGhostSource = false,
     this.isQuiet = false,
     this.onAlternatives,
+    this.showsFocus = false,
+    required this.focus,
+    required this.onMenu,
   });
+
+  /// The keyboard is on this class.
+  final bool showsFocus;
+
+  /// Makes its argument reachable by keyboard.
+  final Widget Function(Widget child) focus;
+  final ValueChanged<Offset>? onMenu;
 
   final CourseBlock block;
   final Color accent;
@@ -104,8 +114,8 @@ class _BlockCard extends StatelessWidget {
       color: fill,
       borderRadius: blockRadius,
       border: Border.all(
-        color: isGhostSource ? scheme.primary : restBorder,
-        width: isSelected || isGhostSource ? 1.4 : 1.0,
+        color: isGhostSource || showsFocus ? scheme.primary : restBorder,
+        width: showsFocus ? 2.4 : isSelected || isGhostSource ? 1.4 : 1.0,
       ),
     );
 
@@ -141,10 +151,12 @@ class _BlockCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: Color.lerp(fill, tint(scheme.error, 0.14), t),
               borderRadius: blockRadius,
-              border: Border.all(
-                color: Color.lerp(restBorder, scheme.error, 0.35 + 0.65 * t)!,
-                width: 1.4,
-              ),
+              border: showsFocus
+                  ? decoration.border
+                  : Border.all(
+                      color: Color.lerp(restBorder, scheme.error, 0.35 + 0.65 * t)!,
+                      width: 1.4,
+                    ),
             ),
             child: child,
           );
@@ -262,21 +274,27 @@ class _BlockCard extends StatelessWidget {
     if (isForExport) return card;
 
     return Semantics(
+      // One element for good: when the buttons appear a new one would be made,
+      // and Chrome drops the focus with the old.
+      container: true,
       label:
           '${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
       button: true,
-      child: MouseRegion(
-        onEnter: (_) => onEnter(),
-        onExit: (_) => onExit(),
-        cursor: SystemMouseCursors.click,
-        child: _draggable(
-          GestureDetector(
-            onTap: onTap,
-            onLongPress: onAlternatives,
-            child: card,
+      child: focus(RightClick(
+        onMenu: onMenu,
+        child: MouseRegion(
+          onEnter: (_) => onEnter(),
+          onExit: (_) => onExit(),
+          cursor: SystemMouseCursors.click,
+          child: _draggable(
+            GestureDetector(
+              onTap: onTap,
+              onLongPress: onAlternatives,
+              child: card,
+            ),
           ),
         ),
-      ),
+      )),
     );
   }
 

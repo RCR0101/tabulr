@@ -97,6 +97,8 @@ extension _EditorPalette on HomeScreenState {
       contextEntries: [
         CommandPaletteEntry(label:'Week preferences',subtitle:'Paint hours to avoid and pick course colours',
           icon:Icons.grid_on,category:CommandCategory.context,onSelect:()=>weekTools.currentState?.customize()),
+        CommandPaletteEntry(label:'Keyboard shortcuts',subtitle:'Move between classes, remove one or change the view',
+          icon:Icons.keyboard_outlined,category:CommandCategory.context,shortcut:'?',onSelect:_showShortcuts),
         CommandPaletteEntry(label:'Registration mode',subtitle:'Lock selected sections, mark full sections and test backups',
           icon:Icons.fact_check_outlined,category:CommandCategory.context,onSelect:_register),
         CommandPaletteEntry(label:'Versions & changes',subtitle:'Recover a draft, checkpoint or review changes',

@@ -100,13 +100,13 @@ void main() {
       expect(find.text('CS F211'), findsNothing);
       expect(find.text('BITS F499'), findsNothing);
 
-      // Tapping a course opens its page.
+      // Tapping a course opens it, here beside the list.
       CourseScreen.offeredForTest = const [];
       addTearDown(() => CourseScreen.offeredForTest = null);
       await tester.tap(find.text('CS F320'));
       await tester.pumpAndSettle();
       expect(find.byType(CourseScreen), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
       // Reset to All pool and filter by "No past record".
@@ -280,6 +280,48 @@ void main() {
     expect(find.byType(CourseScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (name, size, beside) in [
+    ('a tablet held upright', const Size(1536, 2048), true),
+    ('a small tablet beside its rail', const Size(1390, 2048), true),
+    ('a phone on its side', const Size(1864, 860), false),
+  ]) {
+    testWidgets('on $name a course ${beside ? 'opens beside the list' : 'gets the whole page'}', (t) async {
+      await loadPreviewFont();
+      usePreviewSurface(t, size);
+      CoursesMasterService().seedForTest([
+        for (var i = 10; i < 40; i++)
+          CourseMasterEntry(courseCode: 'CS F2$i', title: 'Algorithms $i', credits: 4, type: 'Normal'),
+      ]);
+      CourseCatalogScreen.historyForTest = CourseHistory.empty;
+      CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+      CourseScreen.offeredForTest = const [];
+      CourseScreen.signedInForTest = false;
+      addTearDown(() {
+        CourseScreen.offeredForTest = null;
+        CourseScreen.signedInForTest = null;
+      });
+      await t.pumpWidget(RepaintBoundary(child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeService().getLightThemeData(AppTheme.githubDark), home: const CourseCatalogScreen())));
+      await t.pumpAndSettle();
+      final row = find.text('Algorithms 11');
+      await t.ensureVisible(row);
+      await t.pumpAndSettle();
+      final y = t.getTopLeft(row).dy;
+      await t.tap(row);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.byType(CourseScreen), findsOneWidget);
+      expect(find.text('CS F212'), beside ? findsOneWidget : findsNothing);
+      if (!beside) return;
+      await capturePreview(t, 'catalog_tablet');
+      expect((t.getTopLeft(row).dy - y).abs(), lessThan(120), reason: 'the list barely moves');
+      await t.tap(find.byTooltip('Close'));
+      await t.pumpAndSettle();
+      expect(find.byType(CourseScreen), findsNothing);
+    });
+  }
 
   testWidgets('searching a topic finds courses that cover it, after named ones', (
     tester,

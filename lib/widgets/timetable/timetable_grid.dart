@@ -1,9 +1,10 @@
 import 'swap_highlight.dart';
 import 'week_tools.dart';
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../constants/app_constants.dart';
 import '../../models/course.dart';
@@ -13,14 +14,17 @@ import '../../models/timetable_display.dart';
 import '../../utils/datetime_utils.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
+import '../common/right_click.dart';
 import 'course_palette.dart';
 import '../section_preview.dart';
 import 'section_drag.dart';
 import 'timetable_blocks.dart';
 import 'timetable_ghosts.dart';
+import 'week_keys.dart';
 
 part 'grid_geometry.dart';
 part 'grid_block_card.dart';
+part 'grid_keys.dart';
 
 /// Which cell fields a block should render. Enumerated rather than
 /// stringly-keyed so an unknown field is a compile error, not a silent no-op.
@@ -52,7 +56,17 @@ class TimetableGrid extends StatefulWidget {
     this.alternatives,
     this.onSectionSwap,
     this.fadedSections = const {},
+    this.keys,
+    this.onBlockMenu,
   });
+
+  /// The editor's keys. Null when the week is only being looked at.
+  final WeekKeys? keys;
+
+  /// Right-click on a class. [showOthers] shows where its other sections are,
+  /// and is null when they can't be shown.
+  final void Function(CourseBlock block, Offset at, VoidCallback? showOthers)?
+  onBlockMenu;
 
   /// [CourseBlock.sectionKey]s drawn faintly, so the others stand out.
   final Set<String> fadedSections;
@@ -112,6 +126,22 @@ class _TimetableGridState extends State<TimetableGrid>
   final ScrollController _bodyHorizontal = ScrollController();
   final ScrollController _headerHorizontal = ScrollController();
   Timer? _dayTicker;
+
+  TimetableBlockMap _blocks = TimetableBlockMap.fromSlots(const []);
+
+  /// Of the classes drawn, by [_GridKeys.idOf].
+  final _nodes = <String, FocusNode>{};
+  String? _lastFocused;
+
+  /// A click focuses a class too, but needs no ring around it.
+  bool _pressed = false;
+
+  /// Course and kind to its section, and where each of its classes was drawn.
+  Map<String, (String, List<Offset>)> _places = const {};
+  Map<CourseBlock, Offset> _slides = const {};
+
+  /// Where Tab enters the week.
+  String? _firstId;
   late DateTime _today;
 
   @override
@@ -124,6 +154,7 @@ class _TimetableGridState extends State<TimetableGrid>
     );
     _bodyHorizontal.addListener(_syncHeaderScroll);
     _focus.addListener(_syncGhostKey);
+    widget.keys?.addListener(_onWeekKey);
     if (!widget.isForExport) {
       // Only refreshes the "today" highlight; the time line has its own ticker.
       _dayTicker = Timer.periodic(const Duration(minutes: 1), (_) {
@@ -153,6 +184,14 @@ class _TimetableGridState extends State<TimetableGrid>
 
   void _onPreview() => setState(() {});
 
+  @override
+  void didUpdateWidget(TimetableGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.keys == widget.keys) return;
+    oldWidget.keys?.removeListener(_onWeekKey);
+    widget.keys?.addListener(_onWeekKey);
+  }
+
   /// Null once the section is on the timetable: its real card says it better.
   SectionPreview? get _preview {
     final preview = _previewScope?.value;
@@ -168,6 +207,7 @@ class _TimetableGridState extends State<TimetableGrid>
   @override
   void dispose() {
     _previewScope?.removeListener(_onPreview);
+    widget.keys?.removeListener(_onWeekKey);
     _dayTicker?.cancel();
     _pulse.dispose();
     _bodyHorizontal.removeListener(_syncHeaderScroll);
@@ -274,11 +314,14 @@ class _TimetableGridState extends State<TimetableGrid>
 
   @override
   Widget build(BuildContext context) {
-    final blocks = TimetableBlockMap.fromSlots(widget.slots);
+    final blocks = _blocks = TimetableBlockMap.fromSlots(widget.slots);
     _syncPulse(blocks);
+    final first = _inOrder.firstOrNull;
+    _firstId = first == null ? null : _GridKeys.idOf(first);
     return LayoutBuilder(
       builder: (context, constraints) {
         final geometry = _measure(constraints, blocks);
+        _slides = _slidesFrom(geometry);
         final body = widget.isForExport
             ? _buildBody(context, blocks, geometry)
             : Stack(
@@ -438,7 +481,10 @@ class _TimetableGridState extends State<TimetableGrid>
         mainAxisSize: widget.isForExport ? MainAxisSize.min : MainAxisSize.max,
         children: [
           SizedBox(width: geo.leadWidth),
-          if (geo.needsHorizontalScroll)
+          if (widget.isForExport)
+            cells
+          else
+            // Always here, like the body's.
             Expanded(
               child: SingleChildScrollView(
                 controller: _headerHorizontal,
@@ -446,9 +492,7 @@ class _TimetableGridState extends State<TimetableGrid>
                 physics: const NeverScrollableScrollPhysics(),
                 child: cells,
               ),
-            )
-          else
-            cells,
+            ),
         ],
       ),
     );
@@ -584,16 +628,21 @@ class _TimetableGridState extends State<TimetableGrid>
       mainAxisSize: widget.isForExport ? MainAxisSize.min : MainAxisSize.max,
       children: [
         _buildLeadColumn(context, geo),
-        if (geo.needsHorizontalScroll)
+        if (widget.isForExport)
+          grid
+        else
+          // Always here: opening the details can make a week scroll, and a
+          // class would lose the keyboard if it were put somewhere new.
           Expanded(
             child: SingleChildScrollView(
               controller: _bodyHorizontal,
               scrollDirection: Axis.horizontal,
+              physics: geo.needsHorizontalScroll
+                  ? null
+                  : const NeverScrollableScrollPhysics(),
               child: grid,
             ),
-          )
-        else
-          grid,
+          ),
       ],
     );
 
@@ -699,30 +748,33 @@ class _TimetableGridState extends State<TimetableGrid>
     for (final laid in laidOut) {
       final block = laid.block;
       if (block.startHour < firstHour || block.startHour > lastHour) continue;
-      // Clamp against the visible tail so a cropped grid cannot overflow.
-      final span = block.endHour.clamp(block.startHour, lastHour) -
-          block.startHour +
-          1;
-      final along = (block.startHour - firstHour).toDouble();
-      final share = 1.0 / laid.laneCount;
-      final width =
-          geo.vertical ? geo.columnExtent * share : geo.columnExtent * span;
-      final height =
-          geo.vertical ? geo.rowExtent * span : geo.rowExtent * share;
-      children.add(Positioned(
+      final rect = _rectOf(laid, geo);
+      children.add(Positioned.fromRect(
         // A class being dragged keeps its place when other sections appear.
         key: ValueKey(
           '${instead.containsKey(block) ? 'instead' : 'at'}-${block.sectionKey}-${block.startHour}-${block.endHour}',
         ),
-        top: geo.vertical ? along * geo.rowExtent : laid.lane * height,
-        left: geo.vertical ? laid.lane * width : along * geo.columnExtent,
-        width: width,
-        height: height,
+        rect: rect,
         child: instead[block] ??
-            _buildBlock(context, block, width, height, laid.laneCount),
+            _slideIn(block, _buildBlock(context, block, rect.width, rect.height, laid.laneCount)),
       ));
     }
-    return Stack(children: children);
+    // A class arriving from another day crosses this one's edge.
+    return Stack(clipBehavior: Clip.none, children: children);
+  }
+
+  /// Only a class that has just appeared starts anywhere but its own place.
+  Widget _slideIn(CourseBlock block, Widget child) {
+    if (!_canGhost) return child;
+    return TweenAnimationBuilder<Offset>(
+      tween: Tween(begin: _slides[block] ?? Offset.zero, end: Offset.zero),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : AppDesign.motionEmphasized,
+      curve: AppDesign.curveStandard,
+      builder: (_, offset, child) => Transform.translate(offset: offset, child: child),
+      child: child,
+    );
   }
 
   // ── Ghost sections ────────────────────────────────────────────────────────
@@ -982,6 +1034,7 @@ class _TimetableGridState extends State<TimetableGrid>
     final clashPulse = laneCount > 1 && !widget.isForExport ? _pulse : null;
 
     final faded = widget.fadedSections.contains(block.sectionKey);
+    final id = _GridKeys.idOf(block);
 
     return RepaintBoundary(
       child: Opacity(
@@ -1015,9 +1068,35 @@ class _TimetableGridState extends State<TimetableGrid>
               _focus.value = _focus.value.copyWith(clearHovered: true);
             }
           },
+          showsFocus: focus.focusedId == id,
+          focus: (child) => _BlockFocus(
+            id: id,
+            nodes: _nodes,
+            skip: id != (_nodes.containsKey(_lastFocused) ? _lastFocused : _firstId),
+            onKey: (event) => _onBlockKey(block, event),
+            onFocus: (on) {
+              // The one losing it is told after the one gaining it.
+              if (!on && _focus.value.focusedId != id) return;
+              if (on) _lastFocused = id;
+              final ring = on && !_pressed;
+              _focus.value = _focus.value.copyWith(
+                focusedId: ring ? id : null,
+                clearFocused: !ring,
+              );
+              _pressed = false;
+            },
+            child: child,
+          ),
+          onMenu: widget.onBlockMenu == null
+              ? null
+              : (at) => widget.onBlockMenu!(
+                    block, at, _canGhost ? () => _toggleGhosts(block) : null),
           onTap: () {
-            _selectSection(block.sectionKey);
-            widget.onSlotTap?.call(block);
+            if (!_isTouch && _nodes[id]?.hasFocus == false) {
+              _pressed = true;
+              _nodes[id]!.requestFocus();
+            }
+            _press(block);
           },
           onDragCancel: () => _selectSection(null),
           onRemove: widget.onRemoveSection == null
@@ -1162,7 +1241,7 @@ class _NowIndicatorState extends State<_NowIndicator> {
 // ── Supporting types ────────────────────────────────────────────────────────
 
 class _GridFocus {
-  const _GridFocus({this.hoveredKey, this.selectedKey, this.ghostKey});
+  const _GridFocus({this.hoveredKey, this.selectedKey, this.ghostKey, this.focusedId});
 
   final String? hoveredKey;
   final String? selectedKey;
@@ -1170,10 +1249,15 @@ class _GridFocus {
   /// Section whose alternative sections are drawn as ghosts.
   final String? ghostKey;
 
+  /// The one class the keyboard is on, by [_GridKeys.idOf].
+  final String? focusedId;
+
   _GridFocus copyWith({
     String? hoveredKey,
     String? selectedKey,
     String? ghostKey,
+    String? focusedId,
+    bool clearFocused = false,
     bool clearHovered = false,
     bool clearSelected = false,
     bool clearGhost = false,
@@ -1182,6 +1266,7 @@ class _GridFocus {
       hoveredKey: clearHovered ? null : (hoveredKey ?? this.hoveredKey),
       selectedKey: clearSelected ? null : (selectedKey ?? this.selectedKey),
       ghostKey: clearGhost ? null : (ghostKey ?? this.ghostKey),
+      focusedId: clearFocused ? null : (focusedId ?? this.focusedId),
     );
   }
 
@@ -1190,8 +1275,9 @@ class _GridFocus {
       other is _GridFocus &&
       other.hoveredKey == hoveredKey &&
       other.selectedKey == selectedKey &&
-      other.ghostKey == ghostKey;
+      other.ghostKey == ghostKey &&
+      other.focusedId == focusedId;
 
   @override
-  int get hashCode => Object.hash(hoveredKey, selectedKey, ghostKey);
+  int get hashCode => Object.hash(hoveredKey, selectedKey, ghostKey, focusedId);
 }

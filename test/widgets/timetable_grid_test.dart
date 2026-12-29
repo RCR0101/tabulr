@@ -10,6 +10,79 @@ import 'package:timetable_maker/widgets/timetable/timetable_agenda.dart';
 import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
 
 void main() {
+  group('a class that changes section', () {
+    TimetableSlot at(DayOfWeek day, int hour, String section) => TimetableSlot(
+      day: day, hours: [hour], courseCode: 'CS F111', courseTitle: 'CP',
+      sectionId: section, instructor: '', room: '',
+    );
+    Future<void> show(WidgetTester tester, List<TimetableSlot> slots, {bool still = false, double width = 760}) =>
+        tester.pumpWidget(MaterialApp(
+          builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: still), child: child!),
+          home: Scaffold(body: Align(alignment: Alignment.topLeft, child: SizedBox(width: width, height: 700,
+            child: Builder(builder: (context) => TimetableGrid(
+              slots: [...slots, at(DayOfWeek.S, 9, 'P1')],
+              layout: TimetableLayout.vertical, size: TimetableSize.medium,
+              palette: CoursePalette.forCourses(context, const ['CS F111']),
+              alternatives: const [], onSectionSwap: (_, _, _) {},
+            )),
+          ))),
+        ));
+    void desk(WidgetTester tester) {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+    }
+
+    // Kept apart from P1 by its section line.
+    Offset place(WidgetTester tester, String section) =>
+        tester.getTopLeft(find.bySemanticsLabel(RegExp('^CS F111 $section,')).first);
+
+    testWidgets('slides there from where it was', (tester) async {
+      desk(tester);
+      await show(tester, [at(DayOfWeek.M, 2, 'L1')]);
+      final from = place(tester, 'L1');
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(place(tester, 'L1'), from, reason: 'opening a timetable moves nothing');
+
+      await show(tester, [at(DayOfWeek.Th, 6, 'L2')]);
+      expect(place(tester, 'L2'), from);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(place(tester, 'L2').dx, greaterThan(from.dx));
+      await tester.pumpAndSettle();
+      final to = place(tester, 'L2');
+      expect(to.dx, greaterThan(from.dx + 200));
+      expect(to.dy, greaterThan(from.dy + 200));
+
+      await show(tester, [at(DayOfWeek.Th, 6, 'L2')], width: 1000);
+      final wide = place(tester, 'L2');
+      await tester.pumpAndSettle();
+      expect(place(tester, 'L2'), wide, reason: 'a wider window is not a move');
+    });
+
+    testWidgets('is simply there when motion is off', (tester) async {
+      desk(tester);
+      await show(tester, [at(DayOfWeek.M, 2, 'L1')], still: true);
+      await show(tester, [at(DayOfWeek.Th, 6, 'L2')], still: true);
+      await tester.pump();
+      final to = place(tester, 'L2');
+      await tester.pumpAndSettle();
+      expect(place(tester, 'L2'), to);
+    });
+
+    testWidgets('may meet more or less often than before', (tester) async {
+      desk(tester);
+      await show(tester, [at(DayOfWeek.M, 2, 'L1')]);
+      await show(tester, [for (final d in [DayOfWeek.T, DayOfWeek.Th, DayOfWeek.F]) at(d, 3, 'L2')]);
+      await tester.pumpAndSettle();
+      await show(tester, [at(DayOfWeek.W, 5, 'L3')]);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.bySemanticsLabel(RegExp('^CS F111 L3,')), findsOneWidget);
+    });
+  });
+
   TimetableSlot slot({
     required DayOfWeek day,
     required List<int> hours,
@@ -88,8 +161,12 @@ void main() {
 
   Finder horizontalScrollViews() => find.byWidgetPredicate(
         (w) =>
-            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+            w is SingleChildScrollView &&
+            w.scrollDirection == Axis.horizontal &&
+            w.controller!.position.maxScrollExtent > .5,
       );
+
+  final down = find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical);
 
   group('merged blocks', () {
     testWidgets('a three-hour lab renders one card, not three', (tester) async {
@@ -175,7 +252,7 @@ void main() {
       );
 
       // Nothing left to scroll to on either axis — the point of the mode.
-      final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+      final position = tester.state<ScrollableState>(down).position;
       expect(position.maxScrollExtent, 0.0);
       expect(horizontalScrollViews(), findsNothing);
     });
@@ -191,7 +268,7 @@ void main() {
         ),
       );
 
-      final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+      final position = tester.state<ScrollableState>(down).position;
       expect(position.maxScrollExtent, 0.0);
     });
 
@@ -202,7 +279,7 @@ void main() {
         harness(fullWeek(), size: TimetableSize.extraLarge),
       );
 
-      final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+      final position = tester.state<ScrollableState>(down).position;
       expect(position.maxScrollExtent, greaterThan(0.0));
     });
 
