@@ -9,11 +9,15 @@ for (const [engine, phone] of [['chromium', 'Pixel 7'], ['webkit', 'iPhone 14']]
       test.skip(browserName !== engine);
       const errors: string[] = [];
       page.on('pageerror', e => errors.push(String(e)));
+      // Flutter tells a phone from a computer by this, and Playwright leaves the machine's own.
+      if (engine === 'chromium') await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' }));
       await page.route(/workers\.dev\/(log|perf)$/, r => r.abort());
       await page.goto('/', { waitUntil: 'commit' });
       await page.locator('#loading').waitFor({ state: 'detached' });
       await expect.poll(() => page.evaluate(() => {
-        (document.querySelector('flt-semantics-placeholder') as HTMLElement | null)?.click();
+        // Phones only take a tap in the exact middle, as a screen reader makes.
+        document.querySelector('flt-semantics-placeholder')?.dispatchEvent(new MouseEvent('click',
+          { bubbles: true, clientX: innerWidth / 2, clientY: innerHeight / 2 }));
         return document.querySelector('flt-semantics-host')?.textContent ?? '';
       })).toContain('Continue as Guest');
       const guest = page.getByRole('button', { name: /Continue as Guest/ }).first();
