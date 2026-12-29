@@ -56,6 +56,24 @@ await test('round-trips a payload for its own user', async () => {
   assert.equal(await decrypt(ct, key), PLAINTEXT);
 });
 
+await test('round-trips the largest payload it accepts', async () => {
+  const key = await deriveKey(SECRET, ALICE);
+  const big = 'x'.repeat(1_000_000);
+  assert.equal(await decrypt(await encrypt(big, key), key), big);
+});
+
+await test('a garbled token is refused, not a server error', async () => {
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  for (const token of ['', 'a.b.c', '!!.!!.!!', `${part(null)}.${part(null)}.x`, `${part({})}.${part({})}.!`]) {
+    assert.equal(await mod.verifyFirebaseToken(token, 'p'), null, token);
+  }
+  const answer = await mod.default.fetch(
+    new Request('https://w.test/', { method: 'POST', headers: { Authorization: 'Bearer a.b.c' }, body: '{}' }),
+    { FIREBASE_PROJECT_ID: 'p' },
+  );
+  assert.equal(answer.status, 401);
+});
+
 await test('derives a different key per user id', async () => {
   // Same secret, different userId -> different AES key. Exported as raw would
   // be ideal but the key is non-extractable, so compare ciphertext behaviour

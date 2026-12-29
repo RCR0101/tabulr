@@ -10,6 +10,7 @@ export default {
       'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Access-Control-Max-Age': '86400',
+      Vary: 'Origin',
     };
 
     if (request.method === 'OPTIONS') {
@@ -35,6 +36,13 @@ export default {
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
     if (!sameSecret(token, env.API_KEY)) {
       return Response.json({ error: 'Unauthorized' }, { status: 401, headers: corsHeaders });
+    }
+
+    // The key ships in the app, so anyone can read it. High, because a whole
+    // campus can share one address; past it only logs are lost.
+    const ip = request.headers.get('CF-Connecting-IP') || '';
+    if (env.LIMIT && !(await env.LIMIT.limit({ key: ip })).success) {
+      return Response.json({ error: 'Too many requests' }, { status: 429, headers: corsHeaders });
     }
 
     if (path === '/perf') {

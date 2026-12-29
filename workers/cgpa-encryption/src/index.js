@@ -10,6 +10,7 @@ export default {
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Access-Control-Max-Age': '86400',
+      Vary: 'Origin',
     };
 
     if (request.method === 'OPTIONS') {
@@ -188,8 +189,16 @@ async function verifyFirebaseToken(token, projectId) {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
 
-  const header = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
-  const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1])));
+  // Only the reading: failing to fetch Google's keys is our fault, not a bad token.
+  let header, payload, signatureBytes;
+  try {
+    header = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
+    payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1])));
+    signatureBytes = base64UrlDecode(parts[2]);
+  } catch {
+    return null;
+  }
+  if (!header || !payload) return null;
 
   if (header.alg !== 'RS256') return null;
   if (payload.aud !== projectId) return null;
@@ -203,7 +212,6 @@ async function verifyFirebaseToken(token, projectId) {
   const publicKey = keys[header.kid];
   if (!publicKey) return null;
 
-  const signatureBytes = base64UrlDecode(parts[2]);
   const signedData = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
 
   const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, signatureBytes, signedData);
@@ -257,7 +265,12 @@ async function encrypt(plaintext, key) {
   const combined = new Uint8Array(iv.length + ciphertext.byteLength);
   combined.set(iv);
   combined.set(new Uint8Array(ciphertext), iv.length);
-  return btoa(String.fromCharCode(...combined));
+  // In slices: a call takes only so many arguments, far fewer than MAX_ITEM_BYTES.
+  let binary = '';
+  for (let i = 0; i < combined.length; i += 8192) {
+    binary += String.fromCharCode(...combined.subarray(i, i + 8192));
+  }
+  return btoa(binary);
 }
 
 async function decrypt(encoded, key) {
