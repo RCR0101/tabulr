@@ -30,6 +30,7 @@ the emulators keep running. Never deploy `build/web-e2e`.
 | `registration.spec.ts` | Registration day: a full section, the server going down or refusing everyone, a slow network, a new student, the window beside ERP, and wrong or late device clocks |
 | `addresses.spec.ts` | Links to a timetable, its Registration page and a course: reload, Back, Forward and unsaved changes. Also backup files and jumping to a clash |
 | `phone.spec.ts` | The editor at a phone's own size: the whole week, switching a section, free time, Undo, search |
+| `keys.spec.ts` | The editor by keyboard and right-click on a computer, and details beside the list on a tablet |
 | `tasks.spec.ts` | Every everyday task to the end: what was stored under the real security rules, and what the next visit shows. Also opens every admin tool |
 | `admin.spec.ts`, `student-sync.spec.ts`, `crash.spec.ts` | The admin to-do list, two devices at once, crash reports |
 
