@@ -15,45 +15,6 @@ class CampusSelectorWidget extends StatefulWidget {
     this.confirmSwitch,
   });
 
-  /// The switcher as an entry in an overflow menu, for phones. Disabled so the
-  /// tap reaches the switcher inside.
-  static PopupMenuItem<T> menuEntry<T>(
-    BuildContext context, {
-    Future<bool> Function()? confirmSwitch,
-    void Function(Campus)? onCampusChanged,
-  }) {
-    return PopupMenuItem<T>(
-      enabled: false,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppDesign.spacingXs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Campus',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: AppDesign.opacityMedium),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: AppDesign.spacingXs),
-            CampusSelectorWidget(
-              confirmSwitch: confirmSwitch,
-              onCampusChanged: (campus) {
-                Navigator.pop(context);
-                onCampusChanged?.call(campus);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   State<CampusSelectorWidget> createState() => _CampusSelectorWidgetState();
 }

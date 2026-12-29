@@ -965,7 +965,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                               setState(() {});
                             },
                             onAdd: _addCustomSemester,
-                            onRemove: _removeSemester,
+                            onRemove:
+                                _controller.semesters.length > 1
+                                    ? _removeSemester
+                                    : null,
                           ),
                         ),
                         Expanded(child: semesterPages),

@@ -323,6 +323,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
     });
   }
 
+  /// The pages open over the shell are the last account's: its timetable, its
+  /// profile. Without this they stay on screen for whoever is next.
+  void _closePages() =>
+      AppRoutes.navigatorKey.currentState?.popUntil((r) => r.isFirst);
+
   Future<void> _initAuth() async {
     final wasAuth = await _authService.isValidAuthState();
     if (!mounted) return;
@@ -333,6 +338,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
         _authRestoreTimer?.cancel();
         _authReady = true;
         if (_syncedUid != user.uid) {
+          if (_syncedUid != null) _closePages();
           _syncedUid = user.uid;
           unawaited(StudentPlanSync.current()?.resume());
           _syncThemeFromFirestore();
@@ -341,7 +347,10 @@ class _AuthWrapperState extends State<AuthWrapper> {
       } else if (!_wasPreviouslyAuthenticated || _syncedUid != null) {
         // Another tab may have signed out, so this one still holds the account.
         StudentPlanSync.signOut();
-        if (_syncedUid != null) unawaited(_authService.forgetAccount());
+        if (_syncedUid != null) {
+          _closePages();
+          unawaited(_authService.forgetAccount());
+        }
         _wasPreviouslyAuthenticated = false;
         // Signing out drops the cached settings, so the next sign-in has to
         // reload them even when it is the same account coming back.

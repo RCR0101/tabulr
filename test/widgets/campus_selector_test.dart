@@ -12,7 +12,7 @@ import '../helpers/preview_harness.dart';
 void main() {
   setUpAll(loadPreviewFont);
 
-  testWidgets('campus picker in the phone overflow supports large text and cancellable switches', (tester) async {
+  testWidgets('campus picker in the phone menu supports large text and cancellable switches', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await CampusService.setCampus(Campus.hyderabad);
     usePreviewSurface(tester, const Size(640, 1200));
@@ -23,14 +23,10 @@ void main() {
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.5)),
         child: child!,
       ),
-      home: Scaffold(body: Center(child: PopupMenuButton<String>(
-        tooltip: 'More',
-        itemBuilder: (context) => [CampusSelectorWidget.menuEntry<String>(context,
-          confirmSwitch: () async { asked = true; return false; })],
+      home: Scaffold(body: Center(child: CampusSelectorWidget(
+        confirmSwitch: () async { asked = true; return false; },
       ))),
     ));
-    await tester.tap(find.byTooltip('More'));
-    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Select campus'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pilani'));

@@ -345,7 +345,10 @@ class _TimetableGridState extends State<TimetableGrid>
     final columnCount = vertical ? days.length : hours.length;
     final rowCount = vertical ? hours.length : days.length;
 
-    final leadWidth = (vertical ? TimetableGrid._verticalLeadWidth : 78.0) * scale;
+    // A phone shows all six days at once, so its hours take less room too.
+    final phone = _isTouch && widget.size == TimetableSize.fit && vertical;
+    final leadWidth =
+        (phone ? 42.0 : vertical ? TimetableGrid._verticalLeadWidth : 78.0) * scale;
     final headerHeight = (vertical ? 42.0 : 50.0) * scale;
 
     final maxRow = vertical ? 132.0 : 168.0;
@@ -387,9 +390,9 @@ class _TimetableGridState extends State<TimetableGrid>
     // clash must not push Friday off a laptop's screen.
     final whole = widget.size == TimetableSize.fit || widget.fadedSections.isNotEmpty;
     final minDay = whole
-        ? max(_isTouch && widget.fadedSections.isEmpty ? 84.0 : 72.0, 44.0 * lanes)
-        : _isTouch ? 84.0 * lanes : max(96.0, 72.0 * lanes);
-    final minColumn = vertical ? minDay : 62.0 * scale;
+        ? max(72.0, 44.0 * lanes)
+        : _isTouch ? 84.0 * lanes : max(96.0, 56.0 * lanes);
+    final minColumn = phone ? 0.0 : vertical ? minDay : 62.0 * scale;
 
     var column = columnCount == 0 ? minColumn : available / columnCount;
     var needsHorizontalScroll = false;

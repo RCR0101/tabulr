@@ -693,13 +693,13 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   String _getSortOrderName(TimetableListSortOrder sortOrder) {
     switch (sortOrder) {
       case TimetableListSortOrder.dateCreatedAsc:
-        return 'Date Created (Oldest First)';
+        return 'Oldest first';
       case TimetableListSortOrder.dateCreatedDesc:
-        return 'Date Created (Newest First)';
+        return 'Newest first';
       case TimetableListSortOrder.dateModifiedAsc:
-        return 'Date Modified (Oldest First)';
+        return 'Edited longest ago';
       case TimetableListSortOrder.dateModifiedDesc:
-        return 'Date Modified (Newest First)';
+        return 'Last edited';
       case TimetableListSortOrder.alphabeticalAsc:
         return 'Name (A-Z)';
       case TimetableListSortOrder.alphabeticalDesc:
@@ -823,51 +823,47 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Widget _buildLibraryHeader() {
     final scheme = Theme.of(context).colorScheme;
     final count = _sortedTimetables.length;
-    final actions = Wrap(
-      spacing: 4,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        TimetableImportMenu(
-          key: TutorialKeys.importCodeBtn,
-          fromCode: _importFromShareCode,
-          fromText: _fromText,
-          fromBackup: _fromBackup,
-        ),
-        TextButton.icon(
-          key: TutorialKeys.compareBtn,
-          onPressed:
-              () => AppTools.of(
-                AppTool.compareTimetables,
-              ).pushOn(Navigator.of(context)),
-          icon: const Icon(Icons.compare_arrows_rounded, size: 18),
-          label: const Text('Compare'),
-        ),
-        const ConnectAiButton(),
-        const SizedBox(width: 4),
-        FilledButton.icon(
-          key: TutorialKeys.newTimetableBtn,
-          onPressed: _createNewTimetable,
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: const Text('New timetable'),
-        ),
-      ],
+    final tools = <Widget>[
+      TimetableImportMenu(
+        key: TutorialKeys.importCodeBtn,
+        fromCode: _importFromShareCode,
+        fromText: _fromText,
+        fromBackup: _fromBackup,
+      ),
+      TextButton.icon(
+        key: TutorialKeys.compareBtn,
+        onPressed:
+            () => AppTools.of(
+              AppTool.compareTimetables,
+            ).pushOn(Navigator.of(context)),
+        icon: const Icon(Icons.compare_arrows_rounded, size: 18),
+        label: const Text('Compare'),
+      ),
+      const ConnectAiButton(),
+    ];
+    final create = FilledButton.icon(
+      key: TutorialKeys.newTimetableBtn,
+      onPressed: _createNewTimetable,
+      icon: const Icon(Icons.add_rounded, size: 18),
+      label: const Text('New timetable'),
     );
 
     return Center(
       child: ConstrainedBox(
         constraints: AppDesign.boardBounds,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(AppDesign.pageGutter, 22, AppDesign.pageGutter, 8),
+          padding: EdgeInsets.fromLTRB(
+            AppDesign.pageGutter,
+            ResponsiveService.isMobile(context) ? 10 : 22,
+            AppDesign.pageGutter,
+            8,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final title = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+                  final heading = Text(
                         '$count saved ${count == 1 ? 'plan' : 'plans'}',
                         style: Theme.of(
                           context,
@@ -875,7 +871,11 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                           fontWeight: FontWeight.w700,
                           letterSpacing: -.45,
                         ),
-                      ),
+                      );
+                  final title = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      heading,
                       const SizedBox(height: 3),
                       Text(
                         'Open a timetable to change its courses.',
@@ -885,22 +885,42 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                       ),
                     ],
                   );
+                  // One line for the count and New, one for the rest: the
+                  // timetables are what a phone's screen is for.
                   if (constraints.maxWidth < 640) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [title, const SizedBox(height: 14), actions],
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [heading, create],
+                        ),
+                        const SizedBox(height: 4),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(children: tools),
+                        ),
+                      ],
                     );
                   }
                   return Row(
                     children: [
                       Expanded(child: title),
                       const SizedBox(width: 20),
-                      actions,
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [...tools, const SizedBox(width: 4), create],
+                      ),
                     ],
                   );
                 },
               ),
-              const SizedBox(height: 18),
+              SizedBox(height: ResponsiveService.isMobile(context) ? 6 : 18),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
@@ -948,11 +968,15 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            CampusSelectorWidget(
-                              onCampusChanged: _onCampusChanged,
+                            Row(
+                              children: [
+                                CampusSelectorWidget(
+                                  onCampusChanged: _onCampusChanged,
+                                ),
+                                Expanded(child: sort),
+                                more,
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            Row(children: [Expanded(child: sort), more]),
                             if (_userSettingsService.sortOrder ==
                                 TimetableListSortOrder.custom)
                               Padding(

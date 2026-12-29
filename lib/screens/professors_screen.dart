@@ -355,7 +355,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
                     focusNode: _searchFocusNode,
                     hint:
                         mobile
-                            ? 'Name or course'
+                            ? 'Name, course'
                             : 'Search by name, chamber, or a course they teach…',
                     onSubmitted: (_) => _searchFocusNode.unfocus(),
                     onClear: () {

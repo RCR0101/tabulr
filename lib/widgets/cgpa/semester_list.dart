@@ -22,7 +22,9 @@ class SemesterList extends StatefulWidget {
   final int selected;
   final ValueChanged<int> onSelect;
   final VoidCallback onAdd;
-  final ValueChanged<String> onRemove;
+
+  /// Null for the only semester left: a record always has one.
+  final ValueChanged<String>? onRemove;
 
   @override
   State<SemesterList> createState() => _SemesterListState();
@@ -115,7 +117,7 @@ class _SemesterListState extends State<SemesterList> {
                   color: scheme.onSurfaceVariant,
                 ),
                 trailing:
-                    i == selected
+                    i == selected && onRemove != null
                         ? IconButton(
                           icon: const Icon(Icons.delete_outline, size: 18),
                           tooltip: 'Remove $name',

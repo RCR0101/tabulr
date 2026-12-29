@@ -60,14 +60,17 @@ class AppNotice extends StatelessWidget {
       ],
     );
     if (_inline) return content;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .07),
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: BorderDirectional(start: BorderSide(color: color, width: 3)),
+    // Clipped, as a one-sided border with rounded corners tapers into a sliver.
+    return ClipRRect(
+      borderRadius: AppDesign.cardBorderRadius(context),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .07),
+          border: BorderDirectional(start: BorderSide(color: color, width: 3)),
+        ),
+        child: content,
       ),
-      child: content,
     );
   }
 }

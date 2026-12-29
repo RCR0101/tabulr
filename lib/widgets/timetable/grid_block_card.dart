@@ -82,15 +82,19 @@ class _BlockCard extends StatelessWidget {
     // Hover never fires for a finger, so selection shows the button too. A thin
     // lane fits only one: close while other sections show, else remove.
     final oneButton = width < 46;
+    // Too small to press: a phone's tile opens its details, which has both.
+    final tiny = isTouch && width < 66;
     final showsRemove = onRemove != null &&
         !isForExport &&
+        !tiny &&
         (isHovered || isSelected) &&
         !(oneButton && isGhostSource);
     final showsSwap = onAlternatives != null &&
+        !tiny &&
         (isHovered || isSelected) &&
         (!oneButton || isGhostSource || onRemove == null);
 
-    final blockRadius = AppDesign.blockBorderRadius(context, height: height);
+    final blockRadius = AppDesign.blockBorderRadius(context, height: height, width: width);
     final restBorder =
         accent.withValues(alpha: isSelected ? 0.6 : (isHovered ? 0.42 : 0.24));
 
@@ -194,7 +198,7 @@ class _BlockCard extends StatelessWidget {
               Container(width: 3, color: accent),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
+                  padding: width < 36 ? const EdgeInsets.all(2) : EdgeInsets.fromLTRB(
                     metrics.padding,
                     metrics.padding * 0.7,
                     metrics.padding,
@@ -343,6 +347,27 @@ class _BlockCard extends StatelessWidget {
     required bool stackCode,
   }) {
     final slot = block.slot;
+    // Half a phone's day: across it a code shrinks to nothing, along it, not.
+    if (width < 36 && height > width) {
+      return Center(
+        child: RotatedBox(
+          quarterTurns: 3,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              slot.courseCode,
+              textScaler: TextScaler.noScaling,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final lines = <Widget>[];
 
     if (_shows(TimetableField.courseCode)) {

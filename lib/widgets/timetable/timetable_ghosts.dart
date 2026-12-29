@@ -67,7 +67,7 @@ class GhostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
-      final radius = AppDesign.blockBorderRadius(context, height: bounds.maxHeight);
+      final radius = AppDesign.blockBorderRadius(context, height: bounds.maxHeight, width: bounds.maxWidth);
       if (from == null) return _card(context, radius, over: false);
       return DragTarget<String>(
         onWillAcceptWithDetails: (d) => d.data == from,
@@ -246,7 +246,7 @@ class SectionTile extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: color,
     elevation: 6,
-    borderRadius: AppDesign.blockBorderRadius(context, height: height),
+    borderRadius: AppDesign.blockBorderRadius(context, height: height, width: width),
     child: SizedBox(
       width: width,
       height: height,

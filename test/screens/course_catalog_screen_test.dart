@@ -88,10 +88,10 @@ void main() {
       expect(find.text('BITS F499'), findsOneWidget);
       expect(find.text('3 courses, running or not'), findsOneWidget);
 
-      // History badges show current vs past vs never recorded.
+      // History badges show current vs past vs no record.
       expect(find.textContaining('Offered this sem'), findsOneWidget);
       expect(find.textContaining('Last offered: Last semester'), findsOneWidget);
-      expect(find.text('Never recorded (2 tracked sems)'), findsOneWidget);
+      expect(find.text('No record in the 2 semesters we have'), findsOneWidget);
 
       // Filter by DEL pool hides CDC and OPEL entries.
       await tester.tap(find.widgetWithText(ChoiceChip, 'DEL'));
@@ -109,10 +109,10 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Reset to All pool and filter by "Never recorded".
+      // Reset to All pool and filter by "No past record".
       await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Never recorded'));
+      await tester.tap(find.text('No past record'));
       await tester.pumpAndSettle();
       expect(find.text('1 course'), findsOneWidget);
       expect(find.text('BITS F499'), findsOneWidget);
@@ -171,7 +171,7 @@ void main() {
     await t.pumpAndSettle();
     final target = find.text('CS F225');
     await t.scrollUntilVisible(target, 260, scrollable: find.descendant(
-        of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+        of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first);
     await t.pumpAndSettle();
     final y = t.getTopLeft(target).dy;
     await t.tap(target);
@@ -181,6 +181,28 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('algorithms'), findsOneWidget);
     expect(t.getTopLeft(target).dy, closeTo(y, 1));
+  });
+
+  testWidgets('on a phone the filters scroll away and the search stays', (t) async {
+    await loadPreviewFont();
+    usePreviewSurface(t, const Size(780, 1688));
+    CoursesMasterService().seedForTest([
+      for (var i = 10; i < 60; i++)
+        CourseMasterEntry(courseCode: 'CS F2$i', title: 'Algorithms $i', credits: 4, type: 'Normal'),
+    ]);
+    CourseCatalogScreen.historyForTest = CourseHistory.empty;
+    CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeService().getLightThemeData(AppTheme.githubDark), home: const CourseCatalogScreen())));
+    await t.pumpAndSettle();
+    expect(find.text('Name, code or topic'), findsOneWidget);
+    await capturePreview(t, 'catalog_phone_top');
+    await t.drag(find.text('CS F210'), const Offset(0, -400));
+    await t.pumpAndSettle();
+    await capturePreview(t, 'catalog_phone_scrolled');
+    expect(find.text('Offered now').hitTestable(), findsNothing);
+    expect(find.byType(TextField).hitTestable(), findsOneWidget);
   });
 
   testWidgets('the search keeps its focus when a phone keyboard leaves little room', (t) async {

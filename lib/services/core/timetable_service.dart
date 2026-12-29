@@ -495,9 +495,14 @@ class TimetableService {
         // Reconciliation is a new version too. An older tab must not write
         // the former catalogue over it.
         final revised = timetable.copyWith(updatedAt: DateTime.now());
-        if (await _firestoreService.saveTimetable(revised)) {
-          timetable.replacedRevision = timetable.cloudRevision;
-          timetable.cloudRevision = revised.cloudRevision;
+        try {
+          if (await _firestoreService.saveTimetable(revised)) {
+            timetable.replacedRevision = timetable.cloudRevision;
+            timetable.cloudRevision = revised.cloudRevision;
+          }
+        } on TimetableConflict {
+          // Another tab saved it a moment ago. It still opens; only saving
+          // over that newer copy is refused, as it should be.
         }
       }
       // Or the list goes on showing the copy from before the changes.
@@ -1005,7 +1010,7 @@ class TimetableService {
   }
 
   /// The newest saved copy of [id], cloud or local, without its catalogue.
-  Future<Timetable?> _fetchTimetable(String id) async {
+  Future<Timetable?> _fetchTimetable(String id, {bool upload = true}) async {
     final owner = _cacheOwner;
     Timetable? cloud;
     var cached = false;
@@ -1027,7 +1032,7 @@ class TimetableService {
     }
     final timetable = newestTimetableCopy(cloud, local);
     if (timetable == null) return null;
-    if (_authService.isAuthenticated && identical(timetable, local)) {
+    if (upload && _authService.isAuthenticated && identical(timetable, local)) {
       _retryPendingUploads([timetable]);
     }
     return timetable;
@@ -1105,7 +1110,8 @@ class TimetableService {
   }
 
   Future<void> updateTimetableName(String id, String newName) async {
-    final timetable = await _fetchTimetable(id);
+    // It is saved just below: uploading it here as well would race with that.
+    final timetable = await _fetchTimetable(id, upload: false);
     if (timetable == null) throw Exception('Timetable not found');
     await saveTimetable(
       timetable.copyWith(name: newName, updatedAt: DateTime.now()),

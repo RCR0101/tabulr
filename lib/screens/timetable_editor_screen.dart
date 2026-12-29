@@ -202,7 +202,9 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
       } else {
         if (mounted) {
           Navigator.pop(context);
-          ToastService.showError('Timetable not found');
+          ToastService.showError(
+            'That timetable did not open. It may have been deleted, or the connection dropped.',
+          );
         }
       }
     } catch (e) {

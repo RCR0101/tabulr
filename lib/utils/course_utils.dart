@@ -1,3 +1,4 @@
+import '../constants/course_nicknames.dart';
 import 'name_utils.dart';
 import '../models/course.dart';
 import '../models/elective_pool.dart';
@@ -33,6 +34,8 @@ class CourseUtils {
     if (terms.isEmpty) return courses;
 
     final flatQuery = terms.join();
+    // "ml" and "dsa": what students call them.
+    final nicknamed = courseNicknames[terms.join(' ')];
     final hits = <({int rank, int order, Course course})>[];
 
     for (var i = 0; i < courses.length; i++) {
@@ -43,7 +46,8 @@ class CourseUtils {
       final flatCode = code.replaceAll(' ', '');
       final title = course.courseTitle.toLowerCase();
       final quickHaystack = '$code $flatCode $title';
-      if (!terms.every(quickHaystack.contains)) {
+      if (!terms.every(quickHaystack.contains) &&
+          !(nicknamed?.containsKey(course.courseCode) ?? false)) {
         final fullHaystack =
             '$quickHaystack ${course.sections.map((s) => s.instructor.toLowerCase()).join(' ')}';
         if (!terms.every(fullHaystack.contains)) continue;

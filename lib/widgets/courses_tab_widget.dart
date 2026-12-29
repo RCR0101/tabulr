@@ -19,6 +19,10 @@ class CoursesTabWidget extends StatefulWidget {
   /// Marks courses the student has already cleared.
   final AcademicRecord record;
 
+  /// Every course, whatever [courses] is narrowed to by a search: what is on the
+  /// timetable still counts, and is still listed under My Plan.
+  final List<Course> allCourses;
+
   /// The editor's "allow section clashes" bypass — forwarded so a conflicting
   /// section's Add button stays tappable.
   final bool allowSectionClash;
@@ -40,6 +44,7 @@ class CoursesTabWidget extends StatefulWidget {
   const CoursesTabWidget({
     super.key,
     required this.courses,
+    List<Course>? allCourses,
     required this.selectedSections,
     required this.onSectionToggle,
     required this.projectCount,
@@ -50,7 +55,7 @@ class CoursesTabWidget extends StatefulWidget {
     this.creditBasis = CreditBasis.units,
     this.onRemoveBasis,
     this.onTrimToFit,
-  });
+  }) : allCourses = allCourses ?? courses;
 
   @override
   State<CoursesTabWidget> createState() => _CoursesTabWidgetState();
@@ -354,12 +359,12 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
                       padding: const EdgeInsets.all(8),
                       child: ExamDatesWidget(
                         selectedSections: widget.selectedSections,
-                        courses: widget.courses,
+                        courses: widget.allCourses,
                       ),
                     )
                     : CourseListWidget(
                       key: const ValueKey('plan-courses'),
-                      courses: widget.courses,
+                      courses: widget.allCourses,
                       selectedSections: widget.selectedSections,
                       onSectionToggle: widget.onSectionToggle,
                       showOnlySelected: true,
@@ -374,7 +379,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
 
   @override
   Widget build(BuildContext context) {
-    final mix = CreditMix.of(widget.selectedSections, widget.courses);
+    final mix = CreditMix.of(widget.selectedSections, widget.allCourses);
     final selectedCount =
         widget.selectedSections.map((s) => s.courseCode).toSet().length;
 

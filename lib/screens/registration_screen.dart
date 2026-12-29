@@ -274,7 +274,10 @@ class _RegistrationState extends State<RegistrationScreen> {
     });
     _publish();
     // Without the course list, every section would look like it has no backup.
-    if (tt.availableCourses.isEmpty) return;
+    if (tt.availableCourses.isEmpty) {
+      setState(() => _noCourses = true); // _coursesArrived starts it again
+      return;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 16));
     if (!mounted || generation != token) return;
     if (session.blocked.isNotEmpty || session.simulate.isNotEmpty) {

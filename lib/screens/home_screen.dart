@@ -23,6 +23,7 @@ import '../services/core/clash_detector.dart';
 import '../services/core/timetable_editor_controller.dart';
 import '../services/core/timetable_import.dart';
 import '../services/core/timetable_service.dart';
+import 'timetable_editor_screen.dart';
 import '../services/core/undo_redo_service.dart';
 import '../services/data/academic_record_service.dart';
 import '../services/data/auth_service.dart';
@@ -131,6 +132,7 @@ class HomeScreenState extends State<HomeScreen> {
   int _loadSeq = 0;
 
   bool get _isStandalone => widget.timetable == null;
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -811,8 +813,9 @@ class HomeScreenState extends State<HomeScreen> {
       noticeId: tt.id,
       courses: tt.availableCourses,
       toggleHint:
-          'Set it with the Units / Credit hours toggle above the '
-          'timetable',
+          ResponsiveService.isDesktop(context)
+              ? 'Set it with the Units / Credit hours toggle above the timetable'
+              : 'Set it under Rules in the editor menu',
     );
   }
 
@@ -854,6 +857,7 @@ class HomeScreenState extends State<HomeScreen> {
               builder: (context, avoid, _) => CoursesTabWidget(
               avoid: avoid,
               courses: coursesInBasis,
+              allCourses: tt.availableCourses,
               selectedSections: tt.selectedSections,
               record: _academicRecord,
               projectCount: tt.projectCount,
@@ -927,7 +931,7 @@ class HomeScreenState extends State<HomeScreen> {
                       tt.selectedSections,
                       tt.availableCourses,
                     ),
-                onRemoveSection: removeSection,
+                onRemoveSection: _removeWithUndo,
                 size: userSettingsService.getTimetableSize(tt.id),
                 onAutoLoadCDCs: autoLoadCDCs,
                 onSizeChanged: (newSize) {
@@ -956,8 +960,10 @@ class HomeScreenState extends State<HomeScreen> {
                 creditBasis: tt.creditBasis,
                 onCreditBasisChanged: setCreditBasis,
                 onSwitchSection: (code,id){
-                  final target=tt.availableCourses.firstWhere((c)=>c.courseCode==code).sections.firstWhere((s)=>s.sectionId==id);
-                  final old=tt.selectedSections.firstWhere((s)=>s.courseCode==code && s.section.type==target.type);
+                  final target=tt.availableCourses.where((c)=>c.courseCode==code).firstOrNull?.sections.where((s)=>s.sectionId==id).firstOrNull;
+                  final old=tt.selectedSections.where((s)=>s.courseCode==code && s.section.type==target?.type).firstOrNull;
+                  // Gone from the course list since the choice was drawn.
+                  if (target==null || old==null) return;
                   weekTools.currentState?.swap(code,old.sectionId,id);
                 },
                 onUndo: isMobile ? undo : null,
@@ -1229,11 +1235,15 @@ class HomeScreenState extends State<HomeScreen> {
       final shouldReplace = await AppDialog.confirm(
         context: context,
         title: 'Import timetable',
-        message:
-            'Are you sure you want to import "${importedTimetable.name}"?\n\n'
-            'This will replace your current timetable with the imported one.\n\n'
-            'Campus: ${importedTimetable.campus.toString().split('.').last}\n'
-            'Courses: ${importedTimetable.selectedSections.length} sections',
+        message: [
+          _isStandalone
+              ? 'Open "${importedTimetable.name}"? It replaces the one you are editing.'
+              : hasUnsavedChanges
+              ? 'Open "${importedTimetable.name}" as another timetable? Changes you have not saved here are lost.'
+              : 'Open "${importedTimetable.name}" as another timetable? This one stays as it is.',
+          'Campus: ${importedTimetable.campus.displayName}\n'
+              'Sections: ${importedTimetable.selectedSections.length}',
+        ].join('\n\n'),
         confirmLabel: 'Import',
       );
 
@@ -1243,6 +1253,23 @@ class HomeScreenState extends State<HomeScreen> {
         await timetableService.saveTimetable(updatedImportedTimetable);
 
         if (!mounted) return;
+        if (!_isStandalone) {
+          // Its own page, so its address and a reload are about it.
+          markUnsaved(false);
+          // Two editors cannot be up together: the tour's keys are shared.
+          setState(() => _leaving = true);
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted) return;
+          Navigator.pushReplacement(
+            context,
+            TimetableEditorScreen.route(
+              updatedImportedTimetable.id,
+              initialTimetable: updatedImportedTimetable,
+            ),
+          );
+          ToastService.showSuccess('Timetable "${importedTimetable.name}" imported');
+          return;
+        }
         filteredCourses = _lastFilters.apply(updatedImportedTimetable.availableCourses, _lastSearch, _electivePools);
         editor.currentTimetable = updatedImportedTimetable;
         // Those steps belong to the timetable this one replaced.
@@ -1294,7 +1321,7 @@ class HomeScreenState extends State<HomeScreen> {
     return ListenableBuilder(
       listenable: userSettingsService,
       builder: (context, child) {
-        if (_isLoading) {
+        if (_isLoading || _leaving) {
           return const Scaffold(body: TimetableListSkeleton());
         }
 

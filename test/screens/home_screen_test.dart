@@ -40,6 +40,7 @@ import 'package:timetable_maker/widgets/export_options_dialog.dart';
 import 'package:timetable_maker/widgets/timetable_generator_widget.dart';
 
 import '../helpers/fake_path_provider.dart';
+import 'package:timetable_maker/utils/app_routes.dart';
 import '../helpers/test_data.dart';
 import '../helpers/preview_harness.dart';
 import 'package:timetable_maker/screens/timetables_screen.dart';
@@ -325,6 +326,11 @@ void main() {
     await settle(tester);
     await settle(tester);
     expect(editor(tester).currentTimetable!.name, 'Mine');
+    // Its own page, so a reload or a copied address is about this one.
+    final page = tester.widget<TimetableEditorScreen>(find.byType(TimetableEditorScreen));
+    expect(page.timetableId, editor(tester).currentTimetable!.id);
+    expect(ModalRoute.of(tester.element(find.byType(HomeScreen)))!.settings.name,
+        AppRoutes.timetablePath(page.timetableId));
   });
 
   testWidgets('changing campus in the editor keeps what it counts in, but not the share link', (tester) async {

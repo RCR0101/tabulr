@@ -515,6 +515,16 @@ void main() {
         expect(controller.cgpaData.semesters['1-1']!.courses.single.grade, 'A');
       });
 
+      test('Undo pressed after the page has closed still puts the course back', () {
+        final c = CGPACalculatorController(cgpaService: _Account(), coursesService: _NoCourses());
+        c.addSemester('1-1');
+        c.addCourseToSemester('1-1', AllCourse(courseCode: 'CS F111', courseTitle: 'CP', creditValue: 4, type: 'Normal'));
+        final undo = c.removeCourseFromSemester('1-1', 0)!;
+        c.dispose();
+        undo();
+        expect(c.cgpaData.semesters['1-1']!.courses.single.courseCode, 'CS F111');
+      });
+
       test('updateGrade updates course grade', () {
         controller.addSemester('1-1');
         final course = AllCourse(

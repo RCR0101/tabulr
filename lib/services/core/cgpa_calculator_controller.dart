@@ -33,6 +33,13 @@ class CGPACalculatorController extends ChangeNotifier {
   CourseCatalogService get _courses => _coursesService ?? CourseCatalogService();
 
   List<String> _semesters = [];
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
   CGPAData _cgpaData = CGPAData();
   List<AllCourse> _allCourses = [];
   bool _isLoading = true;
@@ -345,7 +352,7 @@ class CGPACalculatorController extends ChangeNotifier {
           courses.any((c) => c.courseCode == removed.courseCode)) { return; }
       courses.insert(index.clamp(0, courses.length), removed);
       _markDirty(semesterName);
-      notifyListeners();
+      if (!_disposed) notifyListeners(); // the page may be closed by now
     };
   }
 

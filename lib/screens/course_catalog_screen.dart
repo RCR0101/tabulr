@@ -40,7 +40,7 @@ enum _CatalogOfferingFilter {
   offeredNow('Offered now'),
   notOfferedNow('Not offered now'),
   fresh('New this sem'),
-  neverRecorded('Never recorded');
+  neverRecorded('No past record');
 
   const _CatalogOfferingFilter(this.label);
   final String label;
@@ -484,12 +484,8 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     final noPools = _branch != null && _pools.isEmpty &&
         _poolFilter != _CatalogPoolFilter.all;
 
-    return Column(
-      children: [
-        _controls(context, visible.length, isMobile),
-        const Divider(height: 1),
-        Expanded(
-          child:
+    final filters = _filters(context, visible.length, isMobile);
+    final Widget? instead =
               noPools && _poolsLoading
                   ? const GenericListSkeleton(count: 6)
                   : noPools
@@ -517,30 +513,43 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                     actionLabel: 'Reset filters',
                     onAction: _resetFilters,
                   )
-                  : ListView.builder(
-                    key: PageStorageKey('catalog-${CampusService.campusId}'),
-                    scrollCacheExtent: ScrollCacheExtent.pixels(600),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppDesign.spacingMd,
-                      AppDesign.spacingSm,
-                      AppDesign.spacingMd,
-                      AppDesign.spacingLg,
-                    ),
-                    itemCount: visible.length,
-                    itemBuilder: (context, index) {
-                      final entry = visible[index];
-                      return _courseCard(entry);
-                    },
+                  : null;
+
+    return Column(
+      children: [
+        _searchRow(isMobile),
+        // On a phone they would leave room for two courses, so they scroll away.
+        if (!isMobile) ...[filters, const Divider(height: 1)],
+        Expanded(
+          child: CustomScrollView(
+            key: PageStorageKey('catalog-${CampusService.campusId}'),
+            scrollCacheExtent: ScrollCacheExtent.pixels(600),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              if (isMobile) SliverToBoxAdapter(child: filters),
+              if (instead != null)
+                SliverFillRemaining(hasScrollBody: _poolsLoading && noPools, child: instead)
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDesign.spacingMd,
+                    AppDesign.spacingSm,
+                    AppDesign.spacingMd,
+                    AppDesign.spacingLg,
                   ),
+                  sliver: SliverList.builder(
+                    itemCount: visible.length,
+                    itemBuilder: (context, i) => _courseCard(visible[i]),
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _controls(BuildContext context, int count, bool isMobile) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _searchRow(bool isMobile) {
     final search = AppSearchField(
       controller: _searchController,
       focusNode: _searchFocusNode,
@@ -554,10 +563,30 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
         setState(() => _query = '');
       },
     );
-    final sortPicker = AppDropdown<_CatalogSort>(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDesign.spacingMd,
+        AppDesign.spacingSm + 4,
+        AppDesign.spacingMd,
+        AppDesign.spacingSm + 2,
+      ),
+      child: isMobile
+          ? search
+          : Row(
+            children: [
+              Expanded(child: search),
+              const SizedBox(width: AppDesign.spacingSm),
+              _sortPicker(width: 176, height: 46),
+            ],
+          ),
+    );
+  }
+
+  Widget _sortPicker({required double width, required double height}) =>
+    AppDropdown<_CatalogSort>(
       value: _sort,
-      width: isMobile ? 160 : 176,
-      height: 46,
+      width: width,
+      height: height,
       isExpanded: true,
       icon: const Icon(Icons.sort, size: AppDesign.iconSizeSm),
       items: [
@@ -576,69 +605,73 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       },
     );
 
+  Widget _filters(BuildContext context, int count, bool isMobile) {
+    final scheme = Theme.of(context).colorScheme;
     final branches = branchCodeToName.keys.toList()..sort();
+    final branch = AppDropdown<String?>(
+      value: _branch,
+      width: isMobile ? double.infinity : 250,
+      height: 40,
+      isExpanded: true,
+      hint: const Text(
+        'All branches',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      items: [
+        const DropdownMenuItem<String?>(
+          value: null,
+          child: Text(
+            'All branches',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        for (final code in branches)
+          DropdownMenuItem<String?>(
+            value: code,
+            child: Text(
+              branchLabel(code),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (code) {
+        setState(() {
+          _branch = code;
+          _pools = ElectivePools.empty;
+          if (code == null) _poolFilter = _CatalogPoolFilter.all;
+        });
+        _loadPools();
+      },
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDesign.spacingMd,
-        AppDesign.spacingSm + 4,
+        0,
         AppDesign.spacingMd,
         AppDesign.spacingSm + 2,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: search),
-              const SizedBox(width: AppDesign.spacingSm),
-              sortPicker,
-            ],
-          ),
-          const SizedBox(height: AppDesign.spacingSm + 2),
           Wrap(
             spacing: AppDesign.spacingSm,
             runSpacing: AppDesign.spacingSm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              AppDropdown<String?>(
-                value: _branch,
-                width: isMobile ? double.infinity : 250,
-                height: 40,
-                isExpanded: true,
-                hint: const Text(
-                  'All branches',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                items: [
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(
-                      'All branches (no pool filter)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  for (final code in branches)
-                    DropdownMenuItem<String?>(
-                      value: code,
-                      child: Text(
-                        branchLabel(code),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (code) {
-                  setState(() {
-                    _branch = code;
-                    _pools = ElectivePools.empty;
-                    if (code == null) _poolFilter = _CatalogPoolFilter.all;
-                  });
-                  _loadPools();
-                },
-              ),
+              if (isMobile)
+                Row(
+                  children: [
+                    Expanded(child: branch),
+                    const SizedBox(width: AppDesign.spacingSm),
+                    _sortPicker(width: 140, height: 40),
+                  ],
+                )
+              else
+                branch,
               if (_branch != null)
                 for (final pool in _CatalogPoolFilter.values)
                   ChoiceChip(
@@ -703,7 +736,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       offeringBadge = Text(
         _history.isEmpty
             ? 'Offering history unavailable'
-            : 'Never recorded (${_history.terms.length} tracked sems)',
+            : 'No record in the ${_history.terms.length} semesters we have',
         style: TextStyle(fontSize: 12, color: AppDesign.muted(context)),
       );
     } else {

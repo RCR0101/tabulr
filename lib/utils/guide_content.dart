@@ -238,7 +238,7 @@ final List<GuideSection> guideSections = [
           'Catalog lets you search for courses. My Plan shows the ones you picked, with their exam dates.',
           'Add compulsory courses uses the same semesters as Sample Timetables. For an odd term choose 1-1, 2-1 and so on. For an even term choose 1-2, 2-2 and so on.',
           'Use Undo and Redo to step through edits. On a phone, Save and Register are in the bottom bar.',
-          'Tap a free hour to find sections that fit. Choose a branch to filter by HUEL, DEL, OPEL or CDC. CDC shows the compulsory courses of one semester, which you can change. Drag a class to preview a swap.',
+          'Tap a free hour to find sections that fit. Choose a branch to filter by HUEL, DEL, OPEL or CDC. CDC shows the compulsory courses of one semester, which you can change. Drag a class to preview a swap, or press it to see its other sections and which of them fit.',
           'If you leave with unsaved changes, Tabulr asks first.',
           'If a course is dropped from the official timetable, Tabulr removes it from yours and tells you which one.',
         ],
@@ -300,7 +300,7 @@ final List<GuideSection> guideSections = [
         visuals: [GuideVisual.agenda],
         steps: [
           'Choose Week, Day rows or Agenda. Phones also have Day. Your choice on a phone does not change your computer.',
-          'Change the size from compact to extra large, or choose Fit to see the whole week at once.',
+          'On a computer, change the size from compact to extra large, or choose Fit to see the whole week at once. A phone has Day, Week and Agenda: Week always shows all six days.',
           'If the blocks look crowded, hide the room or the instructor.',
         ],
         keywords: [

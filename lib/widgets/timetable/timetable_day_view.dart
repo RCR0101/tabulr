@@ -12,6 +12,7 @@ import '../../utils/datetime_utils.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
 import '../day_tiles.dart';
+import 'course_colour_scope.dart' show WeekStyle;
 import 'course_palette.dart';
 import 'timetable_agenda.dart';
 import 'timetable_blocks.dart';
@@ -25,6 +26,7 @@ class TimetableDayView extends StatefulWidget {
     this.incompleteSelectionWarnings = const [],
     this.onSlotTap,
     this.onRemoveSection,
+    this.onFreeHour,
     this.now = DateTime.now,
   });
 
@@ -33,6 +35,8 @@ class TimetableDayView extends StatefulWidget {
   final List<String> incompleteSelectionWarnings;
   final void Function(CourseBlock block)? onSlotTap;
   final void Function(String courseCode, String sectionId)? onRemoveSection;
+  /// Opens what can be done with a free hour. Null when only looking.
+  final void Function(DayOfWeek day, int hour)? onFreeHour;
   final DateTime Function() now;
 
   @override
@@ -208,10 +212,37 @@ class _TimetableDayViewState extends State<TimetableDayView> {
     final theme = Theme.of(context);
     final muted = AppDesign.muted(context);
     if (classes.isEmpty) {
+      final none = Text(
+        'No classes on ${getDayName(day)}',
+        style: theme.textTheme.bodyLarge?.copyWith(color: muted),
+      );
+      if (widget.onFreeHour == null) return Center(child: none);
       return Center(
-        child: Text(
-          'No classes on ${getDayName(day)}',
-          style: theme.textTheme.bodyLarge?.copyWith(color: muted),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              none,
+              const SizedBox(height: 6),
+              Text(
+                'Pick an hour to see what fits',
+                style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final h in ScheduleConstants.classHours)
+                    ActionChip(
+                      label: Text(ScheduleConstants.hourLabels[h] ?? ''),
+                      onPressed: () => widget.onFreeHour!(day, h),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -242,6 +273,8 @@ class _TimetableDayViewState extends State<TimetableDayView> {
                 style: theme.textTheme.titleMedium,
               ),
             ),
+            if (first > 1 && !_short)
+              _freeEdge(day, first - 1, 'Free until ${ScheduleConstants.hourLabels[first]}'),
             SizedBox(
               height: top(last + 1),
               child: Row(
@@ -265,7 +298,7 @@ class _TimetableDayViewState extends State<TimetableDayView> {
                                       right: 0,
                                       top: top(block.startHour - free),
                                       height: free * hour,
-                                      child: _free(free),
+                                      child: _free(day, block.startHour - free, free),
                                     ),
                               for (final laid in TimetableBlockMap.layOut(
                                 classes,
@@ -287,11 +320,32 @@ class _TimetableDayViewState extends State<TimetableDayView> {
                 ],
               ),
             ),
+            if (last < ScheduleConstants.classHours.last)
+              _freeEdge(day, last + 1, 'Free after ${ScheduleConstants.hourLabels[last + 1]}'),
           ],
         );
       },
     );
   }
+
+  /// The time before the first class or after the last, on one line. Opens the
+  /// hour beside the class: that one adds no gap.
+  Widget _freeEdge(DayOfWeek day, int hour, String text) =>
+      widget.onFreeHour == null
+          ? const SizedBox.shrink()
+          : Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: MediaQuery.textScalerOf(context).scale(40) + 2,
+              ),
+              child: TextButton.icon(
+                onPressed: () => widget.onFreeHour!(day, hour),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: Text(text),
+              ),
+            ),
+          );
 
   /// When each hour starts, and a mark beside the time it is now. It stays out
   /// of the classes, so it never crosses their words.
@@ -331,9 +385,11 @@ class _TimetableDayViewState extends State<TimetableDayView> {
     );
   }
 
-  Widget _free(int hours) {
+  Widget _free(DayOfWeek day, int from, int hours) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
+    final open = widget.onFreeHour;
+    final avoid = WeekStyle.of(context)?.avoid;
+    final block = Container(
       margin: const EdgeInsets.all(2),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       alignment: Alignment.centerLeft,
@@ -341,10 +397,57 @@ class _TimetableDayViewState extends State<TimetableDayView> {
         color: scheme.onSurface.withValues(alpha: 0.045),
         borderRadius: AppDesign.cardBorderRadius(context),
       ),
-      child: Text(
-        hours == 1 ? '1 hour free' : '$hours hours free',
-        style: TextStyle(fontSize: 12.5, color: AppDesign.muted(context)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              hours == 1 ? '1 hour free' : '$hours hours free',
+              style: TextStyle(fontSize: 12.5, color: AppDesign.muted(context)),
+            ),
+          ),
+          if (open != null)
+            Icon(Icons.add_rounded, size: 18, color: AppDesign.muted(context)),
+        ],
       ),
+    );
+    if (open == null) return block;
+    // Each hour of it is its own button.
+    return Stack(
+      children: [
+        Positioned.fill(child: block),
+        Column(
+          children: [
+            for (var h = from; h < from + hours; h++)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label:
+                      '${getDayName(day)} ${TimeSlotInfo.getHourRangeName([h])} · Free',
+                  excludeSemantics: true,
+                  onTap: () => open(day, h),
+                  child: AppTappable(
+                    onTap: () => open(day, h),
+                    borderRadius: AppDesign.cardBorderRadius(context),
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      alignment: Alignment.topRight,
+                      padding: const EdgeInsets.all(10),
+                      child:
+                          avoid?.contains('${day.name} $h') ?? false
+                              ? Icon(
+                                Icons.block_rounded,
+                                size: 14,
+                                color: scheme.onSurfaceVariant,
+                                semanticLabel: 'Kept free',
+                              )
+                              : null,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 

@@ -168,7 +168,10 @@ class _PracticeState extends State<RegistrationPractice> {
         rows.where((s) => trial.status(Registration.id(s)) == 'open').toList();
     bool capped = false;
     final choices = trial.options(limited: () => capped = true);
-    return Column(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
           'Practice only. Try closing sections, selecting backups and recovering without changing your real week.',
@@ -231,7 +234,7 @@ class _PracticeState extends State<RegistrationPractice> {
                   ListTile(
                     title: Text(plan.changes.map((c) => c.summary).join('\n')),
                     subtitle: Text(
-                      '${plan.collateralChanges.length} other moves',
+                      '${plan.collateralChanges.length} other ${plan.collateralChanges.length == 1 ? 'move' : 'moves'}',
                     ),
                     trailing: const Icon(Icons.arrow_forward),
                     onTap:
@@ -301,6 +304,7 @@ class _PracticeState extends State<RegistrationPractice> {
           child: const Text('Exit practice'),
         ),
       ],
+      ),
     );
   }
 }

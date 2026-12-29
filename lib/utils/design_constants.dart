@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../services/ui/responsive_service.dart';
@@ -40,11 +42,11 @@ class AppDesign {
   static const pillBorderRadius = BorderRadius.all(Radius.circular(999));
 
   /// Grid blocks, dashed alternatives and drag previews share the same curve.
-  /// Keep flat sides on the shortest one-hour blocks.
-  static BorderRadius blockBorderRadius(BuildContext context, {double? height}) {
+  /// Keep flat sides on the shortest one-hour blocks and the thinnest lanes.
+  static BorderRadius blockBorderRadius(BuildContext context, {double? height, double? width}) {
     final radius = ThemeGeometry.of(context).cardRadius * .75;
     return BorderRadius.circular(
-      radius.clamp(4.0, height != null && height < 44 ? 6.0 : 12.0),
+      radius.clamp(4.0, min(height ?? 44, width ?? 44) < 44 ? 6.0 : 12.0),
     );
   }
 
@@ -405,6 +407,9 @@ class AppDesign {
 }
 
 extension AppMotion on Widget {
+  static bool get _reduceMotion => WidgetsBinding
+      .instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+
   /// Fade + slide up — default entry for cards, list items, panels.
   Widget motionEntry({
     Duration? duration,
@@ -412,6 +417,7 @@ extension AppMotion on Widget {
     Curve? curve,
     double slideOffset = 16,
   }) {
+    if (_reduceMotion) return this;
     return animate(delay: delay)
         .fadeIn(
           duration: duration ?? AppDesign.motionStandard,
@@ -427,6 +433,7 @@ extension AppMotion on Widget {
 
   /// Quick fade — for content swaps, tab changes, overlays.
   Widget motionFadeIn({Duration? duration, Duration? delay}) {
+    if (_reduceMotion) return this;
     return animate(delay: delay).fadeIn(
       duration: duration ?? AppDesign.motionFast,
       curve: AppDesign.curveStandard,

@@ -22,6 +22,10 @@ extension _EditorPalette on HomeScreenState {
     }
 
     if (await chooseShare(context, tt) != true || !mounted) return;
+    // The link shows what is saved. Saving here first also keeps this from
+    // racing a save that is still under way.
+    if ((hasUnsavedChanges || isSaving) && !await saveTimetable()) return;
+    if (!mounted || currentTimetable != tt) return;
     // Assign a persistent shareId if this timetable doesn't have one yet
     if (tt.shareId == null) {
       try {

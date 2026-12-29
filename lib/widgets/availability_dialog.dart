@@ -31,7 +31,12 @@ class _SharingState extends State<_SharingOptions> {
     setState(() => busy = true);
     try {
       if (link == null) {
-        final until = DateTime.now().add(Duration(days: duration));
+        // The server allows 30 days by its own clock; this device's may be ahead.
+        final until = DateTime.now().add(
+          duration == 30
+              ? const Duration(days: 29, hours: 12)
+              : Duration(days: duration),
+        );
         final code = await Availability.publish(widget.week, days, until);
         links.insert(0, SharedLink(LinkKind.availability, code, 'Availability only', expires: until));
       } else {

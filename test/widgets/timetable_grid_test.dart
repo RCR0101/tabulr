@@ -206,6 +206,39 @@ void main() {
       expect(position.maxScrollExtent, greaterThan(0.0));
     });
 
+    for (final width in [320.0, 390.0]) {
+      testWidgets('a ${width.toInt()} px phone sees all six days at once, clash and all',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        addTearDown(() => tester.pumpWidget(const SizedBox()));
+        await tester.pumpWidget(harness(
+          [...fullWeek(), slot(day: DayOfWeek.S, hours: [7], code: 'HSS F235')],
+          size: TimetableSize.fit,
+          panel: Size(width - 16, 520),
+        ));
+        expect(tester.takeException(), isNull);
+        expect(horizontalScrollViews(), findsNothing);
+        for (final day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
+          final at = tester.getRect(find.text(day));
+          expect(at.right, lessThanOrEqualTo(width - 16), reason: day);
+        }
+        // Saturday's two share its width, and still say which they are.
+        for (final code in ['CS F115', 'HSS F235']) {
+          final drawn = tester.getRect(find.text(code));
+          expect(drawn.height, greaterThan(28), reason: '$code reads along the tile');
+        }
+      });
+    }
+
+    testWidgets('one clash does not push Friday off a laptop screen', (tester) async {
+      await pumpDesktop(tester, harness([
+        ...fullWeek(), slot(code: 'HSS F235', day: DayOfWeek.M, hours: const [2]),
+      ], panel: const Size(760, 700)));
+      expect(horizontalScrollViews(), findsNothing);
+    });
+
     testWidgets('falls back to horizontal scrolling on a phone-width panel',
         (tester) async {
       tester.view.physicalSize = const Size(390, 780);

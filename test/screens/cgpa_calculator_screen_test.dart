@@ -94,6 +94,23 @@ void main() {
     });
   }
 
+  testWidgets('the only semester left offers no delete', (tester) async {
+    usePreviewSurface(tester, const Size(2400, 1700));
+    final cgpa = MockCGPAService();
+    when(() => cgpa.listProfiles()).thenAnswer((_) async => const []);
+    when(() => cgpa.prefetch()).thenAnswer((_) async {});
+    when(() => cgpa.loadAllCGPAData()).thenAnswer(
+      (_) async => CGPAData(semesters: {'1-1': _semester('1-1', ['A'])}),
+    );
+    CGPACalculatorScreen.controllerForTest = () => createTestController(cgpaService: cgpa);
+    await tester.pumpWidget(const MaterialApp(home: CGPACalculatorScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Course 0 of 1-1'), findsOneWidget);
+    expect(find.byTooltip('Remove 1-1'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 30));
+  });
+
   testWidgets('a phone reaches any semester in one step, in the same order everywhere', (tester) async {
     usePreviewSurface(tester, const Size(780, 1688));
     final cgpa = MockCGPAService();

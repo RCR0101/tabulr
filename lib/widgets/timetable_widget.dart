@@ -23,6 +23,7 @@ import 'timetable/timetable_agenda.dart';
 import 'timetable/timetable_day_view.dart';
 import 'timetable/timetable_blocks.dart';
 import 'timetable/timetable_grid.dart';
+import 'timetable/week_tools.dart';
 
 export '../models/timetable_display.dart';
 
@@ -232,14 +233,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   /// Density, plus the "show all hours" escape hatch. Fit is listed first
   /// because seeing the whole week at once is the common request.
   Widget _buildDensityMenu(BuildContext context, {required bool compact}) {
-    final sizes =
-        _isMobile
-            ? const [
-              TimetableSize.fit,
-              TimetableSize.compact,
-              TimetableSize.medium,
-            ]
-            : TimetableSize.values;
+    const sizes = TimetableSize.values;
 
     return PopupMenuButton<String>(
       clipBehavior: Clip.antiAlias,
@@ -442,10 +436,9 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     );
   }
 
-  Widget _buildLayoutMenu(BuildContext context, {required bool compact}) {
-    // Hours-as-columns needs twelve columns; on a phone that is unusable, so
-    // the agenda takes its place there.
-    final layouts =
+  // Hours-as-columns needs twelve columns; on a phone that is unusable, so the
+  // agenda takes its place there.
+  List<TimetableLayout> get _layouts =>
         _isMobile
             ? [
               if (ResponsiveService.isMobile(context)) TimetableLayout.day,
@@ -458,6 +451,8 @@ class _TimetableWidgetState extends State<TimetableWidget> {
               TimetableLayout.agenda,
             ];
 
+  Widget _buildLayoutMenu(BuildContext context, {required bool compact}) {
+    final layouts = _layouts;
     return PopupMenuButton<TimetableLayout>(
       clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.buttonBorderRadius(context),
@@ -701,8 +696,64 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     ];
   }
 
+  /// Undo, redo and the view, in words. Everything else is in the editor menu.
+  Widget _buildPhoneBar(BuildContext context) => Row(
+    children: [
+      if (widget.onUndo != null) ...[
+        IconButton(
+          onPressed: widget.canUndo ? widget.onUndo : null,
+          icon: const Icon(Icons.undo_rounded, size: 20),
+          tooltip: 'Undo',
+        ),
+        IconButton(
+          onPressed: widget.canRedo ? widget.onRedo : null,
+          icon: const Icon(Icons.redo_rounded, size: 20),
+          tooltip: 'Redo',
+        ),
+      ],
+      const SizedBox(width: 4),
+      Expanded(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          reverse: true,
+          child: SegmentedButton<TimetableLayout>(
+            showSelectedIcon: false,
+            segments: [
+              for (final layout in _layouts)
+                ButtonSegment(value: layout, label: Text(layout.label)),
+            ],
+            selected: {
+              _layouts.contains(widget.layout)
+                  ? widget.layout
+                  : TimetableLayout.vertical,
+            },
+            onSelectionChanged:
+                widget.onLayoutChanged == null
+                    ? null
+                    : (picked) {
+                      ResponsiveService.triggerSelectionFeedback(context);
+                      widget.onLayoutChanged!(picked.first);
+                    },
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              padding: WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 14),
+              ),
+              textStyle: WidgetStatePropertyAll(
+                TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
   Widget _buildAppBar() {
-    if (widget.isForExport || widget.readOnly) {
+    if (widget.isForExport ||
+        widget.readOnly ||
+        // Only being looked at, so there is nothing to put in it.
+        (_isMobile && widget.onLayoutChanged == null && widget.onUndo == null)) {
       return const SizedBox.shrink();
     }
     final scheme = Theme.of(context).colorScheme;
@@ -718,7 +769,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: LayoutBuilder(
+        child: _isMobile ? _buildPhoneBar(context) : LayoutBuilder(
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(1);
             final fullBreakpoint =
@@ -901,6 +952,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         incompleteSelectionWarnings: widget.incompleteSelectionWarnings,
         onSlotTap: _showBlockDetail,
         onRemoveSection: widget.onRemoveSection,
+        onFreeHour: widget.readOnly ? null : WeekTools.of(context)?.slot,
       );
     }
     if (_isAgenda) {
@@ -917,7 +969,11 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       child: TimetableGrid(
         slots: widget.timetableSlots,
         layout: widget.layout,
-        size: widget.size,
+        // A phone's week is the whole week; Day has the details.
+        size:
+            _isMobile
+                ? TimetableSize.fit
+                : widget.size,
         palette: palette,
         showAllHours: widget.comparisonPalette != null || _showAllHours,
         visibleFields: _visibleFields,
@@ -944,7 +1000,10 @@ class _TimetableWidgetState extends State<TimetableWidget> {
 
     AppDialog.sheet<void>(
       context: context,
-      isScrollControlled: false,
+      // As tall as it needs, for a course with many sections.
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .85,
+      ),
       builder:
           (sheetContext) => _buildBlockDetails(
             block,
@@ -1053,6 +1112,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                 tone: NoticeTone.warning,
               ),
             ],
+            if (course != null) ..._otherSections(block, course, onClose, sheet),
             if (course != null && widget.campusCode != null)
               CourseExamActions(course: course, campus: widget.campusCode!),
             if (widget.onRemoveSection != null) ...[
@@ -1083,6 +1143,89 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         ),
       ),
     );
+  }
+
+  /// The course's other sections of this kind, each saying whether it fits.
+  /// Pressing one shows the new week before anything changes.
+  List<Widget> _otherSections(
+    CourseBlock block,
+    Course course,
+    VoidCallback onClose,
+    bool sheet,
+  ) {
+    final onSwitch = widget.onSwitchSection;
+    final chosen = widget.selectedSections;
+    final own =
+        course.sections
+            .where((s) => s.sectionId == block.slot.sectionId)
+            .firstOrNull;
+    if (onSwitch == null || chosen == null || own == null || widget.readOnly) {
+      return const [];
+    }
+    final others = [
+      for (final s in course.sections)
+        // Without times there is no telling whether it fits.
+        if (s.type == own.type &&
+            s.sectionId != own.sectionId &&
+            !s.isUnscheduled)
+          s,
+    ];
+    if (others.isEmpty) return const [];
+    final rest = [
+      for (final s in chosen)
+        if (s.courseCode != course.courseCode || s.section.type != own.type) s,
+    ];
+    final scheme = Theme.of(context).colorScheme;
+    final rows = [
+      for (final s in others)
+        (
+          section: s,
+          clash: {
+            for (final other in rest)
+              if (other.section.schedule.any(
+                (a) => s.schedule.any(
+                  (b) =>
+                      a.days.any(b.days.contains) &&
+                      a.hours.any(b.hours.contains),
+                ),
+              ))
+                other.courseCode,
+          },
+        ),
+    ]..sort((a, b) => a.clash.length.compareTo(b.clash.length));
+    return [
+      const SizedBox(height: 18),
+      Text('Other sections', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 4),
+      for (final (:section, :clash) in rows)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(
+            '${section.sectionId}  ·  ${TimeSlotInfo.getFormattedSchedule(section.schedule)}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text.rich(
+            TextSpan(
+              text: section.instructor.isEmpty ? '' : '${section.instructor}  ·  ',
+              children: [
+                clash.isEmpty
+                    ? const TextSpan(text: 'Fits')
+                    : TextSpan(
+                      text: 'Clashes with ${clash.join(', ')}',
+                      style: TextStyle(color: AppDesign.danger(context)),
+                    ),
+              ],
+            ),
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          trailing: const Icon(Icons.swap_horiz_rounded, size: 20),
+          onTap: () {
+            if (sheet) onClose();
+            onSwitch(course.courseCode, section.sectionId);
+          },
+        ),
+    ];
   }
 
   Widget _detailRow(IconData icon, String text, ColorScheme scheme, {String? copy}) {

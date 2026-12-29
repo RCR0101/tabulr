@@ -11,6 +11,7 @@ import 'package:timetable_maker/main.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/utils/app_routes.dart';
 
 import '../helpers/fake_path_provider.dart';
 
@@ -71,6 +72,28 @@ void main() {
     await wait(tester);
     expect(cleared, 1);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pages of the last account close when it leaves, or another takes over', (tester) async {
+    final other = _User();
+    when(() => other.email).thenReturn('y@hyderabad.bits-pilani.ac.in');
+    when(() => other.uid).thenReturn('v');
+    for (final next in [null, other]) {
+      await tester.pumpWidget(MaterialApp(navigatorKey: AppRoutes.navigatorKey, home: const AuthWrapper()));
+      await wait(tester);
+      events.add(user);
+      await wait(tester);
+      final navigator = AppRoutes.navigatorKey.currentState!;
+      navigator.push(MaterialPageRoute<void>(builder: (_) => const Text('My timetable')));
+      expect(navigator.canPop(), isTrue);
+      events.add(user); // the same account again closes nothing
+      await wait(tester);
+      expect(navigator.canPop(), isTrue);
+      events.add(next);
+      await wait(tester);
+      expect(navigator.canPop(), isFalse, reason: 'next: $next');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets("settings that didn't load don't reset the theme", (tester) async {

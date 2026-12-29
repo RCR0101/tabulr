@@ -5,6 +5,7 @@ import 'package:timetable_maker/widgets/command_palette.dart';
 import 'package:timetable_maker/widgets/courses_tab_widget.dart';
 import 'package:timetable_maker/widgets/quick_replace_view.dart';
 import 'package:timetable_maker/widgets/search_filter_widget.dart';
+import 'package:timetable_maker/widgets/tutorial_service.dart';
 import 'package:timetable_maker/services/core/timetable_repair_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 
@@ -29,6 +30,7 @@ import 'package:timetable_maker/services/core/timetable_editor_controller.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
 import 'package:timetable_maker/services/data/course_data_service.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
+import 'package:timetable_maker/services/data/server_reads.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
 
@@ -151,6 +153,166 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Midsems'), findsOneWidget);
       expect(find.text('Same time'), findsOneWidget);
+    });
+  });
+
+  testWidgets('sharing saves first, and stops if that fails', (tester) async {
+    final auth = _Auth();
+    final user = _User();
+    when(() => user.uid).thenReturn('u');
+    when(() => user.email).thenReturn('x@hyderabad.bits-pilani.ac.in');
+    when(() => auth.currentUser).thenReturn(user);
+    AuthService().authForTest = auth;
+    final (:editor, :tt, :service, dirty: _) = await open(tester);
+    editor.addSection('A F111', 'L1');
+    await tester.pumpAndSettle();
+    for (final works in [false, true]) {
+      await tester.tap(find.byKey(TutorialKeys.shareButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Full timetable'));
+      await tester.pumpAndSettle();
+      final before = service.saved.length;
+      await tester.tap(find.text('Share full week'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(service.saved.length, before + 1);
+      expect(service.saved.last.shareId, isNull, reason: 'the edits go first, then the link');
+      works ? service.finish(TimetableSaveOutcome.synced) : service.fail();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      if (!works) {
+        Navigator.of(editor.context).pop(); // the message about the failed save
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(service.saved.last.shareId, isNotNull);
+    expect(service.saved.length, 3, reason: 'a save that failed made no link');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
+    ConnectionWatch.resetForTest(); // no server here, so it keeps asking
+  });
+
+  group('on a phone', () {
+    Future<Timetable> phone(WidgetTester tester, {List<String> picks = const ['A F111']}) async {
+      final offered = courses();
+      final tt = makeTimetable(courses: offered, selectedSections: [
+        for (final c in offered)
+          if (picks.contains(c.courseCode))
+            makeSelectedSection(courseCode: c.courseCode, section: c.sections.first),
+      ]);
+      tester.view.physicalSize = const Size(390, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: tt, timetableService: _Service())));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mon'));
+      await tester.pumpAndSettle();
+      return tt;
+    }
+
+    testWidgets('a class lists its other sections, and switches after a look', (tester) async {
+      final tt = await phone(tester);
+      await tester.tap(find.text('A F111 L1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Other sections'), findsOneWidget);
+      expect(find.textContaining('Fits'), findsOneWidget);
+      await tester.tap(find.textContaining('L2  ·  '));
+      await tester.pumpAndSettle();
+      expect(on(tt), ['A F111 L1'], reason: 'nothing changes before the preview is accepted');
+      await tester.tap(find.text('Use this week'));
+      await tester.pumpAndSettle();
+      expect(on(tt), ['A F111 L2']);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a section that clashes says with what', (tester) async {
+      final offered = courses();
+      final tt = makeTimetable(courses: offered, selectedSections: [
+        makeSelectedSection(courseCode: 'A F111', sectionId: 'L2', section: offered[0].sections[1]),
+        makeSelectedSection(courseCode: 'B F111', section: offered[1].sections.first),
+      ]);
+      tester.view.physicalSize = const Size(390, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: tt, timetableService: _Service())));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mon'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A F111 L2'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Clashes with B F111'), findsOneWidget);
+    });
+
+    testWidgets('free time opens what fits, in a gap, after class and on an empty day', (tester) async {
+      await phone(tester);
+      await tester.tap(find.text('Free after 9AM'));
+      await tester.pumpAndSettle();
+      expect(find.text('Monday'), findsOneWidget);
+      expect(find.byTooltip('Prefer this hour free'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sat'));
+      await tester.pumpAndSettle();
+      expect(find.text('No classes on Saturday'), findsOneWidget);
+      await tester.tap(find.text('10AM'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saturday'), findsOneWidget);
+      expect(find.byTooltip('Prefer this hour free'), findsOneWidget);
+    });
+
+    testWidgets('removing a class says so, and Undo brings it back', (tester) async {
+      final tt = await phone(tester);
+      toasts.clear();
+      await tester.tap(find.byTooltip('Remove A F111 L1'));
+      await tester.pumpAndSettle();
+      expect(on(tt), isEmpty);
+      expect(toasts.last.message, 'Removed A F111 L1');
+      toasts.last.action!();
+      await tester.pumpAndSettle();
+      expect(on(tt), ['A F111 L1']);
+
+      // Undo in an old message must not take back something newer.
+      await tester.tap(find.byTooltip('Remove A F111 L1'));
+      await tester.pumpAndSettle();
+      final old = toasts.last.action!;
+      final editor = tester.state<HomeScreenState>(find.byType(HomeScreen));
+      editor.addSection('B F111', 'L1');
+      await tester.pumpAndSettle();
+      old();
+      await tester.pumpAndSettle();
+      expect(on(tt), ['B F111 L1']);
+    });
+
+    testWidgets('day, week and agenda are in words, and one menu has the rest', (tester) async {
+      await phone(tester);
+      for (final view in ['Week', 'Agenda', 'Day']) {
+        expect(find.text(view).hitTestable(), findsOneWidget);
+      }
+      expect(find.byIcon(Icons.more_horiz_rounded), findsOneWidget);
+      await tester.tap(find.byTooltip('Editor menu'));
+      await tester.pumpAndSettle();
+      for (final entry in [
+        'Add compulsory courses', 'Timetable stats', 'Week preferences', 'Versions & changes',
+        'Share timetable', 'Export image', 'Export calendar', 'Export .tt file', 'Import .tt file',
+        'Units', 'Credit hours', 'Allow section clashes', 'Allow exam clashes',
+        'Allow going over the unit limit', 'About this editor', 'Clear timetable',
+      ]) {
+        expect(find.text(entry), findsOneWidget, reason: entry);
+      }
+      final editor = tester.state<HomeScreenState>(find.byType(HomeScreen));
+      expect(editor.allowSectionClash, isFalse);
+      await tester.ensureVisible(find.text('Allow section clashes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Allow section clashes'));
+      await tester.pumpAndSettle();
+      expect(editor.allowSectionClash, isTrue);
+      await tester.ensureVisible(find.text('Timetable stats'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Timetable stats'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('in class'), findsOneWidget);
     });
   });
 
@@ -646,12 +808,16 @@ void main() {
 /// The real rules for adding and removing, with a save the test finishes.
 class _Service extends Mock implements TimetableService {
   Completer<TimetableSaveOutcome>? _save;
+  final saved = <Timetable>[];
 
   void finish(TimetableSaveOutcome outcome) => _save!.complete(outcome);
   void fail() => _save!.completeError(StateError('disk full'));
 
   @override
-  Future<TimetableSaveOutcome> saveTimetable(Timetable timetable) => (_save = Completer()).future;
+  Future<TimetableSaveOutcome> saveTimetable(Timetable timetable) {
+    saved.add(timetable);
+    return (_save = Completer()).future;
+  }
 
   @override
   AddSectionCheck addSectionWithoutSaving(
@@ -682,3 +848,4 @@ class _Service extends Mock implements TimetableService {
 }
 
 class _Auth extends Mock implements FirebaseAuth {}
+class _User extends Mock implements User {}

@@ -51,21 +51,159 @@ extension _EditorToolbar on HomeScreenState {
     );
   }
 
-  List<PopupMenuEntry<String>> _exportEntries({required bool compact}) {
+  /// A stray tap on a class's cross is easy on a phone, so it says what went.
+  void _removeWithUndo(String courseCode, String sectionId) {
+    removeSection(courseCode, sectionId);
+    final revision = editor.selectionRevision.value;
+    ToastService.showInfo(
+      'Removed $courseCode $sectionId',
+      actionLabel: 'Undo',
+      onAction: () {
+        // Something else has changed since: Undo would take that back instead.
+        if (mounted && editor.selectionRevision.value == revision) undo();
+      },
+    );
+  }
+
+  List<PopupMenuEntry<String>> _exportEntries() {
     final files = [
       _menuRow('import_tt', Icons.file_download_outlined, 'Import .tt file'),
       _menuRow('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
     ];
     return [
-      if (compact) ...files,
       _menuRow('export_ics', Icons.calendar_today_outlined,
-          compact ? 'Export calendar' : 'Export calendar (.ics)'),
+          'Export calendar (.ics)'),
       if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
         _menuRow('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
       _menuRow('export_png', Icons.image_outlined,
-          compact ? 'Export image' : 'Export image (.png)'),
-      if (!compact) ...[const PopupMenuDivider(), ...files],
+          'Export image (.png)'),
+      const PopupMenuDivider(),
+      ...files,
     ];
+  }
+
+  /// Everything about this timetable on a phone, in one sheet and in groups.
+  Future<void> _showPhoneMenu() async {
+    final tt = currentTimetable;
+    if (tt == null) return;
+    final chosen = await AppDialog.sheet<String>(
+      context: context,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .88,
+      ),
+      builder: (sheet) {
+        final theme = Theme.of(sheet);
+        Widget heading(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+          child: Text(
+            text,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        );
+        Widget row(String value, IconData icon, String title, {Color? color}) =>
+            ListTile(
+              dense: true,
+              minTileHeight: 46,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              leading: Icon(icon, size: 21, color: color),
+              title: Text(title, style: TextStyle(fontSize: 15, color: color)),
+              onTap: () => Navigator.pop(sheet, value),
+            );
+        final filled = tt.selectedSections.isNotEmpty;
+        return StatefulBuilder(
+          builder: (sheet, update) {
+            Widget allow(TimetableBypass bypass, String title, bool on) =>
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                  title: Text(title, style: const TextStyle(fontSize: 15)),
+                  value: on,
+                  // Refused: it stays put, and the editor says why.
+                  onChanged: (v) {
+                    if (setBypassAllowed(bypass, v)) update(() {});
+                  },
+                );
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  heading('This timetable'),
+                  row('compulsory', Icons.school_outlined, 'Add compulsory courses'),
+                  if (filled)
+                    row('stats', Icons.insights_outlined, 'Timetable stats'),
+                  row('preferences', Icons.grid_on_outlined, 'Week preferences'),
+                  row('versions', Icons.history, 'Versions & changes'),
+                  heading('Share and export'),
+                  row('share', Icons.ios_share_rounded, 'Share timetable'),
+                  row('export_png', Icons.image_outlined, 'Export image'),
+                  if (authService.isAuthenticated &&
+                      !ConfigService().calendarFeedsOff)
+                    row('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
+                  row('export_ics', Icons.calendar_today_outlined, 'Export calendar'),
+                  row('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
+                  row('import_tt', Icons.file_download_outlined, 'Import .tt file'),
+                  heading('Rules'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+                    child: SegmentedButton<CreditBasis>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: CreditBasis.units,
+                          label: Text('Units'),
+                          tooltip: 'Units: 2025 batch and earlier',
+                        ),
+                        ButtonSegment(
+                          value: CreditBasis.hours,
+                          label: Text('Credit hours'),
+                          tooltip: 'Credit hours: 2026 batch onwards',
+                        ),
+                      ],
+                      selected: {creditBasis},
+                      onSelectionChanged: (picked) {
+                        setCreditBasis(picked.first);
+                        update(() {});
+                      },
+                    ),
+                  ),
+                  allow(TimetableBypass.sectionClash, 'Allow section clashes', allowSectionClash),
+                  allow(TimetableBypass.examClash, 'Allow exam clashes', allowExamClash),
+                  allow(TimetableBypass.creditLimit, 'Allow going over the unit limit', allowCreditBypass),
+                  heading('More'),
+                  for (final info in AppTools.editorMenu)
+                    row(info.tool.name, info.icon, info.label),
+                  row('page_info', Icons.info_outline_rounded, 'About this editor'),
+                  // Everyone else has these one page back, under More.
+                  if (authService.isGuest) ...[
+                    row('appearance', Icons.palette_outlined, 'Appearance'),
+                    row('sign_in', Icons.login_rounded, 'Sign in'),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                    child: CampusSelectorWidget(
+                      key: TutorialKeys.campusSelector,
+                      confirmSwitch: () => confirmCampusSwitch(),
+                      onCampusChanged: (campus) {
+                        Navigator.pop(sheet);
+                        onCampusChanged(campus);
+                      },
+                    ),
+                  ),
+                  if (filled)
+                    row('clear', Icons.clear_all_rounded, 'Clear timetable',
+                        color: theme.colorScheme.error),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (chosen != null && mounted) _handleEditorMenu(chosen);
   }
 
   void _handleEditorMenu(String value) {
@@ -77,6 +215,8 @@ extension _EditorToolbar on HomeScreenState {
     switch (value) {
       case 'preferences': weekTools.currentState?.customize(); break;
       case 'versions': _history(); break;
+      case 'compulsory': autoLoadCDCs(); break;
+      case 'stats': _showStatsSheet(context); break;
       case 'clear': clearTimetable(); break;
       case 'share':
         shareTimetable();
@@ -172,7 +312,7 @@ extension _EditorToolbar on HomeScreenState {
           icon: const Icon(Icons.download_rounded),
           tooltip: 'Export & calendar sync',
           onSelected: _handleEditorMenu,
-          itemBuilder: (_) => _exportEntries(compact: false),
+          itemBuilder: (_) => _exportEntries(),
         ),
         IconButton(
           key: TutorialKeys.shareButton,
@@ -181,21 +321,26 @@ extension _EditorToolbar on HomeScreenState {
           tooltip: 'Share timetable',
         ),
       ],
-      PopupMenuButton<String>(clipBehavior: Clip.antiAlias,
+      if (isCompactLayout)
+        IconButton(
+          key: TutorialKeys.toolsMenu,
+          tooltip: 'Editor menu',
+          icon: Badge(
+            isLabelVisible:
+                allowExamClash || allowSectionClash || allowCreditBypass,
+            smallSize: 8,
+            backgroundColor: Theme.of(context).colorScheme.error,
+            child: const Icon(Icons.more_horiz_rounded),
+          ),
+          onPressed: _showPhoneMenu,
+        )
+      else PopupMenuButton<String>(clipBehavior: Clip.antiAlias,
         key: TutorialKeys.toolsMenu,
         icon: const Icon(Icons.more_horiz_rounded),
         tooltip: 'Editor menu',
         onSelected: _handleEditorMenu,
         itemBuilder:
             (context) => [
-              if (isCompactLayout) ...[
-                CampusSelectorWidget.menuEntry<String>(
-                  context,
-                  confirmSwitch: () => confirmCampusSwitch(),
-                  onCampusChanged: onCampusChanged,
-                ),
-                _menuRow('share', Icons.ios_share_rounded, 'Share timetable'),
-              ],
               _menuRow('preferences',Icons.grid_on_outlined,'Week preferences'),
               _menuRow('versions', Icons.history, 'Versions & changes'),
               _menuRow('page_info', Icons.info_outline_rounded, 'About this editor'),
@@ -208,10 +353,6 @@ extension _EditorToolbar on HomeScreenState {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-              if (isCompactLayout) ...[
-                const PopupMenuDivider(),
-                ..._exportEntries(compact: true),
-              ],
               // Everyone else has these one page back, in the sidebar.
               if (authService.isGuest) ...[
                 const PopupMenuDivider(),

@@ -65,6 +65,18 @@ class _DownDoc extends Fake implements DocumentReference<Map<String, dynamic>> {
       path == db.up?.path ? db.up!.get() : db.fail();
 }
 
+/// The timetable changed on the server between being read and being written.
+class _Beaten extends Fake implements FirebaseFirestore {
+  _Beaten(this.db);
+  final FirebaseFirestore db;
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String path) => db.collection(path);
+  @override
+  DocumentReference<Map<String, dynamic>> doc(String path) => db.doc(path);
+  @override
+  Future<T> runTransaction<T>(TransactionHandler<T> handler, {Duration timeout = Duration.zero, int maxAttempts = 5}) async => false as T;
+}
+
 /// What a returning student sees when the server is down or out of quota: on
 /// the web nothing of Firestore's own survives a reload.
 void main() {
@@ -202,6 +214,16 @@ void main() {
     await AuthService().forgetAccount();
     reload(_Down('resource-exhausted'));
     await expectLater(service.getAllTimetables(), throwsA(anything));
+  });
+
+  test('a timetable still opens when another tab saves it at the same moment', () async {
+    final open = await visit(section: 'L1');
+    await catalogue('v2', ['L2']);
+    reload(_Beaten(db));
+    courses.firestoreForTest = db;
+    titles.firestoreForTest = db;
+    final fresh = await service.getTimetableById(open.id);
+    expect(fresh!.reconciliation!.hasChanges, isTrue);
   });
 
   test('a new course list is not mistaken for another device', () async {
