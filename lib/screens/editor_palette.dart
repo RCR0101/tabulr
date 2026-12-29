@@ -66,7 +66,10 @@ extension _EditorPalette on HomeScreenState {
 
   void _register() {
     if (currentTimetable == null) return;
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => RegistrationScreen(editor:editor)))
+    Navigator.push(context, MaterialPageRoute<void>(
+      builder: (_) => RegistrationScreen(editor:editor),
+      settings: RouteSettings(name: AppRoutes.registrationPath(currentTimetable!.id)),
+    ))
         .then((_) => weekTools.currentState?.reload());
   }
 

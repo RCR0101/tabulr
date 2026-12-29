@@ -16,7 +16,7 @@ class FadeSlidePageRoute<T> extends PageRouteBuilder<T> {
 /// Opens a timetable from its card with composited transforms only.
 class ExpandPageRoute<T> extends PageRouteBuilder<T> {
   final Widget page;
-  ExpandPageRoute({required this.page})
+  ExpandPageRoute({required this.page, super.settings})
     : super(
         pageBuilder: (context, animation, secondaryAnimation) => page,
         transitionDuration: AppDesign.motionEmphasized,

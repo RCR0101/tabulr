@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../constants/app_constants.dart';
 import '../../models/course.dart';
 import '../../models/timetable.dart';
+import '../../services/ui/responsive_service.dart';
 import '../../utils/datetime_utils.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
@@ -44,6 +45,9 @@ class _TimetableDayViewState extends State<TimetableDayView> {
   late final _controller = PageController(initialPage: _page);
   late final Timer _ticker;
 
+  /// A phone on its side: the classes need the height more.
+  bool get _short => ResponsiveService.isShort(context);
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +63,21 @@ class _TimetableDayViewState extends State<TimetableDayView> {
     _ticker.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  ClashSpot? _spot;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final spot = SwapHighlight.spotOf(context);
+    if (spot == _spot) return;
+    _spot = spot;
+    if (spot == null) return;
+    // After this frame: the pages can't turn while they are being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _goTo(spot.day.index);
+    });
   }
 
   void _goTo(int page) {
@@ -133,7 +152,7 @@ class _TimetableDayViewState extends State<TimetableDayView> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _goTo(day.index),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: _short ? 36 : 48),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? scheme.primaryContainer : null,
@@ -157,8 +176,8 @@ class _TimetableDayViewState extends State<TimetableDayView> {
                   color: color,
                 ),
               ),
-              const SizedBox(height: 4),
-              DayTiles(
+              if (!_short) const SizedBox(height: 4),
+              if (!_short) DayTiles(
                 spans: [
                   for (final b in classes)
                     (
@@ -215,7 +234,8 @@ class _TimetableDayViewState extends State<TimetableDayView> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 24),
           children: [
-            Padding(
+            // The strip above already says which day.
+            if (!_short) Padding(
               padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
               child: Text(
                 '${getDayName(day)} · ${_count(classes.length)}',
@@ -328,18 +348,20 @@ class _TimetableDayViewState extends State<TimetableDayView> {
     );
   }
 
-  Widget _tile(CourseBlock block, DateTime? now, CourseBlock? next) =>
-      DayClassTile(
+  Widget _tile(CourseBlock block, DateTime? now, CourseBlock? next) {
+    final lit = SwapHighlight.tagOf(context, block);
+    return SwapHighlight.anchor(context, block, DayClassTile(
         block: block,
         color: widget.palette.colorFor(block.slot.courseCode),
-        tag: SwapHighlight.contains(context, block) ? 'Moved' :
+        // Two clashing classes are half as wide: a tag would hide their codes.
+        tag: lit == 'Moved' ? lit : (
             now == null
                 ? null
                 : _start(block) <= _minutes(now) && _minutes(now) < _end(block)
                 ? 'Now'
                 : identical(block, next)
                 ? 'Next'
-                : null,
+                : null),
         hasWarning: widget.incompleteSelectionWarnings.any(
           (w) => w.startsWith(block.slot.courseCode),
         ),
@@ -352,7 +374,8 @@ class _TimetableDayViewState extends State<TimetableDayView> {
                   block.slot.courseCode,
                   block.slot.sectionId,
                 ),
-      );
+      ));
+  }
 
   /// Free hours before class [i], measured from the latest class to end so far:
   /// with a clash on the day, that is not always the one listed above it.

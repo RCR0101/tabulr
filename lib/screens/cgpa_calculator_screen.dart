@@ -480,17 +480,18 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
       final parsed = await PerformanceSheetParser.parse(file.bytes!);
 
-      if (mounted) Navigator.of(context).pop();
+      if (!mounted) return;
+      Navigator.of(context).pop();
 
       if (parsed.totalCourses == 0) {
-        _showErrorDialog(
+        ErrorDialog.show(
+          context,
           'Could not find any courses in the PDF.\n'
           '${parsed.warnings.isNotEmpty ? 'Warnings: ${parsed.warnings.join(", ")}' : ''}',
+          translate: false,
         );
         return;
       }
-
-      if (!mounted) return;
 
       final confirmed = await AppDialog.open<bool>(
         context: context,

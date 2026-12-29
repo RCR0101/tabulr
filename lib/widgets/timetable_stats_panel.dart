@@ -23,6 +23,7 @@ Future<void> showTimetableStats(
   required Timetable? Function() timetable,
   Listenable? revision,
   bool canSwitch = true,
+  bool exams = false,
   void Function(String courseCode, String sectionId)? onSwitch,
   VoidCallback? onUndo,
   VoidCallback? onReplaceCourse,
@@ -43,6 +44,7 @@ Future<void> showTimetableStats(
         return TimetableStatsPanel(
           timetable: tt,
           canSwitch: canSwitch,
+          exams: exams,
           onSwitch: onSwitch,
           onUndo: onUndo,
           onReplaceCourse:
@@ -71,6 +73,7 @@ class TimetableStatsPanel extends StatefulWidget {
     super.key,
     required this.timetable,
     this.canSwitch = true,
+    this.exams = false,
     this.onSwitch,
     this.onUndo,
     this.onReplaceCourse,
@@ -78,6 +81,9 @@ class TimetableStatsPanel extends StatefulWidget {
   });
 
   final Timetable timetable;
+
+  /// Opens on the Exams tab.
+  final bool exams;
 
   /// False for a past semester, whose sections are no longer on offer.
   final bool canSwitch;
@@ -101,7 +107,7 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
   /// Classes whose other sections are unfolded, while nothing is picked.
   final Set<String> _open = {};
   bool _showAll = false;
-  bool _exams = false;
+  late bool _exams = widget.exams;
 
   /// The option drawn on the week, as "code section".
   String? _previewed;
@@ -292,6 +298,7 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
           children: [
             DefaultTabController(
               length: 2,
+              initialIndex: widget.exams ? 1 : 0,
               child: AppTabBar(
                 padding: EdgeInsets.zero,
                 onTap:

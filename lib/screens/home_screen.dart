@@ -21,6 +21,7 @@ import 'add_swap_screen.dart';
 import 'generator_screen.dart';
 import '../services/core/clash_detector.dart';
 import '../services/core/timetable_editor_controller.dart';
+import '../services/core/timetable_import.dart';
 import '../services/core/timetable_service.dart';
 import '../services/core/undo_redo_service.dart';
 import '../services/data/academic_record_service.dart';
@@ -66,6 +67,7 @@ import '../widgets/share_timetable_dialog.dart';
 import '../widgets/theme_selector_widget.dart';
 import '../widgets/timetable/editor_exports.dart';
 import '../widgets/timetable/editor_parts.dart';
+import '../widgets/timetable/swap_highlight.dart';
 import '../widgets/timetable_changes_dialog.dart';
 import '../widgets/timetable_stats_panel.dart';
 import '../widgets/timetable_widget.dart';
@@ -96,9 +98,11 @@ class HomeScreen extends StatefulWidget {
   final TimetableService? timetableService;
 
   final ({String code, String id})? initialRepair;
+  final bool openRegistration;
 
   const HomeScreen({
     super.key,
+    this.openRegistration = false,
     this.initialRepair,
     this.timetable,
     this.onUnsavedChangesChanged,
@@ -143,6 +147,12 @@ class HomeScreenState extends State<HomeScreen> {
       filteredCourses = currentTimetable!.availableCourses;
       _isLoading = false;
     }
+    if (!_isStandalone) AppRoutes.openRegistration = _register;
+    if (widget.openRegistration && currentTimetable!.selectedSections.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _register();
+      });
+    }
     if (!_isStandalone && widget.initialRepair == null) _offerRecovery();
     final repair = widget.initialRepair;
     if (repair != null) {
@@ -179,8 +189,10 @@ class HomeScreenState extends State<HomeScreen> {
     // Leaving the editor (incl. discarding unsaved changes) must drop the web
     // beforeunload prompt so it doesn't linger on other screens.
     pageLeaveWarning.clear('timetable');
+    if (AppRoutes.openRegistration == _register) AppRoutes.openRegistration = null;
     HardwareKeyboard.instance.removeHandler(_handleGlobalCommandPaletteKey);
     editor.dispose();
+    _clashSpot.dispose();
     super.dispose();
   }
 
@@ -895,7 +907,10 @@ class HomeScreenState extends State<HomeScreen> {
                 isMobile ? 8 : 12,
                 0,
               ),
-              child: ClashWarningsWidget(warnings: tt.clashWarnings),
+              child: ClashWarningsWidget(
+                warnings: tt.clashWarnings,
+                onShow: _showClash,
+              ),
             ),
           Expanded(
             child: Stack(
@@ -949,6 +964,7 @@ class HomeScreenState extends State<HomeScreen> {
                 onRedo: isMobile ? redo : null,
                 canUndo: isMobile && undoRedoService.canUndo,
                 canRedo: isMobile && undoRedoService.canRedo,
+                clashSpot: _clashSpot,
                 onShowStats: () => _showStatsSheet(context),
                 allowExamClash: allowExamClash,
                 allowSectionClash: allowSectionClash,
@@ -977,11 +993,31 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showStatsSheet(BuildContext context) {
+  final _clashSpot = ValueNotifier<ClashSpot?>(null);
+
+  /// The hour of a class clash on the week, or the exams for an exam clash.
+  void _showClash(ClashWarning warning) {
+    final tt = currentTimetable!;
+    final spot = ClashSpot.of(
+      warning,
+      timetableService.generateTimetableSlots(
+        tt.selectedSections,
+        tt.availableCourses,
+      ),
+    );
+    if (spot == null) {
+      _showStatsSheet(context, exams: true);
+    } else {
+      _clashSpot.value = spot;
+    }
+  }
+
+  void _showStatsSheet(BuildContext context, {bool exams = false}) {
     showTimetableStats(
       context,
       timetable: () => currentTimetable,
       revision: editor.selectionRevision,
+      exams: exams,
       canSwitch: !ConfigService().isPastTerm(currentTimetable?.term),
       onSwitch: addSection,
       onUndo: undo,
@@ -1180,10 +1216,15 @@ class HomeScreenState extends State<HomeScreen> {
   // -- Import / Export --
 
   Future<void> importFromTT() async {
+    final Timetable? importedTimetable;
     try {
-      final importedTimetable =
-          await ExportService.importFromTTWithFilePicker();
-      if (importedTimetable == null || !mounted) return;
+      importedTimetable = await ExportService.importFromTTWithFilePicker();
+    } catch (_) {
+      if (mounted) ErrorDialog.show(context, notABackup, translate: false);
+      return;
+    }
+    if (importedTimetable == null || !mounted) return;
+    try {
 
       final shouldReplace = await AppDialog.confirm(
         context: context,
@@ -1197,21 +1238,7 @@ class HomeScreenState extends State<HomeScreen> {
       );
 
       if (shouldReplace) {
-        if (CampusService.currentCampus != importedTimetable.campus) {
-          await CampusService.setCampus(importedTimetable.campus);
-        }
-        final courses = await CourseDataService().fetchCourses();
-        final clashWarnings = ClashDetector.detectClashes(
-          importedTimetable.selectedSections,
-          courses,
-        );
-
-        final updatedImportedTimetable = importedTimetable.copyWith(
-          availableCourses: courses,
-          clashWarnings: clashWarnings,
-          // Imported files must not inherit control of another timetable's share.
-          shareId: () => null,
-        );
+        final updatedImportedTimetable = await readyImport(importedTimetable);
 
         await timetableService.saveTimetable(updatedImportedTimetable);
 
@@ -1300,6 +1327,7 @@ class HomeScreenState extends State<HomeScreen> {
             Scaffold(
               appBar: AppDesign.appBar(
                 context,
+                slim: ResponsiveService.isShort(context),
                 titleWidget: buildEditorTitle(standalone: _isStandalone),
                 leading:
                     _isStandalone

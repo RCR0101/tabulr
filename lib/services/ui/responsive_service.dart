@@ -37,6 +37,10 @@ class ResponsiveService {
     return landscapePhone ? ScreenSize.mobile : getScreenSizeForWidth(width);
   }
 
+  /// A phone on its side, or an upright one with its keyboard up.
+  static bool isShort(BuildContext context) =>
+      MediaQuery.sizeOf(context).height < 450;
+
   static bool isMobile(BuildContext context) {
     return getScreenSize(context) == ScreenSize.mobile;
   }

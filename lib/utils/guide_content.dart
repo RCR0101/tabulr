@@ -209,6 +209,7 @@ final List<GuideSection> guideSections = [
         pageInfo: PageInfoHelper.timetableList,
         steps: [
           'Use New timetable to start from scratch. Under Import, choose Share code or link to open a copy from a friend.',
+          'To bring back a .tt backup you exported, use Import, then Backup file. It is added beside your other timetables.',
           'To import course and section codes, use Screenshot or text on the web, or Paste text in the app. Check sections and review the matches before saving.',
           'More timetable actions beside sorting includes offline and recovery options.',
           'Open the menu on a card to rename, duplicate or delete it, or to set it as your default.',

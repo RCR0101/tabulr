@@ -89,6 +89,106 @@ void main() {
 
   List<String> on(Timetable tt) => [for (final s in tt.selectedSections) '${s.courseCode} ${s.sectionId}'];
 
+  group('pressing a clash', () {
+    // On Friday afternoon, away from what a week or a phone opens on.
+    Timetable clashing({ExamSchedule? sameExam}) {
+      final offered = [
+        makeCourse(courseCode: 'A F111', midSemExam: sameExam, sections: [
+          makeSection(days: [DayOfWeek.M], hours: [1]),
+        ]),
+        makeCourse(courseCode: 'B F111', midSemExam: sameExam, sections: [
+          makeSection(days: sameExam == null ? [DayOfWeek.F] : [DayOfWeek.W], hours: [9]),
+        ]),
+        makeCourse(courseCode: 'C F111', sections: [
+          makeSection(days: sameExam == null ? [DayOfWeek.F] : [DayOfWeek.T], hours: [9]),
+        ]),
+      ];
+      final picks = [
+        for (final c in offered)
+          makeSelectedSection(courseCode: c.courseCode, section: c.sections.first),
+      ];
+      return makeTimetable(
+        courses: offered,
+        selectedSections: picks,
+      ).copyWith(clashWarnings: ClashDetector.detectClashes(picks, offered));
+    }
+
+    Future<void> show(WidgetTester tester, Timetable tt, Size size) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: HomeScreen(timetable: tt, timetableService: _Service()),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('This timetable has 1'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder tile(String code) => find.bySemanticsLabel(RegExp('$code L1, .*'));
+
+    for (final (name, size) in [
+      ('a phone turns to its day', const Size(390, 780)),
+      ('a phone on its side', const Size(740, 360)),
+      ('a laptop scrolls to it', const Size(1280, 600)),
+    ]) {
+      testWidgets(name, (tester) async {
+        await show(tester, clashing(), size);
+        expect(tile('B F111').hitTestable(), findsNothing);
+        await tester.tap(find.textContaining('B F111 L1 and C F111 L1 clash'));
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(tile('B F111').hitTestable(), findsOneWidget);
+        expect(tile('C F111').hitTestable(), findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
+      });
+    }
+
+    testWidgets('an exam clash opens the exams', (tester) async {
+      await show(tester, clashing(sameExam: exam), const Size(390, 780));
+      await tester.tap(find.textContaining('Midsem clash on'));
+      await tester.pumpAndSettle();
+      expect(find.text('Midsems'), findsOneWidget);
+      expect(find.text('Same time'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a phone on its side shows three classes, not one', (tester) async {
+    final offered = [
+      for (final (i, code) in ['A F111', 'B F111', 'C F111', 'D F111'].indexed)
+        makeCourse(courseCode: code, sections: [
+          makeSection(days: DayOfWeek.values, hours: [2 + i]),
+        ]),
+    ];
+    final tt = makeTimetable(courses: offered, selectedSections: [
+      for (final c in offered)
+        makeSelectedSection(courseCode: c.courseCode, section: c.sections.first),
+    ]);
+    tester.view.physicalSize = const Size(780, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: HomeScreen(timetable: tt, timetableService: _Service()),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final dock = tester.getTopLeft(find.text('Courses')).dy;
+    final whole = [
+      for (final c in offered)
+        if (tester.getRect(find.text('${c.courseCode} L1')) case final r
+            when r.top > 0 && r.bottom + 34 < dock)
+          c.courseCode,
+    ];
+    expect(whole, ['A F111', 'B F111', 'C F111']);
+    // Everything that was there still is.
+    for (final day in ['Mon', 'Fri', 'Sat']) {
+      expect(find.text(day), findsOneWidget);
+    }
+    expect(find.text('Register').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Undo').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('DBMS P1 full previews the same three repairs as MCP and undoes both moves together', (tester) async {
     final docs = jsonDecode(File('workers/tabulr-mcp/test/fixtures/hyderabad-mini.json').readAsStringSync())['courses'] as Map;
     const picks = {'CS F212': ['L1', 'P1'], 'CS F213': ['L1', 'P3'], 'CS F214': ['L1', 'T2']};

@@ -5,6 +5,8 @@ import '../models/timetable.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/toast_service.dart';
 import '../services/ui/secure_logger.dart';
+import '../utils/app_routes.dart';
+import '../utils/page_transitions.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/app_dialog.dart';
@@ -29,8 +31,31 @@ class TimetableEditorScreen extends StatefulWidget {
 
   final ({String code, String id})? initialRepair;
 
+  /// Goes on to Registration once the timetable is here.
+  final bool openRegistration;
+
+  static Route<void> route(
+    String id, {
+    Timetable? initialTimetable,
+    ({String code, String id})? initialRepair,
+    bool openRegistration = false,
+  }) {
+    final page = TimetableEditorScreen(
+      timetableId: id,
+      initialTimetable: initialTimetable,
+      initialRepair: initialRepair,
+      openRegistration: openRegistration,
+    );
+    final settings = RouteSettings(name: AppRoutes.timetablePath(id));
+    // From its card it grows out of it.
+    return initialTimetable == null
+        ? FadeSlidePageRoute<void>(page: page, settings: settings)
+        : ExpandPageRoute<void>(page: page, settings: settings);
+  }
+
   const TimetableEditorScreen({
     super.key,
+    this.openRegistration = false,
     this.initialRepair,
     required this.timetableId,
     this.initialTimetable,
@@ -248,6 +273,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
         key: _editorKey,
         timetable: _timetable!,
         initialRepair: widget.initialRepair,
+        openRegistration: widget.openRegistration,
         onUnsavedChangesChanged: _onUnsavedChangesChanged,
       ),
     );

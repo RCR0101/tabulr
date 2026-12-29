@@ -19,7 +19,9 @@ import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/timetable_stats_panel.dart';
 import '../widgets/announcement_banner_widget.dart';
+import '../services/core/timetable_import.dart';
 import '../services/core/timetable_service.dart';
+import '../services/ui/export_service.dart';
 import '../services/data/timetable_storage_service.dart';
 import '../services/data/auth_service.dart';
 import '../services/ui/toast_service.dart';
@@ -62,6 +64,10 @@ String freeName(String name, Set<String> taken) {
 
 class TimetablesScreen extends StatefulWidget {
   const TimetablesScreen({super.key});
+
+  /// Stands in for the file picker.
+  @visibleForTesting
+  static Future<Timetable?> Function()? backupForTest;
 
   @override
   State<TimetablesScreen> createState() => _TimetablesScreenState();
@@ -142,6 +148,13 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           onSelect: _fromText,
         ),
         CommandPaletteEntry(
+          label: 'Import backup file',
+          subtitle: 'Bring back a timetable you exported as .tt',
+          icon: Icons.settings_backup_restore_rounded,
+          category: CommandCategory.context,
+          onSelect: _fromBackup,
+        ),
+        CommandPaletteEntry(
           label: 'Import from code',
           subtitle: 'Import a shared timetable',
           icon: Icons.download,
@@ -212,20 +225,14 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
             id: tt.id,
             timetable: tt,
             onRepair: (nav, target) => nav.push(
-              FadeSlidePageRoute<void>(
-                page: TimetableEditorScreen(timetableId: tt.id, initialRepair: target),
-              ),
+              TimetableEditorScreen.route(tt.id, initialRepair: target),
             ).then((_) => _loadTimetables()),
             name: tt.name.isNotEmpty ? tt.name : 'Untitled timetable',
             subtitle:
                 '${tt.campus.displayName} · ${tt.selectedSections.map((s) => s.courseCode).toSet().length} courses',
             onOpen:
                 (nav) => nav
-                    .push(
-                      FadeSlidePageRoute(
-                        page: TimetableEditorScreen(timetableId: tt.id),
-                      ),
-                    )
+                    .push(TimetableEditorScreen.route(tt.id))
                     .then((_) => _loadTimetables()),
           ),
       ]);
@@ -343,6 +350,37 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       context: context, builder: (_) => const ReadWeekDialog()));
   }
 
+  /// Adds the timetable in a `.tt` file beside the others, clashes and all.
+  Future<void> _fromBackup() async {
+    final Timetable? file;
+    try {
+      file = await (TimetablesScreen.backupForTest ??
+          ExportService.importFromTTWithFilePicker)();
+    } catch (e) {
+      SecureLogger.warning('TIMETABLES', 'Backup not read', {'error': e.toString()});
+      if (mounted) _showErrorDialog(notABackup, plain: true);
+      return;
+    }
+    if (file == null || !mounted) return;
+    try {
+      final names = {for (final t in _timetables) t.name};
+      final timetable = await readyImport(file, name: freeName(file.name, names));
+      await _timetableService.saveTimetable(timetable);
+      if (!mounted) return;
+      setState(() => _timetables.add(timetable));
+      _applySorting();
+      ToastService.showInfo(
+        'Added "${timetable.name}"',
+        actionLabel: 'Open',
+        onAction: () {
+          if (mounted) _openTimetable(timetable);
+        },
+      );
+    } catch (e) {
+      if (mounted) _showErrorDialog('Error importing timetable: $e');
+    }
+  }
+
   Future<void> _importReviewed(SharedTimetableData? shared) async {
     if (shared == null || !mounted) return;
     final result = shared.named(
@@ -355,6 +393,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       if (here.isEmpty) {
         _showErrorDialog(
           'None of its classes are in the current timetable, so there is nothing to add.',
+          plain: true,
         );
         return;
       }
@@ -533,14 +572,13 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   void _openTimetable(Timetable timetable) {
     Navigator.push(
       context,
-      FadeSlidePageRoute(
-        page: TimetableEditorScreen(timetableId: timetable.id),
-      ),
+      TimetableEditorScreen.route(timetable.id),
     ).then((_) => _loadTimetables());
   }
 
-  void _showErrorDialog(String message) {
-    ErrorDialog.show(context, message);
+  /// [plain] when the message already says it in the student's words.
+  void _showErrorDialog(String message, {bool plain = false}) {
+    ErrorDialog.show(context, message, translate: !plain);
   }
 
   /// `Edited 16 Dec`, with the year only when it isn't this one: `16/12/2026`
@@ -768,14 +806,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   }
 
   Future<void> _openTimetableFromCard(Timetable timetable) async {
-    await Navigator.push<bool>(
+    await Navigator.push(
       context,
-      ExpandPageRoute(
-        page: TimetableEditorScreen(
-          timetableId: timetable.id,
-          initialTimetable: timetable,
-        ),
-      ),
+      TimetableEditorScreen.route(timetable.id, initialTimetable: timetable),
     );
     if (mounted) _loadTimetables();
   }
@@ -799,6 +832,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           key: TutorialKeys.importCodeBtn,
           fromCode: _importFromShareCode,
           fromText: _fromText,
+          fromBackup: _fromBackup,
         ),
         TextButton.icon(
           key: TutorialKeys.compareBtn,

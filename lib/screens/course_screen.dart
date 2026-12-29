@@ -28,6 +28,7 @@ import '../utils/course_utils.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import '../utils/name_utils.dart';
+import '../utils/app_routes.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/app_destinations.dart';
 import '../widgets/common/accent_panel.dart';
@@ -71,8 +72,19 @@ class CourseScreen extends StatefulWidget {
     BuildContext context,
     String code, {
     Color? accent,
-  }) => Navigator.of(context).push(
-    FadeSlidePageRoute<void>(page: CourseScreen(code: code, accent: accent)),
+  }) => Navigator.of(context).push(route(code, accent: accent));
+
+  static Route<void> route(
+    String code, {
+    Color? accent,
+    bool showRequirements = false,
+  }) => FadeSlidePageRoute<void>(
+    page: CourseScreen(
+      code: code,
+      accent: accent,
+      showRequirements: showRequirements,
+    ),
+    settings: RouteSettings(name: AppRoutes.coursePath(code)),
   );
 
   /// Stand-ins for Firestore in tests.

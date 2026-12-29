@@ -242,6 +242,7 @@ class AppDesign {
     Widget? leading,
     bool centerTitle = false,
     PreferredSizeWidget? bottom,
+    bool slim = false,
   }) {
     final workspace = WorkspaceNavigationScope.maybeOf(context);
     final workspaceSearch =
@@ -282,7 +283,7 @@ class AppDesign {
       // header: no empty strip under it.
       toolbarHeight:
           shownTitle != null || leading != null
-              ? null
+              ? (slim ? 44 : null)
               : allActions.isEmpty || headerSlot != null
               ? 0
               : 44,

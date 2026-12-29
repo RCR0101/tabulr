@@ -8,13 +8,16 @@ import '../widgets/app_shell.dart';
 import '../widgets/app_tools.dart';
 import '../widgets/app_workspaces.dart';
 import 'area_accent.dart';
+import '../screens/course_screen.dart';
 import '../screens/guide_screen.dart';
+import '../screens/timetable_editor_screen.dart';
+import 'course_code.dart';
 import 'page_transitions.dart';
 
 /// Maps between browser URLs and what the app is showing. Shell tabs are
 /// projected from [DrawerScreen]; screens in [AppTools] with a `segment` are
-/// named routes. The editor has no URL on purpose, since one could bypass its
-/// unsaved-changes guard.
+/// named routes. So are a course, a timetable and its Registration page. The
+/// timetable may have unsaved changes, so a URL never closes it without asking.
 abstract final class AppRoutes {
   /// `tabulr.net/s/<code>` — a shared timetable, or the picks themselves in a
   /// link from the MCP server (TimetableSharingService.sharedFromPicks).
@@ -52,6 +55,48 @@ abstract final class AppRoutes {
       ? AppTools.byPath('/${uri.pathSegments.first}')
       : null;
 
+  static String coursePath(String code) => '/course/${courseCodeToDocId(code)}';
+
+  static String timetablePath(String id) =>
+      '/${AppDestinations.of(DrawerScreen.timetables).slug}/${Uri.encodeComponent(id)}';
+
+  static String registrationPath(String id) => '${timetablePath(id)}/register';
+
+  /// The course in `/course/CS_F211`, or null.
+  static String? courseIn(Uri uri) => switch (uri.pathSegments) {
+    ['course', final code] when code.trim().isNotEmpty =>
+      code.trim().toUpperCase().replaceAll('_', ' '),
+    _ => null,
+  };
+
+  /// The timetable in `/timetables/<id>` or `/timetables/<id>/register`.
+  static ({String id, bool register})? timetableIn(Uri uri) {
+    final slug = AppDestinations.of(DrawerScreen.timetables).slug;
+    return switch (uri.pathSegments) {
+      [final s, final id] when s == slug && id.isNotEmpty => (
+        id: id,
+        register: false,
+      ),
+      [final s, final id, 'register'] when s == slug && id.isNotEmpty => (
+        id: id,
+        register: true,
+      ),
+      _ => null,
+    };
+  }
+
+  static String? _deepPathIn(Uri uri) {
+    if (courseIn(uri) case final code?) return coursePath(code);
+    return switch (timetableIn(uri)) {
+      (:final id, register: true) => registrationPath(id),
+      (:final id, register: false) => timetablePath(id),
+      null => null,
+    };
+  }
+
+  /// Opens Registration over the editor that is open. Set by that editor.
+  static VoidCallback? openRegistration;
+
   /// The pushed screen a launch URL names and that isn't open yet, or null.
   /// Public screens are already on the stack; gated ones aren't, as auth hadn't
   /// been restored.
@@ -62,7 +107,8 @@ abstract final class AppRoutes {
 
   static String? pagePathIn(Uri uri) {
     final info = pageIn(uri);
-    if (info == null) return null;
+    // These need the signed-in app under them, so not before there is one.
+    if (info == null) return AppShell.isMounted ? _deepPathIn(uri) : null;
     return Uri(
       path: info.path,
       fragment: info.tool == AppTool.guide && uri.fragment.isNotEmpty
@@ -74,6 +120,12 @@ abstract final class AppRoutes {
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     final uri = Uri.tryParse(settings.name ?? '');
     final info = uri == null ? null : pageIn(uri);
+    if (uri != null) {
+      if (courseIn(uri) case final code?) return CourseScreen.route(code);
+      if (timetableIn(uri) case (:final id, :final register)) {
+        return TimetableEditorScreen.route(id, openRegistration: register);
+      }
+    }
     if (info == null) return null;
     // No selection link: a path cannot carry one, so these always open in their
     // standalone mode.
@@ -190,6 +242,23 @@ abstract final class AppRoutes {
   static Future<void> applyUrl(Uri uri) async {
     final navigator = navigatorKey.currentState;
     final page = pageIn(uri);
+    final deep = AppShell.isMounted ? _deepPathIn(uri) : null;
+
+    // Forward, or Back to something closed since: it goes on top of what is
+    // open, which may have unsaved changes and must not be closed for it.
+    if (navigator != null && deep != null && !history.contains(deep)) {
+      final timetable = timetableIn(uri);
+      if (timetable == null || !history.hasTimetable) {
+        navigator.pushNamed(deep);
+        return;
+      }
+      if (timetable.register &&
+          history.topRouteName == timetablePath(timetable.id) &&
+          openRegistration != null) {
+        openRegistration!();
+        return;
+      }
+    }
 
     if (navigator != null &&
         navigator.canPop() &&
@@ -286,9 +355,13 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   Future<void> setInitialRoutePath(Uri configuration) async {
     // After the frame: the Navigator this wants to push onto is built by the
     // very first call to [build], which has not happened yet.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => AppRoutes.applyUrl(configuration),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The shell opens these once it exists; doing it here too would open
+      // them twice.
+      if (AppRoutes._deepPathIn(configuration) == null) {
+        AppRoutes.applyUrl(configuration);
+      }
+    });
   }
 }
 
@@ -299,7 +372,7 @@ class AppRouteHistory extends NavigatorObserver {
   final List<Route<dynamic>> _stack = [];
 
   /// The topmost route's name: a screen's path, `'/'` for the shell, or null
-  /// for the editor, dialogs and menus.
+  /// for dialogs, menus and pages without an address.
   String? get topRouteName => _stack.isEmpty ? null : _stack.last.settings.name;
 
   /// The path of the nearest route to the top that has one, or null when only
@@ -315,14 +388,29 @@ class AppRouteHistory extends NavigatorObserver {
   /// Whether [name] belongs to a route this app gave a URL to, whoever can open
   /// it.
   static bool isAddressable(String? name) =>
-      name != null &&
-      AppTools.all.any(
-        (info) => info.path != null && info.path == Uri.tryParse(name)?.path,
-      );
+      _isPlainPage(name) || _timetableIn(name) != null;
 
-  /// True when the topmost route is one [AppRoutes] put there, and so is safe
-  /// to close without asking. Anything else may carry a `PopScope` guard.
-  bool get isShowingPage => isAddressable(topRouteName);
+  /// A tool or a course: nothing on it is lost by closing it.
+  static bool _isPlainPage(String? name) {
+    final uri = name == null ? null : Uri.tryParse(name);
+    return uri != null &&
+        (AppRoutes.courseIn(uri) != null ||
+            AppTools.all.any((info) => info.path != null && info.path == uri.path));
+  }
+
+  static ({String id, bool register})? _timetableIn(String? name) {
+    final uri = name == null ? null : Uri.tryParse(name);
+    return uri == null ? null : AppRoutes.timetableIn(uri);
+  }
+
+  bool contains(String path) => _stack.any((r) => r.settings.name == path);
+
+  bool get hasTimetable =>
+      _stack.any((r) => _timetableIn(r.settings.name) != null);
+
+  /// True when the topmost route is safe to close without asking. Anything
+  /// else, such as a timetable, may carry a `PopScope` guard.
+  bool get isShowingPage => _isPlainPage(topRouteName);
 
   void _changed() => AppRoutes.refresh();
 

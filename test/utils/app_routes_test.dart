@@ -258,11 +258,27 @@ void main() {
   });
 
   group('AppRouteHistory', () {
-    test('the editor, menus and dialogs own no address', () {
-      // Pushed anonymously and deliberately unaddressable: a URL that could
-      // push or pop the editor would be a way around its unsaved-changes guard.
+    test('menus and dialogs own no address', () {
       expect(AppRouteHistory.isAddressable(null), isFalse);
       expect(AppRouteHistory.isAddressable('/not-a-screen'), isFalse);
+    });
+
+    test('a timetable has an address, but is never closed without asking', () {
+      final history = AppRoutes.history;
+      final shell = _FakeRoute(const RouteSettings(name: '/'), isFirst: true);
+      final course = _FakeRoute(RouteSettings(name: AppRoutes.coursePath('CS F211')), isFirst: false);
+      final week = _FakeRoute(RouteSettings(name: AppRoutes.timetablePath('17')), isFirst: false);
+      history.didPush(shell, null);
+      history.didPush(course, shell);
+      expect(history.isShowingPage, isTrue); // nothing on a course page to lose
+      history.didPush(week, course);
+      expect(AppRoutes.currentUri.path, '/timetables/17');
+      expect(history.isShowingPage, isFalse);
+      expect(history.hasTimetable, isTrue);
+      for (final route in [week, course, shell]) {
+        history.didPop(route, null);
+      }
+      expect(history.hasTimetable, isFalse);
     });
 
     test('an addressable path stays addressable when its gate closes', () {
@@ -271,6 +287,61 @@ void main() {
       expect(AppRouteHistory.isAddressable('/profile'), isTrue);
       expect(AppRoutes.pageIn(Uri.parse('/profile')), isNull);
     });
+  });
+
+  group('timetable and course addresses', () {
+    test('read back what they were made from', () {
+      for (final id in ['1798510959423', 't1', 'a b/c']) {
+        expect(AppRoutes.timetableIn(Uri.parse(AppRoutes.timetablePath(id))), (id: id, register: false));
+        expect(AppRoutes.timetableIn(Uri.parse(AppRoutes.registrationPath(id))), (id: id, register: true));
+      }
+      for (final code in ['CS F211', 'BITS F421T', 'ME U103']) {
+        expect(AppRoutes.courseIn(Uri.parse(AppRoutes.coursePath(code))), code);
+      }
+      expect(AppRoutes.courseIn(Uri.parse('/course/cs_f211')), 'CS F211');
+    });
+
+    test('are not mistaken for anything else', () {
+      for (final path in ['/timetables', '/timetables/', '/timetables/1/other', '/course', '/courses/CS_F211', '/s/abc', '/']) {
+        final uri = Uri.parse(path);
+        expect(AppRoutes.timetableIn(uri), isNull, reason: path);
+        expect(AppRoutes.courseIn(uri), isNull, reason: path);
+      }
+      // Tabs keep their own address.
+      expect(AppRoutes.screenIn(Uri.parse('/timetables')), DrawerScreen.timetables);
+      expect(AppRoutes.screenIn(Uri.parse('/timetables/17')), isNull);
+    });
+
+    test('wait for the app: before sign-in there is nothing to open them on', () {
+      expect(AppRoutes.launchPageToOpen(Uri.parse('/timetables/17'), '/'), isNull);
+      expect(AppRoutes.launchPageToOpen(Uri.parse('/course/CS_F211'), '/'), isNull);
+    });
+  });
+
+  testWidgets('Back asks before closing a timetable with unsaved changes', (tester) async {
+    await tester.pumpWidget(MaterialApp.router(
+      routeInformationParser: const AppRouteInformationParser(),
+      routerDelegate: AppRouterDelegate(home: const Scaffold(body: Text('shell'))),
+    ));
+    await tester.pumpAndSettle();
+    var unsaved = true, asked = 0;
+    AppRoutes.navigatorKey.currentState!.push(MaterialPageRoute<void>(
+      settings: RouteSettings(name: AppRoutes.timetablePath('17')),
+      builder: (_) => StatefulBuilder(builder: (context, _) => PopScope(
+        canPop: !unsaved,
+        onPopInvokedWithResult: (popped, _) { if (!popped) asked++; },
+        child: const Scaffold(body: Text('editor')),
+      )),
+    ));
+    await tester.pumpAndSettle();
+    await AppRoutes.applyUrl(Uri.parse('/timetables'));
+    await tester.pumpAndSettle();
+    expect((asked, find.text('editor').evaluate().length), (1, 1));
+    expect(AppRoutes.currentUri.path, '/timetables/17');
+
+    unsaved = false;
+    AppRoutes.navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
   });
 
   group('AppRoutes share links', () {

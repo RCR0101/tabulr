@@ -2,6 +2,7 @@ import 'common/app_dialog.dart';
 import 'timetable/swap_highlight.dart';
 import 'common/section_actions.dart';
 import '../services/core/timetable_editor_controller.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/credit_mix.dart';
@@ -108,7 +109,11 @@ class TimetableWidget extends StatefulWidget {
     this.onBypassChanged,
     this.fadedSections = const {},
     this.comparisonPalette,
+    this.clashSpot,
   });
+
+  /// The clash to show; each new value scrolls to it.
+  final ValueListenable<ClashSpot?>? clashSpot;
 
   /// "code-section" keys drawn faintly on the grid.
   final Set<String> fadedSections;
@@ -703,7 +708,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     final scheme = Theme.of(context).colorScheme;
 
     return Container(
-      height: 54,
+      height: ResponsiveService.isShort(context) ? 44 : 54,
       padding: EdgeInsets.symmetric(horizontal: _isMobile ? 4 : 8),
       decoration: BoxDecoration(
         color: scheme.surface,
@@ -881,7 +886,11 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   Widget _buildCanvas(CoursePalette palette) {
     final child = _layoutCanvas(palette);
     return widget.isForExport || widget.readOnly ? child :
-        SwapHighlight(slots: widget.timetableSlots, child: child);
+        SwapHighlight(
+          slots: widget.timetableSlots,
+          spot: widget.clashSpot,
+          child: child,
+        );
   }
 
   Widget _layoutCanvas(CoursePalette palette) {

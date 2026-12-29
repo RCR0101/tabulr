@@ -987,8 +987,8 @@ class _TimetableGridState extends State<TimetableGrid>
       valueListenable: _focus,
       builder: (context, focus, _) {
         final isHovered = focus.hoveredKey == block.sectionKey;
-        final isSelected = focus.selectedKey == block.sectionKey || SwapHighlight.contains(context, block);
-        return _BlockCard(
+        final isSelected = focus.selectedKey == block.sectionKey || SwapHighlight.tagOf(context, block) != null;
+        return SwapHighlight.anchor(context, block, _BlockCard(
           key: ValueKey('block-${block.sectionKey}-${block.startHour}'),
           block: block,
           accent: accent,
@@ -1020,7 +1020,7 @@ class _TimetableGridState extends State<TimetableGrid>
           onRemove: widget.onRemoveSection == null
               ? null
               : () => widget.onRemoveSection!(block.slot.courseCode, block.slot.sectionId),
-        );
+        ));
       },
       ),
       ),

@@ -196,7 +196,7 @@ void main() {
                 slot: slot,
               );
               return Text(
-                SwapHighlight.contains(context, block) ? 'moved' : 'still',
+                SwapHighlight.tagOf(context, block) ?? 'still',
               );
             },
           ),
@@ -208,7 +208,7 @@ void main() {
     expect(find.text('still'), findsOneWidget);
     await t.pumpWidget(build('L2'));
     await t.pumpWidget(build('L2'));
-    expect(find.text('moved'), findsOneWidget);
+    expect(find.text('Moved'), findsOneWidget);
     await t.pump(const Duration(seconds: 2));
     expect(find.text('still'), findsOneWidget);
   });

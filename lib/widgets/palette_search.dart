@@ -91,11 +91,9 @@ extension _PaletteSearch on _CommandPaletteState {
               category: CommandCategory.course,
               onSelect:
                   () => nav.push(
-                    FadeSlidePageRoute<void>(
-                      page: CourseScreen(
-                        code: c.courseCode,
-                        showRequirements: wantsPrereqs,
-                      ),
+                    CourseScreen.route(
+                      c.courseCode,
+                      showRequirements: wantsPrereqs,
                     ),
                   ),
             ),

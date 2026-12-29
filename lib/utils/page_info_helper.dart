@@ -226,7 +226,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.download,
         'Import',
-        'choose Share code or link, paste course and section codes, or read a screenshot on the web',
+        'choose Share code or link, paste course and section codes, read a screenshot on the web, or bring back a .tt backup',
       ),
       FeatureInfo(
         Icons.compare,

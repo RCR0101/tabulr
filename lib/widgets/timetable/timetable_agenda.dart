@@ -51,23 +51,25 @@ class TimetableAgenda extends StatelessWidget {
 
     final today = todayOfWeek(DateTime.now());
 
-    return ListView.builder(
+    // Six days at most, all built, so a clash on any of them can be scrolled to.
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-      itemCount: days.length,
-      itemBuilder: (context, index) {
-        final day = days[index];
-        final dayBlocks = [...blocks.blocksFor(day)]
-          ..sort((a, b) => a.startHour.compareTo(b.startHour));
-        return _DaySection(
-          day: day,
-          blocks: dayBlocks,
-          palette: palette,
-          isToday: day == today,
-          incompleteSelectionWarnings: incompleteSelectionWarnings,
-          onSlotTap: onSlotTap,
-          onRemoveSection: onRemoveSection,
-        );
-      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final day in days)
+            _DaySection(
+              day: day,
+              blocks: [...blocks.blocksFor(day)]
+                ..sort((a, b) => a.startHour.compareTo(b.startHour)),
+              palette: palette,
+              isToday: day == today,
+              incompleteSelectionWarnings: incompleteSelectionWarnings,
+              onSlotTap: onSlotTap,
+              onRemoveSection: onRemoveSection,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -184,11 +186,11 @@ class AgendaRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final moved = SwapHighlight.contains(context, block);
+    final moved = SwapHighlight.tagOf(context, block) != null;
     final fill = accent.withValues(alpha: moved ? .24 : isDark ? 0.13 : 0.08);
     final slot = block.slot;
 
-    return Semantics(
+    return SwapHighlight.anchor(context, block, Semantics(
       label:
           '${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
       button: true,
@@ -299,7 +301,7 @@ class AgendaRow extends StatelessWidget {
         ),
       ),
       ),
-    );
+    ));
   }
 }
 

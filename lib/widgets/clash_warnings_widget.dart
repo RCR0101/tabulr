@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/timetable.dart';
+import '../services/ui/responsive_service.dart';
 import '../utils/design_constants.dart';
+import 'common/app_tappable.dart';
 import 'common/tabulr_mark.dart';
 
 /// Banner listing the clashes in the current timetable, collapsed to one line
@@ -15,7 +17,11 @@ class ClashWarningsWidget extends StatelessWidget {
   const ClashWarningsWidget({
     super.key,
     required this.warnings,
+    this.onShow,
   });
+
+  /// Goes to the clash that was pressed.
+  final ValueChanged<ClashWarning>? onShow;
 
   static bool _isExam(ClashType type) =>
       type == ClashType.midSemExam ||
@@ -86,8 +92,8 @@ class ClashWarningsWidget extends StatelessWidget {
             itemBuilder: (context, index) {
               final warning = ordered[index];
               final isClass = _isClass(warning.type);
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
+              final row = Padding(
+                padding: EdgeInsets.symmetric(vertical: onShow == null ? 5 : 12),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -108,9 +114,31 @@ class ClashWarningsWidget extends StatelessWidget {
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
+                    if (onShow != null)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                   ],
                 ),
               );
+              return onShow == null
+                  ? row
+                  : Semantics(
+                    button: true,
+                    child: AppTappable(
+                      onTap: () {
+                        // A phone on its side needs the room to show it.
+                        if (ResponsiveService.isShort(context)) {
+                          ExpansibleController.of(context).collapse();
+                        }
+                        onShow!(warning);
+                      },
+                      borderRadius: AppDesign.chipBorderRadius(context),
+                      child: row,
+                    ),
+                  );
             },
           ),
         ),

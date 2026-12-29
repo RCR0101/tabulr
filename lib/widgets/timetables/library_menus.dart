@@ -7,8 +7,8 @@ import '../../services/ui/toast_service.dart';
 import '../common/app_dialog.dart';
 
 class TimetableImportMenu extends StatelessWidget {
-  const TimetableImportMenu({super.key, required this.fromCode, required this.fromText});
-  final VoidCallback fromCode, fromText;
+  const TimetableImportMenu({super.key, required this.fromCode, required this.fromText, required this.fromBackup});
+  final VoidCallback fromCode, fromText, fromBackup;
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
@@ -29,6 +29,11 @@ class TimetableImportMenu extends StatelessWidget {
         leadingIcon: Icon(kIsWeb ? Icons.image_search : Icons.notes_rounded),
         onPressed: fromText,
         child: Text(kIsWeb ? 'Screenshot or text' : 'Paste text'),
+      ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.settings_backup_restore_rounded),
+        onPressed: fromBackup,
+        child: const Text('Backup file (.tt)'),
       ),
     ],
   );

@@ -1,6 +1,7 @@
 import '../common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 
+import '../../services/ui/responsive_service.dart';
 import '../../utils/design_constants.dart';
 import '../app_tools.dart';
 import '../common/app_button.dart';
@@ -246,17 +247,20 @@ class MobileEditorDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
       final scheme = Theme.of(context).colorScheme;
+      final short = ResponsiveService.isShort(context);
       Widget action(String label, IconData icon, VoidCallback tap, {Key? key}) => Expanded(
         child: TextButton(
           key: key,
           onPressed: tap,
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 3),
-            minimumSize: const Size(0, 52),
+            minimumSize: Size(0, short ? 40 : 52),
           ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: Flex(
+            direction: short ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 20),
-            const SizedBox(height: 2),
+            SizedBox(height: 2, width: short ? 8 : 0),
             FittedBox(fit: BoxFit.scaleDown, child: Text(label,
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
           ]),
@@ -267,7 +271,7 @@ class MobileEditorDock extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: short ? 2 : 5),
             decoration: BoxDecoration(
               border: Border(
                 top: BorderSide(color: scheme.outline.withValues(alpha: 0.14)),
