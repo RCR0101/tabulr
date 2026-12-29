@@ -1,3 +1,4 @@
+import '../services/data/profile_service.dart';
 import 'package:flutter/material.dart';
 
 import '../services/data/auth_service.dart';
@@ -107,11 +108,24 @@ class SetDegreePrompt extends StatelessWidget {
     }
   }
 
+  /// A branch is saved, but Tabulr has no course list for it.
+  static String? get _unlisted {
+    try {
+      return ProfileService().cached.primaryBranch;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) => EmptyStateWidget(
     icon: Icons.school_outlined,
-    title: 'Set your branch first',
-    subtitle: 'Save it once in Profile, and every page opens on your degree.',
+    title: _unlisted == null
+        ? 'Set your branch first'
+        : 'No course list for $_unlisted yet',
+    subtitle: _unlisted == null
+        ? 'Save it once in Profile, and every page opens on your degree.'
+        : 'Your branch is saved. You can look at another branch meanwhile.',
     actionLabel: 'Open Profile',
     actionIcon: Icons.badge_outlined,
     onAction: () => openProfile(context, onReturn),

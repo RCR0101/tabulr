@@ -17,6 +17,8 @@ paths() {
     # app_constants.dart, left out because every commit changes the version in it.
     tabulr-mcp) echo workers/tabulr-mcp tool/mcp_generator.dart lib/models \
       lib/services/core/timetable_generator.dart lib/services/core/timetable_ranker.dart \
+      lib/services/core/timetable_repair_service.dart lib/services/core/week_options.dart \
+      lib/services/core/schedule_clashes.dart \
       lib/utils/datetime_utils.dart lib/utils/name_utils.dart ;;
     acad-drives|cgpa-encryption|test-logger) echo "workers/$1" ;;
     *) return 1 ;;

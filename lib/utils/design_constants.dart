@@ -34,7 +34,6 @@ class AppDesign {
   static final BorderRadius borderRadiusSm = BorderRadius.circular(radiusSm);
   static final BorderRadius borderRadiusMd = BorderRadius.circular(radiusMd);
   static final BorderRadius borderRadiusLg = BorderRadius.circular(radiusLg);
-  static final BorderRadius borderRadiusXl = BorderRadius.circular(radiusXl);
 
   /// End caps on tags, progress tracks, dots and accent strokes stay fully
   /// rounded independent of the surrounding card geometry.
@@ -73,13 +72,6 @@ class AppDesign {
   static BorderRadius innerBorderRadius(BuildContext context) =>
       BorderRadius.circular(
         (ThemeGeometry.of(context).cardRadius - 4).clamp(3.0, 8.0),
-      );
-
-  static ShapeBorder dialogShape(BuildContext context) =>
-      RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          ThemeGeometry.of(context).dialogRadius,
-        ),
       );
 
   static const double iconSizeSm = 18.0;
@@ -277,7 +269,7 @@ class AppDesign {
         workspace.account!,
     ];
     final headerSlot =
-        shownTitle == null && leading == null && allActions.isNotEmpty
+        shownTitle == null && allActions.isNotEmpty
             ? workspace?.headerActions
             : null;
     return AppBar(

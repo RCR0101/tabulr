@@ -18,8 +18,10 @@ import 'package:timetable_maker/screens/generator_screen.dart';
 import 'package:timetable_maker/screens/home_screen.dart';
 import 'package:timetable_maker/screens/timetable_editor_screen.dart';
 import 'package:timetable_maker/screens/plan_history_screen.dart';
+import 'package:timetable_maker/screens/registration_screen.dart';
 import 'package:timetable_maker/services/core/plan_journal.dart';
 import 'package:timetable_maker/services/core/timetable_editor_controller.dart';
+import 'package:timetable_maker/services/data/student_batch.dart';
 import 'package:timetable_maker/services/data/student_plan_sync.dart';
 import 'package:timetable_maker/utils/guide_content.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
@@ -59,6 +61,7 @@ class _CoreWithStorage extends MockFirebaseApp {
 
 void main() {
   final service = TimetableService();
+  late FakeFirebaseFirestore db;
 
   // Some services take FirebaseFirestore.instance as they are created.
   setUpAll(() async {
@@ -70,7 +73,7 @@ void main() {
     installFakePathProvider('home_screen');
     SharedPreferences.setMockInitialValues({});
     ToastService.presenter = ({required message, required type, actionLabel, onAction}) {};
-    final db = FakeFirebaseFirestore();
+    db = FakeFirebaseFirestore();
     for (final c in Campus.values) {
       await CampusService.metadataDocRef(db, c.code).set({'version': 'v1', 'lastUpdated': '2026-01-01T00:00:00Z'});
       await CampusService.timetableRef(db, c.code).doc('CS_F211').set({
@@ -134,6 +137,27 @@ void main() {
     await service.saveTimetable(tt);
     return tt;
   }
+
+  testWidgets('a new timetable counts the way the student registers', (tester) async {
+    addTearDown(() => studentBatchForTest = null);
+    await tester.runAsync(() async {
+      await AuthService().signInAsGuest();
+      await CampusService.timetableRef(db, 'hyderabad').doc('CHEM_U101').set({
+        'course_title': 'CHEMISTRY', 'total_credit_hours': 7, 'sections': [makeSection().toJson()],
+      });
+      for (final (year, basis) in [
+        (2026, CreditBasis.hours),
+        (2025, CreditBasis.units),
+        (null, CreditBasis.units),
+      ]) {
+        studentBatchForTest = year;
+        expect((await service.createNewTimetable('Plan')).creditBasis, basis);
+      }
+      studentBatchForTest = 2026;
+      expect((await service.createNewTimetable('Plan', creditBasis: CreditBasis.units)).creditBasis,
+          CreditBasis.units, reason: 'an import keeps its own');
+    });
+  });
 
   testWidgets('the list shows what opening a timetable updated', (tester) async {
     await tester.runAsync(() async {
@@ -279,6 +303,30 @@ void main() {
     expect(editor(tester).undoRedoService.canUndo, isFalse);
   });
 
+  testWidgets('a refresh does not put the old timetable back over an imported one', (tester) async {
+    desktop(tester);
+    final dir = Directory.systemTemp.createTempSync('tt_import').path;
+    final file = makeTimetable(name: 'Mine', selectedSections: [makeSelectedSection(courseCode: 'CS F211')]);
+    await tester.runAsync(() => ExportService.exportToTT(file, customPath: dir));
+    FilePicker.platform = _Picker('$dir/timetable.tt');
+    await AuthService().signInAsGuest();
+    final card = makeTimetable(id: 'old', name: 'Old', courses: [makeCourse()]);
+    await tester.runAsync(() => service.saveTimetable(card));
+    await tester.pumpWidget(MaterialApp(
+      home: TimetableEditorScreen(timetableId: card.id, initialTimetable: card),
+    ));
+    await tester.pump();
+    // Edited while its first refresh runs, so another one waits for the edits to go.
+    editor(tester).removeSection('CS F111', 'L1');
+    await settle(tester);
+    editor(tester).importFromTT();
+    await settle(tester);
+    await tester.tap(find.text('Import'));
+    await settle(tester);
+    await settle(tester);
+    expect(editor(tester).currentTimetable!.name, 'Mine');
+  });
+
   testWidgets('changing campus in the editor keeps what it counts in, but not the share link', (tester) async {
     desktop(tester);
     final tt = makeTimetable(courses: [makeCourse()]).copyWith(creditBasis: CreditBasis.hours, shareId: () => 'old');
@@ -302,6 +350,96 @@ void main() {
     expect(card.selectedSections, hasLength(1));
     await settle(tester);
   });
+
+  testWidgets('a refresh does not cut an open Registration page off from the timetable', (tester) async {
+    desktop(tester);
+    await AuthService().signInAsGuest();
+    final card = makeTimetable(
+      courses: [
+        makeCourse(courseCode: 'CS F211', sections: [makeSection(), makeSection(sectionId: 'L2', hours: [2])]),
+      ],
+    );
+    await tester.runAsync(() => service.saveTimetable(card));
+    await tester.pumpWidget(MaterialApp(
+      home: TimetableEditorScreen(timetableId: card.id, initialTimetable: card),
+    ));
+    await tester.pump();
+    final home = editor(tester);
+    final opened = home.currentTimetable;
+    // The refresh is still on its way when the student goes on.
+    Navigator.push(
+      tester.element(find.byType(HomeScreen)),
+      MaterialPageRoute<void>(builder: (_) => RegistrationScreen(editor: home.editor)),
+    );
+    await settle(tester);
+    expect(home.currentTimetable, same(opened));
+
+    await tester.tap(find.text('Full'));
+    await settle(tester);
+    await tester.tap(find.text('Use this week'));
+    await settle(tester);
+    expect(home.currentTimetable!.selectedSections.single.sectionId, 'L2');
+
+    // It is applied once the student is back and has saved.
+    await tester.tap(find.text('Save current plan'));
+    await settle(tester);
+    expect(find.byType(RegistrationScreen), findsNothing);
+    expect(home.currentTimetable, isNot(same(opened)));
+    expect(home.currentTimetable!.selectedSections.single.sectionId, 'L2');
+  });
+
+  for (final narrow in [false, true]) {
+    testWidgets('Registration buttons hold still while the course list and backups arrive, phone $narrow', (tester) async {
+      narrow ? usePreviewSurface(tester, const Size(780, 3600)) : desktop(tester);
+      await AuthService().signInAsGuest();
+      final courses = [
+        for (final (i, code) in ['CS F211', 'CS F212', 'CS F213'].indexed)
+          makeCourse(courseCode: code, sections: [
+            makeSection(hours: [i + 1]),
+            makeSection(sectionId: 'L2', hours: [i + 5]),
+          ]),
+      ];
+      final week = makeTimetable(courses: [], selectedSections: [
+        for (final c in courses) makeSelectedSection(courseCode: c.courseCode, sectionId: 'L1', section: c.sections.first),
+      ]);
+      await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: week)));
+      await tester.pump();
+      final home = editor(tester);
+      Navigator.push(
+        tester.element(find.byType(HomeScreen)),
+        MaterialPageRoute<void>(builder: (_) => RegistrationScreen(editor: home.editor)),
+      );
+      await settle(tester);
+      expect(find.text('Loading sections…'), findsNWidgets(3));
+      expect(find.text('No backup found'), findsNothing);
+
+      List<Offset> places(String label) => [
+        for (var i = 0; i < 3; i++) tester.getCenter(find.text(label).at(i)),
+      ];
+      final [selected, full] = [places('Selected'), places('Full')];
+      Future<void> holdsStill() async {
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 5));
+          expect(places('Selected'), selected, reason: 'frame $i');
+          expect(places('Full'), full, reason: 'frame $i');
+        }
+      }
+
+      home.editor.addCourses(courses);
+      await holdsStill();
+      expect(find.text('1 direct backup found'), findsNWidgets(3));
+
+      // A mark works the backups out again. The last row, so the first two
+      // still have both buttons.
+      await tester.tap(find.text('Selected').last);
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 5));
+        expect(places('Selected').take(2), selected.take(2), reason: 'frame $i');
+      }
+      expect(find.text('Locked'), findsOneWidget);
+      await settle(tester);
+    });
+  }
 
   testWidgets('only a guest is not offered to save a generated timetable as a new one', (tester) async {
     desktop(tester);
@@ -442,7 +580,7 @@ void main() {
       await capturePreview(tester, '${name}_empty', boundaryFinder: find.byKey(key));
       await tester.tap(find.text('Save checkpoint'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Before registration');
+      // Already filled in: an empty name used to save nothing, silently.
       await tester.tap(find.text('Keep'));
       await tester.pumpAndSettle();
       expect(find.text('Checkpoints (1)'), findsOneWidget);
@@ -482,7 +620,7 @@ void main() {
       await tester.tap(find.textContaining('Remaining ('));
       await tester.pumpAndSettle();
       expect(find.text('Locked'), findsNothing);
-      await tester.tap(find.text('Test closure').first);
+      await tester.tap(find.text('What if full?').first);
       await tester.pumpAndSettle();
       expect(find.text('End rehearsal'), findsOneWidget);
       expect(find.text('Use this week'), findsNothing);

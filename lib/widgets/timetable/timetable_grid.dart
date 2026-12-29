@@ -383,10 +383,13 @@ class _TimetableGridState extends State<TimetableGrid>
     }
 
     final available = (constraints.maxWidth.isFinite ? constraints.maxWidth : 1200.0) - leadWidth;
-    // Narrower when comparing, so two whole weeks fit side by side.
-    final minDay = widget.fadedSections.isNotEmpty ? 72.0 : _isTouch ? 84.0 : 96.0;
-    final minColumn =
-        (vertical ? minDay * lanes : 62.0 * scale);
+    // Comparing or fitting shows the whole week, however narrow. Otherwise one
+    // clash must not push Friday off a laptop's screen.
+    final whole = widget.size == TimetableSize.fit || widget.fadedSections.isNotEmpty;
+    final minDay = whole
+        ? max(_isTouch && widget.fadedSections.isEmpty ? 84.0 : 72.0, 44.0 * lanes)
+        : _isTouch ? 84.0 * lanes : max(96.0, 72.0 * lanes);
+    final minColumn = vertical ? minDay : 62.0 * scale;
 
     var column = columnCount == 0 ? minColumn : available / columnCount;
     var needsHorizontalScroll = false;
@@ -628,6 +631,13 @@ class _TimetableGridState extends State<TimetableGrid>
               columnCount:geo.columnCount,rowCount:geo.rowCount,color:scheme.outline.withValues(alpha:.14))))),
           if (!widget.isForExport && WeekTools.of(context)!=null && _ghostKey.value==null)
             ...emptyCells(context,geo.days,geo.hours,geo.vertical,geo.columnExtent,geo.rowExtent),
+          // Under the classes, or it strikes through their names.
+          if (!widget.isForExport)
+            _NowIndicator(
+              now: widget.now,
+              geo: geo,
+              color: scheme.error.withValues(alpha: 0.7),
+            ),
           if (geo.vertical)
             Row(
               children: [
@@ -647,12 +657,6 @@ class _TimetableGridState extends State<TimetableGrid>
                     child: _dayBlocks(context, blocks, geo, day),
                   ),
               ],
-            ),
-          if (!widget.isForExport)
-            _NowIndicator(
-              now: widget.now,
-              geo: geo,
-              color: scheme.error.withValues(alpha: 0.7),
             ),
         ],
       ),

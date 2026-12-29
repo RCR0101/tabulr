@@ -30,7 +30,9 @@ class EmptyStateWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Center(
-      child: Padding(
+      // On a short window the button would fall off the bottom.
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(AppDesign.spacingXl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

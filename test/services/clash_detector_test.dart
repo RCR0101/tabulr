@@ -6,27 +6,10 @@ import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/services/core/clash_detector.dart';
 
 import '../helpers/test_data.dart';
-import '../helpers/test_reporter.dart';
-
-final _results = <Map<String, dynamic>>[];
-
-void _record(String name, bool passed, int ms, [String? error]) {
-  _results.add({
-    'name': name,
-    'status': passed ? 'pass' : 'fail',
-    'duration_ms': ms,
-    if (error != null) 'error': error,
-  });
-}
 
 void main() {
-  tearDownAll(() async {
-    await TestReporter.reportTestResults('clash_detector', _results);
-  });
-
   group('detectClashes', () {
     test('returns empty list for non-overlapping sections', () {
-      final sw = Stopwatch()..start();
       final sections = [
         makeSelectedSection(
           courseCode: 'CS F111',
@@ -41,14 +24,11 @@ void main() {
       ];
 
       final clashes = ClashDetector.detectClashes(sections, twoCourseNoClash());
-      sw.stop();
-      _record('no clash for non-overlapping', true, sw.elapsedMilliseconds);
 
       expect(clashes, isEmpty);
     });
 
     test('detects regular class clash on same day+hour', () {
-      final sw = Stopwatch()..start();
       final sharedSlot = makeSection(days: [DayOfWeek.M], hours: [1]);
       final sections = [
         makeSelectedSection(courseCode: 'CS F111', sectionId: 'L1', section: sharedSlot),
@@ -56,15 +36,26 @@ void main() {
       ];
 
       final clashes = ClashDetector.detectClashes(sections, twoCourseSameSlot());
-      sw.stop();
-      _record('detects class time clash', true, sw.elapsedMilliseconds);
 
       expect(clashes, isNotEmpty);
       expect(clashes.first.type, ClashType.regularClass);
     });
 
+    test('two sections that meet at the same hours all week are one clash', () {
+      const week = [DayOfWeek.M, DayOfWeek.W, DayOfWeek.F];
+      final clashes = ClashDetector.detectClashes([
+        makeSelectedSection(courseCode: 'AN F312', section: makeSection(days: week, hours: [2])),
+        makeSelectedSection(courseCode: 'BIO F451', section: makeSection(days: week, hours: [2])),
+        makeSelectedSection(courseCode: 'CS F303', sectionId: 'P1', section: makeSection(days: [DayOfWeek.T], hours: [10, 11])),
+        makeSelectedSection(courseCode: 'CS F363', sectionId: 'P2', section: makeSection(days: [DayOfWeek.T], hours: [10, 11, 12])),
+      ], const []);
+      expect(clashes.map((c) => c.message), [
+        'AN F312 L1 and BIO F451 L1 clash on Mon, Wed, Fri at 9:00-9:50 AM',
+        'CS F303 P1 and CS F363 P2 clash on Tue at 5:00-6:50 PM',
+      ]);
+    });
+
     test('detects mid-sem exam clash', () {
-      final sw = Stopwatch()..start();
       final examDate = DateTime(2026, 3, 10);
       final courses = [
         makeCourse(
@@ -86,14 +77,11 @@ void main() {
       ];
 
       final clashes = ClashDetector.detectClashes(sections, courses);
-      sw.stop();
-      _record('detects mid-sem exam clash', true, sw.elapsedMilliseconds);
 
       expect(clashes.any((c) => c.type == ClashType.midSemExam), isTrue);
     });
 
     test('detects end-sem exam clash', () {
-      final sw = Stopwatch()..start();
       final examDate = DateTime(2026, 5, 10);
       final courses = [
         makeCourse(
@@ -115,16 +103,13 @@ void main() {
       ];
 
       final clashes = ClashDetector.detectClashes(sections, courses);
-      sw.stop();
-      _record('detects end-sem exam clash', true, sw.elapsedMilliseconds);
 
       expect(clashes.any((c) => c.type == ClashType.endSemExam), isTrue);
     });
   });
 
-  group('canAddSection', () {
+  group('evaluateAdd allows or refuses', () {
     test('returns true when no conflicts', () {
-      final sw = Stopwatch()..start();
       final existing = [
         makeSelectedSection(
           courseCode: 'CS F111',
@@ -136,24 +121,19 @@ void main() {
         section: makeSection(days: [DayOfWeek.T], hours: [2]),
       );
 
-      final canAdd = ClashDetector.canAddSection(newSection, existing, twoCourseNoClash());
-      sw.stop();
-      _record('canAddSection true for no conflict', true, sw.elapsedMilliseconds);
+      final canAdd = ClashDetector.evaluateAdd(newSection, existing, twoCourseNoClash()).isAllowed;
 
       expect(canAdd, isTrue);
     });
 
     test('returns false when time conflict exists', () {
-      final sw = Stopwatch()..start();
       final sharedSlot = makeSection(days: [DayOfWeek.M], hours: [1]);
       final existing = [
         makeSelectedSection(courseCode: 'CS F111', section: sharedSlot),
       ];
       final newSection = makeSelectedSection(courseCode: 'CS F211', section: sharedSlot);
 
-      final canAdd = ClashDetector.canAddSection(newSection, existing, twoCourseSameSlot());
-      sw.stop();
-      _record('canAddSection false for time conflict', true, sw.elapsedMilliseconds);
+      final canAdd = ClashDetector.evaluateAdd(newSection, existing, twoCourseSameSlot()).isAllowed;
 
       expect(canAdd, isFalse);
     });
@@ -188,12 +168,9 @@ void main() {
         );
 
     test('reports an exam clash as overridable and names both courses', () {
-      final sw = Stopwatch()..start();
       final result = ClashDetector.evaluateAdd(
         mathAtFreeSlot(), csF111Selected(), examClashOnly(),
       );
-      sw.stop();
-      _record('evaluateAdd exam clash is overridable', true, sw.elapsedMilliseconds);
 
       expect(result.isAllowed, isFalse);
       expect(result.blockedBy, AddBlockReason.examClash);
@@ -204,35 +181,28 @@ void main() {
     });
 
     test('allowExamClash lets an exam-only clash through', () {
-      final sw = Stopwatch()..start();
       final result = ClashDetector.evaluateAdd(
         mathAtFreeSlot(), csF111Selected(), examClashOnly(),
         allowExamClash: true,
       );
-      sw.stop();
-      _record('evaluateAdd override admits exam clash', true, sw.elapsedMilliseconds);
 
       expect(result.isAllowed, isTrue);
       expect(result.blockedBy, isNull);
     });
 
     test('reports a class clash as not overridable', () {
-      final sw = Stopwatch()..start();
       final sharedSlot = makeSection(days: [DayOfWeek.M], hours: [1]);
       final result = ClashDetector.evaluateAdd(
         makeSelectedSection(courseCode: 'CS F211', section: sharedSlot),
         [makeSelectedSection(courseCode: 'CS F111', section: sharedSlot)],
         twoCourseSameSlot(),
       );
-      sw.stop();
-      _record('evaluateAdd class clash not overridable', true, sw.elapsedMilliseconds);
 
       expect(result.blockedBy, AddBlockReason.classClash);
       expect(result.isOverridable, isFalse);
     });
 
     test('prefers the class clash when a section clashes on both time and exams', () {
-      final sw = Stopwatch()..start();
       // twoCourseSameSlot() shares both a grid cell and a midsem slot; the
       // hard (non-overridable) reason must win so Override is never offered.
       final sharedSlot = makeSection(days: [DayOfWeek.M], hours: [1]);
@@ -241,15 +211,12 @@ void main() {
         [makeSelectedSection(courseCode: 'CS F111', section: sharedSlot)],
         twoCourseSameSlot(),
       );
-      sw.stop();
-      _record('evaluateAdd prefers class clash over exam clash', true, sw.elapsedMilliseconds);
 
       expect(result.blockedBy, AddBlockReason.classClash);
       expect(result.isOverridable, isFalse);
     });
 
     test('allowExamClash does not bypass a class clash', () {
-      final sw = Stopwatch()..start();
       final sharedSlot = makeSection(days: [DayOfWeek.M], hours: [1]);
       final result = ClashDetector.evaluateAdd(
         makeSelectedSection(courseCode: 'CS F211', section: sharedSlot),
@@ -257,8 +224,6 @@ void main() {
         twoCourseSameSlot(),
         allowExamClash: true,
       );
-      sw.stop();
-      _record('evaluateAdd override cannot bypass class clash', true, sw.elapsedMilliseconds);
 
       expect(result.isAllowed, isFalse);
       expect(result.blockedBy, AddBlockReason.classClash);
@@ -283,7 +248,6 @@ void main() {
     test('a lab that runs over its own course lecture is a class clash', () {
       // Same course, different component: the duplicate-type rule does not
       // cover it, so it has to fall out of the schedule check.
-      final sw = Stopwatch()..start();
       final lecture =
           makeSection(sectionId: 'L1', days: [DayOfWeek.M], hours: [1]);
       final lab = makeSection(
@@ -304,9 +268,6 @@ void main() {
         ],
         [course],
       );
-      sw.stop();
-      _record('evaluateAdd blocks a same-course component clash', true,
-          sw.elapsedMilliseconds);
 
       expect(result.isAllowed, isFalse);
       expect(result.blockedBy, AddBlockReason.classClash);
@@ -314,7 +275,6 @@ void main() {
     });
 
     test('allowSectionClash lets a class clash through', () {
-      final sw = Stopwatch()..start();
       final sharedSlot = makeSection(days: [DayOfWeek.M], hours: [1]);
       final result = ClashDetector.evaluateAdd(
         makeSelectedSection(courseCode: 'CS F211', section: sharedSlot),
@@ -322,28 +282,22 @@ void main() {
         classClashOnly(),
         allowSectionClash: true,
       );
-      sw.stop();
-      _record('evaluateAdd bypass admits class clash', true, sw.elapsedMilliseconds);
 
       expect(result.isAllowed, isTrue);
       expect(result.blockedBy, isNull);
     });
 
     test('allowSectionClash does not bypass an exam clash', () {
-      final sw = Stopwatch()..start();
       final result = ClashDetector.evaluateAdd(
         mathAtFreeSlot(), csF111Selected(), examClashOnly(),
         allowSectionClash: true,
       );
-      sw.stop();
-      _record('evaluateAdd section bypass cannot bypass exam clash', true, sw.elapsedMilliseconds);
 
       expect(result.isAllowed, isFalse);
       expect(result.blockedBy, AddBlockReason.examClash);
     });
 
     test('allowSectionClash still refuses a duplicate section type', () {
-      final sw = Stopwatch()..start();
       final result = ClashDetector.evaluateAdd(
         makeSelectedSection(
           courseCode: 'CS F111',
@@ -354,15 +308,12 @@ void main() {
         examClashOnly(),
         allowSectionClash: true,
       );
-      sw.stop();
-      _record('evaluateAdd section bypass keeps duplicate refusal', true, sw.elapsedMilliseconds);
 
       expect(result.blockedBy, AddBlockReason.duplicateSectionType);
       expect(result.isOverridable, isFalse);
     });
 
     test('both bypasses admit a section clashing on time and exams', () {
-      final sw = Stopwatch()..start();
       // twoCourseSameSlot() shares both a grid cell and a midsem slot, so only
       // the two flags together let the add through.
       final sharedSlot = makeSection(days: [DayOfWeek.M], hours: [1]);
@@ -373,14 +324,11 @@ void main() {
         allowExamClash: true,
         allowSectionClash: true,
       );
-      sw.stop();
-      _record('evaluateAdd both bypasses admit double clash', true, sw.elapsedMilliseconds);
 
       expect(result.isAllowed, isTrue);
     });
 
     test('reports a duplicate section type as not overridable', () {
-      final sw = Stopwatch()..start();
       final result = ClashDetector.evaluateAdd(
         makeSelectedSection(
           courseCode: 'CS F111',
@@ -391,8 +339,6 @@ void main() {
         examClashOnly(),
         allowExamClash: true,
       );
-      sw.stop();
-      _record('evaluateAdd duplicate section type', true, sw.elapsedMilliseconds);
 
       expect(result.blockedBy, AddBlockReason.duplicateSectionType);
       expect(result.isOverridable, isFalse);
@@ -400,7 +346,6 @@ void main() {
     });
 
     test('a pre-existing clash elsewhere does not block an unrelated add', () {
-      final sw = Stopwatch()..start();
       // Two already-selected sections share Monday hour 1 (reachable via import).
       final sharedSlot = makeSection(days: [DayOfWeek.M], hours: [1]);
       final existing = [
@@ -415,8 +360,6 @@ void main() {
         existing,
         twoCourseSameSlot(),
       );
-      sw.stop();
-      _record('evaluateAdd ignores unrelated pre-existing clash', true, sw.elapsedMilliseconds);
 
       expect(result.isAllowed, isTrue);
     });
@@ -424,37 +367,28 @@ void main() {
 
   group('sectionsConflict', () {
     test('returns true for overlapping schedule', () {
-      final sw = Stopwatch()..start();
       final s1 = makeSection(days: [DayOfWeek.M, DayOfWeek.W], hours: [1, 2]);
       final s2 = makeSection(days: [DayOfWeek.M], hours: [2]);
 
       final conflicts = ClashDetector.sectionsConflict(s1, s2);
-      sw.stop();
-      _record('sectionsConflict overlapping', true, sw.elapsedMilliseconds);
 
       expect(conflicts, isTrue);
     });
 
     test('returns false for non-overlapping schedule', () {
-      final sw = Stopwatch()..start();
       final s1 = makeSection(days: [DayOfWeek.M], hours: [1]);
       final s2 = makeSection(days: [DayOfWeek.T], hours: [1]);
 
       final conflicts = ClashDetector.sectionsConflict(s1, s2);
-      sw.stop();
-      _record('sectionsConflict non-overlapping', true, sw.elapsedMilliseconds);
 
       expect(conflicts, isFalse);
     });
 
     test('same day different hours do not conflict', () {
-      final sw = Stopwatch()..start();
       final s1 = makeSection(days: [DayOfWeek.M], hours: [1]);
       final s2 = makeSection(days: [DayOfWeek.M], hours: [2]);
 
       final conflicts = ClashDetector.sectionsConflict(s1, s2);
-      sw.stop();
-      _record('same day different hours no conflict', true, sw.elapsedMilliseconds);
 
       expect(conflicts, isFalse);
     });
@@ -462,7 +396,6 @@ void main() {
 
   group('checkScheduleConflicts', () {
     test('returns conflict info for overlapping sections', () {
-      final sw = Stopwatch()..start();
       final target = makeSection(days: [DayOfWeek.M], hours: [1]);
       final existing = [
         makeSelectedSection(
@@ -472,8 +405,6 @@ void main() {
       ];
 
       final conflicts = ClashDetector.checkScheduleConflicts(target, existing);
-      sw.stop();
-      _record('checkScheduleConflicts finds overlap', true, sw.elapsedMilliseconds);
 
       expect(conflicts, isNotEmpty);
       expect(conflicts.first.conflictingCourse, 'CS F211');
@@ -495,25 +426,23 @@ void main() {
         makeCourse(courseCode: 'CS F111'),
       ]);
 
-      _record('detectClashes skips unknown course', true, 0);
       // The unknown course is dropped from exam analysis; class clashes still
       // run off the section schedules, but there is no exam clash to report.
       expect(clashes.where((c) => c.type == ClashType.midSemExam), isEmpty);
     });
 
-    test('canAddSection returns true when the new course is unknown', () {
+    test('evaluateAdd allows a new course that is unknown', () {
       final newSection = makeSelectedSection(
         courseCode: 'GHOST F999',
         section: makeSection(days: [DayOfWeek.T], hours: [2]),
       );
 
-      final canAdd = ClashDetector.canAddSection(newSection, [], [makeCourse(courseCode: 'CS F111')]);
+      final canAdd = ClashDetector.evaluateAdd(newSection, [], [makeCourse(courseCode: 'CS F111')]).isAllowed;
 
-      _record('canAddSection unknown new course no throw', true, 0);
       expect(canAdd, isTrue);
     });
 
-    test('canAddSection skips an existing section whose course is unknown', () {
+    test('evaluateAdd skips an existing section whose course is unknown', () {
       final existing = [
         makeSelectedSection(courseCode: 'GHOST F999', section: makeSection(days: [DayOfWeek.S], hours: [8])),
       ];
@@ -522,9 +451,8 @@ void main() {
         section: makeSection(days: [DayOfWeek.T], hours: [2]),
       );
 
-      final canAdd = ClashDetector.canAddSection(newSection, existing, [makeCourse(courseCode: 'CS F111')]);
+      final canAdd = ClashDetector.evaluateAdd(newSection, existing, [makeCourse(courseCode: 'CS F111')]).isAllowed;
 
-      _record('canAddSection unknown existing course no throw', true, 0);
       expect(canAdd, isTrue);
     });
 
@@ -539,7 +467,6 @@ void main() {
 
       final conflicts = ClashDetector.checkExamConflicts(newCourse, current, [newCourse]);
 
-      _record('checkExamConflicts skips unknown course', true, 0);
       expect(conflicts, isEmpty);
     });
 
@@ -556,14 +483,12 @@ void main() {
         [course],
       );
 
-      _record('isCombinationSafe missing section returns false', true, 0);
       expect(safe, isFalse);
     });
   });
 
   group('findSafeCombination', () {
     test('returns a valid combination when one exists', () {
-      final sw = Stopwatch()..start();
       final course = makeCourse(
         courseCode: 'CS F111',
         sections: [
@@ -573,8 +498,6 @@ void main() {
       );
 
       final result = ClashDetector.findSafeCombination(course, [], [course]);
-      sw.stop();
-      _record('findSafeCombination finds valid combo', true, sw.elapsedMilliseconds);
 
       expect(result, isNotNull);
     });
@@ -622,17 +545,8 @@ void main() {
   void property(String name, void Function(int trial, Random r) body,
       {int trials = 500}) {
     test(name, () {
-      final sw = Stopwatch()..start();
-      try {
-        for (var i = 0; i < trials; i++) {
-          body(i, Random(0x5EED + i));
-        }
-        sw.stop();
-        _record(name, true, sw.elapsedMilliseconds);
-      } catch (e) {
-        sw.stop();
-        _record(name, false, sw.elapsedMilliseconds, e.toString());
-        rethrow;
+      for (var i = 0; i < trials; i++) {
+        body(i, Random(0x5EED + i));
       }
     });
   }
@@ -654,7 +568,7 @@ void main() {
               '${_describe(selection)}');
     });
 
-    property('one regular-class warning per over-booked grid cell',
+    property('one regular-class warning per set of sections that share an hour',
         (trial, r) {
       final catalog = _randomCatalog(r);
       final selection = _randomSelection(r, catalog);
@@ -663,7 +577,7 @@ void main() {
           .where((w) => w.type == ClashType.regularClass)
           .length;
 
-      expect(classWarnings, _overbookedCells(selection),
+      expect(classWarnings, _sharingSets(selection),
           reason: 'seed=${0x5EED + trial}\n${_describe(selection)}');
     });
 
@@ -735,8 +649,6 @@ void main() {
     });
   });
 }
-
-
 
 // ── Random generators (no internal self-overlap: each section's schedule
 // entries use distinct hours, so a section can never clash with itself) ──────
@@ -849,14 +761,17 @@ bool _anyPairSharesSlot(List<SelectedSection> sel) {
 
 /// Number of grid cells occupied by more than one selected section — the count
 /// the detector emits one warning apiece for.
-int _overbookedCells(List<SelectedSection> sel) {
-  final counts = <String, int>{};
+int _sharingSets(List<SelectedSection> sel) {
+  final cells = <String, Set<String>>{};
   for (final ss in sel) {
     for (final slot in _slotsOf(ss.section)) {
-      counts[slot] = (counts[slot] ?? 0) + 1;
+      (cells[slot] ??= {}).add('${ss.courseCode} ${ss.sectionId}');
     }
   }
-  return counts.values.where((c) => c > 1).length;
+  return {
+    for (final c in cells.values)
+      if (c.length > 1) (c.toList()..sort()).join('|'),
+  }.length;
 }
 
 /// Number of (date, slot) groups holding ≥2 distinct courses for the given

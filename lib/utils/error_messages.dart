@@ -13,6 +13,10 @@ String getUserFriendlyError(String rawError) {
   if (lower.contains('timeout') || lower.contains('timed out')) {
     return 'That took too long. Try again in a moment.';
   }
+  if (lower.contains('changed on another device')) {
+    return 'This timetable was changed on another device or tab. Your version is safe '
+        'in Versions & changes. Open the timetable again to get the newer one.';
+  }
   if (lower.contains('quota') || lower.contains('rate limit') || lower.contains('429')) {
     return 'Too many tries at once. Wait a moment and try again.';
   }

@@ -441,14 +441,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       },
     );
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: isMobile && _showAdvancedFilters
-            ? MediaQuery.sizeOf(context).height * 0.5
-            : double.infinity,
-      ),
-      child: SingleChildScrollView(
-      child: Container(
+    return Container(
       // A phone's caller already pads it.
       padding:
           isMobile
@@ -630,7 +623,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                             Expanded(
                               child: _examDatePill(
                                 midSem: true,
-                                label: 'MidSem',
+                                label: 'Midsem',
                                 value: _selectedMidSemDate,
                               ),
                             ),
@@ -638,7 +631,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                             Expanded(
                               child: _examDatePill(
                                 midSem: false,
-                                label: 'EndSem',
+                                label: 'Compre',
                                 value: _selectedEndSemDate,
                               ),
                             ),
@@ -674,7 +667,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                                       Expanded(
                                         child: _examDatePill(
                                           midSem: true,
-                                          label: 'MidSem',
+                                          label: 'Midsem',
                                           value: _selectedMidSemDate,
                                         ),
                                       ),
@@ -682,7 +675,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                                       Expanded(
                                         child: _examDatePill(
                                           midSem: false,
-                                          label: 'EndSem',
+                                          label: 'Compre',
                                           value: _selectedEndSemDate,
                                         ),
                                       ),
@@ -913,8 +906,6 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
         ],
       ),
       ),
-    ),
-    ),
     );
   }
 

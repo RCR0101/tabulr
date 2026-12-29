@@ -141,7 +141,10 @@ class TimetableSharingService {
     final shares = _firestore.collection(FirestoreCollections.sharedTimetables);
     final batch = _firestore.batch();
     if (timetable.shareId != null) {
-      batch.set(shares.doc(timetable.shareId), {'revoked': true});
+      final old = shares.doc(timetable.shareId);
+      // Another device may have ended it already, and that can't be done twice.
+      final now = await old.get(const GetOptions(source: Source.server));
+      if (now.exists && now.data()?['revoked'] != true) batch.set(old, {'revoked': true});
     }
     final newCode = generateShareId();
     batch.set(shares.doc(newCode), _snapshot(timetable));

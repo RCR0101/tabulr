@@ -221,7 +221,7 @@ class _TrajectoryPainter extends CustomPainter {
       );
       _text(
         canvas,
-        points[i].semester.replaceAll(' ', ''),
+        points[i].semester,
         Offset(cx(i) - slot / 2, size.height - _bottomPad + 6),
         i == selected ? strongTextColor : axisTextColor,
         10,

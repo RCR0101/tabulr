@@ -126,14 +126,18 @@ class CoursesMasterService {
       final campusId = CampusService.campusId;
 
       if (!forceRefresh) {
+        var verified = true;
         final cached = await _localCache.readIfFresh(
           _cacheKey,
           metadataRef: CampusService.metadataDocRef(_firestore),
+          onUnverified: () => verified = false,
         );
         if (cached != null) {
           cacheHit = true;
           // Already persisted — don't rewrite (that would reset its TTL).
           await _commit(campusId, cached, persist: false);
+          // So the next caller asks again.
+          if (!verified) _loaded = false;
           return;
         }
       }

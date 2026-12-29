@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/course_type.dart';
 import 'package:timetable_maker/screens/cgpa_calculator_screen.dart';
@@ -10,7 +11,7 @@ import '../helpers/mock_services.dart';
 import '../helpers/preview_harness.dart';
 import '../helpers/test_service_setup.dart';
 
-SemesterData _semester(String name, List<String> grades) => SemesterData(
+SemesterData _semester(String name, List<String?> grades) => SemesterData(
   semesterName: name,
   courses: [
     for (final (i, g) in grades.indexed)
@@ -35,6 +36,7 @@ void main() {
     ('desktop', const Size(2400, 1700)),
     ('tablet', const Size(1500, 1700)),
     ('phone', const Size(780, 1688)),
+    ('sideways phone', const Size(1480, 560)),
   ]) {
     testWidgets('semesters can be switched on $name', (tester) async {
       usePreviewSurface(tester, size);
@@ -63,22 +65,81 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await capturePreview(tester, 'cgpa_page_$name');
-      expect(find.text('Course 0 of 1-1'), findsOneWidget);
-      if (name == 'phone') {
+      expect(find.text('Course 0 of 1-2'), findsOneWidget); // the latest
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      for (final way in ['Add compulsory courses', 'Import from timetable', 'Import Performance Sheet']) {
+        expect(find.text(way), findsOneWidget);
+      }
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      if (name.endsWith('phone')) {
         await tester.tap(find.byTooltip('Switch semester'));
         await tester.pumpAndSettle();
+        await tester.tap(find.textContaining(RegExp('^1-1  ')));
+      } else {
+        await tester.tap(find.text('1-1'));
       }
-      await tester.tap(find.text('1-2'));
       await tester.pumpAndSettle();
-      expect(find.text('Course 0 of 1-2'), findsOneWidget);
-      if (name != 'phone') {
-        expect(find.byTooltip('Remove 1-2'), findsOneWidget);
+      expect(find.text('Course 0 of 1-1'), findsOneWidget);
+      await tester.ensureVisible(find.text('Add course'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add course').hitTestable(), findsOneWidget);
+      if (!name.endsWith('phone')) {
+        expect(find.byTooltip('Remove 1-1'), findsOneWidget);
       }
       // Lets the page's own timers finish.
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 30));
     });
   }
+
+  testWidgets('a phone reaches any semester in one step, in the same order everywhere', (tester) async {
+    usePreviewSurface(tester, const Size(780, 1688));
+    final cgpa = MockCGPAService();
+    when(() => cgpa.listProfiles()).thenAnswer((_) async => const []);
+    when(() => cgpa.prefetch()).thenAnswer((_) async {});
+    // As the server hands them over: by name, so summers come last.
+    final stored = [...SemesterConstants.all]..sort();
+    expect(stored.last, 'ST 3');
+    when(() => cgpa.loadAllCGPAData()).thenAnswer((_) async => CGPAData(
+      semesters: {for (final s in stored) s: _semester(s, ['A', 'B'])},
+    ));
+    CGPACalculatorScreen.controllerForTest = () => createTestController(cgpaService: cgpa);
+    await tester.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeService().getLightThemeData(AppTheme.githubDark),
+        home: const CGPACalculatorScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Course 0 of 5-2'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Switch semester'));
+    await tester.pumpAndSettle();
+    await capturePreview(tester, 'cgpa_semester_picker');
+    final chips = [
+      for (final e in find.byType(ChoiceChip).evaluate())
+        ((e.widget as ChoiceChip).label as Text).textSpan!.toPlainText().split('  ').first,
+    ];
+    expect(chips, SemesterConstants.all);
+    for (final chip in find.byType(ChoiceChip).evaluate()) {
+      expect(find.byWidget(chip.widget).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.textContaining(RegExp('^1-1  ')));
+    await tester.pumpAndSettle();
+    expect(find.text('Course 0 of 1-1'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('See it by semester'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SGPA by semester'));
+    await tester.pumpAndSettle();
+    double y(String s) => tester.getTopLeft(find.text(s)).dy;
+    expect(y('ST 1'), inExclusiveRange(y('2-2'), y('3-1')));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 30));
+  });
 
   testWidgets('a failed load can be retried, and a missing semester opens', (
     tester,
@@ -95,6 +156,7 @@ void main() {
           '1-1': _semester('1-1', ['A']),
           '2-1': _semester('2-1', ['B']),
           '2-2': _semester('2-2', ['B']),
+          '3-1': _semester('3-1', [null]),
         },
       );
     });
@@ -115,6 +177,13 @@ void main() {
     await tester.tap(find.text('Semester 1-2'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Remove 1-2'), findsOneWidget);
+
+    // A semester with no grades has no average yet.
+    await tester.tap(find.text('3-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('SGPA —'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'\b0\.00')), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 30));
   });

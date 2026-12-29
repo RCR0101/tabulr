@@ -132,7 +132,7 @@ void main() {
           layout: TimetableLayout.vertical,
           size: TimetableSize.medium,
           palette: CoursePalette.forCourses(context, week.map((s) => s.courseCode)),
-          incompleteSelectionWarnings: const ['MATH F211 T not selected'],
+          incompleteSelectionWarnings: const ['MATH F211 has no tutorial picked'],
           alternatives: [
             Course(courseCode: 'MATH F211', courseTitle: 'Mathematics III', lectureCredits: 3, practicalCredits: 0, totalCredits: 3, sections: [
               sec('L1', [DayOfWeek.M, DayOfWeek.W, DayOfWeek.F], [2]),

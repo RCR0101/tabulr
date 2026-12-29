@@ -75,7 +75,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           onSelect: _addEvent,
         ),
         CommandPaletteEntry(
-          label: 'Academic Calendar',
+          label: 'Academic dates',
           subtitle: 'Holidays, deadlines and exam windows',
           icon: Icons.event_note,
           category: CommandCategory.context,
@@ -384,6 +384,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
+  /// Why [date] is empty, when that is because classes haven't begun.
+  String _emptyDay(DateTime date) {
+    final start = classWindow(
+      _calendar.academicEvents,
+      semesterStart: _config.semesterStart,
+      semesterEnd: _config.semesterEnd,
+    ).start;
+    return _calendar.selected != null && date.isBefore(start)
+        ? 'Classes start ${formatDayMonth(start)}'
+        : 'Nothing scheduled';
+  }
+
   Widget _buildAgendaRail(ThemeData theme) {
     final today = DateTime.now();
     final dayIndex = today.weekday - 1;
@@ -436,7 +448,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 _agendaLabel(theme, 'SCHEDULE'),
                 if (items.isEmpty)
                   Text(
-                    'Nothing scheduled today',
+                    _emptyDay(date),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -958,7 +970,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           if (items.isEmpty) {
             return EmptyStateWidget(
               icon: Icons.event_available_outlined,
-              title: 'Nothing scheduled',
+              title: _emptyDay(date),
               actionLabel: _calendar.canEdit && day != null ? 'Add event' : null,
               actionIcon: Icons.add_rounded,
               onAction: _addEvent,
@@ -1168,7 +1180,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 AppDestinations.of(DrawerScreen.acadDrives).isVisible)
               AppDialogOption(
                 icon: Icons.folder_open_outlined,
-                title: 'Past papers and notes',
+                title: 'Past papers & notes',
                 onTap: () => go(() => AppShell.openAcadDrives(code)),
               ),
           ],

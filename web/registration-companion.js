@@ -25,6 +25,7 @@
     .primary { background:var(--accent); color:var(--on); flex:2 }
     .full { color:var(--danger) }
     .link { background:none; color:var(--accent); font-size:12px; padding:3px 0; min-height:24px }
+    @media (pointer:coarse) { button, select, .link { min-height:44px } nav button { width:44px } }
     @media (max-width:290px) {
       body { padding:8px } article { flex-wrap:wrap } article div { flex-basis:100% }
       footer { flex-wrap:wrap } nav, footer { gap:4px }

@@ -13,19 +13,24 @@ import 'course_palette.dart';
 
 typedef HourMatch = ({Course course, Section section});
 
+/// [cdcs] are [semester]'s compulsory courses, or every semester's when none is
+/// known. `pools.cdcs` is always every semester's: another year's compulsory
+/// course is not an open elective.
+typedef HourGroups = ({ElectivePools pools, Set<String> cdcs, List<String> semesters, String? semester});
+
 enum _Group {
   all('All', 'All courses'),
   huel('HUEL', 'Humanities electives'),
   del('DEL', 'Discipline electives'),
   opel('OPEL', 'Open electives'),
-  cdc('CDC', 'Compulsory courses');
+  cdc('CDC', 'Compulsory courses this semester');
 
   const _Group(this.label, this.description);
   final String label, description;
 
-  bool includes(ElectivePools pools, String code) => switch (this) {
+  bool includes(ElectivePools pools, Set<String> cdcs, String code) => switch (this) {
     _Group.all => true,
-    _Group.cdc => pools.cdcs.contains(code),
+    _Group.cdc => cdcs.contains(code),
     _Group.del => pools.contains(ElectivePool.discipline, code),
     _Group.huel => pools.contains(ElectivePool.humanities, code),
     _Group.opel => pools.contains(ElectivePool.open, code),
@@ -34,7 +39,7 @@ enum _Group {
 
 class FreeHourPicker extends StatefulWidget {
   const FreeHourPicker({super.key, required this.day, required this.hour, required this.matches,
-    required this.selections, required this.avoided, required this.branches, required this.loadPools,
+    required this.selections, required this.avoided, required this.branches, required this.loadGroups,
     required this.onPick, required this.onPreference, this.onEvent});
 
   final DayOfWeek day;
@@ -43,7 +48,7 @@ class FreeHourPicker extends StatefulWidget {
   final List<SelectedSection> selections;
   final bool avoided;
   final List<String> branches;
-  final Future<ElectivePools> Function(List<String>) loadPools;
+  final Future<HourGroups> Function(List<String> branches, String? semester) loadGroups;
   final ValueChanged<HourMatch> onPick;
   final VoidCallback onPreference;
   final VoidCallback? onEvent;
@@ -57,6 +62,9 @@ class _FreeHourPickerState extends State<FreeHourPicker> {
   final _scroll = ScrollController();
   _Group _group = _Group.all;
   ElectivePools _pools = ElectivePools.empty;
+  Set<String> _cdcs = const {};
+  List<String> _semesters = const [];
+  String? _semester;
   late List<String> _branches = widget.branches;
   int _request = 0;
   bool _loading = false;
@@ -74,24 +82,33 @@ class _FreeHourPickerState extends State<FreeHourPicker> {
     super.dispose();
   }
 
-  Future<void> _load(List<String> branches) async {
+  Future<void> _load(List<String> branches, [String? semester]) async {
     final token = ++_request;
     setState(() {
+      // A new semester only changes what CDC means, so the filter stays put.
+      if (semester == null) {
+        _group = _Group.all;
+        _pools = ElectivePools.empty;
+      }
       _branches = branches;
-      _group = _Group.all;
-      _pools = ElectivePools.empty;
       _loading = true;
     });
-    ElectivePools result;
+    Set<String> codes(Set<String> values) => values.map(normalizeCourseCode).toSet();
+    HourGroups? found;
     try {
-      final pools = await widget.loadPools(branches);
-      Set<String> codes(Set<String> values) => values.map(normalizeCourseCode).toSet();
-      result = ElectivePools(cdcs: codes(pools.cdcs), dels: codes(pools.dels), huels: codes(pools.huels));
+      found = await widget.loadGroups(branches, semester);
     } catch (_) {
-      result = ElectivePools.empty;
+      // The filters say they are unavailable, and offer to try again.
     }
     if (!mounted || token != _request) return;
-    setState(() { _pools = result; _loading = false; });
+    setState(() {
+      final pools = found?.pools ?? ElectivePools.empty;
+      _cdcs = codes(found?.cdcs ?? const {});
+      _pools = ElectivePools(cdcs: {...codes(pools.cdcs), ..._cdcs}, dels: codes(pools.dels), huels: codes(pools.huels));
+      _semesters = found?.semesters ?? _semesters;
+      _semester = found?.semester ?? semester;
+      _loading = false;
+    });
   }
 
   void _filter(_Group group) {
@@ -119,58 +136,91 @@ class _FreeHourPickerState extends State<FreeHourPicker> {
         selectedIcon: const Icon(Icons.block_rounded, size: 20),
         onPressed: widget.onPreference,
       ),
-      if (widget.onEvent != null) IconButton.filledTonal(
-        tooltip: 'Add weekly event', icon: const Icon(Icons.event_available_outlined, size: 20),
-        onPressed: widget.onEvent,
-      ),
+      if (widget.onEvent != null) ...[
+        const SizedBox(width: 12),
+        IconButton.filledTonal(
+          tooltip: 'Add weekly event', icon: const Icon(Icons.event_available_outlined, size: 20),
+          onPressed: widget.onEvent,
+        ),
+      ],
+      const SizedBox(width: 12),
       const CloseButton(),
     ]);
   }
 
-  Widget _branchMenu(BuildContext context) {
+  Widget _menu<T>({required String tooltip, required String label, required ValueChanged<T> onSelected,
+      required List<AppMenuChoice<T>> choices}) {
     final theme = Theme.of(context);
     final radius = AppDesign.inputBorderRadius(context, dense: true);
-    final choices = [
-      if (widget.branches.length > 1) widget.branches,
-      for (final code in branchCodeToName.keys) [code],
-    ];
-    return PopupMenuButton<List<String>>(
-      tooltip: 'Filter by branch',
+    return PopupMenuButton<T>(
+      tooltip: tooltip,
       position: PopupMenuPosition.under,
       clipBehavior: Clip.antiAlias,
       borderRadius: radius,
-      onSelected: _load,
-      itemBuilder: (_) => [
-        for (final codes in choices) AppMenuChoice(
-          value: codes, selected: codes.join() == _branches.join(),
-          label: codes.length > 1 ? 'My branches · ${codes.join(" + ")}' :
-              '${codes.first} · ${branchCodeToName[codes.first]}',
-        ),
-      ],
+      onSelected: onSelected,
+      itemBuilder: (_) => choices,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 44, maxWidth: 124),
+        constraints: const BoxConstraints(minHeight: 44, maxWidth: 140),
         decoration: BoxDecoration(borderRadius: radius, border: Border.all(color: theme.colorScheme.outlineVariant)),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: Text(_branches.isEmpty ? 'Branch' : _branches.join(' + '),
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge)),
+          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge)),
           const Icon(Icons.expand_more_rounded, size: 18),
         ]),
       ),
     );
   }
 
+  Widget _branchMenu() => _menu<List<String>>(
+    tooltip: 'Filter by branch',
+    label: _branches.isEmpty ? 'Branch' : _branches.join(' + '),
+    onSelected: _load,
+    choices: [
+      for (final codes in [
+        if (widget.branches.length > 1) widget.branches,
+        for (final code in branchCodeToName.keys) [code],
+      ]) AppMenuChoice(
+        value: codes, selected: codes.join() == _branches.join(),
+        label: codes.length > 1 ? 'My branches · ${codes.join(" + ")}' :
+            '${codes.first} · ${branchCodeToName[codes.first]}',
+      ),
+    ],
+  );
+
+  Widget _semesterMenu() => _menu<String>(
+    tooltip: 'Semester for compulsory courses',
+    label: _semester == null ? 'Semester' : 'Sem $_semester',
+    onSelected: (semester) => _load(_branches, semester),
+    choices: [for (final s in _semesters)
+      AppMenuChoice(value: s, selected: s == _semester, label: 'Semester $s')],
+  );
+
+  Widget _searchRow() => LayoutBuilder(builder: (_, box) {
+    final search = AppSearchField(controller: _search, dense: true,
+        hint: 'Course, section or instructor', onChanged: (_) => _filter(_group));
+    final menus = [
+      _branchMenu(),
+      if (_semesters.isNotEmpty) ...[const SizedBox(width: 8), _semesterMenu()],
+    ];
+    // Two menus leave no room to type on a phone.
+    if (_semesters.isNotEmpty && box.maxWidth < 455) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start,
+          children: [search, const SizedBox(height: 8), Row(children: menus)]);
+    }
+    return Row(children: [Expanded(child: search), const SizedBox(width: 8), ...menus]);
+  });
+
   Widget _filters(BuildContext context, Map<_Group,int> counts) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    if (_loading) return const LinearProgressIndicator(minHeight: 2);
+    if (_loading && _pools.isEmpty) return const LinearProgressIndicator(minHeight: 2);
     if (_pools.isEmpty) {
       return _branches.isEmpty
           ? Text('Choose a branch to see HUEL, DEL, OPEL and CDC filters.',
               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant))
           : Row(children: [
               const Expanded(child: Text('Branch filters unavailable')),
-              TextButton(onPressed: () => _load(_branches), child: const Text('Retry')),
+              TextButton(onPressed: () => _load(_branches, _semester), child: const Text('Retry')),
             ]);
     }
     return LayoutBuilder(builder: (_, box) {
@@ -228,8 +278,8 @@ class _FreeHourPickerState extends State<FreeHourPicker> {
       (courses[key] ??= []).add(item);
     }
     final counts = {for (final group in _Group.values)
-      group: courses.keys.where((code) => group.includes(_pools, code)).length};
-    final results = courses.entries.where((e) => _group.includes(_pools, e.key)).toList();
+      group: courses.keys.where((code) => group.includes(_pools, _cdcs, code)).length};
+    final results = courses.entries.where((e) => _group.includes(_pools, _cdcs, e.key)).toList();
     final palette = CoursePalette.forSections(context, widget.selections);
     final spacing = MediaQuery.sizeOf(context).width < 600 ? 16.0 : 22.0;
     return SizedBox(height: 620, child: Padding(
@@ -243,12 +293,7 @@ class _FreeHourPickerState extends State<FreeHourPicker> {
           slivers: [
             SliverToBoxAdapter(child: Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Row(children: [
-                Expanded(child: AppSearchField(controller: _search, dense: true,
-                  hint: 'Course, section or instructor', onChanged: (_) => _filter(_group))),
-                const SizedBox(width: 8),
-                _branchMenu(context),
-              ]),
+              child: _searchRow(),
             )),
             PinnedHeaderSliver(child: ColoredBox(color: Theme.of(context).colorScheme.surface,
               child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _filters(context, counts)))),
@@ -266,7 +311,7 @@ class _FreeHourPickerState extends State<FreeHourPicker> {
               final result = results[index];
               final labels = [if (!_pools.isEmpty && _group == _Group.all)
                 for (final group in _Group.values.skip(1))
-                  if (group.includes(_pools, result.key)) group.label];
+                  if (group.includes(_pools, _cdcs, result.key)) group.label];
               return _course(context, result.value, labels.join(' · '),
                   palette.previewColorFor(result.value.first.course.courseCode));
             }),

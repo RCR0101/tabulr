@@ -104,11 +104,6 @@ void main() {
       expect(stats.longestStreakDay, DayOfWeek.M);
     });
 
-    test('only days with a class count as class days', () {
-      final stats = TimetableStats.fromTimetable(makeTimetable(courses: awkwardWeek()));
-      expect(stats.classDayCount, 3);
-    });
-
     test('credits are compared against the semester cap', () {
       final light = TimetableStats.fromTimetable(makeTimetable(courses: awkwardWeek()));
       expect(light.totalCredits, 12);

@@ -143,6 +143,7 @@ class _ThemeCreatorState extends State<_ThemeCreator> {
           ),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
               for (var i = 0; i < 2; i++)
                 ChoiceChip(

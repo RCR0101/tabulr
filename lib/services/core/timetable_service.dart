@@ -16,6 +16,7 @@ import '../data/course_data_service.dart';
 import '../data/campus_service.dart';
 import '../data/user_settings_service.dart';
 import '../data/config_service.dart';
+import '../data/student_batch.dart';
 import 'course_catalog_service.dart';
 import '../ui/secure_logger.dart';
 
@@ -147,6 +148,12 @@ class TimetableService {
     final uid = _localOwner(guest);
     return uid == null ? 'timetable_$id' : 'timetable_${uid}_$id';
   }
+
+  static Future<bool> hasGuestTimetables() async =>
+      (await SharedPreferences.getInstance())
+          .getStringList(StorageKeys.userTimetablesList)
+          ?.isNotEmpty ??
+      false;
 
   String get _localTimetableListKey => _localListKeyFor(false);
   String _localTimetableKey(String id) => _localKeyFor(id, false);
@@ -460,9 +467,11 @@ class TimetableService {
       timetable.availableCourses.addAll(courses);
 
       // Past-term timetables stay as saved. Until the current term is known,
-      // any timetable might be one, so nothing is taken off it.
+      // any timetable might be one, so nothing is taken off it. A course list
+      // from an earlier visit may be older than the timetable.
       final config = ConfigService();
-      final reconciliation = config.isPastTerm(timetable.term)
+      final reconciliation = config.isPastTerm(timetable.term) ||
+              _courseDataService.isUnverified
           ? null
           : reconcileSelections(
               timetable,
@@ -487,6 +496,7 @@ class TimetableService {
         // the former catalogue over it.
         final revised = timetable.copyWith(updatedAt: DateTime.now());
         if (await _firestoreService.saveTimetable(revised)) {
+          timetable.replacedRevision = timetable.cloudRevision;
           timetable.cloudRevision = revised.cloudRevision;
         }
       }
@@ -666,7 +676,12 @@ class TimetableService {
       final missingSectionTypes = availableSectionTypes.difference(selectedSectionTypes);
 
       for (var missingType in missingSectionTypes) {
-        warnings.add('$courseCode ${missingType.name} not selected');
+        final part = switch (missingType) {
+          SectionType.L => 'lecture',
+          SectionType.T => 'tutorial',
+          SectionType.P => 'lab',
+        };
+        warnings.add('$courseCode has no $part picked');
       }
     }
 
@@ -798,10 +813,10 @@ class TimetableService {
   }
 
   /// [creditBasis] is what the new timetable counts in. Pass it whenever it is
-  /// known; the default is units.
+  /// known; the default is [studentBasis].
   Future<Timetable> createNewTimetable(
     String name, {
-    CreditBasis creditBasis = CreditBasis.units,
+    CreditBasis? creditBasis,
   }) async {
     invalidateCache();
     final now = DateTime.now();
@@ -823,7 +838,7 @@ class TimetableService {
       availableCourses: courses,
       selectedSections: [],
       clashWarnings: [],
-      creditBasis: creditBasis,
+      creditBasis: creditBasis ?? studentBasis(courses),
       // Stamped at creation so a rollover can later tell this timetable apart
       // from one built against the new catalog.
       term: ConfigService().currentTerm.isEmpty ? null : ConfigService().currentTerm,

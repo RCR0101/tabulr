@@ -1,4 +1,3 @@
-import 'common/app_button_styles.dart';
 import 'common/app_dialog.dart';
 import 'timetable/swap_highlight.dart';
 import 'common/section_actions.dart';
@@ -16,6 +15,7 @@ import '../utils/datetime_utils.dart';
 import 'timetable/course_palette.dart';
 import 'common/tabulr_mark.dart';
 import 'common/app_menu_choice.dart';
+import 'common/app_notice.dart';
 import 'week_print.dart';
 import 'course_exam_actions.dart';
 import 'timetable/timetable_agenda.dart';
@@ -33,7 +33,6 @@ part 'timetable_export.dart';
 class TimetableWidget extends StatefulWidget {
   final List<TimetableSlot> timetableSlots;
   final List<String> incompleteSelectionWarnings;
-  final VoidCallback? onClear;
   final Function(String courseCode, String sectionId)? onRemoveSection;
   final TimetableSize size;
   final Function(TimetableSize)? onSizeChanged;
@@ -50,17 +49,11 @@ class TimetableWidget extends StatefulWidget {
   /// responsive.
   final bool readOnly;
   final GlobalKey? tableKey;
-  final bool hasUnsavedChanges;
-  final bool isSaving;
-  final VoidCallback? onSave;
   final VoidCallback? onAutoLoadCDCs;
   final ExportOptions? exportOptions;
   final List<Course>? availableCourses;
   final String? campusCode;
   final List<SelectedSection>? selectedSections;
-
-  /// Opens replacing a course. Null hides the button.
-  final VoidCallback? onReplace;
 
   /// Switch a course to another section of the same kind, from the grid's
   /// long-press "other sections" ghosts. Null hides the affordance.
@@ -87,7 +80,6 @@ class TimetableWidget extends StatefulWidget {
     super.key,
     required this.timetableSlots,
     this.incompleteSelectionWarnings = const [],
-    this.onClear,
     this.onRemoveSection,
     this.size = TimetableSize.medium,
     this.onSizeChanged,
@@ -98,15 +90,11 @@ class TimetableWidget extends StatefulWidget {
     this.isForExport = false,
     this.readOnly = false,
     this.tableKey,
-    this.hasUnsavedChanges = false,
-    this.isSaving = false,
-    this.onSave,
     this.onAutoLoadCDCs,
     this.exportOptions,
     this.availableCourses,
     this.campusCode,
     this.selectedSections,
-    this.onReplace,
     this.onSwitchSection,
     this.onUndo,
     this.onRedo,
@@ -140,6 +128,9 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   TimetableSize _lastFixedSize = TimetableSize.medium;
   CourseBlock? _inspectedBlock;
 
+  /// Kept until the side panel has closed, so it doesn't empty first.
+  CourseBlock? _lastInspected;
+
   @override
   void initState() {
     super.initState();
@@ -156,14 +147,6 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     if (widget.isForExport) return false;
     return ResponsiveService.isMobile(context) ||
         ResponsiveService.isTablet(context);
-  }
-
-  bool get _canReplace {
-    return !widget.isForExport &&
-        widget.onReplace != null &&
-        widget.availableCourses != null &&
-        widget.selectedSections != null &&
-        widget.selectedSections!.isNotEmpty;
   }
 
   /// Agenda has no rows or columns to size, so the density and hour controls
@@ -589,51 +572,14 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     TimetableLayout.day => Icons.today_outlined,
   };
 
-  Widget _buildSaveControl() {
-    if (widget.onSave == null) return const SizedBox.shrink();
-    return IconButton(
-      onPressed:
-          widget.hasUnsavedChanges && !widget.isSaving
-              ? () {
-                ResponsiveService.triggerMediumFeedback(context);
-                widget.onSave!();
-              }
-              : null,
-      icon:
-          widget.isSaving
-              ? const SizedBox(
-                width: 17,
-                height: 17,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-              : Icon(
-                widget.hasUnsavedChanges
-                    ? Icons.save_outlined
-                    : Icons.check_rounded,
-                size: 19,
-              ),
-      tooltip:
-          widget.isSaving
-              ? 'Saving'
-              : widget.hasUnsavedChanges
-              ? 'Save timetable'
-              : 'Saved',
-    );
-  }
-
-  Widget _buildOverflowMenu({bool includeOnlyClear = false}) {
+  Widget _buildOverflowMenu() {
     if (widget.isForExport) return const SizedBox.shrink();
-    final hasAutoLoad = !includeOnlyClear && widget.onAutoLoadCDCs != null;
-    final hasReplace = !includeOnlyClear && _canReplace;
-    final hasClear = widget.timetableSlots.isNotEmpty && widget.onClear != null;
+    final hasAutoLoad = widget.onAutoLoadCDCs != null;
     final hasStats =
-        !includeOnlyClear &&
-        widget.onShowStats != null &&
-        widget.timetableSlots.isNotEmpty;
-    if (!hasAutoLoad && !hasReplace && !hasClear && !hasStats) {
+        widget.onShowStats != null && widget.timetableSlots.isNotEmpty;
+    if (!hasAutoLoad && !hasStats) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
     return PopupMenuButton<String>(
       clipBehavior: Clip.antiAlias,
       icon: const Icon(Icons.more_horiz_rounded),
@@ -643,13 +589,6 @@ class _TimetableWidgetState extends State<TimetableWidget> {
           case 'auto_load':
             ResponsiveService.triggerLightFeedback(context);
             widget.onAutoLoadCDCs?.call();
-            break;
-          case 'replace':
-            widget.onReplace?.call();
-            break;
-          case 'clear':
-            ResponsiveService.triggerHeavyFeedback(context);
-            widget.onClear?.call();
             break;
           case 'stats':
             widget.onShowStats?.call();
@@ -667,33 +606,12 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
-            if (hasReplace)
-              const PopupMenuItem(
-                value: 'replace',
-                child: ListTile(
-                  leading: Icon(Icons.swap_horiz_rounded),
-                  title: Text('Replace a course'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
             if (hasStats)
               const PopupMenuItem(
                 value: 'stats',
                 child: ListTile(
                   leading: Icon(Icons.insights_outlined),
                   title: Text('Timetable stats'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-            if (hasClear)
-              PopupMenuItem(
-                value: 'clear',
-                child: ListTile(
-                  leading: Icon(Icons.clear_all_rounded, color: scheme.error),
-                  title: Text(
-                    'Clear timetable',
-                    style: TextStyle(color: scheme.error),
-                  ),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
@@ -715,7 +633,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         tooltip: 'Redo',
         visualDensity: VisualDensity.compact,
       ),
-      SizedBox(
+      if (!_isMobile) SizedBox(
         height: 26,
         child: VerticalDivider(
           width: 14,
@@ -734,10 +652,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       const SizedBox(width: 6),
       _buildBasisToggle(context, compact: compact),
     ],
-    if (widget.onBypassChanged != null) ...[
-      const SizedBox(width: 2),
-      _buildBypassMenu(context),
-    ],
+    if (widget.onBypassChanged != null) _buildBypassMenu(context),
   ];
 
   List<Widget> _buildDirectActions({bool iconOnly = false}) {
@@ -751,13 +666,6 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             },
             icon: const Icon(Icons.school_outlined, size: 19),
             tooltip: 'Add compulsory courses',
-            visualDensity: VisualDensity.compact,
-          ),
-        if (_canReplace)
-          IconButton(
-            onPressed: widget.onReplace,
-            icon: const Icon(Icons.swap_horiz_rounded, size: 19),
-            tooltip: 'Replace a course',
             visualDensity: VisualDensity.compact,
           ),
         if (widget.onShowStats != null && widget.timetableSlots.isNotEmpty)
@@ -779,27 +687,11 @@ class _TimetableWidgetState extends State<TimetableWidget> {
           icon: const Icon(Icons.school_outlined, size: 17),
           label: const Text('Add compulsory courses'),
         ),
-      if (_canReplace)
-        TextButton.icon(
-          onPressed: widget.onReplace,
-          icon: const Icon(Icons.swap_horiz_rounded, size: 17),
-          label: const Text('Replace a course'),
-        ),
       if (widget.onShowStats != null && widget.timetableSlots.isNotEmpty)
         TextButton.icon(
           onPressed: widget.onShowStats,
           icon: const Icon(Icons.insights_outlined, size: 17),
           label: const Text('Stats'),
-        ),
-      if (widget.timetableSlots.isNotEmpty && widget.onClear != null)
-        TextButton.icon(
-          onPressed: () {
-            ResponsiveService.triggerHeavyFeedback(context);
-            widget.onClear!();
-          },
-          icon: const Icon(Icons.clear_all_rounded, size: 17),
-          label: const Text('Clear'),
-          style: AppButtonStyles.danger(context),
         ),
     ];
   }
@@ -812,7 +704,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
 
     return Container(
       height: 54,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: EdgeInsets.symmetric(horizontal: _isMobile ? 4 : 8),
       decoration: BoxDecoration(
         color: scheme.surface,
         border: Border(
@@ -841,7 +733,6 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                   ..._buildPrimaryControls(compact: false),
                   const Spacer(),
                   ..._buildDirectActions(),
-                  _buildSaveControl(),
                 ],
               );
             }
@@ -852,25 +743,20 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                   ..._buildPrimaryControls(compact: true),
                   const Spacer(),
                   ..._buildDirectActions(iconOnly: true),
-                  _buildOverflowMenu(includeOnlyClear: true),
-                  _buildSaveControl(),
                 ],
               );
             }
   
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: Row(
-                  children: [
-                    ..._buildPrimaryControls(compact: true),
-                    const SizedBox(width: 2),
-                    _buildOverflowMenu(),
-                    _buildSaveControl(),
-                  ],
+            return Row(
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: _buildPrimaryControls(compact: true)),
+                  ),
                 ),
-              ),
+                _buildOverflowMenu(),
+              ],
             );
           },
         ),
@@ -951,6 +837,9 @@ class _TimetableWidgetState extends State<TimetableWidget> {
               duration: duration,
               curve: Curves.easeOutCubic,
               width: showInspector ? 280 : 0,
+              onEnd: () {
+                if (_inspectedBlock == null) setState(() => _lastInspected = null);
+              },
               clipBehavior: Clip.hardEdge,
               decoration: BoxDecoration(
                 border:
@@ -972,10 +861,10 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                     opacity: showInspector ? 1 : 0,
                     duration: duration,
                     child:
-                        _inspectedBlock == null
+                        _lastInspected == null
                             ? const SizedBox.shrink()
                             : _buildBlockDetails(
-                              _inspectedBlock!,
+                              _lastInspected!,
                               onClose:
                                   () => setState(() => _inspectedBlock = null),
                             ),
@@ -1040,7 +929,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
 
   void _showBlockDetail(CourseBlock block) {
     if (!widget.readOnly && ResponsiveService.isDesktop(context)) {
-      setState(() => _inspectedBlock = block);
+      setState(() => _inspectedBlock = _lastInspected = block);
       return;
     }
 
@@ -1146,6 +1035,15 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                 copy: block.slot.room.trim().isEmpty ? null : 'Room'),
             const SizedBox(height: 10),
             _detailRow(Icons.schedule_outlined, meetings.join(', '), scheme),
+            for (final missing in widget.incompleteSelectionWarnings.where(
+              (w) => w.startsWith('${block.slot.courseCode} '),
+            )) ...[
+              const SizedBox(height: 12),
+              AppNotice.inline(
+                '$missing. Choose one in Courses.',
+                tone: NoticeTone.warning,
+              ),
+            ],
             if (course != null && widget.campusCode != null)
               CourseExamActions(course: course, campus: widget.campusCode!),
             if (widget.onRemoveSection != null) ...[

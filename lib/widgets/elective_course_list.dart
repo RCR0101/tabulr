@@ -85,6 +85,7 @@ class _ElectiveCourseListState extends State<ElectiveCourseList> {
         onShortlist: widget.onShortlist,
         selectedSections: link.selectedSections,
         onSectionToggle: link.onSectionToggle,
+        avoid: link.avoid,
       ),
     );
   }

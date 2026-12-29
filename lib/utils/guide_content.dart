@@ -237,7 +237,7 @@ final List<GuideSection> guideSections = [
           'Catalog lets you search for courses. My Plan shows the ones you picked, with their exam dates.',
           'Add compulsory courses uses the same semesters as Sample Timetables. For an odd term choose 1-1, 2-1 and so on. For an even term choose 1-2, 2-2 and so on.',
           'Use Undo and Redo to step through edits. On a phone, Save and Register are in the bottom bar.',
-          'Tap a free hour to find sections that fit. Choose a branch to filter by HUEL, DEL, OPEL or CDC. Drag a class to preview a swap.',
+          'Tap a free hour to find sections that fit. Choose a branch to filter by HUEL, DEL, OPEL or CDC. CDC shows the compulsory courses of one semester, which you can change. Drag a class to preview a swap.',
           'If you leave with unsaved changes, Tabulr asks first.',
           'If a course is dropped from the official timetable, Tabulr removes it from yours and tells you which one.',
         ],
@@ -249,7 +249,7 @@ final List<GuideSection> guideSections = [
         pageInfo: PageInfoHelper.registration,
         icon: Icons.checklist_rounded,
         lead:
-            'Open a timetable with sections and choose Registration, or Register on the phone toolbar. Tap Selected to lock a section during repairs. Use beside ERP opens a compact web checklist. Press the arrow keys to move, S to mark Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the last mark, even after the companion advances. The catalogue date shows the latest upload. Check seats and complete registration on the official portal.',
+            'Open a timetable with sections and choose Registration, or Register on the phone toolbar. Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Use beside ERP opens a compact web checklist. Press the arrow keys to move, S to mark Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the last mark, even after the companion advances. The catalogue date shows the latest upload. Check seats and complete registration on the official portal.',
         steps: [
           'Use the ranking icon beside a section to order backups. Choose Fewest backups first to prioritise the least flexible sections.',
           'Choose Practise to try random closures and repairs without saving marks.',
@@ -284,7 +284,7 @@ final List<GuideSection> guideSections = [
             'In the editor menu, open Week preferences to mark hours you want to keep free. The generator tries to avoid those times when it can.',
         steps: [
           'Tap or drag across hours to mark them. Use Clear hours to start again.',
-          'Copy for MCP gives you blockedTimes to paste into an AI request. These hours are excluded when used as blocked times.',
+          'Courses at those hours get a warning in the course browser. You can still add them.',
           'Adding a course keeps the colours already on your timetable. If its preferred colour is taken, Tabulr picks a free one for this week. You can reset a custom colour to free it up.',
           'Light and dark modes keep the same hues. Sign in to sync your colour choices and hours to avoid across devices.',
         ],
@@ -398,7 +398,7 @@ final List<GuideSection> guideSections = [
         anchor: 'credits',
         icon: Icons.schedule_outlined,
         lead:
-            'If you joined in 2026 or later, you register in credit hours. If you joined in 2025 or earlier, you register in units. Choose yours with the switch, and Tabulr will only show courses you can take that way. It adds up your total and tells you if you go over the semester limit.',
+            'If you joined in 2026 or later, you register in credit hours. If you joined in 2025 or earlier, you register in units. New timetables start on yours when Tabulr knows the year you joined, from your BITS email or Profile. You can change it with the switch, and Tabulr will only show courses you can take that way. It adds up your total and tells you if you go over the semester limit.',
         visuals: [GuideVisual.coursesTab],
         keywords: [
           'credits',
@@ -605,7 +605,7 @@ final List<GuideSection> guideSections = [
         keywords: ['forecast', 'credits', 'prerequisites', 'named plans', 'graduation', 'CDC', 'drag', 'undo'],
         steps: [
           'Open the plan name to start a new plan, duplicate one or change the first semester.',
-          'Use Suggest CDCs or the add-to-plan icon in Degree Audit. For a choice, pick one course and a semester.',
+          'Use Compulsory courses or the add-to-plan icon in Degree Audit. For a choice, pick one course and a semester.',
           'Drag courses by the grip or use their menu. Undo recent edits from the toolbar.',
           'Hover or use Highlight dependencies to trace prerequisite paths. Availability estimates reflect past offerings.',
           'Choose What if? to test moves, try a repeat or check a minor. Select a semester to compare progress by that date. Add PS-II to compare coursework before placement.',
@@ -699,7 +699,7 @@ final List<GuideSection> guideSections = [
         ],
       ),
       GuideTopic(
-        title: 'CGPA trajectory',
+        title: 'CGPA trends',
         anchor: 'trajectory',
         icon: Icons.trending_up,
         lead:
@@ -811,7 +811,7 @@ final List<GuideSection> guideSections = [
         lead:
             'Tap a course code to open its page. It shows what you need to take first, what the course lets you take later, and when it ran and who taught it.',
         steps: [
-          'What it needs: sometimes you need every course in the list, sometimes any one of them. The ones you have done are marked.',
+          'Prerequisites: sometimes you need every course in the list, sometimes any one of them. The ones you have done are marked.',
           'What it opens up: tap a course to keep following the chain.',
           'Who taught it, and when: tap a name to see everything they have taught. IC means instructor in charge.',
           "If a course has not run for three semesters, don't count on it coming back soon.",

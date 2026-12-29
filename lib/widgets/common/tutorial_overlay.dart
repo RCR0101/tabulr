@@ -495,8 +495,11 @@ class _SpotlightScrimPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final full = Path()..addRect(Offset.zero & size);
-    final cutout = Path();
+    // Even-odd leaves the hole clear. Path.combine did not, in the browser.
+    final cutout =
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(Offset.zero & size);
     if (isCircle) {
       final diameter = math.max(hole.width, hole.height);
       final circleRect = Rect.fromCenter(
@@ -511,9 +514,8 @@ class _SpotlightScrimPainter extends CustomPainter {
       );
     }
 
-    final scrimPath = Path.combine(PathOperation.difference, full, cutout);
     canvas.drawPath(
-      scrimPath,
+      cutout,
       Paint()..color = Colors.black.withValues(alpha: opacity),
     );
 

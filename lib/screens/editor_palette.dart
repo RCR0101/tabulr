@@ -95,7 +95,7 @@ extension _EditorPalette on HomeScreenState {
         CommandPaletteEntry(label:'Versions & changes',subtitle:'Recover a draft, checkpoint or review changes',
           icon:Icons.history,category:CommandCategory.context,onSelect:_history),
         CommandPaletteEntry(
-          label: 'TT Generator',
+          label: 'Timetable Generator',
           subtitle: 'Auto-generate optimal timetables',
           icon: Icons.auto_awesome_mosaic,
           category: CommandCategory.context,

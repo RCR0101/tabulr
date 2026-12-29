@@ -91,6 +91,13 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
       for (final pool in ElectivePool.values) {
         if (_want[pool]! > 0 && !_pools.containsKey(pool)) {
           _pools[pool] = await widget.loadPool(pool);
+          // Coming from the shortlist: don't ask for a kind it doesn't have.
+          if (widget.fromShortlist) {
+            final starred = _pools[pool]!
+                .where((c) => widget.shortlist.contains(c.courseCode))
+                .length;
+            if (_want[pool]! > starred) _want[pool] = starred;
+          }
         }
       }
       // Let the tap paint first: the search runs on this thread.

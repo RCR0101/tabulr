@@ -21,11 +21,9 @@ import 'exam_spread.dart';
 import 'timetable_stats_panel.dart';
 
 class GuideVisualFrame extends StatelessWidget {
-  const GuideVisualFrame({super.key, required this.visual, this.enabled = true});
+  const GuideVisualFrame({super.key, required this.visual});
 
   final GuideVisual visual;
-
-  final bool enabled;
 
   static double _minWidthOf(GuideVisual visual) => switch (visual) {
         GuideVisual.coursesTab => 560,
@@ -151,9 +149,7 @@ class GuideVisualFrame extends StatelessWidget {
               borderRadius: AppDesign.cardBorderRadius(context),
             ),
             clipBehavior: Clip.antiAlias,
-            child: !enabled
-                ? const SizedBox(height: 88)
-                : LayoutBuilder(
+            child: LayoutBuilder(
               builder: (context, constraints) {
                 final pad = _padOf(visual);
                 final wanted = _minWidthOf(visual) + pad.horizontal;

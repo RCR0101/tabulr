@@ -13,11 +13,15 @@ class CommandPaletteActions {
   static final List<String> _courses = [];
   static final Set<String> _pins = {};
   static bool _slash = false;
-  static Iterable<String> get _saved => {
-    ..._pins,
-    ...recentIds.where((id) => !recentCourses.contains(id)),
-    ...recentCourses,
-  };
+  // Asking who is signed in is slow on web, so callers read these lists once.
+  static Set<String> get _saved {
+    final courses = recentCourses;
+    return {
+      ..._pins,
+      ...recentIds.where((id) => !courses.contains(id)),
+      ...courses,
+    };
+  }
   static bool canPin(CommandPaletteEntry e) =>
       e.category == CommandCategory.navigation ||
       e.category == CommandCategory.guide ||

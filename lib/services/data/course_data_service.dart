@@ -48,6 +48,11 @@ class CourseDataService {
   String? _cachedVersion;
   Completer<List<Course>>? _loadCompleter;
 
+  /// The last list handed out is the one saved on an earlier visit, because the
+  /// server couldn't be asked. Good to show, not to correct a timetable by.
+  bool get isUnverified => _unverified;
+  bool _unverified = false;
+
   /// The campus [_loadCompleter] is loading. A caller for another campus must
   /// not join it: it would be handed the wrong campus's courses.
   Campus? _loadCampus;
@@ -122,6 +127,7 @@ class CourseDataService {
         if (identical(_loadCompleter, completer)) _loadCompleter = null;
       }
       List<Course> finish(List<Course> courses, String? version) {
+        _unverified = false;
         if (stillCurrent()) {
           _offeringCodes = null;
           _cachedCourses = courses;
@@ -149,6 +155,7 @@ class CourseDataService {
         // Persistent cache first: one read instead of a full scan. readIfFresh
         // hands back the metadata doc, so it isn't read twice.
         Map<String, dynamic>? freshMetadata;
+        var verified = true;
         final cachedMaps = await _localCache.readIfFresh(
           cacheKey,
           metadataRef: CampusService.metadataDocRef(_firestore, campusId),
@@ -157,7 +164,25 @@ class CourseDataService {
           maxAgeHours: 24 * 60,
           onMetadata: (m) => freshMetadata = m,
           onMiss: (r) => missReason = r,
+          onUnverified: () => verified = false,
         );
+        if (cachedMaps != null && !verified) {
+          // Kept out of the in-memory cache, so the next caller asks again.
+          final own = await _localCache.read(
+            'courses_${campusId}_own',
+            maxAgeHours: LocalCacheService.lastResortHours,
+          );
+          final mine = own != null &&
+              own.isNotEmpty &&
+              '${own.first['tag']}'.startsWith('$batch ');
+          final courses = await _coursesFromCachedChunked(
+            mine ? own.sublist(1) : cachedMaps,
+          );
+          _unverified = true;
+          completer.complete(courses);
+          release();
+          return courses;
+        }
         if (cachedMaps != null && cachedMaps.isNotEmpty) {
           final own = await ownTimetable(freshMetadata);
           if (own != null) return own;
@@ -322,6 +347,8 @@ class CourseDataService {
       SecureLogger.warning('COURSES', 'Timetable bundle unusable', {
         'error': e.toString(),
       });
+      // The scan below would only fail too, hundreds of reads later.
+      if (isConnectionFailure(e)) rethrow;
       return null;
     }
   }

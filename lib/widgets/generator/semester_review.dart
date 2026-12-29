@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/course.dart';
+import '../../services/data/student_batch.dart';
 import '../../utils/course_code.dart';
 
 typedef SemesterDraft = ({int number, List<String> codes, Map<String, List<String>> warnings});
@@ -41,8 +42,11 @@ class _SemesterReviewState extends State<SemesterReview> {
     for (final b in CreditBasis.values) b: reviewSemester(widget.draft.codes, widget.catalogue, b),
   };
   int count(CreditBasis b) => choices[b]!.where((r) => r.reason == null).length;
-  late CreditBasis basis = count(CreditBasis.hours) > count(CreditBasis.units)
-      ? CreditBasis.hours : CreditBasis.units;
+  late CreditBasis basis = switch (count(CreditBasis.hours) - count(CreditBasis.units)) {
+    > 0 => CreditBasis.hours,
+    < 0 => CreditBasis.units,
+    _ => studentBasis(widget.catalogue),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +60,7 @@ class _SemesterReviewState extends State<SemesterReview> {
         const Text('Try this plan against the current timetable. Included courses start as mandatory. '
             'Check prerequisites before registering. Your semester plan stays unchanged.'),
         const SizedBox(height: 14),
-        Wrap(spacing: 8, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
           for (final b in CreditBasis.values) ChoiceChip(
             selected: basis == b, onSelected: (_) => setState(() => basis = b),
             label: Text('${b.label} · ${count(b)} of ${rows.length}')),

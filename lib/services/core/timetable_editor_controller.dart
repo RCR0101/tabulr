@@ -59,6 +59,16 @@ class TimetableEditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The course list came after the timetable was opened. Added in place: a
+  /// page over the editor holds this timetable.
+  void addCourses(List<Course> courses) {
+    final tt = _timetable;
+    if (tt == null || tt.availableCourses.isNotEmpty || courses.isEmpty) return;
+    tt.availableCourses.addAll(courses);
+    _clashCourses = null; // the same list, so it would look already checked
+    notifyListeners();
+  }
+
   PlanJournal? _journal;
   Timetable? _baseline;
   TimetableSaveOutcome? lastSave;
@@ -80,12 +90,17 @@ class TimetableEditorController extends ChangeNotifier {
   /// Tells screens pushed over the editor that selectedSections changed.
   final ValueNotifier<int> selectionRevision = ValueNotifier(0);
 
+  /// Hours the student wants free, as 'M 3'. Kept here for the course lists,
+  /// which sit outside the grid that loads them.
+  final ValueNotifier<Set<String>> avoidHours = ValueNotifier(const {});
+
   bool _disposed = false;
 
   @override
   void dispose() {
     _disposed = true;
     selectionRevision.dispose();
+    avoidHours.dispose();
     undoRedo.dispose();
     super.dispose();
   }
@@ -382,6 +397,7 @@ class TimetableEditorController extends ChangeNotifier {
       // Snapshot before the attempt, commit to the undo stack only on success —
       // a refused add must not leave a no-op entry for the user to undo.
       final sectionsBefore = List<SelectedSection>.of(tt.selectedSections);
+      final warningsBefore = List.of(tt.clashWarnings);
       // Removed first, or the add is refused as a duplicate type. Restored
       // below if the add fails for another reason.
       if (replaced != null) {
@@ -402,6 +418,9 @@ class TimetableEditorController extends ChangeNotifier {
         tt.selectedSections
           ..clear()
           ..addAll(sectionsBefore);
+        tt.clashWarnings
+          ..clear()
+          ..addAll(warningsBefore);
       }
 
       if (result.isAllowed) {
@@ -451,7 +470,7 @@ class TimetableEditorController extends ChangeNotifier {
           result.message,
           actionLabel: 'Override',
           onAction:
-              () => addSection(courseCode, sectionId, overrideExamClash: true),
+              () => addSection(courseCode, sectionId, comCode: comCode, overrideExamClash: true),
         );
       } else {
         ToastService.showError(result.message);
@@ -612,7 +631,6 @@ class TimetableEditorController extends ChangeNotifier {
         await log.keep(before, 'Before save');
       }
       _baseline = saved;
-      lastSave = outcome;
       saveFailed = draftFailed = false;
       if (_editRevision == revision) await log.draft(null);
       if (_disposed) return true;
@@ -621,6 +639,7 @@ class TimetableEditorController extends ChangeNotifier {
           outcome == TimetableSaveOutcome.savedLocallyAfterCloudFailure;
       isSaving = false;
       markUnsaved(cloudPending || !everythingKept);
+      if (everythingKept) lastSave = outcome; // marking unsaved clears it
 
       if (cloudPending) {
         ToastService.showWarning(

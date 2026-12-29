@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:timetable_maker/services/core/cgpa_calculator_controller.dart';
 import 'package:timetable_maker/services/data/cgpa_service.dart';
+import 'package:timetable_maker/services/parsers/performance_sheet_parser.dart';
 import 'package:timetable_maker/services/core/course_catalog_service.dart';
 import 'package:timetable_maker/models/all_course.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
@@ -17,6 +18,22 @@ class _NoCourses extends Mock implements CourseCatalogService {
   @override
   Future<List<AllCourse>> fetchAllCourses({bool forceRefresh = false, Campus? campus}) async =>
       const [];
+}
+
+class _ListsEvs extends _NoCourses {
+  @override
+  Future<List<AllCourse>> fetchAllCourses({bool forceRefresh = false, Campus? campus}) async => [
+    AllCourse(courseCode: 'BITS F225', courseTitle: 'Environmental Studies', creditValue: 3, type: 'ATC'),
+    AllCourse(courseCode: 'CS F111', courseTitle: 'Computer Programming', creditValue: 4, type: 'Normal'),
+  ];
+}
+
+class _ListsHours extends _NoCourses {
+  @override
+  Future<List<AllCourse>> fetchAllCourses({bool forceRefresh = false, Campus? campus}) async => [
+    AllCourse(courseCode: 'BITS F234', courseTitle: 'Technical Writing', creditValue: 4, creditHours: 6, type: 'Normal'),
+    AllCourse(courseCode: 'MATH U101', courseTitle: 'Mathematics I', creditValue: 3, creditHours: 10, type: 'Normal'),
+  ];
 }
 
 /// A record whose uploads can be made to fail.
@@ -43,6 +60,12 @@ class _Account extends Mock implements CGPAService {
   @override
   Future<bool> saveSemesterData(String name, SemesterData data, {String? profileId}) async {
     if (online) cloud[name] = SemesterData.fromJson(data.toJson());
+    return online;
+  }
+
+  @override
+  Future<bool> saveAllSemesters(Map<String, SemesterData> semesters, {String? profileId}) async {
+    if (online) cloud.addAll(semesters);
     return online;
   }
 
@@ -88,6 +111,32 @@ void main() {
       account.online = false;
       expect(await c.saveSemester('1-1'), SemesterSaveResult.failed);
     }
+
+    test('a copy of the record takes the grades and leaves the record alone', () async {
+      final cgpa = MockCGPAService();
+      when(() => cgpa.accountId).thenReturn('someone');
+      when(() => cgpa.listProfiles()).thenAnswer((_) async => [(id: 'p1', name: 'What-if')]);
+      when(() => cgpa.createProfile('What-if')).thenAnswer((_) async => 'p1');
+      when(() => cgpa.deleteProfile('p1')).thenAnswer((_) async => true);
+      when(() => cgpa.loadAllCGPAData(profileId: any(named: 'profileId')))
+          .thenAnswer((_) async => CGPAData(semesters: {'1-1': _graded('B')}));
+      var saves = true;
+      when(() => cgpa.saveAllSemesters(any(), profileId: any(named: 'profileId')))
+          .thenAnswer((_) async => saves);
+      final c = CGPACalculatorController(cgpaService: cgpa, coursesService: _NoCourses());
+      await c.loadData();
+      expect(await c.createProfile('What-if', copy: true), isTrue);
+      expect(c.profileId, 'p1');
+      final sent = verify(() => cgpa.saveAllSemesters(captureAny(), profileId: 'p1')).captured.single;
+      expect((sent as Map<String, SemesterData>)['1-1']!.courses.single.grade, 'B');
+
+      // A copy that could not be written is not left behind empty.
+      await c.switchProfile(null);
+      saves = false;
+      expect(await c.createProfile('What-if', copy: true), isFalse);
+      expect(c.profileId, isNull);
+      verify(() => cgpa.deleteProfile('p1')).called(1);
+    });
 
     test('come back next time, and are cleared once saved', () async {
       await editOffline();
@@ -148,6 +197,87 @@ void main() {
       final c = open();
       await c.loadData();
       expect((c.restoredDraft, grade(c)), (false, 'A-'));
+    });
+  });
+
+  group('a course graded Good or Poor', () {
+    late _Account account;
+    Future<CGPACalculatorController> open(String? grade) async {
+      SharedPreferences.setMockInitialValues({});
+      // As imports saved it, whatever the course list said.
+      account = _Account()..cloud = {'2-1': SemesterData(semesterName: '2-1', courses: [
+        CourseEntry(courseCode: 'BITS F225', courseTitle: 'Environmental Studies', credits: 3,
+            courseType: CourseType.normal, grade: grade),
+      ])};
+      final c = CGPACalculatorController(cgpaService: account, coursesService: _ListsEvs());
+      await c.loadData();
+      return c;
+    }
+    CourseEntry evs(CGPACalculatorController c) => c.cgpaData.semesters['2-1']!.courses.first;
+
+    test('is put right when an old record opens, with nothing to save', () async {
+      final c = await open(null);
+      expect(evs(c).courseType, CourseType.atc);
+      expect(c.isGoodOrPoor('BITS F225'), isTrue);
+      expect(c.isGoodOrPoor('CS F111'), isFalse);
+      expect(c.hasUnsavedChanges, isFalse);
+    });
+
+    test('keeps a letter grade already entered, until it is changed', () async {
+      final c = await open('A');
+      expect((evs(c).courseType, evs(c).grade, c.cgpaData.cgpa), (CourseType.normal, 'A', 10.0));
+      c.updateGrade('2-1', 0, 'GD');
+      expect((evs(c).courseType, evs(c).grade, evs(c).countsTowardCgpa), (CourseType.atc, 'GD', false));
+      await c.saveSemester('2-1');
+      expect(account.cloud['2-1']!.courses.single.courseType, CourseType.atc);
+    });
+
+    test('comes in right from a timetable or the compulsory list', () async {
+      final c = await open(null);
+      // Both imports send every course as Normal.
+      c.addCourseToSemester('2-2', AllCourse(courseCode: 'BITS F225', courseTitle: 'Environmental Studies',
+          creditValue: 3, type: 'Normal'));
+      c.addCourseToSemester('2-2', AllCourse(courseCode: 'CS F111', courseTitle: 'Computer Programming',
+          creditValue: 4, type: 'Normal'));
+      expect(c.cgpaData.semesters['2-2']!.courses.map((e) => e.courseType), [CourseType.atc, CourseType.normal]);
+    });
+
+    test('comes in right from a performance sheet still waiting for its grade', () async {
+      final c = await open(null);
+      await c.importPerformanceSheetData(ParsedPerformanceSheet(semesters: [
+        ParsedSemester(rawName: 'x', normalizedName: '3-1', courses: [
+          ParsedCourseEntry(courseCode: 'BITS F225', grade: null),
+        ]),
+      ]));
+      expect(c.cgpaData.semesters['3-1']!.courses.single.courseType, CourseType.atc);
+    });
+
+    test('a sheet in credit hours also saves the older semesters it recounted', () async {
+      SharedPreferences.setMockInitialValues({});
+      account = _Account()..cloud = {'1-1': SemesterData(semesterName: '1-1', courses: [
+        CourseEntry(courseCode: 'BITS F234', courseTitle: 'Technical Writing', credits: 4,
+            courseType: CourseType.normal, grade: 'A'),
+      ])};
+      final c = CGPACalculatorController(cgpaService: account, coursesService: _ListsHours());
+      await c.loadData();
+      await c.importPerformanceSheetData(ParsedPerformanceSheet(semesters: [
+        ParsedSemester(rawName: 'x', normalizedName: '1-2', courses: [
+          ParsedCourseEntry(courseCode: 'MATH U101', grade: 'B'),
+        ]),
+      ]));
+      final saved = CGPAData(semesters: account.cloud);
+      expect(account.cloud['1-1']!.courses.single.credits, 6);
+      expect(saved.isInCreditHours, isTrue);
+      expect(saved.oddlyCounted, isEmpty);
+    });
+
+    test('an unsaved edit still comes back', () async {
+      final c = await open(null);
+      c.updateGrade('2-1', 0, 'GD');
+      await pumpEventQueue();
+      final next = CGPACalculatorController(cgpaService: account, coursesService: _ListsEvs());
+      await next.loadData();
+      expect((next.restoredDraft, evs(next).grade), (true, 'GD'));
     });
   });
 
@@ -377,8 +507,12 @@ void main() {
         );
 
         controller.addCourseToSemester('1-1', course);
-        controller.removeCourseFromSemester('1-1', 0);
+        controller.updateGrade('1-1', 0, 'A');
+        final undo = controller.removeCourseFromSemester('1-1', 0)!;
         expect(controller.cgpaData.semesters['1-1']!.courses, isEmpty);
+        undo();
+        undo(); // a second press must not add it twice
+        expect(controller.cgpaData.semesters['1-1']!.courses.single.grade, 'A');
       });
 
       test('updateGrade updates course grade', () {
@@ -483,16 +617,6 @@ void main() {
 
         controller.importCoursesFromTimetable({'2-1': courses});
         expect(controller.semesters, contains('2-1'));
-      });
-    });
-
-    group('getGradeDescription', () {
-      test('returns correct descriptions', () {
-        expect(CGPACalculatorController.getGradeDescription('A'), '10 Grade Points');
-        expect(CGPACalculatorController.getGradeDescription('B'), '8 Grade Points');
-        expect(CGPACalculatorController.getGradeDescription('GD'), 'Good');
-        expect(CGPACalculatorController.getGradeDescription('NC'), 'Not Cleared');
-        expect(CGPACalculatorController.getGradeDescription('X'), '');
       });
     });
 

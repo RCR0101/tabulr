@@ -152,6 +152,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('rows of choices do not touch with a mouse', (tester) async {
+    await pump(tester, makeTimetable(courses: [early()]));
+    final chips = tester.widgetList(find.byType(FilterChip)).length;
+    final rects = [
+      for (var i = 0; i < chips; i++)
+        tester.getRect(find.byType(FilterChip).at(i)),
+    ];
+    final rows = {for (final r in rects) r.top}.toList()..sort();
+    expect(rows.length, greaterThan(1));
+    for (final row in rows.skip(1)) {
+      final above = rects.where((r) => r.top < row).map((r) => r.bottom);
+      expect(row - above.reduce((a, b) => a > b ? a : b), 8);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('from a card, the way to the timetable sits under the week', (
     tester,
   ) async {

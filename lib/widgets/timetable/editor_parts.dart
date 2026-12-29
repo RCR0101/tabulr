@@ -69,7 +69,7 @@ class CollapsedCoursesRail extends StatelessWidget {
                 ),
                 IconButton(
                   icon: Icon(Icons.auto_awesome_mosaic, color: scheme.primary),
-                  tooltip: 'TT Generator',
+                  tooltip: 'Timetable Generator',
                   visualDensity: VisualDensity.compact,
                   onPressed: onGenerate,
                 ),

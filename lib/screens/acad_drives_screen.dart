@@ -662,7 +662,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     return Scaffold(
       appBar: AppDesign.appBar(
         context,
-        title: 'Academic Drives',
+        title: 'Acad Drives',
         leading:
             inside
                 ? IconButton(
@@ -701,8 +701,10 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     );
   }
 
-  void _toggleCourseStar(String code) =>
-      setState(() => UserSettingsService().toggleStarredCourse(code));
+  void _toggleCourseStar(String code) {
+    UserSettingsService().toggleStarredCourse(code);
+    setState(() {});
+  }
 
   void _sortCourses(CourseSortOption option) =>
       setState(() => _courseSortOption = option);

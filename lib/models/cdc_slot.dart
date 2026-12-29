@@ -37,10 +37,6 @@ class CdcSlot {
 
   /// The courses the student actually takes, given their picks. A choice nobody
   /// picked is left out, and each pick answers only one slot.
-  static List<String> resolveAll(Iterable<String> raw, Set<String> chosen) =>
-      resolveSlots(parseAll(raw), chosen);
-
-  /// [resolveAll] for callers that already hold parsed slots.
   static List<String> resolveSlots(
     Iterable<CdcSlot> slots,
     Set<String> chosen,

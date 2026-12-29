@@ -81,7 +81,6 @@ void main() {
         }),
       );
       expect(audit.coreComplete, isTrue);
-      expect(audit.fractionCleared, 1.0);
     });
 
     test('elective tallies count only passed pool courses', () {

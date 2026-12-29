@@ -1,3 +1,4 @@
+import 'package:timetable_maker/services/data/timetable_storage_service.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/utils/error_messages.dart';
@@ -12,5 +13,13 @@ void main() {
     expect(friendly.toLowerCase(), contains('tab'));
     expect(friendly, isNot(contains('INTERNAL ASSERTION')));
     expect(friendly, isNot(contains('b815')));
+  });
+
+  test('a save that lost to another device does not blame the connection', () {
+    final text = getUserFriendlyError(
+      'Error saving timetable: ${const TimetableConflict()}',
+    );
+    expect(text, contains('another device'));
+    expect(text, isNot(contains('connection')));
   });
 }

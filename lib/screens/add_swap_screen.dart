@@ -1,5 +1,4 @@
 import '../services/core/registration.dart';
-import '../utils/name_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -21,6 +20,7 @@ import '../widgets/quick_replace_view.dart';
 import '../widgets/section_preview.dart';
 import '../widgets/timetable_widget.dart';
 import '../widgets/common/tabulr_mark.dart';
+import '../utils/course_search.dart';
 
 /// Every way to change which courses are on a timetable: add from the catalogue
 /// beside the week it has to fit into, or replace one that no longer works.
@@ -39,6 +39,7 @@ class AddSwapScreen extends StatefulWidget {
     required this.onUndo,
     required this.revision,
     required this.allowSectionClash,
+    this.avoid = const {},
     required this.onReplace,
     this.replacing = false,
     this.shortlist = const {},
@@ -61,6 +62,9 @@ class AddSwapScreen extends StatefulWidget {
   /// long after the tap.
   final Listenable revision;
   final bool Function() allowSectionClash;
+
+  /// Hours the student wants free; see [CourseListWidget.avoid].
+  final Set<String> avoid;
 
   /// Puts a whole new week on the timetable. False when the editor refused it.
   final bool Function(List<SelectedSection> newSections) onReplace;
@@ -134,8 +138,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
         return false;
       }
       return q.isEmpty ||
-          c.courseCode.toLowerCase().contains(q) ||
-          titleMatches(c.courseTitle, q);
+          courseMatches(c.courseCode, c.courseTitle, q);
     }).toList();
   }
 
@@ -260,6 +263,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   ChoiceChip(
                     label: const Text('All courses'),
@@ -299,6 +303,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                     onSectionToggle: widget.onSectionToggle,
                     record: widget.record,
                     allowSectionClash: widget.allowSectionClash(),
+                    avoid: widget.avoid,
                     creditBasis: _tt.creditBasis,
                   ),
         ),

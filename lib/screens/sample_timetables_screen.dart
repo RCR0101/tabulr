@@ -10,6 +10,7 @@ import '../services/data/auth_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/config_service.dart';
 import '../services/data/course_data_service.dart';
+import '../services/ui/secure_logger.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/branch_constants.dart' as branch_constants;
 import '../utils/design_constants.dart';
@@ -17,6 +18,7 @@ import '../widgets/auto_load_cdc_dialog.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/carousel_pager.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/error_dialog.dart';
 import '../widgets/sample_timetable_card.dart';
@@ -57,6 +59,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
   AutoLoadCDCResult? _picked;
 
   bool _loading = true;
+  bool _loadFailed = false;
   bool _generating = false;
 
   /// The generator's own refusal, when it threw one — an exam clash names the
@@ -80,6 +83,12 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
   }
 
   Future<void> _load() async {
+    if (_loadFailed) {
+      setState(() {
+        _loading = true;
+        _loadFailed = false;
+      });
+    }
     try {
       final courses =
           await (widget.courseLoader?.call() ??
@@ -95,8 +104,11 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       if (initial != null) await _generate(initial);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      ErrorDialog.show(context, 'Error loading courses: $e');
+      SecureLogger.error('UI', 'Error loading courses for samples', e);
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
     }
   }
 
@@ -373,6 +385,15 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
                   child: const TimetableListSkeleton(count: 3),
                 ),
               )
+              : _loadFailed
+              ? EmptyStateWidget(
+                icon: Icons.cloud_off_outlined,
+                title: "Couldn't load the courses",
+                subtitle: 'Check your connection and try again.',
+                actionLabel: 'Try again',
+                actionIcon: Icons.refresh,
+                onAction: _load,
+              )
               : pick == null
               ? _setup()
               : Column(
@@ -467,7 +488,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Start with your core package',
+                              'Start with your compulsory courses',
                               style: Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
@@ -520,7 +541,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       return _explain(
         Icons.inbox_outlined,
         result.leftOut.isNotEmpty
-            ? 'The core courses for this semester have no class times yet: '
+            ? 'The core courses for this semester have no class times listed: '
                 '${result.leftOut.join(', ')}.'
             : 'No core courses are published for '
                 '${branch_constants.branchLabel(pick.primaryBranch)} in '
@@ -551,7 +572,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
-              'Not included: ${result.leftOut.join(', ')}. No class times yet.',
+              'Not included: ${result.leftOut.join(', ')}. No class times are listed for ${result.leftOut.length == 1 ? 'it' : 'them'}.',
               textAlign: TextAlign.center,
             ),
           ),

@@ -465,6 +465,11 @@ class _RetakesTabState extends State<RetakesTab>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          'This is only the maths. Check with BITS which courses you may repeat.',
+          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
@@ -729,7 +734,9 @@ class _RetakesTabState extends State<RetakesTab>
   Widget _resultRow(int? index, _BoostResult result, ColorScheme scheme) {
     final text = Theme.of(context).textTheme;
     final success = AppDesign.success(context);
-    final delta = result.resultingCG - _currentCGPA;
+    // From the figures as shown, so 8.34 to 8.40 reads +0.06.
+    double shown(double x) => (x * 100).round() / 100;
+    final delta = shown(result.resultingCG) - shown(_currentCGPA);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

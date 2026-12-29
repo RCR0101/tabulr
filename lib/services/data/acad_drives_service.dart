@@ -351,9 +351,13 @@ class AcadDrivesService {
   Future<void> _send(
     CollectionReference<Map<String, dynamic>> to,
     Map<String, dynamic> data,
-  ) => _firestore
-      .runTransaction((tx) async => tx.set(to.doc(), data))
-      .timeout(AppDurations.saveTimeout);
+  ) {
+    // Named once, so sending it again does not make a second one.
+    final ref = to.doc();
+    return _firestore
+        .runTransaction((tx) async => tx.set(ref, data))
+        .timeout(AppDurations.saveTimeout);
+  }
 
   Future<void> submitDriveLink(Map<String, dynamic> data) => _send(
     _submissionsRef,

@@ -193,18 +193,6 @@ class TimetableBlockMap {
 
   bool get isEmpty => _byDay.isEmpty;
 
-  /// Course codes in order of first appearance.
-  List<String> get courseCodesInOrder {
-    final seen = <String>[];
-    for (final day in DayOfWeek.values) {
-      for (final block in blocksFor(day)) {
-        if (!seen.contains(block.slot.courseCode)) {
-          seen.add(block.slot.courseCode);
-        }
-      }
-    }
-    return seen;
-  }
 
   /// Hours to draw: 8 AM through the last class. `showAll` gives the full day.
   List<int> visibleHours({required bool showAll}) {

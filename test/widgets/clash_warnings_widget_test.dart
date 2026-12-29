@@ -19,7 +19,7 @@ void main() {
 
   ClashWarning examClash({DateTime? date}) => ClashWarning(
         type: ClashType.endSemExam,
-        message: 'EndSem exam clash on 15 Dec FN',
+        message: 'Compre clash on 15 Dec FN',
         conflictingCourses: const ['CS F214', 'ECE F211'],
         severity: ClashSeverity.error,
         examDate: date ?? DateTime(2026, 12, 15),
@@ -42,7 +42,7 @@ void main() {
       await tester.pumpWidget(wrapAsInEditor([examClash()]));
 
       expect(find.text('This timetable has 1 exam clash'), findsOneWidget);
-      expect(find.text('EndSem exam clash on 15 Dec FN'), findsNothing);
+      expect(find.textContaining('Compre clash on 15 Dec FN'), findsNothing);
     });
 
     testWidgets('expanding lists every clash', (tester) async {
@@ -52,12 +52,11 @@ void main() {
           'and 1 class clash'));
       await tester.pumpAndSettle();
 
-      expect(find.text('EndSem exam clash on 15 Dec FN'), findsOneWidget);
+      expect(find.text('Compre clash on 15 Dec FN: CS F214, ECE F211'), findsOneWidget);
       expect(
         find.text('Class time clash on Tuesday at 11:00-11:50 AM'),
         findsOneWidget,
       );
-      expect(find.text('Courses: CS F214, ECE F211'), findsOneWidget);
     });
 
     testWidgets('summarises mixed clash types with plurals', (tester) async {
@@ -74,7 +73,7 @@ void main() {
     testWidgets('renders nothing when there are no warnings', (tester) async {
       await tester.pumpWidget(wrapAsInEditor(const []));
 
-      expect(find.byType(ListTile), findsNothing);
+      expect(find.byType(ExpansionTile), findsNothing);
       expect(find.textContaining('This timetable has'), findsNothing);
     });
 

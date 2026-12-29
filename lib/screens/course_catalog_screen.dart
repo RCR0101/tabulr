@@ -1,6 +1,6 @@
 import '../services/ui/toast_service.dart';
-import '../utils/name_utils.dart';
 import 'dart:async';
+import '../utils/course_search.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
@@ -30,12 +30,13 @@ import '../widgets/common/app_search_field.dart';
 import '../widgets/common/course_record_badge.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
+import '../widgets/common/short_page.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/details_panel.dart';
 import 'course_screen.dart';
 
 enum _CatalogOfferingFilter {
-  all('All'),
+  all('Running or not'),
   offeredNow('Offered now'),
   notOfferedNow('Not offered now'),
   fresh('New this sem'),
@@ -117,6 +118,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
   String? _branch;
   ElectivePools _pools = ElectivePools.empty;
   bool _poolsFailed = false;
+  bool _poolsLoading = false;
   int _poolSeq = 0;
 
   late _CatalogPoolFilter _poolFilter;
@@ -173,11 +175,24 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
   }
 
   int? _recordRevision;
+  late String? _branchSeen = _profileBranch();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Runs when the tab is shown again: the grades may have changed meanwhile.
+    // Runs when the tab is shown again: Profile or the grades may have changed.
+    if (TickerMode.valuesOf(context).enabled && widget.initialBranch == null) {
+      final branch = _profileBranch();
+      if (branch != _branchSeen) {
+        _branchSeen = _branch = branch;
+        _pools = ElectivePools.empty;
+        if (branch == null) _poolFilter = _CatalogPoolFilter.all;
+        // Not here: this runs during a build.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _loadPools();
+        });
+      }
+    }
     if (TickerMode.valuesOf(context).enabled &&
         _recordRevision != null &&
         _recordRevision != CGPAService.revision) {
@@ -247,6 +262,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     var pools = ElectivePools.empty;
     var failed = false;
     if (branch != null) {
+      setState(() {
+        _poolsLoading = true;
+        _poolsFailed = false;
+      });
       try {
         pools = await (CourseCatalogScreen.poolsForTest?.call(branch) ??
                 BranchStructureService().electivePoolsFor([branch]))
@@ -263,6 +282,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     setState(() {
       _pools = pools;
       _poolsFailed = failed;
+      _poolsLoading = false;
     });
   }
 
@@ -284,11 +304,8 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
   }
 
   bool _matchesPool(String courseCode) {
-    if (_poolFilter == _CatalogPoolFilter.all ||
-        _branch == null ||
-        _pools.isEmpty) {
-      return true;
-    }
+    if (_poolFilter == _CatalogPoolFilter.all || _branch == null) return true;
+    if (_pools.isEmpty) return false;
     return switch (_poolFilter) {
       _CatalogPoolFilter.all => true,
       _CatalogPoolFilter.cdc => _pools.cdcs.contains(courseCode),
@@ -313,8 +330,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     final list =
         _entries.where((entry) {
           if (_query.isNotEmpty &&
-              !entry.courseCode.toLowerCase().contains(_query) &&
-              !titleMatches(entry.title, _query)) {
+              !courseMatches(entry.courseCode, entry.title, _query)) {
             final mention = _about.mention(entry.courseCode, _query);
             if (mention == null) return false;
             _mentions[entry.courseCode] = mention;
@@ -426,7 +442,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                       actionIcon: Icons.refresh_rounded,
                       onAction: _loadAll,
                     )
-                    : _buildLoadedBody(context),
+                    : ShortPage(minHeight: 420, child: _buildLoadedBody(context)),
           ),
         ),
         _panel == null
@@ -465,6 +481,8 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
   Widget _buildLoadedBody(BuildContext context) {
     final visible = _visibleEntries();
     final isMobile = ResponsiveService.isMobile(context);
+    final noPools = _branch != null && _pools.isEmpty &&
+        _poolFilter != _CatalogPoolFilter.all;
 
     return Column(
       children: [
@@ -472,13 +490,29 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
         const Divider(height: 1),
         Expanded(
           child:
-              visible.isEmpty
+              noPools && _poolsLoading
+                  ? const GenericListSkeleton(count: 6)
+                  : noPools
+                  ? EmptyStateWidget(
+                    icon: Icons.wifi_off_rounded,
+                    title: "Can't sort ${branchLabel(_branch!)}'s courses",
+                    subtitle: _poolsFailed
+                        ? 'The branch\'s course list did not load.'
+                        : 'Tabulr has no course list for this branch yet.',
+                    actionLabel: 'Retry',
+                    actionIcon: Icons.refresh_rounded,
+                    onAction: _loadPools,
+                  )
+                  : visible.isEmpty
                   ? EmptyStateWidget(
                     icon: Icons.search_off_rounded,
                     title: 'No matching courses',
                     subtitle:
                         _query.isNotEmpty
-                            ? 'Nothing matches "$_query" with the active filters.'
+                            ? _poolFilter == _CatalogPoolFilter.all &&
+                                    _offeringFilter == _CatalogOfferingFilter.all
+                                ? 'No course matches "$_query". Try its code, or fewer words.'
+                                : 'Nothing matches "$_query" with the active filters.'
                             : 'Try clearing the pool or offering filter.',
                     actionLabel: 'Reset filters',
                     onAction: _resetFilters,
@@ -615,7 +649,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                   ),
             ],
           ),
-          if (_poolsFailed && _branch != null)
+          if (_poolsFailed && _branch != null && _poolFilter == _CatalogPoolFilter.all)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -643,7 +677,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
             children: [
               Expanded(
                 child: Text(
-                  '$count course${count == 1 ? '' : 's'}, running or not',
+                  '$count course${count == 1 ? '' : 's'}${_offeringFilter == _CatalogOfferingFilter.all ? ', running or not' : ''}',
                   style: TextStyle(
                     fontSize: 12,
                     color: scheme.onSurfaceVariant,

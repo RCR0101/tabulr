@@ -475,6 +475,12 @@ ThemeData _buildTheme(_Palette palette, Brightness brightness, ThemeGeometry g) 
       dividerThickness: 1,
     ),
     expansionTileTheme: ExpansionTileThemeData(
+      expansionAnimationStyle: const AnimationStyle(
+        curve: Curves.easeOutCubic,
+        duration: Duration(milliseconds: 220),
+        reverseCurve: Curves.easeInCubic,
+        reverseDuration: Duration(milliseconds: 140),
+      ),
       backgroundColor: surfaceContainer,
       collapsedBackgroundColor: surface,
       iconColor: primary,

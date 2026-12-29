@@ -173,7 +173,6 @@ class CourseAnnouncement {
   bool get isStale =>
       verificationState == 'unverified' &&
       DateTime.now().difference(createdAt).inHours >= 4;
-  int get netScore => upvotes - downvotes;
 
   static String _formatCalendarDate(DateTime dt) {
     final y = dt.year.toString().padLeft(4, '0');

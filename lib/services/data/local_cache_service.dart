@@ -17,6 +17,10 @@ class LocalCacheService {
   LocalCacheService._();
 
   static const _maxAgeHours = 72;
+
+  /// How old a copy may be when the server can't be reached to ask for a newer
+  /// one.
+  static const lastResortHours = 24 * 60;
   static const _webKeyPrefix = 'fs_cache_';
   String? _cacheDir;
   final Map<String, Future<DocumentSnapshot<Map<String, dynamic>>>>
@@ -134,6 +138,9 @@ class LocalCacheService {
   /// Raise [maxAgeHours] only where every write also moves [metadataRef].
   /// [onMetadata] hands back that document. [onMiss] gets the reason: `empty`,
   /// `expired`, `stale`, `timeout` or `error`.
+  ///
+  /// With [onUnverified], a server that can't be asked is no longer a miss: the
+  /// copy is handed back, and the call says nothing vouches for it.
   Future<List<Map<String, dynamic>>?> readIfFresh(
     String cacheKey, {
     required DocumentReference<Map<String, dynamic>> metadataRef,
@@ -141,11 +148,14 @@ class LocalCacheService {
     int maxAgeHours = _maxAgeHours,
     void Function(Map<String, dynamic>? metadata)? onMetadata,
     void Function(String reason)? onMiss,
+    void Function()? onUnverified,
   }) async {
     ({List<Map<String, dynamic>> data, String? stamp})? saved;
     String? miss;
+    String? raw;
+    var reached = false;
     try {
-      final raw = await _readRaw(cacheKey);
+      raw = await _readRaw(cacheKey);
       saved = _decode(raw, maxAgeHours);
       if (saved == null) miss = raw == null ? 'empty' : 'expired';
     } catch (_) {
@@ -154,6 +164,7 @@ class LocalCacheService {
     try {
       // Read even on a miss: the copy about to be fetched is saved under it.
       final metadata = await _readMetadata(metadataRef);
+      reached = true;
       final stamp = _stampOf(metadata?[metadataField]);
       _seen[cacheKey] = (stamp: stamp, at: DateTime.now());
       onMetadata?.call(metadata);
@@ -165,7 +176,16 @@ class LocalCacheService {
     }
     if (miss == null) return saved!.data;
     onMiss?.call(miss);
-    return null;
+    if (reached || onUnverified == null) return null;
+    try {
+      final old = _decode(raw, lastResortHours);
+      if (old == null || old.data.isEmpty) return null;
+      ConnectionWatch.lost();
+      onUnverified();
+      return old.data;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Callers asking for the same document at once share one read.

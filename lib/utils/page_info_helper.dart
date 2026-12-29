@@ -248,7 +248,7 @@ class PageInfoHelper {
     features: [
       FeatureInfo(
         Icons.event_note,
-        'Academic Calendar',
+        'Academic dates',
         'all the holidays, deadlines and exam dates for the semester',
       ),
       FeatureInfo(
@@ -340,7 +340,7 @@ class PageInfoHelper {
       ),
       FeatureInfo(
         Icons.school_outlined,
-        'Load CDCs',
+        'Add compulsory courses',
         'add the compulsory courses for your branch',
       ),
       FeatureInfo(
@@ -390,7 +390,7 @@ class PageInfoHelper {
   );
 
   static final acadDrives = PageInfo(
-    title: 'Academic Drives',
+    title: 'Acad Drives',
     purpose:
         'Past papers, notes and slides shared by students, sorted by course.',
     features: [
@@ -802,7 +802,7 @@ class PageInfoHelper {
   );
 
   static final cgpaTrajectory = PageInfo(
-    title: 'CGPA Trajectory',
+    title: 'CGPA Trends',
     purpose:
         'Your SGPA and CGPA for every semester, as a chart.',
     features: [
@@ -965,7 +965,7 @@ class PageInfoHelper {
       FeatureInfo(Icons.picture_in_picture_alt_outlined, 'Use beside ERP',
           'On the web, move the checklist beside ERP or use the split icon for a separate window. Keep Registration open. For MATH F112, tap F112 to copy it. Copy the COM number separately if available.'),
       FeatureInfo(Icons.check_box_outlined, 'Selected',
-          'Select a section to keep it in place during repairs. Tap it again to unlock it.'),
+          'Tap this once you have the section on ERP. Tabulr then keeps it in place when it looks for other weeks. Tap it again to undo.'),
       FeatureInfo(Icons.filter_list, 'Remaining',
           'Show only sections you haven’t selected yet. Copy the details of one section or the entire list.'),
       FeatureInfo(Icons.block, 'Full',
@@ -978,10 +978,10 @@ class PageInfoHelper {
           'Try random or manual closures, apply practice repairs and mark sections in a separate copy. Leaving discards the practice session.'),
       FeatureInfo(Icons.fact_check_outlined, 'Review selection',
           'Compare Selected marks with the starting plan. Copy the review to check it against ERP. Reset starts a new comparison from the current timetable.'),
-      FeatureInfo(Icons.science_outlined, 'Test closure',
-          'Rehearse up to two closures without changing your timetable. End rehearsal to return to real closures.'),
-      FeatureInfo(Icons.cloud_done_outlined, 'Marks',
-          'Real locks and closures sync when signed in. Reset clears those marks for this timetable and term on all devices.'),
+      FeatureInfo(Icons.science_outlined, 'What if full?',
+          'Try up to two sections as if they had filled up, without changing your timetable. End rehearsal to go back.'),
+      FeatureInfo(Icons.cloud_done_outlined, 'Progress',
+          'Sections you mark Selected or Full sync when signed in. Reset clears those marks for this timetable and term on all devices.'),
     ],
   );
 
@@ -1009,7 +1009,7 @@ class PageInfoHelper {
       FeatureInfo(Icons.view_agenda_outlined, 'Semester plans',
           'Open the plan name to create, copy or rename a plan and set its first semester. Set your joining year in Profile for year labels.'),
       FeatureInfo(Icons.add_circle_outline, 'Add a course',
-          'Use Suggest CDCs to see unplanned cores, including retakes. Use the plus beside a semester. Search by title or code and check when the course was last offered.'),
+          'Use Compulsory courses to see the ones you haven\'t planned, including retakes. Use the plus beside a semester. Search by title or code and check when the course was last offered.'),
       FeatureInfo(Icons.swap_vert_rounded, 'Move or remove',
           'Drag a course by its grip or use its menu to move or remove it. Undo reverses recent edits in the open plan.'),
       FeatureInfo(Icons.auto_awesome_mosaic_outlined, 'Build this semester',
@@ -1034,7 +1034,7 @@ class PageInfoHelper {
     purpose: 'Check which campus services this device can reach and when their data was last updated.',
     features: [
       FeatureInfo(Icons.refresh, 'Check again',
-          'A failed check can mean a connection or access problem. Sign in to include Academic Drives.'),
+          'A failed check can mean a connection or access problem. Sign in to include Acad Drives.'),
       FeatureInfo(Icons.history, 'Update dates',
           'A missing date means Tabulr could reach the service but could not verify the last update.'),
       FeatureInfo(Icons.copy_rounded, 'Copy diagnostics',

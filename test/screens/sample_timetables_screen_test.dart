@@ -72,12 +72,30 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Start with your core package'), findsOneWidget);
+    expect(find.text('Start with your compulsory courses'), findsOneWidget);
     expect(find.byType(AutoLoadCDCSelector), findsOneWidget);
     expect(find.byType(AutoLoadCDCDialog), findsNothing);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('Generate samples'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('courses that did not load can be asked for again', (tester) async {
+    var down = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SampleTimetablesScreen(
+          courseLoader: () async => down ? throw Exception('down') : const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Generate samples'), findsNothing);
+    down = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Generate samples'), findsOneWidget);
   });
 
   testWidgets('Change opens a prefilled CDC dialog after generation', (

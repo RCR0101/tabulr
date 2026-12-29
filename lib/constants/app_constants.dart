@@ -184,6 +184,13 @@ abstract final class SemesterConstants {
   static final List<String> regular =
       all.where((s) => !s.startsWith('ST')).toList();
 
+  /// For sorting: summer terms in their place, names not listed last.
+  static int compare(String a, String b) {
+    int at(String s) => all.contains(s) ? all.indexOf(s) : all.length;
+    final order = at(a) - at(b);
+    return order != 0 ? order : a.compareTo(b);
+  }
+
   static int _year(String semester) => int.parse(semester.split('-').first);
 
   static List<String> _range(int from, int to) =>
@@ -391,7 +398,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '3.0.0';
+  static const String version = '3.0.1';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =

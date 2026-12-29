@@ -14,7 +14,7 @@ class BranchStructure {
   final String branchCode;
 
   /// Raw entries, which may be an encoded [CdcSlot] choice. Read them through
-  /// [slotsForSemester] or [cdcsForSemester].
+  /// [cdcsForSemester].
   final Map<String, List<String>> cdcs;
   final List<String> dels;
   final List<String> huels;
@@ -77,11 +77,6 @@ class BranchStructure {
   /// Every core course at [semester], including all alternatives of a choice.
   List<String> cdcsForSemester(String semester) =>
       CdcSlot.expandAll(cdcs[semester] ?? const []);
-
-  /// The requirements at [semester], choices intact. For anything that has to
-  /// show or resolve a choice rather than just recognise its courses.
-  List<CdcSlot> slotsForSemester(String semester) =>
-      CdcSlot.parseAll(cdcs[semester] ?? const []);
 }
 
 class BranchStructureService {

@@ -73,6 +73,7 @@ class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final (name, dark) in const [
                   ('Dark', true),

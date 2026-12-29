@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../models/course.dart';
 import 'auth_service.dart';
 import 'profile_service.dart';
 
@@ -43,3 +44,12 @@ int? currentStudentBatch() {
 /// The year in the signed-in student's email, or else in [typedId].
 int? batchFromBitsId(String typedId) =>
     batchFromId(AuthService().bitsDocId) ?? batchFromId(typedId);
+
+/// What a new timetable starts counting in: credit hours for a student who
+/// joined in 2026 or later, units for everyone else and wherever none of
+/// [courses] is offered in hours. Worked out on the device from the year alone.
+CreditBasis studentBasis(Iterable<Course> courses) =>
+    (currentStudentBatch() ?? 0) >= 2026 &&
+            (courses.isEmpty || courses.any((c) => c.offersBasis(CreditBasis.hours)))
+        ? CreditBasis.hours
+        : CreditBasis.units;

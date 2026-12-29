@@ -1,6 +1,5 @@
 import 'common/section_actions.dart';
 import '../services/core/registration.dart';
-import '../utils/name_utils.dart';
 import '../utils/course_utils.dart';
 import 'package:flutter/material.dart';
 
@@ -25,6 +24,7 @@ import 'timetable_widget.dart';
 import 'timetable/course_palette.dart';
 import 'week_print.dart';
 import 'common/tabulr_mark.dart';
+import '../utils/course_search.dart';
 
 enum _Mode { section, course }
 
@@ -259,7 +259,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
       preserveInstructors: _keepInstructors,
       lockedCourseCodes: _locked,
       closed: widget.registration?.closed ?? const {},
-      registered: widget.registration?.registered ?? const {},
+      registered: widget.registration?.locked ?? const {},
     );
     final plans =
         _mode == _Mode.section
@@ -935,8 +935,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
       for (final c in _similar)
         if ((pool == null || pool.contains(c.courseCode)) &&
             (q.isEmpty ||
-                c.courseCode.toLowerCase().contains(q) ||
-                titleMatches(c.courseTitle, q)))
+                courseMatches(c.courseCode, c.courseTitle, q)))
           c,
     ];
     final saved = _backupsOf(_course!);

@@ -41,7 +41,7 @@ class ExamSpread extends StatelessWidget {
   Widget build(BuildContext context) {
     if (exams.isEmpty) {
       return Text(
-        'No exam dates announced for these courses yet.',
+        'No exam dates are listed for these courses.',
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
@@ -76,7 +76,6 @@ class ExamSpread extends StatelessWidget {
 
   Widget _block(BuildContext context, bool mid, List<ExamEntry> block) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final tight =
         clusters.where((c) => c.exams.first.isMidSem == mid).toList();
     final days = <DateTime, List<ExamEntry>>{};
@@ -88,7 +87,7 @@ class ExamSpread extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(mid ? 'Midsems' : 'Endsems', style: theme.textTheme.titleMedium),
+        Text(mid ? 'Midsems' : 'Compres', style: theme.textTheme.titleMedium),
         for (final c in tight)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -97,14 +96,14 @@ class ExamSpread extends StatelessWidget {
                 Icon(
                   Icons.warning_amber_rounded,
                   size: 16,
-                  color: scheme.error,
+                  color: AppDesign.warning(context),
                 ),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     '${c.label}, from ${formatDayMonth(c.startDate)}',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.error,
+                      color: AppDesign.warning(context),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -141,9 +140,12 @@ class ExamSpread extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.surface;
     final radius = AppDesign.cardBorderRadius(context);
+    final clash = exams.map((e) => e.timeSlot).toSet().length < exams.length;
     // Not by colour alone: the words say why the day is hard.
     final note =
-        exams.length > 1
+        clash
+            ? 'Same time'
+            : exams.length > 1
             ? '${exams.length} in a day'
             : afterAnother
             ? 'Next day'
@@ -169,7 +171,7 @@ class ExamSpread extends StatelessWidget {
                   Text(
                     note,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
+                      color: clash ? AppDesign.danger(context) : AppDesign.warning(context),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -210,10 +212,11 @@ class ExamSpread extends StatelessWidget {
                             ),
                           ),
                           Text(
+                            // May break after the dash, never inside "AM".
                             TimeSlotInfo.getTimeSlotName(
                               exam.timeSlot,
                               campus: campus,
-                            ),
+                            ).replaceFirst('-', '-\u200B'),
                             style: theme.textTheme.bodySmall?.copyWith(color: ink),
                           ),
                         ],

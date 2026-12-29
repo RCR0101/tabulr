@@ -258,6 +258,15 @@ class _GradePlanTabState extends State<GradePlanTab>
             ],
           ),
           const SizedBox(height: 12),
+          if (!_courses.any(_awaiting)) ...[
+            Text(
+              '$_semester already has all its grades, so this shows what it '
+              'would have taken. To plan this semester, add its courses in the '
+              'CGPA calculator first.',
+              style: muted,
+            ),
+            const SizedBox(height: 8),
+          ],
           Text(verdict, style: theme.textTheme.bodyLarge),
           if (_outOfReach)
             if (widget.elsewhere case final other?) other,

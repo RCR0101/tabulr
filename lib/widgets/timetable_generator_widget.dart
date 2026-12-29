@@ -352,11 +352,11 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       if (added > 0) {
         ToastService.showSuccess(
             'Added $added CDC${added > 1 ? 's' : ''} to mandatory courses'
-            '${leftOut.isEmpty ? '' : '. Left out $leftOut: no class times yet'}');
+            '${leftOut.isEmpty ? '' : '. Left out $leftOut: no class times listed'}');
       } else if (codes.isNotEmpty) {
         ToastService.showInfo('All CDCs for that branch and year are already added');
       } else if (leftOut.isNotEmpty) {
-        ToastService.showInfo('No class times yet for $leftOut');
+        ToastService.showInfo('No class times are listed for $leftOut');
       } else {
         ToastService.showInfo('No CDC courses found for the selected branch and year');
       }
@@ -1040,10 +1040,8 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           ),
           IconButton(
             onPressed: () => _ctrl.removeOptionalCourse(courseCode),
-            icon: Icon(Icons.close, size: 14, color: Theme.of(context).colorScheme.error),
+            icon: Icon(Icons.close, size: 16, color: Theme.of(context).colorScheme.error),
             tooltip: 'Remove $courseCode',
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            padding: EdgeInsets.zero,
           ),
         ],
       ),

@@ -13,7 +13,7 @@ enum SortColumn { course, midSem, endSem }
 enum SortDirection { ascending, descending }
 
 /// The exam schedule for the sections on a timetable. Points out two exams on
-/// one day.
+/// one day, in red when they are also at the same time.
 class ExamDatesWidget extends StatefulWidget {
   final List<SelectedSection> selectedSections;
   final List<Course> courses;
@@ -32,22 +32,24 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
   SortColumn _sortColumn = SortColumn.course;
   SortDirection _sortDirection = SortDirection.ascending;
 
-  /// Booklet slots arrive as "9:30AM-11:00AM"; give the meridiem its space.
+  /// Booklet slots arrive as "2:00PM-3:30PM". Short enough for a narrow column:
+  /// "2:00 – 3:30 PM".
   static String _formatSlot(String raw) => raw
-      .replaceAllMapped(RegExp(r'(\d)(AM|PM)'), (m) => '${m[1]} ${m[2]}')
+      .replaceAllMapped(RegExp(r'(AM|PM)-(.*)\1$'), (m) => '-${m[2]}${m[1]}')
+      .replaceAllMapped(RegExp(r'(\d)(AM|PM)'), (m) => '${m[1]}\u00A0${m[2]}')
       .replaceAll('-', ' – ');
+
+  static String _dayKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
 
   @override
   Widget build(BuildContext context) {
     final examData = _getExamData();
 
-    // Dates carrying more than one exam.
-    final busyDays = <String, int>{};
+    // The times of the exams on each date.
+    final busyDays = <String, List<String>>{};
     for (final e in examData) {
-      for (final d in [e.midSemDate, e.endSemDate]) {
-        if (d == null) continue;
-        final key = '${d.year}-${d.month}-${d.day}';
-        busyDays[key] = (busyDays[key] ?? 0) + 1;
+      for (final (d, time) in [(e.midSemDate, e.midSemTime), (e.endSemDate, e.endSemTime)]) {
+        if (d != null) (busyDays[_dayKey(d)] ??= []).add(time);
       }
     }
 
@@ -218,12 +220,17 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
   }
 
   Widget _buildExamRow(
-      BuildContext context, ExamData exam, Map<String, int> busyDays, int index) {
+      BuildContext context, ExamData exam, Map<String, List<String>> busyDays, int index) {
     final scheme = Theme.of(context).colorScheme;
 
-    bool sharesDay(DateTime? d) {
-      if (d == null) return false;
-      return (busyDays['${d.year}-${d.month}-${d.day}'] ?? 0) > 1;
+    final danger = AppDesign.danger(context);
+    final warning = AppDesign.warning(context);
+    (Color, IconData, String)? clash(DateTime? d, String time) {
+      final times = d == null ? const <String>[] : busyDays[_dayKey(d)]!;
+      if (times.length < 2) return null;
+      return times.where((t) => t == time).length > 1
+          ? (danger, Icons.error_outline_rounded, 'Same time')
+          : (warning, Icons.warning_amber_rounded, 'Same day');
     }
 
     return Container(
@@ -267,12 +274,12 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
           Expanded(
             flex: 3,
             child: _examCell(context, exam.midSemDate, exam.midSemTime,
-                scheme.tertiary, sharesDay(exam.midSemDate)),
+                scheme.tertiary, clash(exam.midSemDate, exam.midSemTime)),
           ),
           Expanded(
             flex: 3,
             child: _examCell(context, exam.endSemDate, exam.endSemTime,
-                scheme.primary, sharesDay(exam.endSemDate)),
+                scheme.primary, clash(exam.endSemDate, exam.endSemTime)),
           ),
         ],
       ),
@@ -280,42 +287,25 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
   }
 
   Widget _examCell(BuildContext context, DateTime? date, String time,
-      Color accent, bool sharesDay) {
+      Color accent, (Color, IconData, String)? clash) {
     final scheme = Theme.of(context).colorScheme;
 
     if (date == null) {
-      return Text('—',
+      return Text('Not listed',
           style: TextStyle(
               fontSize: 13, color: scheme.onSurfaceVariant));
     }
 
-    return Tooltip(message: 'Copy exam date', child: InkWell(
+    return Padding(padding: const EdgeInsets.only(right: 8), child: Tooltip(message: 'Copy exam date', child: InkWell(
       onTap: () => ToastService.copy('${formatDayMonthYear(date)} $time'.trim(), 'Exam date copied'),
       child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                formatDayMonth(date),
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: accent),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (sharesDay) ...[
-              const SizedBox(width: 4),
-              Tooltip(
-                message: 'Another exam falls on this day',
-                child: Icon(Icons.warning_amber_rounded,
-                    size: 13, color: AppDesign.warning(context)),
-              ),
-            ],
-          ],
+        Text(
+          formatDayMonth(date),
+          style: TextStyle(
+              fontSize: 13, fontWeight: FontWeight.w700, color: accent),
         ),
         if (time.isNotEmpty)
           Text(
@@ -323,11 +313,23 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
             style: TextStyle(
                 fontSize: 12,
                 color: scheme.onSurface.withValues(alpha: 0.6)),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          ),
+        if (clash case (final color, final icon, final why))
+          Row(
+            children: [
+              Icon(icon, size: 14, color: color),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(why,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: color)),
+              ),
+            ],
           ),
       ],
-    )));
+    ))));
   }
 
   List<ExamData> _getExamData() {
@@ -365,22 +367,23 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
   }
 
   void _sortExamData(List<ExamData> examData) {
+    final flip = _sortDirection == SortDirection.descending;
     examData.sort((a, b) {
       final int result = switch (_sortColumn) {
-        SortColumn.course => a.courseCode.compareTo(b.courseCode),
-        SortColumn.midSem => _compareDates(a.midSemDate, b.midSemDate),
-        SortColumn.endSem => _compareDates(a.endSemDate, b.endSemDate),
+        SortColumn.course => (flip ? -1 : 1) * a.courseCode.compareTo(b.courseCode),
+        SortColumn.midSem => _compareDates(a.midSemDate, b.midSemDate, flip),
+        SortColumn.endSem => _compareDates(a.endSemDate, b.endSemDate, flip),
       };
-      return _sortDirection == SortDirection.ascending ? result : -result;
+      return result;
     });
   }
 
   /// Compares dates. A course with no exam sorts last in either direction.
-  int _compareDates(DateTime? a, DateTime? b) {
+  int _compareDates(DateTime? a, DateTime? b, bool flip) {
     if (a == null && b == null) return 0;
     if (a == null) return 1;
     if (b == null) return -1;
-    return a.compareTo(b);
+    return flip ? b.compareTo(a) : a.compareTo(b);
   }
 }
 

@@ -52,6 +52,7 @@ extension _GeneratorResults on _TimetableGeneratorWidgetState {
                     valueListenable: _compareSelection,
                     builder: (context, selection, _) => GeneratedTimetableCard(
                       ranked: ranked,
+                      title: 'Option ${index + 1}',
                       selectedForCompare: selection.contains(index),
                       onToggleCompare: () => _toggleCompare(index),
                       onSelect: () => widget.onTimetableSelected(ranked.timetable),

@@ -5,6 +5,9 @@ import '../models/elective_pool.dart';
 /// Units as an int when whole, so 3.0 shows as "3" and Firestore keeps its ints.
 num wholeOrDecimal(num v) => v == v.roundToDouble() ? v.toInt() : v;
 
+/// A CGPA or SGPA to two places. 0 means nothing is graded yet, as an E is 2.
+String gradeAverage(double v) => v > 0 ? v.toStringAsFixed(2) : '—';
+
 class CourseUtils {
   /// The first name in capitals, which is how the booklet marks who runs the
   /// course, or else the first name. Empty when nobody is named yet.

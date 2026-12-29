@@ -16,7 +16,10 @@ import 'package:timetable_maker/widgets/timetable_widget.dart';
 
 import '../helpers/test_data.dart';
 
-class _Editor extends Mock implements TimetableEditorController {}
+class _Editor extends Mock implements TimetableEditorController {
+  @override
+  final avoidHours = ValueNotifier(const <String>{});
+}
 
 void main() {
   testWidgets('adding a colliding course keeps existing automatic colours through undo and reload', (tester) async {

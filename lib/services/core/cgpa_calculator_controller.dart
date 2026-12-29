@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -109,7 +110,7 @@ class CGPACalculatorController extends ChangeNotifier {
             name: SemesterData.fromJson(entry['now']),
           },
         );
-        if (!_semesters.contains(name)) _semesters.add(name);
+        if (!_semesters.contains(name)) _insertSemester(name);
         _markDirty(name);
         _restoredDraft = true;
       });
@@ -189,10 +190,8 @@ class CGPACalculatorController extends ChangeNotifier {
     }
 
     if (cgpaData.semesters.isNotEmpty) {
-      final savedKeys = {...cgpaData.semesters.keys, ...cgpaData.unreadable};
-      final ordered = SemesterConstants.all.where(savedKeys.contains).toList();
-      final extra = savedKeys.difference(ordered.toSet());
-      _semesters = [...ordered, ...extra];
+      _semesters = [...{...cgpaData.semesters.keys, ...cgpaData.unreadable}]
+        ..sort(SemesterConstants.compare);
     } else {
       _semesters = List.from(CGPAService.defaultSemesters);
     }
@@ -203,6 +202,8 @@ class CGPACalculatorController extends ChangeNotifier {
         s.key: jsonEncode(s.value.toJson()),
     };
     await _restoreDraft();
+    // After the draft, which is matched against the record as it was saved.
+    _cgpaData = _withListedGrading(_cgpaData);
     _isLoading = false;
     notifyListeners();
   }
@@ -243,6 +244,35 @@ class CGPACalculatorController extends ChangeNotifier {
     _isSaving = false;
     notifyListeners();
     return success ? SemesterSaveResult.saved : SemesterSaveResult.failed;
+  }
+
+  /// Whether the course list grades [courseCode] Good or Poor instead of A to E,
+  /// as it does Environmental Studies.
+  bool isGoodOrPoor(String courseCode) =>
+      _allCourses.any((c) => c.courseCode == courseCode && c.type == 'ATC');
+
+  /// Each course is saved with its kind of grade, and imports used to save every
+  /// one as A to E. A letter grade already entered is left alone: changing it
+  /// would change the CGPA.
+  CGPAData _withListedGrading(CGPAData data) {
+    final listed = {
+      for (final c in _allCourses)
+        if (c.type == 'ATC') c.courseCode,
+    };
+    return data.copyWith(
+      semesters: {
+        for (final e in data.semesters.entries)
+          e.key: e.value.copyWith(
+            courses: [
+              for (final c in e.value.courses)
+                listed.contains(c.courseCode) &&
+                        !GradeConstants.isLetterGrade(c.grade)
+                    ? c.copyWith(courseType: CourseType.atc)
+                    : c,
+            ],
+          ),
+      },
+    );
   }
 
   /// Contact hours the catalogue gives [courseCode], 0 when it gives none.
@@ -289,7 +319,10 @@ class CGPACalculatorController extends ChangeNotifier {
       courseTitle: course.courseTitle,
       credits: weight,
       isInCreditHours: inHours,
-      courseType: CourseType.fromJson(course.type),
+      courseType:
+          isGoodOrPoor(course.courseCode)
+              ? CourseType.atc
+              : CourseType.fromJson(course.type),
     ));
     _cgpaData.semesters[semesterName] = semester;
     _markDirty(semesterName);
@@ -297,21 +330,36 @@ class CGPACalculatorController extends ChangeNotifier {
     return AddCourseResult.added;
   }
 
-  void removeCourseFromSemester(String semesterName, int index) {
+  /// Returns a way to put the course back, grade included.
+  VoidCallback? removeCourseFromSemester(String semesterName, int index) {
     final semester = _cgpaData.semesters[semesterName];
-    if (semester != null) {
-      semester.courses.removeAt(index);
-      _cgpaData.semesters[semesterName] = semester;
+    if (semester == null) return null;
+    final removed = semester.courses.removeAt(index);
+    final profile = _profileId;
+    _markDirty(semesterName);
+    notifyListeners();
+    return () {
+      final courses = _cgpaData.semesters[semesterName]?.courses;
+      // Another record is open, or the course was added again since.
+      if (courses == null || profile != _profileId ||
+          courses.any((c) => c.courseCode == removed.courseCode)) { return; }
+      courses.insert(index.clamp(0, courses.length), removed);
       _markDirty(semesterName);
       notifyListeners();
-    }
+    };
   }
 
   void updateGrade(String semesterName, int courseIndex, String? grade) {
     final semester = _cgpaData.semesters[semesterName];
     if (semester != null && courseIndex < semester.courses.length) {
-      semester.courses[courseIndex] =
-          semester.courses[courseIndex].copyWith()..grade = grade;
+      final course = semester.courses[courseIndex];
+      semester.courses[courseIndex] = course.copyWith(
+        courseType:
+            isGoodOrPoor(course.courseCode) &&
+                    !GradeConstants.isLetterGrade(grade)
+                ? CourseType.atc
+                : null,
+      )..grade = grade;
       _cgpaData.semesters[semesterName] = semester;
       _markDirty(semesterName);
       notifyListeners();
@@ -351,9 +399,18 @@ class CGPACalculatorController extends ChangeNotifier {
   }
 
   /// Creates a profile and opens it. False when the write failed.
-  Future<bool> createProfile(String name) async {
+  Future<bool> createProfile(String name, {bool copy = false}) async {
+    final semesters = {
+      for (final e in _cgpaData.semesters.entries)
+        if (e.value.courses.isNotEmpty) e.key: e.value,
+    };
     final id = await _cgpa.createProfile(name);
     if (id == null) return false;
+    if (copy && semesters.isNotEmpty &&
+        !await _cgpa.saveAllSemesters(semesters, profileId: id)) {
+      await _cgpa.deleteProfile(id);
+      return false;
+    }
     await switchProfile(id);
     return true;
   }
@@ -409,21 +466,15 @@ class CGPACalculatorController extends ChangeNotifier {
 
   /// Puts [name] at its place in the sequence, since [cumulativeCgpa] treats
   /// the last as the newest. Unknown names sort last.
-  void _insertSemester(String name) {
-    final order = SemesterConstants.all.indexOf(name);
-    if (order < 0) {
-      _semesters.add(name);
-      return;
-    }
-    // An unknown name indexes to -1, which never displaces a known one.
-    final at = _semesters
-        .indexWhere((s) => SemesterConstants.all.indexOf(s) > order);
-    if (at < 0) {
-      _semesters.add(name);
-    } else {
-      _semesters.insert(at, name);
-    }
-  }
+  void _insertSemester(String name) => _semesters
+    ..add(name)
+    ..sort(SemesterConstants.compare);
+
+  /// Where the newest semester with courses is, or the first one.
+  int get latestIndex => max(
+      0,
+      _semesters.lastIndexWhere(
+          (s) => _cgpaData.semesters[s]?.courses.isNotEmpty ?? false));
 
   double cumulativeCgpa(String upToSemester) {
     final semIndex = _semesters.indexOf(upToSemester);
@@ -500,12 +551,14 @@ class CGPACalculatorController extends ChangeNotifier {
     });
     final sheetInHours = importedData.isInCreditHours;
     final restInHours = rest.isInCreditHours;
+    final recounted = <String>{};
     if (restInHours != null && sheetInHours != null && restInHours != sheetInHours) {
       final restated = sheetInHours ? rest.inCreditHours(_hoursOf) : null;
       if (restated != null) {
         _cgpaData = _cgpaData.copyWith(
           semesters: {..._cgpaData.semesters, ...restated.semesters},
         );
+        recounted.addAll(restated.semesters.keys);
       } else {
         leftOut.clear();
         importedData = PerformanceSheetParser.toCGPAData(
@@ -517,6 +570,7 @@ class CGPACalculatorController extends ChangeNotifier {
       }
     }
 
+    importedData = _withListedGrading(importedData);
     for (final entry in importedData.semesters.entries) {
       final semName = entry.key;
       final semData = entry.value;
@@ -536,7 +590,7 @@ class CGPACalculatorController extends ChangeNotifier {
     notifyListeners();
 
     final semestersToSave = <String, SemesterData>{};
-    for (final semName in importedData.semesters.keys) {
+    for (final semName in {...importedData.semesters.keys, ...recounted}) {
       final data = _cgpaData.semesters[semName];
       if (data != null) semestersToSave[semName] = data;
     }
@@ -629,9 +683,6 @@ class CGPACalculatorController extends ChangeNotifier {
 
     return (added: importedCount, leftOut: leftOut);
   }
-
-  static String getGradeDescription(String grade) =>
-      GradeConstants.descriptionFor(grade);
 
   List<AllCourse> searchCourses(String pattern) {
     return _courses.searchCourses(_allCourses, pattern);

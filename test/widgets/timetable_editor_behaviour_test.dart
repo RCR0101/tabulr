@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:timetable_maker/widgets/command_palette.dart';
+import 'package:timetable_maker/widgets/courses_tab_widget.dart';
 import 'package:timetable_maker/widgets/quick_replace_view.dart';
+import 'package:timetable_maker/widgets/search_filter_widget.dart';
 import 'package:timetable_maker/services/core/timetable_repair_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 
@@ -152,6 +154,29 @@ void main() {
     await tester.pump();
   });
 
+  for (final size in const [Size(1440, 900), Size(1280, 600), Size(1100, 500), Size(390, 844), Size(844, 390), Size(360, 380)]) {
+    testWidgets('the course filters open without overflowing at $size', (tester) async {
+      final e = await open(tester);
+      // Offered both ways, so the units / credit hours notice takes its space too.
+      e.tt.availableCourses.add(makeCourse(courseCode: 'H F111', totalCreditHours: 90));
+      tester.view.physicalSize = size;
+      (e.editor.context as Element).markNeedsBuild();
+      await tester.pumpAndSettle();
+      if (find.byType(SearchFilterWidget).evaluate().isEmpty) {
+        await tester.tap(find.text('Courses').last);
+        await tester.pumpAndSettle();
+      }
+      final toggle = find.descendant(of: find.byType(SearchFilterWidget), matching: find.textContaining('ilters')).first;
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Advanced Filters'), findsOneWidget);
+      final list = tester.getSize(find.byType(CoursesTabWidget));
+      expect(list.height, greaterThan(80), reason: 'courses stay in view');
+    });
+  }
+
   testWidgets('adding, switching and removing a section, undone and redone in single steps', (tester) async {
     final e = await open(tester);
     var changes = 0;
@@ -194,6 +219,32 @@ void main() {
     expect(e.tt.selectedSections.first.swatch, original);
     expect(e.tt.selectedSections.last.swatch!.slot, isNot(original!.slot));
     expect(e.tt.selectedSections, hasLength(2));
+  });
+
+  testWidgets('a refused switch keeps the clash warnings already there', (tester) async {
+    final e = await open(tester);
+    e.editor.addSection('A F111', 'L2');
+    e.editor.addSection('C F111', 'L1');
+    toasts.last.action!(); // Override
+    e.editor.addSection('B F111', 'L1');
+    expect(e.tt.clashWarnings, hasLength(1));
+    final before = on(e.tt);
+    e.editor.addSection('A F111', 'L1'); // meets B F111
+    expect(on(e.tt), before);
+    expect(e.tt.clashWarnings, hasLength(1));
+  });
+
+  testWidgets('exam clashes are found once a late course list arrives', (tester) async {
+    final e = await open(tester);
+    final listed = courses();
+    e.tt.availableCourses.clear();
+    e.tt.selectedSections.addAll([
+      makeSelectedSection(courseCode: 'A F111', section: listed.first.sections.first),
+      makeSelectedSection(courseCode: 'C F111', section: listed[2].sections.first),
+    ]);
+    expect(e.editor.editor.allowExamClash, isFalse);
+    e.editor.editor.addCourses(listed);
+    expect(e.editor.editor.allowExamClash, isTrue);
   });
 
   testWidgets('a class clash is refused, and leaves nothing to undo', (tester) async {
@@ -275,6 +326,76 @@ void main() {
     e.editor.undo();
     expect(on(e.tt), ['A F111 L1']);
     await tester.pump();
+  });
+
+  for (final (name, size, register, change) in [
+    ('phone', const Size(390, 844), 'Register', 'Build'),
+    ('tablet', const Size(820, 1180), 'Register', 'Build'),
+    ('small laptop', const Size(1280, 800), 'Registration', 'Add / Replace'),
+    ('wide screen', const Size(1920, 1080), 'Registration', 'Add / Replace'),
+  ]) {
+    testWidgets('every timetable action is still within reach on a $name', (tester) async {
+      final e = await open(tester);
+      tester.view.physicalSize = size;
+      e.editor.addSection('A F111', 'L1');
+      await tester.pumpAndSettle();
+
+      expect(find.text(register), findsOneWidget);
+      expect(find.text(change), findsOneWidget);
+      await tester.tap(find.byTooltip('Editor menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Week preferences'), findsOneWidget);
+      expect(find.text('Versions & changes'), findsOneWidget);
+      await tester.ensureVisible(find.text('Clear timetable'));
+      await tester.tap(find.text('Clear timetable'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear All'));
+      await tester.pumpAndSettle();
+      expect(on(e.tt), isEmpty);
+
+      await tester.tap(find.byTooltip('Editor menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear timetable'), findsNothing, reason: 'nothing left to clear');
+    });
+  }
+
+  testWidgets('an hour kept free warns in the course browser, and the course can still be added', (tester) async {
+    final e = await open(tester);
+    await tester.pumpAndSettle();
+    const warning = 'Every lecture section clashes with your week preferences. You can still add it.';
+    expect(find.text(warning), findsNothing);
+
+    final picker = e.editor.weekTools.currentState!.slot(DayOfWeek.T, 4);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Prefer this hour free'));
+    await tester.pumpAndSettle();
+    await picker;
+    expect(find.text(warning), findsOneWidget, reason: 'only C F111 meets then');
+    expect(find.text("Can't take"), findsNothing);
+
+    await tester.tap(find.text('C F111'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Clashes with your week preferences (T '), findsOneWidget);
+    final add = find.widgetWithText(TextButton, 'Add');
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(on(e.tt), ['C F111 L1']);
+    expect(find.text(warning), findsNothing, reason: 'the choice is made');
+  });
+
+  testWidgets('the title speaks up only when a save went wrong', (tester) async {
+    final e = await open(tester);
+    e.editor.addSection('A F111', 'L1');
+    await tester.pump();
+    expect(find.textContaining('Unsaved'), findsNothing);
+    final save = e.editor.saveTimetable();
+    e.service.finish(TimetableSaveOutcome.savedLocallyAfterCloudFailure);
+    await save;
+    await tester.pump();
+    expect(find.text('Sync pending'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
   testWidgets('a save clears the unsaved mark, unless something changed meanwhile', (tester) async {
@@ -382,7 +503,7 @@ void main() {
     }
 
     await apply(TimetableSaveOutcome.savedLocallyAfterCloudFailure);
-    expect(on(e.tt), ['A F111 L1', 'P F266 TBA']);
+    expect(on(e.tt), ['A F111 L1', 'P F266 NA']);
     expect(toasts.single.message, contains('will sync'));
     await apply(TimetableSaveOutcome.synced);
     expect(toasts.single.message, 'Timetable applied');

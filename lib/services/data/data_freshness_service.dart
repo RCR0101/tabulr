@@ -47,7 +47,7 @@ abstract final class DataFreshnessService {
         if (response.statusCode != 200) throw StateError('Unavailable');
         return parseUploadStamp((jsonDecode(response.body) as Map)['refreshedAt']);
       }),
-      if (signedIn) _check('Academic Drives', () async {
+      if (signedIn) _check('Acad Drives', () async {
         final res = await AcadDrivesService.authedGet(Uri.parse(AppUrls.acadDrivesIndexUrl), _limit);
         if (res.statusCode != 200) throw StateError('Unavailable');
         return parseUploadStamp((jsonDecode(res.body) as Map)['updatedAt']);

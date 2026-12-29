@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { Ask, SETTLED, ToolError, askAsText, normCode, parseBranch, resolveCourses } from '../src/names.js';
 import {
-  termOf, validate, coreCourses, forgottenCore, linkIn, checkTerm, searchCourses, getSections, compareWeeks, checkTimetable, listElectives, getPrerequisites,
+  termOf, validate, coreChart, coreCourses, forgottenCore, linkIn, checkTerm, searchCourses, getSections, compareWeeks, checkTimetable, listElectives, getPrerequisites,
   findPastPapers, readFile, shardId, semesterOf, openLink, generateRequest, describeOptions, swapSection, askWhatToDrop, unplaceable, withOtherWeeks,
 } from '../src/tools.js';
 
@@ -370,6 +370,10 @@ test('compulsory courses keep their choices, and shift for a dual degree', () =>
   assert.deepEqual(whole['2-1'].compulsory, ['Optimization (MATH F212)']);
   assert.deepEqual(whole['3-1'].compulsory.length, 6); // B4's own, plus A7's 2-1
   assert.equal(whole['4-1'].compulsory.length, 4); // A7's 3-1
+  // The pair's own chart, when it has one, also changes with the batch.
+  dual.branches.B4_A7 = { cdcs: { '3-1': ['MATH F311'] }, by_batch: { 2025: { '3-1': ['MATH F312'] } } };
+  assert.deepEqual(coreChart(dual, 'A7+B4', 2025)['3-1'], [['MATH F312']]);
+  assert.deepEqual(coreChart(dual, 'A7+B4', 2024)['3-1'], [['MATH F311']]);
   err(() => coreCourses(snap, ref, { branch: 'A7', year_semester: '5-1' }), /Semesters it has: 1-1, .*3-2/);
   assert.throws(() => coreCourses(snap, ref, {}), (e) => e instanceof Ask && !!e.fields.branch);
 });

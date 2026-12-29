@@ -41,7 +41,7 @@ class AutoLoadCDCSelector extends StatefulWidget {
     this.semesters,
     this.initialValue,
     this.onCancel,
-    this.actionLabel = 'Load CDCs',
+    this.actionLabel = 'Add courses',
     this.dialogTitle,
   });
 

@@ -8,6 +8,7 @@ import '../services/data/course_data_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/read_week_stub.dart'
     if (dart.library.js_interop) '../services/data/read_week_web.dart';
+import '../services/data/student_batch.dart';
 import '../services/data/timetable_sharing_service.dart';
 import 'common/app_dialog.dart';
 import 'common/app_dropdown.dart';
@@ -24,6 +25,7 @@ class _ReadWeekState extends State<ReadWeekDialog> {
   bool busy = false;
   List<SelectedSection> matches = [];
   final keep = <SelectedSection>{};
+  CreditBasis? picked;
   CreditBasis basis = CreditBasis.units;
 
   @override
@@ -57,6 +59,8 @@ class _ReadWeekState extends State<ReadWeekDialog> {
       if (!mounted) return;
       matches = readSections(input.text,catalog);
       keep.addAll(matches);
+      final codes = {for (final s in matches) s.courseCode};
+      basis = picked ?? studentBasis(catalog.where((c) => codes.contains(c.courseCode)));
       if (matches.isEmpty) problem = 'No matching sections. Check course codes and section IDs.';
     } catch (_) {
       problem = 'Couldn’t read this input. Try pasting the course codes and sections.';
@@ -84,7 +88,7 @@ class _ReadWeekState extends State<ReadWeekDialog> {
       if (matches.isNotEmpty) ...[
         AppDropdown<CreditBasis>(value: basis,
           items: [for (final b in CreditBasis.values) DropdownMenuItem(value:b,child:Text(b.label))],
-          onChanged: (b) => setState(() => basis = b!)),
+          onChanged: (b) => setState(() => basis = picked = b!)),
         for (final s in matches)
           CheckboxListTile(value: keep.contains(s),
             onChanged: (v) => setState(() => v! ? keep.add(s) : keep.remove(s)),

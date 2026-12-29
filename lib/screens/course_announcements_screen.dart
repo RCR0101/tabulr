@@ -504,7 +504,10 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     final color = _tierColor(context, tier);
     // Center, since fixed padding clips the pill in a compact app bar.
     return Center(
-      child: Container(
+      child: Tooltip(
+        message: 'Your posting score. It goes up when others find your updates right.',
+        triggerMode: TooltipTriggerMode.tap,
+        child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.15),
@@ -517,7 +520,9 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
             Icon(Icons.star_rounded, size: 14, color: color),
             const SizedBox(width: 4),
             Text(
-              '${rep.decayedScore} · ${UserReputation.tierName(tier)}',
+              ResponsiveService.isMobile(context)
+                  ? '${rep.decayedScore}'
+                  : '${rep.decayedScore} · ${UserReputation.tierName(tier)}',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -525,6 +530,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/widgets/generator/semester_review.dart';
 import 'package:timetable_maker/widgets/course_exam_actions.dart';
+import 'package:timetable_maker/models/course.dart';
+import 'package:timetable_maker/services/data/student_batch.dart';
 import '../helpers/test_data.dart';
 
 void main() {
@@ -31,6 +33,19 @@ void main() {
     await t.tap(go);
     expect(picked?.codes, {'CS F111'});
     expect(codes, ['csf111', 'ME F212', 'CS F111', 'CE F231', 'BITS F123']);
+  });
+
+  testWidgets('a tie starts on what the student registers in', (t) async {
+    addTearDown(() => studentBatchForTest = null);
+    final catalogue = [makeCourse(),
+      makeCourse(courseCode: 'CS U101', lectureCredits: 0, practicalCredits: 0, totalCreditHours: 7)];
+    for (final (year, label) in [(2026, '${CreditBasis.hours.label} · 1 of 2'), (2025, '${CreditBasis.units.label} · 1 of 2')]) {
+      studentBatchForTest = year;
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: SemesterReview(key: ValueKey(year),
+        draft: (number: 2, codes: ['CS F111', 'CS U101'], warnings: const {}),
+        catalogue: catalogue, campus: 'Pilani', start: (_) {}))));
+      expect(t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label)).selected, isTrue);
+    }
   });
 
   test('class details pick the next exam using the campus clock', () {

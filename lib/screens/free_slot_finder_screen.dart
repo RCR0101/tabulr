@@ -94,7 +94,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     DayOfWeek.Th, DayOfWeek.F, DayOfWeek.S,
   ];
   static const _dayLabels = DayConstants.shortLabels;
-  static const _hours = ScheduleConstants.classHours;
+  List<int> get _hours => SharedWeekGrid.hoursFor(_sources.map((s) => s.busySlots));
 
   static String _hourStartTime(int hour) {
     final full = TimeSlotInfo.hourSlotNames[hour] ?? '';

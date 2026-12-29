@@ -13,6 +13,7 @@ void main() {
           currentTimetable: timetable,
           timetableAtRequestStart: timetable,
           hasUnsavedChanges: false,
+          pageOpenOver: false,
         ),
         isTrue,
       );
@@ -26,6 +27,21 @@ void main() {
           currentTimetable: timetable,
           timetableAtRequestStart: timetable,
           hasUnsavedChanges: true,
+          pageOpenOver: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('does not replace a timetable that Registration is using', () {
+      final timetable = makeTimetable();
+
+      expect(
+        canApplyBackgroundTimetableRefresh(
+          currentTimetable: timetable,
+          timetableAtRequestStart: timetable,
+          hasUnsavedChanges: false,
+          pageOpenOver: true,
         ),
         isFalse,
       );
@@ -42,6 +58,7 @@ void main() {
             currentTimetable: currentTimetable,
             timetableAtRequestStart: timetableAtRequestStart,
             hasUnsavedChanges: false,
+            pageOpenOver: false,
           ),
           isFalse,
         );

@@ -93,7 +93,7 @@ class SectionFacts extends StatelessWidget {
             .where((n) => n.isNotEmpty))
           copy(titleCaseName(name), 'Instructor'),
         if (!section.isUnscheduled)
-          if (room.isEmpty)
+          if (room.isEmpty || room == 'TBA')
             Text(roomLabel(room), style: style)
           else
             copy(room, 'Room'),

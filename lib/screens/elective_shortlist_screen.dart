@@ -161,7 +161,7 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
           row('Compre', (c) => text(_exam(c.endSemExam))),
           row('In charge', (c) {
             final who = CourseUtils.getInstructorInCharge(c);
-            return text(who.isEmpty ? 'Not announced' : who);
+            return text(who.isEmpty ? 'Not listed' : who);
           }),
         ],
       ),
@@ -284,7 +284,7 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
 
   static String _exam(ExamSchedule? e) =>
       e == null
-          ? 'Not announced'
+          ? 'None listed'
           : '${formatDayMonth(e.date)}\n'
               '${TimeSlotInfo.getTimeSlotName(e.timeSlot, campus: CampusService.campusId)}';
 }

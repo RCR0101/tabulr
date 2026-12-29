@@ -186,7 +186,7 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.commandPalette,
-      title: 'Search anything (⌘K / Ctrl+K)',
+      title: 'Search anything',
       description:
           'Looking for something? Search for any page, course or timetable from here.',
       shape: TutorialHighlightShape.circle,

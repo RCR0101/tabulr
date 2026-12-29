@@ -45,7 +45,10 @@ class SemesterScenario {
           isInCreditHours:
               course?.isInCreditHours ?? previous?.isInCreditHours ?? false,
           grade: assumed ?? 'SA',
-          courseType: previous?.courseType ?? CourseType.normal,
+          courseType:
+              course?.type == 'ATC'
+                  ? CourseType.atc
+                  : previous?.courseType ?? CourseType.normal,
         );
         if (assumed != null) {
           graded.add(entry);

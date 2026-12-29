@@ -44,11 +44,6 @@ abstract final class Terms {
     if (a == null || b == null) return null;
     return b - a;
   }
-
-  /// Whether [later] is the semester straight after [earlier] — i.e. nothing is
-  /// missing from the record between them.
-  static bool areConsecutive(String earlier, String later) =>
-      distance(earlier, later) == 1;
 }
 
 /// One term's record for one course: that it ran, and who taught it.
@@ -203,13 +198,6 @@ class CourseTimeline {
     return names;
   }
 
-  CourseOffering? offeringIn(String term) {
-    for (final offering in offerings) {
-      if (offering.term == term) return offering;
-    }
-    return null;
-  }
-
   /// Real semesters since this course last ran; 0 means it is running now.
   int termsSinceOffered(List<String> terms) {
     if (terms.isEmpty) return 0;
@@ -244,11 +232,6 @@ class InstructorTimeline {
   bool wasInChargeOf(String term, String courseCode) =>
       inChargeByTerm[term]?.contains(courseCode) ?? false;
 
-  /// Distinct courses they have ever run, however many terms ago.
-  late final Set<String> everInCharge = {
-    for (final codes in inChargeByTerm.values) ...codes
-  };
-
   late final String displayName = titleCaseName(name);
 
   /// Chronological.
@@ -264,12 +247,6 @@ class InstructorTimeline {
     }
     return seen.toList();
   }();
-
-  int termsSinceActive(List<String> allTerms) {
-    if (allTerms.isEmpty) return 0;
-    return Terms.distance(lastActiveTerm, allTerms.last) ??
-        allTerms.length - 1 - allTerms.indexOf(lastActiveTerm);
-  }
 }
 
 /// A campus's whole offering record, assembled from the history bundle.

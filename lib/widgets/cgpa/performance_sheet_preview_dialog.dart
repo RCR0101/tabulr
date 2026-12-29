@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../constants/app_constants.dart';
 import '../../models/all_course.dart';
 import '../../services/parsers/performance_sheet_parser.dart';
 import '../../utils/grade_utils.dart' as grade_utils;
@@ -54,7 +55,8 @@ class PerformanceSheetPreviewDialog extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          for (final semester in parsed.semesters)
+          for (final semester in [...parsed.semesters]
+            ..sort((a, b) => SemesterConstants.compare(a.normalizedName, b.normalizedName)))
             ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 shape: const Border(),

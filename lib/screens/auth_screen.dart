@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import '../services/core/timetable_service.dart';
 import '../services/data/auth_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/app_routes.dart';
@@ -29,6 +30,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final AuthService _authService = AuthService();
   StreamSubscription<void>? _authErrorSubscription;
   _AuthAction? _activeAction;
+  bool _guestSaved = false;
 
   bool get _isLoading => _activeAction != null;
 
@@ -39,6 +41,9 @@ class _AuthScreenState extends State<AuthScreen> {
       _showPendingRedirectError();
     });
     _showPendingRedirectError();
+    TimetableService.hasGuestTimetables().then((saved) {
+      if (mounted && saved) setState(() => _guestSaved = true);
+    }).ignore();
   }
 
   void _showPendingRedirectError() {
@@ -339,7 +344,13 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          const GuestModeDisclaimerWidget(),
+          GuestModeDisclaimerWidget(
+            customText:
+                _guestSaved
+                    ? 'Your guest timetable is still saved in this browser. '
+                        'Continue as Guest to open it.'
+                    : null,
+          ),
           TextButton.icon(
             onPressed: () => PageInfoHelper.show(context, PageInfoHelper.signIn),
             icon: const Icon(Icons.help_outline, size: 17),

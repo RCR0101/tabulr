@@ -8,9 +8,10 @@ per-semester order.
 
 ## Credentials
 
-Scripts read a Firebase service account from `.env` (`FIREBASE_PROJECT_ID`,
-`FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL`, …) or `serviceAccountKey.json`
-in this folder. Both are gitignored. Get the key from Firebase Console →
+Scripts read a Firebase service account from the `.env` at the project root
+(`FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL`, …). The two
+prerequisite `.mjs` scripts use a `serviceAccountKey.json` in this folder instead
+if there is one. Both are gitignored. Get the key from Firebase Console →
 Project Settings → Service Accounts.
 
 ```bash

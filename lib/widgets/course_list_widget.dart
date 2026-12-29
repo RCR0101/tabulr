@@ -49,6 +49,9 @@ class CourseListWidget extends StatelessWidget {
   /// Add, but its reason still shows.
   final bool allowSectionClash;
 
+  /// Hours the student wants free, as 'M 3'. Only a warning: Add still works.
+  final Set<String> avoid;
+
   /// What the host timetable counts in, which decides how a course offered both
   /// ways is shown. Null with no timetable open.
   final CreditBasis? creditBasis;
@@ -67,6 +70,7 @@ class CourseListWidget extends StatelessWidget {
     this.shortlist = const {},
     this.onShortlist,
     this.allowSectionClash = false,
+    this.avoid = const {},
     this.creditBasis,
   });
 
@@ -166,6 +170,35 @@ class CourseListWidget extends StatelessWidget {
       }
     }
     return null;
+  }
+
+  /// The first hour of [section] the student wanted free, or null.
+  String? _preferenceClash(Section section) {
+    if (avoid.isEmpty) return null;
+    for (final entry in section.schedule) {
+      for (final day in entry.days) {
+        for (final hour in entry.hours) {
+          if (avoid.contains('${day.name} $hour')) {
+            return 'Clashes with your week preferences (${day.name} ${TimeSlotInfo.getHourSlotName(hour)})';
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  String? _coursePreferenceClash(Course course) {
+    if (avoid.isEmpty || _selectedCodes.contains(course.courseCode)) return null;
+    final sections = course.addableSections;
+    final hit = sections.where((s) => _preferenceClash(s) != null).toList();
+    if (hit.isEmpty) return null;
+    for (final type in SectionType.values) {
+      final all = sections.where((s) => s.type == type);
+      if (all.isNotEmpty && all.every(hit.contains)) {
+        return 'Every ${ClashDetector.getSectionTypeName(type).toLowerCase()} section clashes with your week preferences. You can still add it.';
+      }
+    }
+    return '${hit.length} of ${sections.length} sections ${hit.length == 1 ? 'clashes' : 'clash'} with your week preferences';
   }
 
   String _getSelectedSectionsText(String courseCode) {
@@ -273,6 +306,7 @@ class CourseListWidget extends StatelessWidget {
                     ? null
                     : _getSectionConflict(section, course.courseCode),
             clashAllowed: allowSectionClash,
+            preference: isSelected ? null : _preferenceClash(section),
           );
         }(),
     ];
@@ -353,6 +387,7 @@ class CourseListWidget extends StatelessWidget {
           accent: isSelectedCourse ? palette.colorFor(course.courseCode) : null,
           showOnlySelected: showOnlySelected,
           clashes: clashes,
+          preference: clashes.isEmpty ? _coursePreferenceClash(course) : null,
           selectedSummary: _getSelectedSectionsText(course.courseCode),
           selectable: selectable,
           covers: covers[course.courseCode],
@@ -387,9 +422,11 @@ class CourseListWidget extends StatelessWidget {
       courses: catalog ?? courses,
       status:
           state.conflict ??
-          (state.switchesOut == null
-              ? 'No class clashes'
-              : 'No class clashes. Replaces ${state.switchesOut}'),
+          [
+            'No class clashes',
+            if (state.switchesOut case final out?) 'Replaces $out',
+            if (state.preference case final why?) why,
+          ].join('. '),
       clashes: state.conflict != null,
       action:
           '${state.switchesOut == null ? 'Add' : 'Switch to'} ${state.section.sectionId}',
@@ -408,6 +445,7 @@ class _SectionState {
     required this.switchesOut,
     required this.conflict,
     this.clashAllowed = false,
+    this.preference,
   });
 
   final Section section;
@@ -423,6 +461,9 @@ class _SectionState {
   /// Human-readable schedule collision with the current timetable, or null.
   final String? conflict;
 
+  /// The hour here that the student wanted free, or null. Never blocks.
+  final String? preference;
+
   bool get blocked => conflict != null && !clashAllowed;
 }
 
@@ -435,6 +476,7 @@ class _CourseCard extends StatefulWidget {
     required this.isSelectedCourse,
     required this.showOnlySelected,
     required this.clashes,
+    this.preference,
     required this.selectedSummary,
     required this.selectable,
     this.covers,
@@ -456,6 +498,7 @@ class _CourseCard extends StatefulWidget {
   final bool isSelectedCourse;
   final bool showOnlySelected;
   final List<String> clashes;
+  final String? preference;
   final String selectedSummary;
   final bool selectable;
   final String? covers;
@@ -624,7 +667,13 @@ class _CourseCardState extends State<_CourseCard> {
                     ),
                 ],
               )),
-              if (_hasClashes) _clashFooter(context),
+              if (_hasClashes)
+                _clashFooter(context, clashes.join(' · '), scheme.error,
+                    scheme.errorContainer.withValues(alpha: 0.3))
+              else if (widget.preference case final why?)
+                _clashFooter(context, why, scheme.onSurface,
+                    AppDesign.warning(context).withValues(alpha: 0.14),
+                    icon: AppDesign.warning(context)),
             ],
           ),
         ),
@@ -951,7 +1000,7 @@ class _CourseCardState extends State<_CourseCard> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(child: Text(
-                      section.isUnscheduled ? 'No fixed timings, so it can’t clash'
+                      section.isUnscheduled ? 'No class times listed, so clashes can’t be checked'
                           : TimeSlotInfo.compactSchedule(section.schedule),
                       style: TextStyle(fontSize: 12, color: textColor.withValues(alpha: .85)),
                     )),
@@ -976,6 +1025,14 @@ class _CourseCardState extends State<_CourseCard> {
                     'Replaces ${state.switchesOut} on your timetable',
                     scheme.onSurface.withValues(alpha: 0.55),
                   ),
+                if (state.conflict == null && state.preference != null)
+                  _reason(
+                    context,
+                    Icons.warning_amber_rounded,
+                    state.preference!,
+                    scheme.onSurface,
+                    iconColor: AppDesign.warning(context),
+                  ),
               ],
             ),
           ),
@@ -992,19 +1049,19 @@ class _CourseCardState extends State<_CourseCard> {
     BuildContext context,
     IconData icon,
     String text,
-    Color color,
-  ) {
+    Color color, {
+    Color? iconColor,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(top: 5),
       child: Row(
         children: [
-          Icon(icon, size: 12, color: color),
+          Icon(icon, size: 12, color: iconColor ?? color),
           const SizedBox(width: 4),
           Expanded(
             child: Text(
               text,
               style: TextStyle(fontSize: 11, height: 1.3, color: color),
-              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
@@ -1048,28 +1105,27 @@ class _CourseCardState extends State<_CourseCard> {
     );
   }
 
-  Widget _clashFooter(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _clashFooter(BuildContext context, String text, Color color, Color fill, {Color? icon}) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(12, 2, 12, 10),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: scheme.errorContainer.withValues(alpha: 0.3),
+        color: fill,
         borderRadius: AppDesign.cardBorderRadius(context),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.warning_amber_rounded, size: 14, color: scheme.error),
+          Icon(Icons.warning_amber_rounded, size: 14, color: icon ?? color),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
-              clashes.join(' · '),
+              text,
               style: TextStyle(
                 fontSize: 11.5,
                 height: 1.35,
-                color: scheme.error,
+                color: color,
                 fontWeight: FontWeight.w600,
               ),
             ),

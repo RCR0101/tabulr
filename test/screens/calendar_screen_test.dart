@@ -54,6 +54,30 @@ class _Source extends CalendarSource {
 }
 
 void main() {
+  testWidgets('moving through the weeks on a phone keeps the screen reader\'s tree whole', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final source = _Source()..loading.complete();
+    await tester.pumpWidget(MaterialApp(home: CalendarScreen(source: source)));
+    await tester.pumpAndSettle();
+    final monday = CalendarController.mondayOf(DateTime.now());
+    for (final week in [-7, -14]) {
+      await tester.tap(find.byTooltip('Previous week'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 6; i++) {
+        await tester.tap(find.text('${DateUtils.addDaysToDate(monday, week + i).day}').first, warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(tester.takeException(), isNull, reason: '$week $i');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$week $i settled');
+      }
+    }
+    semantics.dispose();
+  });
+
   testWidgets('a phone shows the day\'s holidays and announcements, and adds nothing until loaded', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

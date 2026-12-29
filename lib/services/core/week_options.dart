@@ -237,7 +237,7 @@ abstract final class WeekOptions {
     String lunch(Set<DayOfWeek> none) =>
         none.isEmpty ? 'free every day' : 'in class on ${_names(none)}';
     String who(Section s) =>
-        s.instructor.trim().isEmpty ? 'not announced' : s.instructor.trim();
+        s.instructor.trim().isEmpty ? 'not listed' : s.instructor.trim();
     final sameInstructor = who(from).toLowerCase() == who(to).toLowerCase();
     final named = from.instructor.trim().isNotEmpty;
     final slots = WeekShape.slotsOf(to);

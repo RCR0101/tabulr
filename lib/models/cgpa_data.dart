@@ -254,15 +254,9 @@ class CGPAData {
 
   /// Semesters in chronological order. Firestore returns them sorted by id,
   /// which puts 'ST 1' after '5-2'. Unknown names sort last.
-  Iterable<MapEntry<String, SemesterData>> get _chronologicalSemesters {
-    final known = SemesterConstants.all.toSet();
-    return [
-      for (final name in SemesterConstants.all)
-        if (semesters[name] != null) MapEntry(name, semesters[name]!),
-      for (final entry in semesters.entries)
-        if (!known.contains(entry.key)) entry,
-    ];
-  }
+  Iterable<MapEntry<String, SemesterData>> get _chronologicalSemesters =>
+      semesters.entries.toList()
+        ..sort((a, b) => SemesterConstants.compare(a.key, b.key));
 
   /// The latest letter-graded attempt of every course, keyed by code. A later
   /// NC doesn't replace an earlier grade (regulation 4.21). Pass

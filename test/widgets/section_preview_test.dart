@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
+import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
 import 'package:timetable_maker/widgets/course_list_widget.dart';
 import 'package:timetable_maker/widgets/section_preview.dart';
@@ -164,6 +165,59 @@ void main() {
     await tester.tap(find.text('Add L2'));
     await tester.pumpAndSettle();
     expect(toggled, ['MATH F211 L2 false']);
+  });
+
+  // 5-6 PM is hour 10, 6-7 is 11 and 7-8 is 12, the last there is.
+  testWidgets('evening classes are drawn beside their own hours', (tester) async {
+    final evening = makeCourse(courseCode: 'EVE F111', courseTitle: 'Evening Studies', sections: [
+      makeSection(sectionId: 'L1', days: [DayOfWeek.M], hours: [10]),
+      makeSection(sectionId: 'L2', days: [DayOfWeek.T], hours: [11]),
+      makeSection(sectionId: 'L3', days: [DayOfWeek.W], hours: [11, 12]),
+    ]);
+    final mine = [
+      ...selected,
+      makeSelectedSection(courseCode: 'EVE F111', sectionId: 'L3', section: evening.sections.last),
+    ];
+    Widget page(List<SelectedSection> on) => RepaintBoundary(child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: previewTheme(Brightness.light),
+      home: Scaffold(body: SectionPreviewScope(child: Row(children: [
+        SizedBox(width: 420, child: CourseListWidget(
+          courses: [evening], catalog: [dsa, evening], selectedSections: on, onSectionToggle: (_, _, _) {})),
+        Expanded(child: TimetableWidget(
+          timetableSlots: TimetableService().generateTimetableSlots(on, [dsa, evening]),
+          selectedSections: on, availableCourses: [dsa, evening], readOnly: true)),
+      ]))),
+    ));
+    usePreviewSurface(tester, const Size(2600, 2000));
+    await tester.pumpWidget(page(selected));
+    await tester.tap(find.text('EVE F111'));
+    await tester.pumpAndSettle();
+    final pointer = await mouse(tester);
+
+    void beside(Finder block, String from, [String? to]) {
+      final box = tester.getRect(block);
+      expect(box.contains(Offset(box.center.dx, tester.getCenter(find.text(from)).dy)), isTrue, reason: from);
+      if (to != null) expect(box.contains(Offset(box.center.dx, tester.getCenter(find.text(to)).dy)), isTrue, reason: to);
+      expect(box.height, moreOrLessEquals(to == null ? 82 : 166, epsilon: 12));
+    }
+
+    for (final (id, day, hour, from, to) in [
+      ('L1', DayOfWeek.M, 10, '5PM', null),
+      ('L2', DayOfWeek.T, 11, '6PM', null),
+      ('L3', DayOfWeek.W, 11, '6PM', '7PM'),
+    ]) {
+      await pointer.moveTo(tester.getCenter(find.text(id).first));
+      await tester.pumpAndSettle();
+      expect(ghost(id, day, hour), findsOneWidget);
+      beside(ghost(id, day, hour), from, to);
+      await capturePreview(tester, 'section_preview_evening_$id');
+    }
+    await pointer.moveTo(Offset.zero);
+    await tester.pumpWidget(page(mine));
+    await tester.pumpAndSettle();
+    beside(find.byKey(const ValueKey('block-EVE F111-L3-11')), '6PM', '7PM');
+    await capturePreview(tester, 'section_preview_evening_added');
   });
 
   for (final (name, brightness) in previewBrightnesses) {

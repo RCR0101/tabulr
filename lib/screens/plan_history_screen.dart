@@ -80,7 +80,7 @@ class _History extends State<PlanHistoryScreen> {
   }
 
   Future<void> checkpoint() async {
-    final name = await AppDialog.input(context:context,title:'Save checkpoint',hint:'Before registration',confirmLabel:'Keep');
+    final name = await AppDialog.input(context:context,title:'Save checkpoint',hint:'Name',initialValue:'Before registration',confirmLabel:'Keep');
     if (!mounted || name == null || name.trim().isEmpty) return;
     setState(() => busy = true);
     try {

@@ -289,7 +289,10 @@ class AnnouncementsSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ShimmerLoading(
-      child: Padding(
+      // Taller than a short window: cut off there instead of overflowing.
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        primary: false,
         padding: const EdgeInsets.all(AppDesign.spacingMd),
         child: Column(
           children: List.generate(

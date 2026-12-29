@@ -54,6 +54,7 @@ import '../widgets/campus_selector_widget.dart';
 import '../widgets/clash_warnings_widget.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/common/scroll_cue.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/courses_tab_widget.dart';
@@ -365,13 +366,13 @@ class HomeScreenState extends State<HomeScreen> {
       revision: editor.selectionRevision,
       timetableName: tt.name,
       creditBasis: tt.creditBasis,
+      avoid: editor.avoidHours.value,
     );
   }
 
   // -- Academic record -- Empty until loaded, and for anyone who hasn't used
   // the CGPA calculator.
   AcademicRecord _academicRecord = AcademicRecord.empty;
-  AcademicRecord get academicRecord => _academicRecord;
 
   Future<void> _loadAcademicRecord() async {
     final record = await AcademicRecordService().load();
@@ -686,6 +687,7 @@ class HomeScreenState extends State<HomeScreen> {
           ],
           record: _academicRecord,
           allowSectionClash: () => allowSectionClash,
+          avoid: editor.avoidHours.value,
           onReplace: (sections) {
             if (!identical(tt, currentTimetable)) {
               ToastService.showError('The timetable changed. Reopen Replace to review it.');
@@ -809,24 +811,36 @@ class HomeScreenState extends State<HomeScreen> {
       key: PageStorageKey('course-panel-${tt.campus.code}-${tt.id}'),
       child: Material(
       color: scheme.surface,
-      child: Column(
+      child: LayoutBuilder(builder: (context, panel) => Column(
         children: [
-          _buildCreditBasisNotice(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-            child: SearchFilterWidget(
-              key: TutorialKeys.courseSearch,
-              initialQuery: _lastSearch,
-              initialFilters: _lastFilters,
-              onSearchChanged: (query, filters) {
-                onSearchChanged(query, filters);
-                onPanelChanged?.call();
-              },
-              hasBranch: hasBranchForPools,
+          // Open filters are taller than the panel, so they scroll and leave room for the courses.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: panel.maxHeight * 0.5),
+            child: ScrollCue(
+              storageKey: const PageStorageKey('course-filters'),
+              child: Column(children: [
+                _buildCreditBasisNotice(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                  child: SearchFilterWidget(
+                    key: TutorialKeys.courseSearch,
+                    initialQuery: _lastSearch,
+                    initialFilters: _lastFilters,
+                    onSearchChanged: (query, filters) {
+                      onSearchChanged(query, filters);
+                      onPanelChanged?.call();
+                    },
+                    hasBranch: hasBranchForPools,
+                  ),
+                ),
+              ]),
             ),
           ),
           Expanded(
-            child: CoursesTabWidget(
+            child: ValueListenableBuilder(
+              valueListenable: editor.avoidHours,
+              builder: (context, avoid, _) => CoursesTabWidget(
+              avoid: avoid,
               courses: coursesInBasis,
               selectedSections: tt.selectedSections,
               record: _academicRecord,
@@ -854,11 +868,11 @@ class HomeScreenState extends State<HomeScreen> {
                 }
                 onPanelChanged?.call();
               },
-            ),
+            )),
           ),
           if (ResponsiveService.isDesktop(context)) BuildActionsBar(onAddSwap: openAddSwap, onGenerate: openGenerator),
         ],
-      ),
+      )),
     )));
   }
 
@@ -898,7 +912,6 @@ class HomeScreenState extends State<HomeScreen> {
                       tt.selectedSections,
                       tt.availableCourses,
                     ),
-                onClear: clearTimetable,
                 onRemoveSection: removeSection,
                 size: userSettingsService.getTimetableSize(tt.id),
                 onAutoLoadCDCs: autoLoadCDCs,
@@ -927,7 +940,6 @@ class HomeScreenState extends State<HomeScreen> {
                 selectedSections: tt.selectedSections,
                 creditBasis: tt.creditBasis,
                 onCreditBasisChanged: setCreditBasis,
-                onReplace: () => openAddSwap(replacing: true),
                 onSwitchSection: (code,id){
                   final target=tt.availableCourses.firstWhere((c)=>c.courseCode==code).sections.firstWhere((s)=>s.sectionId==id);
                   final old=tt.selectedSections.firstWhere((s)=>s.courseCode==code && s.section.type==target.type);
@@ -1144,7 +1156,7 @@ class HomeScreenState extends State<HomeScreen> {
         children: [
           AppDialogOption(
             icon: Icons.auto_awesome_mosaic,
-            title: 'TT Generator',
+            title: 'Timetable Generator',
             subtitle: 'Finds timetables with no clashes',
             onTap: () {
               Navigator.pop(context);
@@ -1310,12 +1322,13 @@ class HomeScreenState extends State<HomeScreen> {
   }
 }
 
-PopupMenuItem<String> _menuRow(String value, IconData icon, String title) =>
+PopupMenuItem<String> _menuRow(String value, IconData icon, String title,
+        {Color? color}) =>
     PopupMenuItem(
       value: value,
       child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
+        leading: Icon(icon, color: color),
+        title: Text(title, style: TextStyle(color: color)),
         contentPadding: EdgeInsets.zero,
       ),
     );

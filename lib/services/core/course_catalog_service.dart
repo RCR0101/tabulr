@@ -1,7 +1,7 @@
-import '../../utils/name_utils.dart';
 import '../../models/all_course.dart';
 import '../data/campus_service.dart';
 import '../data/courses_master_service.dart';
+import '../../utils/course_search.dart';
 
 class CourseCatalogService {
   static final CourseCatalogService _instance = CourseCatalogService._internal();
@@ -31,8 +31,7 @@ class CourseCatalogService {
 
     final lowerQuery = query.toLowerCase();
     return courses.where((course) {
-      return course.courseCode.toLowerCase().contains(lowerQuery) ||
-          titleMatches(course.courseTitle, lowerQuery);
+      return courseMatches(course.courseCode, course.courseTitle, lowerQuery);
     }).toList();
   }
 

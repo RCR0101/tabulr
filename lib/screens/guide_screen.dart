@@ -57,7 +57,10 @@ class _GuideScreenState extends State<GuideScreen> {
 
   String _query = '';
 
-  bool _showVisuals = false;
+  late final _topicReady = {
+    for (final (i, anchor) in _keys.keys.indexed) anchor: ValueNotifier(i < 3),
+  };
+  late final Future<void> _topicsShown;
   bool _isNavigating = false;
   int _navigationSequence = 0;
 
@@ -71,13 +74,18 @@ class _GuideScreenState extends State<GuideScreen> {
     _scroll.addListener(_syncCurrent);
     final fragment = Uri.base.fragment;
     final anchor = widget.initialAnchor ?? (fragment.isEmpty ? null : fragment);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    _topicsShown = _showTopics();
+    if (anchor != null) _jumpTo(anchor);
+  }
+
+  /// Two topics a frame: laying out all of them at once froze the page.
+  Future<void> _showTopics() async {
+    for (final (i, ready) in _topicReady.values.indexed) {
+      if (i.isEven) await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      setState(() => _showVisuals = true);
-      if (anchor != null && _keys.containsKey(anchor)) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _jumpTo(anchor));
-      }
-    });
+      ready.value = true;
+    }
+    await WidgetsBinding.instance.endOfFrame;
   }
 
   @override
@@ -86,6 +94,9 @@ class _GuideScreenState extends State<GuideScreen> {
     _scroll.dispose();
     _search.dispose();
     _current.dispose();
+    for (final ready in _topicReady.values) {
+      ready.dispose();
+    }
     super.dispose();
   }
 
@@ -128,6 +139,9 @@ class _GuideScreenState extends State<GuideScreen> {
 
   /// Scrolls to a topic, or to the title of its [section].
   Future<void> _jumpTo(String anchor, {GuideSection? section}) async {
+    // Near the end there is nothing to scroll into until the rest is in place.
+    await _topicsShown;
+    if (!mounted) return;
     final target =
         (section == null ? _keys[anchor] : _sectionKeys[section.anchor])
             ?.currentContext;
@@ -450,64 +464,73 @@ class _GuideScreenState extends State<GuideScreen> {
   }
 
   Widget _topicCard(BuildContext context, GuideTopic topic) {
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       key: _keys[topic.anchor],
       padding: const EdgeInsets.only(bottom: AppDesign.spacingMd),
-      child: TabulrSurface(
-        level: TabulrSurfaceLevel.panel,
-        padding: const EdgeInsets.all(AppDesign.spacingMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.10),
-                    borderRadius: AppDesign.innerBorderRadius(context),
-                  ),
-                  child: Icon(topic.icon, size: 17, color: scheme.primary),
+      child: ValueListenableBuilder(
+        valueListenable: _topicReady[topic.anchor]!,
+        builder:
+            (context, ready, _) =>
+                ready ? _topicContent(context, topic) : const SizedBox.shrink(),
+      ),
+    );
+  }
+
+  Widget _topicContent(BuildContext context, GuideTopic topic) {
+    final scheme = Theme.of(context).colorScheme;
+    return TabulrSurface(
+      level: TabulrSurfaceLevel.panel,
+      padding: const EdgeInsets.all(AppDesign.spacingMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.10),
+                  borderRadius: AppDesign.innerBorderRadius(context),
                 ),
-                const SizedBox(width: AppDesign.spacingSm + 2),
-                Expanded(
-                  child: Text(
-                    topic.title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (widget.linkable)
-                  IconButton(
-                    icon: const Icon(Icons.link, size: 17),
-                    tooltip: 'Copy link to this section',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _copyLink(topic),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppDesign.spacingSm + 2),
-            Text(
-              topic.lead,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                height: 1.55,
-                color: scheme.onSurface.withValues(alpha: 0.85),
+                child: Icon(topic.icon, size: 17, color: scheme.primary),
               ),
-            ),
-            if (topic.steps.isNotEmpty) ...[
-              const SizedBox(height: AppDesign.spacingMd),
-              for (final (i, step) in topic.steps.indexed)
-                _step(context, i + 1, step),
+              const SizedBox(width: AppDesign.spacingSm + 2),
+              Expanded(
+                child: Text(
+                  topic.title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (widget.linkable)
+                IconButton(
+                  icon: const Icon(Icons.link, size: 17),
+                  tooltip: 'Copy link to this section',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _copyLink(topic),
+                ),
             ],
-            if (topic.pageInfo != null) _features(context, topic.pageInfo!),
-            for (final visual in topic.visuals)
-              GuideVisualFrame(visual: visual, enabled: _showVisuals),
+          ),
+          const SizedBox(height: AppDesign.spacingSm + 2),
+          Text(
+            topic.lead,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              height: 1.55,
+              color: scheme.onSurface.withValues(alpha: 0.85),
+            ),
+          ),
+          if (topic.steps.isNotEmpty) ...[
+            const SizedBox(height: AppDesign.spacingMd),
+            for (final (i, step) in topic.steps.indexed)
+              _step(context, i + 1, step),
           ],
-        ),
+          if (topic.pageInfo != null) _features(context, topic.pageInfo!),
+          for (final visual in topic.visuals)
+            GuideVisualFrame(visual: visual),
+        ],
       ),
     );
   }

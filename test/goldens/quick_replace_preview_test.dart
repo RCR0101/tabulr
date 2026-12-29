@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
+import 'package:timetable_maker/services/core/registration.dart';
 import 'package:timetable_maker/widgets/quick_replace_view.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
 
@@ -115,6 +116,27 @@ void main() {
     expect({for (final s in applied!) '${s.courseCode} ${s.sectionId}'},
         {'CS F211 L1', 'CS F211 T3', 'PHY F213 L2'});
     expect(find.byType(QuickReplaceView), findsOneWidget);
+  });
+
+  testWidgets('a section you got but took off the week does not block every swap',
+      (tester) async {
+    usePreviewSurface(tester, const Size(2600, 3000));
+    final session = Registration(makeTimetable(courses: courses, selectedSections: selected))
+      ..mark('ECON F211 L1', 'registered');
+    await tester.pumpWidget(MaterialApp(
+      home: Material(child: QuickReplaceView(
+        availableCourses: courses,
+        selectedSections: selected,
+        registration: session,
+        onApply: (_) => true,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Data Structures and Algorithms').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tutorial T1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing else moves'), findsOneWidget);
   });
 
   testWidgets('courses with no sections are not listed', (tester) async {

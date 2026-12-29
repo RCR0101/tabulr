@@ -157,7 +157,7 @@ void main() {
         mobile: true,
         textScale: 1.2,
       );
-      expect(find.text('0 · New'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
       expect(find.text('Right'), findsOneWidget);
       expect(find.text('Wrong'), findsOneWidget);
       expectNoUnexpectedClipping(tester);

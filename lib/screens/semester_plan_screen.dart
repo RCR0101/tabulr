@@ -1,3 +1,4 @@
+import '../utils/design_constants.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -299,7 +300,7 @@ class _SemesterPlanState extends State<_CampusPlan> {
     options.sort((a, b) => priority(a).compareTo(priority(b)));
     final slot = await AppDialog.adaptive<CdcSlot>(
       context: context,
-      title: 'Suggested CDCs',
+      title: 'Compulsory courses to plan',
       subtitle:
           'Retakes and earlier requirements come first. Pick a course to see possible semesters.',
       content: Column(
@@ -311,7 +312,7 @@ class _SemesterPlanState extends State<_CampusPlan> {
               subtitle: Text(
                 [
                   if (r.status == CoreStatus.failed) 'Retake',
-                  'Year–sem ${r.semester}',
+                  'Semester ${r.semester}',
                   if ((_due(r) ?? 0) < 0) 'Earlier requirement',
                   if (courses[normalizeCourseCode(r.slot.options.first)]
                       case final c?)
@@ -409,8 +410,9 @@ class _SemesterPlanState extends State<_CampusPlan> {
             normalizeCourseCode(code): estimate,
     };
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Semester planner'),
+      appBar: AppDesign.appBar(
+        context,
+        title: 'Semester planner',
         actions: [
           if (!loading && undo.isNotEmpty)
             IconButton(
@@ -513,7 +515,7 @@ class _SemesterPlanState extends State<_CampusPlan> {
                     ),
                   if (unplanned.isNotEmpty)
                     (
-                      label: 'Suggest CDCs (${unplanned.length})',
+                      label: 'Compulsory courses (${unplanned.length})',
                       icon: Icons.auto_awesome_outlined,
                       run: suggest,
                     ),

@@ -249,9 +249,6 @@ class TimetableStats {
 
   bool get hasExamClusters => examClusters.isNotEmpty;
 
-  /// Days that have at least one class.
-  int get classDayCount => hoursPerDay.values.where((h) => h > 0).length;
-
   /// The ceiling for this timetable's basis: 25 units, or 70 contact hours.
   double get creditCap => capFor(creditBasis);
 
@@ -270,7 +267,7 @@ class TimetableStats {
     if (freeDayCount > 0) {
       parts.add('$freeDayCount free day${freeDayCount > 1 ? 's' : ''}');
     }
-    parts.add('Busiest: ${_shortDay(busiestDay)} (${busiestDayHours}h)');
+    if (busiestDayHours > 0) parts.add('Busiest: ${_shortDay(busiestDay)} (${busiestDayHours}h)');
     return parts.join(' · ');
   }
 

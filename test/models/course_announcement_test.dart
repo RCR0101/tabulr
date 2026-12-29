@@ -36,16 +36,6 @@ CourseAnnouncement _makeAnnouncement({
 
 void main() {
   group('pure getters', () {
-    test('netScore = upvotes - downvotes', () {
-      final ann = _makeAnnouncement(upvotes: 10, downvotes: 3);
-      expect(ann.netScore, 7);
-    });
-
-    test('netScore can be negative', () {
-      final ann = _makeAnnouncement(upvotes: 2, downvotes: 8);
-      expect(ann.netScore, -6);
-    });
-
     test('isDisputed when disputeState is disputed', () {
       expect(_makeAnnouncement(disputeState: 'disputed').isDisputed, isTrue);
       expect(_makeAnnouncement(disputeState: 'undisputed').isDisputed, isFalse);

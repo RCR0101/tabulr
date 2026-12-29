@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'admin/bug_attention_badge.dart';
 import 'tutorial_service.dart';
 import '../utils/area_accent.dart';
@@ -58,12 +59,7 @@ class AppSidebar extends StatelessWidget {
                 child: Column(
                   children: [
                     Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        collapsed ? 16 : 22,
-                        28,
-                        16,
-                        28,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(17, 28, 0, 28),
                       child: Row(
                         children: [
                           const TabulrMark(),
@@ -139,33 +135,29 @@ class AppSidebar extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    AnimatedSize(
-                      duration: motion,
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
-                      child:
-                          collapsed
-                              ? const SizedBox.shrink()
-                              : Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  0,
-                                  24,
-                                  10,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    'WORKSPACES',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 1.6,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                    // Not AnimatedSize: this column measures itself, and that
+                    // one gives its final height while still shrinking.
+                    ClipRect(
+                      child: AnimatedAlign(
+                        duration: motion,
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topLeft,
+                        heightFactor: collapsed ? 0 : 1,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+                          child: Text(
+                            'WORKSPACES',
+                            softWrap: false,
+                            semanticsLabel: collapsed ? '' : null,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 1.6,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -201,7 +193,7 @@ class AppSidebar extends StatelessWidget {
                               collapsed
                                   ? Icons.keyboard_double_arrow_right
                                   : Icons.keyboard_double_arrow_left,
-                              'Collapse sidebar',
+                              collapsed ? 'Expand sidebar' : 'Collapse sidebar',
                               onToggleCollapse!,
                             ),
                         ],
@@ -216,6 +208,10 @@ class AppSidebar extends StatelessWidget {
       ),
     );
   }
+
+  /// What is left of the open bar beside an icon.
+  static const _labelWidth =
+      AppDesign.sidebarWidth - 1 - 2 * 12 - 15 - 20 - 12;
 
   Widget _workspaceItem(BuildContext context, WorkspaceInfo info) => _item(
     context,
@@ -287,15 +283,10 @@ class AppSidebar extends StatelessWidget {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 48),
                           child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: collapsed ? 0 : 12,
-                              vertical: 10,
-                            ),
+                            // The same open or closed, so icons stay put
+                            // while the bar changes width.
+                            padding: const EdgeInsets.fromLTRB(15, 10, 0, 10),
                             child: Row(
-                              mainAxisAlignment:
-                                  collapsed
-                                      ? MainAxisAlignment.center
-                                      : MainAxisAlignment.start,
                               children: [
                                 Stack(
                                   clipBehavior: Clip.none,
@@ -313,53 +304,72 @@ class AppSidebar extends StatelessWidget {
                                       Positioned(top: -2, right: -3, child: badge),
                                   ],
                                 ),
-                                if (!collapsed) ...[
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      shortcut ? 'Search' : label,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight:
-                                            selected
-                                                ? FontWeight.w600
-                                                : FontWeight.w500,
-                                        color: Color.lerp(
-                                          scheme.onSurface,
-                                          accent,
-                                          emphasis,
+                                // Laid out at full width and cut off by the bar.
+                                Expanded(
+                                  child: ClipRect(
+                                    child: OverflowBox(
+                                      fit: OverflowBoxFit.deferToChild,
+                                      alignment: Alignment.centerLeft,
+                                      minWidth: _labelWidth,
+                                      maxWidth: _labelWidth,
+                                      child: AnimatedOpacity(
+                                        opacity: collapsed ? 0 : 1,
+                                        duration: motion,
+                                        child: Row(
+                                          children: [
+                                            const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Text(
+                                                  shortcut ? 'Search' : label,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight:
+                                                        selected
+                                                            ? FontWeight.w600
+                                                            : FontWeight.w500,
+                                                    color: Color.lerp(
+                                                      scheme.onSurface,
+                                                      accent,
+                                                      emphasis,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              if (shortcut)
+                                                Text(
+                                                  Theme.of(context).platform ==
+                                                          TargetPlatform.macOS
+                                                      ? 'Cmd K'
+                                                      : 'Ctrl K',
+                                                  style: Theme.of(
+                                                    context,
+                                                  ).textTheme.labelSmall?.copyWith(
+                                                    color: scheme.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              if (badge != null && !collapsed) ...[
+                                                badge,
+                                                const SizedBox(width: 6),
+                                              ],
+                                              if (!shortcut)
+                                                SizedBox(
+                                                  width: 14,
+                                                  child: Icon(
+                                                    Icons.arrow_forward_rounded,
+                                                    size: 14,
+                                                    color: accent.withValues(
+                                                      alpha: emphasis,
+                                                    ),
+                                                  ),
+                                                ),
+                                          ],
                                         ),
                                       ),
                                     ),
                                   ),
-                                  if (shortcut)
-                                    Text(
-                                      Theme.of(context).platform ==
-                                              TargetPlatform.macOS
-                                          ? 'Cmd K'
-                                          : 'Ctrl K',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.labelSmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  if (badge != null) ...[
-                                    badge,
-                                    const SizedBox(width: 6),
-                                  ],
-                                  if (!shortcut)
-                                    SizedBox(
-                                      width: 14,
-                                      child: Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 14,
-                                        color: accent.withValues(
-                                          alpha: emphasis,
-                                        ),
-                                      ),
-                                    ),
-                                ],
+                                ),
                               ],
                             ),
                           ),

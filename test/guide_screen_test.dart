@@ -36,6 +36,23 @@ void main() {
     expect(find.text(guideTopics.first.title), findsNWidgets(2));
   });
 
+  testWidgets('every topic ends up on the page', (tester) async {
+    await pumpGuide(tester, 1200);
+    for (final topic in guideTopics) {
+      expect(find.text(topic.lead), findsWidgets, reason: topic.anchor);
+    }
+  });
+
+  testWidgets('leaving before the page has filled is safe', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: GuideScreen(initialAnchor: 'acad-drives')),
+    );
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('search narrows to matching topics', (tester) async {
     await pumpGuide(tester, 1200);
     await tester.enterText(find.byType(TextField).first, 'amoled');

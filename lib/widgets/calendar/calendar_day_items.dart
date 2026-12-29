@@ -187,7 +187,7 @@ class CalendarDayItems {
     if (!showExams) return items;
 
     final isMidsem = period == CalendarPeriod.midsem;
-    final examLabel = isMidsem ? 'MidSem' : 'Compre';
+    final examLabel = isMidsem ? 'Midsem' : 'Compre';
 
     final processedCourses = <String>{};
     for (final sel in calendar.selected!.selectedSections) {

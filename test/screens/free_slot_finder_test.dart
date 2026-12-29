@@ -1,5 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/screens/free_slot_finder_screen.dart';
+import 'package:timetable_maker/widgets/shared_week_grid.dart';
 
 void main() {
   List<(int, int, int)> best(List<Set<String>> busy) => [
@@ -16,6 +18,25 @@ void main() {
       ]),
       [(0, 5, 6), (0, 3, 3), (1, 2, 10)],
     );
+  });
+
+  test('the week runs as late as the latest class', () {
+    expect(SharedWeekGrid.hoursFor([]).last, 10);
+    expect(SharedWeekGrid.hoursFor([{'0-3'}, {'2-11'}]).last, 11);
+  });
+
+  testWidgets('a 6 PM class shows as busy', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SharedWeekGrid(
+          people: const [(name: 'Me', color: Colors.blue, busy: {'0-11'})],
+          isPicked: (_, _) => false,
+          onTap: (_, _) {},
+        ),
+      ),
+    ));
+    expect(find.bySemanticsLabel('Mon 6:00, busy'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tue 6:00, free'), findsOneWidget);
   });
 
   test('a full day and days without classes offer nothing', () {

@@ -30,12 +30,6 @@ class ClashDetector {
     return null;
   }
 
-  /// Whether [newSection] can be added without a clash. [evaluateAdd] also
-  /// gives the reason.
-  static bool canAddSection(SelectedSection newSection, List<SelectedSection> currentSections, List<Course> courses) {
-    return evaluateAdd(newSection, currentSections, courses).isAllowed;
-  }
-
   /// Checks adding [newSection] and gives the reason when refused: duplicate
   /// type first, then class clash, then exam clash, as only exam clashes are
   /// overridable. [allowExamClash] and [allowSectionClash] permit those

@@ -23,7 +23,7 @@ void main() {
       expect(slot.isChoice, isTrue);
       expect(slot.resolve({'CS F214'}), 'CS F214');
       expect(
-        CdcSlot.resolveAll(['CS F211|CS F213|CS F214'], {'CS F213'}),
+        CdcSlot.resolveSlots(CdcSlot.parseAll(['CS F211|CS F213|CS F214']), {'CS F213'}),
         ['CS F213'],
       );
     });
@@ -41,10 +41,9 @@ void main() {
       );
     });
 
-    test('resolveAll takes the picked alternative and keeps plain codes', () {
+    test('resolveSlots takes the picked alternative and keeps plain codes', () {
       expect(
-        CdcSlot.resolveAll(
-          ['CS F211', 'MATH F211|MATH F213', 'BIO F110|CHEM F110'],
+        CdcSlot.resolveSlots(CdcSlot.parseAll(['CS F211', 'MATH F211|MATH F213', 'BIO F110|CHEM F110']),
           {'MATH F213', 'CHEM F110'},
         ),
         ['CS F211', 'MATH F213', 'CHEM F110'],
@@ -53,7 +52,7 @@ void main() {
 
     test('an unanswered choice is left out, not guessed', () {
       expect(
-        CdcSlot.resolveAll(['CS F211', 'MATH F211|MATH F213'], const {}),
+        CdcSlot.resolveSlots(CdcSlot.parseAll(['CS F211', 'MATH F211|MATH F213']), const {}),
         ['CS F211'],
       );
     });
@@ -62,7 +61,7 @@ void main() {
       // Both slots are scanned against the same set, so an option listed in two
       // slots must not silently answer the slot the student never saw.
       expect(
-        CdcSlot.resolveAll(['A|B', 'C|D'], {'B'}),
+        CdcSlot.resolveSlots(CdcSlot.parseAll(['A|B', 'C|D']), {'B'}),
         ['B'],
       );
     });
@@ -71,7 +70,7 @@ void main() {
       // A is picked for the first slot; without consuming it, it would also
       // answer the second and the student would lose the C they chose.
       expect(
-        CdcSlot.resolveAll(['A|B', 'A|C'], {'A', 'C'}),
+        CdcSlot.resolveSlots(CdcSlot.parseAll(['A|B', 'A|C']), {'A', 'C'}),
         ['A', 'C'],
       );
     });

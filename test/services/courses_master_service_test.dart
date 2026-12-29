@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/services/data/campus_service.dart';
 import 'package:timetable_maker/services/data/courses_master_service.dart';
 import '../helpers/fake_path_provider.dart';
-import '../helpers/test_reporter.dart';
 
 /// [CoursesMasterService]'s shared load and the campus-switch race.
 void main() {
@@ -19,24 +18,11 @@ void main() {
 
   // Shared singleton, so reset it around every case.
   final service = CoursesMasterService();
-  final results = <Map<String, dynamic>>[];
-  void record(String name, bool passed, int ms, [String? error]) {
-    results.add({
-      'name': name,
-      'status': passed ? 'pass' : 'fail',
-      'duration_ms': ms,
-      if (error != null) 'error': error,
-    });
-  }
 
   tearDown(() {
     service.loaderForTest = null;
     service.firestoreForTest = null;
     service.resetForTest();
-  });
-
-  tearDownAll(() async {
-    await TestReporter.reportTestResults('courses_master', results);
   });
 
   group('loadForCampus single-flight', () {
@@ -141,87 +127,78 @@ void main() {
 
     test('random interleavings preserve single-flight + no-hang + no-wedge',
         () async {
-      final sw = Stopwatch()..start();
       const trials = 400;
-      try {
-        for (var t = 0; t < trials; t++) {
-          final r = Random(0xF00D + t);
-          service.resetForTest();
-          final loader = installLoader();
-          var expectedRuns = 0;
+      for (var t = 0; t < trials; t++) {
+        final r = Random(0xF00D + t);
+        service.resetForTest();
+        final loader = installLoader();
+        var expectedRuns = 0;
 
-          // ── Batch 1: several concurrent callers, fired before any resolve.
-          // Not loaded yet, so all coalesce onto one run.
-          final batch1 = <Future<void>>[];
-          final k1 = 2 + r.nextInt(5);
-          for (var i = 0; i < k1; i++) {
-            batch1.add(service.loadForCampus());
+        // ── Batch 1: several concurrent callers, fired before any resolve.
+        // Not loaded yet, so all coalesce onto one run.
+        final batch1 = <Future<void>>[];
+        final k1 = 2 + r.nextInt(5);
+        for (var i = 0; i < k1; i++) {
+          batch1.add(service.loadForCampus());
+        }
+        expectedRuns++; // one coalesced run
+        expect(loader.runs(), expectedRuns, reason: 'trial=$t batch1 coalesce');
+        expect(loader.pending.length, 1, reason: 'trial=$t one in-flight');
+
+        // ── Late joiners while still in-flight also coalesce.
+        final k2 = r.nextInt(4);
+        for (var i = 0; i < k2; i++) {
+          batch1.add(service.loadForCampus(forceRefresh: r.nextBool()));
+        }
+        expect(loader.runs(), expectedRuns,
+            reason: 'trial=$t late joiners must not start a new run');
+
+        // ── Resolve the single in-flight load: succeed or fail.
+        final fail = r.nextBool();
+        if (fail) {
+          loader.pending.single.completeError(StateError('boom$t'));
+          for (final f in batch1) {
+            await expectLater(f.timeout(const Duration(seconds: 2)),
+                throwsA(isA<StateError>()),
+                reason: 'trial=$t every coalesced caller sees the error');
           }
-          expectedRuns++; // one coalesced run
-          expect(loader.runs(), expectedRuns, reason: 'trial=$t batch1 coalesce');
-          expect(loader.pending.length, 1, reason: 'trial=$t one in-flight');
+        } else {
+          loader.pending.single.complete();
+          await Future.wait(batch1).timeout(const Duration(seconds: 2));
+        }
 
-          // ── Late joiners while still in-flight also coalesce.
-          final k2 = r.nextInt(4);
-          for (var i = 0; i < k2; i++) {
-            batch1.add(service.loadForCampus(forceRefresh: r.nextBool()));
-          }
-          expect(loader.runs(), expectedRuns,
-              reason: 'trial=$t late joiners must not start a new run');
+        // loaderForTest never sets _loaded, so we are still "not loaded".
+        expect(service.isLoaded, isFalse, reason: 'trial=$t seam leaves unloaded');
 
-          // ── Resolve the single in-flight load: succeed or fail.
-          final fail = r.nextBool();
-          if (fail) {
-            loader.pending.single.completeError(StateError('boom$t'));
-            for (final f in batch1) {
-              await expectLater(f.timeout(const Duration(seconds: 2)),
-                  throwsA(isA<StateError>()),
-                  reason: 'trial=$t every coalesced caller sees the error');
-            }
-          } else {
-            loader.pending.single.complete();
-            await Future.wait(batch1).timeout(const Duration(seconds: 2));
-          }
+        // ── Slot must be free: a fresh call starts a brand-new run.
+        final after = service.loadForCampus();
+        expectedRuns++;
+        expect(loader.runs(), expectedRuns,
+            reason: 'trial=$t slot not freed after ${fail ? 'error' : 'success'}');
+        loader.pending.last.complete();
+        await after.timeout(const Duration(seconds: 2));
 
-          // loaderForTest never sets _loaded, so we are still "not loaded".
-          expect(service.isLoaded, isFalse, reason: 'trial=$t seam leaves unloaded');
-
-          // ── Slot must be free: a fresh call starts a brand-new run.
-          final after = service.loadForCampus();
+        // ── Randomly clear() and confirm the next load still runs (no wedge).
+        if (r.nextBool()) {
+          service.clear();
+          expect(service.isLoaded, isFalse, reason: 'trial=$t clear resets');
+          final post = service.loadForCampus(forceRefresh: true);
           expectedRuns++;
           expect(loader.runs(), expectedRuns,
-              reason: 'trial=$t slot not freed after ${fail ? 'error' : 'success'}');
+              reason: 'trial=$t wedged after clear()');
           loader.pending.last.complete();
-          await after.timeout(const Duration(seconds: 2));
-
-          // ── Randomly clear() and confirm the next load still runs (no wedge).
-          if (r.nextBool()) {
-            service.clear();
-            expect(service.isLoaded, isFalse, reason: 'trial=$t clear resets');
-            final post = service.loadForCampus(forceRefresh: true);
-            expectedRuns++;
-            expect(loader.runs(), expectedRuns,
-                reason: 'trial=$t wedged after clear()');
-            loader.pending.last.complete();
-            await post.timeout(const Duration(seconds: 2));
-          }
-
-          // ── Loaded short-circuit: once seeded, a non-forced load must not run.
-          if (r.nextBool()) {
-            service.seedForTest(const []);
-            expect(service.isLoaded, isTrue);
-            final runsBefore = loader.runs();
-            await service.loadForCampus().timeout(const Duration(seconds: 2));
-            expect(loader.runs(), runsBefore,
-                reason: 'trial=$t loaded non-forced load must short-circuit');
-          }
+          await post.timeout(const Duration(seconds: 2));
         }
-        sw.stop();
-        record('random interleavings', true, sw.elapsedMilliseconds);
-      } catch (e) {
-        sw.stop();
-        record('random interleavings', false, sw.elapsedMilliseconds, e.toString());
-        rethrow;
+
+        // ── Loaded short-circuit: once seeded, a non-forced load must not run.
+        if (r.nextBool()) {
+          service.seedForTest(const []);
+          expect(service.isLoaded, isTrue);
+          final runsBefore = loader.runs();
+          await service.loadForCampus().timeout(const Duration(seconds: 2));
+          expect(loader.runs(), runsBefore,
+              reason: 'trial=$t loaded non-forced load must short-circuit');
+        }
       }
     });
   });

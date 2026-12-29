@@ -87,7 +87,7 @@ void main() {
       makeCourse(midSemExam: makeExam()),
       makeCourse(courseCode: 'MATH F111', midSemExam: makeExam()),
     ]))..mark('CS F111 L1','full');
-    expect(exams.explainFailure(), contains('exam clash'));
+    expect(exams.explainFailure(), contains('clash on'));
   });
 
   test('version differences describe restoring into the open week', () {

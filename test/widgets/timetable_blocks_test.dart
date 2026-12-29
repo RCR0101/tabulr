@@ -278,16 +278,4 @@ void main() {
       );
     });
   });
-
-  group('course ordering', () {
-    test('reports distinct course codes for palette assignment', () {
-      final map = TimetableBlockMap.fromSlots([
-        slot(day: DayOfWeek.M, hours: [2], code: 'CS F111'),
-        slot(day: DayOfWeek.T, hours: [2], code: 'CS F111'),
-        slot(day: DayOfWeek.W, hours: [3], code: 'MATH F112'),
-      ]);
-
-      expect(map.courseCodesInOrder, ['CS F111', 'MATH F112']);
-    });
-  });
 }

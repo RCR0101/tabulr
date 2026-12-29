@@ -1,8 +1,6 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../constants/app_constants.dart';
 import '../../models/export_options.dart';
 import '../../models/timetable.dart';
 import '../../services/core/timetable_service.dart';
@@ -13,7 +11,6 @@ import '../../services/ui/export_service.dart';
 import '../../services/ui/secure_logger.dart';
 import '../../services/ui/theme_service.dart';
 import '../../services/ui/toast_service.dart';
-import '../../utils/web_utils.dart' as web_utils;
 import '../common/app_button.dart';
 import '../common/app_dialog.dart';
 import '../error_dialog.dart';
@@ -292,19 +289,5 @@ Future<void> exportTimetableToFile(BuildContext context, Timetable? tt) async {
     );
   } catch (e) {
     if (context.mounted) ErrorDialog.show(context, 'Export failed: $e');
-  }
-}
-
-Future<void> openGitHub() async {
-  const String githubUrl = AppUrls.githubRepo;
-
-  try {
-    if (kIsWeb) {
-      web_utils.openUrl(githubUrl);
-    } else {
-      await launchUrl(Uri.parse(githubUrl));
-    }
-  } catch (e) {
-    // Silently ignore URL launch errors
   }
 }

@@ -30,7 +30,7 @@ class CourseRequirements extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('What it needs', style: Theme.of(context).textTheme.titleMedium),
+      Text('Prerequisites', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 12),
       ..._buildSources(context),
       ..._buildUnlocks(context),

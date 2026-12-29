@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/timetable.dart';
 import '../services/core/timetable_service.dart';
@@ -14,8 +16,10 @@ bool canApplyBackgroundTimetableRefresh({
   required Timetable? currentTimetable,
   required Timetable? timetableAtRequestStart,
   required bool hasUnsavedChanges,
+  required bool pageOpenOver,
 }) {
   return !hasUnsavedChanges &&
+      !pageOpenOver &&
       identical(currentTimetable, timetableAtRequestStart);
 }
 
@@ -48,9 +52,16 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
   /// copy.
   int _edits = 0;
 
-  /// The official changes arrived while there were edits, so they wait for the
-  /// save.
-  bool _refreshAfterSave = false;
+  /// The official changes arrived while there were edits, or while a page such
+  /// as Registration was open over this one, holding the timetable. They wait
+  /// for the save, or for the student to come back.
+  bool _refreshLater = false;
+
+  Timer? _askAgain;
+  int _asked = 0;
+
+  // Asks the route itself: isCurrentOf only catches up on the next frame.
+  bool get _pageOpenOver => ModalRoute.of(context)?.isCurrent == false;
 
   @override
   void initState() {
@@ -70,6 +81,33 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_pageOpenOver) _refreshIfWaiting();
+  }
+
+  void _refreshIfWaiting() {
+    if (!_refreshLater || _hasUnsavedChanges || _pageOpenOver) return;
+    _refreshLater = false;
+    _refreshCoursesInBackground();
+  }
+
+  @override
+  void dispose() {
+    _askAgain?.cancel();
+    super.dispose();
+  }
+
+  /// Without its course list a timetable has no units and no backups. A busy
+  /// server may refuse once and answer a moment later.
+  void _askAgainIfEmpty() {
+    if (!mounted || _timetable?.availableCourses.isEmpty != true || _asked >= 20) return;
+    _askAgain?.cancel();
+    _asked++;
+    _askAgain = Timer(const Duration(seconds: 5), _refreshCoursesInBackground);
+  }
+
   Future<void> _refreshCoursesInBackground() async {
     final timetableAtRequestStart = _timetable;
     final editsAtRequestStart = _edits;
@@ -77,6 +115,9 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
       final fresh = await _timetableService.getTimetableById(
         widget.timetableId,
       );
+      // An imported timetable has taken this one's place in the editor.
+      final shown = _editorKey.currentState?.editor.currentTimetable;
+      if (shown != null && shown.id != widget.timetableId) return;
       if (fresh != null &&
           mounted &&
           canApplyBackgroundTimetableRefresh(
@@ -84,18 +125,33 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
             timetableAtRequestStart: timetableAtRequestStart,
             hasUnsavedChanges:
                 _hasUnsavedChanges || _edits != editsAtRequestStart,
+            pageOpenOver: _pageOpenOver,
           )) {
+        // Now, not when this rebuilds: a page opened in between would hold the
+        // old one.
+        _editorKey.currentState?.editor.currentTimetable = fresh;
         setState(() => _timetable = fresh);
         TimetableChangesNotice.notify(context, fresh.reconciliation);
       } else if (fresh != null && mounted) {
-        if (_hasUnsavedChanges) {
-          _refreshAfterSave = true;
+        final open = _timetable;
+        if (open != null &&
+            fresh.replacedRevision != null &&
+            open.cloudRevision == fresh.replacedRevision) {
+          open.cloudRevision = fresh.cloudRevision;
+        }
+        _editorKey.currentState?.editor.addCourses(fresh.availableCourses);
+        if (_hasUnsavedChanges || _pageOpenOver) {
+          _refreshLater = true;
+          // Worth knowing now, not only on the way back.
+          if (_pageOpenOver) {
+            TimetableChangesNotice.notify(context, fresh.reconciliation);
+          }
         } else {
           _refreshCoursesInBackground();
         }
         SecureLogger.info(
           'TIMETABLES',
-          'Put off the background refresh because the timetable was edited',
+          'Put off the background refresh because the timetable was in use',
         );
       }
     } catch (e) {
@@ -103,6 +159,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
         'error': e.toString(),
       });
     }
+    _askAgainIfEmpty();
   }
 
   Future<void> _loadTimetable() async {
@@ -139,10 +196,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
     setState(() {
       _hasUnsavedChanges = hasChanges;
     });
-    if (!hasChanges && _refreshAfterSave) {
-      _refreshAfterSave = false;
-      _refreshCoursesInBackground();
-    }
+    _refreshIfWaiting();
   }
 
   Future<bool> _showUnsavedChangesDialog() async {

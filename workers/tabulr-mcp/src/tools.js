@@ -678,8 +678,8 @@ export function coreChart(ref, b, batch, snap) {
   const chart = {};
   const add = (sem, list) => { if (list?.length) chart[sem] = [...new Set([...(chart[sem] ?? []), ...list])]; };
   const own = (part) => Object.entries({ ...ref.branches[part].cdcs, ...(batch ? ref.branches[part].by_batch?.[batchKey(batch)] : {}) });
-  const combined = msc && be && ref.branches[`${msc}_${be}`]?.cdcs;
-  if (combined && Object.keys(combined).length) for (const [sem, list] of Object.entries(combined)) add(sem, list);
+  const combined = msc && be && ref.branches[`${msc}_${be}`] ? own(`${msc}_${be}`) : [];
+  if (combined.length) for (const [sem, list] of combined) add(sem, list);
   else if (msc && be) {
     for (const [sem, list] of own(msc)) add(sem, list);
     for (const [sem, list] of own(be)) if (BE_SHIFT[sem]) add(BE_SHIFT[sem], list);

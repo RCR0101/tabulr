@@ -1,16 +1,19 @@
 import 'dart:async';
 import '../plan_sync_status.dart';
 import '../../services/core/plan_journal.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import '../../models/calendar_event.dart';
 import '../../models/course.dart';
 import '../../models/timetable.dart';
 import '../../services/core/registration.dart';
+import '../../services/core/sample_timetable_service.dart';
 import '../../services/core/timetable_editor_controller.dart';
 import '../../services/core/week_options.dart';
 import '../../services/core/clash_detector.dart';
 import '../../services/data/auth_service.dart';
 import '../../services/data/calendar_prefs_service.dart';
+import '../../services/data/auto_load_cdc_service.dart';
 import '../../services/data/branch_structure_service.dart';
 import '../../services/data/profile_service.dart';
 import 'free_hour_picker.dart';
@@ -40,6 +43,25 @@ Iterable<Widget> emptyCells(BuildContext context,List<DayOfWeek> days,List<int> 
             child:blocked?const Icon(Icons.block_rounded,size:16):null)));
     }
   }
+}
+
+/// What the hour picker filters by. Compulsory courses are only those of one
+/// semester: [picked], or else the running half of the student's [own] year.
+Future<HourGroups> hourGroupsFor(List<String> branches, {required List<Course> courses,
+    String? term, String? picked, String? own}) async {
+  final service = BranchStructureService();
+  final pools = await service.electivePoolsFor(branches);
+  final semesters = await SampleTimetableService.semestersFor(courses, term: term);
+  final semester = [picked, own].where(semesters.contains).firstOrNull ??
+      semesters.where((s) => own != null && s.split('-').first == own.split('-').first).firstOrNull;
+  if (semester == null) return (pools: pools, cdcs: pools.cdcs, semesters: semesters, semester: null);
+  final slots = await service.getCoreCourseSlots(semester, branches.first, semester,
+      branches.length > 1 ? branches.last : null);
+  // As the timetable spells them, which is not always as the chart does.
+  final offered = {for (final c in courses) c.courseCode};
+  return (pools: pools, cdcs: {for (final slot in slots) for (final code in slot.options)
+      AutoLoadCDCService.offeredCode(code, offered) ?? code},
+      semesters: semesters, semester: semester);
 }
 
 class WeekTools extends StatefulWidget {
@@ -93,6 +115,13 @@ class WeekToolsState extends State<WeekTools> {
     _watches.clear();
   }
 
+  void _applyAvoid(List<String> rows) {
+    avoided..clear()..addAll(rows);
+    if (!setEquals(widget.editor.avoidHours.value, avoided)) {
+      widget.editor.avoidHours.value = Set.of(avoided);
+    }
+  }
+
   void _applyColors(List<String> rows) {
     colors..clear()..addAll(decodeCourseColours(rows));
   }
@@ -126,7 +155,7 @@ class WeekToolsState extends State<WeekTools> {
     }
     watch(reg.key, applyMarks);
     watch(reg.setupKey, applySetup);
-    watch('avoid', (rows) => avoided..clear()..addAll(rows));
+    watch('avoid', _applyAvoid);
     // Standalone editors and weeks from another campus use their own store.
     final localColors = context.getInheritedWidgetOfExactType<WeekStyle>()?.scope != store.scope;
     if (localColors) watch('colors', _applyColors);
@@ -139,7 +168,7 @@ class WeekToolsState extends State<WeekTools> {
     await Future.wait([
       load(reg.key, applyMarks),
       load(reg.setupKey, applySetup),
-      load('avoid', (rows) => avoided..clear()..addAll(rows)),
+      load('avoid', _applyAvoid),
       if (localColors) load('colors', _applyColors),
     ]);
   }
@@ -219,9 +248,12 @@ class WeekToolsState extends State<WeekTools> {
       day: day, hour: hour, matches: search, selections: tt.selectedSections,
       avoided: avoided.contains(key),
       branches: profileBranches.isEmpty ? _slotBranches ?? const [] : profileBranches,
-      loadPools: (branches) async {
+      loadGroups: (branches, semester) async {
         if (profileBranches.isEmpty) _slotBranches = branches;
-        return BranchStructureService().electivePoolsFor(branches);
+        final groups = await hourGroupsFor(branches, courses: tt.availableCourses, term: tt.term,
+            picked: semester ?? _slotSemester, own: profile.currentSemester);
+        if (semester != null) _slotSemester = semester;
+        return groups;
       },
       onPreference: () async {
         Navigator.pop(ctx);
@@ -245,7 +277,7 @@ class WeekToolsState extends State<WeekTools> {
             day: day, hour: hour, durationHours: 1, type: 'custom',
             startTime: TimeOfDay(hour: 7 + hour, minute: 0),
             endTime: TimeOfDay(hour: 8 + hour, minute: 0)));
-          ToastService.showSuccess('Added to Calendar');
+          ToastService.showSuccess('Added. See it in Week & Exams, under Calendar.');
         } catch (_) {
           ToastService.showError('Could not save event. Try again.');
         }
@@ -275,6 +307,7 @@ class WeekToolsState extends State<WeekTools> {
   }
 
   List<String>? _slotBranches;
+  String? _slotSemester;
 
   Future<void> customize()async{
     final prefs = store;
@@ -350,10 +383,6 @@ class WeekToolsState extends State<WeekTools> {
           ]),
           Wrap(children:[
             TextButton(onPressed:()=>update(next.clear),child:const Text('Clear hours')),
-            TextButton(onPressed:()async{
-              await ToastService.copy('blockedTimes: [${next.map((s)=>'"$s"').join(', ')}]',
-                  'Copied blocked times for MCP');
-            },child:const Text('Copy for MCP')),
           ]),
           Text('Course colours',style:Theme.of(ctx).textTheme.titleMedium),
           const Text('Each course gets its own colour. Reset a custom colour to free it up.'),

@@ -1,6 +1,6 @@
 import '../widgets/common/app_button_styles.dart';
-import '../utils/name_utils.dart';
 import 'dart:async';
+import '../utils/course_search.dart';
 
 import 'package:flutter/material.dart';
 
@@ -632,8 +632,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     final named = <Course>[];
     final covering = <Course>[];
     for (final c in base) {
-      if (c.courseCode.toLowerCase().contains(q) ||
-          titleMatches(c.courseTitle, q)) {
+      if (courseMatches(c.courseCode, c.courseTitle, q)) {
         named.add(c);
       } else if (_about.mention(c.courseCode, q) case final found?) {
         _covers[c.courseCode] = found;
@@ -943,7 +942,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
               _clashToggle(context),
               AppSearchField(
                 controller: _search,
-                hint: 'Search ${_pool.short} by name or topic…',
+                hint: 'Search ${_pool.label.toLowerCase()} by name or topic…',
                 onChanged: (v) => setState(() => state.query = v.trim()),
               ),
               const SizedBox(height: 8),

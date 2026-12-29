@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/screens/auth_screen.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
@@ -27,6 +29,18 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a returning guest is told their timetable is still here', (tester) async {
+    Future<void> visit() => pumpAuth(tester,
+        signIn: () async => AuthSignInResult.signedIn, guest: () async {});
+    SharedPreferences.setMockInitialValues({});
+    await visit();
+    expect(find.textContaining('still saved'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    SharedPreferences.setMockInitialValues({StorageKeys.userTimetablesList: ['1']});
+    await visit();
+    expect(find.textContaining('still saved'), findsOneWidget);
+  });
 
   for (final size in [const Size(320, 640), const Size(1200, 800)]) {
     testWidgets('auth layout is usable at ${size.width}', (tester) async {

@@ -25,6 +25,11 @@ class Timetable {
   // Optimistic concurrency token, never sent to another student.
   String? cloudRevision;
 
+  /// The version replaced when loading saved the catalogue's changes. A page
+  /// still holding that version may take the new [cloudRevision]; otherwise its
+  /// next save looks like a clash with another device.
+  String? replacedRevision;
+
   /// The term this timetable was built in, e.g. "2026-2027_sem1". One from a
   /// past term is a record and is never reconciled with the current catalogue.
   /// Null on old timetables, which adopt the current term.
@@ -185,11 +190,11 @@ class SelectedSection {
 
   SelectedSection({
     required this.courseCode,
-    required this.sectionId,
+    required String sectionId,
     required this.section,
     this.comCode,
     this.swatch,
-  });
+  }) : sectionId = Section.idFromStore(sectionId);
 
   SelectedSection withComCode(int? code) => SelectedSection(
         courseCode: courseCode,
@@ -212,7 +217,7 @@ class SelectedSection {
     return {
       if (includeSwatch && swatch != null) 'swatch': [swatch!.slot, swatch!.preference],
       'courseCode': courseCode,
-      'sectionId': sectionId,
+      'sectionId': Section.idToStore(sectionId),
       'section': section.toJson(),
       if (comCode != null) 'comCode': comCode,
     };

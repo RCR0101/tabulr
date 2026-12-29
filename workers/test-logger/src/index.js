@@ -41,10 +41,6 @@ export default {
       return handlePerf(request, env, corsHeaders);
     }
 
-    if (path === '/test') {
-      return handleTest(request, env, corsHeaders);
-    }
-
     if (path === '/log') {
       return handleLog(request, env, corsHeaders);
     }
@@ -75,43 +71,6 @@ async function handlePerf(request, env, corsHeaders) {
     };
 
     const key = buildKey('perf');
-    await env.LOGS_BUCKET.put(key, JSON.stringify(payload, null, 2), {
-      httpMetadata: { contentType: 'application/json' },
-    });
-
-    return Response.json({ ok: true, key }, { headers: corsHeaders });
-  } catch (e) {
-    return Response.json({ error: 'Processing failed' }, { status: 500, headers: corsHeaders });
-  }
-}
-
-async function handleTest(request, env, corsHeaders) {
-  try {
-    const body = await request.json();
-
-    if (!body.suite || typeof body.suite !== 'string') {
-      return Response.json({ error: 'Missing or invalid suite name' }, { status: 400, headers: corsHeaders });
-    }
-
-    if (!body.results || !Array.isArray(body.results)) {
-      return Response.json({ error: 'Missing or invalid results array' }, { status: 400, headers: corsHeaders });
-    }
-
-    const raw = JSON.stringify(body);
-    if (raw.length > 1_000_000) {
-      return Response.json({ error: 'Payload too large' }, { status: 413, headers: corsHeaders });
-    }
-
-    const payload = {
-      type: 'test',
-      suite: body.suite,
-      results: body.results,
-      timestamp: body.timestamp || new Date().toISOString(),
-      metadata: body.metadata || {},
-      receivedAt: new Date().toISOString(),
-    };
-
-    const key = buildKey(`test-${body.suite}`);
     await env.LOGS_BUCKET.put(key, JSON.stringify(payload, null, 2), {
       httpMetadata: { contentType: 'application/json' },
     });

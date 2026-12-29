@@ -65,12 +65,6 @@ void main() {
       expect(Terms.distance('nonsense', '2026-27-1'), isNull);
       expect(Terms.ordinal('2026-27'), isNull);
     });
-
-    test('consecutive means nothing is missing in between', () {
-      expect(Terms.areConsecutive('2025-26-2', '2026-27-1'), isTrue);
-      expect(Terms.areConsecutive('2026-27-1', '2026-27-2'), isTrue);
-      expect(Terms.areConsecutive('2021-22-2', '2024-25-1'), isFalse);
-    });
   });
 
   group('gaps in the record', () {
@@ -107,13 +101,6 @@ void main() {
       final history = CourseHistory.fromBundle(holed);
       final live = history.courses.firstWhere((c) => c.courseCode == 'CS F211');
       expect(live.termsSinceOffered(history.terms), 0);
-    });
-
-    test('an instructor who stopped before the hole reports real semesters', () {
-      final history = CourseHistory.fromBundle(holed);
-      final gone =
-          history.instructors.firstWhere((p) => p.name == 'A SANYAL');
-      expect(gone.termsSinceActive(history.terms), 9);
     });
   });
 
@@ -156,7 +143,6 @@ void main() {
       final history = CourseHistory.fromBundle(bundle);
       final ai = history.courses.firstWhere((c) => c.courseCode == 'CS F407');
       expect(ai.offerings.map((o) => o.term), ['2025-26-1']);
-      expect(ai.offeringIn('2025-26-2'), isNull);
       expect(ai.timesOffered, 1);
     });
 
@@ -197,7 +183,6 @@ void main() {
       // Most recent term's courses lead, and nothing repeats.
       expect(goveas.courses, ['CS F491', 'CS F407']);
       expect(goveas.lastActiveTerm, '2026-27-1');
-      expect(goveas.termsSinceActive(history.terms), 0);
 
       final hota = history.instructors.firstWhere((p) => p.name == 'C HOTA');
       expect(hota.terms, ['2025-26-2', '2026-27-1']);
@@ -234,7 +219,7 @@ void main() {
 
     test('separates who ran a course from who taught a section of it', () {
       final history = CourseHistory.fromBundle(bundle);
-      final now = history.courses.first.offeringIn('2026-27-1')!;
+      final now = history.courses.first.offerings.firstWhere((o) => o.term == '2026-27-1');
       expect(now.inCharge, ['C HOTA']);
       expect(now.supporting, ['R ADURI']);
       // The in-charge stays in the full list too — it is a subset, not a split.
@@ -245,7 +230,7 @@ void main() {
       final history = CourseHistory.fromBundle(bundle);
       final project =
           history.courses.firstWhere((c) => c.courseCode == 'CS F491');
-      final offering = project.offeringIn('2026-27-1')!;
+      final offering = project.offerings.firstWhere((o) => o.term == '2026-27-1');
       expect(offering.inCharge, isEmpty);
       expect(offering.supporting, ['N GOVEAS']);
     });
@@ -259,14 +244,8 @@ void main() {
       // Aduri teaches CS F211 this term but does not run it.
       expect(aduri.coursesByTerm['2026-27-1'], ['CS F211']);
       expect(aduri.wasInChargeOf('2026-27-1', 'CS F211'), isFalse);
-      // He did run it two terms earlier, so "ever" is not "now".
+      // He did run it two terms earlier.
       expect(aduri.wasInChargeOf('2025-26-1', 'CS F211'), isTrue);
-      expect(aduri.everInCharge, {'CS F211'});
-
-      // CS F491 had nobody capitalised, so Goveas only ever ran CS F407.
-      final goveas =
-          history.instructors.firstWhere((p) => p.name == 'N GOVEAS');
-      expect(goveas.everInCharge, {'CS F407'});
     });
   });
 }

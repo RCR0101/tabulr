@@ -173,6 +173,7 @@ class _ScenarioState extends State<SemesterScenarioScreen> {
           'Only this preview uses the grade. A repeat replaces the previous letter grade.',
       content: Wrap(
         spacing: 6,
+        runSpacing: 8,
         children: [
           for (final g in [...GradeConstants.normal, 'Clear'])
             OutlinedButton(
@@ -455,6 +456,7 @@ class _ScenarioState extends State<SemesterScenarioScreen> {
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   AppButton(
                     label: 'Balance workload',
@@ -728,7 +730,8 @@ class _ScenarioState extends State<SemesterScenarioScreen> {
         },
         itemBuilder:
             (_) => [
-              if (previous?.courseType != CourseType.atc &&
+              if (info?.type != 'ATC' &&
+                  previous?.courseType != CourseType.atc &&
                   !placementCourse(code))
                 const PopupMenuItem(value: -2, child: Text('Expected grade')),
               for (var j = 0; j < terms.length; j++)

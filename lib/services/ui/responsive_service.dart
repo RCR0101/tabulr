@@ -190,10 +190,3 @@ class ResponsiveService {
     }
   }
 }
-
-/// Extension methods for easier access
-extension ResponsiveContext on BuildContext {
-  bool get isMobile => ResponsiveService.isMobile(this);
-  bool get isTablet => ResponsiveService.isTablet(this);
-  bool get isDesktop => ResponsiveService.isDesktop(this);
-}

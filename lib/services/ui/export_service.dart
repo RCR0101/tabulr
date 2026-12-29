@@ -87,10 +87,10 @@ class ExportService {
                   .map(
                     (s) => {
                       'courseCode': s.courseCode,
-                      'sectionId': s.sectionId,
+                      'sectionId': Section.idToStore(s.sectionId),
                       if (s.comCode != null) 'comCode': s.comCode,
                       'section': {
-                        'sectionId': s.section.sectionId,
+                        'sectionId': Section.idToStore(s.section.sectionId),
                         'type': s.section.type.toString().split('.').last,
                         'instructor': s.section.instructor,
                         'room': s.section.room,

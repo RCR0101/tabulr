@@ -84,7 +84,7 @@ void main() {
     ),
     ClashWarning(
       type: ClashType.endSemExam,
-      message: 'EndSem exam clash on 15 Dec FN',
+      message: 'Compre clash on 15 Dec FN',
       conflictingCourses: const ['CS F211', 'HSS F236'],
       severity: ClashSeverity.error,
       examDate: DateTime(2026, 12, 15),

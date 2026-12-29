@@ -84,7 +84,7 @@ void main() {
       final screenRect = Offset.zero & const Size(1280, 800);
 
       final expectedTitles = [
-        'Search anything (⌘K / Ctrl+K)',
+        'Search anything',
         'Select campus',
         'Pick your courses',
         'Build your timetable',

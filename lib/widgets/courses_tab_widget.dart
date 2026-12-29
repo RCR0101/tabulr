@@ -23,6 +23,9 @@ class CoursesTabWidget extends StatefulWidget {
   /// section's Add button stays tappable.
   final bool allowSectionClash;
 
+  /// Hours the student wants free; see [CourseListWidget.avoid].
+  final Set<String> avoid;
+
   /// What this timetable counts in, so a course offered both ways is shown and
   /// added on the same basis as the timetable holding it.
   final CreditBasis creditBasis;
@@ -43,6 +46,7 @@ class CoursesTabWidget extends StatefulWidget {
     required this.onProjectCountChanged,
     this.record = AcademicRecord.empty,
     this.allowSectionClash = false,
+    this.avoid = const {},
     this.creditBasis = CreditBasis.units,
     this.onRemoveBasis,
     this.onTrimToFit,
@@ -397,6 +401,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
                 record: widget.record,
                 showOnlySelected: false,
                 allowSectionClash: widget.allowSectionClash,
+                avoid: widget.avoid,
                 creditBasis: widget.creditBasis,
               ),
               _buildPlanPanel(),

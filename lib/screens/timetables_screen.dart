@@ -409,7 +409,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     return AppDialog.input(
       context: context,
       title: 'Create new timetable',
-      hint: 'Enter a name for your timetable',
+      hint: 'Timetable Name',
+      // Left empty, Create did nothing.
+      initialValue: 'Timetable ${_timetables.length + 1}',
       confirmLabel: 'Create',
     );
   }

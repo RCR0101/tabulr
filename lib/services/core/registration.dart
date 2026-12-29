@@ -308,7 +308,10 @@ class Registration {
 
   List<TimetableRepairPlan> options({void Function()? limited}) =>
       TimetableRepairService.planClosures(week, prefs, onLimit: limited);
+
+  /// A section selected on ERP but since taken off this week can't be kept by
+  /// any change, so only [locked] ones count.
   bool allows(List<SelectedSection> proposed) =>
-      proposed.map(id).toSet().containsAll(registered) &&
+      proposed.map(id).toSet().containsAll(locked) &&
       !proposed.map(id).any(closed.contains);
 }

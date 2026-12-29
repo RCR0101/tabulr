@@ -58,15 +58,18 @@ class _SharingState extends State<_SharingOptions> {
         ])),
       if (!full) ...[
         const Text('Share class times on these days. Other days appear busy. Personal events are excluded.'),
-        Wrap(spacing: 6, children: [
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 8, children: [
           for (final day in DayOfWeek.values) FilterChip(
             label: Text(getDayName(day).substring(0,3)), selected: days.contains(day),
             onSelected: busy ? null : (v) => setState(() => v ? days.add(day) : days.remove(day))),
         ]),
-        Wrap(spacing: 6, children: [
+        const SizedBox(height: 12),
+        Wrap(spacing: 6, runSpacing: 8, children: [
           for (final n in [1,7,30]) ChoiceChip(label: Text(n == 1 ? '24 hours' : '$n days'),
             selected: duration == n, onSelected: busy ? null : (_) => setState(() => duration = n)),
         ]),
+        const SizedBox(height: 8),
         const Text('Signed-in students can open this snapshot until expiry. Manage links from any signed-in device.'),
         for (final link in links) Builder(builder: (_) {
           final url = link.url;

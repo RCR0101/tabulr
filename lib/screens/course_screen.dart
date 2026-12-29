@@ -374,7 +374,7 @@ class _CourseScreenState extends State<CourseScreen> {
           if (_signedIn) ...[
             const SizedBox(height: 16),
             AppButton(
-              label: 'Past papers and notes',
+              label: 'Past papers & notes',
               icon: Icons.folder_open_rounded,
               onTap:
                   () => Navigator.of(context).push(
@@ -424,7 +424,7 @@ class _CourseScreenState extends State<CourseScreen> {
         ),
       for (final (label, exam) in [
         ('Midsem', course.midSemExam),
-        ('Endsem', course.endSemExam),
+        ('Compre', course.endSemExam),
       ])
         if (exam != null)
           _keyFact(context, Icons.edit_note_rounded, label, _exam(exam)),
@@ -472,7 +472,8 @@ class _CourseScreenState extends State<CourseScreen> {
             children: [
               Text(label, style: _quiet(context)),
               Text(
-                value,
+                // An exam time may break after its dash, never inside "PM".
+                value.replaceFirst('M-', 'M-\u200B'),
                 style: Theme.of(
                   context,
                 ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
@@ -806,7 +807,7 @@ class _CourseScreenState extends State<CourseScreen> {
       context,
       _Part.requirements,
       // The loaded view brings its own headings.
-      ready ? null : 'What it needs',
+      ready ? null : 'Prerequisites',
       () => [
         CourseRequirements(
           course:

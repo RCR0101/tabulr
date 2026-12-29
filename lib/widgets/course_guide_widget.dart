@@ -469,7 +469,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
     if (semesters.isEmpty && _batch == 2026 && !(_selectedSemester ?? '1-').startsWith('1-')) {
       return EmptyStateWidget(
         icon: Icons.hourglass_empty_rounded,
-        title: 'Year $_selectedSemester isn\'t published yet',
+        title: '$_selectedSemester isn\'t published yet',
         subtitle: _laterYearsNote,
       );
     }
@@ -845,7 +845,7 @@ class _SemesterChipsState extends State<_SemesterChips> {
       child: Row(
         children: [
           _chip(null, 'All years'),
-          for (final sem in widget.semesters) _chip(sem, 'Year $sem'),
+          for (final sem in widget.semesters) _chip(sem, sem),
         ],
       ),
     ),

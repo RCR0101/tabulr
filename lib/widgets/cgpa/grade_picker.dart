@@ -11,12 +11,16 @@ class GradePicker extends StatefulWidget {
     required this.value,
     required this.grades,
     required this.onChanged,
+    this.compact = false,
   });
 
   final String? value;
   final List<String> grades;
   /// Null clears the grade.
   final ValueChanged<String?> onChanged;
+
+  /// On a phone the grade alone, so the course's name keeps its room.
+  final bool compact;
 
   static String _points(String grade) =>
       '${GradeConstants.pointsFor(grade).toInt()} points';
@@ -133,7 +137,8 @@ class _GradePickerState extends State<GradePicker> {
                 Expanded(
                   child: value == null
                       ? Text(
-                          'Add grade',
+                          widget.compact ? 'Grade' : 'Add grade',
+                          semanticsLabel: 'Add grade',
                           style: TextStyle(color: scheme.onSurfaceVariant),
                         )
                       : Text.rich(
@@ -147,7 +152,7 @@ class _GradePickerState extends State<GradePicker> {
                                   color: scheme.primary,
                                 ),
                               ),
-                              TextSpan(
+                              if (!widget.compact) TextSpan(
                                 text: '   ${_caption(value)}',
                                 style: TextStyle(
                                   fontSize: 13,

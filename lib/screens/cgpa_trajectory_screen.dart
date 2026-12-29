@@ -48,7 +48,7 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
           context,
           area: AppWorkspace.degree,
           icon: Icons.show_chart_rounded,
-          title: 'CGPA Trajectory',
+          title: 'CGPA Trends',
           subtitle: 'Your SGPA and CGPA so far',
         ),
         actions: [

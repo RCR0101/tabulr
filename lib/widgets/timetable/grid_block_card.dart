@@ -71,8 +71,12 @@ class _BlockCard extends StatelessWidget {
     final metrics = _CardMetrics.forHeight(height, textScaler);
 
     final emphasis = isSelected ? 0.10 : (isHovered ? 0.06 : 0.0);
-    final fill = accent.withValues(
-      alpha: isQuiet ? 0.05 : (isDark ? 0.16 : 0.10) + emphasis,
+    // Solid, so the current-time line behind stays behind.
+    Color tint(Color color, double alpha) => Color.alphaBlend(
+        color.withValues(alpha: alpha), theme.scaffoldBackgroundColor);
+    final fill = tint(
+      accent,
+      isQuiet ? 0.05 : (isDark ? 0.16 : 0.10) + emphasis,
     );
 
     // Hover never fires for a finger, so selection shows the button too. A thin
@@ -131,7 +135,7 @@ class _BlockCard extends StatelessWidget {
             margin: EdgeInsets.all(inset),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: Color.lerp(fill, scheme.error.withValues(alpha: 0.14), t),
+              color: Color.lerp(fill, tint(scheme.error, 0.14), t),
               borderRadius: blockRadius,
               border: Border.all(
                 color: Color.lerp(restBorder, scheme.error, 0.35 + 0.65 * t)!,
@@ -145,6 +149,7 @@ class _BlockCard extends StatelessWidget {
       );
     }
 
+    final buttonSize = isTouch && width >= 66 && height >= 44 ? 28.0 : 18.0;
     final actions = <Widget>[
       if (showsSwap)
         _cornerButton(
@@ -153,6 +158,7 @@ class _BlockCard extends StatelessWidget {
           foreground: scheme.onPrimary,
           label: 'Show other sections of ${slot.courseCode}',
           tooltip: 'Other sections',
+          size: buttonSize,
           onTap: onAlternatives!,
           reduceMotion: reduceMotion,
         ),
@@ -162,6 +168,7 @@ class _BlockCard extends StatelessWidget {
           fill: scheme.error,
           foreground: scheme.onError,
           label: 'Remove ${slot.courseCode} ${slot.sectionId}',
+          size: buttonSize,
           onTap: onRemove!,
           reduceMotion: reduceMotion,
         ),
@@ -173,8 +180,8 @@ class _BlockCard extends StatelessWidget {
     final reserved = actions.isEmpty
         ? 0.0
         : narrow
-            ? 20.0
-            : actions.length * 21.0 - 3;
+            ? buttonSize + 2
+            : actions.length * (buttonSize + 3) - 3;
 
     final card = shell(
       Stack(
@@ -209,10 +216,7 @@ class _BlockCard extends StatelessWidget {
                       ),
                       // Keep the course hue while maintaining legibility on
                       // its tinted background, including hover and selection.
-                      accent: readableAccent(
-                        accent,
-                        Color.alphaBlend(fill, theme.scaffoldBackgroundColor),
-                      ),
+                      accent: readableAccent(accent, fill),
                       stackCode: narrow,
                       codeInset: narrow ? 0 : reserved,
                     ),
@@ -298,6 +302,7 @@ class _BlockCard extends StatelessWidget {
     required String label,
     required VoidCallback onTap,
     required bool reduceMotion,
+    required double size,
     String? tooltip,
   }) {
     final button = AppTappable(
@@ -305,10 +310,10 @@ class _BlockCard extends StatelessWidget {
       borderRadius: AppDesign.pillBorderRadius,
       onColor: foreground,
       child: Container(
-        width: 18,
-        height: 18,
+        width: size,
+        height: size,
         decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-        child: Icon(icon, size: 12, color: foreground),
+        child: Icon(icon, size: size * 0.66, color: foreground),
       ),
     );
     return _popBadge(

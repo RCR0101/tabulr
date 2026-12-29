@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'app_tappable.dart';
+import '../../services/ui/responsive_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 
@@ -191,7 +192,8 @@ class _ToastOverlayState extends State<_ToastOverlay>
     };
 
     return Positioned(
-      bottom: 40,
+      // Clear of a phone's menu and the buttons above it, which are pressed next.
+      bottom: ResponsiveService.isMobile(context) ? 148 : 40,
       left: 0,
       right: 0,
       child: Center(

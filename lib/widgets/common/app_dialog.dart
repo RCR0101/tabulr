@@ -284,6 +284,9 @@ class AppDialog {
   }) async {
     // Not disposed: the pop-up still uses it while it fades out.
     final controller = TextEditingController(text: initialValue);
+    // Selected, so typing replaces a suggested name.
+    controller.selection =
+        TextSelection(baseOffset: 0, extentOffset: controller.text.length);
     final result = await adaptive<String>(
       context: context,
       title: title,

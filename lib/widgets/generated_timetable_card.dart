@@ -16,6 +16,9 @@ class GeneratedTimetableCard extends StatelessWidget {
   final RankedTimetable ranked;
   final VoidCallback onSelect;
 
+  /// Instead of the list of sections that set it apart.
+  final String? title;
+
   /// When non-null, a compare checkbox is shown and toggling it calls this.
   final VoidCallback? onToggleCompare;
   final bool selectedForCompare;
@@ -28,6 +31,7 @@ class GeneratedTimetableCard extends StatelessWidget {
     super.key,
     required this.ranked,
     required this.onSelect,
+    this.title,
     this.onToggleCompare,
     this.selectedForCompare = false,
     this.protectableAxes = const [],
@@ -45,7 +49,7 @@ class GeneratedTimetableCard extends StatelessWidget {
     final free = week.freeDays;
     final days = free.isEmpty ? 'No free days' : free.length == 1
         ? '${getDayName(free.first)} free' : '${free.length} free days';
-    return '$days · ${early == 0 ? 'No' : early} 8 AM ${early == 1 ? 'start' : 'starts'}';
+    return '$days · 8 AM starts: ${early == 0 ? 'none' : early}';
   }
 
   @override
@@ -93,7 +97,7 @@ class GeneratedTimetableCard extends StatelessWidget {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              timetable.id,
+                              title ?? timetable.id,
                               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -321,8 +325,7 @@ class GeneratedTimetableCard extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)))
           else
             ...axes.map((a) => _axisBar(context, a, ranked.axisSatisfaction[a]!, ranked.weakAxes.contains(a))),
-          const SizedBox(height: 4),
-          Text(
+          if (axes.isNotEmpty) Text(
             'Each bar compares this with the best option here.',
             style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),

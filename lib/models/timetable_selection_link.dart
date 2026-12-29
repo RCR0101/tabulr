@@ -28,6 +28,9 @@ class TimetableSelectionLink {
   /// it.
   final CreditBasis creditBasis;
 
+  /// Hours the student wants free, as 'M 3'.
+  final Set<String> avoid;
+
   const TimetableSelectionLink({
     required this.selectedSections,
     required this.availableCourses,
@@ -36,5 +39,6 @@ class TimetableSelectionLink {
     required this.revision,
     required this.timetableName,
     this.creditBasis = CreditBasis.units,
+    this.avoid = const {},
   });
 }

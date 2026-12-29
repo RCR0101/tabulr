@@ -9,7 +9,6 @@ import 'package:timetable_maker/services/core/undo_redo_service.dart';
 import 'package:timetable_maker/services/data/campus_service.dart';
 
 import '../helpers/test_data.dart';
-import '../helpers/test_reporter.dart';
 
 void main() {
   late UndoRedoService service;
@@ -185,40 +184,15 @@ void main() {
 
   // -- Soak -- Random push/undo/redo sequences against a two-stack model.
 
-  final results = <Map<String, dynamic>>[];
-  void record(String name, bool passed, int ms, [String? error]) {
-    results.add({
-      'name': name,
-      'status': passed ? 'pass' : 'fail',
-      'duration_ms': ms,
-      if (error != null) 'error': error,
-    });
-  }
-
-  tearDownAll(() async {
-    await TestReporter.reportTestResults('undo_redo_soak', results);
-  });
-
   test('random push/undo/redo sequences match a reference model', () {
-    final sw = Stopwatch()..start();
     const trials = 200;
     const opsPerTrial = 80;
-    try {
-      for (var t = 0; t < trials; t++) {
-        _runTrial(Random(0xBEEF + t), opsPerTrial, t);
-      }
-      sw.stop();
-      record('random sequences vs reference', true, sw.elapsedMilliseconds);
-    } catch (e) {
-      sw.stop();
-      record('random sequences vs reference', false, sw.elapsedMilliseconds,
-          e.toString());
-      rethrow;
+    for (var t = 0; t < trials; t++) {
+      _runTrial(Random(0xBEEF + t), opsPerTrial, t);
     }
   });
 
   test('undo stack never exceeds maxUndoStackSize', () {
-    final sw = Stopwatch()..start();
     final service = UndoRedoService();
     for (var i = 0; i < AppLimits.maxUndoStackSize + 37; i++) {
       service.pushSections(const [], 'edit$i');
@@ -229,8 +203,6 @@ void main() {
       undos++;
     }
     expect(undos, AppLimits.maxUndoStackSize);
-    sw.stop();
-    record('bounded stack', true, sw.elapsedMilliseconds);
   });
 
   test('undo then redo restores the same state (round-trip)', () {
@@ -255,8 +227,6 @@ void main() {
     expect(_keys(current), atEnd);
   });
 }
-
-
 
 void _runTrial(Random r, int ops, int trial) {
   final service = UndoRedoService();

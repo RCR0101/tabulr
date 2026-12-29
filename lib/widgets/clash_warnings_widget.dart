@@ -37,6 +37,12 @@ class ClashWarningsWidget extends StatelessWidget {
     final accent =
         hasError ? AppDesign.danger(context) : AppDesign.warning(context);
 
+    // Exams first: moving a section can't fix those.
+    final ordered = [
+      ...warnings.where((w) => _isExam(w.type)),
+      ...warnings.where((w) => !_isExam(w.type)),
+    ];
+
     final String summary;
     if (examCount > 0 && classCount > 0) {
       summary = 'This timetable has ${_count(examCount, 'exam clash')} '
@@ -76,27 +82,33 @@ class ClashWarningsWidget extends StatelessWidget {
           child: ListView.builder(
             shrinkWrap: true,
             padding: EdgeInsets.zero,
-            itemCount: warnings.length,
+            itemCount: ordered.length,
             itemBuilder: (context, index) {
-              final warning = warnings[index];
-              final isError = warning.severity == ClashSeverity.error;
-              final statusColor = isError
-                  ? AppDesign.danger(context)
-                  : AppDesign.warning(context);
-              return Card(
-                color: statusColor.withValues(alpha: 0.1),
-                child: ListTile(
-                  dense: true,
-                  leading: _isClass(warning.type)
-                      ? const ClashMark()
-                      : Icon(
-                          isError ? Icons.error : Icons.warning,
-                          color: statusColor,
-                        ),
-                  title: Text(warning.message),
-                  subtitle: Text(
-                    'Courses: ${warning.conflictingCourses.join(', ')}',
-                  ),
+              final warning = ordered[index];
+              final isClass = _isClass(warning.type);
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      isClass ? Icons.schedule_rounded : Icons.event_note_outlined,
+                      size: 18,
+                      color: warning.severity == ClashSeverity.error
+                          ? AppDesign.danger(context)
+                          : AppDesign.warning(context),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        // A class clash names its sections itself.
+                        isClass
+                            ? warning.message
+                            : '${warning.message}: ${warning.conflictingCourses.join(', ')}',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
                 ),
               );
             },

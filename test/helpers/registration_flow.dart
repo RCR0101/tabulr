@@ -172,7 +172,7 @@ Future<void> registrationFlow(WidgetTester t, Measure measure) async {
     await t.ensureVisible(lock);
     await t.tap(lock);
     await t.pumpAndSettle();
-    final simulate = find.text('Test closure').last;
+    final simulate = find.text('What if full?').last;
     await t.ensureVisible(simulate);
     await t.tap(simulate);
     await t.pumpAndSettle();

@@ -37,16 +37,13 @@ void main() {
             timetableSlots: slots,
             availableCourses: const [],
             selectedSections: const [],
-            onClear: () {},
             onRemoveSection: (_, __) {},
-            onSave: () {},
             onAutoLoadCDCs: () {},
             onShowStats: () {},
             onUndo: () {},
             onRedo: () {},
             canUndo: true,
             canRedo: true,
-            hasUnsavedChanges: true,
             onSizeChanged: (_) {},
             onLayoutChanged: (_) {},
             creditBasis: creditBasis,
@@ -143,7 +140,6 @@ void main() {
       expect(find.text('Medium'), findsOneWidget);
       expect(find.text('Add compulsory courses'), findsOneWidget);
       expect(find.text('Stats'), findsOneWidget);
-      expect(find.text('Clear'), findsOneWidget);
       expect(find.byIcon(Icons.more_horiz_rounded), findsNothing);
     });
 
@@ -157,7 +153,6 @@ void main() {
         expect(find.byIcon(Icons.fit_screen), findsOneWidget);
         expect(find.byIcon(Icons.more_horiz_rounded), findsOneWidget);
         expect(find.text('Add compulsory courses'), findsNothing);
-        expect(find.byTooltip('Save timetable'), findsOneWidget);
       },
     );
 
@@ -171,7 +166,6 @@ void main() {
 
       expect(find.text('Add compulsory courses'), findsOneWidget);
       expect(find.text('Timetable stats'), findsOneWidget);
-      expect(find.text('Clear timetable'), findsOneWidget);
     });
 
     testWidgets('narrow strips scroll instead of dropping controls', (

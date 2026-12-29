@@ -306,10 +306,10 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (stats.hasExamClusters) ...[
-                          Icon(
+                          // The tab's own colour: red vanished on the selected one.
+                          const Icon(
                             Icons.warning_amber_rounded,
                             size: 18,
-                            color: theme.colorScheme.error,
                             semanticLabel: 'Exams close together',
                           ),
                           const SizedBox(width: 6),
@@ -360,7 +360,8 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
           ),
           const SizedBox(height: 12),
           Wrap(
-            spacing: 8, // rows are already spaced by the chips' tap area
+            spacing: 8,
+            runSpacing: 8,
             children: [
               for (final wish in WeekWish.values)
                 FilterChip(

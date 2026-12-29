@@ -1,3 +1,4 @@
+import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
@@ -30,7 +31,7 @@ class _ServiceStatusState extends State<ServiceStatusScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Service status'),
+    appBar: AppDesign.appBar(context, title: 'Service status',
       actions: [PageInfoHelper.infoButton(context, PageInfoHelper.serviceStatus)]),
     body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720),
       child: FutureBuilder<List<StudentCheck>>(
@@ -52,8 +53,8 @@ class _ServiceStatusState extends State<ServiceStatusScreen> {
                     freshnessOf(row.stamp, DateTime.now()) == Freshness.stale
                         ? Icons.history : Icons.check_circle_outline),
                 title: Text(row.label), subtitle: Text(detail(row))),
-            if (!signedIn) const Text('Sign in to check Academic Drives.'),
-            Wrap(spacing: 8, children: [
+            if (!signedIn) const Text('Sign in to check Acad Drives.'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
               FilledButton.icon(onPressed: busy ? null : () => setState(() => checks = probe()),
                 icon: const Icon(Icons.refresh), label: const Text('Check again')),
               TextButton(onPressed: busy ? null : () => ToastService.copy([

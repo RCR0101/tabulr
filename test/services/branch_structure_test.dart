@@ -1,6 +1,11 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/services/data/branch_structure_service.dart';
 import 'package:timetable_maker/services/data/student_batch.dart';
+import 'package:timetable_maker/widgets/timetable/week_tools.dart';
+
+import '../helpers/test_data.dart';
 
 /// A choice is one course to the student, but both count as core to elective
 /// pools and clash filters.
@@ -19,17 +24,8 @@ void main() {
         ['CS F301', 'CS F211', 'CS F213']);
   });
 
-  test('slotsForSemester keeps a choice as one requirement', () {
-    final slots = structure.slotsForSemester('3-1');
-    expect(slots.length, 2);
-    expect(slots[0].isChoice, isFalse);
-    expect(slots[1].isChoice, isTrue);
-    expect(slots[1].options, ['CS F211', 'CS F213']);
-  });
-
   test('an unknown semester is empty, not an error', () {
     expect(structure.cdcsForSemester('9-9'), isEmpty);
-    expect(structure.slotsForSemester('9-9'), isEmpty);
   });
 
   group('a batch takes its own curriculum', () {
@@ -73,6 +69,46 @@ void main() {
       for (final other in [null, '', 'ext_2023abc', 'someone@gmail.com']) {
         expect(batchFromId(other), isNull);
       }
+    });
+  });
+
+  group('the hour picker counts one semester as compulsory', () {
+    late List<String> on;
+    Future<({Set<String> cdcs, Set<String> every, String? semester})> ask({String? own, String? picked}) async {
+      final groups = await hourGroupsFor(['A7'], own: own, picked: picked,
+          courses: [for (final code in on) makeCourse(courseCode: code)]);
+      return (cdcs: groups.cdcs, every: groups.pools.cdcs, semester: groups.semester);
+    }
+
+    setUp(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      on = ['CS F211', 'CS F301', 'ME F212'];
+      final db = FakeFirebaseFirestore();
+      final branches = db.collection('reference').doc('branches').collection('data');
+      await branches.doc('_metadata').set({'branches': ['A7'], 'lastUpdated': '2026-12-28T00:00:00Z'});
+      await branches.doc('A7').set({'branch_code': 'A7', 'cdcs': {
+        '2-1': ['CS F211'], '2-2': ['CS F212'], '3-1': ['CS F301'], '3-2': ['CS F303'],
+      }});
+      BranchStructureService()..clearCache()..firestoreForTest = db;
+    });
+    tearDown(() => BranchStructureService()..clearCache()..firestoreForTest = null);
+
+    test('the one in Profile', () async {
+      final now = await ask(own: '2-1');
+      expect(now.cdcs, {'CS F211'});
+      expect(now.every, containsAll(['CS F211', 'CS F301']), reason: 'so 3-1 is not an open elective');
+    });
+    test('the running half of that year, when Profile is a term behind', () async {
+      expect((await ask(own: '3-2')).semester, '3-1');
+    });
+    test('the one picked, over Profile', () async {
+      expect((await ask(own: '2-1', picked: '3-1')).cdcs, {'CS F301'});
+    });
+    test('every semester, when none is known', () async {
+      final any = await ask();
+      expect(any.semester, isNull);
+      expect(any.cdcs, any.every);
     });
   });
 }

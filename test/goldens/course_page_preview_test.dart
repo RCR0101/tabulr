@@ -190,6 +190,6 @@ void main() {
     expect(find.text('This semester'), findsOneWidget);
     expect(find.textContaining('Sign in with Google to see'), findsOneWidget);
     expect(find.text('Past papers and notes'), findsNothing);
-    expect(find.text('What it needs'), findsNothing);
+    expect(find.text('Prerequisites'), findsNothing);
   });
 }

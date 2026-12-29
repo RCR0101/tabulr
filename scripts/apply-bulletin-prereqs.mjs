@@ -47,11 +47,11 @@ function loadServiceAccount() {
     return JSON.parse(fs.readFileSync(keyPath, 'utf8'));
   }
 
-  dotenv.config({ path: path.join(__dirname, '.env') });
+  dotenv.config({ path: path.join(__dirname, '..', '.env') });
   if (!process.env.FIREBASE_PROJECT_ID || !process.env.FIREBASE_PRIVATE_KEY) {
     console.error(
       'No credentials found. Add serviceAccountKey.json in this folder or set the ' +
-      'FIREBASE_* variables in scripts/.env.'
+      'FIREBASE_* variables in the .env at the project root.'
     );
     process.exit(1);
   }

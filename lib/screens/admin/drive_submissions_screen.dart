@@ -349,7 +349,7 @@ class _DriveSubmissionsScreenState extends State<DriveSubmissionsScreen> {
             ),
             if (d['courseCode'] != null || type != null) ...[
               const SizedBox(height: AppDesign.spacingSm),
-              Wrap(spacing: 8, children: [
+              Wrap(spacing: 8, runSpacing: 8, children: [
                 if (d['courseCode'] != null) Chip(label: Text('Course: ${d['courseCode']}')),
                 if (type != null) Chip(label: Text(type.label)),
               ]),
@@ -454,6 +454,7 @@ class ReviewQueue extends StatelessWidget {
             ),
             Wrap(
               spacing: AppDesign.spacingSm,
+              runSpacing: 8,
               children: [
                 OutlinedButton.icon(
                   onPressed: onRejectAll,

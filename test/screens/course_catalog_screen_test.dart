@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/academic_record.dart';
@@ -112,11 +114,41 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Never recorded'));
       await tester.pumpAndSettle();
+      expect(find.text('1 course'), findsOneWidget);
       expect(find.text('BITS F499'), findsOneWidget);
       expect(find.text('CS F211'), findsNothing);
       expect(find.text('CS F320'), findsNothing);
     },
   );
+
+  testWidgets('an elective filter never shows every course while its list loads or fails', (t) async {
+    CoursesMasterService().seedForTest([
+      CourseMasterEntry(courseCode: 'CS F211', title: 'Data Structures', credits: 4, type: 'Normal'),
+      CourseMasterEntry(courseCode: 'CS F320', title: 'Data Science', credits: 3, type: 'Normal'),
+    ]);
+    CourseCatalogScreen.historyForTest = CourseHistory.empty;
+    CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+    var answer = Completer<ElectivePools>();
+    CourseCatalogScreen.poolsForTest = (_) => answer.future;
+    await t.pumpWidget(const MaterialApp(home: CourseCatalogScreen(initialBranch: 'A7')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('CS F211'), findsOneWidget);
+    await t.tap(find.widgetWithText(ChoiceChip, 'DEL'));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('CS F211'), findsNothing);
+    expect(find.text('Retry'), findsNothing); // still loading
+
+    answer.completeError(Exception('offline'));
+    await t.pumpAndSettle();
+    expect(find.text('CS F211'), findsNothing);
+    answer = Completer()..complete(const ElectivePools(cdcs: {'CS F211'}, dels: {'CS F320'}, huels: {}));
+    await t.ensureVisible(find.text('Retry'));
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(find.text('CS F320'), findsOneWidget);
+    expect(find.text('CS F211'), findsNothing);
+  });
 
   testWidgets('phone returns from course details to the same search and offset', (t) async {
     usePreviewSurface(t, const Size(780, 1688));
@@ -149,6 +181,32 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('algorithms'), findsOneWidget);
     expect(t.getTopLeft(target).dy, closeTo(y, 1));
+  });
+
+  testWidgets('the search keeps its focus when a phone keyboard leaves little room', (t) async {
+    await loadPreviewFont();
+    usePreviewSurface(t, const Size(720, 1280));
+    CoursesMasterService().seedForTest([
+      for (var i = 10; i < 60; i++)
+        CourseMasterEntry(courseCode: 'CS F2$i', title: 'Algorithms $i', credits: 4, type: 'Normal'),
+    ]);
+    CourseCatalogScreen.historyForTest = CourseHistory.empty;
+    CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(
+      theme: ThemeService().getLightThemeData(AppTheme.githubDark), home: const CourseCatalogScreen())));
+    await t.pumpAndSettle();
+    await t.showKeyboard(find.byType(TextField).first);
+    t.view.viewInsets = const FakeViewPadding(bottom: 760);
+    addTearDown(t.view.resetViewInsets);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(t.testTextInput.isVisible, isTrue);
+
+    // The list can still be reached by scrolling the page.
+    await t.drag(find.text('Offered now'), const Offset(0, -250));
+    await t.pumpAndSettle();
+    await capturePreview(t, 'catalog_keyboard');
+    expect(find.text('CS F210').hitTestable(), findsOneWidget);
   });
 
   testWidgets('a course opens beside the list, and stays there', (

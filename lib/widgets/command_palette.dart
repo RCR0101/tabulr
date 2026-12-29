@@ -158,6 +158,7 @@ class _CommandPaletteState extends State<CommandPalette> {
   set _selectedIndex(int v) => _selectedIndexNotifier.value = v;
   PaletteScope _scope = PaletteScope.all;
   List<CommandPaletteEntry> _filtered = [];
+  List<String> _viewedIds = const [], _recentIds = const [];
   late List<CommandPaletteEntry> _allEntries;
 
   @override
@@ -621,8 +622,9 @@ class _CommandPaletteState extends State<CommandPalette> {
     ]);
 
     final byId = {for (final e in nonRecentEntries) e.identity: e};
+    final saved = CommandPaletteActions._saved;
     if (CoursesMasterService().isLoaded) {
-      for (final id in CommandPaletteActions._saved.where(
+      for (final id in saved.where(
         (id) => id.startsWith('course/'),
       )) {
         final parts = id.split('/');
@@ -640,7 +642,7 @@ class _CommandPaletteState extends State<CommandPalette> {
         if (entry != null) byId[id] = entry;
       }
     }
-    for (final id in CommandPaletteActions._saved) {
+    for (final id in saved) {
       final entry = byId.remove(id);
       if (entry != null) entries.add(entry);
     }
@@ -651,8 +653,8 @@ class _CommandPaletteState extends State<CommandPalette> {
   CommandCategory _group(CommandPaletteEntry entry) {
     if (_controller.text.trim().isNotEmpty || _scope != PaletteScope.all) return entry.category;
     if (CommandPaletteActions._pins.contains(entry.identity)) return CommandCategory.pinned;
-    if (CommandPaletteActions.recentCourses.contains(entry.identity)) return CommandCategory.viewed;
-    if (CommandPaletteActions.recentIds.contains(entry.identity)) return CommandCategory.recent;
+    if (_viewedIds.contains(entry.identity)) return CommandCategory.viewed;
+    if (_recentIds.contains(entry.identity)) return CommandCategory.recent;
     return entry.category;
   }
 
@@ -707,6 +709,10 @@ class _CommandPaletteState extends State<CommandPalette> {
     final scopedEntries =
         _allEntries.where((e) => _matchesScope(e, effectiveScope)).toList();
 
+    final saved = CommandPaletteActions._saved;
+    _viewedIds = CommandPaletteActions.recentCourses;
+    _recentIds = CommandPaletteActions.recentIds;
+
     final courseEntries = _matchingCourseEntries(query, effectiveScope);
     final dynamicIds = courseEntries.map((e) => e.identity).toSet();
     final combinedCandidates = [
@@ -715,7 +721,7 @@ class _CommandPaletteState extends State<CommandPalette> {
             (entry.category != CommandCategory.course || query.isEmpty) &&
             (query.isNotEmpty ||
                 effectiveScope != PaletteScope.all ||
-                CommandPaletteActions._saved.contains(entry.identity) ||
+                saved.contains(entry.identity) ||
                 const {
                   CommandCategory.context,
                   CommandCategory.navigation,

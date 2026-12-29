@@ -12,10 +12,14 @@ class CourseSelectionDialog extends StatefulWidget {
   final List<Timetable> timetables;
   final List<String> semesters;
 
+  /// The semester the student was looking at.
+  final String? initialSemester;
+
   const CourseSelectionDialog({
     super.key,
     required this.timetables,
     required this.semesters,
+    this.initialSemester,
   });
 
   @override
@@ -24,7 +28,7 @@ class CourseSelectionDialog extends StatefulWidget {
 
 class _CourseSelectionDialogState extends State<CourseSelectionDialog> {
   Timetable? _selectedTimetable;
-  String? _selectedSemester;
+  late String? _selectedSemester = widget.initialSemester;
   final Set<String> _selectedCourses = {};
 
   static String _nameOf(Timetable t, int index) =>
@@ -58,8 +62,13 @@ class _CourseSelectionDialogState extends State<CourseSelectionDialog> {
                   onChanged: (timetable) {
                     setState(() {
                       _selectedTimetable = timetable;
-                      _selectedCourses.clear();
-                      _selectedSemester = null;
+                      // All of them, as most people want: tap to leave one out.
+                      _selectedCourses
+                        ..clear()
+                        ..addAll({
+                          for (final s in timetable?.selectedSections ?? const [])
+                            s.courseCode,
+                        });
                     });
                   },
                   items: [

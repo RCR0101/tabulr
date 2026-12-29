@@ -11,7 +11,9 @@ import '../helpers/test_data.dart';
 void main() {
   setUpAll(loadPreviewFont);
   const pools = ElectivePools(
-    huels: {'HSS F236'}, dels: {'CS F407'}, cdcs: {'CSF211'});
+    huels: {'HSS F236'}, dels: {'CS F407'}, cdcs: {'CSF211', 'CS F301'});
+  HourGroups groups(String? semester) => (pools: pools, semesters: ['2-1', '3-1'], semester: semester,
+    cdcs: switch (semester) { '2-1' => {'CSF211'}, '3-1' => {'CS F301'}, _ => pools.cdcs });
   final rows = <HourMatch>[
     for (final (code, title, faculty, room) in [
       ('CS F211', 'Data Structures and Algorithms', 'Dr. R. Menon', 'F102'),
@@ -37,7 +39,7 @@ void main() {
         home: Builder(builder: (context) => Scaffold(body: Center(child: TextButton(
           onPressed: () => AppDialog.open<void>(context: context, maxWidth: 600, builder: (_) => FreeHourPicker(
             day: DayOfWeek.M, hour: 3, matches: rows, selections: [makeSelectedSection(courseCode: 'CS F407')],
-            avoided: false, branches: const ['A7'], loadPools: (_) async => pools,
+            avoided: false, branches: const ['A7'], loadGroups: (_, semester) async => groups(semester ?? '2-1'),
             onPick: (item) => chosen = item, onPreference: () {}, onEvent: () {},
           )), child: const Text('Open'),
         )))),
@@ -54,6 +56,21 @@ void main() {
           expect(find.text(course), course == code ? findsOneWidget : findsNothing);
         }
       }
+      // Another semester's compulsory courses are not compulsory now, nor open electives.
+      await t.tap(find.text('CDC').first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Sem 2-1'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Semester 3-1'));
+      await t.pumpAndSettle();
+      expect(find.text('CS F211'), findsNothing);
+      await t.tap(find.text('OPEL').first);
+      await t.pumpAndSettle();
+      expect(find.text('CS F211'), findsNothing);
+      await t.tap(find.text('All').first);
+      await t.pumpAndSettle();
+      final gap = t.getRect(find.byTooltip('Add weekly event')).left - t.getRect(find.byTooltip('Prefer this hour free')).right;
+      expect(gap, greaterThanOrEqualTo(8));
       await t.enterText(find.byType(TextField), 'CS F211 Kavya L2');
       await t.pumpAndSettle();
       expect(find.text('L1'), findsNothing);
@@ -69,7 +86,7 @@ void main() {
         for (int i = 0; i < 45; i++) (course: makeCourse(courseCode:'TEST F$i'), section: makeSection()),
         ...rows,
       ], selections: const [], avoided: true, branches: const [],
-      loadPools: (codes) async => codes.single == 'A1' ? pools : ElectivePools.empty,
+      loadGroups: (codes, _) async => codes.single == 'A1' ? groups(null) : throw StateError('offline'),
       onPick: (_) {}, onPreference: () {},
     ))));
     expect(find.byTooltip('Remove time preference'), findsOneWidget);

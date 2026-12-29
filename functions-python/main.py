@@ -134,7 +134,7 @@ def course_code_to_doc_id(code):
     return re.sub(r"\s+", "_", primary)
 
 
-# ─── PDF extraction (ported from converter.py / convert-exam-seating.py) ───
+# ─── PDF extraction ───
 
 
 def _row_matches_header(row, exclude_headers, exact_match_headers=None):

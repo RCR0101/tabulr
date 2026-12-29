@@ -213,6 +213,7 @@ class _RegistrationState extends State<RegistrationScreen> {
 
   @override
   void dispose() {
+    widget.editor.removeListener(_coursesArrived);
     _marks?.state.removeListener(_publish);
     if (_showing) companion.closeWindow();
     _list.dispose();
@@ -224,6 +225,8 @@ class _RegistrationState extends State<RegistrationScreen> {
   @override
   void initState() {
     super.initState();
+    _noCourses = tt.availableCourses.isEmpty;
+    widget.editor.addListener(_coursesArrived);
     _marks?.state.addListener(_publish);
     _setupUpdates = session.store.synced(session.setupKey)?.watch((rows) {
       if (!mounted) return;
@@ -254,6 +257,13 @@ class _RegistrationState extends State<RegistrationScreen> {
     });
   }
 
+  bool _noCourses = false;
+  void _coursesArrived() {
+    if (!_noCourses || tt.availableCourses.isEmpty || !mounted) return;
+    _noCourses = false;
+    if (ready) refresh();
+  }
+
   Future<void> refresh() async {
     final token = ++generation;
     setState(() {
@@ -263,6 +273,8 @@ class _RegistrationState extends State<RegistrationScreen> {
       working = true;
     });
     _publish();
+    // Without the course list, every section would look like it has no backup.
+    if (tt.availableCourses.isEmpty) return;
     await Future<void>.delayed(const Duration(milliseconds: 16));
     if (!mounted || generation != token) return;
     if (session.blocked.isNotEmpty || session.simulate.isNotEmpty) {
@@ -305,7 +317,7 @@ class _RegistrationState extends State<RegistrationScreen> {
         flexibility[id] =
             options.isEmpty
                 ? (capped ? 'Search limit reached' : 'No backup found')
-                : 'Needs ${options.first.collateralChanges.length} other move(s)';
+                : 'Needs ${options.first.collateralChanges.length} other move${options.first.collateralChanges.length == 1 ? '' : 's'}';
       }
       _counts
         ..clear()
@@ -320,7 +332,7 @@ class _RegistrationState extends State<RegistrationScreen> {
       if (!session.simulate.remove(id)) {
         if (session.simulate.length >= 2) {
           ToastService.showInfo(
-            'Test up to two additional closures at a time.',
+            'Try up to two sections at a time.',
           );
           return;
         }
@@ -509,7 +521,7 @@ class _RegistrationState extends State<RegistrationScreen> {
         if (!wide) summary,
         for (final warning in missing) _notice(warning),
         if (conflicts.isNotEmpty)
-          _notice('${conflicts.length} clashes to review in the editor'),
+          _notice('${conflicts.length} clash${conflicts.length == 1 ? '' : 'es'} to review in the editor'),
         for (final id in stale)
           ListTile(
             title: Text('$id was selected but is missing here'),
@@ -522,6 +534,7 @@ class _RegistrationState extends State<RegistrationScreen> {
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
               for (final id in session.closed)
                 InputChip(
@@ -547,12 +560,12 @@ class _RegistrationState extends State<RegistrationScreen> {
             spacing: 8,
             children: [
               Text('Sections', style: Theme.of(context).textTheme.titleLarge),
-              if (_undoId != null)
-                TextButton.icon(
-                  onPressed: _writing ? null : _undoMark,
-                  icon: const Icon(Icons.undo_rounded, size: 17),
-                  label: const Text('Undo mark'),
-                ),
+              // Always there: appearing after a mark, it pushed the list down.
+              TextButton.icon(
+                onPressed: _writing || _undoId == null ? null : _undoMark,
+                icon: const Icon(Icons.undo_rounded, size: 17),
+                label: const Text('Undo mark'),
+              ),
               if (MediaQuery.sizeOf(context).width >= 640)
                 Tooltip(
                   message:
@@ -587,7 +600,10 @@ class _RegistrationState extends State<RegistrationScreen> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          if (working) const LinearProgressIndicator(minHeight: 2),
+          SizedBox(
+            height: 2,
+            child: working ? const LinearProgressIndicator(minHeight: 2) : null,
+          ),
           Material(
             color: AppDesign.cardColor(context),
             borderRadius: AppDesign.cardBorderRadius(context),
@@ -873,7 +889,7 @@ class _RegistrationState extends State<RegistrationScreen> {
                   ),
                 ],
               ),
-            PlanSyncStatus(_marks, label: 'Marks'),
+            PlanSyncStatus(_marks, label: 'Progress'),
             const SizedBox(height: 4),
             FutureBuilder<StudentCheck>(
               future: _catalogue,
@@ -896,7 +912,7 @@ class _RegistrationState extends State<RegistrationScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Mark a section as Selected to lock it during repairs. Register on the official portal. Tabulr can’t see live seats.',
+              'Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Register on the official portal. Tabulr can’t see live seats.',
               style: theme.textTheme.bodySmall?.copyWith(
                 height: 1.45,
                 color: scheme.onSurfaceVariant,
@@ -938,7 +954,7 @@ class _RegistrationState extends State<RegistrationScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  practice ? 'Rehearsal' : 'Available repairs',
+                  practice ? 'Rehearsal' : 'Weeks that still fit',
                   style: theme.textTheme.titleMedium,
                 ),
               ),
@@ -956,7 +972,7 @@ class _RegistrationState extends State<RegistrationScreen> {
             Text('What if ${session.simulate.join(" and ")} filled up?'),
             const SizedBox(height: 4),
             Text(
-              'Test closures stay in this session. Your timetable hasn’t changed.',
+              'This is only a try-out. Your timetable hasn’t changed.',
               style: theme.textTheme.bodySmall,
             ),
           ],
@@ -964,15 +980,18 @@ class _RegistrationState extends State<RegistrationScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'Recommended · ${plans.first.isDirect ? "Direct swap" : "${plans.first.collateralChanges.length} other moves"}'
+                'Recommended · ${plans.first.isDirect ? "Direct swap" : "${plans.first.collateralChanges.length} other move${plans.first.collateralChanges.length == 1 ? '' : 's'}"}'
                 '${session.fallbacks.values.any((v) => v.isNotEmpty) ? " · Backup order considered" : ""}',
                 style: theme.textTheme.labelLarge?.copyWith(color: color),
               ),
             ),
+          if (_noCourses) const Text('Waiting for the course list…'),
+          if (!practice && !canApply && plans.isNotEmpty)
+            _notice('Unlock the missing sections above to use one of these weeks.'),
           if (!working && plans.isEmpty)
             _notice(
               session.explainFailure() ??
-                  'No repair found within two additional moves. Review locks or swap a course.',
+                  'No other week fits, even after moving two more classes. Undo a mark or swap a course.',
             ),
           if (limited)
             _notice('Search limit reached. More combinations may exist.'),
@@ -1069,7 +1088,12 @@ class _RegistrationState extends State<RegistrationScreen> {
             ? 'Marked full'
             : practice
             ? 'Rehearsal'
-            : flexibility[id];
+            : flexibility[id] ??
+                (_noCourses
+                    ? 'Loading sections…'
+                    : working
+                    ? 'Checking backups…'
+                    : null);
     final statusColor =
         locked
             ? AppDesign.success(context)
@@ -1084,10 +1108,20 @@ class _RegistrationState extends State<RegistrationScreen> {
       tooltip: 'Copy $id',
       onPressed: () => copy(line(item)),
     );
-    final buttons = Wrap(
+    final rank =
+        session.backups(item).isEmpty
+            ? null
+            : IconButton(
+              tooltip: 'Rank backups for $id',
+              onPressed: () => _backups(item),
+              icon: const Icon(Icons.low_priority_rounded, size: 20),
+            );
+    // It comes with the course list, so it goes where it pushes nothing aside.
+    Widget buttons({required bool rankFirst}) => Wrap(
       spacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (rankFirst && rank != null) rank,
         _mark(
           'Selected',
           locked,
@@ -1113,14 +1147,9 @@ class _RegistrationState extends State<RegistrationScreen> {
               backgroundColor: practice ? scheme.primary.withAlpha(24) : null,
             ),
             icon: const Icon(Icons.science_outlined, size: 16),
-            label: const Text('Test closure'),
+            label: const Text('What if full?'),
           ),
-        if (session.backups(item).isNotEmpty)
-          IconButton(
-            tooltip: 'Rank backups for $id',
-            onPressed: () => _backups(item),
-            icon: const Icon(Icons.low_priority_rounded, size: 20),
-          ),
+        if (!rankFirst && rank != null) rank,
       ],
     );
     return LayoutBuilder(
@@ -1153,8 +1182,7 @@ class _RegistrationState extends State<RegistrationScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (course != null)
-                        Text(course.courseTitle, style: secondary),
+                      Text(course?.courseTitle ?? ' ', style: secondary),
                     ],
                   ),
                 ),
@@ -1171,8 +1199,11 @@ class _RegistrationState extends State<RegistrationScreen> {
                 'Backups · ${chain.map((s) => session.closed.contains("${item.courseCode} $s") ? "$s (full)" : s).join(" → ")}',
                 style: secondary,
               ),
-            if (status != null)
-              Row(
+            // Keeps its height when empty: rows that change size move the
+            // buttons from under the finger.
+            Visibility.maintain(
+              visible: status != null,
+              child: Row(
                 children: [
                   Icon(
                     locked
@@ -1188,12 +1219,13 @@ class _RegistrationState extends State<RegistrationScreen> {
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
-                      status,
+                      status ?? '',
                       style: secondary?.copyWith(color: statusColor),
                     ),
                   ),
                 ],
               ),
+            ),
           ],
         );
         return Padding(
@@ -1208,14 +1240,18 @@ class _RegistrationState extends State<RegistrationScreen> {
                         constraints: BoxConstraints(
                           maxWidth: constraints.maxWidth * .49,
                         ),
-                        child: buttons,
+                        child: buttons(rankFirst: true),
                       ),
                       copyButton,
                     ],
                   )
                   : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [info, const SizedBox(height: 6), buttons],
+                    children: [
+                      info,
+                      const SizedBox(height: 6),
+                      buttons(rankFirst: false),
+                    ],
                   ),
         );
       },

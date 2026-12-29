@@ -6,17 +6,17 @@ extension _EditorToolbar on HomeScreenState {
 
     final scheme = Theme.of(context).colorScheme;
     final compact = !ResponsiveService.isDesktop(context);
-    final status = editor.saveStatus;
-    final statusColor =
-        isSaving || hasUnsavedChanges
-            ? scheme.primary
-            : AppDesign.success(context);
+    // The Save button already says these three.
+    final status = const {'Saving', 'Unsaved', 'Saved'}
+            .contains(editor.saveStatus)
+        ? null
+        : editor.saveStatus;
 
     return Text.rich(
       TextSpan(
         children: [
           TextSpan(text: currentTimetable!.name),
-          if (!compact)
+          if (!compact && status != null)
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
               child: Padding(
@@ -28,7 +28,7 @@ extension _EditorToolbar on HomeScreenState {
                       width: 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: statusColor,
+                        color: scheme.error,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -76,8 +76,8 @@ extension _EditorToolbar on HomeScreenState {
     }
     switch (value) {
       case 'preferences': weekTools.currentState?.customize(); break;
-      case 'register': _register(); break;
       case 'versions': _history(); break;
+      case 'clear': clearTimetable(); break;
       case 'share':
         shareTimetable();
         break;
@@ -102,11 +102,8 @@ extension _EditorToolbar on HomeScreenState {
       case 'export_png':
         exportTimetableToPng(context, currentTimetable, timetableService);
         break;
-      case 'logout':
+      case 'sign_in':
         logout();
-        break;
-      case 'github':
-        openGitHub();
         break;
     }
   }
@@ -126,14 +123,14 @@ extension _EditorToolbar on HomeScreenState {
         IconButton(
           onPressed: undoRedoService.canUndo ? undo : null,
           icon: const Icon(Icons.undo_rounded),
-          tooltip: undoRedoService.undoDescription ??
-              'Undo (${PlatformShortcuts.undo(context)})',
+          tooltip: 'Undo${undoRedoService.undoDescription == null ? '' : ': ${undoRedoService.undoDescription}'} '
+              '(${PlatformShortcuts.undo(context)})',
         ),
         IconButton(
           onPressed: undoRedoService.canRedo ? redo : null,
           icon: const Icon(Icons.redo_rounded),
-          tooltip: undoRedoService.redoDescription ??
-              'Redo (${PlatformShortcuts.redo(context)})',
+          tooltip: 'Redo${undoRedoService.redoDescription == null ? '' : ': ${undoRedoService.redoDescription}'} '
+              '(${PlatformShortcuts.redo(context)})',
         ),
       ],
       if (!isCompactLayout && currentTimetable?.selectedSections.isNotEmpty == true)
@@ -200,7 +197,6 @@ extension _EditorToolbar on HomeScreenState {
                 _menuRow('share', Icons.ios_share_rounded, 'Share timetable'),
               ],
               _menuRow('preferences',Icons.grid_on_outlined,'Week preferences'),
-              _menuRow('register', Icons.fact_check_outlined, 'Registration mode'),
               _menuRow('versions', Icons.history, 'Versions & changes'),
               _menuRow('page_info', Icons.info_outline_rounded, 'About this editor'),
               for (final info in AppTools.editorMenu)
@@ -216,24 +212,17 @@ extension _EditorToolbar on HomeScreenState {
                 const PopupMenuDivider(),
                 ..._exportEntries(compact: true),
               ],
-              const PopupMenuDivider(),
-              _menuRow('appearance', Icons.palette_outlined, 'Appearance'),
-              // Guests sign in the same way: leaving guest mode opens the
-              // sign-in page.
-              if (authService.isAuthenticated || authService.isGuest)
-                PopupMenuItem(
-                  value: 'logout',
-                  child: ListTile(
-                    leading: Icon(
-                      authService.isGuest
-                          ? Icons.login_rounded
-                          : Icons.logout_rounded,
-                    ),
-                    title: Text(authService.isGuest ? 'Sign in' : 'Sign out'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              _menuRow('github', Icons.star_border_rounded, 'Star on GitHub'),
+              // Everyone else has these one page back, in the sidebar.
+              if (authService.isGuest) ...[
+                const PopupMenuDivider(),
+                _menuRow('appearance', Icons.palette_outlined, 'Appearance'),
+                _menuRow('sign_in', Icons.login_rounded, 'Sign in'),
+              ],
+              if (currentTimetable?.selectedSections.isNotEmpty ?? false) ...[
+                const PopupMenuDivider(),
+                _menuRow('clear', Icons.clear_all_rounded, 'Clear timetable',
+                    color: Theme.of(context).colorScheme.error),
+              ],
             ],
       ),
       const SizedBox(width: 6),

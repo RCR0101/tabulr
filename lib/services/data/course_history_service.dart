@@ -52,7 +52,7 @@ class CourseHistoryService extends ChangeNotifier {
       if (_isLoading || _error != null) {
         _isLoading = false;
         _error = null;
-        notifyListeners();
+        scheduleMicrotask(notifyListeners);
       }
       return;
     }
@@ -64,7 +64,8 @@ class CourseHistoryService extends ChangeNotifier {
     final cacheKey = 'course_history_$campusId';
     _isLoading = true;
     _error = null;
-    notifyListeners();
+    // Pages call this as they are built, when another page can't be told yet.
+    scheduleMicrotask(notifyListeners);
 
     try {
       List<Map<String, dynamic>>? entries;

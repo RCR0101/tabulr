@@ -84,6 +84,7 @@ Future<List<String>?> editFallbacks(
                 ),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     TextButton(
                       onPressed: () => update(order.clear),
@@ -218,12 +219,12 @@ class _PracticeState extends State<RegistrationPractice> {
                 Text('Full · ${trial.blocked.join(", ")}'),
                 if (capped)
                   const AppNotice(
-                    'Search limit reached. More repairs may exist.',
+                    'Search limit reached. More weeks may fit.',
                   ),
                 if (choices.isEmpty)
                   AppNotice(
                     trial.explainFailure() ??
-                        'No compatible repair found. Reopen a section or start over.',
+                        'No other week fits. Reopen a section or start over.',
                     tone: NoticeTone.warning,
                   ),
                 for (final plan in choices.take(3))

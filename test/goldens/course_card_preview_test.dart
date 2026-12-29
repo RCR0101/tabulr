@@ -82,9 +82,10 @@ void main() {
       theme: previewTheme(brightness),
       home: Scaffold(
         body: CourseListWidget(
-          courses: [cs, math, bio],
+          courses: [cs, bio, math],
           catalog: [cs, math, bio],
           selectedSections: selected,
+          avoid: const {'T 2', 'T 5'},
           onSectionToggle: (_, __, ___) {},
         ),
       ),

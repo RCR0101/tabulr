@@ -127,4 +127,35 @@ void main() {
           'or its logic into a separate file.',
     );
   });
+
+  test('the deploy check watches all app code in the MCP generator', () {
+    final script = File('scripts/deploy-backend.sh').readAsStringSync();
+    final seen = <String>{};
+    void follow(String path) {
+      if (!seen.add(path)) return;
+      for (final m in RegExp(
+        r"^(?:import|export|part) '([^']+)'",
+        multiLine: true,
+      ).allMatches(File(path).readAsStringSync())) {
+        final uri = Uri.parse(m[1]!);
+        if (uri.scheme.isEmpty) {
+          follow(Uri.parse(path).resolveUri(uri).path);
+        } else if (m[1]!.startsWith('package:timetable_maker/')) {
+          follow('lib/${uri.pathSegments.skip(1).join('/')}');
+        }
+      }
+    }
+
+    follow('tool/mcp_generator.dart');
+    expect(
+      seen.where(
+        (f) =>
+            !f.startsWith('lib/models/') &&
+            f != 'lib/constants/app_constants.dart' &&
+            !script.contains(f),
+      ),
+      isEmpty,
+      reason: 'Add these files to tabulr-mcp in scripts/deploy-backend.sh.',
+    );
+  });
 }

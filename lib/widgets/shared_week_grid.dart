@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
@@ -27,15 +29,24 @@ class SharedWeekGrid extends StatelessWidget {
   final bool daysAcross;
 
   static const _days = DayConstants.shortLabels;
-  static const _hours = ScheduleConstants.classHours;
+
+  /// 8 AM to 6 PM, or later when somebody has a later class.
+  static List<int> hoursFor(Iterable<Set<String>> busy) {
+    final last = [
+      for (final b in busy)
+        for (final slot in b) int.parse(slot.split('-').last),
+    ].fold(ScheduleConstants.classHours.last, max);
+    return [for (var h = 1; h <= last; h++) h];
+  }
 
   static String _start(int hour) =>
       (TimeSlotInfo.hourSlotNames[hour] ?? 'H$hour').split('-').first.trim();
 
   @override
   Widget build(BuildContext context) {
-    final columns = daysAcross ? _days : [for (final h in _hours) _start(h)];
-    final rows = daysAcross ? [for (final h in _hours) _start(h)] : _days;
+    final hours = hoursFor(people.map((p) => p.busy));
+    final columns = daysAcross ? _days : [for (final h in hours) _start(h)];
+    final rows = daysAcross ? [for (final h in hours) _start(h)] : _days;
     return Container(
       padding: const EdgeInsets.fromLTRB(4, 8, 10, 10),
       decoration: AppDesign.cardDecoration(context),
@@ -56,8 +67,8 @@ class SharedWeekGrid extends StatelessWidget {
                   Expanded(
                     child:
                         daysAcross
-                            ? _tile(context, c, _hours[r])
-                            : _tile(context, r, _hours[c]),
+                            ? _tile(context, c, hours[r])
+                            : _tile(context, r, hours[c]),
                   ),
               ],
             ),

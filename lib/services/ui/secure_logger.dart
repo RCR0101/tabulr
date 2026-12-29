@@ -356,23 +356,4 @@ class SecureLogger {
       rethrow;
     }
   }
-  
-  /// Utility method to measure and log synchronous execution time
-  static T measure<T>(String operation, T Function() task, [Map<String, dynamic>? context]) {
-    final stopwatch = Stopwatch()..start();
-    
-    try {
-      final result = task();
-      stopwatch.stop();
-      performance(operation, stopwatch.elapsed, context);
-      return result;
-    } catch (e, stackTrace) {
-      stopwatch.stop();
-      error('PERFORMANCE', 'Failed during $operation', e, stackTrace, {
-        ...?context,
-        'duration_ms': stopwatch.elapsedMilliseconds,
-      });
-      rethrow;
-    }
-  }
 }

@@ -211,7 +211,14 @@ class _CreditsScreenState extends State<CreditsScreen> {
               const SizedBox(height: AppDesign.spacingLg),
               _section('Creator', [_personTile(_creator, scheme)]),
               const SizedBox(height: AppDesign.spacingLg),
-              _section('GitHub Contributors', _contributorChildren(scheme)),
+              _section('GitHub Contributors', [
+                ..._contributorChildren(scheme),
+                ListTile(
+                  leading: const Icon(Icons.star_border_rounded),
+                  title: const Text('Star on GitHub'),
+                  onTap: () => _open(AppUrls.githubRepo),
+                ),
+              ]),
               const SizedBox(height: AppDesign.spacingLg),
               _section('Tabulr Admins', _adminChildren(scheme)),
               const SizedBox(height: AppDesign.spacingXl),

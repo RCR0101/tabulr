@@ -78,7 +78,7 @@ class _AcademicCalendarListState extends State<AcademicCalendarList> {
   Widget build(BuildContext context) {
     final events = _events;
     return AppDialogFrame.panel(
-      title: 'Academic Calendar',
+      title: 'Academic dates',
       subtitle: Campus.fromCode(widget.campusId).displayName,
       icon: Icons.event_note,
       content: events == null

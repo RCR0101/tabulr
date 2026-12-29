@@ -206,15 +206,20 @@ class Section {
   final List<ScheduleEntry> schedule;
 
   Section({
-    required this.sectionId,
+    required String sectionId,
     required this.type,
     required this.instructor,
     required this.room,
     required this.schedule,
-  });
+  }) : sectionId = idFromStore(sectionId);
 
   /// Stands in for the section of a course listed with none.
-  static const unlistedId = 'TBA';
+  static const unlistedId = 'NA';
+
+  /// Saved timetables, the MCP server and older open tabs all know it as 'TBA'.
+  static const _storedUnlistedId = 'TBA';
+  static String idFromStore(String id) => id == _storedUnlistedId ? unlistedId : id;
+  static String idToStore(String id) => id == unlistedId ? _storedUnlistedId : id;
 
   factory Section.unlisted() => Section(
         sectionId: unlistedId,
@@ -234,7 +239,7 @@ class Section {
 
   Map<String, dynamic> toJson() {
     return {
-      'sectionId': sectionId,
+      'sectionId': idToStore(sectionId),
       'type': type.toString(),
       'instructor': instructor,
       'room': room,
@@ -425,6 +430,8 @@ class TimeSlotInfo {
   }
 }
 
-/// A room, or that there is none yet.
-String roomLabel(String room) =>
-    room.trim().isEmpty ? 'Room not announced' : room.trim();
+/// A room, or that the booklet gives none.
+String roomLabel(String room) => switch (room.trim()) {
+  '' || 'TBA' => 'No room listed',
+  final named => named,
+};

@@ -1,3 +1,4 @@
+import '../../constants/app_constants.dart';
 import '../../models/academic_record.dart';
 import '../../models/cdc_slot.dart';
 import '../../models/cgpa_data.dart';
@@ -117,7 +118,6 @@ class DegreeAudit {
       _where(CoreStatus.pending).toList();
 
   bool get coreComplete => total > 0 && cleared == total;
-  double get fractionCleared => total == 0 ? 0 : cleared / total;
 
   /// Requirements grouped by semester, in the order semesters first appear.
   Map<String, List<CoreRequirement>> get bySemester {
@@ -209,7 +209,7 @@ class DegreeAuditor {
     int byCode(ClearedElective a, ClearedElective b) =>
         a.courseCode.compareTo(b.courseCode);
     int bySemesterThenCode(ClearedElective a, ClearedElective b) {
-      final s = a.semester.compareTo(b.semester);
+      final s = SemesterConstants.compare(a.semester, b.semester);
       return s != 0 ? s : byCode(a, b);
     }
 

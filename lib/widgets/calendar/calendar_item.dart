@@ -17,7 +17,7 @@ class CalendarItem {
   final String? examDate;
   final String? examRoom;
 
-  /// Set on exams, whose title is "MidSem: CS F211".
+  /// Set on exams, whose title is "Midsem: CS F211".
   final String? courseCode;
   final CourseAnnouncement? announcement;
   final String slotKey;

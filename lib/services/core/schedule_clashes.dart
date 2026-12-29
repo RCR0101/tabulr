@@ -22,52 +22,62 @@ abstract final class ScheduleClashes {
     List<SelectedSection> selectedSections,
   ) {
     List<ClashWarning> warnings = [];
-    Map<String, List<SelectedSection>> dayHourMap = {};
+    final dayHourMap = <(DayOfWeek, int), List<SelectedSection>>{};
 
     for (var selectedSection in selectedSections) {
       // Use the new schedule structure that properly handles day-hour pairings
       for (var scheduleEntry in selectedSection.section.schedule) {
         for (var day in scheduleEntry.days) {
           for (var hour in scheduleEntry.hours) {
-            String key = '${day.toString()}_$hour';
-            dayHourMap[key] ??= [];
-            dayHourMap[key]!.add(selectedSection);
+            (dayHourMap[(day, hour)] ??= []).add(selectedSection);
           }
         }
       }
     }
 
-    for (var entry in dayHourMap.entries) {
-      if (entry.value.length > 1) {
-        // Always flag time conflicts, regardless of course
-        var conflictingSections = entry.value;
-        var dayHour = entry.key.split('_');
-        var day = dayHour[0];
-        var hour = int.parse(dayHour[1]);
+    // The same sections meeting on Mon, Wed and Fri are one clash.
+    final groups = <String, ({List<SelectedSection> sections, Map<DayOfWeek, List<int>> hours})>{};
+    for (final MapEntry(key: (day, hour), value: sections) in dayHourMap.entries) {
+      if (sections.length < 2) continue;
+      final names = [for (final s in sections) '${s.courseCode} ${s.sectionId}']..sort();
+      final group = groups[names.join('|')] ??= (sections: sections, hours: {});
+      (group.hours[day] ??= []).add(hour);
+    }
 
-        var sectionDetails = conflictingSections
-            .map((s) => '${s.courseCode}-${s.sectionId}')
-            .join(', ');
-        var dayEnum = DayOfWeek.values.firstWhere(
-          (d) => d.toString() == day,
-          orElse: () => DayOfWeek.M,
-        );
-        var dayName = getDayName(dayEnum);
-
-        warnings.add(
-          ClashWarning(
-            type: ClashType.regularClass,
-            message:
-                'Class time clash on $dayName at ${TimeSlotInfo.getHourSlotName(hour)} between: $sectionDetails',
-            conflictingCourses:
-                conflictingSections.map((s) => s.courseCode).toList(),
-            severity: ClashSeverity.error,
-          ),
-        );
-      }
+    for (final (:sections, :hours) in groups.values) {
+      final names = [for (final s in sections) '${s.courseCode} ${s.sectionId}'];
+      warnings.add(
+        ClashWarning(
+          type: ClashType.regularClass,
+          message:
+              '${names.take(names.length - 1).join(', ')} and ${names.last} clash on ${_when(hours)}',
+          conflictingCourses: sections.map((s) => s.courseCode).toList(),
+          severity: ClashSeverity.error,
+        ),
+      );
     }
 
     return warnings;
+  }
+
+  /// "Mon, Wed, Fri at 9:00-9:50 AM", with days that share their hours together.
+  static String _when(Map<DayOfWeek, List<int>> hours) {
+    final byTime = <String, List<String>>{};
+    for (final day in DayOfWeek.values) {
+      final taken = [...?hours[day]]..sort();
+      final runs = <List<int>>[];
+      for (final h in taken) {
+        if (runs.isNotEmpty && runs.last.last == h - 1) {
+          runs.last.add(h);
+        } else {
+          runs.add([h]);
+        }
+      }
+      for (final run in runs) {
+        (byTime[TimeSlotInfo.getHourRangeName(run)] ??= []).add(getDayName(day, abbreviated: true));
+      }
+    }
+    return [for (final MapEntry(key: time, value: days) in byTime.entries) '${days.join(', ')} at $time'].join('; ');
   }
 
   static List<ClashWarning> _detectExamClashes(
@@ -114,7 +124,7 @@ abstract final class ScheduleClashes {
           ClashWarning(
             type: ClashType.midSemExam,
             message:
-                'MidSem exam clash on ${formatDayMonth(date)} ${TimeSlotInfo.getTimeSlotName(timeSlot, campus: campus)}',
+                'Midsem clash on ${formatDayMonth(date)} ${TimeSlotInfo.getTimeSlotName(timeSlot, campus: campus)}',
             conflictingCourses: entry.value.toList(),
             severity: ClashSeverity.error,
             examDate: date,
@@ -135,7 +145,7 @@ abstract final class ScheduleClashes {
           ClashWarning(
             type: ClashType.endSemExam,
             message:
-                'EndSem exam clash on ${formatDayMonth(date)} ${TimeSlotInfo.getTimeSlotName(timeSlot, campus: campus)}',
+                'Compre clash on ${formatDayMonth(date)} ${TimeSlotInfo.getTimeSlotName(timeSlot, campus: campus)}',
             conflictingCourses: entry.value.toList(),
             severity: ClashSeverity.error,
             examDate: date,

@@ -55,7 +55,9 @@ Future<T> retryRead<T>(
       return await attempt().timeout(AppDurations.startupReadTimeout);
     } catch (e) {
       if (!isConnectionFailure(e)) rethrow;
-      if (i == waits.length) {
+      // Known to be down already: every page waiting through its own retries
+      // only keeps the saved copy from showing.
+      if (i == waits.length || ConnectionWatch.isLost) {
         ConnectionWatch.lost();
         Error.throwWithStackTrace(e, caller);
       }
@@ -69,6 +71,8 @@ Future<T> retryRead<T>(
 abstract final class ConnectionWatch {
   static final ValueNotifier<int> recovered = ValueNotifier(0);
   static Timer? _probe;
+
+  static bool get isLost => _probe != null;
 
   static void lost() {
     // Firestore is absent in widget tests.

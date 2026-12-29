@@ -5,6 +5,7 @@ import '../services/data/cgpa_service.dart';
 import '../utils/page_transitions.dart';
 import '../utils/course_utils.dart';
 import '../widgets/common/shimmer_loading.dart';
+import '../widgets/common/short_page.dart';
 import '../services/core/cgpa_calculator_controller.dart';
 import '../services/data/auth_service.dart';
 import '../services/ui/responsive_service.dart';
@@ -34,6 +35,7 @@ import '../widgets/tutorial_service.dart';
 import '../services/core/timetable_service.dart';
 import '../widgets/cgpa/course_selection_dialog.dart';
 import '../widgets/cgpa/semester_list.dart';
+import '../widgets/common/app_tappable.dart';
 import '../widgets/cgpa/performance_sheet_preview_dialog.dart';
 import '../widgets/cgpa/grade_picker.dart';
 
@@ -124,7 +126,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           onSelect: () => _openTarget(CgpaTargetTab.retakes),
         ),
         CommandPaletteEntry(
-          label: 'CGPA Trajectory',
+          label: 'CGPA Trends',
           subtitle: 'Chart your SGPA and CGPA over time',
           icon: Icons.show_chart,
           category: CommandCategory.context,
@@ -140,7 +142,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
               ),
         ),
         CommandPaletteEntry(
-          label: 'Load required courses (CDCs)',
+          label: 'Add compulsory courses',
           subtitle: 'Auto-load compulsory courses',
           icon: Icons.school_outlined,
           category: CommandCategory.context,
@@ -197,6 +199,15 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                 child: Text(p.name, overflow: TextOverflow.ellipsis),
               ),
             const PopupMenuDivider(),
+            if (_controller.cgpaData.uniqueCourseCount > 0)
+              PopupMenuItem(
+                value: 'copy',
+                child: ListTile(
+                  leading: const Icon(Icons.copy_rounded),
+                  title: Text(active == null ? 'Copy my record, to try things' : 'Copy this profile'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
             const PopupMenuItem(
               value: 'new',
               child: ListTile(
@@ -263,19 +274,25 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       if (target == _controller.profileId) return;
       if (!await _confirmDiscardEdits()) return;
       await _controller.switchProfile(target);
-      if (mounted) setState(() => _rebuildTabController(initialIndex: 0));
+      if (mounted) setState(() => _rebuildTabController(initialIndex: _controller.latestIndex));
       return;
     }
     switch (action) {
-      case 'new':
+      case 'new' || 'copy':
+        final copy = action == 'copy';
         final name = await _askProfileName(
-          title: 'New profile',
+          title: copy ? 'Name the copy' : 'New profile',
+          initialValue: copy ? 'What-if' : null,
           confirmLabel: 'Create',
         );
         if (name == null || !await _confirmDiscardEdits()) return;
-        if (await _controller.createProfile(name)) {
-          if (mounted) setState(() => _rebuildTabController(initialIndex: 0));
-          ToastService.showSuccess('Created "$name". It starts empty.');
+        if (await _controller.createProfile(name, copy: copy)) {
+          if (mounted) setState(() => _rebuildTabController(initialIndex: _controller.latestIndex));
+          ToastService.showSuccess(
+            copy
+                ? 'You are in "$name". Your own record stays as it is.'
+                : 'Created "$name". It starts empty.',
+          );
         } else {
           ToastService.showError('Could not create the profile. Try again.');
         }
@@ -302,7 +319,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         );
         if (!ok) return;
         if (await _controller.deleteProfile()) {
-          if (mounted) setState(() => _rebuildTabController(initialIndex: 0));
+          if (mounted) setState(() => _rebuildTabController(initialIndex: _controller.latestIndex));
           ToastService.showSuccess('Deleted "$name"');
         } else {
           ToastService.showError('Could not delete the profile. Try again.');
@@ -352,7 +369,8 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     await _controller.loadData();
     if (!mounted) return;
     if (_controller.semesters.isNotEmpty) {
-      _rebuildTabController();
+      final first = _tabController.length == 0;
+      _rebuildTabController(initialIndex: first ? _controller.latestIndex : null);
     }
     if (_controller.restoredDraft) {
       ToastService.showInfo(
@@ -411,6 +429,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         builder: (_) => CourseSelectionDialog(
               timetables: allTimetables,
               semesters: _controller.semesters,
+              initialSemester: _controller.semesters[_tabController.index],
             ),
           );
 
@@ -484,7 +503,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       if (confirmed != true) return;
 
       final importResult = await _controller.importPerformanceSheetData(parsed);
-      _rebuildTabController();
+      _rebuildTabController(initialIndex: _controller.latestIndex);
 
       if (mounted) {
         if (importResult.saveSuccess && importResult.leftOut.isNotEmpty) {
@@ -545,11 +564,11 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           _showLeftOut(importedCount, leftOut);
         } else if (importedCount > 0) {
           ToastService.showSuccess(
-            'Added $importedCount CDC course${importedCount != 1 ? 's' : ''} from ${result.semester} to $semesterName',
+            'Added $importedCount compulsory course${importedCount != 1 ? 's' : ''} to $semesterName',
           );
         } else {
           ToastService.showInfo(
-            'All CDC courses from ${result.semester} already exist in $semesterName',
+            '$semesterName already has the compulsory courses of ${result.semester}',
           );
         }
       }
@@ -567,7 +586,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     required String Function(SemesterData semester) detail,
   }) {
     final semesters = [
-      for (final e in _controller.cgpaData.semesters.entries)
+      for (final e in _controller.cgpaData.orderedSemesters)
         if (e.value.courses.isNotEmpty) e,
     ];
     if (semesters.isEmpty) return;
@@ -618,9 +637,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
   void _showSemesterSGPADetails() => _showBreakdown(
     title: 'SGPA by semester',
-    total: 'CGPA ${_controller.cgpaData.cgpa.toStringAsFixed(2)}',
+    total: 'CGPA ${gradeAverage(_controller.cgpaData.cgpa)}',
     icon: Icons.analytics_outlined,
-    value: (s) => s.sgpa.toStringAsFixed(2),
+    value: (s) => gradeAverage(s.sgpa),
     detail:
         (s) =>
             s.mixesCreditBasis
@@ -716,91 +735,58 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     );
   }
 
+  /// Every semester at once, so the last is as close as the first.
+  void _pickSemester(int index) {
+    final semesters = _controller.semesters;
+    void close(VoidCallback then) {
+      Navigator.pop(context);
+      then();
+    }
+
+    AppDialog.adaptive(
+      context: context,
+      title: 'Go to semester',
+      icon: Icons.calendar_view_month_outlined,
+      content: SemesterPicker(
+        semesters: semesters,
+        data: _controller.cgpaData,
+        selected: index,
+        onSelect: (i) => close(() => _tabController.animateTo(i)),
+        onAdd: () => close(_addCustomSemester),
+        onRemove:
+            semesters.length > 1
+                ? () => close(() => _removeSemester(semesters[index]))
+                : null,
+      ),
+    );
+  }
+
   Widget _buildMobileSemesterTitle() {
     final semesters = _controller.semesters;
     if (semesters.isEmpty) return const Text('CGPA Calculator');
     final index = _tabController.index.clamp(0, semesters.length - 1);
     final current = semesters[index];
 
-    return PopupMenuButton<String>(
-      clipBehavior: Clip.antiAlias,
-      borderRadius: AppDesign.buttonBorderRadius(context),
+    return Tooltip(
       key: TutorialKeys.semesterTabs,
-      tooltip: 'Switch semester',
-      onSelected: (value) {
-        if (value == 'add') {
-          _addCustomSemester();
-          return;
-        }
-        if (value == 'remove') {
-          _removeSemester(current);
-          return;
-        }
-        final selected = int.tryParse(value);
-        if (selected == null) return;
-        _tabController.animateTo(selected);
-        setState(() {});
-      },
-      itemBuilder:
-          (context) => [
-            for (final (semesterIndex, semester) in semesters.indexed)
-              PopupMenuItem(
-                value: '$semesterIndex',
-                child: Row(
-                  children: [
-                    Icon(
-                      semesterIndex == index
-                          ? Icons.check_circle_rounded
-                          : Icons.calendar_view_month_outlined,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(semester)),
-                    if ((_controller.cgpaData.semesters[semester]?.courses ??
-                            const [])
-                        .isNotEmpty)
-                      Text(
-                        (_controller.cgpaData.semesters[semester]?.sgpa ?? 0)
-                            .toStringAsFixed(1),
-                        style: Theme.of(context).textTheme.labelMedium,
-                      ),
-                  ],
-                ),
-              ),
-            const PopupMenuDivider(),
-            const PopupMenuItem(
-              value: 'add',
-              child: ListTile(
-                dense: true,
-                leading: Icon(Icons.add_rounded),
-                title: Text('Add semester'),
-                contentPadding: EdgeInsets.zero,
+      message: 'Switch semester',
+      child: AppTappable(
+        onTap: () => _pickSemester(index),
+        borderRadius: AppDesign.buttonBorderRadius(context),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                'CGPA · $current',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            PopupMenuItem(
-              value: 'remove',
-              enabled: semesters.length > 1,
-              child: const ListTile(
-                dense: true,
-                leading: Icon(Icons.delete_outline),
-                title: Text('Remove current semester'),
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.expand_more_rounded, size: 20),
           ],
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              'CGPA · $current',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 4),
-          const Icon(Icons.expand_more_rounded, size: 20),
-        ],
+        ),
       ),
     );
   }
@@ -860,7 +846,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             PageInfoHelper.cgpaCalculator,
             key: TutorialKeys.infoCGPA,
           ),
-          IconButton(
+          if (!isMobile) IconButton(
             icon: const Icon(Icons.refresh, size: 22),
             tooltip: 'Reload data',
             onPressed: _loadData,
@@ -873,6 +859,9 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             onSelected: (value) {
               if (!_signedIn) return;
               switch (value) {
+                case 'reload':
+                  _loadData();
+                  break;
                 case 'load_cdcs':
                   _loadCDCs();
                   break;
@@ -890,7 +879,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                     value: 'load_cdcs',
                     child: ListTile(
                       leading: Icon(Icons.school_outlined),
-                      title: Text('Load required courses (CDCs)'),
+                      title: Text('Add compulsory courses'),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
@@ -910,80 +899,80 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
+                  if (isMobile)
+                    const PopupMenuItem(
+                      value: 'reload',
+                      child: ListTile(
+                        leading: Icon(Icons.refresh),
+                        title: Text('Reload data'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
                 ],
           ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: _pageInset),
-            child: Row(
-              children: [
-                _buildProfileMenu(),
-                TextButton.icon(
-                  icon: const Icon(Icons.flag_outlined, size: 18),
-                  label: const Text('Reach a target'),
-                  onPressed: _openTarget,
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.show_chart, size: 18),
-                  label: const Text('Trends'),
-                  onPressed:
-                      () => Navigator.push(
-                        context,
-                        FadeSlidePageRoute(
-                          page: CgpaTrajectoryScreen(
-                            cgpaData: _controller.cgpaData,
-                            profileId: _controller.profileId,
+      body: ShortPage(
+        minHeight: 420,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.symmetric(horizontal: _pageInset),
+              child: Row(
+                children: [
+                  _buildProfileMenu(),
+                  TextButton.icon(
+                    icon: isMobile ? null : const Icon(Icons.flag_outlined, size: 18),
+                    label: const Text('Reach a target'),
+                    onPressed: _openTarget,
+                  ),
+                  TextButton.icon(
+                    icon: isMobile ? null : const Icon(Icons.show_chart, size: 18),
+                    label: const Text('Trends'),
+                    onPressed:
+                        () => Navigator.push(
+                          context,
+                          FadeSlidePageRoute(
+                            page: CgpaTrajectoryScreen(
+                              cgpaData: _controller.cgpaData,
+                              profileId: _controller.profileId,
+                            ),
                           ),
                         ),
-                      ),
-                ),
-                if (_signedIn) ...[
-                  TextButton.icon(
-                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                    label: const Text('Import PDF'),
-                    onPressed: _importFromPerformanceSheet,
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.school_outlined, size: 18),
-                    label: const Text('Load CDCs'),
-                    onPressed: _loadCDCs,
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
-          _buildCGPASummary(),
-          Expanded(
-            child: isMobile
-                ? semesterPages
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        key: TutorialKeys.semesterTabs,
-                        width: 232,
-                        child: SemesterList(
-                          semesters: _controller.semesters,
-                          data: _controller.cgpaData,
-                          selected: _tabController.index,
-                          onSelect: (i) {
-                            _tabController.animateTo(i);
-                            setState(() {});
-                          },
-                          onAdd: _addCustomSemester,
-                          onRemove: _removeSemester,
+            _buildCGPASummary(),
+            Expanded(
+              child: isMobile
+                  ? semesterPages
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          key: TutorialKeys.semesterTabs,
+                          width: 232,
+                          child: SemesterList(
+                            semesters: _controller.semesters,
+                            data: _controller.cgpaData,
+                            selected: _tabController.index,
+                            onSelect: (i) {
+                              _tabController.animateTo(i);
+                              setState(() {});
+                            },
+                            onAdd: _addCustomSemester,
+                            onRemove: _removeSemester,
+                          ),
                         ),
-                      ),
-                      Expanded(child: semesterPages),
-                    ],
-                  ),
-          ),
-        ],
+                        Expanded(child: semesterPages),
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1012,7 +1001,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
               children: [
                 Text('CGPA', style: quiet),
                 Text(
-                  data.cgpa.toStringAsFixed(2),
+                  gradeAverage(data.cgpa),
                   style: theme.textTheme.displaySmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     height: 1.1,
@@ -1119,6 +1108,11 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                     icon: Icons.menu_book_outlined,
                     title: 'No courses here yet',
                     subtitle: 'Add this semester\'s courses to see its SGPA.',
+                    actionLabel: 'Add compulsory courses',
+                    actionIcon: Icons.school_outlined,
+                    onAction: _loadCDCs,
+                    secondaryLabel: 'Import from a timetable',
+                    onSecondary: _importCoursesFromTimetable,
                   )
                   : ListView(
                     padding: EdgeInsets.fromLTRB(side, 4, side, 8),
@@ -1176,7 +1170,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
-          value.toStringAsFixed(2),
+          gradeAverage(value),
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -1198,7 +1192,8 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                 ),
                 Text(
                   '${_courseCount(semester)}, '
-                  '${semester.totalCredits.toStringAsFixed(0)} $_creditWord',
+                  '${semester.totalCredits.toStringAsFixed(0)} $_creditWord'
+                  '${semester.courses.any((c) => c.grade == null) ? ' graded' : ''}',
                   style: quiet,
                 ),
               ],
@@ -1223,6 +1218,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
     final n = course.credits;
     final credits = wholeOrDecimal(n);
     final unit = course.isInCreditHours ? 'credit hour' : 'unit';
+    final isMobile = ResponsiveService.isMobile(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
       child: Row(
@@ -1257,10 +1253,14 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           ),
           const SizedBox(width: 12),
           SizedBox(
-            width: 164,
+            width: isMobile ? MediaQuery.textScalerOf(context).scale(92) : 164,
             child: GradePicker(
+              compact: isMobile,
               value: course.grade,
-              grades: normal ? CGPAService.normalGrades : CGPAService.atcGrades,
+              grades:
+                  normal && !_controller.isGoodOrPoor(course.courseCode)
+                      ? CGPAService.normalGrades
+                      : CGPAService.atcGrades,
               onChanged: (g) => _controller.updateGrade(semesterName, index, g),
             ),
           ),
@@ -1268,8 +1268,11 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             icon: const Icon(Icons.close_rounded, size: 18),
             color: scheme.onSurfaceVariant,
             tooltip: 'Remove course',
-            onPressed:
-                () => _controller.removeCourseFromSemester(semesterName, index),
+            onPressed: () {
+              final undo = _controller.removeCourseFromSemester(semesterName, index);
+              ToastService.showInfo('Removed ${course.courseCode}',
+                  actionLabel: 'Undo', onAction: undo);
+            },
           ),
         ],
       ),

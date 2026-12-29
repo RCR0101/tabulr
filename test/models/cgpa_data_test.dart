@@ -5,8 +5,6 @@ import 'package:timetable_maker/constants/app_constants.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
 import 'package:timetable_maker/models/course_type.dart';
 
-import '../helpers/test_reporter.dart';
-
 CourseEntry _entry(String code, double credits, String grade, {CourseType type = CourseType.normal}) {
   return CourseEntry(
     courseCode: code,
@@ -771,34 +769,11 @@ void main() {
   // -- Property tests -- Random inputs from a fixed seed, checked against an
   // independent oracle.
 
-  final results = <Map<String, dynamic>>[];
-  void record(String name, bool passed, int ms, [String? error]) {
-    results.add({
-      'name': name,
-      'status': passed ? 'pass' : 'fail',
-      'duration_ms': ms,
-      if (error != null) 'error': error,
-    });
-  }
-
-  tearDownAll(() async {
-    await TestReporter.reportTestResults('cgpa_data', results);
-  });
-
   void property(String name, void Function(int trial, Random r) body,
       {int trials = 500}) {
     test(name, () {
-      final sw = Stopwatch()..start();
-      try {
-        for (var i = 0; i < trials; i++) {
-          body(i, Random(0xC69A + i));
-        }
-        sw.stop();
-        record(name, true, sw.elapsedMilliseconds);
-      } catch (e) {
-        sw.stop();
-        record(name, false, sw.elapsedMilliseconds, e.toString());
-        rethrow;
+      for (var i = 0; i < trials; i++) {
+        body(i, Random(0xC69A + i));
       }
     });
   }
@@ -965,8 +940,6 @@ void main() {
     });
   });
 }
-
-
 
 // ── Independent oracle data (hardcoded, not imported from product code) ──────
 
