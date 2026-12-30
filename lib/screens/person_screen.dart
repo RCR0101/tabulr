@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import '../utils/page_info_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -88,7 +89,7 @@ class _PersonScreenState extends State<PersonScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_directory, _history]),
+    listenable: Listenable.merge([_directory, _history, StudentFeatures.instance]),
     builder: (context, _) {
       final key = _history.history.keyOf(widget.name);
       final professor =
@@ -253,7 +254,7 @@ class _PersonScreenState extends State<PersonScreen> {
           phone,
           onTap: () => launchUrl(Uri.parse('tel:$phone')),
         ),
-      Align(
+      if (StudentFeature.chamberSuggestions.enabled) Align(
         alignment: AlignmentDirectional.centerStart,
         child: TextButton.icon(
           onPressed: () => _suggestChamber(professor),
@@ -323,6 +324,10 @@ class _PersonScreenState extends State<PersonScreen> {
       return;
     }
     try {
+      if (!StudentFeature.chamberSuggestions.enabled) {
+        ToastService.showInfo('Chamber corrections are paused.');
+        return;
+      }
       await _directory.suggestChamber(professor, value, email: email);
       ToastService.showSuccess('Thanks! An admin will check it.');
     } catch (_) {

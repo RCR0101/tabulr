@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import '../widgets/common/app_button_styles.dart';
 import 'dart:async';
 import '../utils/course_search.dart';
@@ -96,7 +97,7 @@ class ElectivesScreen extends StatefulWidget {
 }
 
 class _ElectivesScreenState extends State<ElectivesScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WatchStudentFeatures {
   // `late final` because these services touch Firebase on construction; first
   // use is inside _loadInitialData's guard.
   late final _disciplineService = DisciplineElectivesService();
@@ -864,7 +865,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   /// How much of this pool the degree still needs. Silent while the page is
   /// showing a branch other than the student's own.
   Widget _progressNote(BuildContext context) {
-    final p = _progress;
+    final p = StudentFeature.audit.enabled ? _progress : null;
     final req = p?.electiveReq;
     if (p == null ||
         req == null ||

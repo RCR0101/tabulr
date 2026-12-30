@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import '../widgets/common/app_button_styles.dart';
 import 'dart:async';
 import '../utils/datetime_utils.dart';
@@ -57,7 +58,7 @@ class CourseAnnouncementsScreen extends StatefulWidget {
       _CourseAnnouncementsScreenState();
 }
 
-class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
+class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> with WatchStudentFeatures {
   late final CourseAnnouncementService _announcementService =
       CourseAnnouncementService();
   late final TimetableService _timetableService = TimetableService();
@@ -85,7 +86,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
     CommandPaletteActions.register(
       DrawerScreen.announcements,
       () => [
-        if (_selectedTimetable != null)
+        if (_participating && _selectedTimetable != null)
           CommandPaletteEntry(
             label: 'Post announcement',
             subtitle: 'Share a class update or quiz change',
@@ -283,7 +284,15 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
 
   // ── Dialog launchers ──────────────────────────────────────────────────
 
+  bool get _participating => StudentFeatures.instance.allows(
+    StudentFeature.updates,
+    CourseAnnouncementsScreen.announcementsStreamForTest == null
+        ? _announcementService.userCampus()
+        : _selectedTimetable?.campus.code,
+  );
+
   void _showPostDialog() {
+    if (!_participating) return;
     final courseSections = _getCoursesSectionsMap();
     if (courseSections.isEmpty) {
       ToastService.showError('No courses in selected timetable');
@@ -309,6 +318,10 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
           confidence,
         ) async {
           try {
+            if (!_participating) {
+              ToastService.showInfo('Posting is paused for your campus.');
+              return false;
+            }
             await _announcementService.postAnnouncement(
               title: title,
               description: description,
@@ -476,7 +489,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
         ],
       ),
       floatingActionButton:
-          _selectedTimetable != null
+          _participating && _selectedTimetable != null
               ? FloatingActionButton(
                 onPressed: _showPostDialog,
                 heroTag: 'announcements_post',
@@ -486,7 +499,9 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               : null,
       body: Column(
         children: [
-          if (_currentUserRep?.isSuspended == true)
+          if (!_participating)
+            const Padding(padding: EdgeInsets.all(12), child: Text('Posts and reactions are paused for your campus. You can still report an update.'))
+          else if (_currentUserRep?.isSuspended == true)
             _buildSuspensionBanner(theme),
           _buildTimetablePicker(theme),
           Expanded(child: _buildBody(theme)),
@@ -739,7 +754,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
                   _showExpired
                       ? 'No updates for your courses yet'
                       : 'Nothing coming up for your courses',
-              subtitle: 'Heard about a quiz or a room change? Post it with +.',
+              subtitle: _participating ? 'Heard about a quiz or a room change? Post it with +.' : 'No updates for your courses.',
             ),
           ),
         ],
@@ -1122,6 +1137,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   }
 
   Widget _buildActionRow(CourseAnnouncement announcement, bool isAuthor) {
+    if (!_participating) return const SizedBox.shrink();
     final id = announcement.id;
     final state = _userStates[id] ?? const AnnouncementUserState();
     final verdict = state.verification?.type;

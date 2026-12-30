@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import 'common/app_button_styles.dart';
 import '../services/ui/native_share.dart';
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
@@ -40,7 +41,7 @@ class ShareTimetableDialog extends StatefulWidget {
   State<ShareTimetableDialog> createState() => _ShareTimetableDialogState();
 }
 
-class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
+class _ShareTimetableDialogState extends State<ShareTimetableDialog> with WatchStudentFeatures {
   late String _code = widget.timetable.shareId!;
 
   /// The link opens something. Until then it isn't shown.
@@ -129,6 +130,11 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if (!StudentFeature.sharing.enabled) {
+      return AppDialogFrame(title: 'Sharing paused',
+        content: const Text('Manage existing links from My timetables.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))]);
+    }
     final scheme = Theme.of(context).colorScheme;
     return AppDialogFrame(
       title: 'Share timetable',
@@ -237,7 +243,15 @@ class ImportTimetableDialog extends StatefulWidget {
   State<ImportTimetableDialog> createState() => _ImportTimetableDialogState();
 }
 
-class _ImportTimetableDialogState extends State<ImportTimetableDialog> {
+class _ImportTimetableDialogState extends State<ImportTimetableDialog> with WatchStudentFeatures {
+  @override
+  void featuresChanged() {
+    if (!StudentFeature.links.enabled && _preview != null && !_preview!.code.contains('.')) {
+      _preview = null;
+      _error = 'Shared links are paused.';
+    }
+    super.featuresChanged();
+  }
   final _controller = TextEditingController();
   final _name = TextEditingController();
   bool _isLoading = false;

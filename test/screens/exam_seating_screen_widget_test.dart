@@ -1,3 +1,4 @@
+import 'package:timetable_maker/services/data/student_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/screens/exam_seating_screen.dart';
@@ -39,6 +40,15 @@ void main() {
 
       expect(find.text('Room C-101'), findsOneWidget);
       expect(find.text('IDs 2022A7PS0001H to 2022A7PS0999H'), findsOneWidget);
+      final access = StudentFeatures.instance;
+      addTearDown(() => access.apply(null));
+      access.apply({'seating_goa_off': true});
+      await tester.pumpAndSettle();
+      expect(find.text('Room C-101'), findsOneWidget);
+      access.apply({'seating_hyderabad_off': true});
+      await tester.pumpAndSettle();
+      expect(find.text('Room C-101'), findsNothing);
+      expect(find.textContaining('official seating notice'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

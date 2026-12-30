@@ -1,3 +1,4 @@
+import 'package:timetable_maker/services/data/student_features.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -138,6 +139,14 @@ void main() {
       });
       await http.runWithClient(() async {
         await tester.pumpWidget(const MaterialApp(home: AcadDrivesScreen()));
+        await _settle(tester);
+        final access = StudentFeatures.instance;
+        addTearDown(() => access.apply(null));
+        access.apply({'drive_submissions_off': true, 'drive_files_off': true});
+        await _settle(tester);
+        expect(find.text('Share a drive'), findsNothing);
+        expect(find.textContaining('File access is paused'), findsOneWidget);
+        access.apply(null);
         await _settle(tester);
         await tester.tap(find.text('Share a drive').first);
         await _settle(tester);

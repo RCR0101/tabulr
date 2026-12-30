@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
@@ -20,7 +21,7 @@ class _SharingOptions extends StatefulWidget {
   State<_SharingOptions> createState() => _SharingState();
 }
 
-class _SharingState extends State<_SharingOptions> {
+class _SharingState extends State<_SharingOptions> with WatchStudentFeatures {
   final days = DayOfWeek.values.toSet();
   final links = <SharedLink>[];
   int duration = 7;
@@ -54,6 +55,9 @@ class _SharingState extends State<_SharingOptions> {
   Widget build(BuildContext context) => AppDialogFrame(
     title: 'Share your week',
     content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (!StudentFeature.sharing.enabled)
+        const Text('New shares are temporarily paused.')
+      else ...[
       RadioGroup<bool>(groupValue: full, onChanged: busy ? (_) {} : (v) => setState(() => full = v!),
         child: const Column(children: [
           RadioListTile(value: false, title: Text('Availability only'),
@@ -91,6 +95,7 @@ class _SharingState extends State<_SharingOptions> {
           ]);
         }),
       ],
+      ],
       TextButton.icon(
         icon: const Icon(Icons.link_rounded),
         onPressed: busy ? null : () async {
@@ -103,7 +108,7 @@ class _SharingState extends State<_SharingOptions> {
     ]),
     actions: [
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
-      FilledButton(onPressed: busy ? null : full ? () => Navigator.pop(context,true)
+      if (StudentFeature.sharing.enabled) FilledButton(onPressed: busy ? null : full ? () => Navigator.pop(context,true)
           : days.isEmpty ? null : () => change(),
           child: Text(full ? 'Share full week' : 'Create private link')),
     ],

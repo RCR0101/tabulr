@@ -1,3 +1,4 @@
+import '../data/student_features.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show FieldValue;
@@ -233,10 +234,16 @@ class CalendarController extends ChangeNotifier {
     unawaited(_loadAcademicEvents());
   }
 
+  void clearSeating() {
+    _exams = [];
+    examRooms = {};
+    notifyListeners();
+  }
+
   void _resolveExamRooms() {
     final id = studentId ?? '';
     examRooms = {};
-    if (id.isEmpty) return;
+    if (id.isEmpty || !StudentFeature.seating.enabled) return;
     for (final s in selected?.selectedSections ?? const <SelectedSection>[]) {
       // One paper can be shared by several course codes.
       final exam =

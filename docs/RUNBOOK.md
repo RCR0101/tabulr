@@ -56,7 +56,18 @@ In this order:
    ```
    See `scripts/acad-drives/README.md`.
 
+   **Before releasing the file and MCP workers with publication checks**, rebuild
+   the index with the updated crawler. In **Acad Drives sync**, run `review-index`,
+   check the totals and pending deletions, then run `publish-index` on the same
+   revision. These modes skip the Google Drive sync. Verify that both private manifests exist
+   and that the published course and file counts look right. The workers refuse
+   downloads or text reads when their manifest is unavailable. See the
+   [student data access review](student-data-access.md) for release checks.
+
 ## During the semester
+
+- **Student features.** [How to pause and restore features](student-feature-controls.md) covers sharing, downloads, submissions and the campus controls for seating, Updates and Degree Audit. A localhost admin session using the normal Firebase configuration can change the live settings.
+- **Registration and ERP.** Under **Admin → Student features**, Registration mode defaults to on and Connect to ERP defaults to off for students across campuses. Admins keep both on supported devices. Hiding Registration also hides the reader without changing its setting. Open student sessions stop checks when they receive the change. Marks and backups remain saved. These controls apply to Tabulr. See the [reader setup guide](../extensions/erp-reader/README.md) for installation and local testing.
 
 - **Timetable changes.** The Timetable Division posts "Timetable changes-N" PDFs
   on the LMS front page. `poll_upstream` checks every Monday (or now, via **Check now** on Data freshness) and queues them

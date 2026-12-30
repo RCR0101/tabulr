@@ -1,3 +1,4 @@
+import 'student_features.dart';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -8,7 +9,6 @@ import 'campus_service.dart';
 import 'config_service.dart';
 import 'course_data_service.dart';
 import '../../constants/app_constants.dart';
-import 'server_reads.dart';
 
 class SharedTimetableData {
   final String code;
@@ -127,6 +127,7 @@ class TimetableSharingService {
 
   // A different device may have revoked this saved timetable's old link.
   Future<String> publish(Timetable week) async {
+    if (!StudentFeature.sharing.enabled) throw StateError('Sharing is paused');
     final ref = _firestore.collection(FirestoreCollections.sharedTimetables).doc(week.shareId!);
     final previous = await ref.get(const GetOptions(source: Source.server));
     final code = previous.data()?['revoked'] == true ? generateShareId() : ref.id;
@@ -138,6 +139,7 @@ class TimetableSharingService {
       .collection(FirestoreCollections.sharedTimetables).doc(code).set({'revoked': true});
 
   Future<String> revokeAndReshare(Timetable timetable) async {
+    if (!StudentFeature.sharing.enabled) throw StateError('Sharing is paused');
     final shares = _firestore.collection(FirestoreCollections.sharedTimetables);
     final batch = _firestore.batch();
     if (timetable.shareId != null) {
@@ -275,9 +277,11 @@ class TimetableSharingService {
       CourseDataService().fetchCourses,
     );
     if (picks != null) return picks;
+    if (!StudentFeature.links.enabled) throw const FormatException('Shared links are paused.');
     final trimmed = _sanitizeCode(code);
     if (trimmed.isEmpty) return null;
-    final doc = await _firestore.collection(FirestoreCollections.sharedTimetables).doc(trimmed).read();
+    final doc = await _firestore.collection(FirestoreCollections.sharedTimetables).doc(trimmed).get(const GetOptions(source: Source.server));
+    if (!StudentFeature.links.enabled) throw const FormatException('Shared links are paused.');
     if (!doc.exists) return null;
 
     final data = doc.data()!;

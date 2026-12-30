@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import '../widgets/common/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
@@ -60,7 +61,7 @@ class ExamSeatingScreen extends StatefulWidget {
   State<ExamSeatingScreen> createState() => _ExamSeatingScreenState();
 }
 
-class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
+class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudentFeatures {
   ExamSeatingService? _examSeatingService;
   TimetableService? _timetableService;
 
@@ -87,6 +88,23 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
   /// The campus [_allExams] is for.
   Campus? _loadedCampus;
+  bool _seatingOn = StudentFeature.seating.enabled;
+  int _roomRequest = 0;
+
+  @override
+  void featuresChanged() {
+    super.featuresChanged();
+    if (_seatingOn == StudentFeature.seating.enabled) return;
+    _seatingOn = StudentFeature.seating.enabled;
+    _roomRequest++;
+    if (!_seatingOn) {
+      _searchResults.clear();
+      _allExams = [];
+      _examService.forgetAccount();
+    } else {
+      _reloadExamData();
+    }
+  }
 
   /// [TimetableService.listStamp] when the plan was filled in.
   String? _filledStamp;
@@ -105,7 +123,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     }
     CommandPaletteActions.register(
       DrawerScreen.examSeating,
-      () => [
+      () => !StudentFeature.seating.enabled ? [] : [
         CommandPaletteEntry(
           label: 'Import from timetable',
           subtitle: 'Add courses from one of your timetables',
@@ -164,10 +182,16 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   /// just handed back the same in-memory list, so a fixed upload never showed.
   Future<void> _reloadExamData() async {
     await _examService.invalidateCache();
-    await _loadExamData();
+    if (mounted) await _loadExamData();
   }
 
   Future<void> _loadExamData() async {
+    _seatingOn = StudentFeature.seating.enabled;
+    final request = ++_roomRequest;
+    if (!_seatingOn) {
+      _loadedCampus = CampusService.currentCampus;
+      return;
+    }
     // Saved state is restored once; on a reload it would re-add courses the
     // user removed and overwrite an ID they're still typing.
     final firstLoad = !_idListenerAttached;
@@ -184,7 +208,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       exams = await _examService.fetchAllExamSeating();
       savedData = firstLoad ? await _examService.loadUserData() : null;
     } catch (_) {
-      if (!mounted || _loadedCampus != campus) return;
+      if (!mounted || request != _roomRequest || _loadedCampus != campus) return;
       setState(() {
         _isLoading = false;
         _loadFailed = true;
@@ -197,7 +221,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     final profile = await ProfileService().load();
 
     // A newer load, for the campus they have switched to since, will finish.
-    if (!mounted || _loadedCampus != campus) return;
+    if (!mounted || request != _roomRequest || _loadedCampus != campus) return;
     setState(() {
       _allExams = exams;
       _isLoading = false;
@@ -206,7 +230,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       for (var i = 0; i < _selectedCourses.length; i++) {
         final code = _selectedCourses[i].courseCode;
         final fresh = exams.where((e) => e.courseCode == code).firstOrNull;
-        if (fresh != null) _selectedCourses[i] = fresh;
+        _selectedCourses[i] = fresh ?? ExamSeating(courseCode: code, examDate: '', rooms: []);
       }
       if (_searchResults.isNotEmpty) _findRooms();
 
@@ -432,6 +456,14 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!StudentFeature.seating.enabled) {
+      return Scaffold(
+        appBar: AppDesign.appBar(context, title: 'Exam Seating'),
+        body: EmptyStateWidget(icon: Icons.event_seat_outlined,
+          title: 'Room assignments are paused for ${CampusService.currentCampusDisplayName}',
+          subtitle: 'Check the official seating notice. Exam dates are still on your calendar.'),
+      );
+    }
     if (_isLoading) {
       return Scaffold(
         appBar: AppDesign.appBar(context, title: 'Exam Seating'),

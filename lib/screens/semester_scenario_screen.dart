@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
@@ -56,7 +57,8 @@ class SemesterScenarioScreen extends StatefulWidget {
   State<SemesterScenarioScreen> createState() => _ScenarioState();
 }
 
-class _ScenarioState extends State<SemesterScenarioScreen> {
+class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeatures {
+  LoadedDegreeAudit? get _audit => StudentFeature.audit.enabled ? widget.audit : null;
   static const _contentWidth = 820.0;
   static const _gutter = 16.0;
   late List<List<String>> terms = copyTerms(widget.original);
@@ -213,7 +215,7 @@ class _ScenarioState extends State<SemesterScenarioScreen> {
         terms: rows.take(through(rows)).toList(),
         courses: widget.courses,
         actual: widget.actual,
-        audit: widget.audit,
+        audit: _audit,
         grades: trial ? grades : const {},
       );
   String score(double? v) => v?.toStringAsFixed(2) ?? '—';
@@ -362,19 +364,19 @@ class _ScenarioState extends State<SemesterScenarioScreen> {
                           'DEL',
                           before.degree!.delUnitsCleared,
                           d.delUnitsCleared,
-                          widget.audit?.electiveReq?.totalDelUnitsMin,
+                          _audit?.electiveReq?.totalDelUnitsMin,
                         ),
                         (
                           'HUEL',
                           before.degree!.huelUnitsCleared,
                           d.huelUnitsCleared,
-                          widget.audit?.electiveReq?.huelUnitsMin,
+                          _audit?.electiveReq?.huelUnitsMin,
                         ),
                         (
                           'OPEL',
                           before.degree!.opelUnitsCleared,
                           d.opelUnitsCleared,
-                          widget.audit?.electiveReq?.opelUnitsMin,
+                          _audit?.electiveReq?.opelUnitsMin,
                         ),
                       ])
                         Padding(
@@ -421,7 +423,7 @@ class _ScenarioState extends State<SemesterScenarioScreen> {
                             )
                           else if (d.total > 0)
                             const Text('Core coursework covered'),
-                          if (widget.audit?.electiveReq case final req?)
+                          if (_audit?.electiveReq case final req?)
                             for (final pool in ElectivePool.values)
                               Text(
                                 '${pool.short} · ${electivesLeft(pool, d, req)}',
@@ -602,7 +604,7 @@ class _ScenarioState extends State<SemesterScenarioScreen> {
     ),
   );
   String? _pool(String code) {
-    final audit = widget.audit;
+    final audit = _audit;
     if (audit == null) return null;
     final key = normalizeCourseCode(code);
     if (audit.dels.map(normalizeCourseCode).contains(key)) return 'DEL';

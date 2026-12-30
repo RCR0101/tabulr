@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../screens/acad_drives_screen.dart';
@@ -31,10 +32,14 @@ void openPapers(BuildContext context, String code) {
 }
 
 bool canLookUpExamRoom(Course course, String campus) =>
-    nextExam(course, campus) != null && campus == CampusService.campusId &&
+    StudentFeature.seating.enabled && nextExam(course, campus) != null && campus == CampusService.campusId &&
     AppDestinations.of(DrawerScreen.examSeating).isVisible;
 
 Future<void> openExamRoom(BuildContext context, String code, String campus) async {
+  if (!StudentFeature.seating.enabled) {
+    ToastService.showInfo('Check the official seating notice.');
+    return;
+  }
   try {
     await seating.loadLibrary();
     if (!context.mounted || CampusService.campusId != campus || !isSignedIn()) return;
@@ -60,10 +65,12 @@ class CourseExamActions extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium),
       ],
       Wrap(children: [
-        if (canLookUpExamRoom(course, campus)) TextButton.icon(
+        if (next != null && campus == CampusService.campusId)
+          ListenableBuilder(listenable: StudentFeatures.instance,
+            builder: (_, _) => !canLookUpExamRoom(course, campus) ? const SizedBox.shrink() : TextButton.icon(
           icon: const Icon(Icons.event_seat_outlined, size: 16),
           label: const Text('Exam room'),
-          onPressed: () => openExamRoom(context, course.courseCode, campus)),
+          onPressed: () => openExamRoom(context, course.courseCode, campus))),
         if (AppDestinations.of(DrawerScreen.acadDrives).isVisible)
           TextButton.icon(icon: const Icon(Icons.article_outlined, size: 16),
             label: const Text('Past papers'), onPressed: () => openPapers(context, course.courseCode)),

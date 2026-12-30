@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import 'package:flutter/material.dart';
 import '../models/timetable.dart';
 import '../services/data/auth_service.dart';
@@ -24,7 +25,7 @@ class _Links extends StatefulWidget {
   State<_Links> createState() => _LinksState();
 }
 
-class _LinksState extends State<_Links> {
+class _LinksState extends State<_Links> with WatchStudentFeatures {
   late final uid = AuthService().currentUser?.uid;
   late Future<List<SharedLink>> links = SharedLink.load(widget.plans);
   bool busy = false;
@@ -97,7 +98,8 @@ class _LinksState extends State<_Links> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IconButton(
+                        if (link.kind == LinkKind.calendar || StudentFeature.links.enabled)
+                          IconButton(
                           icon: const Icon(Icons.copy_rounded),
                           tooltip: 'Copy link',
                           onPressed:

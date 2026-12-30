@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import '../utils/design_constants.dart';
 import 'dart:async';
 
@@ -51,13 +52,14 @@ class _CampusPlan extends StatefulWidget {
   State<_CampusPlan> createState() => _SemesterPlanState();
 }
 
-class _SemesterPlanState extends State<_CampusPlan> {
+class _SemesterPlanState extends State<_CampusPlan> with WatchStudentFeatures {
   final store = StudentStore.current();
   final catalog = CoursesMasterService();
   final terms = <List<String>>[];
   final courses = <String, CourseMasterEntry>{};
   final offered = <String, String>{};
-  LoadedDegreeAudit? audit;
+  LoadedDegreeAudit? _loadedAudit;
+  LoadedDegreeAudit? get audit => StudentFeature.audit.enabled ? _loadedAudit : null;
   AcademicRecord record = AcademicRecord.empty;
   List<CoursePrerequisites>? prereqs;
   bool loading = true;
@@ -218,11 +220,11 @@ class _SemesterPlanState extends State<_CampusPlan> {
           .catchError((_) {}),
       () async {
         try {
-          audit = await loadDegreeAudit();
+          _loadedAudit = await loadDegreeAudit();
         } catch (_) {
-          audit = null;
+          _loadedAudit = null;
         }
-        record = audit?.record ?? await AcademicRecordService().load();
+        record = _loadedAudit?.record ?? await AcademicRecordService().load();
       }(),
       () async {
         try {

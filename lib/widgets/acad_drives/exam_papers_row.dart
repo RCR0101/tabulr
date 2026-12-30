@@ -1,3 +1,4 @@
+import '../../services/data/student_features.dart';
 import '../common/app_action_row.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -75,7 +76,7 @@ class ExamPapersRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (kIsWeb && papers != null)
+            if (kIsWeb && StudentFeature.zip.enabled && papers != null)
               IconButton(
                 onPressed: onSave,
                 icon: const Icon(Icons.download_rounded, size: 20),

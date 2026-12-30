@@ -1,3 +1,4 @@
+import '../../services/data/student_features.dart';
 import '../../utils/design_constants.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +20,10 @@ class DriveDownload {
   bool get busy => _busy;
 
   Future<void> start(BuildContext context, String name, DriveZip zip) async {
+    if (!StudentFeature.zip.enabled) {
+      ToastService.showInfo('Bulk downloads are paused.');
+      return;
+    }
     if (!kIsWeb) {
       ToastService.showError('Mass download is only available on web');
       return;
@@ -40,7 +45,7 @@ class DriveDownload {
         dismissible: false,
         builder: (_) => _Progress(name: name, zip: zip, service: service),
       );
-      if (!context.mounted || zip.cancelled) return;
+      if (!context.mounted || zip.cancelled || !StudentFeature.zip.enabled) return;
       if (zip.fetched == 0 && zip.failures.isNotEmpty) {
         ToastService.showError(
           'None of the ${zip.failures.length} files could be downloaded',
@@ -119,9 +124,25 @@ class _ProgressState extends State<_Progress> {
   @override
   void initState() {
     super.initState();
+    StudentFeatures.instance.addListener(_checkAccess);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _run();
+      if (!mounted) return;
+      _checkAccess();
+      if (!widget.zip.cancelled) _run();
     });
+  }
+
+  void _checkAccess() {
+    if (StudentFeature.zip.enabled || widget.zip.cancelled) return;
+    widget.zip.cancelled = true;
+    _finish(null);
+    ToastService.showInfo('Bulk downloads are paused.');
+  }
+
+  @override
+  void dispose() {
+    StudentFeatures.instance.removeListener(_checkAccess);
+    super.dispose();
   }
 
   Future<void> _run() async {

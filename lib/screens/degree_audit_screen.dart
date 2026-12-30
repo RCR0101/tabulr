@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import 'package:flutter/material.dart';
 import '../models/academic_record.dart';
 import '../models/elective_requirements.dart';
@@ -34,7 +35,19 @@ class DegreeAuditScreen extends StatefulWidget {
   State<DegreeAuditScreen> createState() => _DegreeAuditScreenState();
 }
 
-class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
+class _DegreeAuditScreenState extends State<DegreeAuditScreen> with WatchStudentFeatures {
+  bool _active = StudentFeature.audit.enabled;
+  int _request = 0;
+
+  @override
+  void featuresChanged() {
+    if (_active == StudentFeature.audit.enabled) return;
+    _active = StudentFeature.audit.enabled;
+    _request++;
+    if (_active) _reload();
+    super.featuresChanged();
+  }
+
   bool _loading = true;
   bool _failed = false;
   String? _branch; // resolved primary branch, for the "set your branch" prompt
@@ -58,8 +71,8 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
-    CommandPaletteActions.registerTool(AppTool.degreeAudit, () => [
+    if (_active) _load();
+    CommandPaletteActions.registerTool(AppTool.degreeAudit, () => !_active ? [] : [
       CommandPaletteEntry(
         label: 'Filter: All core courses',
         subtitle: _statusFilter == null ? 'Current filter' : 'Clear status filter',
@@ -123,21 +136,24 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
   }
 
   Future<void> _load() async {
+    if (!_active) return;
+    final request = ++_request;
     LoadedDegreeAudit? result;
     try {
       result = await loadDegreeAudit();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _loading = false;
         _failed = true;
       });
       return;
     }
+    if (!mounted || request != _request) return;
     final loaded = result;
     _failed = false;
     if (loaded == null) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _loading = false;
         _branch = null;
@@ -154,7 +170,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
           _loadCurrent(),
         ).wait;
 
-    if (!mounted) return;
+    if (!mounted || request != _request) return;
     setState(() {
       _loading = false;
       _branch = loaded.primaryBranch;
@@ -269,6 +285,13 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!StudentFeature.audit.enabled) {
+      return Scaffold(
+        appBar: AppDesign.appBar(context, title: 'Degree Audit'),
+        body: const Center(child: Padding(padding: EdgeInsets.all(24),
+          child: Text('Degree Audit is paused for this campus. Check the official curriculum. Your academic record and semester plans are unchanged.'))),
+      );
+    }
     return Scaffold(
       appBar: AppDesign.appBar(
         context,

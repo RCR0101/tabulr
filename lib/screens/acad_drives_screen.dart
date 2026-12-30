@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import '../widgets/common/app_button_styles.dart';
 import '../widgets/common/app_sort_button.dart';
 import '../widgets/common/section_header.dart';
@@ -72,7 +73,7 @@ class AcadDrivesScreen extends StatefulWidget {
   State<AcadDrivesScreen> createState() => _AcadDrivesScreenState();
 }
 
-class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
+class _AcadDrivesScreenState extends State<AcadDrivesScreen> with WatchStudentFeatures {
   String? _selectedCourse;
   bool _showingBookmarks = false;
   Map<String, String> _selectedDriveLinks = {};
@@ -147,7 +148,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
     CommandPaletteActions.register(
       DrawerScreen.acadDrives,
       () => [
-        CommandPaletteEntry(
+        if (StudentFeature.driveSubmissions.enabled) CommandPaletteEntry(
           label: 'Submit Drive link',
           subtitle: 'Submit a new academic resource link',
           icon: Icons.add_link,
@@ -397,11 +398,12 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   (String, String, Set<String>)? _matches;
   Set<String> get _inside => switch (_matches) {
     (final code, final query, final ids)
-        when code == _selectedCourse && query == _searchQuery => ids,
+        when StudentFeature.files.enabled && code == _selectedCourse && query == _searchQuery => ids,
     _ => const <String>{},
   };
 
   Future<void> _searchInside() async {
+    if (!StudentFeature.files.enabled) return;
     final code = _selectedCourse;
     final query = _searchQuery;
     if (code == null || code == unsortedCourseCode || query.trim().length < 3) {
@@ -438,7 +440,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   (Object, List<AcadFile>)? _filesMemo;
 
   Future<void> _openFile(AcadFile file, String type) async {
-    if (kIsWeb) {
+    if (kIsWeb && StudentFeature.files.enabled) {
       final url = type == 'drive' ? file.driveLink : file.url;
       if (url != null) {
         // Awaited only when it has to be: some browsers block a tab that opens
@@ -446,7 +448,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         if (type != 'drive' && !AcadDrivesService.hasFreshToken) {
           await _drivesService.ensureFileToken();
         }
-        web_utils.openUrl(AcadDrivesService.withToken(url));
+        if (mounted && StudentFeature.files.enabled) web_utils.openUrl(AcadDrivesService.withToken(url));
       } else {
         ToastService.showError('File URL not available');
       }
@@ -457,7 +459,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
 
   /// Every recent paper and solution for one exam, in a zip to keep offline.
   Future<void> _saveExamPack(String code, String exam) async {
-    if (_downloads.busy) return;
+    if (_downloads.busy || !StudentFeature.zip.enabled) return;
     final AcadCourseFiles course;
     try {
       course = await _drivesService.fetchCourseFiles(code);
@@ -515,6 +517,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
   }
 
   Future<void> _showSubmitDialog() async {
+    if (!StudentFeature.driveSubmissions.enabled) return;
     if (!AuthService().isBitsAccount) {
       ToastService.showInfo('Sign in with your BITS email to submit a drive link.');
       return;
@@ -577,7 +580,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
         _showingBookmarks
             ? 'Search saved files'
             : _selectedCourse != null
-            ? 'Search names and text in $_selectedCourse'
+            ? StudentFeature.files.enabled ? 'Search names and text in $_selectedCourse' : 'Search file names'
             : 'Search courses, e.g. CS F111 or Chemistry';
     final search = Semantics(
       key: TutorialKeys.acadDrivesSearch,
@@ -606,7 +609,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
             const SizedBox(width: 10),
             _savedButton(),
             const SizedBox(width: 8),
-            share,
+            if (StudentFeature.driveSubmissions.enabled) share,
           ],
         ),
       );
@@ -624,7 +627,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               children: [
                 Expanded(child: _savedButton()),
                 const SizedBox(width: 8),
-                Expanded(child: share),
+                if (StudentFeature.driveSubmissions.enabled) Expanded(child: share),
               ],
             ),
           ],
@@ -689,6 +692,8 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               child: Column(
                 children: [
                   _buildSearchBar(mobile),
+                  if (!StudentFeature.files.enabled)
+                    const Padding(padding: EdgeInsets.all(8), child: Text('File access is paused. You can browse listings, save bookmarks and report files.')),
                   Expanded(
                     child: _buildContent(wide),
                   ),
@@ -818,7 +823,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                     summary,
                     style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                   ),
-                  if (ask != null)
+                  if (ask != null && StudentFeature.driveSubmissions.enabled)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Wrap(
@@ -974,9 +979,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       message = DriveMessage(
         icon: Icons.folder_off_outlined,
         title: 'No files for $code yet',
-        body:
+        body: !StudentFeature.driveSubmissions.enabled ? 'Check back later.' :
             'If you have notes or past papers for this course, share your Google Drive folder. It shows up here once it has been checked.',
-        action: FilledButton.tonalIcon(
+        action: !StudentFeature.driveSubmissions.enabled ? null : FilledButton.tonalIcon(
           onPressed: _showSubmitDialog,
           icon: const Icon(Icons.add_link_rounded, size: 18),
           label: const Text('Share a drive'),
@@ -1077,7 +1082,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
       showDrive: showDrive,
       examShown: examShown,
       onOpen: (type) => _openFile(file, type),
-      onOpenSolution: solution == null ? null : () => _openFile(solution, 'download'),
+      onOpenSolution: solution == null || !StudentFeature.files.enabled ? null : () => _openFile(solution, 'download'),
       mentions:
           _searchQuery.isNotEmpty &&
                   !_showingBookmarks &&
@@ -1174,7 +1179,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                     style: text.titleMedium,
                   ),
                 ),
-                if (kIsWeb)
+                if (kIsWeb && StudentFeature.zip.enabled)
                   IconButton(
                     onPressed: () {
                       final tree = FolderTree();
@@ -1308,14 +1313,14 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
                 ],
               ),
             ),
-            if (driveLink != null)
+            if (driveLink != null && StudentFeature.files.enabled)
               IconButton(
                 onPressed: () => launchUrl(Uri.parse(driveLink)),
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
                 tooltip: 'Open this drive in Google Drive',
                 visualDensity: VisualDensity.compact,
               ),
-            if (kIsWeb)
+            if (kIsWeb && StudentFeature.zip.enabled)
               IconButton(
                 onPressed: () => _downloadAsZip(drive.name, drive.tree),
                 icon: const Icon(Icons.download_rounded, size: 18),
@@ -1369,7 +1374,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> {
               '${tree.totalFileCount} file${tree.totalFileCount == 1 ? '' : 's'}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
             ),
-            if (kIsWeb)
+            if (kIsWeb && StudentFeature.zip.enabled)
               IconButton(
                 onPressed: () => _downloadAsZip(name, tree),
                 icon: const Icon(Icons.download_rounded, size: 16),

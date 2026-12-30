@@ -1,3 +1,5 @@
+import '../services/data/student_features.dart';
+import '../services/data/exam_seating_service.dart';
 import 'dart:math' show max, min;
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -50,13 +52,24 @@ class CalendarScreen extends StatefulWidget {
   State<CalendarScreen> createState() => _CalendarScreenState();
 }
 
-class _CalendarScreenState extends State<CalendarScreen> {
+class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatures {
   final ProfessorService _professorService = ProfessorService();
   final ConfigService _config = ConfigService();
   late final CalendarController _calendar = CalendarController(widget.source)
     ..addListener(_changed);
 
   int _mobileDayIndex = calendarDayIndex(DateTime.now()); // 0=Mon, 5=Sat
+
+  bool _seatingOn = StudentFeature.seating.enabled;
+  @override
+  void featuresChanged() {
+    final enabled = StudentFeature.seating.enabled;
+    if (enabled == _seatingOn) return;
+    _seatingOn = enabled;
+    ExamSeatingService().forgetAccount();
+    _calendar.clearSeating();
+    if (enabled) unawaited(_calendar.load());
+  }
 
   void _changed() {
     if (mounted) setState(() {});
@@ -1174,11 +1187,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
           if (item.subtitle.isNotEmpty)
             _detailRow(Icons.info_outline_rounded, item.subtitle, theme),
           if (item.examRoom != null)
-            _detailRow(
-              Icons.meeting_room_outlined,
-              'Room ${item.examRoom}',
-              theme,
-            ),
+            ListenableBuilder(listenable: StudentFeatures.instance,
+              builder: (_, _) => StudentFeature.seating.enabled
+                ? _detailRow(Icons.meeting_room_outlined, 'Room ${item.examRoom}', theme)
+                : const Text('Check the official seating notice.')),
           if (item.instructor != null)
             _detailRow(Icons.person_outline_rounded, item.instructor!, theme),
           if (item.type == CalendarItemType.classSlot)

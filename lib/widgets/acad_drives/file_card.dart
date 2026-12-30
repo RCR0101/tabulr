@@ -1,3 +1,4 @@
+import '../../services/data/student_features.dart';
 import '../common/app_action_row.dart';
 import 'drive_style.dart';
 import 'package:flutter/material.dart';
@@ -48,8 +49,8 @@ class FileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final hasDriveLink = file.driveLink != null;
-    final hasDownloadUrl = file.url != null;
+    final hasDriveLink = StudentFeature.files.enabled && file.driveLink != null;
+    final hasDownloadUrl = StudentFeature.files.enabled && file.url != null;
     final primaryAction =
         hasDownloadUrl
             ? 'download'

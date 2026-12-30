@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import '../services/data/student_plan_sync.dart';
 import '../widgets/plan_sync_status.dart';
 import 'dart:convert';
@@ -78,7 +79,7 @@ class FreeSlotFinderScreen extends StatefulWidget {
   State<FreeSlotFinderScreen> createState() => _FreeSlotFinderScreenState();
 }
 
-class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
+class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchStudentFeatures {
   final TimetableService _timetableService = TimetableService();
   final AuthService _authService = AuthService();
   final CalendarPrefsService _calendarPrefsService = CalendarPrefsService();
@@ -130,9 +131,18 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
     super.dispose();
   }
 
+  @override
+  void featuresChanged() {
+    if (!StudentFeature.links.enabled && _sources.any((s) => s.hosted)) {
+      _sources.removeWhere((s) => s.hosted);
+      _clearSelection();
+    }
+    super.featuresChanged();
+  }
+
   void _registerPaletteActions() {
     CommandPaletteActions.register(DrawerScreen.freeSlotFinder, () => [
-      CommandPaletteEntry(
+      if (StudentFeature.links.enabled) CommandPaletteEntry(
         label: 'Add from code',
         subtitle: "Add a friend's timetable using their code",
         icon: Icons.download,
@@ -296,6 +306,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   }
 
   void _appendGroup(List<_SlotSource> group, {bool replace = false}) {
+    if (!StudentFeature.links.enabled && group.any((s) => s.hosted)) return;
     _clearSelection();
     setState(() {
       if (replace) _sources.clear();
@@ -465,7 +476,9 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (_alone) ...[_buildInvite(), const SizedBox(height: 16)],
+                      if (!StudentFeature.links.enabled)
+                        const Text('Shared links are paused. You can still compare your own timetables.')
+                      else if (_alone) ...[_buildInvite(), const SizedBox(height: 16)],
                       _buildSourceSelector(scheme),
                       const SizedBox(height: 16),
                       if (_sources.isNotEmpty) ...[
@@ -552,7 +565,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                     onPressed: () => _addMyTimetable(tt),
                   ),
               // Above, and larger, until there is someone to meet.
-              if (!_alone) ...[
+              if (!_alone && StudentFeature.links.enabled) ...[
                 ActionChip(
                   avatar: Icon(Icons.person_add_alt_1_rounded, size: 16, color: scheme.primary),
                   label: const Text('Add a friend'),
@@ -736,5 +749,7 @@ class _SlotSource {
   final Color color;
 
   final String kind;
+  // Assistant-generated plans contain the selections in the URL.
+  bool get hosted => kind != 'mine' && !id.contains('.');
   _SlotSource({this.kind = "share", required this.id, required this.name, required this.busySlots, required this.color});
 }

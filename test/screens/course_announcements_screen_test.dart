@@ -1,3 +1,4 @@
+import 'package:timetable_maker/services/data/student_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -62,6 +63,24 @@ void main() {
         createdAt: DateTime.now(),
         disputeState: dispute,
       );
+
+  testWidgets('campus pause leaves updates and reporting available', (tester) async {
+    final access = StudentFeatures.instance;
+    addTearDown(() => access.apply(null));
+    await open(tester, updates: [update()]);
+    access.apply({'updates_goa_off': true});
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Post announcement'), findsOneWidget);
+    access.apply({'updates_hyderabad_off': true});
+    await tester.pumpAndSettle();
+    expect(find.text('Quiz on Friday'), findsOneWidget);
+    expect(find.byTooltip('Post announcement'), findsNothing);
+    expect(find.text('Helpful'), findsNothing);
+    expect(find.byTooltip('More for this update'), findsOneWidget);
+    access.apply(null);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Post announcement'), findsOneWidget);
+  });
 
   testWidgets('an update that could not be posted keeps what was typed', (tester) async {
     await open(tester);

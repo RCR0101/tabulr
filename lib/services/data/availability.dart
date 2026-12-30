@@ -1,3 +1,4 @@
+import 'student_features.dart';
 import '../../utils/app_routes.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/course.dart';
@@ -45,6 +46,7 @@ abstract final class Availability {
   }
 
   static Future<String> publish(Timetable tt, Set<DayOfWeek> days, DateTime until) async {
+    if (!StudentFeature.sharing.enabled) throw StateError('Sharing is paused');
     final code = 'a-${TimetableSharingService().generateShareId()}';
     await _doc(code).set({
       'ownerId': AuthService().currentUser!.uid,
@@ -57,7 +59,9 @@ abstract final class Availability {
   static Future<void> revoke(String code) => _doc(code).delete();
 
   static Future<Set<String>> read(String code) async {
+    if (!StudentFeature.links.enabled) throw const FormatException('Shared links are paused.');
     final data = (await _doc(code).get(const GetOptions(source: Source.server))).data();
+    if (!StudentFeature.links.enabled) throw const FormatException('Shared links are paused.');
     if (data == null || !(data['expiresAt'] as Timestamp).toDate().isAfter(DateTime.now())) {
       throw const FormatException('Link expired');
     }

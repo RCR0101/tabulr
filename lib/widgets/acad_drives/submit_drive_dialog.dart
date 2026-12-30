@@ -1,3 +1,4 @@
+import '../../services/data/student_features.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/acad_resource_type.dart';
@@ -39,6 +40,10 @@ class _SubmitDriveDialogState extends State<SubmitDriveDialog> {
 
   Future<void> _submit() async {
     if (_sending) return;
+    if (!StudentFeature.driveSubmissions.enabled) {
+      ToastService.showInfo('Drive submissions are paused.');
+      return;
+    }
     final link = widget.link.text.trim();
     final title = widget.title.text.trim();
     final contributor = widget.contributor.text.trim();
