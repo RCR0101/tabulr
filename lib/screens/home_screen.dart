@@ -1,5 +1,7 @@
 import '../widgets/common/app_button_styles.dart';
 import '../widgets/availability_dialog.dart';
+import '../widgets/timetable/week_tip.dart';
+import '../utils/missing_course.dart';
 import '../widgets/timetable/week_tools.dart';
 import '../widgets/timetable/course_palette.dart';
 import '../services/core/registration.dart';
@@ -483,6 +485,26 @@ class HomeScreenState extends State<HomeScreen> {
         : CourseUtils.filterOutSectionless(courses);
   }
 
+  /// Bumped to rebuild the filters after they are cleared from outside.
+  int _filtersReset = 0;
+
+  WhenNoCourses? _whyNoCourses(VoidCallback? onPanelChanged) {
+    final tt = currentTimetable;
+    if (tt == null || tt.availableCourses.isEmpty || coursesInBasis.isNotEmpty) return null;
+    return whenNoCourses(
+      query: _lastSearch,
+      filters: _lastFilters,
+      running: tt.availableCourses,
+      basis: creditBasis,
+      pools: _electivePools,
+      show: (filters) {
+        _filtersReset++;
+        onSearchChanged(_lastSearch, filters);
+        onPanelChanged?.call();
+      },
+    );
+  }
+
   /// Drops every course counted in [basis] — the escape hatch from a timetable
   /// holding both units and credit hours.
   Future<void> removeAllInBasis(CreditBasis basis) async {
@@ -817,8 +839,8 @@ class HomeScreenState extends State<HomeScreen> {
                 _buildCreditBasisNotice(),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                  child: SearchFilterWidget(
-                    key: TutorialKeys.courseSearch,
+                  child: KeyedSubtree(key: TutorialKeys.courseSearch, child: SearchFilterWidget(
+                    key: ValueKey(_filtersReset),
                     searchFocus: _searchFocus,
                     initialQuery: _lastSearch,
                     initialFilters: _lastFilters,
@@ -827,7 +849,7 @@ class HomeScreenState extends State<HomeScreen> {
                       onPanelChanged?.call();
                     },
                     hasBranch: hasBranchForPools,
-                  ),
+                  )),
                 ),
               ]),
             ),
@@ -838,6 +860,7 @@ class HomeScreenState extends State<HomeScreen> {
               builder: (context, avoid, _) => CoursesTabWidget(
               avoid: avoid,
               courses: coursesInBasis,
+              whenEmpty: _whyNoCourses(onPanelChanged),
               allCourses: tt.availableCourses,
               selectedSections: tt.selectedSections,
               record: _academicRecord,
@@ -954,6 +977,8 @@ class HomeScreenState extends State<HomeScreen> {
               )),
             )),
                 // Outside the RepaintBoundary, so exports never include it.
+                if (tt.selectedSections.isNotEmpty)
+                  const Positioned(left: 12, right: 12, bottom: 10, child: WeekTip()),
                 if (tt.selectedSections.isEmpty)
                   Center(
                     child: SingleChildScrollView(

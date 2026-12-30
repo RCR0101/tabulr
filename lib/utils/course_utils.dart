@@ -1,4 +1,4 @@
-import '../constants/course_nicknames.dart';
+import 'course_search.dart';
 import 'name_utils.dart';
 import '../models/course.dart';
 import '../models/elective_pool.dart';
@@ -23,36 +23,22 @@ class CourseUtils {
         '';
   }
 
-  /// Matches each word separately, so "programming computer" finds "Computer
-  /// Programming". Code matches come first because callers cap the list.
+  /// As [courseMatches], instructors included, or the nearest spellings when
+  /// that finds nothing. Code matches come first because callers cap the list.
   static List<Course> searchCourses(List<Course> courses, String query) {
-    final terms = query
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((t) => t.isNotEmpty)
-        .toList();
-    if (terms.isEmpty) return courses;
-
-    final flatQuery = terms.join();
-    // "ml" and "dsa": what students call them.
-    final nicknamed = courseNicknames[terms.join(' ')];
+    if (query.trim().isEmpty) return courses;
+    final flatQuery = searchTerms(query).join();
     final hits = <({int rank, int order, Course course})>[];
-
-    for (var i = 0; i < courses.length; i++) {
-      final course = courses[i];
-      final code = course.courseCode.toLowerCase();
-      // Includes the code without its space, so "csf111" matches. Instructors
-      // are only checked when needed.
-      final flatCode = code.replaceAll(' ', '');
-      final title = course.courseTitle.toLowerCase();
-      final quickHaystack = '$code $flatCode $title';
-      if (!terms.every(quickHaystack.contains) &&
-          !(nicknamed?.containsKey(course.courseCode) ?? false)) {
-        final fullHaystack =
-            '$quickHaystack ${course.sections.map((s) => s.instructor.toLowerCase()).join(' ')}';
-        if (!terms.every(fullHaystack.contains)) continue;
+    for (final (i, course) in courses.indexed) {
+      if (!courseMatches(
+        course.courseCode,
+        course.courseTitle,
+        query,
+        also: () => course.sections.map((s) => s.instructor).join(' '),
+      )) {
+        continue;
       }
-
+      final flatCode = course.courseCode.toLowerCase().replaceAll(' ', '');
       hits.add((
         rank: flatCode == flatQuery
             ? 0
@@ -62,6 +48,12 @@ class CourseUtils {
         order: i,
         course: course,
       ));
+    }
+    if (hits.isEmpty) {
+      return [
+        for (final c in courses)
+          if (courseNearlyMatches(c.courseCode, c.courseTitle, query)) c,
+      ];
     }
 
     // List.sort isn't stable, so `order` carries the caller's ordering

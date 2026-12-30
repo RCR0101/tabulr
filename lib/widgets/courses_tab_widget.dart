@@ -55,7 +55,11 @@ class CoursesTabWidget extends StatefulWidget {
     this.creditBasis = CreditBasis.units,
     this.onRemoveBasis,
     this.onTrimToFit,
+    this.whenEmpty,
   }) : allCourses = allCourses ?? courses;
+
+  /// As [CourseListWidget.whenEmpty], for the Catalog tab.
+  final ({String title, String detail, String? action, VoidCallback? onAction})? whenEmpty;
 
   @override
   State<CoursesTabWidget> createState() => _CoursesTabWidgetState();
@@ -402,6 +406,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
               CourseListWidget(
                 courses: widget.courses,
                 catalog: widget.allCourses,
+                whenEmpty: widget.whenEmpty,
                 selectedSections: widget.selectedSections,
                 onSectionToggle: widget.onSectionToggle,
                 record: widget.record,

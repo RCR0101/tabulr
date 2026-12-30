@@ -72,7 +72,11 @@ class CourseListWidget extends StatelessWidget {
     this.allowSectionClash = false,
     this.avoid = const {},
     this.creditBasis,
+    this.whenEmpty,
   });
+
+  /// What to say when [courses] is empty, and a button that helps.
+  final ({String title, String detail, String? action, VoidCallback? onAction})? whenEmpty;
 
   late final Set<String> _selectedKeys = {
     for (final s in selectedSections) '${s.courseCode}|${s.sectionId}',
@@ -331,6 +335,8 @@ class CourseListWidget extends StatelessWidget {
 
     if (displayCourses.isEmpty) {
       return Center(
+        child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -341,17 +347,27 @@ class CourseListWidget extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              showOnlySelected ? 'No courses selected' : 'No courses found',
+              showOnlySelected ? 'No courses selected' : whenEmpty?.title ?? 'No courses found',
+              textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, color: AppDesign.muted(context)),
             ),
             const SizedBox(height: 8),
             Text(
               showOnlySelected
                   ? 'Use Catalog to add courses'
-                  : 'Try adjusting your search criteria',
+                  : whenEmpty?.detail ?? 'Try adjusting your search criteria',
+              textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: AppDesign.muted(context)),
             ),
+            if (!showOnlySelected && whenEmpty?.onAction != null) ...[
+              const SizedBox(height: 12),
+              FilledButton.tonal(
+                onPressed: whenEmpty!.onAction,
+                child: Text(whenEmpty!.action!),
+              ),
+            ],
           ],
+        ),
         ),
       );
     }
