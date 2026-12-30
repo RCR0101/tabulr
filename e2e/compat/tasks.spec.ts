@@ -136,7 +136,7 @@ test('the calendar can be synced from its own page', async ({ page, user, isMobi
   await tap(page, /^Sync to my calendar$/);
   await seen(page, /^Rooms, timings, holidays/);
   // Google's phone app cannot add one, so an Android phone is told what to do instead.
-  await seen(page, info.project.name === 'Android' ? /^Send the link to a computer/ : /^Apple Calendar/);
+  await seen(page, /^(Android|WhatsApp)$/.test(info.project.name) ? /^Send the link to a computer/ : /^Apple Calendar/);
   await expect.poll(async () => (await docs('calendar_feeds')).filter((d) => d.owner === `${user}H`).map((d) => d.timetableId)).toEqual(['t1']);
   await tap(page, /^Turn off link$/);
   await expect.poll(async () => (await docs('calendar_feeds')).filter((d) => d.owner === `${user}H`).length).toBe(0);
