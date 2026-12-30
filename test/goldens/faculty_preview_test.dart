@@ -115,7 +115,9 @@ void main() {
         expect(find.textContaining('Asha Rao'), findsOneWidget);
         // No chamber, so listed only when asked for.
         expect(find.text('Vikram Sen'), findsNothing);
-        await tester.tap(find.text('Everyone'));
+        await tester.ensureVisible(find.text('Everyone'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Everyone'));
         await tester.pumpAndSettle();
         expect(find.text('Vikram Sen'), findsOneWidget);
         expect(find.text('2 people'), findsOneWidget);
@@ -182,6 +184,8 @@ void main() {
     expect(find.text('Has a chamber'), findsNothing);
     expect(find.text('Asha Rao'), findsOneWidget);
     expect(find.text('Vikram Sen'), findsNothing);
+    await tester.ensureVisible(find.text('Everyone'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Everyone'));
     await tester.pumpAndSettle();
     expect(find.text('Vikram Sen'), findsOneWidget);

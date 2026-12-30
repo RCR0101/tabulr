@@ -23,7 +23,6 @@ import '../services/data/course_history_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../utils/course_code.dart';
 import '../utils/page_info_helper.dart';
-import '../widgets/app_tools.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_notice.dart';
 import '../widgets/semester_course_picker.dart';
@@ -182,25 +181,6 @@ class _SemesterPlanState extends State<_CampusPlan> {
       return;
     }
     await change(() => _apply(SemesterPlan.pack(result.terms)));
-  }
-
-  Future<void> _openTool(AppTool tool) async {
-    await AppTools.of(tool).pushOn(Navigator.of(context));
-    if (!mounted ||
-        tool != AppTool.degreeAudit ||
-        store.synced(plan.key) != null) {
-      return;
-    }
-    final current = revision;
-    final rows = await store.list(plan.key);
-    if (mounted &&
-        current == revision &&
-        !listEquals(rows, SemesterPlan.pack(terms))) {
-      setState(() {
-        undo.clear();
-        _apply(rows);
-      });
-    }
   }
 
   Future<void> load() async {
@@ -518,12 +498,6 @@ class _SemesterPlanState extends State<_CampusPlan> {
                       label: 'Compulsory courses (${unplanned.length})',
                       icon: Icons.auto_awesome_outlined,
                       run: suggest,
-                    ),
-                  for (final tool in [AppTool.degreeAudit, AppTool.minors])
-                    (
-                      label: AppTools.of(tool).label,
-                      icon: AppTools.of(tool).icon,
-                      run: () => _openTool(tool),
                     ),
                 ],
               ),

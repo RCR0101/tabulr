@@ -255,7 +255,17 @@ class _CourseScreenState extends State<CourseScreen> {
     context,
     title: widget.code,
     accent: widget.accent,
-    info: PageInfoHelper.infoButton(context, PageInfoHelper.course),
+    info: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Copy course code',
+          icon: const Icon(Icons.copy_outlined, size: 18),
+          onPressed: () => ToastService.copy(widget.code, 'Course code copied'),
+        ),
+        PageInfoHelper.infoButton(context, PageInfoHelper.course),
+      ],
+    ),
         onClose: widget.onClose,
     onBack: widget.onBack,
     body: _body(context),
@@ -379,8 +389,6 @@ class _CourseScreenState extends State<CourseScreen> {
                   color: running ? AppDesign.success(context) : null,
                 ),
               CourseRecordBadge(record: _record, courseCode: widget.code),
-              IconButton(tooltip: 'Copy course code', icon: const Icon(Icons.copy_outlined, size: 17),
-                  onPressed: () => ToastService.copy(widget.code, 'Course code copied')),
             ],
           ),
           if (_signedIn) ...[

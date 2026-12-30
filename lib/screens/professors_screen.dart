@@ -27,6 +27,7 @@ import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/details_panel.dart';
 import 'person_screen.dart';
+import '../widgets/common/sideways_row.dart';
 
 enum _Sort {
   name('Name A–Z'),
@@ -385,21 +386,24 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
             );
           }),
           const SizedBox(height: 10),
+          SidewaysRow.of([
+            // Everyone early: it is how to find someone the first choice leaves out.
+            for (final s in const [_Show.chamber, _Show.everyone, _Show.teaching])
+              if (_choices.contains(s)) ChoiceChip(
+                label: Text(s.label),
+                selected: !_onlyFavorites && _showing == s,
+                showCheckmark: false,
+                onSelected: (_) => setState(() { _onlyFavorites = false; _show = s; }),
+              ),
+            FilterChip(selected: _onlyFavorites, label: const Text('Starred'),
+              onSelected: (v) => setState(() => _onlyFavorites = v)),
+          ]),
+          const SizedBox(height: 4),
           Wrap(
             spacing: 12,
-            runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (mobile) _campusSelector(),
-              FilterChip(selected: _onlyFavorites, label: const Text('Starred'),
-                onSelected: (v) => setState(() => _onlyFavorites = v)),
-              for (final s in _choices)
-                ChoiceChip(
-                  label: Text(s.label),
-                  selected: !_onlyFavorites && _showing == s,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() { _onlyFavorites = false; _show = s; }),
-                ),
               Text(
                 '$count ${count == 1 ? 'person' : 'people'}',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(

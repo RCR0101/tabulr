@@ -50,6 +50,7 @@ import '../utils/app_routes.dart';
 import '../widgets/app_tools.dart';
 import '../widgets/connect_ai_dialog.dart';
 import '../widgets/timetables/timetable_library_card.dart';
+import '../widgets/common/sideways_row.dart';
 
 /// [name], numbered if a timetable is already called that.
 @visibleForTesting
@@ -899,9 +900,15 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                           children: [heading, create],
                         ),
                         const SizedBox(height: 4),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(children: tools),
+                        SidewaysRow(
+                          child: TextButtonTheme(
+                            data: TextButtonThemeData(
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                              ).merge(TextButtonTheme.of(context).style),
+                            ),
+                            child: Row(children: tools),
+                          ),
                         ),
                       ],
                     );

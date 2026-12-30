@@ -4,6 +4,7 @@ import 'app_workspaces.dart';
 import 'common/tile_row.dart';
 import '../utils/area_accent.dart';
 import '../utils/design_constants.dart';
+import 'common/sideways_row.dart';
 
 /// Supplies workspace navigation to feature app bars without coupling feature
 /// screens to the outer shell.
@@ -220,8 +221,7 @@ class _WorkspaceTabsState extends State<WorkspaceTabs> {
     _last = widget.selectedId;
     return SizedBox(
       height: WorkspaceTabs.preferredHeight,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      child: SidewaysRow(
         padding: EdgeInsets.symmetric(horizontal: widget.inset),
         child: TileRow(
           selected: widget.entries.indexWhere((e) => e.id == widget.selectedId),

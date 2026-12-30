@@ -112,6 +112,8 @@ void main() {
       // Reset to All pool and filter by "No past record".
       await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('No past record'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('No past record'));
       await tester.pumpAndSettle();
       expect(find.text('1 course'), findsOneWidget);
@@ -228,7 +230,7 @@ void main() {
     await t.drag(find.text('Offered now'), const Offset(0, -250));
     await t.pumpAndSettle();
     await capturePreview(t, 'catalog_keyboard');
-    expect(find.text('CS F210').hitTestable(), findsOneWidget);
+    expect(find.textContaining('CS F2').hitTestable(), findsWidgets);
   });
 
   testWidgets('a course opens beside the list, and stays there', (

@@ -937,8 +937,14 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                   ),
                   if (_shortlist.isNotEmpty)
                     AppButton(
-                      label: 'Compare shortlist (${_shortlist.length})',
-                      icon: Icons.star_outline_rounded,
+                      // Short enough to stay beside the other on a phone: on a
+                      // line of its own it pushed the list down mid-tap.
+                      label: ResponsiveService.isMobile(context)
+                          ? 'Compare (${_shortlist.length})'
+                          : 'Compare shortlist (${_shortlist.length})',
+                      icon: ResponsiveService.isMobile(context)
+                          ? null
+                          : Icons.star_outline_rounded,
                       variant: AppButtonVariant.secondary,
                       compact: true,
                       onTap: _openShortlist,
@@ -947,24 +953,37 @@ class _ElectivesScreenState extends State<ElectivesScreen>
               ),
               const SizedBox(height: 10),
               _clashToggle(context),
-              AppSearchField(
-                controller: _search,
-                hint: 'Search ${_pool.label.toLowerCase()} by name or topic…',
-                onChanged: (v) => setState(() => state.query = v.trim()),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppSearchField(
+                      controller: _search,
+                      hint: 'Search ${_pool.label.toLowerCase()} by name or topic…',
+                      onChanged: (v) => setState(() => state.query = v.trim()),
+                    ),
+                  ),
+                  if (_shortlist.isNotEmpty || _onlyShortlist)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Tooltip(
+                        message: 'Only my shortlist',
+                        child: FilterChip(
+                          avatar: const Icon(Icons.star_rounded, size: 16),
+                          label: Text('${_shortlist.length}'),
+                          showCheckmark: false,
+                          selected: _onlyShortlist,
+                          onSelected: (on) => setState(() => _onlyShortlist = on),
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
-              if (_shortlist.isNotEmpty || _onlyShortlist)
-                FilterChip(
-                  label: const Text('Only my shortlist'),
-                  selected: _onlyShortlist,
-                  onSelected: (on) => setState(() => _onlyShortlist = on),
-                ),
               Row(
                 children: [
                   Text(
                     state.query.isEmpty
-                        ? '${results.length} ${_pool.short} course'
-                            '${results.length == 1 ? '' : 's'}'
+                        ? '${results.length} ${_onlyShortlist ? 'on your shortlist' : '${_pool.short} course${results.length == 1 ? '' : 's'}'}'
                         : '${results.length} matching "${state.query}"',
                     style: TextStyle(
                       fontSize: 12,

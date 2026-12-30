@@ -34,6 +34,7 @@ import '../widgets/common/short_page.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/details_panel.dart';
 import 'course_screen.dart';
+import '../widgets/common/sideways_row.dart';
 
 enum _CatalogOfferingFilter {
   all('Running or not'),
@@ -681,13 +682,15 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
               else
                 branch,
               if (_branch != null)
-                for (final pool in _CatalogPoolFilter.values)
-                  ChoiceChip(
-                    label: Text(pool.label),
-                    selected: _poolFilter == pool,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => _poolFilter = pool),
-                  ),
+                SidewaysRow.of([
+                  for (final pool in _CatalogPoolFilter.values)
+                    ChoiceChip(
+                      label: Text(pool.label),
+                      selected: _poolFilter == pool,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _poolFilter = pool),
+                    ),
+                ]),
             ],
           ),
           if (_poolsFailed && _branch != null && _poolFilter == _CatalogPoolFilter.all)
@@ -699,20 +702,15 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
               ),
             ),
           const SizedBox(height: AppDesign.spacingSm),
-          Wrap(
-            spacing: AppDesign.spacingSm,
-            runSpacing: AppDesign.spacingSm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final f in _CatalogOfferingFilter.values)
-                FilterChip(
-                  label: Text(f.label),
-                  selected: _offeringFilter == f,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _offeringFilter = f),
-                ),
-            ],
-          ),
+          SidewaysRow.of([
+            for (final f in _CatalogOfferingFilter.values)
+              FilterChip(
+                label: Text(f.label),
+                selected: _offeringFilter == f,
+                showCheckmark: false,
+                onSelected: (_) => setState(() => _offeringFilter = f),
+              ),
+          ]),
           const SizedBox(height: 8),
           Row(
             children: [

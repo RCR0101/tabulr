@@ -1,10 +1,11 @@
+import '../widgets/common/sideways_row.dart';
 import '../widgets/common/app_button_styles.dart';
 import '../widgets/common/app_notice.dart';
 import 'package:flutter/services.dart';
 import '../utils/page_info_helper.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, listEquals;
 import '../utils/datetime_utils.dart';
 import '../services/data/data_freshness_service.dart';
 import '../services/data/student_plan_sync.dart';
@@ -216,6 +217,11 @@ class _RegistrationState extends State<RegistrationScreen> {
     }
     companion.renderWindow(_windowData());
   }
+
+  final _fits = GlobalKey();
+
+  bool get _onPhone => MediaQuery.sizeOf(context).shortestSide < 600 &&
+      const {TargetPlatform.android, TargetPlatform.iOS}.contains(defaultTargetPlatform);
 
   Future<void> _openCompanion() async {
     String result;
@@ -435,15 +441,18 @@ class _RegistrationState extends State<RegistrationScreen> {
     }
     if ((session.simulate.contains(id) || state == 'full') &&
         _list.hasClients) {
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _list.jumpTo(0);
-      } else {
-        _list.animateTo(
-          0,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-        );
-      }
+      // To the weeks that still fit, past the summary: on a phone their button
+      // was two swipes further down. They are only built once the top is.
+      final still = MediaQuery.disableAnimationsOf(context);
+      _list.jumpTo(0);
+      await WidgetsBinding.instance.endOfFrame;
+      final fits = _fits.currentContext;
+      if (fits == null || !fits.mounted) return;
+      await Scrollable.ensureVisible(
+        fits,
+        duration: still ? Duration.zero : const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
     }
   }
 
@@ -621,7 +630,7 @@ class _RegistrationState extends State<RegistrationScreen> {
           ),
         ],
         if (session.simulate.isNotEmpty || session.blocked.isNotEmpty)
-          _alternatives(stale.isEmpty),
+          KeyedSubtree(key: _fits, child: _alternatives(stale.isEmpty)),
         if (sections.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -629,12 +638,8 @@ class _RegistrationState extends State<RegistrationScreen> {
           )
         else ...[
           SizedBox(height: wide ? 4 : 12),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              Text('Sections', style: Theme.of(context).textTheme.titleLarge),
+          SidewaysRow.of([
+              if (wide) Text('Sections', style: Theme.of(context).textTheme.titleLarge),
               // Always there: appearing after a mark, it pushed the list down.
               TextButton.icon(
                 onPressed: _writing || _undoId == null ? null : _undoMark,
@@ -652,6 +657,11 @@ class _RegistrationState extends State<RegistrationScreen> {
                   ),
                 ),
               FilterChip(
+                label: Text('Remaining (${pending.length})'),
+                selected: _pendingOnly,
+                onSelected: (value) => setState(() => _pendingOnly = value),
+              ),
+              FilterChip(
                 label: const Text('Fewest backups first'),
                 selected: _priority,
                 onSelected: (v) {
@@ -659,13 +669,7 @@ class _RegistrationState extends State<RegistrationScreen> {
                   _publish();
                 },
               ),
-              FilterChip(
-                label: Text('Remaining (${pending.length})'),
-                selected: _pendingOnly,
-                onSelected: (value) => setState(() => _pendingOnly = value),
-              ),
-            ],
-          ),
+          ]),
           const SizedBox(height: 10),
           if (_priority)
             Padding(
@@ -712,6 +716,7 @@ class _RegistrationState extends State<RegistrationScreen> {
             ),
           ),
         ],
+        if (!wide) ...[const SizedBox(height: 16), _about(context)],
       ],
     );
 
@@ -892,7 +897,14 @@ class _RegistrationState extends State<RegistrationScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(child: Text('selected')),
+                const Text('selected'),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: wide ? null : PlanSyncStatus(_marks, label: 'Progress'),
+                  ),
+                ),
                 if (done) Icon(Icons.verified_rounded, color: accent),
               ],
             ),
@@ -905,7 +917,8 @@ class _RegistrationState extends State<RegistrationScreen> {
               backgroundColor: scheme.onSurface.withAlpha(24),
             ),
             const SizedBox(height: 14),
-            if (kIsWeb && count > 0) ...[
+            // A phone has no room for a second window.
+            if (kIsWeb && count > 0 && !_onPhone) ...[
               Row(
                 children: [
                   Expanded(
@@ -940,62 +953,75 @@ class _RegistrationState extends State<RegistrationScreen> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(_hint!, style: theme.textTheme.bodySmall),
                 ),
-              const SizedBox(height: 10),
+              if (wide) const SizedBox(height: 10),
             ],
-            if (count > 0)
-              Wrap(
-                children: [
-                  TextButton.icon(
-                    onPressed:
-                        () => AppDialog.panel<void>(
-                          context: context,
-                          title: 'Practice registration',
-                          maxWidth: 600,
-                          maxHeight: 640,
-                          builder: (_) => RegistrationPractice(source: session),
-                        ),
-                    icon: const Icon(Icons.sports_esports_outlined, size: 18),
-                    label: const Text('Practise'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => reviewRegistration(context, session),
-                    icon: const Icon(Icons.fact_check_outlined, size: 18),
-                    label: const Text('Review selection'),
-                  ),
-                ],
-              ),
-            PlanSyncStatus(_marks, label: 'Progress'),
-            const SizedBox(height: 4),
-            FutureBuilder<StudentCheck>(
-              future: _catalogue,
-              builder: (_, snapshot) {
-                final check = snapshot.data;
-                final date = check?.stamp?.toLocal();
-                final status =
-                    check == null
-                        ? 'Checking catalogue…'
-                        : !check.reached
-                        ? 'Catalogue update unverified'
-                        : date == null
-                        ? 'Catalogue date unavailable'
-                        : 'Latest upload ${formatDayMonthYear(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
-                return Text(
-                  '${tt.campus.displayName} · $status',
-                  style: theme.textTheme.bodySmall,
-                );
-              },
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Register on the official portal. Tabulr can’t see live seats.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                height: 1.45,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
+            if (count > 0) Wrap(children: _prepare(context)),
+            if (wide) ...[
+              PlanSyncStatus(_marks, label: 'Progress'),
+              const SizedBox(height: 4),
+              _about(context),
+            ],
           ],
         ),
       ),
+    );
+  }
+
+  List<Widget> _prepare(BuildContext context) => [
+    TextButton.icon(
+      onPressed:
+          () => AppDialog.panel<void>(
+            context: context,
+            title: 'Practice registration',
+            maxWidth: 600,
+            maxHeight: 640,
+            builder: (_) => RegistrationPractice(source: session),
+          ),
+      icon: const Icon(Icons.sports_esports_outlined, size: 18),
+      label: const Text('Practise'),
+    ),
+    TextButton.icon(
+      onPressed: () => reviewRegistration(context, session),
+      icon: const Icon(Icons.fact_check_outlined, size: 18),
+      label: const Text('Review selection'),
+    ),
+  ];
+
+  /// How fresh the sections are, and what this page can't do.
+  Widget _about(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FutureBuilder<StudentCheck>(
+          future: _catalogue,
+          builder: (_, snapshot) {
+            final check = snapshot.data;
+            final date = check?.stamp?.toLocal();
+            final status =
+                check == null
+                    ? 'Checking catalogue…'
+                    : !check.reached
+                    ? 'Catalogue update unverified'
+                    : date == null
+                    ? 'Catalogue date unavailable'
+                    : 'Latest upload ${formatDayMonthYear(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
+            return Text(
+              '${tt.campus.displayName} · $status',
+              style: theme.textTheme.bodySmall,
+            );
+          },
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Register on the official portal. Tabulr can’t see live seats.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            height: 1.45,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 
@@ -1193,20 +1219,17 @@ class _RegistrationState extends State<RegistrationScreen> {
       tooltip: 'Copy $id',
       onPressed: () => copy(line(item)),
     );
-    final rank =
-        course == null
-            ? null
-            : IconButton(
-              tooltip: 'Rank backups for $id',
-              onPressed: () => _backups(item),
-              icon: const Icon(Icons.low_priority_rounded, size: 20),
-            );
-    // It comes with the course list, so it goes where it pushes nothing aside.
-    Widget buttons({required bool rankFirst}) => Wrap(
-      spacing: 6,
+    // Off until the course list is here, but in its place: nothing moves then.
+    final rank = IconButton(
+      tooltip: 'Rank backups for $id',
+      onPressed: course == null ? null : () => _backups(item),
+      icon: const Icon(Icons.low_priority_rounded, size: 20),
+    );
+    Widget buttons({required bool wide}) => Wrap(
+      spacing: wide ? 6 : 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (rankFirst && rank != null) rank,
+        if (wide) rank,
         _mark(
           'Selected',
           locked,
@@ -1228,13 +1251,12 @@ class _RegistrationState extends State<RegistrationScreen> {
           TextButton.icon(
             onPressed: () => update(id, 'test'),
             style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               backgroundColor: practice ? scheme.primary.withAlpha(24) : null,
             ),
             icon: const Icon(Icons.science_outlined, size: 16),
             label: const Text('What if full?'),
           ),
-        if (!rankFirst && rank != null) rank,
       ],
     );
     return LayoutBuilder(
@@ -1267,11 +1289,16 @@ class _RegistrationState extends State<RegistrationScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      Text(course?.courseTitle ?? ' ', style: secondary),
+                      Text(
+                        course?.courseTitle ?? ' ',
+                        style: secondary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ],
                   ),
                 ),
-                if (!inline) copyButton,
+                if (!inline) ...[rank, copyButton],
               ],
             ),
             if (details.isNotEmpty)
@@ -1325,7 +1352,7 @@ class _RegistrationState extends State<RegistrationScreen> {
                         constraints: BoxConstraints(
                           maxWidth: constraints.maxWidth * .49,
                         ),
-                        child: buttons(rankFirst: true),
+                        child: buttons(wide: true),
                       ),
                       copyButton,
                     ],
@@ -1335,7 +1362,7 @@ class _RegistrationState extends State<RegistrationScreen> {
                     children: [
                       info,
                       const SizedBox(height: 6),
-                      buttons(rankFirst: false),
+                      buttons(wide: false),
                     ],
                   ),
         );

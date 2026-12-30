@@ -764,7 +764,7 @@ final List<GuideSection> guideSections = [
         steps: [
           'Find electives that fit: choose how many of each you want, and get whole weeks with your core courses and no clashes.',
           'Tap Free days, Start later or any other wish to see the weeks closest to it first.',
-          'Tap the star to save an elective, then use Compare shortlist to see your saved ones side by side.',
+          'Tap the star to save an elective, then tap Compare to see your saved ones side by side.',
           'Electives that clash are hidden. Turn off the clash filter to see them and what they clash with.',
           'Before registration, open Add / Replace, choose Replace one, pick the elective and save a few backups.',
         ],
