@@ -1,5 +1,8 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:timetable_maker/models/all_course.dart';
 import 'package:timetable_maker/models/course_type.dart';
 import 'package:timetable_maker/services/parsers/performance_sheet_parser.dart';
@@ -25,201 +28,167 @@ ParsedCourseEntry _entry(String code, String? grade, {String? tag}) {
   return ParsedCourseEntry(courseCode: code, grade: grade, tag: tag);
 }
 
+/// A sheet as positioned words. Each line is `code | title | units | grade | tag`.
+List<SheetWord> _words(List<String> left, {List<String> right = const []}) {
+  const stops = [20.0, 75.0, 215.0, 236.0, 280.0];
+  return [
+    for (final (offset, lines) in [(0.0, left), (288.0, right)])
+      for (final (row, line) in lines.indexed)
+        for (final (column, cell) in line.split('|').indexed)
+          for (final m in RegExp(r'\S+').allMatches(cell.trim()))
+            (
+              text: m[0]!.replaceAll('–', '-'),
+              page: 0,
+              left: offset + stops[column] + m.start * 5.2,
+              right: offset + stops[column] + m.end * 5.2,
+              y: 60 + row * 9.25,
+              height: 7,
+            ),
+  ];
+}
+
 void main() {
-  group('extractCoursesFromChunk', () {
-    test('extracts two courses with codes, titles, units, and grades', () {
-      final chunk =
-          'BIO F101 INTRODUCTION TO BIOLOGICAL SCI 3.0 CS F111 COMPUTER PROGRAMMING 4.0 A B';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 2);
-      expect(results[0].courseCode, 'BIO F101');
-      expect(results[0].grade, 'A');
-      expect(results[1].courseCode, 'CS F111');
-      expect(results[1].grade, 'B');
-    });
-
-    test('extracts single course', () {
-      final chunk = 'CS F111 COMPUTER PROGRAMMING 4.0 A';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 1);
-      expect(results[0].courseCode, 'CS F111');
-      expect(results[0].grade, 'A');
-    });
-
-    test('extracts courses with tags', () {
-      final chunk =
-          'ECON F211 PRINCIPLES OF ECONOMICS 3.0 BITS F312 PRACTICE SCHOOL I 6.0 A HEL GD';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 2);
-      expect(results[0].courseCode, 'ECON F211');
-      expect(results[0].grade, 'A');
-      expect(results[0].tag, 'HEL');
-      expect(results[1].courseCode, 'BITS F312');
-      expect(results[1].grade, 'GD');
-      expect(results[1].tag, isNull);
-    });
-
-    test('extracts courses with DEL tag', () {
-      final chunk = 'CS F211 DATA STRUCTURES 4.0 B DEL';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 1);
-      expect(results[0].courseCode, 'CS F211');
-      expect(results[0].grade, 'B');
-      expect(results[0].tag, 'DEL');
-    });
-
-    test('extracts courses with EL tag', () {
-      final chunk = 'HSS F234 SOCIOLOGY 3.0 A- EL';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 1);
-      expect(results[0].grade, 'A-');
-      expect(results[0].tag, 'EL');
-    });
+  group('readWords', () {
+    List<(String, String?, String?)> read(List<String> lines) => [
+          for (final semester in PerformanceSheetParser.readWords(_words(lines)).semesters)
+            for (final c in semester.courses) (c.courseCode, c.grade, c.tag),
+        ];
+    const first = '  |  FIRST SEMESTER 2024-2025';
 
     test('reads 2026 codes, five-letter departments and thesis codes', () {
-      for (final code in [
-        'MATH U101',
-        'INSTR F243',
-        'BITS F421T',
-        'HSS N201T',
-        'BIO F215-1',
-      ]) {
-        final results = PerformanceSheetParser.extractCoursesFromChunk(
-          '$code SOME TITLE 3.0 A',
-        );
-        expect(results.map((r) => (r.courseCode, r.grade)), [(code, 'A')]);
+      for (final code in ['MATH U101', 'INSTR F243', 'BITS F421T', 'HSS N201T', 'BIO F215-1', 'BITS K101', 'CS G513']) {
+        expect(read([first, '$code | SOME TITLE | 3.0 | A']), [(code, 'A', null)]);
       }
+    });
+
+    test('a course with no grade yet does not take its neighbour\'s', () {
       expect(
-        PerformanceSheetParser.extractCoursesFromChunk(
-          'CS F111COMPUTER PROGRAMMING 4.0 A',
-        ).single.courseCode,
-        'CS F111',
+        read([
+          first,
+          'CS F111 | COMPUTER PROGRAMMING | 4.0 | A',
+          'CS F303 | COMPUTER NETWORKS | 4.0 | | DEL',
+          'MATH F111 | MATHEMATICS I | 3.0 | B-',
+          'MATH F113 | MATHEMATICS I | 3.0',
+        ]),
+        [('CS F111', 'A', null), ('CS F303', null, 'DEL'), ('MATH F111', 'B-', null), ('MATH F113', null, null)],
       );
     });
 
-    test('handles K-prefix course codes', () {
-      final chunk = 'BITS K101 PHYSICAL EDUCATION 0.5 A';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 1);
-      expect(results[0].courseCode, 'BITS K101');
-      expect(results[0].grade, 'A');
+    test('reads every grade and report, even the one that looks like a numeral', () {
+      for (final grade in ['A-', 'E', 'NC', 'GD', 'PR', 'W', 'I', 'GA', 'SA']) {
+        expect(read([first, 'BITS F312 | MATHEMATICS I | 6.0 | $grade | R']), [('BITS F312', grade, 'R')]);
+      }
     });
 
-    test('handles hyphenated course codes', () {
-      final chunk =
-          'BITS F101-1 THERMODYNAMICS 3.0 BITS F101-2 MECHANICS 3.0 A B';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 2);
-      expect(results[0].courseCode, 'BITS F101-1');
-      expect(results[1].courseCode, 'BITS F101-2');
+    test('keeps semesters side by side apart, whatever their lengths', () {
+      final sheet = PerformanceSheetParser.readWords(_words([
+        'Academic Year 2023 - 2024', '  |  SUMMER TERM 2024-2025', 'BITS F221 | PRACTICE SCHOOL I | 5.0 | A',
+      ], right: [
+        '', '  |  SUMMER TERM 2025-2026', 'CHEM F243 | ORGANIC CHEMISTRY II | 3.0 | A | R',
+        'EEE F214 | ELECTRONIC DEVICES | 3.0 | B- | R', 'HSS F346 | INTERNATIONAL RELATIONS | 3.0 | A | HEL',
+      ]));
+      expect([for (final s in sheet.semesters) '${s.normalizedName}: ${s.courses.join(', ')}'], [
+        'ST 1: BITS F221: A',
+        'ST 2: CHEM F243: A (R), EEE F214: B- (R), HSS F346: A (HEL)',
+      ]);
     });
 
-    test('returns empty for chunk with no course codes', () {
-      final chunk = 'SOME RANDOM TEXT WITHOUT COURSE CODES 3.0 A';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results, isEmpty);
-    });
-
-    test('returns empty for empty chunk', () {
-      final results = PerformanceSheetParser.extractCoursesFromChunk('');
-
-      expect(results, isEmpty);
-    });
-
-    test('retains courses without a matching grade as pending', () {
-      final chunk =
-          'CS F111 COMP PROG 4.0 MATH F112 MATHEMATICS I 3.0 PHY F111 PHYSICS 3.0 A B';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 3);
-      expect(results[0].courseCode, 'CS F111');
-      expect(results[0].grade, 'A');
-      expect(results[1].courseCode, 'MATH F112');
-      expect(results[1].grade, 'B');
-      expect(results[2].courseCode, 'PHY F111');
-      expect(results[2].grade, isNull);
-    });
-
-    test('handles float units without confusing them with grades', () {
-      final chunk = 'BITS K101 PHYED 0.5 A';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 1);
-      expect(results[0].grade, 'A');
-    });
-
-    test('handles minus grades correctly', () {
-      final chunk = 'CS F111 COMP PROG 4.0 A-';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 1);
-      expect(results[0].grade, 'A-');
-    });
-
-    test('handles NC grade', () {
-      final chunk = 'CS F111 COMP PROG 4.0 NC';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 1);
-      expect(results[0].grade, 'NC');
-    });
-
-    test('handles GD and PR grades', () {
-      final chunk = 'BITS F312 PS I 6.0 BITS F411 PS II 6.0 GD PR';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 2);
-      expect(results[0].grade, 'GD');
-      expect(results[1].grade, 'PR');
-    });
-
-    test('handles G-prefix course codes', () {
-      final chunk = 'CS G513 NETWORK PROGRAMMING 3.0 A';
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.length, 1);
-      expect(results[0].courseCode, 'CS G513');
-    });
-
-    test('keeps registered courses without grades', () {
-      const chunk =
-          'CS F303 CS F363 COMPUTER NETWORKS COMPILER CONSTRUCTION 4.0 3.0';
-
-      final results = PerformanceSheetParser.extractCoursesFromChunk(chunk);
-
-      expect(results.map((entry) => entry.courseCode), ['CS F303', 'CS F363']);
-      expect(results.map((entry) => entry.grade), [null, null]);
-    });
-
-    test('separates two summer columns with unequal course counts', () {
-      const data =
-          '   BITS  F221 PRACTICE SCHOOL I 5.0 A    '
-          'CHEM  F243 EEE  F214 HSS  F346 ORGANIC CHEMISTRY II '
-          'ELECTRONIC DEVICES INTERNATIONAL RELATIONS 3.0 3.0 3.0 '
-          'A B- A R R     HEL';
-
-      final chunks = PerformanceSheetParser.splitSemesterChunks(data);
-      final first = PerformanceSheetParser.extractCoursesFromChunk(chunks[0]);
-      final second = PerformanceSheetParser.extractCoursesFromChunk(chunks[1]);
-
-      expect(chunks, hasLength(2));
-      expect(first.map((entry) => entry.courseCode), ['BITS F221']);
-      expect(first.map((entry) => entry.grade), ['A']);
+    test('leaves out the courses still to do', () {
       expect(
-        second.map((entry) => entry.courseCode),
-        ['CHEM F243', 'EEE F214', 'HSS F346'],
+        read([first, 'CS F111 | COMPUTER PROGRAMMING | 4.0 | A', 'Pending Courses', ' | Year 4 Sem 2', 'CS F303 | COMPUTER NETWORKS | 4.0']),
+        [('CS F111', 'A', null)],
       );
-      expect(second.map((entry) => entry.grade), ['A', 'B-', 'A']);
-      expect(second.map((entry) => entry.tag), ['R', 'R', 'HEL']);
     });
+
+    test('says which grade it could not read', () {
+      final sheet = PerformanceSheetParser.readWords(_words([first, 'CS F111 | COMPUTER PROGRAMMING | 4.0 | Q7']));
+      expect(sheet.semesters.single.courses.single.grade, isNull);
+      expect(sheet.warnings.single, contains('CS F111'));
+    });
+
+    test('says which courses have no semester above them', () {
+      final sheet = PerformanceSheetParser.readWords(
+          _words(['CS F211 | DATA STRUCTURES | 4.0 | B', first, 'CS F111 | COMPUTER PROGRAMMING | 4.0 | A']));
+      expect(sheet.totalCourses, 1);
+      expect(sheet.warnings.single, contains('CS F211'));
+    });
+
+    test('reads years from the semesters when the year headings are missing', () {
+      final sheet = PerformanceSheetParser.readWords(_words([
+        '  |  FIRST SEMESTER 2024-25', 'CS F111 | COMPUTER PROGRAMMING | 4.0 | A',
+        '  |  FIRST SEMESTER 2025–2026', 'CS F211 | DATA STRUCTURES | 4.0 | B',
+      ]));
+      expect(sheet.semesters.map((s) => s.normalizedName), ['1-1', '2-1']);
+    });
+  });
+
+  // One sheet, saved the way different apps and printers save it.
+  group('any PDF of the sheet reads the same', () {
+    const left = [
+      'Student ID: 2024A7PS0000H', 'Name: ASHA RAO', 'CGPA: 8.25', 'Academic Year 2024 - 2025',
+      '  |  FIRST SEMESTER 2024-2025', 'Course No. | Course Title | Units | Grade | Tag',
+      'BIO F111 | GENERAL BIOLOGY | 3.0 | C-', 'BITS F110 | ENGINEERING GRAPHICS | 2.0 | A',
+      'MATH F111 | MATHEMATICS I | 3.0 | B', 'CS F303 | COMPUTER NETWORKS | 4.0 | | DEL', '',
+      'Academic Year 2025 - 2026', '  |  FIRST SEMESTER 2025-2026', 'EEE F111 | ELECTRICAL SCIENCES | 3.0 | NC | R',
+      'Pending Courses', '  |  Year 3 Sem 1', 'BITS F412 | PRACTICE SCHOOL II | 20.0',
+    ];
+    const right = [
+      '', '', '', '', '  |  SECOND SEMESTER 2024-2025', 'Course No. | Course Title | Units | Grade | Tag',
+      'CS F111 | COMPUTER PROGRAMMING | 4.0 | A-', 'HSS F234 | SOCIOLOGY | 3.0 | B- | HEL',
+    ];
+    const want = [
+      '1-1: BIO F111: C-, BITS F110: A, MATH F111: B, CS F303: Pending (DEL)',
+      '1-2: CS F111: A-, HSS F234: B- (HEL)',
+      '2-1: EEE F111: NC (R)',
+    ];
+
+    Future<void> check(
+      Size paper, {
+      double scale = 1,
+      bool letters = false,
+      bool shuffled = false,
+      bool sideways = false,
+      int before = 0,
+    }) async {
+      final document = PdfDocument()
+        ..pageSettings.size = paper
+        ..pageSettings.margins.all = 0;
+      final page = document.pages.add();
+      final font = PdfStandardFont(PdfFontFamily.helvetica, 7 * scale);
+      final words = _words(left, right: right);
+      if (shuffled) words.shuffle(math.Random(4));
+      if (sideways) {
+        page.graphics
+          ..translateTransform(paper.width, 0)
+          ..rotateTransform(90);
+      }
+      for (final w in words) {
+        double x = w.left * scale;
+        for (final piece in letters ? w.text.split('') : [w.text]) {
+          page.graphics.drawString(piece, font,
+              bounds: Rect.fromLTWH(x, w.y * scale, 0, 0));
+          x += font.measureString(piece).width;
+        }
+      }
+      final bytes = [...List.filled(before, 10), ...await document.save()];
+      document.dispose();
+
+      final sheet = await PerformanceSheetParser.parse(Uint8List.fromList(bytes));
+      expect([for (final s in sheet.semesters) '${s.normalizedName}: ${s.courses.join(', ')}'], want);
+      expect((sheet.studentId, sheet.studentName, sheet.cgpa), ('2024A7PS0000H', 'ASHA RAO', 8.25));
+      expect(sheet.warnings, isEmpty);
+    }
+
+    for (final (name, size, scale) in [
+      ('Letter', PdfPageSize.letter, 1.0), ('A4', PdfPageSize.a4, .96), ('A3', PdfPageSize.a3, 1.4),
+      ('A5', PdfPageSize.a5, .68), ('Legal', PdfPageSize.legal, 1.0),
+    ]) {
+      test('on $name', () => check(size, scale: scale));
+    }
+    test('with each letter stored alone, as Chrome does', () => check(PdfPageSize.a4, scale: .96, letters: true));
+    test('with the words stored out of order', () => check(PdfPageSize.a4, scale: .96, shuffled: true));
+    test('printed sideways', () => check(PdfPageSize.a4, scale: .9, letters: true, sideways: true));
+    test('with bytes before the PDF marker', () => check(PdfPageSize.letter, before: 7));
   });
 
   group('student metadata', () {
@@ -512,31 +481,41 @@ void main() {
   });
 
   group('parse', () {
-    test('non-PDF bytes returns warning', () async {
-      final bytes = Uint8List.fromList([0x00, 0x01, 0x02, 0x03, 0x04]);
+    Future<String> why(List<int> bytes) async {
+      final sheet = await PerformanceSheetParser.parse(Uint8List.fromList(bytes));
+      expect(sheet.semesters, isEmpty);
+      return sheet.warnings.single;
+    }
 
-      final result = await PerformanceSheetParser.parse(bytes);
-
-      expect(result.semesters, isEmpty);
-      expect(result.warnings, contains('File is not a valid PDF'));
+    test('says what is wrong with a file it cannot read', () async {
+      expect(await why([]), contains('not a PDF'));
+      expect(await why([0x25, 0x50]), contains('not a PDF'));
+      expect(await why('<!DOCTYPE html><title>Sign-in</title>'.codeUnits), contains('saved web page'));
+      expect(await why('%PDF-1.7 cut short'.codeUnits), contains('could not be opened'));
     });
 
-    test('empty bytes returns warning', () async {
-      final bytes = Uint8List(0);
+    test('tells a scan, a locked file and some other PDF apart', () async {
+      Future<List<int>> make(void Function(PdfDocument) build) async {
+        final document = PdfDocument();
+        build(document);
+        final bytes = await document.save();
+        document.dispose();
+        return bytes;
+      }
 
-      final result = await PerformanceSheetParser.parse(bytes);
-
-      expect(result.semesters, isEmpty);
-      expect(result.warnings, contains('File is not a valid PDF'));
-    });
-
-    test('bytes shorter than 4 returns warning', () async {
-      final bytes = Uint8List.fromList([0x25, 0x50]);
-
-      final result = await PerformanceSheetParser.parse(bytes);
-
-      expect(result.semesters, isEmpty);
-      expect(result.warnings, contains('File is not a valid PDF'));
+      expect(await why(await make((d) => d.pages.add())), contains('picture'));
+      expect(
+        await why(await make((d) {
+          d.security.userPassword = 'x';
+          d.pages.add();
+        })),
+        contains('locked'),
+      );
+      expect(
+        await why(await make((d) => d.pages.add().graphics
+            .drawString('Hostel fee receipt', PdfStandardFont(PdfFontFamily.helvetica, 9)))),
+        contains('does not look like'),
+      );
     });
   });
 

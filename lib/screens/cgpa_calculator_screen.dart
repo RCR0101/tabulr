@@ -454,6 +454,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
   }
 
   Future<void> _importFromPerformanceSheet() async {
+    var waiting = false;
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -474,20 +475,21 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       if (mounted) {
         AppLoadingOverlay.show(
           context,
-          message: 'Parsing Performance Sheet…',
+          message: 'Reading your performance sheet…',
         );
+        waiting = true;
       }
 
       final parsed = await PerformanceSheetParser.parse(file.bytes!);
 
       if (!mounted) return;
       Navigator.of(context).pop();
+      waiting = false;
 
       if (parsed.totalCourses == 0) {
         ErrorDialog.show(
           context,
-          'Could not find any courses in the PDF.\n'
-          '${parsed.warnings.isNotEmpty ? 'Warnings: ${parsed.warnings.join(", ")}' : ''}',
+          parsed.warnings.firstOrNull ?? 'Could not find any courses in that PDF.',
           translate: false,
         );
         return;
@@ -521,10 +523,8 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         }
       }
     } catch (e) {
-      if (mounted && Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-      }
       if (mounted) {
+        if (waiting) Navigator.of(context).pop();
         _showErrorDialog('Error importing from Performance Sheet: $e');
       }
     }

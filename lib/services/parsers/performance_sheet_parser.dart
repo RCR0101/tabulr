@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 // Deferred: about 1 MB that most sessions never need.
@@ -57,309 +58,330 @@ class ParsedPerformanceSheet {
       semesters.fold(0, (sum, sem) => sum + sem.courses.length);
 }
 
+/// A word and where it sits on its page. [y] is its middle.
+typedef SheetWord =
+    ({String text, int page, double left, double right, double y, double height});
+
+/// [name] is null for the courses still to do, which have no grades to read.
+typedef _Header = ({String? name, int page, double y, int column});
+
 class PerformanceSheetParser {
-  // 'I' is excluded: it can't be told apart from the numeral in "Mathematics
-  // I".
-  static final _validGrades = GradeConstants.allValid.difference({'I'});
+  static final _validGrades = GradeConstants.allValid;
   static const _validTags = {...GradeConstants.electiveTags, 'R'};
 
   // "CS F211", "INSTR F243", "MATH U101", "BITS F421T", "BIO F215-1".
   static final _courseCodePattern = RegExp(
-    r'([A-Z]{2,5})\s{1,3}([FGKNU]\d{3}(?:[A-Z](?![A-Za-z]))?(?:-\d)?)',
+    r'(?<![A-Z])([A-Z]{2,5})\s{0,3}([FGKNU]\d{3}(?:[A-Z](?![A-Za-z]))?(?:-\d)?)',
   );
 
-  static final _semHeaderPattern = RegExp(
-    r'(FIRST|SECOND)\s+SEMESTER\s+(\d{4})\s*-\s*(\d{4})',
+  static final _headerPattern = RegExp(
+    r'((?:FIRST|SECOND)\s+SEMESTER|SUMMER\s+TERM)\s+(\d{4})\s*-\s*(?:\d{4}|\d{2})\b',
     caseSensitive: false,
   );
 
-  static final _summerHeaderPattern = RegExp(
-    r'SUMMER\s+TERM\s+(\d{4})\s*-\s*(\d{4})',
+  static final _academicYearPattern = RegExp(
+    r'Academic\s+Year\s+(\d{4})\s*-\s*\d{2,4}',
     caseSensitive: false,
   );
 
   static final _pendingPattern = RegExp(
-    r'Pending\s+Courses',
+    r'Pending\s+Courses|Year\s+\d\s+Sem\s+\d',
     caseSensitive: false,
   );
 
-  static const _maxPdfSize = AppLimits.maxPdfSize;
-  static const _pdfMagic = [0x25, 0x50, 0x44, 0x46]; // %PDF
+  static final _number = RegExp(r'^\d+(\.\d+)?$');
 
-  static Future<ParsedPerformanceSheet> parse(Uint8List pdfBytes) async {
-    final warnings = <String>[];
-    String? studentId;
-    String? studentName;
-    double? cgpa;
-    final semesters = <ParsedSemester>[];
+  static ParsedPerformanceSheet _failed(String why) =>
+      ParsedPerformanceSheet(semesters: [], warnings: [why]);
 
-    if (pdfBytes.length < 4 ||
-        pdfBytes[0] != _pdfMagic[0] ||
-        pdfBytes[1] != _pdfMagic[1] ||
-        pdfBytes[2] != _pdfMagic[2] ||
-        pdfBytes[3] != _pdfMagic[3]) {
-      return ParsedPerformanceSheet(
-        semesters: [],
-        warnings: ['File is not a valid PDF'],
+  static Future<ParsedPerformanceSheet> parse(Uint8List file) async {
+    if (file.length > AppLimits.maxPdfSize) {
+      return _failed('That file is too large (max 10 MB).');
+    }
+    final start = String.fromCharCodes(file.take(1024));
+    // The format allows other bytes before the marker.
+    final marker = start.indexOf('%PDF');
+    if (marker < 0) {
+      return _failed(
+        RegExp(r'<!doctype|<html', caseSensitive: false).hasMatch(start)
+            ? 'That file is a saved web page, not the sheet. ERP had probably '
+                'signed you out. Sign in and download the sheet again.'
+            : 'That file is not a PDF.',
       );
     }
 
-    if (pdfBytes.length > _maxPdfSize) {
-      return ParsedPerformanceSheet(
-        semesters: [],
-        warnings: ['File is too large (max 10 MB)'],
-      );
-    }
-
+    await sf.loadLibrary();
+    final words = <SheetWord>[];
     try {
-      await sf.loadLibrary();
-      final document = sf.PdfDocument(inputBytes: pdfBytes);
-      final textExtractor = sf.PdfTextExtractor(document);
-      final fullText = textExtractor.extractText();
-      document.dispose();
-
-      final lines = fullText
-          .split('\n')
-          .map((line) => line.trim())
-          .where((line) => line.isNotEmpty)
-          .toList();
-
-      for (final line in lines.take(10)) {
-        studentId ??= extractStudentId(line);
-        if (studentName == null) {
-          final m = RegExp(r'Name:\s*([A-Z][A-Z\s]+?)(?=CGPA|ERP|\n|$)').firstMatch(line);
-          if (m != null) studentName = _sanitize(m.group(1)?.trim(), maxLen: 100);
-        }
-        if (cgpa == null) {
-          final m = RegExp(r'CGPA:\s*([\d.]+)').firstMatch(line);
-          if (m != null) {
-            final parsed = double.tryParse(m.group(1) ?? '');
-            if (parsed != null && parsed >= 0 && parsed <= 10) cgpa = parsed;
+      final document = sf.PdfDocument(
+        inputBytes: marker == 0 ? file : Uint8List.sublistView(file, marker),
+      );
+      try {
+        for (final line in sf.PdfTextExtractor(document).extractTextLines()) {
+          for (final word in line.wordCollection) {
+            final text = word.text.trim().replaceAll(RegExp('[‐‑–—−]'), '-');
+            if (text.isEmpty) continue;
+            words.add((
+              text: text,
+              page: line.pageIndex,
+              left: word.bounds.left,
+              right: word.bounds.right,
+              y: word.bounds.center.dy,
+              height: word.bounds.height,
+            ));
           }
         }
+      } finally {
+        document.dispose();
       }
-
-      final academicYears = <String>[];
-      for (final line in lines) {
-        for (final m in RegExp(r'Academic Year (\d{4})\s*-\s*(\d{4})').allMatches(line)) {
-          final year = '${m.group(1)}-${m.group(2)}';
-          if (!academicYears.contains(year)) academicYears.add(year);
-        }
-      }
-
-      int pendingCutoff = lines.length;
-      for (int i = 0; i < lines.length; i++) {
-        if (_pendingPattern.hasMatch(lines[i])) {
-          pendingCutoff = i;
-          break;
-        }
-      }
-
-      int summerCounter = 0;
-      for (int i = 0; i < pendingCutoff; i++) {
-        final line = lines[i];
-
-        if (line.startsWith('Academic Year') ||
-            line.startsWith('Completed') ||
-            line.startsWith('Performance') ||
-            line.startsWith('Count of')) {
-          continue;
-        }
-
-        final headerMatches = <RegExpMatch>[
-          ..._semHeaderPattern.allMatches(line),
-          ..._summerHeaderPattern.allMatches(line),
-        ]..sort((a, b) => a.start.compareTo(b.start));
-        final semHeaders = headerMatches.map((m) => m.group(0)!).toList();
-
-        if (semHeaders.isEmpty) continue;
-
-        // Strip headers and column headers from the data
-        String dataText = line;
-        for (final header in semHeaders) {
-          dataText = dataText.replaceFirst(header, '');
-        }
-        dataText = dataText.replaceAll(RegExp(r'Course No\.'), '');
-        dataText = dataText.replaceAll(RegExp(r'Course Title'), '');
-        dataText = dataText.replaceAll(RegExp(r'Units'), '');
-        dataText = dataText.replaceAll(RegExp(r'Grade'), '');
-        dataText = dataText.replaceAll(RegExp(r'Tag'), '');
-
-        final chunks = splitSemesterChunks(dataText);
-
-        // Keep empty/ungraded columns in place. Compacting this list used to
-        // pair a later column with an earlier header when a term had no grades.
-        final parsedChunks = chunks.map(extractCoursesFromChunk).toList();
-
-        // Assign chunks to semester headers
-        for (int h = 0; h < semHeaders.length; h++) {
-          final header = semHeaders[h];
-          final normName = normalizeSemesterName(
-            header, academicYears, summerCounter,
-          );
-          if (header.toUpperCase().contains('SUMMER')) summerCounter++;
-
-          semesters.add(ParsedSemester(
-            rawName: header,
-            normalizedName: normName,
-            courses: h < parsedChunks.length
-                ? parsedChunks[h]
-                : const <ParsedCourseEntry>[],
-          ));
-        }
-
-        // If only one header but multiple chunks (e.g., single semester line)
-        if (semHeaders.length == 1 && parsedChunks.length > 1) {
-          final allCourses = parsedChunks.expand((c) => c).toList();
-          if (semesters.isNotEmpty) {
-            semesters.last = ParsedSemester(
-              rawName: semesters.last.rawName,
-              normalizedName: semesters.last.normalizedName,
-              courses: allCourses,
-            );
-          }
-        }
-      }
-
-      final mergedSemesters = _mergeSemesterFragments(semesters);
-      semesters
-        ..clear()
-        ..addAll(mergedSemesters);
-
-      if (semesters.isEmpty) {
-        warnings.add('No semesters found in PDF');
-      }
-
-      final total = semesters.fold(0, (int s, sem) => s + sem.courses.length);
-      warnings.add('Parsed $total courses across ${semesters.length} semesters');
     } catch (e) {
-      warnings.add('Parse error: $e');
+      return _failed(
+        '$e'.contains('encrypted')
+            ? 'That PDF is locked with a password. Import the one you '
+                'downloaded from ERP.'
+            : 'That PDF could not be opened. Download the sheet from ERP again.',
+      );
+    }
+    if (words.isEmpty) {
+      return _failed(
+        'That PDF is a picture of the sheet, so there is no text to read. '
+        'Import the one you downloaded from ERP.',
+      );
+    }
+    final sheet = readWords(words);
+    if (sheet.semesters.isNotEmpty) return sheet;
+    // Printed sideways: each letter is stored alone, up or down the page.
+    for (final way in [-1, 1]) {
+      final turned = readWords([
+        for (final w in words)
+          (
+            text: w.text,
+            page: w.page,
+            left: way * w.y,
+            right: way * w.y + w.right - w.left,
+            y: -way * w.left,
+            height: w.height,
+          ),
+      ]);
+      if (turned.semesters.isNotEmpty) return turned;
+    }
+    return sheet;
+  }
+
+  /// Reads the sheet by where the words sit. Paper size, scale and the order
+  /// the words are stored in all change with whatever last saved the file.
+  @visibleForTesting
+  static ParsedPerformanceSheet readWords(List<SheetWord> words) {
+    if (words.isEmpty) return _failed('No text found.');
+    final heights = [for (final w in words) w.height]..sort();
+    final unit = heights[heights.length ~/ 2];
+    final rows = _rows(words, unit);
+    final texts = [for (final row in rows) row.map((w) => w.text).join(' ')];
+
+    String? studentId, studentName;
+    double? cgpa;
+    for (final text in texts.take(10)) {
+      studentId ??= extractStudentId(text);
+      studentName ??= _sanitize(
+        RegExp(r"\bName:\s*([A-Za-z][A-Za-z\s.'-]*?)\s*(?=CGPA|ERP|Status|$)")
+            .firstMatch(text)?.group(1),
+        maxLen: 100,
+      );
+      final value = double.tryParse(
+          RegExp(r'CGPA:\s*(\d+(?:\.\d+)?)').firstMatch(text)?.group(1) ?? '');
+      if (value != null && value <= 10) cgpa ??= value;
+    }
+
+    final codes = <(String, SheetWord)>[];
+    final names = <(RegExpMatch, SheetWord, SheetWord)>[];
+    final years = <int>{};
+    final pending = <(SheetWord, SheetWord)>[];
+    for (int i = 0; i < rows.length; i++) {
+      final row = rows[i], text = texts[i];
+      SheetWord wordAt(int offset) {
+        for (final word in row) {
+          if (offset <= word.text.length) return word;
+          offset -= word.text.length + 1;
+        }
+        return row.last;
+      }
+
+      for (final m in _academicYearPattern.allMatches(text)) {
+        years.add(int.parse(m.group(1)!));
+      }
+      for (final m in _headerPattern.allMatches(text)) {
+        years.add(int.parse(m.group(2)!));
+        names.add((m, wordAt(m.start), wordAt(m.end)));
+      }
+      for (final m in _pendingPattern.allMatches(text)) {
+        pending.add((wordAt(m.start), wordAt(m.end)));
+      }
+      for (final m in _courseCodePattern.allMatches(text)) {
+        codes.add(('${m.group(1)} ${m.group(2)}', wordAt(m.start)));
+      }
+    }
+
+    // Two semesters sit side by side. Each starts where its codes line up.
+    final columns = <double>[];
+    for (final left in [for (final c in codes) c.$2.left]..sort()) {
+      if (columns.isEmpty || left - columns.last > unit * 8) columns.add(left);
+    }
+    int columnOf(double x) => math.max(0, columns.lastIndexWhere((c) => c <= x + unit));
+
+    final academicYears = [
+      for (final y in years.toList()..sort()) '$y-${y + 1}',
+    ];
+    final headers = <_Header>[];
+    int summers = 0;
+    for (final (match, first, last) in names) {
+      final year = int.parse(match.group(2)!);
+      final kind = match.group(1)!.toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
+      headers.add((
+        name: '$kind $year-${year + 1}',
+        page: first.page,
+        y: first.y,
+        column: columnOf((first.left + last.right) / 2),
+      ));
+    }
+    for (final (first, last) in pending) {
+      headers.add((
+        name: null,
+        page: first.page,
+        y: first.y,
+        column: columnOf((first.left + last.right) / 2),
+      ));
+    }
+    headers.sort((a, b) =>
+        a.page != b.page ? a.page.compareTo(b.page) : a.y.compareTo(b.y));
+
+    // Every other word belongs to the nearest code in its column.
+    final details = List.generate(codes.length, (_) => <SheetWord>[]);
+    for (final row in rows) {
+      for (final word in row) {
+        final column = columnOf(word.left);
+        int? nearest;
+        double gap = unit * 1.2;
+        for (int i = 0; i < codes.length; i++) {
+          final at = codes[i].$2;
+          final away = (at.y - word.y).abs();
+          if (at.page == word.page && away < gap && columnOf(at.left) == column) {
+            nearest = i;
+            gap = away;
+          }
+        }
+        if (nearest != null) details[nearest].add(word);
+      }
+    }
+
+    final found = <_Header, List<ParsedCourseEntry>>{for (final h in headers) h: []};
+    final unread = <String>[], homeless = <String>[];
+    for (int i = 0; i < codes.length; i++) {
+      final (code, at) = codes[i];
+      final column = columnOf(at.left);
+      final header = headers
+          .where((h) =>
+              h.column == column &&
+              (h.page < at.page || (h.page == at.page && h.y < at.y)))
+          .lastOrNull;
+      if (header == null) {
+        homeless.add(code);
+        continue;
+      }
+      if (header.name == null) continue;
+      details[i].sort((a, b) => a.left.compareTo(b.left));
+      final (:grade, :tag, :clear) = _report([for (final w in details[i]) w.text]);
+      if (!clear) unread.add(code);
+      found[header]!.add(ParsedCourseEntry(courseCode: code, grade: grade, tag: tag));
+    }
+
+    final semesters = <ParsedSemester>[];
+    for (final h in headers) {
+      final raw = h.name;
+      if (raw == null) continue;
+      final name = normalizeSemesterName(raw, academicYears, summers);
+      if (raw.startsWith('SUMMER')) summers++;
+      if (found[h]!.isEmpty) continue;
+      semesters.add(ParsedSemester(
+          rawName: raw, normalizedName: name, courses: found[h]!));
     }
 
     return ParsedPerformanceSheet(
       studentId: studentId,
       studentName: studentName,
       cgpa: cgpa,
-      semesters: semesters,
-      warnings: warnings,
+      semesters: _mergeSemesterFragments(semesters),
+      warnings: [
+        if (semesters.isEmpty)
+          'That PDF does not look like a performance sheet. Import the one '
+              'you downloaded from ERP.'
+        else ...[
+          if (unread.isNotEmpty)
+            'Could not read the grade for ${unread.join(', ')}. Add it yourself after importing.',
+          if (homeless.isNotEmpty)
+            'Left out ${homeless.join(', ')}: no semester is named above ${homeless.length == 1 ? 'it' : 'them'}.',
+        ],
+      ],
     );
   }
 
-  /// Extract course code + grade pairs from a text chunk.
-  /// The chunk structure is: [codes...] [titles...] [units...] [grades...] [tags...]
-  @visibleForTesting
-  static List<String> splitSemesterChunks(String dataText) {
-    // Columns are separated by at least four spaces; a course code can contain
-    // up to three.
-    final rawChunks = dataText.split(RegExp(r'\s{4,}'))
-        .map((chunk) => chunk.trim())
-        .where((chunk) => chunk.isNotEmpty)
-        .toList();
-
-    // A sparse tag column can become its own chunk. Keep it with the preceding
-    // semester instead of mistaking it for another table column.
-    final chunks = <String>[];
-    for (final chunk in rawChunks) {
-      final tokens = chunk.split(RegExp(r'\s+'));
-      final isTagOnly = tokens.every(_validTags.contains);
-      if (isTagOnly && chunks.isNotEmpty) {
-        chunks.last = '${chunks.last} $chunk';
+  /// Words that share a line, top to bottom and left to right. Some files hold
+  /// each letter on its own, so pieces that touch are joined.
+  static List<List<SheetWord>> _rows(List<SheetWord> words, double unit) {
+    final sorted = [...words]..sort((a, b) =>
+        a.page != b.page ? a.page.compareTo(b.page) : a.y.compareTo(b.y));
+    final rows = <List<SheetWord>>[];
+    for (final word in sorted) {
+      final last = rows.lastOrNull?.first;
+      if (last != null && last.page == word.page && word.y - last.y < unit * .6) {
+        rows.last.add(word);
       } else {
-        chunks.add(chunk);
+        rows.add([word]);
       }
     }
-    return chunks;
+    return [
+      for (final row in rows)
+        (row..sort((a, b) => a.left.compareTo(b.left))).fold([], (line, word) {
+          final last = line.lastOrNull;
+          if (last == null || word.left - last.right > unit * .12) {
+            return line..add(word);
+          }
+          return line
+            ..last = (
+              text: last.text + word.text,
+              page: last.page,
+              left: last.left,
+              right: word.right,
+              y: last.y,
+              height: last.height,
+            );
+        }),
+    ];
   }
 
-  @visibleForTesting
-  static List<ParsedCourseEntry> extractCoursesFromChunk(String chunk) {
-    final results = <ParsedCourseEntry>[];
-
-    // Step 1: Find all course codes and their positions
-    final codeMatches = _courseCodePattern.allMatches(chunk).toList();
-    if (codeMatches.isEmpty) return results;
-
-    final codes = <String>[];
-    int lastCodeEnd = 0;
-    for (final m in codeMatches) {
-      codes.add('${m.group(1)} ${m.group(2)}');
-      lastCodeEnd = m.end;
+  /// The grade and tag come after the units. Titles hold lookalikes such as
+  /// the I in "Mathematics I". Not [clear] when something there made no sense.
+  static ({String? grade, String? tag, bool clear}) _report(List<String> line) {
+    final units = line.lastIndexWhere(_number.hasMatch);
+    var after = line.sublist(units + 1);
+    if (units < 0) {
+      final title = after.lastIndexWhere((t) =>
+          t == 'I' || !(_validGrades.contains(t) || _validTags.contains(t)));
+      after = after.sublist(title + 1);
     }
-
-    // Step 2: Everything after the last course code contains titles, units, grades, tags
-    final remainder = chunk.substring(lastCodeEnd);
-    final tokens = remainder.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
-
-    // Step 3: Walk tokens from the end to find tags, then grades, then units
-    // Tags are at the very end, grades before them, units before grades
-    final tags = <String>[];
-    final grades = <String>[];
-
-    // Scan from end: collect tags first, then grades, then the rest is titles+units
-    int idx = tokens.length - 1;
-
-    // Collect trailing tags and grades (they're intermixed at the end)
-    // Work backwards: anything that's a tag or grade, collect it
-    final endTokens = <_TokenType>[];
-    while (idx >= 0) {
-      final tok = tokens[idx];
-      if (_validTags.contains(tok)) {
-        endTokens.insert(0, _TokenType(tok, isTag: true));
-        idx--;
-      } else if (_validGrades.contains(tok)) {
-        endTokens.insert(0, _TokenType(tok, isGrade: true));
-        idx--;
-      } else if (tok.length == 1 && 'ABCDE'.contains(tok)) {
-        // Single letter grade
-        endTokens.insert(0, _TokenType(tok, isGrade: true));
-        idx--;
-      } else if (RegExp(r'^\d+(\.\d+)?$').hasMatch(tok)) {
-        // Hit the units block — stop
-        break;
+    String? grade, tag;
+    bool clear = true;
+    for (final word in after) {
+      if (word == '-' && _validGrades.contains('$grade-')) {
+        grade = '$grade-';
+      } else if (grade == null && _validGrades.contains(word)) {
+        grade = word;
+      } else if (tag == null && _validTags.contains(word)) {
+        tag = word;
       } else {
-        // Hit a title word — stop
-        break;
+        clear = false;
       }
     }
-
-    grades.addAll(endTokens.where((token) => token.isGrade).map((t) => t.value));
-
-    final tagTokens =
-        endTokens.where((token) => token.isTag).map((t) => t.value).toList();
-    final firstTag = endTokens.indexWhere((token) => token.isTag);
-    final lastGrade = endTokens.lastIndexWhere((token) => token.isGrade);
-    final tagsFollowGrades = firstTag > lastGrade;
-
-    if (tagsFollowGrades && tagTokens.length == codes.length) {
-      // BI Publisher flattens a complete tag column after the grade column.
-      tags.addAll(tagTokens);
-    } else if (!tagsFollowGrades) {
-      // Also support interleaved grade/tag text produced by simpler PDFs.
-      for (final token in endTokens) {
-        if (token.isGrade) {
-          tags.add('');
-        } else if (token.isTag && tags.isNotEmpty) {
-          tags[tags.length - 1] = token.value;
-        }
-      }
-    }
-
-    // Step 4: Pair courses with grades. Current courses have none yet, but the
-    // grade planner needs them.
-    for (int c = 0; c < codes.length; c++) {
-      final code = codes[c];
-      if (!_courseCodePattern.hasMatch(code)) continue;
-      final grade = c < grades.length && _validGrades.contains(grades[c])
-          ? grades[c]
-          : null;
-      results.add(ParsedCourseEntry(
-        courseCode: code,
-        grade: grade,
-        tag: (c < tags.length && _validTags.contains(tags[c])) ? tags[c] : null,
-      ));
-    }
-
-    return results;
+    return (grade: grade, tag: tag, clear: clear || grade != null);
   }
 
   @visibleForTesting
@@ -371,7 +393,7 @@ class PerformanceSheetParser {
     final upper = rawName.toUpperCase();
 
     if (upper.contains('SUMMER')) {
-      final match = _summerHeaderPattern.firstMatch(rawName);
+      final match = RegExp(r'(\d{4})\s*-\s*(\d{4})').firstMatch(rawName);
       if (match != null) {
         final yearKey = '${match.group(1)}-${match.group(2)}';
         final yearIndex = academicYears.indexOf(yearKey);
@@ -505,12 +527,4 @@ class PerformanceSheetParser {
     final cleaned = trimmed.replaceAll(RegExp(r'[^\w\s.\-/]'), '').trim();
     return cleaned.isEmpty ? null : cleaned;
   }
-}
-
-class _TokenType {
-  final String value;
-  final bool isGrade;
-  final bool isTag;
-
-  _TokenType(this.value, {this.isGrade = false, this.isTag = false});
 }

@@ -37,24 +37,29 @@ class PerformanceSheetPreviewDialog extends StatelessWidget {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.warning_amber_rounded,
-                size: 20,
-                color: AppDesign.warning(context),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'What you have saved for these semesters will be replaced.',
-                  style: TextStyle(color: scheme.onSurface),
+          for (final warning in [
+            'What you have saved for these semesters will be replaced.',
+            ...parsed.warnings,
+          ]) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 20,
+                  color: AppDesign.warning(context),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    warning,
+                    style: TextStyle(color: scheme.onSurface),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           for (final semester in [...parsed.semesters]
             ..sort((a, b) => SemesterConstants.compare(a.normalizedName, b.normalizedName)))
             ExpansionTile(
