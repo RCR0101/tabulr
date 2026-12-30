@@ -1802,6 +1802,40 @@ def sanity_problems(courses):
     return problems
 
 
+def lost_hours(rows, courses, campus_code):
+    """A problem to report when class hours the booklet prints reached no course.
+
+    Counted straight off the days column, so it does not share the parser's idea
+    of where a section starts: a column title repeated at a page break and not
+    recognised drops every section after it, and leaves the course count right.
+    """
+    day = r"(?:M|T|W|Th|F|S)"
+    days = re.compile(rf"^{day}(\s*{day})*(\s*\d+)*(\s+{day}(\s*{day})*(\s*\d+)+)*$")
+    text = [[re.sub(r"\s+", " ", str(c or "")).strip() for c in r] for r in rows]
+    # Section names such as T1 look like a time too, in fewer rows.
+    columns = [i for r in text for i, c in enumerate(r) if days.match(c)]
+    if not columns:
+        return []
+    col = max(set(columns), key=columns.count)
+    read = parse_goa_days_hours if campus_code == "goa" else parse_merged_schedule
+
+    def size(schedule):
+        return sum(len(e["days"]) * len(e["hours"]) for e in schedule)
+
+    printed = 0
+    for r in text:
+        # Hyderabad prints the hours in the next column.
+        cell = r[col] if re.search(r"\d", r[col]) else " ".join(r[col:col + 2])
+        printed += size(read(cell)) if days.match(cell) else 0
+    kept = sum(size(s["schedule"]) for c in courses for s in c["sections"])
+    lost = printed - kept
+    # Two rows of one section can print the same hour.
+    if lost <= printed * 0.01:
+        return []
+    return [f"{lost} of the {printed} class hours in the booklet are missing from the courses. "
+            f"Check that the header words include every column title that repeats on each page"]
+
+
 def unread_times(courses):
     """Sections whose printed time could not be read, for the admin to look up."""
     return [f"{sanitize(c['courseCode'])} {s['sectionId']}: {s['unreadTime']}"
@@ -1950,7 +1984,7 @@ def _fingerprint(sections, mid, end, credit_pair):
     )
 
 
-def build_timetable_preview(courses, campus_code):
+def build_timetable_preview(courses, campus_code, lost=()):
     """What this upload WOULD change, computed without changing anything.
 
     A row count cannot distinguish "the registrar moved two labs" from "the
@@ -1994,7 +2028,7 @@ def build_timetable_preview(courses, campus_code):
         "changedSample": changed[:PREVIEW_SAMPLE],
         # Advisory here, fatal at write time — the preview's job is to show the
         # admin why the upload is about to be refused, before they trigger it.
-        "problems": sanity_problems(list(incoming.values())),
+        "problems": [*lost, *sanity_problems(list(incoming.values()))],
         "unreadTimes": unread_times(incoming.values()),
         "parserVersion": PARSER_VERSION,
     }
@@ -2506,7 +2540,7 @@ def upload_timetable(req: https_fn.CallableRequest):
     # skipped too — a dry run must have no side effects at all.
     if bool(req.data.get("dryRun")):
         return {"success": True, "dryRun": True, "term": term, "storagePath": storage_path,
-                **build_timetable_preview(courses, campus_code)}
+                **build_timetable_preview(courses, campus_code, lost_hours(rows, courses, campus_code))}
 
     # `force` lets an admin push through a genuine large drop (a campus really
     # trimming its offering); without it the guards below refuse and explain.

@@ -322,6 +322,18 @@ def test_a_time_the_booklet_misprints_is_reported():
     assert main.unread_times(parse("goa")) == []
 
 
+def test_a_missed_column_title_is_reported_not_lost():
+    for campus, code in CAMPUS_CODES.items():
+        if campus == "goa":  # every row there names its section
+            assert main.lost_hours(main.extract_pdf_tables(pdf_path(campus), []), parse(campus), code) == []
+            continue
+        for headers, whole in ((main.DEFAULT_TIMETABLE_HEADERS.get(code, []), True), ([], False)):
+            rows = main.extract_pdf_tables(pdf_path(campus), headers)
+            courses = main.parse_timetable_rows(rows, code)
+            problems = main.lost_hours(rows, courses, code)
+            assert (problems == []) == whole, f"{campus} {headers}: {problems}"
+
+
 def test_labs_that_lost_their_hours_are_refused():
     cut = [{**c, "sections": [
         {**s, "schedule": [{**e, "hours": e["hours"][:1]} for e in s["schedule"]]}
