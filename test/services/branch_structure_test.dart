@@ -94,6 +94,17 @@ void main() {
     });
     tearDown(() => BranchStructureService()..clearCache()..firestoreForTest = null);
 
+    test('a dual degree takes a course both halves ask for once', () async {
+      final branches = BranchStructureService().firestoreForTest!.collection('reference').doc('branches').collection('data');
+      await branches.doc('B3').set({'branch_code': 'B3', 'cdcs': {'2-1': ['MATH F211', 'ECON F211'], '2-2': ['BITS F225']}});
+      await branches.doc('A7').set({'branch_code': 'A7', 'cdcs': {
+        '2-1': ['MATH F211', 'ECON F211|MGTS F211', 'CS F222'], '2-2': ['BITS F225', 'CS F211'],
+      }});
+      BranchStructureService().clearCache();
+      expect(await BranchStructureService().getMergedCDCs('B3', 'A7'), {
+        '2-1': ['MATH F211', 'ECON F211'], '2-2': ['BITS F225'], '3-1': ['CS F222'], '3-2': ['CS F211'],
+      });
+    });
     test('the one in Profile', () async {
       final now = await ask(own: '2-1');
       expect(now.cdcs, {'CS F211'});

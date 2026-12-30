@@ -242,13 +242,19 @@ class BranchStructureService {
       '3-2': '4-2',
     };
 
+    // Mathematics III and a few more are in both halves, a year apart once the
+    // second is moved. They are taken once, with the first.
+    final done = {for (final list in mscData.cdcs.values) ...list};
     for (final entry in beData.cdcs.entries) {
       final targetSem = semesterShift[entry.key];
       if (targetSem == null) continue;
 
-      final existing = merged[targetSem] ?? [];
-      final combined = <String>{...existing, ...entry.value};
-      merged[targetSem] = combined.toList();
+      merged[targetSem] = <String>{
+        ...?merged[targetSem],
+        for (final slot in entry.value)
+          // Or a choice, one side of which the first half already asks for.
+          if (!done.contains(slot) && !slot.split('|').any((c) => done.contains(c.trim()))) slot,
+      }.toList();
     }
 
     return merged;
