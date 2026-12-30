@@ -37,13 +37,13 @@ test('writes changed shards, skips unchanged, deletes stale, index last', async 
   await m.buildIndex(false);
   const puts = sent.filter(c => c.constructor.name === 'PutObjectCommand').map(c => c.input);
   assert.deepStrictEqual(puts.map(p => p.Key), [
-    'tabulr_meta/acad-drives/files/CS_F111.json', 'tabulr_meta/acad-drives/files/IS_F111.json', 'tabulr_private/blocked.json', 'tabulr_meta/acad-drives-index.json']);
+    'tabulr_meta/acad-drives/files/CS_F111.json', 'tabulr_meta/acad-drives/files/IS_F111.json', 'tabulr_private/blocked.json', 'tabulr_private/published.json', 'tabulr_private/published-text.json', 'tabulr_meta/acad-drives-index.json']);
   const cs = JSON.parse(puts[0].Body);
   assert.deepStrictEqual(cs.drives, { D1: { link: 'https://drive/D1', contributor: 'Asha' }, D2: {} });
   assert.strictEqual(cs.files[0].uploadedAt, '2026-10-01T00:00:00.000Z');
   assert.strictEqual(cs.files[0].url, undefined);
   assert.deepStrictEqual(cs.files[1].course_codes, ['CS F111', 'IS F111']);
-  assert.deepStrictEqual(JSON.parse(puts[3].Body).courses, [
+  assert.deepStrictEqual(JSON.parse(puts.at(-1).Body).courses, [
     { code: 'CS F111', fileCount: 2, driveCount: 2, pyq: [1] }, { code: 'IS F111', fileCount: 1, driveCount: 1 }]);
 
   // Second run: CS unchanged, IS changed, an old shard is stale.
@@ -52,7 +52,7 @@ test('writes changed shards, skips unchanged, deletes stale, index last', async 
   await m.buildIndex(false);
   console.log = log;
   const keys = sent.filter(c => c.constructor.name === 'PutObjectCommand').map(c => c.input.Key);
-  assert.deepStrictEqual(keys, ['tabulr_meta/acad-drives/files/IS_F111.json', 'tabulr_private/blocked.json', 'tabulr_meta/acad-drives-index.json']);
+  assert.deepStrictEqual(keys, ['tabulr_meta/acad-drives/files/IS_F111.json', 'tabulr_private/blocked.json', 'tabulr_private/published.json', 'tabulr_private/published-text.json', 'tabulr_meta/acad-drives-index.json']);
   const del = sent.find(c => c.constructor.name === 'DeleteObjectsCommand').input.Delete.Objects;
   assert.deepStrictEqual(del, [{ Key: 'tabulr_meta/acad-drives/files/OLD.json' }]);
 });
@@ -94,6 +94,16 @@ test('the Worker is told which private files to refuse, by hash, never one still
   const { Body } = sent.find(c => c.input.Key === AcadDriveMaster.BLOCKED_KEY).input;
   const hidden = ['tabulr_drives/CS_F111/D1/marks.xlsx', 'tabulr_drives/CS_F111/D2/marks.xlsx', ...['c', 'd', 'f', 'g'].map(text)];
   assert.deepStrictEqual(JSON.parse(Body), hidden.map(AcadDriveMaster.pathHash).sort());
+  const publication = sent.find(c => c.input.Key === AcadDriveMaster.PUBLISHED_KEY).input;
+  const published = JSON.parse(publication.Body);
+  const expected = [...docs.map(d => d.data.storagePath),
+    ...['CS F111', 'IS F111'].flatMap(code => {
+      const key = AcadDriveMaster.shardKey(code);
+      return [key, key.replace('/files/', '/words/')];
+    })];
+  assert.deepStrictEqual(published, expected.map(AcadDriveMaster.pathHash).sort());
+  const texts = sent.find(c => c.input.Key === AcadDriveMaster.PUBLISHED_TEXT_KEY).input;
+  assert.deepStrictEqual(JSON.parse(texts.Body), docs.map(d => AcadDriveMaster.pathHash(text(d.id))).sort());
   // Their text goes too, once the list that refuses it is up. Other files keep theirs.
   const del = sent.find(c => c.constructor.name === 'DeleteObjectsCommand');
   assert.deepStrictEqual(del.input.Delete.Objects, [{ Key: text('c') }, { Key: text('f') }]);

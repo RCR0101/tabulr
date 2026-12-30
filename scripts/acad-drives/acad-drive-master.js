@@ -1411,6 +1411,8 @@ class AcadDriveMaster {
   // Addresses of files taken down for holding students' marks or ids, and of
   // their text. Both Workers (acad-drives, tabulr-mcp) refuse them.
   static BLOCKED_KEY = 'tabulr_private/blocked.json';
+  static PUBLISHED_KEY = 'tabulr_private/published.json';
+  static PUBLISHED_TEXT_KEY = 'tabulr_private/published-text.json';
   static TEXT_PREFIX = 'tabulr_meta/acad-drives/text/';
   // NFC, as the Worker hashes it: R2 opens one file under several spellings.
   static pathHash(p) { return crypto.createHash('sha256').update(p.normalize('NFC')).digest('hex').slice(0, 16); }
@@ -1502,6 +1504,7 @@ class AcadDriveMaster {
 
     const shards = new Map();
     const takenDown = new Set(), shown = new Set(), hiddenIds = new Set();
+    const publishedText = new Set();
     const copyOf = new Map(snapshot.docs.map(d => [d.id, d.data().duplicateOf]));
     // A copy of a hidden file holds the same marks.
     const isHidden = (id) => {
@@ -1523,6 +1526,7 @@ class AcadDriveMaster {
       }
       if (d.duplicateOf) continue;
       shown.add(d.storagePath);
+      publishedText.add(AcadDriveMaster.pathHash(`${AcadDriveMaster.TEXT_PREFIX}${doc.id}.txt`));
       const codes = d.course_codes?.length ? this.matcher.expand(d.course_codes) : ['Uncategorized'];
       const file = AcadDriveMaster.shardFile(doc.id, d);
       for (const code of codes) {
@@ -1586,6 +1590,15 @@ class AcadDriveMaster {
     const shownHashes = hashes(shown);
     const files = [...hashes(takenDown)].filter(h => !shownHashes.has(h));
     const blocked = JSON.stringify([...files, ...hashes(hiddenTexts)].sort());
+    // Only current course files and search indexes are student downloads.
+    // A removed object may still exist in storage until the next cleanup.
+    const published = new Set(shownHashes);
+    for (const code of shards.keys()) {
+      const key = AcadDriveMaster.shardKey(code);
+      published.add(AcadDriveMaster.pathHash(key));
+      published.add(AcadDriveMaster.pathHash(key.replace('/files/', '/words/')));
+    }
+    console.log(`${published.size} published objects, ${publishedText.size} published text entries`);
     console.log(`${files.length} private files the Workers must refuse; ${hiddenCopies} records are copies of one`);
     console.log(`${textsToDelete.length} texts of private files to delete`);
     const index = JSON.stringify({ updatedAt: new Date().toISOString(), courses });
@@ -1600,6 +1613,8 @@ class AcadDriveMaster {
     const failed = results.filter(r => r?.error);
     if (failed.length) throw new Error(`${failed.length} shard uploads failed: ${failed[0].error.message}`);
     await put(AcadDriveMaster.BLOCKED_KEY, blocked, 600);
+    await put(AcadDriveMaster.PUBLISHED_KEY, JSON.stringify([...published].sort()), 600);
+    await put(AcadDriveMaster.PUBLISHED_TEXT_KEY, JSON.stringify([...publishedText].sort()), 600);
     const unwanted = [...stale, ...textsToDelete];
     for (let i = 0; i < unwanted.length; i += 1000) {
       const res = await this.s3.send(new DeleteObjectsCommand({

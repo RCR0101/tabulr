@@ -16,6 +16,15 @@ on:
   schedule:
     - cron: "30 21 * * 0" # Monday 03:00 IST
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Run a full sync or rebuild only the publication index
+        type: choice
+        default: sync
+        options:
+          - sync
+          - review-index
+          - publish-index
 
 concurrency:
   group: acad-drives-sync
@@ -37,7 +46,8 @@ jobs:
           cache-dependency-path: scripts/acad-drives/package-lock.json
 
       # Only files over 500 MB are compressed, and apt installs take ~20s.
-      - run: |
+      - if: github.event_name == 'schedule' || inputs.mode == 'sync'
+        run: |
           command -v qpdf >/dev/null && command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq qpdf ffmpeg > /dev/null)
 
       - run: npm ci --silent
@@ -46,14 +56,26 @@ jobs:
         env:
           ENV_FILE: ${{ secrets.ACAD_DRIVES_ENV }}
           SERVICE_ACCOUNT: ${{ secrets.ACAD_DRIVES_SERVICE_ACCOUNT }}
-          GDRIVE_TOKEN: ${{ secrets.ACAD_DRIVES_GDRIVE_TOKEN }}
+          GDRIVE_TOKEN: ${{ (github.event_name == 'schedule' || inputs.mode == 'sync') && secrets.ACAD_DRIVES_GDRIVE_TOKEN || '' }}
         run: |
           printf '%s' "$ENV_FILE" > .env
           printf '%s' "$SERVICE_ACCOUNT" > serviceAccountKey.json
           printf '%s' "$GDRIVE_TOKEN" > gdrive-token.json
 
+      - name: Review or publish the course index
+        if: inputs.mode == 'review-index' || inputs.mode == 'publish-index'
+        timeout-minutes: 20
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          args=(build-index)
+          if [[ "$MODE" == publish-index ]]; then args+=(--apply); fi
+          node acad-drive-master.js "${args[@]}" > sync.log 2>&1
+          grep -E '^(Reading [0-9]+ files,|[0-9]+ (shards to write,|private files the Workers|texts of private files|published objects,)|Index: [0-9]+ courses,)' sync.log
+
       # On the step, so a timeout counts as a failure and is retried once.
       - name: Sync
+        if: github.event_name == 'schedule' || inputs.mode == 'sync'
         timeout-minutes: 300 # runs took 3 to 5 hours until December 2026
         run: |
           set +e
