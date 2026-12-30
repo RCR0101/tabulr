@@ -159,6 +159,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
         setState(() => _query = _searchController.text.trim().toLowerCase());
       });
     });
+    ProfileService().addListener(_followProfile);
     _loadAll();
     CourseDescriptions.load().then((d) {
       if (mounted) setState(() => _about = d);
@@ -175,6 +176,13 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     }
   }
 
+  /// The other half of the student's own dual degree, which counts too.
+  static String? _secondOf(String? branch) {
+    if (branch == null || branch != _profileBranch()) return null;
+    final second = ProfileService().cached.secondaryBranch;
+    return branchCodeToName.containsKey(second) ? second : null;
+  }
+
   int? _recordRevision;
   late String? _branchSeen = _profileBranch();
 
@@ -183,22 +191,26 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     super.didChangeDependencies();
     // Runs when the tab is shown again: Profile or the grades may have changed.
     if (TickerMode.valuesOf(context).enabled && widget.initialBranch == null) {
-      final branch = _profileBranch();
-      if (branch != _branchSeen) {
-        _branchSeen = _branch = branch;
-        _pools = ElectivePools.empty;
-        if (branch == null) _poolFilter = _CatalogPoolFilter.all;
-        // Not here: this runs during a build.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _loadPools();
-        });
-      }
+      _followProfile();
     }
     if (TickerMode.valuesOf(context).enabled &&
         _recordRevision != null &&
         _recordRevision != CGPAService.revision) {
       _reloadRecord();
     }
+  }
+
+  /// Also when the profile arrives after the page, as on a slow first visit.
+  void _followProfile() {
+    final branch = _profileBranch();
+    if (widget.initialBranch != null || branch == _branchSeen) return;
+    _branchSeen = _branch = branch;
+    _pools = ElectivePools.empty;
+    if (branch == null) _poolFilter = _CatalogPoolFilter.all;
+    // Not here: this can run during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadPools();
+    });
   }
 
   Future<void> _reloadRecord() async {
@@ -269,7 +281,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       });
       try {
         pools = await (CourseCatalogScreen.poolsForTest?.call(branch) ??
-                BranchStructureService().electivePoolsFor([branch]))
+                BranchStructureService().electivePoolsFor([branch, _secondOf(branch)]))
             .timeout(AppDurations.shortNetworkTimeout);
       } catch (e) {
         SecureLogger.warning('CATALOG', 'Failed to load pools', {
@@ -289,6 +301,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
 
   @override
   void dispose() {
+    ProfileService().removeListener(_followProfile);
     _campusSub?.cancel();
     _debounce.dispose();
     _searchController.dispose();
@@ -640,7 +653,7 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
           DropdownMenuItem<String?>(
             value: code,
             child: Text(
-              branchLabel(code),
+              [branchLabel(code), if (_secondOf(code) case final second?) second].join(' + '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
