@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Tabulr ERP reader",
+  "version": "0.2.0",
+  "minimum_chrome_version": "106",
+  "description": "Read section availability in a BITS course catalog tab you choose for Tabulr Registration.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwy/P7yJXspkF/5Iy3G+0sYU/TqkfpkF/HHYgvD5tjdM/UVny8d0UGSK3VsRhLRm9md8NCVUv0sm8u8/fTqCO68x/L4Feozpuefvn9pTbpTuROE01SZcN57kLX6LX3jcuTyzAsHvjI3akC8Gt/Q5OPh13jNU2yEaL6yIlbngtuOv9Fwhqaze4rShhGN58OTNLidEdh9NpGrYj/0LBddvEgimQykyW4cuDqhzoEuAQAatMsNqXN/lKENiFOyo9wUsOuO7NrcP00F5gJQ11t795FdADeugdjPCEK3QGm0KM8Sayw+R3jVisKvnbb158GUgZiPkK9IwGmziKspSSd6siNQIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://tabulr.net/*"
+    ]
+  },
+  "icons": {"128": "icon.png"},
+  "action": {
+    "default_title": "Tabulr ERP reader",
+    "default_icon": "icon.png",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  }
+}

@@ -1,0 +1,34 @@
+:root {
+  color-scheme: light dark;
+  --ink: #17263a;
+  --muted: #536277;
+  --line: #dfe5ec;
+  --soft: #f2f5fa;
+  --green: #08654e;
+  --mint: #ddf6ec;
+  --button: #2449ac;
+}
+body { width: 320px; margin: 0; color: var(--ink); font: 13px/1.5 system-ui, sans-serif; }
+header { display: flex; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); padding: 14px 18px; }
+img { border-radius: 7px; margin-right: 2px; }
+strong { font-size: 15px; }
+span, p { color: var(--muted); }
+small { margin-left: auto; font-size: 11px; background: var(--soft); font-weight: 600; padding: 3px 9px; border-radius: 16px; }
+.active { background: var(--mint); color: var(--green); }
+main { padding: 18px; }
+h1 { margin: 0; font-size: 18px; line-height: 1.25; letter-spacing: -.35px; }
+p { margin: 7px 0 0; }
+ol { margin: 14px 0 0; padding: 12px 12px 12px 31px; border-radius: 10px; background: var(--soft); }
+li + li { margin-top: 8px; }
+li::marker { color: var(--muted); font-weight: 600; }
+b { font-weight: 600; }
+footer { display: flex; padding: 0 18px 16px; gap: 6px; }
+button { border: 0; font: inherit; font-weight: 600; padding: 9px; border-radius: 9px; cursor: pointer; }
+button:hover { filter: brightness(.92); }
+#back { flex: 1; background: var(--button); color: white; }
+#stop { color: var(--ink); background: var(--soft); }
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #edf2fc; --muted: #b0bed2; --line: #354256; --soft: #233045;
+          --green: #a5edd4; --mint: #143f39; --button: #395cc2; }
+  body { background: #131d2d; }
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Tabulr ERP reader</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icon.png" alt="" width="26" height="26">
+    <strong>Tabulr</strong><span>ERP reader</span>
+    <small id="badge">Checking</small>
+  </header>
+  <main aria-live="polite">
+    <h1 id="title">Checking this tab…</h1>
+    <p id="description"></p>
+    <ol hidden>
+      <li>In ERP, open <b>NavBar → Navigator → Self Service</b>.</li>
+      <li>Choose <b>Class Search / Browse Catalog → Browse Course Catalog</b>.</li>
+      <li>Select <b>Birla Institute of Tech &amp; Sci</b>. At the subject list, click this reader again.</li>
+    </ol>
+  </main>
+  <footer>
+    <button hidden id="back">Back to Tabulr</button>
+    <button hidden id="stop">Disconnect</button>
+  </footer>
+</body>
+</html>
