@@ -281,6 +281,7 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
                     creditBasis: _choice?.basis ?? widget.creditBasis,
                     mandatory: _choice?.codes ?? const {},
                     shortlist: UserSettingsService().electiveShortlist,
+                    askFirst: true,
                     onTimetableSelected: _onTimetableSelected,
                   ),
                 ),

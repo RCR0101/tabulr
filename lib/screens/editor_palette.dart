@@ -194,7 +194,7 @@ extension _EditorPalette on HomeScreenState {
           onSelect: () => exportTimetableToIcs(context, currentTimetable),
         ),
         CommandPaletteEntry(
-          label: 'Live calendar link',
+          label: 'Sync to my calendar',
           subtitle: 'Subscribe so your calendar updates itself',
           icon: Icons.event_repeat_rounded,
           category: CommandCategory.context,

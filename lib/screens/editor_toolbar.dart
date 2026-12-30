@@ -74,7 +74,7 @@ extension _EditorToolbar on HomeScreenState {
       _menuRow('export_ics', Icons.calendar_today_outlined,
           'Export calendar (.ics)'),
       if (authService.isAuthenticated && !ConfigService().calendarFeedsOff)
-        _menuRow('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
+        _menuRow('calendar_feed', Icons.event_repeat_rounded, 'Sync to my calendar'),
       _menuRow('export_png', Icons.image_outlined,
           'Export image (.png)'),
       const PopupMenuDivider(),
@@ -139,11 +139,11 @@ extension _EditorToolbar on HomeScreenState {
                   row('preferences', Icons.grid_on_outlined, 'Week preferences'),
                   row('versions', Icons.history, 'Versions & changes'),
                   heading('Share and export'),
-                  row('share', Icons.ios_share_rounded, 'Share timetable'),
-                  row('export_png', Icons.image_outlined, 'Export image'),
                   if (authService.isAuthenticated &&
                       !ConfigService().calendarFeedsOff)
-                    row('calendar_feed', Icons.event_repeat_rounded, 'Live calendar link'),
+                    row('calendar_feed', Icons.event_repeat_rounded, 'Sync to my calendar'),
+                  row('share', Icons.ios_share_rounded, 'Share timetable'),
+                  row('export_png', Icons.image_outlined, 'Export image'),
                   row('export_ics', Icons.calendar_today_outlined, 'Export calendar'),
                   row('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
                   row('import_tt', Icons.file_download_outlined, 'Import .tt file'),

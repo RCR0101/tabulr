@@ -131,6 +131,17 @@ test('a checkpoint is kept, and brings the old week back', async ({ page, user, 
   await seen(page, /^My Plan 2$/);
 });
 
+test('the calendar can be synced from its own page', async ({ page, user, isMobile }, info) => {
+  await visit(page, '/calendar', user);
+  await tap(page, /^Sync to my calendar$/);
+  await seen(page, /^Rooms, timings, holidays/);
+  // Google's phone app cannot add one, so an Android phone is told what to do instead.
+  await seen(page, info.project.name === 'Android' ? /^Send the link to a computer/ : /^Apple Calendar/);
+  await expect.poll(async () => (await docs('calendar_feeds')).filter((d) => d.owner === `${user}H`).map((d) => d.timetableId)).toEqual(['t1']);
+  await tap(page, /^Turn off link$/);
+  await expect.poll(async () => (await docs('calendar_feeds')).filter((d) => d.owner === `${user}H`).length).toBe(0);
+});
+
 test('a calendar event is kept, and can be deleted', async ({ page, browser, user }) => {
   await visit(page, '/calendar', user);
   await tap(page, /^Add event$/);
@@ -190,6 +201,7 @@ const grades = (page: Page) => page.context().route(/workers\.dev/, async (r) =>
 test('grades are counted, saved, and there next time', async ({ page, browser, user }) => {
   await grades(page);
   await visit(page, '/cgpa', user);
+  await tap(page, /^Add courses by hand/);
   await tap(page, /^Add course$/);
   await type(page, /^Course code or name$/, 'CS F211');
   await tap(page, /Data Structures/);
@@ -220,13 +232,9 @@ function pdf(words: [x: number, y: number, text: string][]) {
 test('a performance sheet fills in the grades, and a bad file says why', async ({ page, browser, user }) => {
   await grades(page);
   await visit(page, '/cgpa', user);
+  // A record with nothing in it asks how to begin.
   const pick = async (buffer: Buffer) => {
-    // The phone's bottom bar has a "More" of its own.
-    const more = async () => (await buttons(page)).filter((b) => b.label === 'More' && b.y < 300)[0];
-    await expect.poll(more, { timeout: 40_000 }).toBeTruthy();
-    const top = await more();
-    await page.mouse.click(top.x, top.y, { delay: 40 });
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap(page, /^Import Performance Sheet$/)]);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap(page, /^Import your performance sheet/)]);
     await chooser.setFiles({ name: 'sheet.pdf', mimeType: 'application/pdf', buffer });
   };
   await pick(Buffer.from('<!DOCTYPE html><title>Sign-in</title>'));
@@ -247,6 +255,42 @@ test('a performance sheet fills in the grades, and a bad file says why', async (
   await grades(later);
   await visit(later, '/cgpa', user);
   await seen(later, /CS F211|CS F241/);
+});
+
+/** A sheet as "Microsoft Print to PDF" or a scanner leaves it: a picture, with no text to copy. */
+async function picturePdf(browser: Browser) {
+  const page = await browser.newPage({ viewport: { width: 612, height: 792 }, deviceScaleFactor: 3 });
+  const row = (code: string, title: string, units: string, grade: string) =>
+    `<tr><td>${code.replace(' ', '&nbsp; ')}<td>${title}<td align=right>${units}<td>${grade}<td></tr>`;
+  await page.setContent(`<body style="margin:20px;font:7.5px Arial"><h3 align=center>Performance Sheet</h3><p style="font-size:9px">Name: TEST STUDENT &emsp; CGPA: 9.00</p>
+    <table border=1 style="border-collapse:collapse;font-size:7.5px;width:290px"><tr><th colspan=5>FIRST SEMESTER 2024-2025</tr>
+    ${row('CS F211', 'DATA STRUCTURES', '3.0', 'A-')}${row('CS F212', 'DATABASE SYSTEMS', '3.0', 'B')}${row('CS F241', 'MICROPROC & INTERFACING', '3.0', 'A')}</table>`);
+  const jpeg = await page.screenshot({ type: 'jpeg', quality: 92 });
+  await page.close();
+  const draw = 'q 612 0 0 792 0 0 cm /I Do Q';
+  const parts: (string | Buffer)[][] = [
+    ['<</Type/Catalog/Pages 2 0 R>>'], ['<</Type/Pages/Kids[3 0 R]/Count 1>>'],
+    ['<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</XObject<</I 5 0 R>>>>>>'],
+    [`<</Length ${draw.length}>>stream\n${draw}\nendstream`],
+    [`<</Type/XObject/Subtype/Image/Width 1836/Height 2376/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpeg.length}>>stream\n`, jpeg, '\nendstream'],
+  ];
+  let body = Buffer.from('%PDF-1.4\n');
+  const at = parts.map((part, i) => { const start = body.length; body = Buffer.concat([body, Buffer.from(`${i + 1} 0 obj`), ...part.map((x) => Buffer.from(x as any)), Buffer.from('endobj\n')]); return start; });
+  return Buffer.concat([body, Buffer.from(`xref\n0 6\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${body.length}\n%%EOF`)]);
+}
+
+test('a performance sheet that is only a picture is read too, from the button in plain view', async ({ page, browser, user }) => {
+  test.slow();
+  await grades(page);
+  await visit(page, '/cgpa', user);
+  await tap(page, /^Add courses by hand/);
+  await tap(page, /^Import$/);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap(page, /^Performance sheet/)]);
+  await chooser.setFiles({ name: 'sheet.pdf', mimeType: 'application/pdf', buffer: await picturePdf(browser) });
+  await seen(page, /3 courses .*CGPA 9\.00/);
+  await seen(page, /^These grades work out to 9\.00, the same as on your sheet/);
+  await tap(page, /^1-1/);
+  for (const row of [/^CS F211 .*A-$/, /^CS F212 .*B$/, /^CS F241 .*A$/]) await seen(page, row);
 });
 
 test('a semester plan is kept', async ({ page, browser, user }) => {
@@ -368,11 +412,39 @@ test('two timetables are compared', async ({ page, user }) => {
 
 test('free time is found, shared with a group and kept', async ({ page, browser, user }) => {
   await visit(page, '/free-slots', user);
+  await seen(page, /^When are you both free\?/);
+  await seen(page, /^Add a friend$/);
   await seen(page, /^Tue 9:00, busy$/);
   await tap(page, /^Mon 8:00, free$/);
   await seen(page, /^Mon 8:00, picked$/);
   await tap(page, /^Cancel$/);
   await seen(page, /^Mon 8:00, free$/);
+});
+
+test('the week shows its tip once, without getting any smaller', async ({ page, browser, user, isMobile }) => {
+  await put(`users/${user}H/settings/preferences`, { userId: `${user}H`, completedTutorials: ['onboarding_skipped'], lastUpdated: '2026-12-24T00:00:00.000Z' });
+  await editor(page, user);
+  if (!isMobile) await seen(page, /^Remove CS F212 L1$/); // only on classes with the room for it
+  await tap(page, /^Hide tip$/);
+  await expect.poll(async () => (await labels(page)).some((l) => /^Hide tip$/.test(l))).toBe(false);
+  await page.waitForTimeout(1500);
+  const later = await laterVisit(page, browser);
+  await visit(later, '/timetables', user);
+  await tap(later, /^Plan A/);
+  await seen(later, /^Registration$|^Register$/);
+  await later.waitForTimeout(2000);
+  expect((await labels(later)).some((l) => /^Hide tip$/.test(l))).toBe(false);
+});
+
+test('the editor finds a course by its whole name, and says when it is hidden', async ({ page, user, isMobile }) => {
+  await editor(page, user);
+  if (isMobile) await tap(page, /^Courses$/);
+  await tap(page, /^Search courses/);
+  await write(page, 'microprocessors and interfacing');
+  await seen(page, /^CS F241/);
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('xyzzy', { delay: 40 });
+  await seen(page, /^No courses found$/);
 });
 
 test('trim to fit offers the week', async ({ page, user, isMobile }) => {

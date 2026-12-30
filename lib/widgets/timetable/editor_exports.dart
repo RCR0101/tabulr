@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,10 +10,12 @@ import '../../services/data/calendar_feed_service.dart';
 import '../../services/data/config_service.dart';
 import '../../services/ui/export_service.dart';
 import '../../services/ui/secure_logger.dart';
+import '../../services/ui/native_share.dart';
 import '../../services/ui/theme_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../common/app_button.dart';
 import '../common/app_dialog.dart';
+import '../common/guided_steps.dart';
 import '../error_dialog.dart';
 import '../export_options_dialog.dart';
 import '../timetable_widget.dart';
@@ -97,41 +100,70 @@ Future<void> showLiveCalendarLink(BuildContext context, Timetable? tt) async {
   Future<void> open(String url) =>
       launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
+  final onAndroid = defaultTargetPlatform == TargetPlatform.android;
+  final onPhone = onAndroid || defaultTargetPlatform == TargetPlatform.iOS;
+  final onApple = defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
   AppDialog.adaptive(
     context: context,
-    title: 'Live calendar',
+    title: 'Sync to my calendar',
     icon: Icons.event_repeat_rounded,
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Subscribe once and your calendar keeps itself up to date: room and '
-          'timing changes, holidays and suspended classwork, and your exam '
-          'room once seating is out. Calendar apps re-check every few hours '
-          '(Google can take up to a day).',
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'It shows this timetable as last saved. Anyone with the link can see it.',
-          style: Theme.of(context).textTheme.bodySmall,
+          'Rooms, timings, holidays and your exam rooms stay up to date by themselves.',
         ),
         const SizedBox(height: 16),
-        AppButton(
-          label: 'Add to Google Calendar',
-          onTap: () => open(CalendarFeedService.googleCalendarUrl(token)),
-        ),
-        const SizedBox(height: 8),
-        AppButton(
-          label: 'Apple Calendar / Outlook',
-          variant: AppButtonVariant.secondary,
-          onTap: () => open(CalendarFeedService.webcalUrl(token)),
-        ),
-        const SizedBox(height: 8),
+        // Google's phone app can't add a live calendar, only show one.
+        if (onAndroid) ...[
+          ChoiceCard(
+            title: 'Send the link to a computer',
+            detail: 'Google Calendar only adds live calendars from a computer. '
+                'Open the link there once, and it shows on this phone too.',
+            leading: const Icon(Icons.computer_rounded),
+            strong: true,
+            onTap: () => shareText(CalendarFeedService.googleCalendarUrl(token)),
+          ),
+          ChoiceCard(
+            title: 'Add to this phone now',
+            detail: 'Works straight away, but later changes will not show',
+            leading: const Icon(Icons.event_available_outlined),
+            onTap: () {
+              Navigator.pop(context);
+              exportTimetableToIcs(context, tt);
+            },
+          ),
+        ] else ...[
+          ChoiceCard(
+            title: onApple ? 'Apple Calendar' : 'Apple Calendar or Outlook',
+            detail: onPhone ? 'Tap, then Subscribe' : '',
+            leading: const Icon(Icons.event_repeat_rounded),
+            strong: onApple,
+            onTap: () => open(CalendarFeedService.webcalUrl(token)),
+          ),
+          ChoiceCard(
+            title: 'Google Calendar',
+            detail: onPhone
+                ? 'Needs a computer: send the link there and open it once'
+                : 'Shows on your phone too. Google checks for changes every few hours',
+            leading: const Icon(Icons.calendar_month_outlined),
+            strong: !onApple,
+            onTap: () => onPhone
+                ? shareText(CalendarFeedService.googleCalendarUrl(token))
+                : open(CalendarFeedService.googleCalendarUrl(token)),
+          ),
+        ],
         AppButton(
           label: 'Copy link',
           variant: AppButtonVariant.ghost,
           onTap: () => ToastService.copy(CalendarFeedService.httpsUrl(token), 'Link copied'),
+        ),
+        Text(
+          'It shows this timetable as last saved. Anyone with the link can see it.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     ),

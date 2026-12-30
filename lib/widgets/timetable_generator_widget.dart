@@ -11,7 +11,9 @@ import '../services/core/timetable_ranker.dart';
 import '../services/core/clash_detector.dart';
 import '../services/ui/toast_service.dart';
 import '../services/ui/responsive_service.dart';
+import '../constants/app_constants.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/user_settings_service.dart';
 import '../services/data/auto_load_cdc_service.dart';
 import '../services/data/academic_record_service.dart';
 import '../repositories/prerequisites_repository.dart';
@@ -29,6 +31,7 @@ import 'common/app_dialog.dart';
 import 'common/app_button.dart';
 import 'generated_timetable_card.dart';
 import 'generator/constraints_panel.dart';
+import 'generator/quick_questions.dart';
 import 'generator/generator_results_views.dart';
 import 'generator/ranking_importance_panel.dart';
 
@@ -55,7 +58,11 @@ class TimetableGeneratorWidget extends StatefulWidget {
     this.shortlist = const {},
     this.currentCourses = const {},
     this.creditBasis = CreditBasis.units,
+    this.askFirst = false,
   });
+
+  /// Opens on [QuickQuestions] until the student has answered or skipped them.
+  final bool askFirst;
 
   @override
   State<TimetableGeneratorWidget> createState() => _TimetableGeneratorWidgetState();
@@ -70,6 +77,22 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   /// What each applied refinement set, and what it replaced. Keyed by label.
   final Map<String, ({Object? before, Object? applied})> _appliedRefinements = {};
   TabController? _tabController;
+  late bool _asking =
+      widget.askFirst &&
+      UserSettingsService().isReady &&
+      !UserSettingsService().isTutorialCompleted(TutorialSections.generator);
+
+  void _asked({required bool generate}) {
+    setState(() => _asking = false);
+    if (!UserSettingsService().isTutorialCompleted(TutorialSections.generator)) {
+      UserSettingsService().markTutorialCompleted(TutorialSections.generator);
+    }
+    if (!generate) return;
+    // Once the results have a place to appear.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _generateTimetables();
+    });
+  }
   final _mandatorySearch = TextEditingController();
   final _optionalSearch = TextEditingController();
 
@@ -125,6 +148,16 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   @override
   Widget build(BuildContext context) {
     final isMobile = ResponsiveService.isMobile(context) || ResponsiveService.isTablet(context);
+
+    if (_asking) {
+      return QuickQuestions(
+        controller: _ctrl,
+        fromTimetable: _fromTimetable,
+        addCompulsory: _autoAddCDCs,
+        onFinish: () => _asked(generate: true),
+        onShowAll: () => _asked(generate: false),
+      );
+    }
 
     if (isMobile) {
       return Column(
@@ -244,6 +277,12 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   Widget _buildConfigurationPanel() => _generatorPanel(
     icon: Icons.menu_book_outlined,
     title: 'Your courses',
+    trailing: widget.askFirst
+        ? TextButton(
+            onPressed: () => setState(() => _asking = true),
+            child: const Text('Ask me instead'),
+          )
+        : null,
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(

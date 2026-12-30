@@ -18,7 +18,9 @@ import '../widgets/academic_calendar_list.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/calendar_period.dart';
 import '../utils/design_constants.dart';
+import '../widgets/common/sideways_row.dart';
 import '../widgets/timetable/course_palette.dart';
+import '../widgets/timetable/editor_exports.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_tappable.dart';
@@ -249,6 +251,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
       campusId: _calendar.selected?.campus.code,
     );
   }
+
+  bool get _canSync =>
+      (_calendar.selected?.selectedSections.isNotEmpty ?? false) &&
+      !ConfigService().isPastTerm(_calendar.selected?.term) &&
+      !ConfigService().calendarFeedsOff;
+
+  void _syncCalendar() => showLiveCalendarLink(context, _calendar.selected);
 
   CalendarDayItems get _dayItems => CalendarDayItems(
     calendar: _calendar,
@@ -621,7 +630,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
       onSelected: (value) {
         if (value == 'today') _goToToday();
         if (value == 'timetable') _showTimetablePicker();
-        if (value == 'academic_dates') _showAcademicCalendar();
         if (value == 'student_id') _editStudentId();
         if (value == 'scrap_week') _calendar.cancelWeek();
         if (value == 'restore_week') {
@@ -653,15 +661,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'academic_dates',
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(Icons.event_note_outlined),
-                  title: Text('Academic dates'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
@@ -763,6 +762,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   TextButton(onPressed: _goToToday, child: const Text('Today')),
                 ],
                 const Spacer(),
+                if (_canSync) ...[
+                  OutlinedButton.icon(
+                    onPressed: _syncCalendar,
+                    icon: const Icon(Icons.event_repeat_rounded, size: 18),
+                    label: const Text('Sync to my calendar'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 OutlinedButton.icon(
                   onPressed: _showAcademicCalendar,
                   icon: const Icon(Icons.event_note_outlined, size: 18),
@@ -856,6 +863,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 _buildWeekMenu(iconOnly: true, includeUtilities: true),
               ],
             ),
+            SidewaysRow.of([
+              if (_canSync)
+                TextButton.icon(
+                  onPressed: _syncCalendar,
+                  icon: const Icon(Icons.event_repeat_rounded, size: 18),
+                  label: const Text('Sync to my calendar'),
+                ),
+              TextButton.icon(
+                onPressed: _showAcademicCalendar,
+                icon: const Icon(Icons.event_note_outlined, size: 18),
+                label: const Text('Academic dates'),
+              ),
+            ]),
           ],
         ),
       ),

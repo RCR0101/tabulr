@@ -20,6 +20,8 @@ import '../constants/app_constants.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/accent_panel.dart';
+import '../widgets/common/guided_steps.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/share_timetable_dialog.dart';
 import '../widgets/shared_week_grid.dart';
@@ -459,17 +461,14 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (_alone) ...[_buildInvite(), const SizedBox(height: 16)],
                       _buildSourceSelector(scheme),
                       const SizedBox(height: 16),
                       if (_sources.isNotEmpty) ...[
-                        if (_sources.length > 1)
-                          _buildBestTimes(scheme)
-                        else
-                          Text(
-                            'Add a friend to find when you are both free. They only need to send you their share link.',
-                            style: TextStyle(color: scheme.onSurfaceVariant),
-                          ),
-                        const SizedBox(height: 16),
+                        if (_sources.length > 1) ...[
+                          _buildBestTimes(scheme),
+                          const SizedBox(height: 16),
+                        ],
                         _buildLegend(scheme),
                         const SizedBox(height: 12),
                         _buildGrid(isMobile),
@@ -486,6 +485,39 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
             ),
     );
   }
+
+  /// Only the student's own timetables so far, if any.
+  bool get _alone => _sources.every((s) => s.kind == 'mine');
+
+  Widget _buildInvite() => AccentPanel(
+    child: Column(
+      children: [
+        const StepHeading(
+          'When are you both free?',
+          under: 'Ask a friend for their Tabulr share link and add it here.',
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            AppButton(
+              label: 'Add a friend',
+              icon: Icons.person_add_alt_1_rounded,
+              onTap: _addFromCode,
+            ),
+            AppButton(
+              label: 'Availability link',
+              icon: Icons.link,
+              variant: AppButtonVariant.secondary,
+              onTap: _pasteAvailability,
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 
   Widget _buildSourceSelector(ColorScheme scheme) {
     return Container(
@@ -515,13 +547,16 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
                     label: Text(tt.name),
                     onPressed: () => _addMyTimetable(tt),
                   ),
-              ActionChip(
-                avatar: Icon(Icons.person_add_alt_1_rounded, size: 16, color: scheme.primary),
-                label: const Text('Add a friend'),
-                onPressed: _addFromCode,
-              ),
-              ActionChip(label: const Text('Availability link'),
-                avatar: const Icon(Icons.link), onPressed: _pasteAvailability),
+              // Above, and larger, until there is someone to meet.
+              if (!_alone) ...[
+                ActionChip(
+                  avatar: Icon(Icons.person_add_alt_1_rounded, size: 16, color: scheme.primary),
+                  label: const Text('Add a friend'),
+                  onPressed: _addFromCode,
+                ),
+                ActionChip(label: const Text('Availability link'),
+                  avatar: const Icon(Icons.link), onPressed: _pasteAvailability),
+              ],
               ActionChip(label: const Text('Study groups'),
                 avatar: const Icon(Icons.groups_outlined), onPressed: _groups),
             ],
@@ -673,7 +708,9 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
           Icon(Icons.group, size: 48, color: scheme.onSurface.withValues(alpha: 0.2)),
           const SizedBox(height: 12),
           Text(
-            'Add a timetable to see when you are free, then a friend\'s to find time together',
+            _myTimetables.isEmpty
+                ? 'Your own free hours show here once you have a timetable'
+                : 'Tap one of your timetables to see your own free hours',
             style: TextStyle(color: scheme.onSurfaceVariant),
             textAlign: TextAlign.center,
           ),
