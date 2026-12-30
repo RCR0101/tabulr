@@ -5,6 +5,7 @@ import '../services/data/cgpa_service.dart';
 import '../utils/page_transitions.dart';
 import '../utils/course_utils.dart';
 import '../widgets/common/shimmer_loading.dart';
+import '../widgets/common/sideways_row.dart';
 import '../widgets/common/short_page.dart';
 import '../services/core/cgpa_calculator_controller.dart';
 import '../services/data/auth_service.dart';
@@ -34,6 +35,8 @@ import '../widgets/app_destinations.dart';
 import '../widgets/tutorial_service.dart';
 import '../services/core/timetable_service.dart';
 import '../widgets/cgpa/course_selection_dialog.dart';
+import '../widgets/cgpa/first_visit.dart';
+import '../widgets/cgpa/import_choices.dart';
 import '../widgets/cgpa/semester_list.dart';
 import '../widgets/common/app_tappable.dart';
 import '../widgets/cgpa/performance_sheet_preview_dialog.dart';
@@ -62,6 +65,12 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
   final TimetableService _timetableService = TimetableService();
 
   late TabController _tabController;
+
+  /// Chose to type the grades in, so the usual page shows though it is empty.
+  bool _byHand = false;
+  bool get _nothingYet =>
+      _controller.semesters.isNotEmpty &&
+      _controller.cgpaData.semesters.values.every((s) => s.courses.isEmpty);
 
   void _rebuildTabController({int? initialIndex}) {
     final prevIndex = _tabController.index;
@@ -378,7 +387,8 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         'Check them, then press Save.',
       );
     }
-    if (mounted) {
+    // Its stops are on the page that comes after the first choice.
+    if (mounted && !_nothingYet) {
       // Robust auto-start (survives the cold-start auth/layout race); the
       // skipper spotlight is handled internally when the tour is already done.
       TutorialService().autoStart(
@@ -415,6 +425,20 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           "Not saved: what you had in this semester couldn't be loaded, and "
           'saving would replace it. Reload the page and try again.',
         );
+    }
+  }
+
+  Future<void> _import() async {
+    final how = await askHowToImport(context);
+    if (!mounted) return;
+    switch (how) {
+      case GradeImport.sheet:
+        await _importFromPerformanceSheet();
+      case GradeImport.timetable:
+        await _importCoursesFromTimetable();
+      case GradeImport.compulsory:
+        await _loadCDCs();
+      case null:
     }
   }
 
@@ -488,7 +512,18 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         waiting = true;
       }
 
-      final parsed = await PerformanceSheetParser.parse(file.bytes!);
+      final parsed = await PerformanceSheetParser.parse(
+        file.bytes!,
+        onPicture: () {
+          if (!mounted) return;
+          Navigator.of(context).pop();
+          AppLoadingOverlay.show(
+            context,
+            message: 'This PDF is a picture, so Tabulr is reading it by eye. '
+                'It takes about ten seconds…',
+          );
+        },
+      );
 
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -839,6 +874,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
     final isMobile = ResponsiveService.isMobile(context);
 
+    final firstVisit = !_byHand && _nothingYet;
     final semesterPages = TabBarView(
       controller: _tabController,
       children: _controller.semesters.map(_buildSemesterView).toList(),
@@ -848,76 +884,21 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       appBar: AppDesign.appBar(
         context,
         title: isMobile ? null : 'CGPA Calculator',
-        titleWidget: isMobile ? _buildMobileSemesterTitle() : null,
+        titleWidget: isMobile
+            ? firstVisit
+                ? const Text('CGPA')
+                : _buildMobileSemesterTitle()
+            : null,
         actions: [
           PageInfoHelper.infoButton(
             context,
             PageInfoHelper.cgpaCalculator,
             key: TutorialKeys.infoCGPA,
           ),
-          if (!isMobile) IconButton(
+          IconButton(
             icon: const Icon(Icons.refresh, size: 22),
             tooltip: 'Reload data',
             onPressed: _loadData,
-          ),
-          PopupMenuButton<String>(
-            clipBehavior: Clip.antiAlias,
-            key: TutorialKeys.cgpaActions,
-            icon: const Icon(Icons.more_vert, size: 22),
-            tooltip: 'More',
-            onSelected: (value) {
-              if (!_signedIn) return;
-              switch (value) {
-                case 'reload':
-                  _loadData();
-                  break;
-                case 'load_cdcs':
-                  _loadCDCs();
-                  break;
-                case 'import_timetable':
-                  _importCoursesFromTimetable();
-                  break;
-                case 'import_pdf':
-                  _importFromPerformanceSheet();
-                  break;
-              }
-            },
-            itemBuilder:
-                (context) => [
-                  const PopupMenuItem(
-                    value: 'load_cdcs',
-                    child: ListTile(
-                      leading: Icon(Icons.school_outlined),
-                      title: Text('Add compulsory courses'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'import_timetable',
-                    child: ListTile(
-                      leading: Icon(Icons.file_download_outlined),
-                      title: Text('Import from timetable'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'import_pdf',
-                    child: ListTile(
-                      leading: Icon(Icons.picture_as_pdf_outlined),
-                      title: Text('Import Performance Sheet'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                  if (isMobile)
-                    const PopupMenuItem(
-                      value: 'reload',
-                      child: ListTile(
-                        leading: Icon(Icons.refresh),
-                        title: Text('Reload data'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                ],
           ),
         ],
       ),
@@ -926,12 +907,24 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            SidewaysRow(
               padding: EdgeInsets.symmetric(horizontal: _pageInset),
               child: Row(
                 children: [
                   _buildProfileMenu(),
+                  if (!firstVisit) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: FilledButton.tonalIcon(
+                      key: TutorialKeys.cgpaActions,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      icon: isMobile ? null : const Icon(Icons.download_rounded, size: 18),
+                      label: const Text('Import'),
+                      onPressed: _import,
+                    ),
+                  ),
                   TextButton.icon(
                     icon: isMobile ? null : const Icon(Icons.flag_outlined, size: 18),
                     label: const Text('Reach a target'),
@@ -951,12 +944,18 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                           ),
                         ),
                   ),
+                  ],
                 ],
               ),
             ),
-            _buildCGPASummary(),
+            if (!firstVisit) _buildCGPASummary(),
             Expanded(
-              child: isMobile
+              child: firstVisit
+                  ? CgpaFirstVisit(
+                      onImport: _importFromPerformanceSheet,
+                      onByHand: () => setState(() => _byHand = true),
+                    )
+                  : isMobile
                   ? semesterPages
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.start,

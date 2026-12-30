@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
@@ -48,6 +49,40 @@ List<SheetWord> _words(List<String> left, {List<String> right = const []}) {
 }
 
 void main() {
+  group('a sheet that is only a picture', () {
+    /// As the reader hands them over: a table line still stuck to some, the
+    /// decimal point lost, and lookalikes in the codes.
+    final seen = jsonEncode([
+      for (final (row, line) in [
+        'FIRST SEMESTER 2024-2025',
+        'Cs F2l1 DATA STRUCTURES 40 |A-',
+        'CS FIOI COMPUTER THINGS 3.0 [B',
+        'BITS F225 ENVIRONMENTAL STUDIES 30 GD R',
+      ].indexed)
+        for (final m in RegExp(r'\S+').allMatches(line))
+          [m[0], 0, 20 + m.start * 5.2, 60 + row * 12, 20 + m.end * 5.2 - 1, 66 + row * 12],
+    ]);
+
+    test('has its misreadings put right', () {
+      final sheet = PerformanceSheetParser.readWords(PerformanceSheetParser.wordsInPicture(seen), fromPicture: true);
+      expect(sheet.fromPicture, isTrue);
+      expect([for (final c in sheet.semesters.single.courses) (c.courseCode, c.grade, c.tag)],
+          [('CS F211', 'A-', null), ('CS F101', 'B', null), ('BITS F225', 'GD', 'R')]);
+    });
+
+    test('is read by eye only when it has no text, and says so if that fails too', () async {
+      final empty = PdfDocument()..pages.add();
+      final file = Uint8List.fromList(empty.saveSync());
+      empty.dispose();
+      var told = 0;
+      final read = await PerformanceSheetParser.parse(file, onPicture: () => told++, readPicture: (_) async => seen);
+      expect(read.totalCourses, 3);
+      expect(told, 1);
+      final failed = await PerformanceSheetParser.parse(file, readPicture: (_) async => throw 'no canvas');
+      expect(failed.warnings.single, contains('could not make out'));
+    });
+  });
+
   group('readWords', () {
     List<(String, String?, String?)> read(List<String> lines) => [
           for (final semester in PerformanceSheetParser.readWords(_words(lines)).semesters)

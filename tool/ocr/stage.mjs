@@ -13,4 +13,8 @@ for (const [from, to] of [
   ['tesseract.js/dist/worker.min.js.LICENSE.txt','worker.min.js.LICENSE.txt'],
   ['tesseract.js/LICENSE.md','LICENSE.md'],
   ['tesseract.js-core/LICENSE','LICENSE-core.txt'],
+  // Named .js so any server sends them as scripts.
+  ['pdfjs-dist/legacy/build/pdf.min.mjs','pdf.js'],
+  ['pdfjs-dist/legacy/build/pdf.worker.min.mjs','pdf.worker.js'],
+  ['pdfjs-dist/LICENSE','LICENSE-pdf.txt'],
 ]) copyFileSync(fileURLToPath(new URL('./node_modules/'+from, import.meta.url)), join(out,to));

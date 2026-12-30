@@ -25,6 +25,19 @@ class PerformanceSheetPreviewDialog extends StatelessWidget {
       courseMap[course.courseCode.toUpperCase()] = course;
     }
 
+    // The sheet prints its own answer, which checks every grade at once.
+    final leftOut = <String>[];
+    final ours =
+        PerformanceSheetParser.toCGPAData(parsed, allCourses, leftOut: leftOut).cgpa;
+    final printed = parsed.cgpa;
+    final agrees = printed != null &&
+        leftOut.isEmpty &&
+        ours.toStringAsFixed(2) == printed.toStringAsFixed(2);
+    final doubt = !parsed.fromPicture || agrees
+        ? null
+        : 'This PDF is a picture, so Tabulr read it by eye. Check the grades below'
+            '${printed == null ? '' : ': they work out to ${ours.toStringAsFixed(2)}, and your sheet says ${printed.toStringAsFixed(2)}'}.';
+
     final scheme = Theme.of(context).colorScheme;
     return AppDialogFrame(
       title: 'Import your performance sheet',
@@ -37,22 +50,24 @@ class PerformanceSheetPreviewDialog extends StatelessWidget {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final warning in [
-            'What you have saved for these semesters will be replaced.',
-            ...parsed.warnings,
+          for (final (note, good) in [
+            if (agrees) ('These grades work out to ${ours.toStringAsFixed(2)}, the same as on your sheet.', true),
+            if (doubt != null) (doubt, false),
+            ('What you have saved for these semesters will be replaced.', false),
+            for (final w in parsed.warnings) (w, false),
           ]) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  Icons.warning_amber_rounded,
+                  good ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
                   size: 20,
-                  color: AppDesign.warning(context),
+                  color: good ? AppDesign.success(context) : AppDesign.warning(context),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    warning,
+                    note,
                     style: TextStyle(color: scheme.onSurface),
                   ),
                 ),

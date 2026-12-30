@@ -285,9 +285,9 @@ class TutorialService {
     _addTarget(
       targets,
       key: TutorialKeys.cgpaActions,
-      title: 'Shortcuts',
+      title: 'Import your grades',
       description:
-          'Import your performance sheet PDF, add your compulsory courses, or plan for a target CGPA.',
+          'Add every semester at once from your performance sheet PDF, or bring in a timetable or your compulsory courses.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.bottom,
     );
@@ -553,9 +553,9 @@ class TutorialService {
       flag: 'spotlight_cgpa_tools',
       afterSection: _sectionCGPA,
       key: TutorialKeys.cgpaActions,
-      title: 'Plan ahead from here',
+      title: 'Import your grades',
       description:
-          'Reach a target, performance sheet import and compulsory courses are all in these quick actions.',
+          'Add every semester at once from your performance sheet PDF.',
       shape: TutorialHighlightShape.rRect,
     );
   }

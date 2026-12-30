@@ -66,9 +66,11 @@ void main() {
       expect(tester.takeException(), isNull);
       await capturePreview(tester, 'cgpa_page_$name');
       expect(find.text('Course 0 of 1-2'), findsOneWidget); // the latest
-      await tester.tap(find.byTooltip('More'));
+      expect(find.text('Import').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Import'));
       await tester.pumpAndSettle();
-      for (final way in ['Add compulsory courses', 'Import from timetable', 'Import Performance Sheet']) {
+      await capturePreview(tester, 'cgpa_import_$name');
+      for (final way in ['Performance sheet', 'A timetable', 'Compulsory courses']) {
         expect(find.text(way), findsOneWidget);
       }
       await tester.tapAt(const Offset(5, 5));

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -7,6 +8,9 @@ import '../../constants/app_constants.dart';
 import '../../models/cgpa_data.dart';
 import '../../models/course_type.dart';
 import '../../models/all_course.dart';
+import '../ui/secure_logger.dart';
+import '../data/read_week_stub.dart'
+    if (dart.library.js_interop) '../data/read_week_web.dart';
 
 class ParsedCourseEntry {
   final String courseCode;
@@ -46,12 +50,16 @@ class ParsedPerformanceSheet {
   final List<ParsedSemester> semesters;
   final List<String> warnings;
 
+  /// Read off a picture of the page, so a letter could be wrong.
+  final bool fromPicture;
+
   ParsedPerformanceSheet({
     this.studentId,
     this.studentName,
     this.cgpa,
     required this.semesters,
     this.warnings = const [],
+    this.fromPicture = false,
   });
 
   int get totalCourses =>
@@ -94,7 +102,14 @@ class PerformanceSheetParser {
   static ParsedPerformanceSheet _failed(String why) =>
       ParsedPerformanceSheet(semesters: [], warnings: [why]);
 
-  static Future<ParsedPerformanceSheet> parse(Uint8List file) async {
+  /// [onPicture] is told when the file has no text and is being read by eye,
+  /// which takes several seconds.
+  static Future<ParsedPerformanceSheet> parse(
+    Uint8List file, {
+    void Function()? onPicture,
+    @visibleForTesting
+    Future<String> Function(Uint8List file) readPicture = readPdfPicture,
+  }) async {
     if (file.length > AppLimits.maxPdfSize) {
       return _failed('That file is too large (max 10 MB).');
     }
@@ -142,12 +157,6 @@ class PerformanceSheetParser {
             : 'That PDF could not be opened. Download the sheet from ERP again.',
       );
     }
-    if (words.isEmpty) {
-      return _failed(
-        'That PDF is a picture of the sheet, so there is no text to read. '
-        'Import the one you downloaded from ERP.',
-      );
-    }
     final sheet = readWords(words);
     if (sheet.semesters.isNotEmpty) return sheet;
     // Printed sideways: each letter is stored alone, up or down the page.
@@ -165,13 +174,73 @@ class PerformanceSheetParser {
       ]);
       if (turned.semesters.isNotEmpty) return turned;
     }
-    return sheet;
+    // "Microsoft Print to PDF" and scanners keep only the shapes of letters.
+    try {
+      onPicture?.call();
+      final seen = readWords(wordsInPicture(await readPicture(file)), fromPicture: true);
+      if (seen.semesters.isNotEmpty) return seen;
+    } catch (e) {
+      SecureLogger.warning('CGPA', 'Could not read a picture of a sheet', {'error': '$e'});
+    }
+    return words.isNotEmpty
+        ? sheet
+        : _failed(
+            'That PDF is a picture, and Tabulr could not make out a performance '
+            'sheet in it. Import the one you downloaded from ERP.',
+          );
+  }
+
+  /// [json] from readPdfPicture, with the usual misreadings of a code put right.
+  @visibleForTesting
+  static List<SheetWord> wordsInPicture(String json) {
+    final words = <SheetWord>[
+      for (final [text as String, page as num, left as num, top as num, right as num, bottom as num]
+          in (jsonDecode(json) as List).cast<List<dynamic>>())
+        if (text
+                .replaceAll(RegExp('[‐‑–—−]'), '-')
+                // What is left of a table's lines.
+                .replaceAll(RegExp(r'^[|\[\](){}~_.,]+|[|\[\](){}~_,]+$'), '')
+            case final clean when clean.isNotEmpty)
+          (
+            text: clean,
+            page: page.toInt(),
+            left: left.toDouble(),
+            right: right.toDouble(),
+            y: (top + bottom) / 2,
+            // Only the ink: a line of text is taller.
+            height: (bottom - top) * 1.4,
+          ),
+    ];
+    final number = RegExp(r'^[FGU][0-9IlOoS]{3}[A-Z]?$');
+    for (var i = 1; i < words.length; i++) {
+      final (before, word) = (words[i - 1], words[i]);
+      if (!number.hasMatch(word.text) || !RegExp(r'^[A-Za-z]{2,5}$').hasMatch(before.text)) {
+        continue;
+      }
+      SheetWord as(SheetWord w, String text) =>
+          (text: text, page: w.page, left: w.left, right: w.right, y: w.y, height: w.height);
+      words[i - 1] = as(before, before.text.toUpperCase());
+      words[i] = as(
+        word,
+        word.text[0] +
+            word.text
+                .substring(1, 4)
+                .replaceAll(RegExp('[Il]'), '1')
+                .replaceAll(RegExp('[Oo]'), '0')
+                .replaceAll('S', '5') +
+            word.text.substring(4),
+      );
+    }
+    return words;
   }
 
   /// Reads the sheet by where the words sit. Paper size, scale and the order
   /// the words are stored in all change with whatever last saved the file.
   @visibleForTesting
-  static ParsedPerformanceSheet readWords(List<SheetWord> words) {
+  static ParsedPerformanceSheet readWords(
+    List<SheetWord> words, {
+    bool fromPicture = false,
+  }) {
     if (words.isEmpty) return _failed('No text found.');
     final heights = [for (final w in words) w.height]..sort();
     final unit = heights[heights.length ~/ 2];
@@ -310,6 +379,7 @@ class PerformanceSheetParser {
       studentName: studentName,
       cgpa: cgpa,
       semesters: _mergeSemesterFragments(semesters),
+      fromPicture: fromPicture,
       warnings: [
         if (semesters.isEmpty)
           'That PDF does not look like a performance sheet. Import the one '
