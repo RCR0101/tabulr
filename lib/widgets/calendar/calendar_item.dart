@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import '../../models/course_announcement.dart';
 import '../../models/calendar_event.dart';
@@ -17,7 +19,7 @@ class CalendarItem {
   final String? examDate;
   final String? examRoom;
 
-  /// Set on exams, whose title is "Midsem: CS F211".
+  /// Set on exams, whose title is "CS F211 midsem".
   final String? courseCode;
   final CourseAnnouncement? announcement;
   final String slotKey;
@@ -47,31 +49,48 @@ class CalendarItem {
   double get effectiveSpan => fractionalSpan ?? spanHours.toDouble();
 }
 
-/// Each of a day's [items] with its place among those on at the same time, so
-/// that none is drawn over another. Things linked by overlaps share a count.
-List<({CalendarItem item, int lane, int lanes})> sideBySide(List<CalendarItem> items) {
+/// Each of a day's [items] with the share of the column it gets, so that none is
+/// drawn over another. An exam takes most of it from whatever else is on.
+List<({CalendarItem item, double left, double width})> sideBySide(List<CalendarItem> items) {
   double endOf(CalendarItem i) => i.effectiveHour + i.effectiveSpan;
   final sorted = [...items]..sort((a, b) => a.effectiveHour.compareTo(b.effectiveHour));
-  final out = <({CalendarItem item, int lane, int lanes})>[];
-  final group = <(CalendarItem, int)>[];
-  final ends = <double>[];
-  void close() {
-    out.addAll([for (final (item, lane) in group) (item: item, lane: lane, lanes: ends.length)]);
-    group.clear();
-    ends.clear();
+  final out = <({CalendarItem item, double left, double width})>[];
+
+  void place(List<CalendarItem> group, double left, double width) {
+    final ends = <double>[];
+    final lanes = [
+      for (final item in group)
+        () {
+          var lane = ends.indexWhere((end) => end <= item.effectiveHour);
+          if (lane < 0) {
+            lane = ends.length;
+            ends.add(0);
+          }
+          ends[lane] = endOf(item);
+          return lane;
+        }(),
+    ];
+    for (final (i, item) in group.indexed) {
+      out.add((item: item, left: left + width * lanes[i] / ends.length, width: width / ends.length));
+    }
   }
 
-  for (final item in sorted) {
-    if (ends.every((end) => end <= item.effectiveHour)) close();
-    var lane = ends.indexWhere((end) => end <= item.effectiveHour);
-    if (lane < 0) {
-      lane = ends.length;
-      ends.add(0);
+  for (var i = 0; i < sorted.length;) {
+    // Everything linked by overlaps.
+    var end = endOf(sorted[i]);
+    var next = i + 1;
+    while (next < sorted.length && sorted[next].effectiveHour < end) {
+      end = max(end, endOf(sorted[next++]));
     }
-    ends[lane] = endOf(item);
-    group.add((item, lane));
+    final exams = <CalendarItem>[], rest = <CalendarItem>[];
+    for (final item in sorted.sublist(i, next)) {
+      (item.type == CalendarItemType.exam ? exams : rest).add(item);
+    }
+    final share = exams.isEmpty ? 0.0 : rest.isEmpty ? 1.0 : .65;
+    place(exams, 0, share);
+    place(rest, share, 1 - share);
+    i = next;
   }
-  close();
   return out;
 }
 

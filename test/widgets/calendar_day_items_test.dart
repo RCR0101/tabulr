@@ -32,10 +32,15 @@ class _Source extends CalendarSource {
 
 void main() {
   test('things on at the same time sit side by side', () {
-    CalendarItem at(String title, int hour, int span) => CalendarItem(
-        type: CalendarItemType.customEvent, title: title, subtitle: '', hour: hour, spanHours: span, color: Colors.red, slotKey: title);
-    final placed = {for (final p in sideBySide([at('talk', 2, 3), at('exam', 3, 1), at('lab', 5, 2)])) p.item.title: (p.lane, p.lanes)};
-    expect(placed, {'talk': (0, 2), 'exam': (1, 2), 'lab': (0, 1)});
+    CalendarItem at(String title, int hour, int span, [CalendarItemType type = CalendarItemType.customEvent]) =>
+        CalendarItem(type: type, title: title, subtitle: '', hour: hour, spanHours: span, color: Colors.red, slotKey: title);
+    Map<String, (double, double)> placed(List<CalendarItem> items) =>
+        {for (final p in sideBySide(items)) p.item.title: (p.left, p.width)};
+    expect(placed([at('talk', 2, 3), at('gym', 3, 1), at('lab', 5, 2)]),
+        {'talk': (0, .5), 'gym': (.5, .5), 'lab': (0, 1)});
+    // The exam keeps room for its name.
+    expect(placed([at('talk', 2, 3), at('gym', 3, 1), at('exam', 3, 2, CalendarItemType.exam)])['exam'], (0, .65));
+    expect(placed([at('exam', 3, 2, CalendarItemType.exam)])['exam'], (0, 1));
   });
 
   test('an event lasting several hours says so', () {

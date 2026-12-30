@@ -219,7 +219,6 @@ extension _CalendarWeek on _CalendarScreenState {
                               }),
                               ...sideBySide(dayItems).map((placed) {
                                 final item = placed.item;
-                                final width = (dayWidth - 2) / placed.lanes;
                                 final top =
                                     (item.effectiveHour - startHour) *
                                     hourHeight;
@@ -227,8 +226,8 @@ extension _CalendarWeek on _CalendarScreenState {
                                     item.effectiveSpan * hourHeight - 2;
                                 return Positioned(
                                   top: top + 1,
-                                  left: 2 + placed.lane * width,
-                                  width: width - 2,
+                                  left: 2 + placed.left * (dayWidth - 2),
+                                  width: placed.width * (dayWidth - 2) - 2,
                                   height: height,
                                   child: SlotBlock(
                                     item: item,

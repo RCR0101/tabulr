@@ -81,7 +81,8 @@ class SlotBlock extends StatelessWidget {
                           decoration:
                               isScrapped ? TextDecoration.lineThrough : null,
                         ),
-                        maxLines: 1,
+                        // Beside something else, an exam's name needs a second line.
+                        maxLines: item.type == CalendarItemType.exam ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       if (item.examRoom != null) ...[

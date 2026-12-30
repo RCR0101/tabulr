@@ -239,7 +239,7 @@ class CalendarDayItems {
       items.add(
         CalendarItem(
           type: CalendarItemType.exam,
-          title: '$examLabel: ${sel.courseCode}',
+          title: '${sel.courseCode} ${examLabel.toLowerCase()}',
           subtitle: timeLabel,
           examRoom: roomInfo?.roomNo,
           courseCode: sel.courseCode,
