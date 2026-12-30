@@ -122,7 +122,7 @@ async function watch(context: BrowserContext, android: boolean) {
   if (android) await context.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' }));
   await context.addInitScript(() => { (Error as any).stackTraceLimit = 40; }); // Chrome stops at 10
   const [into, sent] = [crashes, reports]; // this test's, however late the message
-  const note = (text: string) => { if (!EXPECTED.test(text)) into.push(text.slice(0, 300)); };
+  const note = (text: string) => { if (!EXPECTED.test(text)) into.push(text.slice(0, 300) + (/creator: [\s\S]{0,400}/.exec(text)?.[0] ?? '')); };
   context.on('weberror', (e) => note(e.error()?.message ? String(e.error()) : String(e.error()?.stack ?? e.error())));
   context.on('console', (m) => {
     // The Wasm build prints an uncaught error as a plain message.

@@ -18,6 +18,7 @@ import '../widgets/academic_calendar_list.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/calendar_period.dart';
 import '../utils/design_constants.dart';
+import '../widgets/common/short_page.dart';
 import '../widgets/common/sideways_row.dart';
 import '../widgets/timetable/course_palette.dart';
 import '../widgets/timetable/editor_exports.dart';
@@ -311,7 +312,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
               : LayoutBuilder(
                 builder: (context, constraints) {
                   final compact = constraints.maxWidth < 900;
-                  return _buildCalendarBody(theme, compact: compact);
+                  final body = _buildCalendarBody(theme, compact: compact);
+                  return compact ? ShortPage(minHeight: 460, child: body) : body;
                 },
               ),
     );
