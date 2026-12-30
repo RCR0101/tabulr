@@ -1,6 +1,6 @@
 import { type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { asAdmin, expect, FAILED, labels, laterVisit, middle, open, seen, tap, test } from './app';
+import { asAdmin, buttons, expect, FAILED, labels, laterVisit, middle, open, seen, tap, test } from './app';
 import { list, put, student } from './seed';
 
 /**
@@ -198,6 +198,50 @@ test('grades are counted, saved, and there next time', async ({ page, browser, u
   await seen(later, /10\.00/);
 });
 
+/** A one-page A4 PDF with [words] where they are told to sit, measured from the top left. */
+function pdf(words: [x: number, y: number, text: string][]) {
+  const text = words.map(([x, y, t]) => `BT /F 7 Tf ${x} ${842 - y} Td (${t}) Tj ET`).join('\n');
+  const parts = [
+    '<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>',
+    `<</Length ${text.length}>>stream\n${text}\nendstream`, '<</Type/Font/Subtype/Type1/BaseFont/Courier>>',
+  ];
+  let body = '%PDF-1.4\n';
+  const at = parts.map((part, i) => { const start = body.length; body += `${i + 1} 0 obj${part}endobj\n`; return start; });
+  return Buffer.from(`${body}xref\n0 6\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${body.length}\n%%EOF`);
+}
+
+test('a performance sheet fills in the grades, and a bad file says why', async ({ page, browser, user }) => {
+  await grades(page);
+  await visit(page, '/cgpa', user);
+  const pick = async (buffer: Buffer) => {
+    // The phone's bottom bar has a "More" of its own.
+    await seen(page, /^More$/);
+    const top = (await buttons(page)).filter((b) => b.label === 'More').sort((a, b) => a.y - b.y)[0];
+    await page.mouse.click(top.x, top.y, { delay: 40 });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap(page, /^Import Performance Sheet$/)]);
+    await chooser.setFiles({ name: 'sheet.pdf', mimeType: 'application/pdf', buffer });
+  };
+  await pick(Buffer.from('<!DOCTYPE html><title>Sign-in</title>'));
+  await seen(page, /saved web page/);
+  await tap(page, /^OK$/);
+  await page.waitForTimeout(600);
+  // Grades stored before the codes they belong to, on A4.
+  await pick(pdf([
+    [230, 90, 'A'], [230, 100, 'B-'], [500, 90, 'A-'], [205, 90, '4.0'], [205, 100, '4.0'], [475, 90, '3.0'],
+    [100, 70, 'FIRST SEMESTER 2024-2025'], [380, 70, 'SECOND SEMESTER 2024-2025'],
+    [20, 90, 'CS F211'], [20, 100, 'CS F212'], [300, 90, 'CS F241'],
+    [75, 90, 'DATA STRUCTURES'], [75, 100, 'DATABASE SYSTEMS'], [355, 90, 'MICROPROCESSORS'],
+  ]));
+  await seen(page, /3 courses/);
+  await tap(page, /^Import$/);
+  await expect.poll(async () => (await mine(user, 'cgpa_semesters')).length).toBe(2);
+  const later = await laterVisit(page, browser);
+  await grades(later);
+  await visit(later, '/cgpa', user);
+  await seen(later, /CS F211|CS F241/);
+});
+
 test('a semester plan is kept', async ({ page, browser, user }) => {
   await visit(page, '/semester-plan', user);
   await tap(page, /^Add course to semester 1/);
@@ -345,7 +389,7 @@ test('every admin tool opens', async ({ page, user, isMobile }) => {
   for (const tool of ['Course Management', 'Courses Master', 'Minor Programmes', 'Exam Seating', 'Professor Chambers', 'Curriculum', 'Branch Groups',
     'Prerequisites', 'Duplicate Courses', 'Academic Calendar', 'Drive Submissions', 'Bug Tracker']) {
     await seen(page, /^Data freshness$/);
-    await tap(page, new RegExp(`${tool} .{12,}`));
+    await tap(page, new RegExp(`${tool} (?!Upload).{12,}`));
     await expect.poll(async () => (await labels(page)).some((l) => l === 'Data freshness'), { message: `${tool} opens` }).toBe(false);
     await page.waitForTimeout(2000);
     expect((await labels(page)).filter((l) => FAILED.test(l)), tool).toEqual([]);

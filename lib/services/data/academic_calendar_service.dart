@@ -74,6 +74,8 @@ class AcademicCalendarService {
       return const [];
     } catch (e) {
       SecureLogger.error('ACADEMIC_CALENDAR', 'Failed to load calendar for $id', e);
+      // The admin editor asks with force, and saves over whatever it was given.
+      if (force) rethrow;
       final cached = await _localCache.read(_cacheKey(id));
       final events = cached == null ? const <AcademicCalendarEvent>[] : _parse(cached);
       _byCampus[id] = events;

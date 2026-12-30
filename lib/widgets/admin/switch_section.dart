@@ -4,7 +4,8 @@ import '../../utils/design_constants.dart';
 import '../../widgets/common/app_dialog.dart';
 import 'admin_form.dart';
 
-/// Turns one feature off for everyone, after asking.
+/// Turns one feature off for everyone, after asking. A row of the dashboard's
+/// Student features card.
 class SwitchSection extends StatefulWidget {
   const SwitchSection({
     super.key,
@@ -43,18 +44,25 @@ class _SwitchSectionState extends State<SwitchSection> with AdminForm {
   @override
   Widget build(BuildContext context) {
     final color = widget.off ? AppDesign.danger(context) : AppDesign.success(context);
-    return buildSection(
-      title: widget.title,
-      icon: widget.icon,
-      children: [
-        Row(
+    final text = Theme.of(context).textTheme;
+    return Row(
           children: [
+            Icon(widget.icon, size: 20, color: color),
+            const SizedBox(width: AppDesign.spacingSm + 4),
             Expanded(
-              child: Text(
-                widget.off ? widget.offText : widget.onText,
-                style: TextStyle(fontSize: 13, color: color, fontWeight: FontWeight.w600),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: AppDesign.spacingXxs),
+                  Text(
+                    widget.off ? widget.offText : widget.onText,
+                    style: text.bodySmall?.copyWith(color: widget.off ? color : AppDesign.muted(context)),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(width: AppDesign.spacingSm),
             Switch(
               value: !widget.off,
               onChanged: _saving
@@ -82,8 +90,6 @@ class _SwitchSectionState extends State<SwitchSection> with AdminForm {
                     },
             ),
           ],
-        ),
-      ],
-    );
+        );
   }
 }

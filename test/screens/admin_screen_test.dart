@@ -41,4 +41,25 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
   });
+
+  testWidgets('on a phone the forms start folded and open with a tap', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 5000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: AdminScreen()));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Upload Timetables'), findsNothing);
+    await tester.tap(find.text('Timetable Upload'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Upload Timetables'), findsOneWidget);
+    // A December or January upload is the second semester's booklet.
+    final second = const [12, 1, 2, 3, 4, 5, 6].contains(DateTime.now().month);
+    expect(find.textContaining(second ? 'Sem 2' : 'Sem 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 6));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  });
 }

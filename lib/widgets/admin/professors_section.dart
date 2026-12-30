@@ -166,6 +166,7 @@ class _ProfessorsSectionState extends State<ProfessorsSection> with AdminForm {
         AppButton(
           label: 'Rebuild Schedules',
           icon: Icons.sync_rounded,
+          variant: AppButtonVariant.secondary,
           onTap: !_rebuildingProfs ? _rebuildProfessors : null,
           isLoading: _rebuildingProfs,
           expand: true,

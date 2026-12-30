@@ -3,7 +3,6 @@ import '../services/data/data_freshness_service.dart';
 import '../services/data/config_service.dart';
 import '../services/ui/responsive_service.dart';
 import '../widgets/app_destinations.dart';
-import '../constants/app_constants.dart';
 import '../utils/design_constants.dart';
 import '../utils/page_transitions.dart';
 import 'admin/academic_calendar_management_screen.dart';
@@ -23,6 +22,7 @@ import '../widgets/admin/data_freshness_panel.dart' hide FreshnessRow;
 import '../widgets/admin/upstream_notices_panel.dart';
 import '../widgets/admin/bug_attention_badge.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/common/app_tappable.dart';
 import '../utils/admin_guide_content.dart';
 import 'guide_screen.dart';
 import '../models/admin_todo.dart';
@@ -83,7 +83,12 @@ class _AdminScreenState extends State<AdminScreen> {
   void _scrollTo(GlobalKey key) {
     final target = key.currentContext;
     if (target == null) return;
-    Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+    AdminSection.reveal(target);
+    // Once it has opened, so the scroll knows how tall it is.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!target.mounted) return;
+      Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+    });
   }
 
   void _open(AdminPage page, [String? campus]) {
@@ -170,222 +175,142 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
-  Widget _managementCard({
+  Widget _manageRow({
     required IconData icon,
     required String title,
     required String subtitle,
-    required Color color,
-    required VoidCallback onTap,
-    Key? key,
+    required Widget Function() page,
     Widget? badge,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    final phone = MediaQuery.sizeOf(context).width < 800;
-    return TabulrSurface(
-      key: key,
-      onTap: onTap,
-          level: TabulrSurfaceLevel.panel,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            children: [
-              Icon(icon, size: 19, color: color),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: phone ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    if (!phone) const SizedBox(height: 2),
-                    if (!phone) Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.onSurface.withValues(
-                          alpha: AppDesign.opacityMedium,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+    final text = Theme.of(context).textTheme;
+    return AppTappable(
+      borderRadius: AppDesign.innerBorderRadius(context),
+      onTap: () => Navigator.push(context, FadeSlidePageRoute<void>(page: page())),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingSm, vertical: AppDesign.spacingSm),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: AppDesign.spacingSm + 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(subtitle, style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
+                ],
               ),
-              if (badge != null) badge,
-              if (!phone) Icon(
-                Icons.chevron_right_rounded,
-                color: scheme.onSurface.withValues(alpha: AppDesign.opacityLow),
-              ),
-            ],
-          ),
-        );
+            ),
+            if (badge != null) badge,
+            Icon(Icons.chevron_right_rounded, size: 20, color: AppDesign.muted(context)),
+          ],
+        ),
+      ),
+    );
   }
 
-  List<Widget> _managementCards() {
-    final accent = Theme.of(context).colorScheme.primary;
-    final secondary = Theme.of(context).colorScheme.secondary;
-    final tertiary = Theme.of(context).colorScheme.tertiary;
-    return [
-      _managementCard(
-        key: TutorialKeys.adminManagement,
-        icon: Icons.menu_book_rounded,
-        title: 'Course Management',
-        subtitle: 'Courses, sections & exams',
-        color: accent,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(page: const CourseManagementScreen()),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.inventory_2_outlined,
-        title: 'Courses Master',
-        subtitle: 'The whole catalogue, offered or not',
-        color: accent,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(
-                page: const CoursesMasterManagementScreen(),
+  Widget _manageGroup(String title, List<Widget> rows, {Key? key}) => TabulrSurface(
+        key: key,
+        level: TabulrSurfaceLevel.panel,
+        padding: const EdgeInsets.all(AppDesign.spacingSm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppDesign.spacingSm, AppDesign.spacingSm, AppDesign.spacingSm, AppDesign.spacingXs),
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(color: AppDesign.muted(context)),
               ),
             ),
-      ),
-      _managementCard(
-        icon: Icons.workspace_premium_outlined,
-        title: 'Minor Programmes',
-        subtitle: 'Minor catalogue & course groups',
-        color: accent,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(page: const MinorManagementScreen()),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.event_seat_rounded,
-        title: 'Exam Seating',
-        subtitle: 'Rooms & allocations',
-        color: secondary,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(
-                page: const ExamSeatingManagementScreen(),
-              ),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.person_rounded,
-        title: 'Professor Chambers',
-        subtitle: 'Chamber & contact info',
-        color: tertiary,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(
-                page: const ProfessorManagementScreen(),
-              ),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.auto_stories_rounded,
-        title: 'Curriculum',
-        subtitle: 'Compulsory courses per branch',
-        color: accent,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(
-                page: const CourseGuideManagementScreen(),
-              ),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.workspaces_rounded,
-        title: 'Branch Groups',
-        subtitle: 'First-year course groups',
-        color: secondary,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(
-                page: const BranchGroupManagementScreen(),
-              ),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.account_tree_rounded,
-        title: 'Prerequisites',
-        subtitle: 'Prereqs & co-requisites',
-        color: tertiary,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(
-                page: const PrerequisitesManagementScreen(),
-              ),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.content_copy_rounded,
-        title: 'Duplicate Courses',
-        subtitle: 'Equivalence groups',
-        color: secondary,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(
-                page: const DuplicateCoursesManagementScreen(),
-              ),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.event_note_rounded,
-        title: 'Academic Calendar',
-        subtitle: 'Holidays, deadlines & exams',
-        color: tertiary,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(
-                page: const AcademicCalendarManagementScreen(),
-              ),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.add_link_rounded,
-        title: 'Drive Submissions',
-        subtitle: 'Approve new Acad Drive links',
-        color: secondary,
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(page: const DriveSubmissionsScreen()),
-            ),
-      ),
-      _managementCard(
-        icon: Icons.bug_report_rounded,
-        title: 'Bug Tracker',
-        subtitle: 'User reports & status',
-        color: accent,
-        badge: const BugAttentionBadge(),
-        onTap:
-            () => Navigator.push(
-              context,
-              FadeSlidePageRoute(page: const BugTrackerScreen()),
-            ),
-      ),
-    ];
-  }
+            ...rows,
+          ],
+        ),
+      );
+
+  List<Widget> _manageGroups() => [
+        _manageGroup('Courses', key: TutorialKeys.adminManagement, [
+          _manageRow(
+            icon: Icons.menu_book_rounded,
+            title: 'Course Management',
+            subtitle: 'Courses, sections and exams',
+            page: () => const CourseManagementScreen(),
+          ),
+          _manageRow(
+            icon: Icons.inventory_2_outlined,
+            title: 'Courses Master',
+            subtitle: 'The whole catalogue, offered or not',
+            page: () => const CoursesMasterManagementScreen(),
+          ),
+          _manageRow(
+            icon: Icons.account_tree_rounded,
+            title: 'Prerequisites',
+            subtitle: 'What must be done before or alongside',
+            page: () => const PrerequisitesManagementScreen(),
+          ),
+          _manageRow(
+            icon: Icons.content_copy_rounded,
+            title: 'Duplicate Courses',
+            subtitle: 'Courses that count as the same',
+            page: () => const DuplicateCoursesManagementScreen(),
+          ),
+        ]),
+        _manageGroup('Degrees', [
+          _manageRow(
+            icon: Icons.auto_stories_rounded,
+            title: 'Curriculum',
+            subtitle: 'Compulsory courses per branch',
+            page: () => const CourseGuideManagementScreen(),
+          ),
+          _manageRow(
+            icon: Icons.workspaces_rounded,
+            title: 'Branch Groups',
+            subtitle: 'First-year course groups',
+            page: () => const BranchGroupManagementScreen(),
+          ),
+          _manageRow(
+            icon: Icons.workspace_premium_outlined,
+            title: 'Minor Programmes',
+            subtitle: 'Minors and their course groups',
+            page: () => const MinorManagementScreen(),
+          ),
+        ]),
+        _manageGroup('This term', [
+          _manageRow(
+            icon: Icons.event_note_rounded,
+            title: 'Academic Calendar',
+            subtitle: 'Holidays, deadlines and exams',
+            page: () => const AcademicCalendarManagementScreen(),
+          ),
+          _manageRow(
+            icon: Icons.event_seat_rounded,
+            title: 'Exam Seating',
+            subtitle: 'Rooms for each exam',
+            page: () => const ExamSeatingManagementScreen(),
+          ),
+          _manageRow(
+            icon: Icons.person_rounded,
+            title: 'Professor Chambers',
+            subtitle: 'Chambers and contacts',
+            page: () => const ProfessorManagementScreen(),
+          ),
+        ]),
+        _manageGroup('From students', [
+          _manageRow(
+            icon: Icons.bug_report_rounded,
+            title: 'Bug Tracker',
+            subtitle: 'Reports and replies',
+            badge: const BugAttentionBadge(),
+            page: () => const BugTrackerScreen(),
+          ),
+          _manageRow(
+            icon: Icons.add_link_rounded,
+            title: 'Drive Submissions',
+            subtitle: 'New Acad Drive links to approve',
+            page: () => const DriveSubmissionsScreen(),
+          ),
+        ]),
+      ];
 
   /// Switches every live calendar link off at once. Feeds then serve an empty
   /// calendar, which clears subscribers' events.
@@ -433,7 +358,8 @@ class _AdminScreenState extends State<AdminScreen> {
       context,
       const EdgeInsets.all(AppDesign.spacingMd),
     );
-    final wide = MediaQuery.sizeOf(context).width >= 800;
+    // The sidebar takes some of the window on a computer.
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
 
     return Scaffold(
       appBar: AppDesign.appBar(
@@ -461,147 +387,94 @@ class _AdminScreenState extends State<AdminScreen> {
         padding: EdgeInsets.zero,
         child: SingleChildScrollView(
           padding: padding,
-          child: wide ? _wideLayout() : _narrowLayout(),
+          child: _layout(wide),
         ),
       ),
     );
   }
 
-  /// What needs doing comes first, then the pages, then uploads and settings.
-  List<Widget> _top() => [
-        AdminTodoPanel(freshness: _freshness, onOpen: _openTodo),
-        const SizedBox(height: AppDesign.spacingMd),
-        const UpstreamNoticesPanel(),
-        _managementGrid(),
-        const SizedBox(height: AppDesign.spacingMd),
-        DataFreshnessPanel(rows: _freshness, onOpen: _open),
-        const SizedBox(height: AppDesign.spacingMd),
-      ];
+  /// Which term the app is on. Every upload and archive depends on it.
+  Widget _termLine() {
+    final config = ConfigService();
+    final [years, half, ...] = [...config.currentTerm.split('_sem'), ''];
+    if (half.isEmpty) return const SizedBox.shrink();
+    final day = MaterialLocalizations.of(context).formatShortMonthDay;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, AppDesign.spacingSm + 4),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          'Tabulr is on Semester $half of $years, ${day(config.semesterStart)} to ${day(config.semesterEnd)}.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppDesign.muted(context)),
+        ),
+      ),
+    );
+  }
 
-  Widget _narrowLayout() {
-    return Column(
-      children: [
-        ..._top(),
-        Column(
+  Widget _studentFeatures() => AdminSection(
+        title: 'Student features',
+        subtitle: 'Turn one off for everyone if it causes trouble',
+        child: Column(
           spacing: AppDesign.spacingMd,
-          children: [
-            TimetableUploadSection(key: TutorialKeys.adminTimetableUpload),
-            ArchiveSection(key: _archiveKey, config: _config),
-            ExamUploadSection(key: TutorialKeys.adminExamUpload, campus: _examCampus),
-            ProfessorsSection(key: _profsKey, campus: _profsCampus),
-            SemesterDatesSection(key: _datesKey),
-            _calendarLinksSection(),
-            _aiAccessSection(),
-          ],
-        ),
-      ],
-    );
-  }
-
-  /// Cards of one width, so partial rows stay symmetric.
-  Widget _managementGrid() {
-    final phone = MediaQuery.sizeOf(context).width < 800;
-    final perRow = phone ? 2 : 3;
-    final gap = phone ? AppDesign.spacingSm : AppDesign.spacingMd;
-    final cards = _managementCards();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cardWidth = (constraints.maxWidth - gap * (perRow - 1)) / perRow;
-        return Wrap(
-          alignment: WrapAlignment.center,
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final card in cards) SizedBox(width: cardWidth, child: card),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _statusPill(String label, Color color) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: AppDesign.pillBorderRadius,
-          border: Border.all(color: color.withValues(alpha: 0.28)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-          ],
+          children: [_calendarLinksSection(), _aiAccessSection()],
         ),
       );
 
-  Widget _wideLayout() {
+  /// What needs doing comes first, with the state of the data; then the pages,
+  /// the uploads and the settings.
+  Widget _layout(bool wide) {
+    const gap = AppDesign.spacingMd;
+    Widget stack(List<Widget> children) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: children,
+        );
+    Widget pair(int left, Widget a, int right, Widget b) => wide
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: gap,
+            children: [Expanded(flex: left, child: a), Expanded(flex: right, child: b)],
+          )
+        : stack([a, b]);
+
+    final groups = _manageGroups();
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AdminToolbar(
-          leading: const Text(
-            'Operations',
-            style: TextStyle(fontWeight: FontWeight.w700),
+        _termLine(),
+        pair(
+          3,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const UpstreamNoticesPanel(),
+              AdminTodoPanel(freshness: _freshness, onOpen: _openTodo),
+              const AdminGroupTitle('Manage data'),
+              pair(1, stack([groups[0], groups[3]]), 1, stack([groups[1], groups[2]])),
+            ],
           ),
-          children: [
-            _statusPill(
-              '${CampusConstants.ids.length} campuses',
-              Theme.of(context).colorScheme.primary,
-            ),
-            _statusPill(
-              ConfigService().mcpOff ? 'Connect AI off' : 'Connect AI on',
-              ConfigService().mcpOff
-                  ? AppDesign.warning(context)
-                  : AppDesign.success(context),
-            ),
-            _statusPill(
-              ConfigService().calendarFeedsOff
-                  ? 'Calendar links off'
-                  : 'Calendar links on',
-              ConfigService().calendarFeedsOff
-                  ? AppDesign.warning(context)
-                  : AppDesign.success(context),
-            ),
-          ],
+          2,
+          DataFreshnessPanel(rows: _freshness, onOpen: _open),
         ),
-        const SizedBox(height: AppDesign.spacingMd),
-        ..._top(),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 3,
-              child: Column(
-                spacing: AppDesign.spacingMd,
-                children: [TimetableUploadSection(key: TutorialKeys.adminTimetableUpload), ArchiveSection(key: _archiveKey, config: _config)],
-              ),
-            ),
-            const SizedBox(width: AppDesign.spacingMd),
-            Expanded(
-              flex: 2,
-              child: Column(
-                spacing: AppDesign.spacingMd,
-                children: [
-                  ExamUploadSection(key: TutorialKeys.adminExamUpload, campus: _examCampus),
-                  ProfessorsSection(key: _profsKey, campus: _profsCampus),
-                  SemesterDatesSection(key: _datesKey),
-                  _calendarLinksSection(),
-                  _aiAccessSection(),
-                ],
-              ),
-            ),
-          ],
+        const AdminGroupTitle('Uploads'),
+        pair(
+          3,
+          TimetableUploadSection(key: TutorialKeys.adminTimetableUpload),
+          2,
+          stack([
+            ExamUploadSection(key: TutorialKeys.adminExamUpload, campus: _examCampus),
+            ProfessorsSection(key: _profsKey, campus: _profsCampus),
+          ]),
+        ),
+        const AdminGroupTitle('This semester'),
+        pair(
+          1,
+          SemesterDatesSection(key: _datesKey, config: _config),
+          1,
+          stack([
+            ArchiveSection(key: _archiveKey, config: _config),
+            _studentFeatures(),
+          ]),
         ),
       ],
     );

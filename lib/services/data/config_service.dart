@@ -131,6 +131,9 @@ class ConfigService {
   DateTime get endsemStart => _date('endsemStart');
   DateTime get endsemEnd => _date('endsemEnd');
 
+  /// Whether the dates are the admin's own, not the built-in stand-ins.
+  bool get hasSavedDates => _overrides.isNotEmpty;
+
   /// Current effective dates (override or default) for all keys.
   Map<String, DateTime> get semesterDates =>
       {for (final k in dateKeys) k: _date(k)};

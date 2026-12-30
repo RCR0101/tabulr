@@ -83,8 +83,8 @@ class _ExamUploadSectionState extends State<ExamUploadSection> with AdminForm {
   @override
   Widget build(BuildContext context) {
     return buildSection(
-      title: 'Exam Seating',
-      subtitle: 'Parse and diff-update room allocations for any campus',
+      title: 'Exam Seating Upload',
+      subtitle: 'Add the seating PDF so students can find their rooms',
       icon: Icons.event_seat_rounded,
       children: [
         Padding(

@@ -92,6 +92,15 @@ class _PrerequisitesManagementScreenState
   /// Open the editor for any master course — loads its existing prereqs if it
   /// has a stored entry, otherwise seeds an empty (locked-code) entry.
   Future<void> _openEditorForCode(String code) async {
+    try {
+      // Below, "couldn't read" and "has none" look the same, and saving the
+      // second over the first would lose what is stored.
+      await _repo.getAllCourses(limit: 1);
+    } catch (_) {
+      ToastService.showError("Couldn't load the prerequisites. Try again.");
+      return;
+    }
+    if (!mounted) return;
     final existing =
         _prereqByCode[code] ??
         await _repo.getCoursePrerequisites(code) ??

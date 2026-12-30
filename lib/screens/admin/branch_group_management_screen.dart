@@ -50,12 +50,16 @@ class _BranchGroupManagementScreenState
     super.dispose();
   }
 
+  /// Save replaces every group, so it stays off until they have been read.
+  bool _loaded = false;
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       if (!_masterService.isLoaded) await _masterService.loadForCampus();
       _allCourses = _masterService.allCourses;
       _groups = await _service.loadGroups();
+      _loaded = true;
     } catch (e) {
       ToastService.showError('Failed to load groups');
     }
@@ -63,6 +67,7 @@ class _BranchGroupManagementScreenState
   }
 
   Future<String> _save() async {
+    if (!_loaded) throw StateError('The groups never loaded. Reload the page first.');
     await _service.saveGroups(List.of(_groups));
     return 'Groups saved';
   }

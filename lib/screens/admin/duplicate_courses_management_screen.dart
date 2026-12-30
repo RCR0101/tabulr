@@ -86,11 +86,15 @@ class _DuplicateCoursesManagementScreenState
     );
   }
 
+  /// Save replaces every mapping, so it stays off until they have been read.
+  bool _loaded = false;
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       if (!_masterService.isLoaded) await _masterService.loadForCampus();
       _groups = await _service.loadGroups();
+      _loaded = true;
     } catch (e) {
       ToastService.showError('Failed to load mappings');
     }
@@ -98,6 +102,10 @@ class _DuplicateCoursesManagementScreenState
   }
 
   Future<void> _save() async {
+    if (!_loaded) {
+      ToastService.showError('The mappings never loaded. Reload the page first.');
+      return;
+    }
     // Drop any group that ended up with < 2 codes.
     final cleaned = _groups.where((g) => g.toSet().length >= 2).toList();
     final edits = _edits;

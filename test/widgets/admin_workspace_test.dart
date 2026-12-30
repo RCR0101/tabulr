@@ -17,14 +17,6 @@ void main() {
               child: AdminWorkspace(
                 child: Column(
                   children: [
-                    AdminToolbar(
-                      leading: const Icon(Icons.tune_rounded),
-                      children: const [
-                        SizedBox(width: 130, child: TextField()),
-                        SizedBox(width: 110, child: TextField()),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
                     const AdminSection(
                       title: 'Course catalogue',
                       subtitle: 'Review and publish records',

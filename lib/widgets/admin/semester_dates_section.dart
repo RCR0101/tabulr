@@ -8,16 +8,33 @@ import 'admin_form.dart';
 
 /// The dates calendars and exports run on.
 class SemesterDatesSection extends StatefulWidget {
-  const SemesterDatesSection({super.key});
+  const SemesterDatesSection({super.key, required this.config});
+
+  /// The dates are the built-in ones until this is done.
+  final Future<void> config;
 
   @override
   State<SemesterDatesSection> createState() => _SemesterDatesSectionState();
 }
 
 class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminForm {
-  late final Map<String, DateTime> _semesterDates = {
-    ...ConfigService().semesterDates,
-  };
+  final Map<String, DateTime> _semesterDates = {};
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.config.catchError((_) {}).whenComplete(() => setStateIfMounted(() {
+          _semesterDates.addAll(ConfigService().semesterDates);
+          _loading = false;
+        }));
+  }
+
+  static const _spans = [
+    ('Semester', 'semesterStart', 'semesterEnd'),
+    ('Mid-sems', 'midsemStart', 'midsemEnd'),
+    ('End-sems', 'endsemStart', 'endsemEnd'),
+  ];
 
   bool _savingDates = false;
 
@@ -67,84 +84,86 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _date(String key) {
     final scheme = Theme.of(context).colorScheme;
-    String fmt(DateTime d) =>
-        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-
-    return buildSection(
-      title: 'Semester Dates',
-      subtitle: 'Start, end, and exam windows used across calendars & exports',
-      icon: Icons.date_range_rounded,
-      children: [
-        Text(
-          'Drives the Calendar and exports. Applies to all users on next open.',
-          style: TextStyle(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: AppDesign.opacityLow),
+    final date = MaterialLocalizations.of(context).formatShortDate(_semesterDates[key]!);
+    return Semantics(
+      label: '${ConfigService.dateLabels[key]}, $date',
+      excludeSemantics: true,
+      button: true,
+      child: AppTappable(
+        borderRadius: AppDesign.innerBorderRadius(context),
+        onTap: _savingDates ? null : () => _pickSemesterDate(key),
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingSm),
+          decoration: BoxDecoration(
+            borderRadius: AppDesign.innerBorderRadius(context),
+            border: Border.all(color: scheme.outlineVariant),
           ),
-        ),
-        const SizedBox(height: AppDesign.spacingSm),
-        for (final key in ConfigService.dateKeys)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppDesign.spacingXs + 2),
-            child: AppTappable(
-              borderRadius: AppDesign.cardBorderRadius(context),
-              onTap: _savingDates ? null : () => _pickSemesterDate(key),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDesign.spacingSm + 4,
-                  vertical: AppDesign.spacingSm + 2,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                  borderRadius: AppDesign.cardBorderRadius(context),
-                  border: Border.all(
-                    color: scheme.outline.withValues(alpha: 0.15),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              date,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
                   ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        ConfigService.dateLabels[key] ?? key,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: scheme.onSurface.withValues(
-                            alpha: AppDesign.opacityHigh,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      fmt(_semesterDates[key]!),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: AppDesign.spacingSm),
-                    Icon(
-                      Icons.edit_calendar_rounded,
-                      size: 16,
-                      color: AppDesign.muted(context),
-                    ),
-                  ],
-                ),
-              ),
             ),
           ),
-        const SizedBox(height: AppDesign.spacingSm),
-        AppButton(
-          label: 'Save Dates',
-          icon: Icons.check_rounded,
-          onTap: !_savingDates ? _saveSemesterDates : null,
-          isLoading: _savingDates,
-          expand: true,
         ),
-        if (_datesResult != null) buildResultBadge(_datesResult!),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return buildSection(
+      title: 'Semester Dates',
+      subtitle: 'What the calendar and exports run on',
+      icon: Icons.date_range_rounded,
+      children: [
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(AppDesign.spacingMd),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          if (!ConfigService().hasSavedDates)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm + 4),
+              child: Text(
+                "The saved dates didn't load. These are stand-ins: reload the page before saving.",
+                style: text.bodySmall?.copyWith(color: AppDesign.warning(context)),
+              ),
+            ),
+          for (final (label, from, to) in _spans)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+              child: Row(
+                children: [
+                  SizedBox(width: 76, child: Text(label, style: text.bodyMedium)),
+                  Expanded(child: _date(from)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text('to', style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
+                  ),
+                  Expanded(child: _date(to)),
+                ],
+              ),
+            ),
+          const SizedBox(height: AppDesign.spacingXs),
+          AppButton(
+            label: 'Save Dates',
+            icon: Icons.check_rounded,
+            onTap: !_savingDates ? _saveSemesterDates : null,
+            isLoading: _savingDates,
+            expand: true,
+          ),
+          if (_datesResult != null) buildResultBadge(_datesResult!),
+        ],
       ],
     );
   }

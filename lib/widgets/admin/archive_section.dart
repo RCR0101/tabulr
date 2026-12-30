@@ -155,6 +155,7 @@ class _ArchiveSectionState extends State<ArchiveSection> with AdminForm {
         const SizedBox(height: AppDesign.spacingSm + 4),
         AppButton(
           label: 'Archive All Users',
+          variant: AppButtonVariant.danger,
           icon: Icons.archive_rounded,
           onTap: !_archiving ? _archiveTimetables : null,
           isLoading: _archiving,

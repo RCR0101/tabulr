@@ -4,7 +4,6 @@ import '../../constants/app_constants.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/data/data_freshness_service.dart';
 import '../../models/data_freshness.dart';
-import '../../services/ui/responsive_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
@@ -54,7 +53,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
   Widget build(BuildContext context) {
     return AdminSection(
       title: 'Data freshness',
-      subtitle: 'Green is this term, amber is last term, red was never uploaded. Tap one to update it.',
+      subtitle: 'Tap one to update it',
       trailing: TextButton.icon(
         icon: _checking
             ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
@@ -73,6 +72,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
           }
           final now = DateTime.now();
           return Column(
+            spacing: AppDesign.spacingMd,
             children: [for (final row in snap.data!) _row(context, row, now)],
           );
         },
@@ -80,41 +80,46 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
     );
   }
 
+  /// The dataset, then a cell per campus. One campus-wide date sits beside
+  /// its name instead.
   Widget _row(BuildContext context, FreshnessRow row, DateTime now) {
     final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(row.label, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+        if (row.howTo != null)
+          Text(row.howTo!, style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
+      ],
+    );
+    final cells = [
+      for (final e in row.stamps.entries) _cell(context, row, e.key, e.value, now),
+    ];
+    if (cells.length == 1) {
+      return Row(
         children: [
-          SizedBox(
-            width: ResponsiveService.isMobile(context) ? 150 : 280,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(row.label, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                if (row.howTo != null)
-                  Text(row.howTo!, style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
-              ],
-            ),
-          ),
+          Expanded(child: name),
           const SizedBox(width: AppDesign.spacingSm),
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final e in row.stamps.entries)
-                  _chip(context, row, e.key, e.value, now),
-              ],
-            ),
-          ),
+          SizedBox(width: 112, child: cells.single),
         ],
-      ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        name,
+        const SizedBox(height: 6),
+        Row(
+          spacing: 6,
+          children: [for (final cell in cells) Expanded(child: cell)],
+        ),
+      ],
     );
   }
 
-  Widget _chip(BuildContext context, FreshnessRow row, String? campusId, DateTime? at, DateTime now) {
+  Widget _cell(BuildContext context, FreshnessRow row, String? campusId, DateTime? at, DateTime now) {
     final campus = CampusConstants.labels[campusId];
+    final text = Theme.of(context).textTheme;
     final state = freshnessOf(at, now);
     final color = switch (state) {
       // success() is the theme's secondary, which is grey in some themes.
@@ -122,33 +127,58 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
       Freshness.stale => AppDesign.warning(context),
       Freshness.missing => AppDesign.danger(context),
     };
-    final when = at == null
-        ? 'Never'
-        : MaterialLocalizations.of(context).formatShortDate(at.toLocal());
-    final word = switch (state) {
-      Freshness.current => when,
-      Freshness.stale => 'Last term · $when',
-      Freshness.missing => 'Never',
-    };
-    final chip = Container(
+    final when = at == null ? 'Never' : MaterialLocalizations.of(context).formatShortMonthDay(at.toLocal());
+    final cell = Container(
+      constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: AppDesign.innerBorderRadius(context),
       ),
-      child: Text(
-        campus == null ? word : '$campus · $word',
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w600),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (campus != null)
+            Text(
+              campus,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodySmall?.copyWith(color: AppDesign.muted(context)),
+            ),
+          Row(
+            children: [
+              Icon(
+                switch (state) {
+                  Freshness.current => Icons.check_circle_rounded,
+                  Freshness.stale => Icons.history_rounded,
+                  Freshness.missing => Icons.error_rounded,
+                },
+                size: 14,
+                color: color,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  when,
+                  semanticsLabel: state == Freshness.stale ? '$when, last term' : when,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
     final open = widget.onOpen;
     final page = row.page;
-    if (open == null || page == null) return chip;
+    if (open == null || page == null) return cell;
     return AppTappable(
-      borderRadius: AppDesign.cardBorderRadius(context),
+      borderRadius: AppDesign.innerBorderRadius(context),
       onTap: () => open(page, campusId),
-      child: chip,
+      child: cell,
     );
   }
 }

@@ -5,6 +5,7 @@ import '../../services/ui/responsive_service.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_dropdown.dart';
 import '../common/app_search_field.dart';
+import '../common/app_tappable.dart';
 import '../common/tabulr_surface.dart';
 
 /// Centers an admin workspace while preserving edge-to-edge scrolling on
@@ -40,56 +41,9 @@ class AdminWorkspace extends StatelessWidget {
   }
 }
 
-/// A compact control row that wraps naturally instead of overflowing on phone.
-class AdminToolbar extends StatelessWidget {
-  const AdminToolbar({
-    super.key,
-    required this.children,
-    this.leading,
-    this.trailing,
-  });
-
-  final List<Widget> children;
-  final Widget? leading;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return TabulrSurface(
-      padding: const EdgeInsets.all(AppDesign.spacingSm + 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (leading != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(
-                top: AppDesign.spacingSm,
-                right: AppDesign.spacingMd,
-              ),
-              child: leading!,
-            ),
-          ],
-          Expanded(
-            child: Wrap(
-              spacing: AppDesign.spacingSm,
-              runSpacing: AppDesign.spacingSm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: children,
-            ),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: AppDesign.spacingSm),
-            trailing!,
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// Standard hierarchy for an admin data group. The accent rail identifies the
 /// section without adding another decorative icon tile.
-class AdminSection extends StatelessWidget {
+class AdminSection extends StatefulWidget {
   const AdminSection({
     super.key,
     required this.title,
@@ -97,6 +51,7 @@ class AdminSection extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.padding = const EdgeInsets.all(AppDesign.spacingMd),
+    this.foldable = false,
   });
 
   final String title;
@@ -105,69 +60,153 @@ class AdminSection extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
 
+  /// Starts closed on a phone, where the dashboard's forms would otherwise be
+  /// a very long scroll.
+  final bool foldable;
+
+  /// Opens the folded section inside [context], before scrolling to it.
+  static void reveal(BuildContext context) {
+    void visit(Element element) {
+      if (element is StatefulElement && element.state is _AdminSectionState) {
+        (element.state as _AdminSectionState)._show();
+      } else {
+        element.visitChildren(visit);
+      }
+    }
+
+    (context as Element).visitChildren(visit);
+  }
+
+  @override
+  State<AdminSection> createState() => _AdminSectionState();
+}
+
+class _AdminSectionState extends State<AdminSection> {
+  // Kept once set, so a form being filled in stays open when a window narrows.
+  bool? _open;
+
+  void _show() {
+    if (_open != true) setState(() => _open = true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final open = _open ??= !widget.foldable || MediaQuery.sizeOf(context).width >= 800;
+    final subtitle = widget.subtitle;
+
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDesign.spacingMd,
+        AppDesign.spacingMd,
+        AppDesign.spacingMd,
+        AppDesign.spacingSm + 4,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: subtitle == null ? 22 : 38,
+            decoration: BoxDecoration(
+              color: scheme.primary,
+              borderRadius: AppDesign.borderRadiusXxs,
+            ),
+          ),
+          const SizedBox(width: AppDesign.spacingSm + 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.title,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: AppDesign.spacingXxs),
+                  Text(
+                    subtitle,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppDesign.muted(context),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (widget.trailing != null) ...[
+            const SizedBox(width: AppDesign.spacingMd),
+            widget.trailing!,
+          ],
+          if (widget.foldable) ...[
+            const SizedBox(width: AppDesign.spacingSm),
+            AnimatedRotation(
+              turns: open ? .5 : 0,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              child: Icon(Icons.expand_more_rounded, color: AppDesign.muted(context)),
+            ),
+          ],
+        ],
+      ),
+    );
 
     return TabulrSurface(
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppDesign.spacingMd,
-              AppDesign.spacingMd,
-              AppDesign.spacingMd,
-              AppDesign.spacingSm + 4,
-            ),
-            child: Row(
+          if (widget.foldable)
+            Semantics(
+              expanded: open,
+              child: AppTappable(
+                borderRadius: BorderRadius.zero,
+                onTap: () => setState(() => _open = !open),
+                child: header,
+              ),
+            )
+          else
+            header,
+          Visibility(
+            visible: open,
+            maintainState: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 3,
-                  height: subtitle == null ? 22 : 38,
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    borderRadius: AppDesign.borderRadiusXxs,
-                  ),
-                ),
-                const SizedBox(width: AppDesign.spacingSm + 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: AppDesign.spacingXxs),
-                        Text(
-                          subtitle!,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: AppDesign.muted(context),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: AppDesign.spacingMd),
-                  trailing!,
-                ],
+                Divider(height: 1, color: AppDesign.dividerColor(context)),
+                Padding(padding: widget.padding, child: widget.child),
               ],
             ),
           ),
-          Divider(height: 1, color: AppDesign.dividerColor(context)),
-          Padding(padding: padding, child: child),
         ],
       ),
     );
   }
+}
+
+/// The name over a group of admin sections.
+class AdminGroupTitle extends StatelessWidget {
+  const AdminGroupTitle(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, AppDesign.spacingMd, 4, AppDesign.spacingSm + 4),
+        child: Semantics(
+          header: true,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Which campus, and a search within it: the top of every per-campus page.

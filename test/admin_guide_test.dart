@@ -18,7 +18,7 @@ void main() {
       ...Directory('lib/widgets/admin').listSync().whereType<File>().where((f) => f.path.endsWith('_section.dart')),
     ].map((f) => f.readAsStringSync()).join('\n');
     final titles = {
-      for (final m in RegExp(r"_managementCard\([^)]*?title: '([^']+)'", dotAll: true).allMatches(src))
+      for (final m in RegExp(r"_manageRow\([^)]*?title: '([^']+)'", dotAll: true).allMatches(src))
         m.group(1)!,
       for (final m in RegExp(r"(?:buildSection|SwitchSection)\(\s*(?:key:[^\n]*\n\s*)?title: '([^']+)'").allMatches(src))
         m.group(1)!,

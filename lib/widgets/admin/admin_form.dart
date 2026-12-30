@@ -46,6 +46,7 @@ mixin AdminForm<T extends StatefulWidget> on State<T> {
       key: key,
       title: title,
       subtitle: subtitle,
+      foldable: true,
       trailing: Icon(icon, size: 19, color: scheme.primary),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

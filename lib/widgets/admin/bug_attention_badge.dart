@@ -45,7 +45,7 @@ class _BugAttentionBadgeState extends State<BugAttentionBadge> {
           );
         }
         return Tooltip(
-          message: '$n bug report${n == 1 ? '' : 's'} need a look',
+          message: n == 1 ? '1 bug report needs a look' : '$n bug reports need a look',
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
             decoration: BoxDecoration(color: color, borderRadius: AppDesign.pillBorderRadius),
