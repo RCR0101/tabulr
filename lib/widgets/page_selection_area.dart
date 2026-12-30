@@ -34,20 +34,31 @@ class _PageSelectionAreaState extends State<PageSelectionArea> {
       );
 }
 
-/// Clearing a selection throws in Flutter 3.47 when text that has since gone
-/// from a list drops out part-way through. It is gone by the next try.
+/// Clearing a selection, or starting another, throws in Flutter 3.47 when text
+/// that has since gone from a list drops out part-way through. It is gone by
+/// the next try.
 class _PageText extends StaticSelectionContainerDelegate {
   @override
-  SelectionResult handleClearSelection(ClearSelectionEvent event) {
+  SelectionResult dispatchSelectionEvent(SelectionEvent event) {
     for (int i = 0; i < 5; i++) {
       try {
-        return super.handleClearSelection(event);
+        return super.dispatchSelectionEvent(event);
       } on ConcurrentModificationError {
         continue;
       }
     }
     return SelectionResult.none;
   }
+
+  /// Text on a page not drawn yet has no place to sort by, and throws.
+  @override
+  Comparator<Selectable> get compareOrder => (a, b) {
+        try {
+          return super.compareOrder(a, b);
+        } on StateError {
+          return 0;
+        }
+      };
 }
 
 class _SelectAll extends Action<SelectAllTextIntent> {

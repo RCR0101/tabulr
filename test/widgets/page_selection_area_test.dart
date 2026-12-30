@@ -72,6 +72,37 @@ void main() {
     expect(await clearWhileLeaving(tester, (child) => PageSelectionArea(child: child)), isNull);
   });
 
+  Future<Object?> selectAnotherWhileLeaving(WidgetTester tester, Widget Function(Widget) area) async {
+    final leaving = _Leaving();
+    addTearDown(leaving.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: area(Row(children: [
+      Expanded(child: ListView(children: [
+        SelectionContainer(delegate: leaving, child: const SizedBox(height: 50, child: Text('CS F211'))),
+        const SizedBox(height: 50, child: Text('CS F212')),
+      ])),
+      Expanded(child: ListView(children: const [Text('MATH')])),
+    ])))));
+    await tester.pump();
+    Object? error;
+    try {
+      (tester.state(find.byType(SelectionContainer).first) as Selectable).dispatchSelectionEvent(
+        SelectWordSelectionEvent(globalPosition: tester.getCenter(find.text('MATH'))),
+      );
+    } catch (e) {
+      error = e;
+    }
+    await tester.pump();
+    return error;
+  }
+
+  testWidgets('Flutter still crashes on selecting in another list', (tester) async {
+    expect(await selectAnotherWhileLeaving(tester, (child) => SelectionArea(child: child)), isA<ConcurrentModificationError>());
+  });
+
+  testWidgets('selecting in another list works', (tester) async {
+    expect(await selectAnotherWhileLeaving(tester, (child) => PageSelectionArea(child: child)), isNull);
+  });
+
   final list = ListView(children: [
     const _Kept('first'),
     for (var i = 0; i < 80; i++) SizedBox(height: 50, child: Text('Row $i')),
