@@ -604,6 +604,49 @@
       } catch (e) {}
     }
 
+    // Flutter ignores a tap on a text box that already has focus. A phone shows
+    // its keyboard only when a tap gives the box focus, so after closing the
+    // keyboard, or opening a pop-up that starts in its box, it took two taps.
+    (function () {
+      if (!matchMedia('(pointer: coarse)').matches) return;
+      var tallest = {}, down = null, handingBack = false;
+      function box() {
+        var e = document.activeElement;
+        while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
+        return e && /^(INPUT|TEXTAREA)$/.test(e.tagName) && !e.readOnly && /flt-text-editing/.test(e.className) ? e : null;
+      }
+      function keyboardUp() {
+        var view = window.visualViewport;
+        if (!view) return false;
+        var height = view.height * view.scale, key = Math.round(view.width * view.scale);
+        tallest[key] = Math.max(tallest[key] || 0, height, window.innerHeight);
+        return height < tallest[key] - 120;
+      }
+      keyboardUp();
+      window.addEventListener('touchstart', function (e) {
+        var t = e.changedTouches[0];
+        down = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now(), box: box() } : null;
+      }, { capture: true, passive: true });
+      window.addEventListener('touchend', function (e) {
+        var t = e.changedTouches[0], from = down, field = box();
+        down = null;
+        if (!from || !field || field !== from.box || Date.now() - from.at > 500) return;
+        if (Math.abs(t.clientX - from.x) > 10 || Math.abs(t.clientY - from.y) > 10) return;
+        // The element covers the text; the box drawn round it is a little larger.
+        var r = field.getBoundingClientRect();
+        if (t.clientX < r.left - 48 || t.clientX > r.right + 12 || t.clientY < r.top - 14 || t.clientY > r.bottom + 14) return;
+        if (keyboardUp()) return;
+        handingBack = true;
+        field.blur();
+        field.focus({ preventScroll: true });
+        handingBack = false;
+      }, { capture: true, passive: true });
+      // Flutter must not see it, or it would close the box.
+      ['blur', 'focus', 'focusin', 'focusout'].forEach(function (type) {
+        window.addEventListener(type, function (e) { if (handingBack) e.stopImmediatePropagation(); }, true);
+      });
+    })();
+
     // Installing, from the app's own More menu. Android and desktop browsers
     // hand over a prompt to show later; on iPhone it is done by hand.
     var installPrompt = null;

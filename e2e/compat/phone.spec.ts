@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, labels, open, seen, tap, test } from './app';
+import { expect, labels, middle, open, seen, tap, test, visitor } from './app';
 import { list, student } from './seed';
 
 /** The timetable editor under a thumb: at a phone's own size, nothing stretched. */
@@ -76,4 +76,39 @@ test('the timetables come before anything else needs scrolling', async ({ page, 
   const top = await page.evaluate(() => [...document.querySelectorAll('flt-semantics-host [aria-label], flt-semantics-host *')]
     .filter((e) => /^Plan A/.test(e.getAttribute('aria-label') || (e.childElementCount ? '' : e.textContent) || '')).at(-1)?.getBoundingClientRect().top ?? 9999);
   expect(top).toBeLessThan(page.viewportSize()!.height * 0.45);
+});
+
+// A phone shows its keyboard only when a tap gives the box focus. Flutter skips
+// that for a box that has it already, so it took two taps.
+test('a tap on a box that already has focus asks for the keyboard again', async ({ page, browser, user }) => {
+  await open(page, '/exam-seating', user);
+  const [x, y] = await middle(page, /^Student ID$/);
+  // The labels of a screen reader change how boxes take focus; most phones have none.
+  const plain = await visitor(browser);
+  await plain.addInitScript(() => {
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (...a: any[]) {
+      if (this.tagName === 'INPUT') (window as any).asked = ((window as any).asked ?? 0) + 1;
+      return focus.apply(this, a as any);
+    };
+  });
+  await plain.goto(`/exam-seating?e2e_user=${user}@hyderabad.bits-pilani.ac.in`, { waitUntil: 'commit' });
+  await plain.locator('#loading').waitFor({ state: 'detached', timeout: 60_000 });
+  await plain.addStyleTag({ content: '.firebase-emulator-warning { display: none !important }' });
+  await plain.waitForTimeout(3000);
+  const box = () => plain.evaluate(() => {
+    let e: any = document.activeElement;
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+    return e?.tagName === 'INPUT' ? e.value as string : null;
+  });
+  await plain.touchscreen.tap(x, y);
+  await expect.poll(box).toBe('');
+  await plain.keyboard.type('2023', { delay: 40 });
+  await plain.waitForTimeout(500);
+  await plain.evaluate(() => { (window as any).asked = 0; });
+  await plain.touchscreen.tap(x, y);
+  await expect.poll(() => plain.evaluate(() => (window as any).asked as number)).toBeGreaterThan(0);
+  await plain.keyboard.press('End');
+  await plain.keyboard.type('A7', { delay: 40 });
+  await expect.poll(box).toBe('2023A7');
 });

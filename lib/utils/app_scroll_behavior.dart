@@ -26,4 +26,10 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     }
     return const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
   }
+
+  /// Dragging a list puts the phone's keyboard away, so it can't sit over the
+  /// results of a search.
+  @override
+  ScrollViewKeyboardDismissBehavior getKeyboardDismissBehavior(BuildContext context) =>
+      ScrollViewKeyboardDismissBehavior.onDrag;
 }
