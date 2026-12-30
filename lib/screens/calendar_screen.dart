@@ -359,9 +359,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         : const Duration(milliseconds: 180),
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeInCubic,
+                // The day on its way out says nothing: both at once muddled the
+                // labels a screen reader uses.
                 transitionBuilder:
-                    (child, animation) =>
-                        FadeTransition(opacity: animation, child: child),
+                    (child, animation) => AnimatedBuilder(
+                      animation: animation,
+                      builder:
+                          (_, inner) => ExcludeSemantics(
+                            excluding: !animation.isForwardOrCompleted,
+                            child: inner,
+                          ),
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
                 child:
                     compact
                         ? view
