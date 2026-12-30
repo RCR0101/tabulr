@@ -13,7 +13,11 @@
   "hosting": {
     "public": "build/web",
     "predeploy": "test -n \"$CI\" || (echo 'Use the Deploy Production workflow on GitHub, which tests the build first' && exit 1)",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "ignore": [
+      "firebase.json", "**/.*", "**/node_modules/**", "**/*.map",
+      "**/backups/**", "**/*.tt", "**/*.csv", "**/*.xlsx", "**/*.jsonl",
+      "**/*.sql", "**/*.sqlite*", "**/*.bak", "**/*.zip", "**/*.pem", "**/*.key"
+    ],
     "headers": [
       {
         "//": "Do not restore COOP same-origin + COEP: it cross-origin-isolates the page, which multi-threaded SkWasm wants but Firebase Auth cannot survive. COEP blocks any nested document that does not assert its own COEP, and Firebase serves /__/auth/iframe (the frame that propagates the signed-in session) from its auth infrastructure, where these headers do not reach — verified: /__/firebase/ gets them, /__/auth/ does not. Result was ERR_BLOCKED_BY_RESPONSE for every signed-in Chromium user while Safari, which ignores credentialless, was fine. SkWasm still runs, single-threaded. script-src deliberately omits accounts.google.com: google_sign_in_web auto-injects the GIS SDK at boot, but web auth is signInWithRedirect and never calls it. The blocked-script console error is expected.",

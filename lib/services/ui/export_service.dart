@@ -70,6 +70,9 @@ class ExportService {
     String? customPath,
   }) async {
     try {
+      // The editor loads every offering for clash checks. A backup travels
+      // with the student and needs metadata only for their own selections.
+      final selected = timetable.selectedSections.map((s) => s.courseCode).toSet();
       final ttData = {
         'version': ttFormatVersion,
         'exportedAt': DateTime.now().toIso8601String(),
@@ -115,6 +118,7 @@ class ExportService {
                   .toList(),
           'courses':
               timetable.availableCourses
+                  .where((c) => selected.contains(c.courseCode))
                   .map(
                     (c) => {
                       'courseCode': c.courseCode,

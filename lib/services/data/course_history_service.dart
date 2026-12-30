@@ -44,8 +44,19 @@ class CourseHistoryService extends ChangeNotifier {
           .collection(FirestoreCollections.catalog)
           .doc(FirestoreCollections.courseHistoryBundle);
 
+  int _session = 0;
+  void forgetAccount() {
+    _session++;
+    _history = CourseHistory.empty;
+    _loadedCampusId = null;
+    _error = null;
+    _isLoading = false;
+  }
+
   Future<void> load({bool forceRefresh = false}) async {
+    final session = _session;
     final campusId = CampusService.campusId;
+    bool current() => session == _session && campusId == CampusService.campusId;
     if (!forceRefresh && _loadedCampusId == campusId && !_history.isEmpty) {
       // P → H → P: H's load is still in flight and won't clear the spinner
       // (see finally), so this campus's early return must.
@@ -77,16 +88,17 @@ class CourseHistoryService extends ChangeNotifier {
         cacheHit = entries != null;
       }
 
+      if (!current()) return;
       if (entries == null) {
         final readAt = DateTime.now();
         entries = await _readBundle(campusId);
-        if (entries != null) {
+        if (entries != null && current()) {
           await _localCache.write(cacheKey, entries, readAt: readAt);
         }
       }
 
       // The campus changed while this was loading.
-      if (campusId != CampusService.campusId) return;
+      if (!current()) return;
 
       _history = entries == null
           ? CourseHistory.empty
@@ -102,13 +114,13 @@ class CourseHistoryService extends ChangeNotifier {
     } catch (e) {
       SecureLogger.error('CourseHistoryService', 'Failed to load course history', e);
       // A superseded load timing out must not wipe the current campus's data.
-      if (campusId == CampusService.campusId) {
+      if (current()) {
         _error = getUserFriendlyError('Failed to load course history: $e');
         _history = CourseHistory.empty;
       }
     } finally {
       // Nor hide the spinner of the current campus's load.
-      if (campusId == CampusService.campusId) {
+      if (current()) {
         _isLoading = false;
         notifyListeners();
       }

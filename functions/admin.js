@@ -104,9 +104,10 @@ exports.getAdmins = onCall(
     const admins = [];
     for (const { email, stored } of entries) {
       const user = byEmail.get(email.toLowerCase());
-      // No Auth user yet for this email — fall back to stored name / local-part.
-      const name =
-        (user && user.displayName) || stored.name || email.split("@")[0];
+      // Never turn an email address or student ID into a public credit.
+      const name = user?.displayName || stored.name;
+      if (typeof name !== "string" || name.includes("@") ||
+          name.toLowerCase() === email.split("@")[0].toLowerCase()) continue;
       const photoUrl = (user && user.photoURL) || null;
       if (name) admins.push({ name, photoUrl });
     }

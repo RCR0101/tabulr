@@ -88,12 +88,14 @@ class AdminService extends ChangeNotifier {
   factory AdminService() => _instance;
   AdminService._internal() {
     _authService.authStateChanges.listen((user) {
-      if (user != null) {
-        checkAdminStatus();
-      } else {
+      // Revoke the old account's UI before checking the next one. A slow
+      // response for the previous account cannot restore its privileges.
+      _authGeneration++;
+      if (_isAdmin) {
         _isAdmin = false;
         notifyListeners();
       }
+      if (user != null) checkAdminStatus();
     });
   }
 
@@ -136,27 +138,35 @@ class AdminService extends ChangeNotifier {
   }
 
   bool _isAdmin = false;
+  int _authGeneration = 0;
 
   bool get isAdmin => _isAdmin;
 
   Future<bool> checkAdminStatus() async {
-    if (!_authService.isAuthenticated) {
+    final generation = _authGeneration;
+    final user = _authService.currentUser;
+    if (user == null) {
       _isAdmin = false;
       notifyListeners();
       return false;
     }
+    bool current() => generation == _authGeneration && user.uid == _authService.currentUser?.uid;
+    var allowed = false;
     try {
       final result =
           await _functions.httpsCallable('checkAdminStatus').call({});
-      _isAdmin = result.data['isAdmin'] == true;
+      if (!current()) return false;
       // The function may have just (un)set the `admin` custom claim. Force a
       // token refresh so Storage rules (PDF uploads) see it this session.
       if (result.data['claimRefreshed'] == true) {
-        await _authService.currentUser?.getIdToken(true);
+        await user.getIdToken(true);
       }
+      allowed = result.data['isAdmin'] == true;
     } catch (e) {
-      _isAdmin = false;
+      allowed = false;
     }
+    if (!current()) return false;
+    _isAdmin = allowed;
     notifyListeners();
     return _isAdmin;
   }

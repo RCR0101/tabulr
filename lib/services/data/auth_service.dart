@@ -301,6 +301,12 @@ class AuthService {
   /// another tab.
   Future<void> forgetAccount() async {
     OfflineCard.store(null);
+    // Invalidate in-flight requests before awaiting any disk cleanup.
+    try {
+      onSignedOut?.call();
+    } catch (error) {
+      SecureLogger.error('AUTH', 'Session cleanup failed', error);
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(StorageKeys.isAuthenticated);
@@ -314,8 +320,6 @@ class AuthService {
       // Seating plans and staff details that only signed-in accounts may read.
       await LocalCacheService().invalidateAll();
 
-      // These singletons would otherwise carry over to the next account.
-      onSignedOut?.call();
       await UserSettingsService().clearSettings();
     } catch (error) {
       // Firebase is already signed out. Cleanup can be retried on next launch,

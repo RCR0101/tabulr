@@ -76,29 +76,22 @@ class CoursesMasterService {
   // The in-flight load, shared by concurrent callers.
   Future<void>? _inflight;
 
-  String get _cacheKey => 'courses_master_${CampusService.campusId}';
+  // Older caches could contain records from the retired raw collection scan.
+  String get _cacheKey => 'catalog_public_${CampusService.campusId}';
 
-  /// Reads the catalogue bundle, or null when it is missing or unreadable.
-  Future<List<Map<String, dynamic>>?> _readBundle(String campusId) async {
-    try {
-      final doc = await _firestore
-          .collection(FirestoreCollections.campuses)
-          .doc(campusId)
-          .collection(FirestoreCollections.catalog)
-          .doc(FirestoreCollections.coursesMasterBundle)
-          .read();
-      if (!doc.exists) return null;
-      final raw = doc.data()?['entriesJson'] as String?;
-      if (raw == null || raw.isEmpty) return null;
-      final entries = (jsonDecode(raw) as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      return entries.isEmpty ? null : entries;
-    } catch (e) {
-      // The per-document scan would only fail too, thousands of reads later.
-      if (isConnectionFailure(e)) rethrow;
-      return null;
-    }
+  /// Only the published bundle contains the student-facing fields.
+  Future<List<Map<String, dynamic>>> _readBundle(String campusId) async {
+    final doc = await _firestore
+        .collection(FirestoreCollections.campuses)
+        .doc(campusId)
+        .collection(FirestoreCollections.catalog)
+        .doc(FirestoreCollections.coursesMasterBundle)
+        .read();
+    final raw = doc.data()?['entriesJson'] as String?;
+    if (raw == null || raw.isEmpty) return const [];
+    return (jsonDecode(raw) as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
   }
 
   /// Test seam substituting the Firestore-backed load, so the single-flight
@@ -146,21 +139,10 @@ class CoursesMasterService {
       // than the copy and the next readIfFresh refetches.
       final readAt = DateTime.now();
 
-      // Pre-bundled catalogue: 1 read instead of ~2.8k. Falls back to the
-      // legacy per-document scan below if the bundle hasn't been generated yet.
-      final bundled = await _readBundle(campusId);
-      if (bundled != null) {
-        await _commit(campusId, bundled, readAt: readAt);
-        return;
-      }
-
-      final snapshot = await _firestore
-          .collection(FirestoreCollections.campuses)
-          .doc(campusId)
-          .collection(FirestoreCollections.coursesMaster)
-          .read();
-
-      final docs = snapshot.docs.map((doc) => doc.data()).toList();
+      final docs = await _readBundle(campusId);
+      // An unpublished campus can still show the timetable by course code.
+      // Leave the catalogue retryable and never read administrative records.
+      if (docs.isEmpty) return;
       await _commit(campusId, docs, readAt: readAt);
     } finally {
       sw.stop();
@@ -185,7 +167,7 @@ class CoursesMasterService {
     });
     if (persist) {
       await _localCache.write(
-        'courses_master_$loadedForCampus',
+        'catalog_public_$loadedForCampus',
         docs,
         readAt: readAt,
       );

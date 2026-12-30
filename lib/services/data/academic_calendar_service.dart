@@ -19,6 +19,12 @@ class AcademicCalendarService {
   /// campusId → its events, sorted by date. Absent until loaded.
   final Map<String, List<AcademicCalendarEvent>> _byCampus = {};
 
+  int _session = 0;
+  void forgetAccount() {
+    _session++;
+    _byCampus.clear();
+  }
+
   static String _cacheKey(String campusId) => 'academic_calendar_$campusId';
 
   DocumentReference<Map<String, dynamic>> _docRef(String campusId) =>
@@ -40,6 +46,7 @@ class AcademicCalendarService {
     String? campusId,
     bool force = false,
   }) async {
+    final session = _session;
     final id = campusId ?? CampusService.campusId;
     if (!force && _byCampus.containsKey(id)) return _byCampus[id]!;
     try {
@@ -48,6 +55,7 @@ class AcademicCalendarService {
           _cacheKey(id),
           metadataRef: _metadataRef(id),
         );
+        if (session != _session) return const [];
         if (cached != null) {
           final events = _parse(cached);
           _byCampus[id] = events;
@@ -56,6 +64,7 @@ class AcademicCalendarService {
       }
       final readAt = DateTime.now();
       final snap = await _docRef(id).read();
+      if (session != _session) return const [];
       final data = snap.data();
       final raw = data?['events'];
       if (raw is List) {

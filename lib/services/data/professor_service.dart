@@ -247,6 +247,14 @@ class ProfessorService extends ChangeNotifier {
   /// The newest load. An older one finishing late is dropped.
   int _loadSeq = 0;
 
+  void forgetAccount() {
+    _loadSeq++;
+    _professors = [];
+    _loadedCampusId = null;
+    _isLoading = false;
+    _error = null;
+  }
+
   Future<void> loadProfessors({bool forceRefresh = false}) async {
     final campusId = CampusService.campusId;
     // An empty directory counts as loaded: not every campus has one.
@@ -292,6 +300,7 @@ class ProfessorService extends ChangeNotifier {
           .orderBy('name')
           .read();
 
+      if (!current()) return;
       final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
       await _localCache.write(cacheKey, rawDocs, readAt: readAt);
       if (!current()) return;

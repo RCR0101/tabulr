@@ -85,7 +85,9 @@ class MinorService {
       final rawDocs = [
         for (final m in minors) {'_id': m.id, ...m.toMap()},
       ];
-      await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
+      if (generation == _generation) {
+        await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
+      }
       return await keep(minors);
     } catch (e) {
       SecureLogger.error('MINORS', 'Failed to load minors', e);

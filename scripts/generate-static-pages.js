@@ -150,19 +150,11 @@ async function listDocs(key, collectionPath) {
   return docs;
 }
 
-/**
- * Titles and credits for one campus.
- *
- * Prefers the pre-bundled single document the app reads (1 read instead of
- * ~2.8k), falling back to the per-document collection exactly as
- * CoursesMasterService does — the bundle is an optimisation, never a
- * requirement.
- */
+/** Only the published course fields belong in public pages. */
 async function fetchCatalogue(key, campusId) {
   const bundle = await getDoc(key, `campuses/${campusId}/catalog/courses_master`);
-  const entries = bundle?.entriesJson
-    ? JSON.parse(bundle.entriesJson)
-    : await listDocs(key, `campuses/${campusId}/courses_master`);
+  if (!bundle?.entriesJson) throw new Error(`Missing course catalogue for ${campusId}`);
+  const entries = JSON.parse(bundle.entriesJson);
   return new Map(entries.map((e) => [e.course_code, e]));
 }
 

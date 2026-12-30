@@ -55,6 +55,27 @@ Map<String, dynamic> validTtMap({String campus = 'hyderabad'}) => {
     };
 
 void main() {
+  test('a backup contains only selected courses, even with a loaded catalog', () async {
+    final dir = Directory.systemTemp.createTempSync('tt');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    for (final chosen in [<SelectedSection>[], [makeSelectedSection()]]) {
+      final tt = makeTimetable(
+        courses: [
+          makeCourse(),
+          makeCourse(courseCode: 'ME F333', courseTitle: 'Unrelated course'),
+        ],
+        selectedSections: chosen,
+      );
+      await ExportService.exportToTT(tt, customPath: dir.path);
+      final raw = await File('${dir.path}/timetable.tt').readAsString();
+      expect(raw, isNot(contains('ME F333')));
+      expect(raw, isNot(contains('Unrelated course')));
+      final restored = await ExportService.importFromTTContent(raw);
+      expect(restored.availableCourses.map((c) => c.courseCode),
+          chosen.map((s) => s.courseCode));
+    }
+  });
+
   test('a saved file keeps what the timetable counts in', () async {
     final dir = Directory.systemTemp.createTempSync('tt');
     addTearDown(() => dir.deleteSync(recursive: true));

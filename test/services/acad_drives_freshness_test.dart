@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,28 @@ import '../helpers/fake_path_provider.dart';
 /// Reloading the page shows what the crawler last found, and still works when
 /// the Worker can't be reached.
 void main() {
+  test('a late index response cannot restore a signed-out token', () async {
+    final drives = AcadDrivesService()..forgetAccount();
+    final started = Completer<void>();
+    final result = Completer<http.Response>();
+    final client = MockClient((_) {
+      started.complete();
+      return result.future;
+    });
+    AcadDrivesService.fileToken = 'former';
+    final pending = http.runWithClient(
+      () => drives.fetchAllCoursesData(),
+      () => client,
+    );
+    await started.future;
+    drives.forgetAccount();
+    expect(AcadDrivesService.fileToken, isNull);
+    result.complete(http.Response('{"courses":[]}', 200,
+        headers: {'x-file-token': 'late'}));
+    await expectLater(pending, throwsStateError);
+    expect(AcadDrivesService.fileToken, isNull);
+  });
+
   test('a rebuilt index reaches students on the next load', () async {
     final dir = await Directory.systemTemp.createTemp('drives_fresh_test');
     addTearDown(() => dir.delete(recursive: true));
@@ -46,7 +69,7 @@ void main() {
     });
 
     Future<(int, int)> reload() => http.runWithClient(() async {
-      drives.forgetForTest();
+      drives.forgetAccount();
       final courses = await drives.fetchAllCoursesData();
       final files = await drives.fetchCourseFiles('CS F110');
       return (courses.length, files.files.length);

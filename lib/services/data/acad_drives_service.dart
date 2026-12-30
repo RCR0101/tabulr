@@ -26,6 +26,11 @@ class AcadDrivesService {
   /// The worker's signed link token (X-File-Token), added to file URLs:
   /// files open in a new tab, which can't send the sign-in header.
   static String? get fileToken => _fileToken;
+  static int _session = 0;
+  static void _checkSession(int session) {
+    if (session != _session) throw StateError('Session ended');
+  }
+
   static String? _fileToken;
   static DateTime? _fileTokenAt;
   static set fileToken(String? token) {
@@ -54,15 +59,18 @@ class AcadDrivesService {
 
   /// GET from the Acad Drives worker with the user's Firebase ID token.
   static Future<http.Response> authedGet(Uri uri, Duration timeout) async {
+    final session = _session;
     String? idToken;
     try {
       idToken = await AuthService().currentUser?.getIdToken();
     } catch (_) {
       // Firebase not up (tests, early startup): the worker answers 401.
     }
+    _checkSession(session);
     final response = await http.get(uri, headers: {
       if (idToken != null) 'Authorization': 'Bearer $idToken',
     }).timeout(timeout);
+    _checkSession(session);
     final token = response.headers['x-file-token'];
     if (token != null) fileToken = token;
     return response;
@@ -90,21 +98,21 @@ class AcadDrivesService {
     if (!refresh && _allCoursesCache != null) {
       return Future.value(_allCoursesCache!);
     }
-    return _indexLoad ??= _fetchIndex(
-      refresh,
-    ).whenComplete(() => _indexLoad = null);
+    final session = _session;
+    return _indexLoad ??= _fetchIndex(refresh, session).whenComplete(() {
+      if (session == _session) _indexLoad = null;
+    });
   }
 
-  Future<List<AcadCourse>> _fetchIndex(bool refresh) async {
+  Future<List<AcadCourse>> _fetchIndex(bool refresh, int session) async {
     try {
       final response = await authedGet(
-        // The Worker lets browsers keep an answer for five minutes. A new
-        // address each time gets past that.
         Uri.parse(
           '${AppUrls.acadDrivesIndexUrl}?at=${clock().millisecondsSinceEpoch}',
         ),
         const Duration(seconds: 20),
       );
+      _checkSession(session);
       if (response.statusCode != 200) {
         throw Exception('Course index unavailable (${response.statusCode})');
       }
@@ -118,22 +126,24 @@ class AcadDrivesService {
         _wordsCache.clear();
       }
       await _localCache.write(_cacheKey, courses);
+      _checkSession(session);
       return _allCoursesCache = courses.map(AcadCourse.fromJson).toList();
     } catch (_) {
       // Someone who pressed refresh is told it failed.
-      if (refresh) rethrow;
+      if (refresh || session != _session) rethrow;
       final saved = await _localCache.read(
         _cacheKey,
         maxAgeHours: _offlineCopyHours,
       );
-      if (saved == null) rethrow;
+      if (saved == null || session != _session) rethrow;
       return _allCoursesCache = saved.map(AcadCourse.fromJson).toList();
     }
   }
 
-  /// What a page reload does: only the saved copies are left.
-  @visibleForTesting
-  void forgetForTest() {
+  void forgetAccount() {
+    _session++;
+    fileToken = null;
+    _indexLoad = null;
     _allCoursesCache = null;
     _version = null;
     _filesCache.clear();
@@ -159,6 +169,7 @@ class AcadDrivesService {
     String courseCode, {
     bool refresh = false,
   }) async {
+    final session = _session;
     final cacheKey = 'acad_shard_${courseCode.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}';
     if (!refresh && _filesCache[courseCode] != null) {
       return _filesCache[courseCode]!;
@@ -168,6 +179,7 @@ class AcadDrivesService {
     } catch (_) {
       // Without the index the files may still load.
     }
+    _checkSession(session);
     final version = _version;
     final saved =
         refresh
@@ -176,15 +188,18 @@ class AcadDrivesService {
               cacheKey,
               maxAgeHours: _offlineCopyHours,
             ))?.firstOrNull;
+    _checkSession(session);
     // No version means the index couldn't be reached: the saved copy will do.
     if (saved != null && (version == null || saved['_version'] == version)) {
       await ensureFileToken();
+      _checkSession(session);
       return _filesCache[courseCode] = _parseShardBody(saved);
     }
     final response = await authedGet(
       _versioned(shardUrl(courseCode)),
       const Duration(seconds: 30),
     );
+    _checkSession(session);
     if (response.statusCode == 404) {
       return const AcadCourseFiles(files: [], driveLinks: {});
     }
@@ -195,6 +210,7 @@ class AcadDrivesService {
     await _localCache.write(cacheKey, [
       {...body, '_version': version},
     ]);
+    _checkSession(session);
     final files = _parseShardBody(body);
     // The index may have been rebuilt while this was loading.
     if (version == _version) _filesCache[courseCode] = files;
@@ -206,12 +222,14 @@ class AcadDrivesService {
   /// What a course's files say inside, fetched only when someone searches it.
   /// Courses without one, and failures, search names alone.
   Future<AcadCourseWords> fetchCourseWords(String courseCode) async {
+    final session = _session;
     if (_wordsCache[courseCode] case final words?) return words;
     final uri = Uri.parse(
       shardUrl(courseCode).toString().replaceFirst('/files/', '/words/'),
     );
     final version = _version;
     final response = await authedGet(_versioned(uri), const Duration(seconds: 30));
+    _checkSession(session);
     if (response.statusCode != 200 && response.statusCode != 404) {
       throw Exception('Course words unavailable (${response.statusCode})');
     }

@@ -213,15 +213,15 @@ void main() {
       await fake
           .collection('campuses')
           .doc('hyderabad')
-          .collection('courses_master')
-          .doc('c1')
-          .set({'course_code': 'HYD_ONLY', 'title': 'Hyderabad Course'});
+          .collection('catalog')
+          .doc('courses_master')
+          .set({'entriesJson': '[{"course_code":"HYD_ONLY","title":"Hyderabad Course"}]'});
       await fake
           .collection('campuses')
           .doc('pilani')
-          .collection('courses_master')
-          .doc('c2')
-          .set({'course_code': 'PIL_ONLY', 'title': 'Pilani Course'});
+          .collection('catalog')
+          .doc('courses_master')
+          .set({'entriesJson': '[{"course_code":"PIL_ONLY","title":"Pilani Course"}]'});
       service.firestoreForTest = fake;
       await CampusService.setCampus(Campus.hyderabad);
     });
@@ -229,6 +229,18 @@ void main() {
     tearDown(() {
       service.firestoreForTest = null;
       service.resetForTest();
+    });
+
+    test('a missing publication never falls back to raw records', () async {
+      final campus = service.firestoreForTest!.doc('campuses/hyderabad');
+      await campus.collection('catalog').doc('courses_master').delete();
+      await campus.collection('courses_master').doc('private').set({
+        'course_code': 'INTERNAL',
+        'title': 'Staging',
+      });
+      await service.loadForCampus(forceRefresh: true);
+      expect(service.isLoaded, isFalse);
+      expect(service.allCourses, isEmpty);
     });
 
     test('a load that finishes while its campus is current commits normally',
