@@ -271,6 +271,20 @@ void main() {
       expect(saved.oddlyCounted, isEmpty);
     });
 
+    test('adding a 2026 course also saves the older semesters it recounted', () async {
+      SharedPreferences.setMockInitialValues({});
+      account = _Account()..cloud = {'1-1': SemesterData(semesterName: '1-1', courses: [
+        CourseEntry(courseCode: 'BITS F234', courseTitle: 'Technical Writing', credits: 4,
+            courseType: CourseType.normal, grade: 'A'),
+      ])};
+      final c = CGPACalculatorController(cgpaService: account, coursesService: _ListsHours());
+      await c.loadData();
+      c.addCourseToSemester('1-2', c.allCourses.firstWhere((e) => e.courseCode == 'MATH U101'));
+      await c.saveAll();
+      expect(account.cloud['1-1']!.courses.single.credits, 6);
+      expect(CGPAData(semesters: account.cloud).oddlyCounted, isEmpty);
+    });
+
     test('an unsaved edit still comes back', () async {
       final c = await open(null);
       c.updateGrade('2-1', 0, 'GD');

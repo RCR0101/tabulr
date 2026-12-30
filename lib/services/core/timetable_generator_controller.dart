@@ -559,6 +559,7 @@ class TimetableGeneratorController extends ChangeNotifier {
       case RankAxis.coursesFitted:
         final fitted = timetable.optionalCourseCodes.length;
         if (fitted == 0) return false;
+        if (_optionalCourses.isEmpty) return false; // removed since
         _optionalTarget = fitted.clamp(1, _optionalCourses.length);
       case RankAxis.instructors:
       case RankAxis.examComfort:

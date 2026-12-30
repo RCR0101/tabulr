@@ -81,11 +81,18 @@ class DriveZip {
     }
   }
 
+  /// Names come from other people's drives; none may point outside the folder
+  /// the zip is opened in.
+  static String _inside(String path) => path
+      .split(RegExp(r'[/\\]'))
+      .where((part) => part.isNotEmpty && part != '.' && part != '..')
+      .join('/');
+
   /// Call after [fetch].
   Future<Uint8List?> encode() async {
     final archive = arch.Archive();
     for (final (:path, :bytes) in _fetched) {
-      archive.addFile(arch.ArchiveFile(path, bytes.length, bytes));
+      archive.addFile(arch.ArchiveFile(_inside(path), bytes.length, bytes));
     }
     final zip = arch.ZipEncoder().encode(archive);
     return zip == null ? null : Uint8List.fromList(zip);

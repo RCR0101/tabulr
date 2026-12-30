@@ -833,7 +833,8 @@ class TimetableGenerator {
     final hoursPerDay = _calculateHoursPerDay(sections);
     final slotsPerDay = _getSlotsPerDay(sections);
     final maxHours = hoursPerDay.values.reduce(max);
-    final minHours = hoursPerDay.values.where((h) => h > 0).reduce(min);
+    // No hours at all when every course is a project.
+    final minHours = hoursPerDay.values.where((h) => h > 0).fold(maxHours, min);
 
     // Schedule distribution
     if (maxHours <= constraints.maxHoursPerDay) {

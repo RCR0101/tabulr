@@ -100,6 +100,16 @@ void main() {
     expect(fit.blockedBy(course('HSS F2', [sec('L1', m, [1]), sec('T1', m, [2], SectionType.T)])), isNotNull);
   });
 
+  test('weeks leaves out a core choice whose exam is at the same time', () {
+    final day = makeExam(date: DateTime(2026, 5, 10));
+    final a = course('CS F211', [sec('L1', m, [1])], compre: day);
+    final b = course('CS F212', [sec('L1', m, [2])]);
+    final elective = course('HSS F222', [sec('L1', m, [5])], compre: day);
+    final weeks = ElectiveFit(core: [[a, b]], selected: const [], catalog: const []).weeks([elective], limit: 9);
+    expect(weeks, isNotEmpty);
+    expect([for (final w in weeks) ...w.map((s) => s.courseCode)], isNot(contains('CS F211')));
+  });
+
   test('agrees with trying every combination', () {
     final random = Random(3);
     Course any(String code) => course(code, [

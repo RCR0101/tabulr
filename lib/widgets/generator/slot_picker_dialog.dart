@@ -25,7 +25,7 @@ class SlotPickerDialog extends StatefulWidget {
 }
 
 class _SlotPickerDialogState extends State<SlotPickerDialog> {
-  static const _hourCount = 10;
+  static const _hourCount = 12;
 
   DayOfWeek _day = DayOfWeek.values.first;
   final Set<int> _hours = {};

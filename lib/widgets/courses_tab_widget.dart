@@ -401,6 +401,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
             children: [
               CourseListWidget(
                 courses: widget.courses,
+                catalog: widget.allCourses,
                 selectedSections: widget.selectedSections,
                 onSectionToggle: widget.onSectionToggle,
                 record: widget.record,

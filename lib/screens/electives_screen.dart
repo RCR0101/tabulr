@@ -62,7 +62,13 @@ class _PoolState {
   /// Discipline only; shown as a footnote rather than hidden silently.
   int unavailable = 0;
 
+  /// Which branch and semester the results are for. A slow answer for the last
+  /// choice must not appear under the new one.
+  int turn = 0;
+
   void reset() {
+    turn++;
+    loading = false;
     courses = const [];
     loaded = false;
     error = '';
@@ -405,6 +411,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     final state = _pools[pool]!;
     if (state.loaded || state.loading || !_canBrowse) return;
 
+    final turn = state.turn;
     setState(() {
       state.loading = true;
       state.error = '';
@@ -413,7 +420,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     try {
       await _loadCoreCourses();
       final (courses, unavailable) = await _fetch(pool);
-      if (!mounted || _pools[pool] != state) return;
+      if (!mounted || state.turn != turn) return;
       setState(() {
         state.courses = courses;
         state.unavailable = unavailable;
@@ -424,7 +431,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
         }
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || state.turn != turn) return;
       setState(() {
         state.loading = false;
         state.loaded = true;

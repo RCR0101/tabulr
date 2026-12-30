@@ -312,6 +312,8 @@ class CGPACalculatorController extends ChangeNotifier {
       if (restated != null) {
         _cgpaData = restated;
         inHours = true;
+        // Saved one by one, so the others would stay in units.
+        restated.semesters.keys.forEach(_markDirty);
       }
     }
     final weight = inHours ? hours : course.creditValue;

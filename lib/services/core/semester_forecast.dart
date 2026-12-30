@@ -19,6 +19,8 @@ Map<String, List<String>> forecastRequirements({
     for (final item in prerequisites)
       normalizeCourseCode(item.courseCode): item.groups,
   };
+  bool notCleared(String key) =>
+      const {'E', 'NC', 'US', 'W', 'RC'}.contains(grades[key]);
   final earlier = <String>{};
   final failed = <String>{};
   bool passed(String key) => !failed.contains(key) && record.hasPassed(key);
@@ -27,7 +29,7 @@ Map<String, List<String>> forecastRequirements({
     final now =
         term
             .map(normalizeCourseCode)
-            .where((key) => grades[key] != 'E')
+            .where((key) => !notCleared(key))
             .toSet();
     for (final code in term) {
       final key = normalizeCourseCode(code);
@@ -54,7 +56,7 @@ Map<String, List<String>> forecastRequirements({
       }
     }
     failed.addAll(
-      term.map(normalizeCourseCode).where((key) => grades[key] == 'E'),
+      term.map(normalizeCourseCode).where(notCleared),
     );
     earlier.addAll(now);
   }

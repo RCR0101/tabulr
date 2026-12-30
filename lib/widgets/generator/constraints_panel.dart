@@ -870,10 +870,10 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
     final Map<String, Map<String, List<String>>> courseSectionInstructors = {};
 
     for (final courseCode in [...widget.controller.mandatoryCourses, ...widget.controller.optionalCourses]) {
-      final course = widget.availableCourses.firstWhere(
-        (c) => c.courseCode == courseCode,
-        orElse: () => throw Exception('Course not found: $courseCode'),
-      );
+      final course = widget.availableCourses
+          .where((c) => c.courseCode == courseCode)
+          .firstOrNull;
+      if (course == null) continue; // from a preset, not offered now
 
       courseSectionInstructors[courseCode] = {
         'L': [],

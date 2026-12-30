@@ -234,6 +234,9 @@ class _Plan {
       if (extra.skip(i + 1).any((o) => ElectiveFit.examClash(extra[i], o) != null)) {
         return const [];
       }
+      if (_examined.any((o) => ElectiveFit.examClash(extra[i], o) != null)) {
+        return const [];
+      }
     }
     return [
       for (final week in _search([

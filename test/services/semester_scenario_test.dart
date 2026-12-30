@@ -40,14 +40,15 @@ void main() {
       expect(actual.hasPassed('CS F212'), isFalse);
     },
   );
-  test('a failed repeat blocks dependent courses in later terms', () {
+  for (final grade in ['E', 'NC', 'US']) {
+    test('a repeat with $grade blocks dependent courses in later terms', () {
     final warnings = forecastRequirements(
       terms: [
         ['CS F211'],
         ['CS F212'],
       ],
       record: actual,
-      grades: {'CSF211': 'E'},
+      grades: {'CSF211': grade},
       prerequisites: [
         CoursePrerequisites(
           courseCode: 'CS F212',
@@ -61,7 +62,8 @@ void main() {
       ],
     );
     expect(warnings['CS F212'], isNotEmpty);
-  });
+    });
+  }
   test(
     'elective overlap respects actual allocation and missing minor cores',
     () {

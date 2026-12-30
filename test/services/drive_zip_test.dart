@@ -25,6 +25,13 @@ void main() {
     expect([for (final f in archive.files) f.name], ['PYQ/a.pdf', 'PYQ/b.pdf']);
   });
 
+  test('no name can put a file outside the folder', () async {
+    final zip = DriveZip([file('../../a.pdf'), (path: '/etc/b.pdf', file: file('b.pdf').file), (path: r'x\..\c.pdf', file: file('c.pdf').file)]);
+    await http.runWithClient(() => zip.fetch((_) {}), () => MockClient((r) async => http.Response('x', 200)));
+    final archive = ZipDecoder().decodeBytes((await zip.encode())!);
+    expect([for (final f in archive.files) f.name], ['PYQ/a.pdf', 'etc/b.pdf', 'x/c.pdf']);
+  });
+
   test("once the day's limit is spent, nothing more is asked for", () async {
     final zip = DriveZip([file('a'), file('b'), file('c')]);
     var asked = 0;

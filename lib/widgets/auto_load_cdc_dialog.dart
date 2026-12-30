@@ -585,6 +585,7 @@ class AutoLoadCDCDialog extends StatelessWidget {
       builder: (_) => FutureBuilder<List<String>>(
         future: semesters,
         builder: (context, snapshot) {
+          if (snapshot.hasError) return const AutoLoadCDCDialog();
           if (!snapshot.hasData) {
             return const AppDialogFrame(
               title: 'Add compulsory courses',

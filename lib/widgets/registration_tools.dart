@@ -117,7 +117,8 @@ class _BackupEditorState extends State<_BackupEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final sorted = [
-      for (final id in order) all.firstWhere((s) => s.sectionId == id),
+      // A backup can leave the timetable after it was chosen.
+      for (final id in order) ...all.where((s) => s.sectionId == id),
       ...all.where((s) => !order.contains(s.sectionId)),
     ];
     final offered = _offered;
