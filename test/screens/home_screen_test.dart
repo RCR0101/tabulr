@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/services/core/registration.dart';
+import 'package:timetable_maker/widgets/registration_practice.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/models/timetable_constraints.dart' show ConstraintSelectedSection, GeneratedTimetable;
@@ -392,6 +394,38 @@ void main() {
     expect(find.byType(RegistrationScreen), findsNothing);
     expect(home.currentTimetable, isNot(same(opened)));
     expect(home.currentTimetable!.selectedSections.single.sectionId, 'L2');
+  });
+
+  testWidgets('a newcomer is asked to practise once, and never mid-registration', (tester) async {
+    await AuthService().signInAsGuest();
+    await tester.runAsync(() => UserSettingsService().initializeSettings(force: true));
+    final s = Registration(makeTimetable(courses: [makeCourse()]));
+    late StateSetter refresh;
+    var asked = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(builder: (_, set) {
+      refresh = set;
+      return Column(children: [
+        RegistrationPrepare(s, onBackups: () async => asked++),
+        const Text('below'),
+      ]);
+    }))));
+    expect(find.text('First time here?'), findsOneWidget);
+    final below = tester.getTopLeft(find.text('below'));
+    refresh(() => s.mark('CS F111 L1', 'registered'));
+    await tester.pump();
+    expect(find.text('First time here?'), findsNothing);
+    expect(find.text('Review'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('below')), below);
+    refresh(() => s.mark('CS F111 L1', 'open'));
+    await tester.pump();
+    // Having practised, it is backups next.
+    await tester.runAsync(() => UserSettingsService().markTutorialCompleted('registration_practice'));
+    await tester.pump();
+    expect(find.text('No backups yet'), findsOneWidget);
+    await tester.runAsync(() => tester.tap(find.text('Choose')));
+    await tester.pumpAndSettle();
+    expect(asked, 1);
+    expect(find.text('No backups yet'), findsNothing);
   });
 
   testWidgets('a full course is swapped for its backup in one tap, and the swap can be undone', (tester) async {

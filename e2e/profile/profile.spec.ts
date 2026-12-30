@@ -59,6 +59,7 @@ test('timetable editor', async ({ page, user }) => {
     await page.keyboard.type('sample 12', { delay: 90 });
   });
   await profile(page, '53 open the generator', async () => { await tap(page, /^Generate$/); await page.waitForTimeout(2000); });
+  if ((await labels(page)).some((l) => /^Show all options$/.test(l))) await tap(page, /^Show all options$/);
   await tap(page, /^Use my timetable's courses/);
   await page.waitForTimeout(500);
   await profile(page, '54 generate timetables', async () => {

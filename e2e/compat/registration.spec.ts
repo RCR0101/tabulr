@@ -143,13 +143,38 @@ test('generated weeks can be made and used', async ({ page, user, isMobile }) =>
   await tap(page, /^Plan A/);
   await tap(page, isMobile ? /^Build$/ : /^Generate$/);
   if (isMobile) await tap(page, /^Timetable Generator/);
-  await tap(page, /^Use my timetable's courses/);
-  await tap(page, /^Generate Timetables$/);
+  // The first time, three questions are enough.
+  await tap(page, /^The 2 courses on my timetable/);
+  await tap(page, /^Not before 9 AM$/);
+  await tap(page, /^Doesn't matter$/);
   await seen(page, /[1-9]\d* found/);
   await seen(page, /Option 1/);
   await tap(page, /^Select$/);
   await tap(page, /^Save as new$/);
   await expect.poll(async () => (await list(`users/${user}H/timetables`)).length).toBe(2);
+});
+
+test('backups are chosen one section at a time, and are there when one fills up', async ({ page, browser, user }) => {
+  await student(user, TWO);
+  await registration(page, user);
+  await tap(page, /^Practise$/);
+  await seen(page, /^Did you get it\?$/);
+  await tap(page, /^Selected$/);
+  await page.waitForTimeout(500);
+  await tap(page, /^Selected$/);
+  await tap(page, /^Choose backups$/);
+  await seen(page, /^If this fills up, what next\?$/);
+  await tap(page, /^L2 /);
+  await tap(page, /^Save( and next)?$/);
+  await page.waitForTimeout(800);
+  if (!(await labels(page)).some((l) => /ha(s|ve) a backup$/.test(l))) await tap(page, /^Skip$/);
+  await seen(page, /ha(s|ve) a backup$/);
+  await tap(page, /^Done$/);
+  await seen(page, /Backups · L2/);
+  const later = await laterVisit(page, browser);
+  await registration(later, user);
+  await seen(later, /Backups · L2/);
+  expect((await labels(later)).filter((l) => /First time here|No backups yet/.test(l))).toEqual([]);
 });
 
 test('a shared timetable is added to your own', async ({ page, user }) => {

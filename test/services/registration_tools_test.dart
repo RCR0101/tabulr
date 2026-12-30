@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/services/core/registration.dart';
 import 'package:timetable_maker/services/data/student_plan_sync.dart';
+import 'package:timetable_maker/widgets/registration_practice.dart';
 import 'package:timetable_maker/widgets/registration_tools.dart';
 import '../helpers/test_data.dart';
 
@@ -232,13 +233,28 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: Scaffold(body: RegistrationPractice(source: s))),
     );
-    await tester.tap(find.byTooltip('Practise closing CS F111 L1'));
+    // One section at a time, and the student's own first backup leads.
+    expect(find.text('CS F111 L1'), findsOneWidget);
+    expect(find.text('MATH F111 L1'), findsNothing);
+    await tester.tap(find.text('Full'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('L1 -> L3'));
+    expect(find.text('Take L4 · your backup'), findsNothing); // clashes with MATH F111
+    await tester.tap(find.text('Take L3 · your backup'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('1 repair'), findsOneWidget);
-    await tester.tap(find.byTooltip('Practise selecting CS F111 L3'));
+    expect(find.text('CS F111 L3'), findsOneWidget);
+    await tester.tap(find.text('Selected'));
     await tester.pumpAndSettle();
+    // Nothing can replace this one, so it goes.
+    await tester.tap(find.text('Full'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('your backup'), findsNothing);
+    await tester.tap(find.text('Drop course'));
+    await tester.pumpAndSettle();
+    expect(find.text("That's all of it"), findsOneWidget);
+    expect(find.text('1'), findsNWidgets(3)); // selected, swapped, dropped
+    await tester.tap(find.text('Practise again'));
+    await tester.pumpAndSettle();
+    expect(find.text('CS F111 L1'), findsOneWidget);
     expect(s.registered, isEmpty);
     expect(s.closed, isEmpty);
     expect(s.week.selectedSections.first.sectionId, 'L1');

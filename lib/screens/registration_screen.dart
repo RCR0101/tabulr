@@ -25,6 +25,8 @@ import '../services/core/timetable_repair_service.dart';
 import '../services/core/clash_detector.dart';
 import '../services/ui/toast_service.dart';
 import '../widgets/week_print.dart';
+import '../widgets/registration_backups.dart';
+import '../widgets/registration_practice.dart';
 import '../widgets/registration_tools.dart';
 import '../widgets/common/app_dialog.dart';
 
@@ -85,13 +87,30 @@ class _RegistrationState extends State<RegistrationScreen> {
       shortlist: _settings.electiveShortlist,
     );
     if (!mounted || order == null) return;
+    await _saveBackups(item, order);
+    refresh();
+  }
+
+  Future<void> _planBackups() async {
+    session.courseBackups = _settings.electiveBackups;
+    await chooseBackups(
+      context,
+      session,
+      items: tt.selectedSections,
+      shortlist: _settings.electiveShortlist,
+      save: _saveBackups,
+    );
+    refresh();
+  }
+
+  Future<bool> _saveBackups(SelectedSection item, Backups order) async {
     if (!listEquals(order.courses, session.courseBackups[item.courseCode] ?? const [])) {
-      _settings.setElectiveBackups(item.courseCode, order.courses);
+      await _settings.setElectiveBackups(item.courseCode, order.courses);
+      session.courseBackups = _settings.electiveBackups;
     }
     final ok = await session.saveChain(item, order.sections);
-    if (!mounted) return;
     if (!ok) ToastService.showError('Could not save backup order.');
-    refresh();
+    return ok;
   }
 
   Map<String, String> get _recovery {
@@ -955,7 +974,8 @@ class _RegistrationState extends State<RegistrationScreen> {
                 ),
               if (wide) const SizedBox(height: 10),
             ],
-            if (count > 0) Wrap(children: _prepare(context)),
+            if (count > 0)
+              RegistrationPrepare(session, onBackups: ready && !_noCourses ? _planBackups : null),
             if (wide) ...[
               PlanSyncStatus(_marks, label: 'Progress'),
               const SizedBox(height: 4),
@@ -966,26 +986,6 @@ class _RegistrationState extends State<RegistrationScreen> {
       ),
     );
   }
-
-  List<Widget> _prepare(BuildContext context) => [
-    TextButton.icon(
-      onPressed:
-          () => AppDialog.panel<void>(
-            context: context,
-            title: 'Practice registration',
-            maxWidth: 600,
-            maxHeight: 640,
-            builder: (_) => RegistrationPractice(source: session),
-          ),
-      icon: const Icon(Icons.sports_esports_outlined, size: 18),
-      label: const Text('Practise'),
-    ),
-    TextButton.icon(
-      onPressed: () => reviewRegistration(context, session),
-      icon: const Icon(Icons.fact_check_outlined, size: 18),
-      label: const Text('Review selection'),
-    ),
-  ];
 
   /// How fresh the sections are, and what this page can't do.
   Widget _about(BuildContext context) {

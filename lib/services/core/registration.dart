@@ -126,6 +126,17 @@ class Registration {
     ];
   }
 
+  /// Every other section [item] could become, least upheaval first.
+  List<HotSwap> sectionSwaps(SelectedSection item) =>
+      [
+        for (final s in backups(item)) _sectionSwap(item, s.sectionId),
+      ].where((s) => s.plan != null).toList()
+        ..sort((a, b) {
+          int moves(HotSwap s) => s.plan!.collateralChanges.length;
+          final d = moves(a).compareTo(moves(b));
+          return d != 0 ? d : a.plan!.disruptionScore.compareTo(b.plan!.disruptionScore);
+        });
+
   HotSwap _sectionSwap(SelectedSection item, String to) {
     if (closed.contains('${item.courseCode} $to')) {
       return HotSwap(item.courseCode, section: to, why: 'Full');

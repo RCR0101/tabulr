@@ -85,7 +85,7 @@ export async function student(id: string, options: { currentSections?: boolean }
     courseCode, sectionId: 'L1',
     section: { sectionId: 'L1', type: 'SectionType.L', instructor: 'Test Teacher', room: 'F101', schedule: [{ days, hours: [hour] }] },
   });
-  await put(`users/${id}H/settings/preferences`, { userId: `${id}H`, completedTutorials: ['onboarding_skipped'], lastUpdated: now });
+  await put(`users/${id}H/settings/preferences`, { userId: `${id}H`, completedTutorials: ['onboarding_skipped', 'week_tip'], lastUpdated: now });
   await put(`users/${id}H/timetables/t1`, {
     timetableData: {
       id: 't1', name: 'Plan A', createdAt: now, updatedAt: now, campus: 'hyderabad', term: '2026-2027_sem2', clashWarnings: [],

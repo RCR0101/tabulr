@@ -398,7 +398,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '3.0.31';
+  static const String version = '3.0.32';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =
@@ -413,4 +413,8 @@ abstract final class TutorialSections {
   static const String cgpa = 'cgpa';
   static const String acadDrives = 'acad_drives';
   static const String admin = 'admin';
+  static const String registration = 'registration_practice';
+  static const String backups = 'registration_backups';
+  static const String generator = 'generator_questions';
+  static const String weekTip = 'week_tip';
 }

@@ -253,11 +253,11 @@ final List<GuideSection> guideSections = [
         lead:
             'Open a timetable with sections and choose Registration, or Register on the phone toolbar. Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Use beside ERP opens a compact web checklist. Press the arrow keys to move, S to mark Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the last mark, even after the companion advances. The catalogue date shows the latest upload. Check seats and complete registration on the official portal.',
         steps: [
-          'Before registration day, use the ranking icon beside each section to choose backups: other sections first, then other courses to take instead. Choose Fewest backups first to see the riskiest sections at the top.',
+          'Before registration day, choose Backups. Tabulr asks what you would take if each section filled up, riskiest first. The ranking icon beside a section changes its backups later, and can add other courses to take instead.',
           'If a section fills up, tap Full. Your backups appear in order, and Swap puts one on your week in one tap, here or in the window beside ERP. Then get it on ERP.',
-          'Choose Practise to try random closures and repairs without saving marks.',
+          'Choose Practise for a one-minute run through your own timetable: say which sections you got and which were full, and see what Tabulr offers instead. Nothing is saved.',
           'No backup ranked? After Full, Tabulr still lists other weeks that fit. Review any other moves before you use one.',
-          'Open Review selection to compare your Selected marks with the starting timetable. Confirm the result in ERP.',
+          'Open Review to compare your Selected marks with the starting timetable. Confirm the result in ERP.',
         ],
         keywords: ['practise', 'rehearsal', 'fallback', 'swap', 'hot swap', 'closed course', 'reconciliation', 'register', 'remaining', 'closed', 'full', 'marks', 'backup', 'portal', 'ERP', 'floating', 'companion', 'split screen'],
       ),
@@ -529,7 +529,7 @@ final List<GuideSection> guideSections = [
         steps: [
           'PNG: a picture of your week with your exam dates. Good for printing or sending.',
           'ICS: adds your classes to Google Calendar or Outlook, repeating every week, with reminders.',
-          'Live calendar link keeps a subscribed calendar updated after you save. An ICS download is a one-time copy. Check official notices for cancellations.',
+          'Sync to my calendar keeps your phone or computer calendar updated after you save. Google Calendar has to be added from a computer once. An ICS download is a one-time copy. Check official notices for cancellations.',
           'TT: a backup you can import into any Tabulr account.',
         ],
         keywords: [
