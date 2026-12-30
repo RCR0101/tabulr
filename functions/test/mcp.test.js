@@ -92,11 +92,14 @@ test("saved timetables are read only once the student has switched it on", async
 
 test("a shared link opens for BITS accounts only, without naming its owner", async () => {
   const doc = { name: "x", ownerName: "Someone", ownerId: "f1H", campus: "goa", sections: [{ courseCode: "CS F213", sectionId: "L1" }] };
-  const db = { collection: () => ({ doc: (id) => ({ get: async () => ({ data: () => (id === "abcd-1234" ? doc : undefined) }) }) }) };
+  let paused = false;
+  const db = { doc: () => ({ get: async () => ({ data: () => ({ shared_links_off: paused }) }) }), collection: () => ({ doc: (id) => ({ get: async () => ({ data: () => (id === "abcd-1234" ? doc : undefined) }) }) }) };
   const bits = "f20230001@goa.bits-pilani.ac.in";
   assert.deepEqual(await loadShare("abcd-1234", bits, db), { campus: "goa", picks: [["CS F213", "L1"]] });
   assert.deepEqual(await loadShare("abcd-1234", "someone@gmail.com", db), { picks: [] });
   assert.deepEqual(await loadShare("gone-1234", bits, db), { picks: [] });
+  paused = true;
+  assert.deepEqual(await loadShare("abcd-1234", bits, db), { picks: [] });
 });
 
 test("professors omit contact numbers", async () => {

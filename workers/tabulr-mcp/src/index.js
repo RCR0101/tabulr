@@ -10,10 +10,12 @@
 // Worker. So tools run in a Durable Object (30 s of CPU), read only R2
 // snapshots and never Firestore, and the daily ceilings are low.
 
+import { publicationCheck } from '../../publication.mjs';
 import { OAuthProvider, authorizationErrorRedirect } from '@cloudflare/workers-oauth-provider';
 import { DurableObject } from 'cloudflare:workers';
 import './generator.js';
-import { CAMPUSES, getDoc, privateData, refresh as refreshSnapshots } from './snapshot.js';
+import { featureFlags } from '../../student-features.mjs';
+import { CAMPUSES, privateData, refresh as refreshSnapshots } from './snapshot.js';
 import { Ask, SETTLED, ToolError, answeredBranch, askAsText, campusField, campusName, eachCourse, named, parseBranch, title } from './names.js';
 import {
   termOf, compareWeeks, validate, campusFor, searchCourses, getSections, checkTimetable, listElectives, coreCourses, forgottenCore, linkIn, checkTerm,
@@ -334,14 +336,18 @@ const TOOLS = [
 
 class LoadingError extends ToolError {}
 
+const publishedText = publicationCheck('tabulr_private/published-text.json');
+
 /** Whether [key] is on the list of hidden files build-index writes, by the same hash. */
 async function isHidden(env, key) {
   let hashes;
   try {
     hashes = await (await env.DRIVES.get('tabulr_private/blocked.json'))?.json();
     if (!hashes) console.error('blocked list missing: run build-index --apply');
+    else if (!await publishedText(env.DRIVES, key)) return true;
   } catch (e) {
-    console.error('blocked list unreadable', e);
+    hashes = null;
+    console.error('file visibility lists unreadable', e);
   }
   if (!hashes) throw new LoadingError('Tabulr could not open this file just now. Try again in a minute.');
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
@@ -557,35 +563,6 @@ async function callTool({ name, arguments: args, requestState, inputResponses },
     .run(name, args ?? {}, { userId, campus, email }, { answers, canAsk: canAsk && !refused });
 }
 
-// --- The admin dashboard's switch: `mcp_off` on reference/app_config ---
-
-let access = { at: 0, off: false };
-const ACCESS_CACHE_KEY = 'https://tabulr-mcp.internal/app_config_mcp_off';
-/** Read at most once a minute per colo (caches.default) and isolate; on failure keep last known value. */
-async function switchedOff() {
-  if (Date.now() - access.at <= 60_000) return access.off;
-  try {
-    const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
-    if (edgeCache) {
-      const hit = await edgeCache.match(ACCESS_CACHE_KEY);
-      if (hit) {
-        const { off } = await hit.json();
-        access = { at: Date.now(), off: off === true };
-        return access.off;
-      }
-    }
-    const off = (await getDoc('reference/app_config'))?.mcp_off === true;
-    access = { at: Date.now(), off };
-    if (edgeCache) {
-      await edgeCache.put(ACCESS_CACHE_KEY, Response.json({ off }, { headers: { 'Cache-Control': 'max-age=60' } }));
-    }
-  } catch (e) {
-    console.error('app_config', e);
-    access = { ...access, at: Date.now() };
-  }
-  return access.off;
-}
-
 const adminCache = new Map(); // email -> { admin, at }
 /** Whether [email] is in admin_emails, which only functions/mcp.js can read. */
 async function isAdmin(env, email) {
@@ -613,12 +590,17 @@ const today = () => new Date().toISOString().slice(0, 10);
 export class Engine extends DurableObject {
   async run(name, raw, { userId, campus, email }, { answers = {}, canAsk = false } = {}) {
     const { env, ctx } = this;
+    let flags;
     try {
       // A personal account is only here as an admin's, and tokens outlast that.
       if (email && !userFromEmail(email) && !(await isAdmin(env, email))) {
         return text({ error: 'This account is no longer a Tabulr admin. Connect again with a BITS account.' }, true);
       }
-      if (await switchedOff() && !(email && await isAdmin(env, email))) {
+      flags = await featureFlags('timetable-maker-3c8e0');
+      if (flags.drive_files_off && ['read_file', 'find_past_papers'].includes(name)) {
+        return text({ error: 'Acad Drives file access is paused.' }, true);
+      }
+      if (flags.mcp_off && !(email && await isAdmin(env, email))) {
         return text({ error: 'Tabulr\'s admins have turned AI access off for now. Everything is still available at https://tabulr.net.' }, true);
       }
     } catch (e) {
@@ -695,6 +677,15 @@ export class Engine extends DurableObject {
         throw new Ask('Which campus is this for?', { campus: campusField() });
       }
       const snap = await snapshot(env, `mcp/${campusFor(args, { campus })}.json`, ctx);
+      if (name === 'degree_progress' || name === 'exam_seating') {
+        const target = snap.campus;
+        const field = name === 'exam_seating' ? 'seating' : 'degree_audit';
+        if (flags[`${field}_${target}_off`] && !(email && await isAdmin(env, email).catch(() => false))) {
+          return text({ error: name === 'exam_seating'
+            ? 'Room assignments are paused for this campus. Check the official seating notice.'
+            : 'Degree Audit is paused for this campus. Check the official curriculum.' }, true);
+        }
+      }
       if (mine) checkTerm(snap, mine.term);
       if (args.compareTo) {
         const other = await this.openLink(args.compareTo, email);

@@ -8,10 +8,14 @@ registerHooks({
     ? { shortCircuit: true, url: 'data:text/javascript,export class DurableObject{constructor(c,e){this.ctx=c;this.env=e}}' }
     : next(s, ctx)),
 });
-const { default: worker, signFileToken, verifyFileToken, userIdFor, contain, overDaily, isBlocked, Meter } = await import('../src/index.js');
+const { default: worker, signFileToken, verifyFileToken, userIdFor, contain, overDaily, isBlocked, isPublished, Meter } = await import('../src/index.js');
 const { DAILY } = await import('../src/meter.js');
 
 const S = 'secret';
+globalThis.fetch = async url => {
+  assert.match(String(url), /projects\/switch-fixture.*app_config/);
+  return Response.json({fields: { drive_files_off: { booleanValue: String(url).includes('fixture-paused') } }});
+};
 
 test('a signed file token names its user until it expires', async () => {
   const t = await signFileToken('f20220123H', S, { now: 0 });
@@ -91,13 +95,16 @@ test('a refusal is remembered, and a broken counter lets people in', async () =>
 });
 
 /** The Worker over a bucket that, like R2, finds an object under any Unicode spelling of its key. */
-async function site(objects, list) {
+async function site(objects, list, project = 'switch-fixture') {
   const stored = new Map(Object.entries(objects).map(([k, v]) => [k.normalize('NFC'), v]));
   const env = {
-    FILE_SECRET: S,
+    FILE_SECRET: S, FIREBASE_PROJECT_ID: project,
     FILE_LIMIT: { limit: async () => ({ success: true }) }, META_LIMIT: { limit: async () => ({ success: true }) },
     METER: { idFromName: () => 0, get: () => ({ take: async () => null }) },
     BUCKET: { get: async (k) => {
+      if (k === 'tabulr_private/published.json') return {
+        json: () => Promise.all([...stored.keys()].filter(key => !key.includes('unlisted')).map(hashOf)),
+      };
       if (k === 'tabulr_private/blocked.json') return list();
       const body = stored.get(k.normalize('NFC'));
       return body ? { body, size: body.length, httpEtag: '"e"', writeHttpMetadata() {} } : null;
@@ -113,27 +120,27 @@ test('no file opens until the list of hidden files has been read once', async (t
   const logged = [];
   t.mock.method(console, 'error', (m) => logged.push(m));
   let list = async () => { throw new Error('down'); };
-  const get = await site({ 'd/notes.pdf': 'NOTES' }, () => list());
-  assert.equal(await get('d/notes.pdf'), 503);
+  const get = await site({ 'tabulr_drives/notes.pdf': 'NOTES' }, () => list());
+  assert.equal(await get('tabulr_drives/notes.pdf'), 503);
   list = async () => null;
-  assert.equal(await get('d/notes.pdf'), 503);
+  assert.equal(await get('tabulr_drives/notes.pdf'), 503);
   assert.match(logged[0], /unreadable/);
   assert.match(logged[1], /missing/);
   list = async () => ({ json: async () => [] }); // nothing hidden is a list too
-  assert.equal(await get('d/notes.pdf'), 200);
+  assert.equal(await get('tabulr_drives/notes.pdf'), 200);
 });
 
 test('a hidden file stays shut under every spelling of its address', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3_600_000 }); // the list above is stale
-  const marks = 'd/K1/marks \u00e9.xlsx';
+  const marks = 'tabulr_drives/K1/marks \u00e9.xlsx';
   const list = [await hashOf(marks)];
-  const get = await site({ [marks]: 'MARKS', 'd/K1/notes \u00e9.pdf': 'NOTES' }, async () => ({ json: async () => list }));
+  const get = await site({ [marks]: 'MARKS', 'tabulr_drives/K1/notes \u00e9.pdf': 'NOTES' }, async () => ({ json: async () => list }));
   const url = encodeURI(marks);
   for (const init of [{}, { method: 'HEAD' }, { headers: { Range: 'bytes=0-1' } }]) assert.equal(await get(url, init), 404);
   assert.equal(await get(encodeURI(marks.normalize('NFD'))), 404);
   assert.equal(await get(encodeURI(marks.replace('K', '\u212a'))), 404); // Kelvin sign
   for (const other of [encodeURIComponent(marks), encodeURIComponent(url), url.toLowerCase(), `${url}/`, `/${url}`]) assert.equal(await get(other), 404);
-  assert.equal(await get(encodeURI('d/K1/notes \u00e9.pdf'.normalize('NFD'))), 200);
+  assert.equal(await get(encodeURI('tabulr_drives/K1/notes \u00e9.pdf'.normalize('NFD'))), 200);
 });
 
 test("files' extracted text is not served", async () => {
@@ -154,4 +161,41 @@ test('a file taken down stays shut to people who kept its address', async () => 
   assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/notes.pdf', 3e12), false);
   broken = true; // a failed refresh keeps the last list
   assert.equal(await isBlocked(env, 'tabulr_drives/CS_F111/D1/marks é.xlsx', 4e12), true);
+});
+
+test('only published Drive object families are served, even with a valid file token', async () => {
+  const paths = ['mcp/example.json', 'tabulr_private/staging.json',
+    'tabulr_meta/unpublished.json', 'tabulr_meta/acad-drives/files/staged/example.json',
+    'tabulr_drives/unlisted.pdf', 'tabulr_private/published.json', 'backups/example.pdf'];
+  const objects = Object.fromEntries(paths.map(path => [path, 'private']));
+  const get = await site(objects, async () => ({ json: async () => [] }));
+  for (const path of paths) {
+    for (const method of ['GET','HEAD']) assert.equal(await get(path, {method}), 404);
+  }
+  for (const path of ['tabulr_meta/token', 'tabulr_meta/acad-drives-index.json',
+    'tabulr_meta/acad-drives/files/CS_F111.json', 'tabulr_meta/acad-drives/words/CS_F111.json']) assert.equal(await get(path), 401);
+});
+
+test('an expired publication cannot authorize removed files or stale search indexes', async () => {
+  const key = 'tabulr_drives/notes.pdf';
+  const words = 'tabulr_meta/acad-drives/words/CS_F111.json';
+  let rows = await Promise.all([key, words].map(hashOf));
+  let reads = 0;
+  const env = { BUCKET: { get: async () => {
+    reads++;
+    return { json: async () => rows };
+  } } };
+  const check = now => Promise.all([key, words].map(k => isPublished(env.BUCKET, k, now)));
+  assert.deepEqual(await check(5e12), [true, true]);
+  assert.equal(reads, 1);
+  rows = [];
+  assert.deepEqual(await check(5e12 + 600000), [false, false]);
+  rows = null;
+  await assert.rejects(check(5e12 + 1200000), /publication/);
+});
+
+test('emergency stop blocks an already signed link, including HEAD requests', async () => {
+  const get = await site({ 'tabulr_drives/notes.pdf': 'NOTES' }, () => null, 'switch-fixture-paused');
+  assert.equal(await get('tabulr_drives/notes.pdf'), 503);
+  assert.equal(await get('tabulr_drives/notes.pdf', { method: 'HEAD' }), 503);
 });

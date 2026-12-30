@@ -55,10 +55,20 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
 
-    // ── Kill switch ────────────────────────────────────────────────────────
-    // Writes only: get()/exists() in rules are billed reads, so gating reads too
-    // cost 2 extra per request. The client's MaintenanceGate covers the read
-    // side. exists() stays — get() on a missing doc raises, i.e. fails closed.
+    // ── Feature controls ───────────────────────────────────────────────────
+    // Missing switches keep existing behavior. Emergency delivery pauses
+    // also apply to admins. Listing and revoking one's own links stay separate.
+    function enabled(field) {
+      return !exists(/databases/$(database)/documents/reference/app_config)
+        || get(/databases/$(database)/documents/reference/app_config).data.get(field, false) != true;
+    }
+    function studentFeature(field) {
+      return enabled(field) || isAdmin();
+    }
+    function canPublish() {
+      return enabled('shared_links_off') && studentFeature('sharing_off');
+    }
+    // Maintenance gates writes. Only selected reads use the feature flags.
     function maintenanceOn() {
       return exists(/databases/$(database)/documents/reference/app_config)
         && get(/databases/$(database)/documents/reference/app_config).data.get('maintenance', false) == true;
@@ -67,71 +77,67 @@ service cloud.firestore {
       return !maintenanceOn() || isAdmin();
     }
 
-    // Campus data. Signed-in by default; guests (timetables and electives
-    // only) get just what building a timetable reads. Exam seating, the
-    // academic calendar and course history stay behind sign-in so they can't
-    // be scraped with the API key from the web bundle. Reads are ungated by
-    // the kill switch: highest-volume path in the app.
-    match /campuses/{campusId}/{sub=**} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin() && writesAllowed();
-    }
+    // Allow the student views, never a recursive grant to all present and
+    // future data underneath a campus. Catalog bundles are fetched by name.
     match /campuses/{campusId} {
-      allow read: if true;
-    }
-    match /campuses/{campusId}/timetable/{sub=**} {
-      allow read: if true;
-    }
-    match /campuses/{campusId}/metadata/{sub=**} {
-      allow read: if true;
-    }
-    match /campuses/{campusId}/courses_master/{sub=**} {
-      allow read: if true;
-    }
-    match /campuses/{campusId}/catalog/courses_master {
-      allow read: if true;
-    }
-    // The timetable collection above as one document, for guests as well.
-    match /campuses/{campusId}/catalog/timetable {
-      allow read: if true;
-    }
-
-    // Reference data. Categories are listed explicitly rather than matched with
-    // a wildcard, because rules OR together: a `read: if true` catch-all would
-    // re-grant anything a narrower rule below tried to restrict. Listing them
-    // also means a NEW category is denied until someone decides its audience.
-    //
-    // Public — guests build timetables without signing in (the editor and
-    // generator read prerequisites, branches and duplicate courses), and the
-    // kill-switch message has to be fetchable while the app is down.
-    match /reference/app_config/{sub=**} {
-      allow read: if true;
-      allow write: if isAdmin() && writesAllowed();
-    }
-    match /reference/prerequisites/{sub=**} {
-      allow read: if true;
-      allow write: if isAdmin() && writesAllowed();
-    }
-    match /reference/branches/{sub=**} {
-      allow read: if true;
-      allow write: if isAdmin() && writesAllowed();
-    }
-    match /reference/duplicate_courses/{sub=**} {
-      allow read: if true;
-      allow write: if isAdmin() && writesAllowed();
-    }
-    match /reference/_metadata/{sub=**} {
-      allow read: if true;
-      allow write: if isAdmin() && writesAllowed();
+      function supported() {
+        return campusId in ['hyderabad', 'goa', 'pilani'];
+      }
+      allow get: if supported();
+      match /{sub=**} {
+        allow read: if isAdmin();
+        allow write: if isAdmin() && writesAllowed();
+      }
+      match /timetable/{course} {
+        allow read: if supported();
+      }
+      match /metadata/current {
+        allow get: if supported();
+      }
+      // Raw course records stay admin-only even if the bundle is missing.
+      match /catalog/{view} {
+        function publishedCurriculum() {
+          return view.matches('timetable_[0-9]{4}')
+            && view.split('_')[1] in get(/databases/$(database)/documents/campuses/$(campusId)/metadata/current).data.get('curricula', {});
+        }
+        allow get: if supported() && (
+          view in ['courses_master', 'timetable']
+          || (isSignedIn() && (view == 'course_history' || publishedCurriculum()))
+        );
+      }
+      match /exam_seating/{exam} {
+        allow read: if supported() && isSignedIn() && enabled('seating_' + campusId + '_off');
+      }
+      match /academicCalendar/current {
+        allow get: if supported() && isSignedIn();
+      }
     }
 
-    // Signed-in only: names, chambers and full teaching schedules. The Prof
-    // Chambers screen is already behind auth in the UI (app_shell.dart), but the
-    // old catch-all left the whole directory scrapable by anyone with the URL.
-    // isSignedIn() rather than isBitsEmail(), so an account the app treats as
-    // authenticated never hits a screen the rules refuse to serve.
-    match /reference/professors/{sub=**} {
-      allow read: if isSignedIn();
+    // Public reference pages and their precise row collections. Subcollections
+    // don't inherit access, even when a parent is public.
+    match /reference/{category} {
+      allow get: if category in ['app_config', 'prerequisites', 'branches',
+                                 'duplicate_courses', '_metadata'];
+      allow write: if category in ['app_config', 'prerequisites', 'branches',
+                                   'duplicate_courses', '_metadata', 'professors']
+                   && isAdmin() && writesAllowed();
+    }
+    match /reference/prerequisites/courses/{course} {
+      allow read: if true;
+      allow write: if isAdmin() && writesAllowed();
+    }
+    match /reference/branches/data/{branch} {
+      allow read: if true;
+      allow write: if isAdmin() && writesAllowed();
+    }
+    match /reference/duplicate_courses/data/{course} {
+      allow get: if true;
+      allow write: if isAdmin() && writesAllowed();
+    }
+    match /reference/professors/{directory}/{person} {
+      allow read: if isSignedIn() && directory in [
+        'hyderabad-entries', 'pilani-entries', 'goa-entries'
+      ];
       allow write: if isAdmin() && writesAllowed();
     }
 
@@ -148,9 +154,14 @@ service cloud.firestore {
     // Announcements — campus-scoped for Hyderabad, Pilani & Goa BITS users;
     // updates and deletes only via Cloud Functions.
     match /announcements/{announcementId} {
-      allow read: if isBitsEmail() && userCampus() != ''
-        && resource.data.campus == userCampus();
+      function sameCampus() {
+        return isBitsEmail() && userCampus() != '' && resource.data.campus == userCampus();
+      }
+      allow get: if sameCampus();
+      // Keep in sync with CourseAnnouncementService.announcementFetchLimit.
+      allow list: if sameCampus() && request.query.limit <= 200;
       allow create: if isBitsEmail() && writesAllowed()
+        && studentFeature('updates_' + userCampus() + '_off')
         && userCampus() != ''
         && request.resource.data.authorUid == userDocId()
         // Everyone on the course downloads the whole document, so nothing
@@ -244,6 +255,7 @@ service cloud.firestore {
       // optional courseCode / resourceType hints. driveLink must be an https://
       // URL; other fields are length-bounded.
       allow create: if isBitsEmail() && writesAllowed()
+        && studentFeature('drive_submissions_off')
         && request.resource.data.keys().hasOnly(
              ['driveLink', 'title', 'contributorName', 'submittedBy', 'status', 'submittedAt',
               'courseCode', 'resourceType'])
@@ -365,9 +377,10 @@ service cloud.firestore {
           && mask(days[0]) && mask(days[1]) && mask(days[2])
           && mask(days[3]) && mask(days[4]) && mask(days[5]);
       }
-      allow get: if isSignedIn() && resource.data.expiresAt > request.time;
+      allow get: if isSignedIn() && resource.data.expiresAt > request.time
+        && enabled('shared_links_off');
       allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
-      allow create: if isSignedIn() && writesAllowed()
+      allow create: if isSignedIn() && writesAllowed() && canPublish()
         && code.matches('a-[a-f0-9-]{36}')
         && request.resource.data.keys().hasOnly(['ownerId', 'days', 'expiresAt'])
         && request.resource.data.ownerId == request.auth.uid
@@ -398,15 +411,16 @@ service cloud.firestore {
         return request.resource.data.get(field, '') is string
           && request.resource.data.get(field, '').size() <= most;
       }
-      allow get: if isBitsEmail() || (isSignedIn()
+      allow get: if (isBitsEmail() || (isSignedIn()
         && (resource == null || resource.data.get('revoked', false) == true
-          || resource.data.ownerId.matches('ext_.*|[A-Za-z0-9]{28}')));
+          || resource.data.ownerId.matches('ext_.*|[A-Za-z0-9]{28}'))))
+        && enabled('shared_links_off');
       allow list: if ownsShare(resource.data.ownerId);
-      allow create: if writesAllowed() && validShare();
+      allow create: if writesAllowed() && canPublish() && validShare();
       // A revoked URL contains no owner or schedule. No client can overwrite
       // or delete that marker, including a stale editor with the old code.
       allow update: if writesAllowed() && ownsShare(resource.data.ownerId)
-        && (validShare() || (request.resource.data.keys().hasOnly(['revoked'])
+        && ((canPublish() && validShare()) || (request.resource.data.keys().hasOnly(['revoked'])
           && request.resource.data.revoked == true));
       allow delete: if writesAllowed() && ownsShare(resource.data.ownerId);
     }
@@ -494,7 +508,8 @@ service cloud.firestore {
     match /admin_metadata/{docId} {
       // Markers are public (the MCP Worker reads them unsigned). The rosters
       // kept beside them hold every professor's contact details.
-      allow read: if !docId.matches('professors_(data|pending)_.*');
+      allow get: if docId in ['announcement', 'minors', 'professors', 'exam_seating']
+        || docId.matches('(professors|exam_seating|calendar)_(hyderabad|pilani|goa)');
       // Students cache these collections until their marker moves, so admin
       // edits bump `lastUpdated`. Only that field, only those marker docs.
       allow update: if isAdmin() && writesAllowed()
@@ -517,7 +532,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['owner', 'timetableId', 'options', 'createdAt'])
         && isOwner(request.resource.data.owner)
         && request.resource.data.timetableId is string
-        && request.resource.data.timetableId.size() > 0
+        && request.resource.data.timetableId.matches('[^/]+')
         && request.resource.data.timetableId.size() < 100
         && (!('options' in request.resource.data) || request.resource.data.options is map);
       allow update: if writesAllowed()
@@ -530,6 +545,7 @@ service cloud.firestore {
     // in Professor Chambers; accepting writes the professor doc.
     match /chamber_suggestions/{docId} {
       allow create: if isBitsEmail() && writesAllowed()
+        && studentFeature('chamber_suggestions_off')
         && request.resource.data.keys().hasOnly(
              ['campus', 'professorId', 'professorName', 'chamber', 'submittedBy', 'status', 'submittedAt'])
         && request.resource.data.keys().hasAll(

@@ -145,6 +145,7 @@ const picksOf = (sections) => (sections || [])
 /** Only BITS accounts reach this server, so shares open for them alone here. The owner isn't named. */
 async function loadShare(code, email, db = admin.firestore()) {
   if (!deriveUserDocId(email)) return { picks: [] };
+  if ((await db.doc("reference/app_config").get()).data()?.shared_links_off === true) return { picks: [] };
   const t = (await db.collection("shared_timetables").doc(code).get()).data();
   if (!t) return { picks: [] };
   return {

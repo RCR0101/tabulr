@@ -128,6 +128,15 @@ function requireCampusAuth(request) {
   return { docId, campus };
 }
 
+// Called inside the reaction transaction, after requireCampusAuth has
+// checked the Google account. Reports and author deletions remain available.
+async function requireParticipation(tx, campus, email, database = db) {
+  const config = await tx.get(database.doc("reference/app_config"));
+  if (config.data()?.[`updates_${campus}_off`] !== true) return;
+  if (!email.includes("/") && (await tx.get(database.doc(`admin_emails/${email.toLowerCase()}`))).exists) return;
+  throw new HttpsError("failed-precondition", "Posting and reactions are paused for your campus.");
+}
+
 function assertSameCampus(annData, callerCampus) {
   if ((annData.campus || "hyderabad") !== callerCampus) {
     throw new HttpsError("permission-denied", "Announcement belongs to another campus");
@@ -378,6 +387,7 @@ exports.toggleVote = onCall({ region: REGION, maxInstances: 10, enforceAppCheck:
   const voteRef = annRef.collection("votes").doc(callerDocId);
 
   await db.runTransaction(async (tx) => {
+    await requireParticipation(tx, callerCampus, request.auth.token.email);
     const [voteSnap, annSnap] = await Promise.all([
       tx.get(voteRef),
       tx.get(annRef),
@@ -542,6 +552,7 @@ exports.submitVerification = onCall({ region: REGION, maxInstances: 10, enforceA
   // fresh read, two concurrent votes could each see the other's weights and
   // store a label that disagreed with them, or both claim the same payout.
   const outcome = await db.runTransaction(async (tx) => {
+    await requireParticipation(tx, callerCampus, request.auth.token.email);
     const [existing, annSnap] = await Promise.all([
       tx.get(verifRef),
       tx.get(annRef),
@@ -745,6 +756,7 @@ exports.acceptCorrection = onCall({ region: REGION, maxInstances: 10, enforceApp
 // uploadTimetable and uploadExamSeating are in functions-python/
 // Exposed for functions/test/validation.test.js only; not a callable.
 exports._test = {
+  requireParticipation,
   requireString,
   optionalString,
   requireAnnouncementId,

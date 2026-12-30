@@ -13,14 +13,19 @@
 // Anyone over a limit gets 429 and one line in LOGS_BUCKET under
 // scrape-alerts/, at most once a minute per user per worker instance.
 
+import { featureFlags } from '../../student-features.mjs';
 import { Meter } from './meter.js';
+import { pathHash, publicationCheck } from '../../publication.mjs';
 
 export { Meter };
 
-const META_PREFIX = 'tabulr_meta/';
-const PRIVATE_PREFIX = 'tabulr_private/';
-// Files' text is for the AI server, which reads the bucket itself and checks what is hidden.
-const TEXT_PREFIX = 'tabulr_meta/acad-drives/text/';
+// This bucket also holds internal snapshots and extracted text. No new
+// object family should become downloadable just because a token is valid.
+function studentMetadata(key) {
+  return key === 'tabulr_meta/token' ||
+    key === 'tabulr_meta/acad-drives-index.json' ||
+    /^tabulr_meta\/acad-drives\/(?:files|words)\/[^/\\]+\.json$/.test(key);
+}
 const FILE_TOKEN_HOURS = 24;
 
 export default {
@@ -34,10 +39,12 @@ export default {
     const url = new URL(request.url);
     let key;
     try { key = decodeURIComponent(url.pathname.slice(1)); } catch { return json({ error: 'Not found' }, 404, cors); }
-    if (!key || key.includes('..') || key.startsWith(PRIVATE_PREFIX) || key.startsWith(TEXT_PREFIX)) return json({ error: 'Not found' }, 404, cors);
+    const isMeta = studentMetadata(key);
+    if (!key || key.includes('..') || (!isMeta && !key.startsWith('tabulr_drives/'))) {
+      return json({ error: 'Not found' }, 404, cors);
+    }
 
     let userId;
-    const isMeta = key.startsWith(META_PREFIX);
     if (isMeta) {
       const auth = request.headers.get('Authorization') || '';
       const payload = auth.startsWith('Bearer ')
@@ -84,7 +91,16 @@ export default {
     }
 
     try {
-      if (!isMeta && await isBlocked(env, key)) return json({ error: 'Not found' }, 404, cors);
+      // Keep file listings and reporting available. File links and the
+      // full-text search index both require the delivery switch.
+      if ((!isMeta || key.startsWith('tabulr_meta/acad-drives/words/')) &&
+          (await featureFlags(env.FIREBASE_PROJECT_ID)).drive_files_off) {
+        return json({ error: 'File delivery is paused.' }, 503, { ...cors, 'Cache-Control': 'no-store' });
+      }
+      if (key !== 'tabulr_meta/acad-drives-index.json' &&
+          ((!isMeta && await isBlocked(env, key)) || !await isPublished(env.BUCKET, key))) {
+        return json({ error: 'Not found' }, 404, cors);
+      }
     } catch {
       return json({ error: 'Acad Drives is having trouble. Try again in a minute.' }, 503, cors);
     }
@@ -98,7 +114,7 @@ export default {
     headers.set('ETag', object.httpEtag);
     headers.set('Accept-Ranges', 'bytes');
     // Per user, so never in a shared cache.
-    headers.set('Cache-Control', 'private, max-age=300');
+    headers.set('Cache-Control', 'private, no-store');
     if (isMeta) headers.set('X-File-Token', await signFileToken(userId, env.FILE_SECRET));
     if (!('body' in object)) return new Response(null, { status: 304, headers });
     let status = 200;
@@ -111,6 +127,8 @@ export default {
   },
 };
 
+export const isPublished = publicationCheck('tabulr_private/published.json');
+
 let blocked = { at: 0, hashes: null };
 /**
  * Whether [key] was taken down for holding students' marks or ids. The list
@@ -120,7 +138,7 @@ let blocked = { at: 0, hashes: null };
 export async function isBlocked(env, key, now = Date.now()) {
   if (now - blocked.at > 600_000) {
     try {
-      const obj = await env.BUCKET.get(`${PRIVATE_PREFIX}blocked.json`);
+      const obj = await env.BUCKET.get('tabulr_private/blocked.json');
       if (obj) blocked = { at: now, hashes: new Set(await obj.json()) };
       else console.error('blocked list missing: run build-index --apply');
     } catch (e) {
@@ -128,9 +146,7 @@ export async function isBlocked(env, key, now = Date.now()) {
     }
   }
   if (!blocked.hashes) throw new Error('no blocked list'); // otherwise the last one still holds
-  // R2 finds a file under any Unicode spelling of its key; the list has one (pathHash).
-  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key.normalize('NFC'))));
-  return blocked.hashes.has([...h.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join(''));
+  return blocked.hashes.has(await pathHash(key));
 }
 
 const spentToday = new Map(); // "<user> <kind>" -> day, so a refused user costs no more counting

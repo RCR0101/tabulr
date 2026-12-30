@@ -8,8 +8,35 @@ Module._resolveFilename = function (request, ...args) {
   if (request === "firebase-admin") return STUB;
   return originalResolve.call(this, request, ...args);
 };
-const { parseSeatingDate, liveSections, docIdFor } = require("../calendar.js")._test;
+const stub = require(STUB);
+const db = stub.firestore();
+const firestore = stub.firestore;
+stub.firestore = () => db;
+const { calendarFeed, _test } = require("../calendar.js");
+const { parseSeatingDate, liveSections, docIdFor } = _test;
+stub.firestore = firestore;
 Module._resolveFilename = originalResolve;
+
+test("revoked and malformed calendar links cannot load a plan or be cached", async () => {
+  const token = "a".repeat(24);
+  for (const feed of [undefined, { owner: "student", timetableId: "a/b/c" }]) {
+    const reads = [];
+    db.doc = path => {
+      reads.push(path);
+      return { get: async () => ({ data: () => feed }) };
+    };
+    const headers = {};
+    const res = {
+      set(k, v) { headers[k] = v; },
+      status(code) { this.code = code; return this; },
+      send() {},
+    };
+    await calendarFeed({ path: `/cal/${token}.ics`, query: {} }, res);
+    assert.equal(res.code, 404);
+    assert.equal(headers["Cache-Control"], "private, no-store");
+    assert.deepEqual(reads, [`calendar_feeds/${token}`]);
+  }
+});
 
 test("seating sheet dates parse to calendar dates", () => {
   assert.equal(parseSeatingDate("09 October 26 - 09:30 AM"), "2026-10-09");
@@ -31,4 +58,12 @@ test("the feed shows a section as it is now, and keeps one that vanished", () =>
 test("course doc ids match the uploader's", () => {
   assert.equal(docIdFor("CS F211"), "CS_F211");
   assert.equal(docIdFor("BITS F101-2"), "BITS_F101-2");
+});
+
+test("a campus pause withholds room assignments before loading the seating list", async () => {
+  db.doc = path => {
+    assert.equal(path, "reference/app_config");
+    return { get: async () => ({ data: () => ({ seating_goa_off: true }) }) };
+  };
+  assert.deepEqual(await _test.publishedSeating("goa"), {});
 });

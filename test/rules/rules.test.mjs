@@ -270,6 +270,15 @@ for (const kind of ['votes', 'flags', 'verifications']) {
 
 group('announcements: deletion is callable-only');
 
+await test('the campus feed requires a bounded query', async () => {
+  const posts = collection(user(HYD), 'announcements');
+  const campus = where('campus', '==', 'hyderabad');
+  await assertSucceeds(getDocs(query(posts, campus, limit(200))));
+  await assertFails(getDocs(query(posts, campus)));
+  await assertFails(getDocs(query(posts, campus, limit(201))));
+  await assertFails(getDocs(query(posts, where('campus', '==', 'goa'), limit(1))));
+});
+
 await seed(async (db) => {
   await setDoc(doc(db, 'announcements/delete-me'), {
     authorUid: 'f20220123H',
@@ -449,6 +458,8 @@ await test('a student can make a calendar link for themselves only', async () =>
     { owner: 'f20220123H', timetableId: 'tt1', options: {}, createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(user(HYD), 'calendar_feeds/zyxwvutsrqponmlkjihg'),
     { owner: 'f20229999H', timetableId: 'tt1' }));
+  await assertFails(setDoc(doc(user(HYD), 'calendar_feeds/nestednestednested12'),
+    { owner: 'f20220123H', timetableId: 'tt1/nested/doc' }));
   await assertFails(setDoc(doc(user(HYD), 'calendar_feeds/short'),
     { owner: 'f20220123H', timetableId: 'tt1' }));
 });
@@ -733,10 +744,62 @@ for (const path of SIGNED_IN_ONLY) {
 
 await test('a guest reads what building a timetable needs', async () => {
   const guest = env.unauthenticatedContext().firestore();
-  for (const path of ['campuses/hyderabad', 'campuses/hyderabad/courses_master/CS_F111',
+  for (const path of ['campuses/hyderabad',
     'campuses/hyderabad/catalog/courses_master', 'reference/duplicate_courses/data/x']) {
     await assertSucceeds(getDoc(doc(guest, path)));
   }
+});
+
+await test('new campus, reference and admin data stays private by default', async () => {
+  const internal = [
+    'campuses/hyderabad/catalog/internal',
+    'campuses/hyderabad/courses_master/CS_F111',
+    'campuses/hyderabad/metadata/staging',
+    'campuses/hyderabad/timetable/course/private/note',
+    'campuses/hyderabad/admin/uploads',
+    'campuses/staging/timetable/course',
+    'reference/app_config/notes/review',
+    'reference/branches/data/CS/internal/a',
+    'reference/prerequisites/courses/test/private/a',
+    'reference/professors/pending/person',
+    'admin_metadata/internal',
+  ];
+  await seed(async db => {
+    for (const path of internal) await setDoc(doc(db, path), {private: true});
+  });
+  for (const db of [env.unauthenticatedContext().firestore(), user(HYD), user(GMAIL)]) {
+    for (const path of internal) await assertFails(getDoc(doc(db, path)));
+    for (const path of ['campuses', 'admin_metadata', 'campuses/hyderabad/catalog', 'campuses/hyderabad/courses_master',
+      'campuses/hyderabad/metadata', 'campuses/hyderabad/academicCalendar']) {
+      await assertFails(getDocs(query(collection(db, path), limit(1))));
+    }
+    await assertSucceeds(getDocs(collection(db, 'campuses/hyderabad/timetable')));
+    await assertSucceeds(getDocs(collection(db, 'reference/branches/data')));
+    await assertSucceeds(getDocs(collection(db, 'reference/prerequisites/courses')));
+  }
+  await seed(async db => {
+    await setDoc(doc(db, 'campuses/goa/metadata/current'), {curricula: {'2026': {updatedAt: 'v1'}}});
+    await setDoc(doc(db, 'campuses/goa/catalog/timetable_2025'), {private: true});
+  });
+  await assertFails(getDoc(doc(user(HYD), 'campuses/goa/catalog/timetable_2025')));
+  await assertSucceeds(getDoc(doc(user(HYD), 'campuses/goa/catalog/timetable_2026')));
+  await assertSucceeds(getDocs(collection(user(HYD), 'campuses/pilani/exam_seating')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'campuses/goa/catalog/timetable_2026')));
+});
+
+await test('a published course master replaces public access to raw admin records', async () => {
+  const view = 'campuses/pilani/catalog/courses_master';
+  const source = 'campuses/pilani/courses_master';
+  await seed(async db => {
+    await setDoc(doc(db, view), {entriesJson: '[]'});
+    await setDoc(doc(db, source + '/CS_F111'), {internal: true});
+  });
+  for (const db of [env.unauthenticatedContext().firestore(), user(HYD), user(GMAIL)]) {
+    await assertSucceeds(getDoc(doc(db, view)));
+    await assertFails(getDoc(doc(db, source + '/CS_F111')));
+    await assertFails(getDocs(collection(db, source)));
+  }
+  await assertSucceeds(getDocs(collection(user(ADMIN), source)));
 });
 
 await test('a signed-in user CANNOT list acad drive files in bulk', async () => {
@@ -796,14 +859,82 @@ await test('a signed-in user still sees the directory (the real flow)', async ()
 });
 
 await test('a guest can read the reference/app_config DOCUMENT itself', async () => {
-  // `match /reference/app_config/{sub=**}` has to match the document, not just
-  // things under it — MaintenanceGate reads this path directly, so getting the
-  // wildcard wrong takes down the "we're down" message.
+  // MaintenanceGate reads this document before sign-in.
   await seed(async (db) => {
     await setDoc(doc(db, 'reference/app_config'), { maintenance: false });
   });
   await assertSucceeds(
     getDoc(doc(env.unauthenticatedContext().firestore(), 'reference/app_config')));
+});
+
+await test('only admins can change the Registration and ERP switches', async () => {
+  const path = 'reference/app_config';
+  for (const db of [env.unauthenticatedContext().firestore(), user(HYD), user(GMAIL)]) {
+    await assertFails(updateDoc(doc(db, path), { registration_off: true }));
+    await assertFails(updateDoc(doc(db, path), { erp_enabled: true }));
+  }
+  const admin = doc(user(ADMIN), path);
+  await assertSucceeds(updateDoc(admin, { registration_off: true }));
+  await assertSucceeds(updateDoc(admin, { erp_enabled: true }));
+  const config = (await getDoc(doc(user(HYD), path))).data();
+  if (!config.registration_off || !config.erp_enabled) throw new Error('switches were lost');
+});
+
+await test('publishing and opening hosted links pause independently, revocation stays available', async () => {
+  const config = doc(user(ADMIN), 'reference/app_config');
+  const mine = user(HYD), other = user(OTHER);
+  const path = 'shared_timetables/student-control';
+  const busy = 'availability/a-2f8a1c04-aaaa-4bbb-8ccc-ddddeeeeffff';
+  const share = { ownerId: 'f20220123', name: 'x' };
+  const mask = { ownerId: 'f20220123', days: [0,1,2,3,4,5], expiresAt: new Date(Date.now()+86400000) };
+  await assertSucceeds(setDoc(doc(mine, path), share));
+  await assertSucceeds(setDoc(doc(mine, busy), mask));
+  try {
+    await assertFails(updateDoc(doc(mine, 'reference/app_config'), { sharing_off: true }));
+    await assertSucceeds(updateDoc(config, { sharing_off: true }));
+    await assertFails(setDoc(doc(mine, path + '-new'), share));
+    await assertFails(updateDoc(doc(mine, path), { name: 'new' }));
+    await assertFails(setDoc(doc(mine, busy.replace('2f8a', '1f8a')), mask));
+    for (const p of [path, busy]) await assertSucceeds(getDoc(doc(other, p)));
+    await assertSucceeds(updateDoc(config, { sharing_off: false, shared_links_off: true }));
+    for (const p of [path, busy]) await assertFails(getDoc(doc(other, p)));
+    await assertFails(setDoc(doc(mine, path + '-new'), share));
+    for (const col of ['shared_timetables', 'availability']) {
+      await assertSucceeds(getDocs(query(collection(mine, col), where('ownerId', '==', share.ownerId))));
+    }
+    await assertSucceeds(setDoc(doc(mine, path), { revoked: true }));
+    await assertSucceeds(deleteDoc(doc(mine, busy)));
+  } finally {
+    await updateDoc(config, { sharing_off: false, shared_links_off: false });
+  }
+});
+
+await test('campus controls and submissions preserve other campuses, admin access and reporting', async () => {
+  const config = doc(user(ADMIN), 'reference/app_config');
+  const mine = user(HYD);
+  const fields = { seating_goa_off: true, updates_hyderabad_off: true,
+    chamber_suggestions_off: true, drive_submissions_off: true };
+  const submit = () => setDoc(doc(mine, 'acad_drives_submissions/paused'), {
+    driveLink: 'https://drive.google.com/y', title: 'notes', contributorName: 'me', submittedBy: HYD, status: 'pending' });
+  const suggest = () => setDoc(doc(mine, 'chamber_suggestions/paused'), { campus: 'hyderabad',
+    professorId: 'p1', professorName: 'A B', chamber: 'D-207', submittedBy: HYD, status: 'pending' });
+  await assertFails(updateDoc(doc(mine, 'reference/app_config'), fields));
+  try {
+    await assertSucceeds(updateDoc(config, fields));
+    await assertFails(getDocs(collection(mine, 'campuses/goa/exam_seating')));
+    await assertFails(getDoc(doc(mine, 'campuses/goa/exam_seating/current')));
+    await assertSucceeds(getDocs(collection(user(ADMIN), 'campuses/goa/exam_seating')));
+    await assertSucceeds(getDocs(collection(mine, 'campuses/hyderabad/exam_seating')));
+    await assertFails(setDoc(doc(mine, 'announcements/paused'), post()));
+    await assertSucceeds(getDoc(doc(mine, 'announcements/ok')));
+    await assertFails(submit());
+    await assertFails(suggest());
+  } finally {
+    await updateDoc(config, Object.fromEntries(Object.keys(fields).map(key => [key, false])));
+  }
+  await assertSucceeds(submit());
+  await assertSucceeds(suggest());
+  await assertSucceeds(setDoc(doc(mine, 'announcements/paused'), post()));
 });
 
 await test('other reference data stays open for guests', async () => {

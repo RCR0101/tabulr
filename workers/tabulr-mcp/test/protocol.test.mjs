@@ -18,6 +18,7 @@ const snap = fx('hyderabad-mini.json');
 snap.titles['EEE F215'] = 'DIGITAL DESIGN';
 snap.courses['EEE F215'] = snap.courses['CS F215'];
 let admin = false;
+let switches = {};
 let student = { on: false };
 let dataDown = false;
 let profs = [];
@@ -27,7 +28,7 @@ const waits = [];
 const missing = new Set();
 const past = {};
 globalThis.fetch = async (url, init) => {
-  if (!String(url).includes('mcpData')) return Response.json(String(url).includes('mcpIsAdmin') ? { admin } : { fields: {} });
+  if (!String(url).includes('mcpData')) return Response.json(String(url).includes('mcpIsAdmin') ? { admin } : { fields: switches });
   const body = JSON.parse(init.body);
   asked.push([body, init.headers.Authorization]);
   if (dataDown) return new Response('', { status: 500 });
@@ -403,6 +404,11 @@ test('read_file gives no text of a hidden file, and none at all without the list
   assert.equal(c.used().call, 0); // not the student's fault, so not counted
   // As pathHash in scripts/acad-drives/acad-drive-master.js.
   drives.set(LIST, [createHash('sha256').update(key('marks')).digest('hex').slice(0, 16)]);
+  assert.match((await read('open')).error, /Try again/);
+  drives.set('tabulr_private/published-text.json', ['open', 'marks'].map(id =>
+    createHash('sha256').update(key(id)).digest('hex').slice(0, 16)));
+  drives.set(key('orphan'), 'Expired');
+  assert.match((await read('orphan')).error, /no text/);
   assert.equal((await read('open')).text, 'Q1. Heaps');
   assert.match((await read('marks')).error, /no text/);
 });
@@ -456,4 +462,21 @@ test('a saved plan requires consent and a unique current name for checks, compar
     student.timetables = [{ ...plan, term: '2024-1' }];
     assert.match((await call('check_timetable', q)).error, /semester/);
   } finally { student = { on: false }; }
+});
+
+test('assistant uses the same campus and file switches before returning cached data', async t => {
+  const off = { booleanValue: true };
+  switches = { drive_files_off: off, seating_hyderabad_off: off, degree_audit_hyderabad_off: off };
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 120_000 });
+  const c = connect();
+  const run = async (name, args) => body(await c.modern('tools/call', { name, arguments: args }));
+  try {
+    assert.match((await run('read_file', { id: 'open' })).error, /paused/);
+    assert.match((await run('find_past_papers', { courses: ['CS F215'] })).error, /paused/);
+    assert.match((await run('exam_seating', {})).error, /paused/);
+    assert.match((await run('degree_progress', { completed_through: '2-1', branch: 'A7' })).error, /paused/);
+    assert.doesNotMatch((await run('exam_seating', { campus: 'goa' })).error || '', /paused/);
+  } finally {
+    switches = {};
+  }
 });

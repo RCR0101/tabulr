@@ -78,7 +78,7 @@ async function context(campus, selections, studentId) {
   const codes = [...new Set(selections.map((s) => s.courseCode))];
   const [docs, names, events, sem, seats] = await Promise.all([
     courseDocs(campus, codes), titles(campus), academicEvents(campus), semesterDates(),
-    studentId ? seating(campus) : Promise.resolve({}),
+    studentId ? publishedSeating(campus) : Promise.resolve({}),
   ]);
   const courses = {};
   const mySeats = {};
@@ -143,17 +143,28 @@ exports.exportIcs = onCall({ region: REGION, maxInstances: 10, enforceAppCheck: 
 
 // Short TTL so switching feeds off still takes effect within a minute while
 // avoiding a fresh Firestore read on every single poll (incl. bad tokens).
-let feedsOffCache = { at: 0, off: false };
-async function isFeedsOff() {
-  if (Date.now() - feedsOffCache.at < 30 * 1000) return feedsOffCache.off;
-  const off = (await db.doc("reference/app_config").get()).data()?.calendar_feeds_off === true;
-  feedsOffCache = { at: Date.now(), off };
-  return off;
+let switchCache;
+async function switches() {
+  if (!switchCache || Date.now() - switchCache.at >= 30_000) {
+    const data = (await db.doc("reference/app_config").get()).data() || {};
+    switchCache = { at: Date.now(), data };
+  }
+  return switchCache.data;
+}
+async function publishedSeating(campus) {
+  const config = await switches();
+  if (config[`seating_${campus}_off`] === true) {
+    cache.delete(`seat:${campus}`);
+    return {};
+  }
+  return seating(campus);
 }
 
 exports.calendarFeed = onRequest({ region: REGION, memory: "256MiB", maxInstances: 10 }, async (req, res) => {
+  // A revoked feed must not keep working through a shared cache.
+  res.set("Cache-Control", "private, no-store");
   // /cal/<token>.ics through the Hosting rewrite, or ?t=<token> directly.
-  const token = (req.query.t || req.path.split("/").pop() || "").replace(/\.ics$/, "");
+  const token = (typeof req.query.t === "string" ? req.query.t : req.path.split("/").pop() || "").replace(/\.ics$/, "");
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return res.status(404).send("Not found");
 
   res.set("Content-Type", "text/calendar; charset=utf-8");
@@ -161,9 +172,11 @@ exports.calendarFeed = onRequest({ region: REGION, memory: "256MiB", maxInstance
   // calendar (not an error) clears subscribers' calendars without reading
   // app_config on every invalid token probe.
   const feed = (await db.doc(`calendar_feeds/${token}`).get()).data();
-  if (!feed) return res.status(404).send("This calendar link was turned off.");
-  if (await isFeedsOff()) {
-    res.set("Cache-Control", "public, max-age=300, s-maxage=300");
+  if (!feed || ![feed.owner, feed.timetableId].every(id =>
+    typeof id === "string" && id.length > 0 && !id.includes("/"))) {
+    return res.status(404).send("This calendar link was turned off.");
+  }
+  if ((await switches()).calendar_feeds_off === true) {
     return res.send(buildIcs({ selections: [], courses: {}, campus: "hyderabad", calendarName: "turned off" }));
   }
   // The app saves {userId, timetableData: <Timetable JSON>, lastUpdated}.
@@ -187,12 +200,10 @@ exports.calendarFeed = onRequest({ region: REGION, memory: "256MiB", maxInstance
     options: feed.options || {}, timetableId: feed.timetableId, calendarName: tt.name,
   });
 
-  // The URL is secret per timetable, so the CDN may hold it briefly.
-  res.set("Cache-Control", "public, max-age=900, s-maxage=900");
   res.send(ics);
 });
 
-exports._test = { parseSeatingDate, liveSections, docIdFor, context };
+exports._test = { publishedSeating, parseSeatingDate, liveSections, docIdFor, context };
 
 // Also what the MCP server's lookups read (mcp.js).
 exports._data = { seating, academicEvents };

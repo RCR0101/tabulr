@@ -156,3 +156,14 @@ test("deleting a disputed post applies its idempotent penalty first", async () =
   assert.equal(reputationEvents[0].points, -15);
   assert.equal(database.state.deleted, true);
 });
+
+test("reaction pause checks the verified campus and allows admins", async () => {
+  const db = { doc: path => path };
+  const tx = { get: async path => ({
+    data: () => ({ updates_goa_off: true }), exists: path === "admin_emails/admin@goa.bits-pilani.ac.in",
+  }) };
+  const check = (campus, user) => fns._test.requireParticipation(tx, campus, user + "@" + campus + ".bits-pilani.ac.in", db);
+  await assert.rejects(check("goa", "student"), { code: "failed-precondition" });
+  await check("goa", "admin");
+  await check("pilani", "student");
+});
