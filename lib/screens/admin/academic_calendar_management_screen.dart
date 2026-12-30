@@ -169,23 +169,23 @@ class _AcademicCalendarManagementScreenState
   }
 
   Widget _campusSelector() {
-    return Padding(
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(AppDesign.spacingMd),
-      child: Row(
+      child: Wrap(
+        spacing: AppDesign.spacingSm,
+        runSpacing: AppDesign.spacingSm,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           for (final id in CampusConstants.ids)
-            Padding(
-              padding: const EdgeInsets.only(right: AppDesign.spacingSm),
-              child: ChoiceChip(
-                label: Text(_campusLabel(id)),
-                selected: id == _campusId,
-                onSelected: (_) => _switchCampus(id),
-              ),
+            ChoiceChip(
+              label: Text(_campusLabel(id)),
+              selected: id == _campusId,
+              onSelected: (_) => _switchCampus(id),
             ),
-          const Spacer(),
           if (!_loading)
             Text(
-              '${_events.length} entries',
+              '${_events.length} ${_events.length == 1 ? 'entry' : 'entries'}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
