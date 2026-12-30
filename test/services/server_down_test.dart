@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -109,7 +111,11 @@ void main() {
       'course_title': 'DSA',
       'sections': [for (final s in sections) makeSection(sectionId: s).toJson()],
     });
-    await db.doc('campuses/hyderabad/courses_master/CS_F211').set({'course_code': 'CS F211', 'title': 'Data Structures'});
+    await db.doc('campuses/hyderabad/catalog/courses_master').set({
+      'entriesJson': jsonEncode([
+        {'course_code': 'CS F211', 'title': 'Data Structures'},
+      ]),
+    });
   }
 
   setUp(() async {

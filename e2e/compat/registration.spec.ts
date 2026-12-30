@@ -218,7 +218,9 @@ test('a closed course is swapped for the backup chosen earlier, in one tap', asy
   await seen(page, /^1 HSS F222 · /);
   await tap(page, /^L2 /); // a section is tried before another course
   await tap(page, /^Save backups$/);
-  await seen(page, /Backups · L2 → HSS F222/);
+  // The course backup stays in the group header and L2 belongs to the section.
+  await seen(page, /Backups · HSS F222/);
+  await seen(page, /Backups · L2/);
   await tap(page, /^Full$/);
   await tap(page, /^Swap to HSS F222$/);
   await seen(page, /HSS F222 L1 Linguistics/);
