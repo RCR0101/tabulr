@@ -156,6 +156,10 @@ class _DaySection extends StatelessWidget {
           AgendaRow(
             block: block,
             accent: palette.colorFor(block.slot.courseCode),
+            clashes: blocks.any((o) =>
+                !identical(o, block) &&
+                o.startHour <= block.endHour &&
+                block.startHour <= o.endHour),
             hasWarning: incompleteSelectionWarnings
                 .any((w) => w.startsWith(block.slot.courseCode)),
             onTap: onSlotTap == null ? null : () => onSlotTap!(block),
@@ -180,7 +184,11 @@ class AgendaRow extends StatelessWidget {
     required this.onTap,
     required this.onRemove,
     this.onMenu,
+    this.clashes = false,
   });
+
+  /// Shares an hour with another class that day.
+  final bool clashes;
 
   final ValueChanged<Offset>? onMenu;
 
@@ -202,7 +210,7 @@ class AgendaRow extends StatelessWidget {
 
     return SwapHighlight.anchor(context, block, Semantics(
       label:
-          '${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}',
+          '${slot.courseCode} ${slot.sectionId}, ${block.timeRangeLabel}, ${slot.instructor}, ${slot.room}${clashes ? ', clashes' : ''}',
       button: true,
       child: RightClick(onMenu: onMenu, child: Padding(
         padding: const EdgeInsets.only(bottom: 6),
@@ -214,7 +222,11 @@ class AgendaRow extends StatelessWidget {
           decoration: BoxDecoration(
             color: fill,
             borderRadius: AppDesign.cardBorderRadius(context),
-            border: Border.all(color: moved ? accent : accent.withValues(alpha: 0.22)),
+            border: Border.all(
+              color: clashes
+                  ? scheme.error
+                  : moved ? accent : accent.withValues(alpha: 0.22),
+            ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,6 +270,17 @@ class AgendaRow extends StatelessWidget {
                             color: scheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
+                        if (clashes) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            'Clashes',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.error,
+                            ),
+                          ),
+                        ],
                         if (hasWarning) ...[
                           const SizedBox(width: 6),
                           Icon(

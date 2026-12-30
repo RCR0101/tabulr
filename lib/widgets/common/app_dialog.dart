@@ -289,8 +289,10 @@ class AppDialog {
     // Not disposed: the pop-up still uses it while it fades out.
     final controller = TextEditingController(text: initialValue);
     // Selected, so typing replaces a suggested name.
-    controller.selection =
+    void selectAll() => controller.selection =
         TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+    selectAll();
+    var tapped = false;
     final result = await adaptive<String>(
       context: context,
       title: title,
@@ -298,6 +300,12 @@ class AppDialog {
       content: TextField(
         controller: controller,
         autofocus: true,
+        // A phone's first tap is for the keyboard. Unselecting the name then
+        // made typing add to it: "Timetable 2First plan".
+        onTap: () {
+          if (!tapped && controller.text == initialValue) selectAll();
+          tapped = true;
+        },
         decoration: AppDesign.inputDecoration(context, label: hint ?? title),
         onSubmitted: (value) => navigator.pop(value),
       ),

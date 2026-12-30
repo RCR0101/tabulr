@@ -46,6 +46,7 @@ class _GradePickerState extends State<GradePicker> {
         widget.grades.where((g) => !GradeConstants.isLetterGrade(g)).toList();
 
     return MenuAnchor(
+      consumeOutsideTap: true,
       controller: _menu,
       alignmentOffset: const Offset(0, 6),
       style: MenuStyle(

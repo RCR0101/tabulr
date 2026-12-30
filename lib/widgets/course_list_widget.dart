@@ -1074,8 +1074,10 @@ class _CourseCardState extends State<_CourseCard> {
     final enabled = !state.blocked || state.isSelected;
     final color = state.isSelected ? scheme.error : scheme.primary;
 
+    // Looks the same everywhere; a finger gets the full height to aim at.
+    final touch = ResponsiveService.isMobile(context);
     return SizedBox(
-      height: 30,
+      height: touch ? null : 30,
       child: TextButton(
         onPressed:
             enabled
@@ -1083,8 +1085,8 @@ class _CourseCardState extends State<_CourseCard> {
                 : null,
         style: TextButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          minimumSize: touch ? const Size(0, 34) : Size.zero,
+          tapTargetSize: touch ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
           backgroundColor:
               enabled ? color.withValues(alpha: 0.11) : Colors.transparent,
           shape: RoundedRectangleBorder(borderRadius: AppDesign.buttonBorderRadius(context)),

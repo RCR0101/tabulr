@@ -12,6 +12,7 @@ class TimetableImportMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
+      consumeOutsideTap: true,
     builder: (_, menu, _) => TextButton.icon(
       onPressed: menu.isOpen ? menu.close : menu.open,
       icon: const Icon(Icons.download_outlined, size: 18),
@@ -48,6 +49,7 @@ class TimetableLibraryMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final error = Theme.of(context).colorScheme.error;
     return MenuAnchor(
+      consumeOutsideTap: true,
       builder: (_, menu, _) => IconButton(
         tooltip: 'More timetable actions',
         icon: const Icon(Icons.more_horiz_rounded),

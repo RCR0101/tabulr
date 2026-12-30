@@ -646,7 +646,7 @@ class TimetableEditorController extends ChangeNotifier {
           'Saved on this device. It will sync when you\'re back online.',
         );
       } else if (outcome == TimetableSaveOutcome.savedLocally) {
-        ToastService.showSuccess(success ?? 'Timetable saved on this device');
+        ToastService.showSuccess(success ?? 'Saved in this browser only. Sign in to keep it.');
       } else {
         ToastService.showSuccess(success ?? 'Timetable saved');
       }

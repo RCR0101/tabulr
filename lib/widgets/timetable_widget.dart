@@ -995,7 +995,10 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         incompleteSelectionWarnings: widget.incompleteSelectionWarnings,
         onSlotTap: _showBlockDetail,
         onRemoveSection: widget.onRemoveSection,
-        onFreeHour: widget.readOnly ? null : WeekTools.of(context)?.slot,
+        // An empty timetable has its own card over this, with where to start.
+        onFreeHour: widget.readOnly || (widget.selectedSections?.isEmpty ?? false)
+            ? null
+            : WeekTools.of(context)?.slot,
       );
     }
     if (_isAgenda) {

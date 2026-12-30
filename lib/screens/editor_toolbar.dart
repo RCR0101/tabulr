@@ -130,6 +130,8 @@ extension _EditorToolbar on HomeScreenState {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (authService.isGuest)
+                    row('sign_in', Icons.login_rounded, 'Sign in to keep this timetable'),
                   heading('This timetable'),
                   row('compulsory', Icons.school_outlined, 'Add compulsory courses'),
                   if (filled)
@@ -179,7 +181,6 @@ extension _EditorToolbar on HomeScreenState {
                   // Everyone else has these one page back, under More.
                   if (authService.isGuest) ...[
                     row('appearance', Icons.palette_outlined, 'Appearance'),
-                    row('sign_in', Icons.login_rounded, 'Sign in'),
                   ],
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),

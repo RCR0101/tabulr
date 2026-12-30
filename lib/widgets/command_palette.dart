@@ -963,8 +963,9 @@ class _CommandPaletteState extends State<CommandPalette> {
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
-        IconButton(tooltip: 'Keyboard shortcuts', icon: const Icon(Icons.keyboard_outlined),
-          onPressed: () => CommandPaletteActions.shortcuts(context)),
+        if (!compact)
+          IconButton(tooltip: 'Keyboard shortcuts', icon: const Icon(Icons.keyboard_outlined),
+            onPressed: () => CommandPaletteActions.shortcuts(context)),
         if (compact)
           PopupMenuButton<PaletteScope>(
             clipBehavior: Clip.antiAlias,
@@ -989,6 +990,12 @@ class _CommandPaletteState extends State<CommandPalette> {
                 ],
               ),
             ),
+          ),
+        if (compact)
+          IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.maybePop(context),
           )
         else
           _keycap(scheme, _paletteShortcut),
