@@ -1,6 +1,6 @@
 import { type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { asAdmin, buttons, expect, FAILED, labels, laterVisit, middle, open, seen, tap, test } from './app';
+import { asAdmin, buttons, expect, FAILED, labels, laterVisit, middle, open, seen, tap, test, write } from './app';
 import { list, put, student } from './seed';
 
 /**
@@ -39,7 +39,7 @@ async function editor(page: Page, user: string) {
 async function type(page: Page, field: RegExp, text: string) {
   await tap(page, field);
   await page.waitForTimeout(400);
-  await page.keyboard.type(text, { delay: 25 });
+  await write(page, text);
 }
 
 test.beforeEach(({ user }) => student(user, { currentSections: true }));
@@ -52,7 +52,7 @@ test('make, rename and delete timetables', async ({ page, browser, user }) => {
   await tap(page, /^Back$/);
   await tap(page, /^New timetable$/);
   await page.waitForTimeout(500);
-  await page.keyboard.type('Second try', { delay: 25 });
+  await write(page, 'Second try');
   await tap(page, /^Create$/);
   await seen(page, /^Second try/);
   await expect.poll(() => plans(user)).toEqual(['Plan A: CS F211 L1, CS F212 L1', 'Second try: ', 'Timetable 2: ']);
@@ -62,7 +62,7 @@ test('make, rename and delete timetables', async ({ page, browser, user }) => {
   await tap(later, /^Plan actions$/); // the last one listed, Plan A
   await tap(later, /^Rename$/);
   await later.waitForTimeout(500);
-  await later.keyboard.type('Best week', { delay: 25 });
+  await write(later, 'Best week');
   await tap(later, /^Rename$/);
   await expect.poll(() => plans(user)).toContain('Best week: CS F211 L1, CS F212 L1');
   await later.waitForTimeout(800);
@@ -126,7 +126,8 @@ test('a checkpoint is kept, and brings the old week back', async ({ page, user, 
   await tap(page, /^Versions/);
   await tap(page, /^Before registration/);
   await tap(page, /^Restore in editor$/);
-  await tap(page, /^Restore in editor$/); // are you sure
+  await seen(page, /^Cancel$/); // are you sure
+  await tap(page, /^Restore in editor$/);
   await seen(page, /^My Plan 2$/);
 });
 
@@ -147,8 +148,13 @@ test('a calendar event is kept, and can be deleted', async ({ page, browser, use
 
 test('a profile fills in the rest: compulsory courses, electives, degree audit', async ({ page, browser, user, isMobile }) => {
   await visit(page, '/profile', user);
-  await tap(page, /^Primary branch/);
-  await tap(page, /^A7 /);
+  // On a slow machine the menu can still be moving, and the branch next to it gets the click.
+  await expect(async () => {
+    await tap(page, /^Primary branch/);
+    await tap(page, /^A7 /);
+    await page.waitForTimeout(600);
+    expect((await labels(page)).filter((l) => /^(Primary branch )?A\d /.test(l)).join()).toMatch(/A7 /);
+  }).toPass({ timeout: 60_000 });
   await tap(page, /^Current semester/);
   await tap(page, /^Semester 2-2$/);
   await tap(page, /^Save profile$/);
@@ -216,8 +222,9 @@ test('a performance sheet fills in the grades, and a bad file says why', async (
   await visit(page, '/cgpa', user);
   const pick = async (buffer: Buffer) => {
     // The phone's bottom bar has a "More" of its own.
-    await seen(page, /^More$/);
-    const top = (await buttons(page)).filter((b) => b.label === 'More').sort((a, b) => a.y - b.y)[0];
+    const more = async () => (await buttons(page)).filter((b) => b.label === 'More' && b.y < 300)[0];
+    await expect.poll(more, { timeout: 40_000 }).toBeTruthy();
+    const top = await more();
     await page.mouse.click(top.x, top.y, { delay: 40 });
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap(page, /^Import Performance Sheet$/)]);
     await chooser.setFiles({ name: 'sheet.pdf', mimeType: 'application/pdf', buffer });

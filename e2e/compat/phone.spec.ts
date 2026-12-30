@@ -101,8 +101,11 @@ test('a tap on a box that already has focus asks for the keyboard again', async 
     while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
     return e?.tagName === 'INPUT' ? e.value as string : null;
   });
-  await plain.touchscreen.tap(x, y);
-  await expect.poll(box).toBe('');
+  // Without labels nothing says when the page is ready: tap until it answers.
+  await expect(async () => {
+    await plain.touchscreen.tap(x, y);
+    await expect.poll(box, { timeout: 3_000 }).toBe('');
+  }).toPass({ timeout: 40_000 });
   await plain.keyboard.type('2023', { delay: 40 });
   await plain.waitForTimeout(500);
   await plain.evaluate(() => { (window as any).asked = 0; });

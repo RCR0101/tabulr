@@ -33,6 +33,23 @@ export async function middle(page: Page, what: RegExp): Promise<[number, number]
 /** Clicks where [what] sits. The canvas takes the pointer, so nodes can't be clicked. */
 export const tap = async (page: Page, what: RegExp) => page.mouse.click(...await middle(page, what), { delay: 40 });
 
+/** Types [text] into the box in use. Safari drops keys typed just after a click, so again until all of it is there. */
+export async function write(page: Page, text: string) {
+  const value = () => page.evaluate(() => {
+    let e: any = document.activeElement;
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+    return /^(INPUT|TEXTAREA)$/.test(e?.tagName) ? e.value as string : null;
+  });
+  let again = false;
+  await expect(async () => {
+    await expect.poll(value, { timeout: 5_000 }).not.toBeNull();
+    if (again) await page.keyboard.press('ControlOrMeta+A');
+    again = true;
+    await page.keyboard.type(text, { delay: 25 });
+    await expect.poll(value, { timeout: 2_000 }).toBe(text);
+  }).toPass({ timeout: 40_000 });
+}
+
 export async function open(page: Page, path: string, user?: string) {
   await page.goto(path + (user ? `?e2e_user=${user}@hyderabad.bits-pilani.ac.in` : ''), { waitUntil: 'commit' });
   await page.locator('#loading').waitFor({ state: 'detached', timeout: 60_000 });
