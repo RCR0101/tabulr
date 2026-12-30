@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../constants/app_constants.dart';
+import '../ui/secure_logger.dart';
 
 /// Reads that ride out a short connection drop. Plain `get()` gives up on the
 /// first failure, and for a query it answers "nothing" instead of failing.
@@ -43,6 +44,20 @@ class Unreachable implements Exception {
 
   @override
   String toString() => 'Exception: Could not reach the server';
+}
+
+/// Every row that can be read. One that can't is logged and left out, as it
+/// would otherwise take the whole list down for everyone.
+List<R> readEach<T, R>(String area, Iterable<T> rows, R Function(T) read) {
+  final out = <R>[];
+  for (final row in rows) {
+    try {
+      out.add(read(row));
+    } catch (e) {
+      SecureLogger.error(area, 'Left out an entry that could not be read', e);
+    }
+  }
+  return out;
 }
 
 bool isConnectionFailure(Object e) =>

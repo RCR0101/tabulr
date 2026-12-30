@@ -68,7 +68,7 @@ class BugReportService {
         .orderBy('createdAt', descending: true)
         .limit(maxFetch)
         .live()
-        .map((snap) => snap.docs.map(BugReport.fromFirestore).toList());
+        .map((snap) => readEach('BUG_REPORT', snap.docs, BugReport.fromFirestore));
   }
 
   /// Live stream of every report (admin only), newest first.
@@ -77,7 +77,7 @@ class BugReportService {
         .orderBy('createdAt', descending: true)
         .limit(maxFetch)
         .snapshots()
-        .map((snap) => snap.docs.map(BugReport.fromFirestore).toList());
+        .map((snap) => readEach('BUG_REPORT', snap.docs, BugReport.fromFirestore));
   }
 
   /// Live stream of a report's conversation, oldest first.
@@ -88,7 +88,7 @@ class BugReportService {
         .orderBy('createdAt')
         .limit(maxFetch)
         .snapshots()
-        .map((snap) => snap.docs.map(BugMessage.fromFirestore).toList());
+        .map((snap) => readEach('BUG_REPORT', snap.docs, BugMessage.fromFirestore));
   }
 
   /// Posts a reply to a report's thread. [asAdmin] must match the sender's real

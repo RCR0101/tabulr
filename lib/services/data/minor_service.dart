@@ -81,7 +81,7 @@ class MinorService {
       }
       final readAt = DateTime.now();
       final snap = await _col.orderBy('name').read();
-      final minors = snap.docs.map(MinorProgramme.fromFirestore).toList();
+      final minors = readEach('MINORS', snap.docs, MinorProgramme.fromFirestore);
       final rawDocs = [
         for (final m in minors) {'_id': m.id, ...m.toMap()},
       ];

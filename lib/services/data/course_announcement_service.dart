@@ -74,9 +74,7 @@ class CourseAnnouncementService {
         .orderBy('eventDate', descending: true)
         .limit(announcementFetchLimit)
         .live()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => CourseAnnouncement.fromFirestore(doc))
-            .toList());
+        .map((snapshot) => readEach('ANNOUNCEMENTS', snapshot.docs, CourseAnnouncement.fromFirestore));
   }
 
   Future<void> postAnnouncement({

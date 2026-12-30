@@ -168,8 +168,8 @@ class ExamSeatingService {
       CampusService.examSeatingRef(_firestore);
 
   static List<ExamSeating> _parseRawDocs(List<Map<String, dynamic>> rawDocs) {
-    return rawDocs
-        .map((raw) => ExamSeating.fromMap(raw['_docId'] as String? ?? '', raw))
+    return readEach('EXAM_SEATING', rawDocs,
+            (raw) => ExamSeating.fromMap(raw['_docId'] as String? ?? '', raw))
         .where((exam) => exam.rooms.isNotEmpty)
         .toList();
   }

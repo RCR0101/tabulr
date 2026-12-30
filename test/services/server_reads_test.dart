@@ -3,6 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/services/data/server_reads.dart';
 
 void main() {
+  test('one entry that cannot be read does not hide the rest', () {
+    expect(readEach('TEST', ['1', 'two', '3'], int.parse), [1, 3]);
+  });
+
   final offline = FirebaseException(plugin: 'firestore', code: 'unavailable');
   const noWait = [Duration.zero, Duration.zero];
   tearDown(ConnectionWatch.resetForTest);
