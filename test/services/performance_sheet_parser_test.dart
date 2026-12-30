@@ -73,14 +73,23 @@ void main() {
     test('splits a grade stuck to its units, and names what it could not see', () {
       final close = jsonEncode([
         for (final (row, line) in [
-          'FIRST SEMESTER 2024-2025', 'CS F211 STRUCTURES 30B', 'CS F212 DATABASE 4.0cC', 'CS F213 OBJECTS 40 €', 'CS F214 LOGIC 3.0A-', 'CS F215 DIGITAL 4.0',
+          'FIRST SEMESTER 2024-2025', 'CS F211 STRUCTURES 3.08B', 'CS F216 GRAPHS 30B', 'CS F212 DATABASE 4.0cC', 'CS F213 OBJECTS 40 €', 'CS F214 LOGIC 3.0A-', 'CS F215 DIGITAL 4.0',
         ].indexed)
           for (final m in RegExp(r'\S+').allMatches(line))
             [m[0], 0, 20 + m.start * 5.2, 60 + row * 12, 20 + m.end * 5.2 - 1, 66 + row * 12],
       ]);
       final sheet = PerformanceSheetParser.readWords(PerformanceSheetParser.wordsInPicture(close), fromPicture: true);
-      expect([for (final c in sheet.semesters.single.courses) c.grade], ['B', 'C', 'C', 'A-', null]);
+      expect([for (final c in sheet.semesters.single.courses) c.grade], ['B', 'B', 'C', 'C', 'A-', null]);
       expect(sheet.warnings.single, startsWith('No grade seen for CS F215.'));
+    });
+
+    test('takes "3.08" for 3.0 beside a course, but leaves a CGPA alone', () {
+      final words = PerformanceSheetParser.wordsInPicture(jsonEncode([
+        ['CGPA', 0, 20, 40, 40, 46], ['8.03', 0, 44, 40, 60, 46],
+        ['CS', 0, 20, 60, 28, 66], ['F212', 0, 30, 60, 48, 66], ['DATABASE', 0, 60, 60, 90, 66],
+        ['3.08', 0, 200, 60, 214, 66], ['B', 0, 210, 60, 214, 66],
+      ]));
+      expect([for (final w in words) w.text], ['CGPA', '8.03', 'CS', 'F212', 'DATABASE', '3.0', 'B']);
     });
 
     test('is read by eye only when it has no text, and says so if that fails too', () async {

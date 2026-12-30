@@ -77,13 +77,32 @@ window.tabulrReadPdf = async function (bytes) {
       const context = canvas.getContext('2d', { willReadFrequently: true });
       await page.render({ canvas, canvasContext: context, viewport, background: '#fff' }).promise;
       tabulrEraseRules(context, canvas.width, canvas.height);
-      const { data } = await reader.recognize(canvas, {}, { blocks: true, text: false });
+      const read = async (rectangle) => {
+        const { data } = await reader.recognize(canvas, rectangle ? { rectangle } : {}, { blocks: true, text: false });
+        return (data.blocks ?? []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines).flatMap((l) => l.words);
+      };
+      const seen = await read();
+      // A letter alone in its box is easily passed over. Look again, one row at
+      // a time, at those that end in no grade.
+      const middle = (w) => (w.bbox.y0 + w.bbox.y1) / 2;
+      const codes = seen.filter((w) => /^\W*[FGU][0-9IlOoS]{3}/.test(w.text));
+      await reader.setParameters({ tessedit_pageseg_mode: '7' });
+      for (const code of codes) {
+        const row = seen.filter((w) => Math.abs(middle(w) - middle(code)) < 4 * scale && w.bbox.x0 > code.bbox.x1);
+        const next = Math.min(canvas.width, ...codes.filter((c) => c.bbox.x0 > code.bbox.x1 + 100 * scale).map((c) => c.bbox.x0 - 35 * scale));
+        const mine = row.filter((w) => w.bbox.x0 < next).sort((a, b) => a.bbox.x0 - b.bbox.x0);
+        const units = mine.findLast((w) => /^\W*\d{1,2}\.?\d{0,2}\W*$/.test(w.text));
+        if (!units || mine.at(-1) !== units) continue;
+        // "3.08" is 3.0 and a B: units have one decimal.
+        const hidden = /\.\d\d/.test(units.text) ? (units.bbox.x1 - units.bbox.x0) * .35 : -scale;
+        const left = Math.round(units.bbox.x1 - hidden), top = Math.round(code.bbox.y0 - 2 * scale);
+        const width = Math.round(Math.min(next - left, 45 * scale)), height = Math.round(code.bbox.y1 - code.bbox.y0 + 4 * scale);
+        if (width > 0) seen.push(...await read({ left, top, width, height }));
+      }
+      await reader.setParameters({ tessedit_pageseg_mode: '4' });
       canvas.width = canvas.height = 0; // phones are slow to give the memory back
-      for (const block of data.blocks ?? [])
-        for (const paragraph of block.paragraphs)
-          for (const line of paragraph.lines)
-            for (const { text, bbox } of line.words)
-              words.push([text, n - 1, bbox.x0 / scale, bbox.y0 / scale, bbox.x1 / scale, bbox.y1 / scale]);
+      for (const { text, bbox } of seen)
+        words.push([text, n - 1, bbox.x0 / scale, bbox.y0 / scale, bbox.x1 / scale, bbox.y1 / scale]);
     }
     return JSON.stringify(words);
   } finally {

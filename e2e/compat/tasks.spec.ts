@@ -259,7 +259,8 @@ test('a performance sheet fills in the grades, and a bad file says why', async (
 
 /** A sheet as "Microsoft Print to PDF" or a scanner leaves it: a picture, with no text to copy. */
 async function picturePdf(browser: Browser) {
-  const page = await browser.newPage({ viewport: { width: 612, height: 792 }, deviceScaleFactor: 3 });
+  // Not as a phone, which would draw it at 60% of the size.
+  const page = await browser.newPage({ viewport: { width: 612, height: 792 }, deviceScaleFactor: 3, isMobile: false });
   const row = (code: string, title: string, units: string, grade: string) =>
     `<tr><td>${code.replace(' ', '&nbsp; ')}<td>${title}<td align=right>${units}<td>${grade}<td></tr>`;
   await page.setContent(`<body style="margin:20px;font:7.5px Arial"><h3 align=center>Performance Sheet</h3><p style="font-size:9px">Name: TEST STUDENT &emsp; CGPA: 8.33</p>

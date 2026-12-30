@@ -231,21 +231,27 @@ class PerformanceSheetParser {
             word.text.substring(4),
       );
     }
-    // Units and grade read as one word: "3.0B", "30B" and even "40cC".
+    // Units and grade read as one word: "3.0B", "30B", "40cC" and, with the
+    // line between them taken for a digit, "3.08B".
     return [
       for (final w in words)
         if (_unitsAndGrade.firstMatch(w.text) case final m?
             when _gradeSeen(m.group(2)!) != null) ...[
           (text: m.group(1)!, page: w.page, left: w.left, right: w.left + (w.right - w.left) * .5, y: w.y, height: w.height),
           (text: _gradeSeen(m.group(2)!)!, page: w.page, left: w.left + (w.right - w.left) * .6, right: w.right, y: w.y, height: w.height),
-        ] else if (w.text.length < 4 && _gradeSeen(w.text) != null)
+        ] else if (RegExp(r'^\d{1,2}\.[05]\d$').hasMatch(w.text) &&
+            // Beside a course only: elsewhere it may be a CGPA.
+            words.any((c) => number.hasMatch(c.text) && c.page == w.page && c.right < w.left && (c.y - w.y).abs() < w.height / 2))
+          // "3.08": units have one decimal, so the 8 is a B, read again on its own.
+          (text: w.text.substring(0, w.text.length - 1), page: w.page, left: w.left, right: w.left + (w.right - w.left) * .6, y: w.y, height: w.height)
+        else if (w.text.length < 4 && _gradeSeen(w.text) != null)
           (text: _gradeSeen(w.text)!, page: w.page, left: w.left, right: w.right, y: w.y, height: w.height)
         else
           w,
     ];
   }
 
-  static final _unitsAndGrade = RegExp(r'^(\d{1,2}(?:\.\d)?)([A-Za-z€©]{1,3}-?)$');
+  static final _unitsAndGrade = RegExp(r'^(\d{1,2}(?:\.\d)?)[18]?([A-Za-z€©]{1,3}-?)$');
 
   /// The grade in a reading of it: a lone C comes out as "c", "cC" or "€".
   static String? _gradeSeen(String text) {
