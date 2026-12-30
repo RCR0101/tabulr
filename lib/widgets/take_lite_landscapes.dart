@@ -22,7 +22,7 @@ enum _LitePlace {
   dome(
     'GOA   /   B-DOME LAWNS', 'Goa B-Dome', 'A minute at B-Dome',
     Icons.account_balance_outlined, 70, Color(0xff0c2e47), Color(0xff116175),
-    Color(0xffffb58e), Color(0xff90f2df), Color(0xff4dd6cc), Color(0xff087485),
+    Color(0xffc69bb0), Color(0xff90f2df), Color(0xff4dd6cc), Color(0xff087485),
     [
       'Settle on the B-Dome lawns.', 'Watch the palms lean into the breeze.',
       'Somewhere past the lights, the Zuari.', 'Let the day drift downstream.',
@@ -94,7 +94,6 @@ class _Landscape {
   final Paint ink = Paint()..isAntiAlias = true;
   static const gold = Color(0xffffdf9a);
   static const midnight = Color(0xff090f29);
-  static const teal = Color(0xff062137);
   double get phase => math.pi * 2 * (settle + elapsed * 6);
 
   void box(double x, double y, double w, double h, Color color) =>
@@ -171,19 +170,19 @@ class _Landscape {
         ..lineTo(.71, .68)..quadraticBezierTo(-.34, 1.3, -.86, .71)..close();
     c.drawPath(shape, Paint()..shader = ui.Gradient.linear(
         const Offset(0, -.7), const Offset(0, .9),
-        const [Color(0xff91677d), Color(0xff312640)]));
+        const [Color(0xff94808a), Color(0xff2f2a3f)]));
     c.drawPath(Path()..moveTo(.53, -.89)..quadraticBezierTo(.92, -.8, 1, .09)
         ..lineTo(.71, .68)..lineTo(.03, .74)..lineTo(.56, -.23)..close(),
-        ink..color = const Color(0xff674c64));
+        ink..color = const Color(0xff64586a));
     c.drawPath(Path()..moveTo(-.98, .28)..quadraticBezierTo(-1, -.5, -.58, -.82)
         ..quadraticBezierTo(-.28, -1.03, .53, -.89)..lineTo(.73, -.41)
         ..lineTo(.32, .13)..lineTo(-.26, .34)..lineTo(-.84, .62)..close(),
-        ink..color = Color.lerp(const Color(0xff755770), const Color(0xffce8c88), .5 + .4 * math.sin(x))!);
+        ink..color = Color.lerp(const Color(0xff847078), const Color(0xffc9a591), .5 + .4 * math.sin(x))!);
     c.drawPath(Path()..moveTo(-.87, -.15)..lineTo(-.37, -.38)
         ..lineTo(.42, -.45)..lineTo(-.12, -.29)..lineTo(-.56, .24)..close(),
-        ink..color = const Color(0x30ffdfad));
+        ink..color = const Color(0x30fff0d0));
     c.drawPath(Path()..moveTo(-.91, -.19)..lineTo(-.58, -.82)..lineTo(-.12, -.91)
-        ..lineTo(.53, -.89)..lineTo(-.38, -.57)..close(), ink..color = const Color(0xffedaf93));
+        ..lineTo(.53, -.89)..lineTo(-.38, -.57)..close(), ink..color = const Color(0xffecc9a8));
     c.restore();
   }
 

@@ -15,7 +15,7 @@ class _CampusNight extends CustomPainter {
     final (span, peak, depth) = switch (campus) {
       Campus.goa => (146.0, 132.0, 51.0),
       Campus.hyderabad => (151.0, 123.0, 64.0),
-      Campus.pilani => (118.0, 153.0, 25.0),
+      Campus.pilani => (118.0, 176.0, 25.0),
     };
     final room = size.height - top - (horizontal ? 144 : 226);
     final target = math.min(room, size.height * (horizontal ? .70 : .63));
@@ -49,7 +49,9 @@ class _CampusNight extends CustomPainter {
         .clamp(.38, .87);
     final dusk =
         Color.lerp(const Color(0xffffa076), place.horizon, settle)!;
-    final horizon = Color.lerp(dusk, const Color(0xffffae76),
+    // Goa's hall faces the sunset, so behind it the sky only turns mauve.
+    final horizon = Color.lerp(dusk,
+        campus == Campus.goa ? const Color(0xffb795ae) : const Color(0xffffae76),
         Curves.easeIn.transform(pMinute))!;
     canvas.drawRect(
       sky,
@@ -116,7 +118,7 @@ class _CampusNight extends CustomPainter {
 
     if (pMinute > 0 && campus == Campus.pilani) {
       // Fireflies climb from the clock into the sky with each breath.
-      final source = Offset(w / 2, h - (150 + extra) * scale);
+      final source = Offset(w / 2, h - (142 + extra) * scale);
       for (var i = 0; i < 54; i++) {
         final age = elapsed * 6 - i / 54;
         if (age <= 0) continue;
