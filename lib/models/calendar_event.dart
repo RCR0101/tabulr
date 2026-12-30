@@ -90,8 +90,8 @@ class CalendarEvent {
     if (startTime != null && endTime != null) {
       return '${formatTime(startTime!)} – ${formatTime(endTime!)}';
     }
-    final slotStart = TimeSlotInfo.hourSlotNames[hour] ?? '';
-    return slotStart.isNotEmpty ? slotStart : 'Hour $hour';
+    final hours = TimeSlotInfo.getHourRangeName(occupiedHours);
+    return hours.isNotEmpty ? hours : 'Hour $hour';
   }
 
   static String formatTime(TimeOfDay t) {

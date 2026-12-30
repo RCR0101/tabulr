@@ -31,6 +31,18 @@ class _Source extends CalendarSource {
 }
 
 void main() {
+  test('things on at the same time sit side by side', () {
+    CalendarItem at(String title, int hour, int span) => CalendarItem(
+        type: CalendarItemType.customEvent, title: title, subtitle: '', hour: hour, spanHours: span, color: Colors.red, slotKey: title);
+    final placed = {for (final p in sideBySide([at('talk', 2, 3), at('exam', 3, 1), at('lab', 5, 2)])) p.item.title: (p.lane, p.lanes)};
+    expect(placed, {'talk': (0, 2), 'exam': (1, 2), 'lab': (0, 1)});
+  });
+
+  test('an event lasting several hours says so', () {
+    final talk = CalendarEvent(id: 'e', title: 'Talk', type: 'other', day: DayOfWeek.M, hour: 2, durationHours: 3);
+    expect(talk.timeRangeLabel, '9:00-11:50 AM');
+  });
+
   final config = ConfigService();
   // The first Monday after classes start, and the exam week's first day.
   final start = config.semesterStart.add(const Duration(days: 7));

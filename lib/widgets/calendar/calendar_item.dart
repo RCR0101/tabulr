@@ -47,6 +47,34 @@ class CalendarItem {
   double get effectiveSpan => fractionalSpan ?? spanHours.toDouble();
 }
 
+/// Each of a day's [items] with its place among those on at the same time, so
+/// that none is drawn over another. Things linked by overlaps share a count.
+List<({CalendarItem item, int lane, int lanes})> sideBySide(List<CalendarItem> items) {
+  double endOf(CalendarItem i) => i.effectiveHour + i.effectiveSpan;
+  final sorted = [...items]..sort((a, b) => a.effectiveHour.compareTo(b.effectiveHour));
+  final out = <({CalendarItem item, int lane, int lanes})>[];
+  final group = <(CalendarItem, int)>[];
+  final ends = <double>[];
+  void close() {
+    out.addAll([for (final (item, lane) in group) (item: item, lane: lane, lanes: ends.length)]);
+    group.clear();
+    ends.clear();
+  }
+
+  for (final item in sorted) {
+    if (ends.every((end) => end <= item.effectiveHour)) close();
+    var lane = ends.indexWhere((end) => end <= item.effectiveHour);
+    if (lane < 0) {
+      lane = ends.length;
+      ends.add(0);
+    }
+    ends[lane] = endOf(item);
+    group.add((item, lane));
+  }
+  close();
+  return out;
+}
+
 class RawSlotGroup {
   final String courseCode;
   final String sectionId;
