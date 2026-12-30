@@ -347,7 +347,7 @@ def parse_midsem_exam(exam_str, exam_year=None):
     s = str(exam_str).strip()
     if not s:
         return None
-    parts = s.split(" - ")
+    parts = re.split(r"\s*[-–]\s*", s)
     if len(parts) < 2:
         return None
     date_part = parts[0].strip()
@@ -411,6 +411,7 @@ def parse_section(data, start_row):
     instructors = []
     rooms = []
     schedule = []
+    unread = None
     current_row = start_row
 
     while current_row < len(data):
@@ -436,6 +437,8 @@ def parse_section(data, start_row):
             hl = parse_hours(hours_s)
             if dl and hl:
                 schedule.append({"days": dl, "hours": hl})
+            unread = unread or unread_time(
+                f"{days_s} {hours_s}", [{"hours": hl}] if dl else [])
 
         current_row += 1
 
@@ -446,6 +449,7 @@ def parse_section(data, start_row):
             "instructor": ", ".join(instructors),
             "room": ", ".join(rooms),
             "schedule": schedule,
+            **({"unreadTime": unread} if unread else {}),
         },
         "nextRow": current_row,
     }
@@ -536,7 +540,7 @@ def hyd_rows(data):
 def _hyd_row(row):
     r = [get_cell_str(row, i) for i in range(16)]
     # "SPORTS & CREATIVE" | "ART0S"
-    spill = re.sub(r"\d", "", r[3])
+    spill = re.sub(r"[\d.\s-]", "", r[3])
     if spill:
         r[2], r[3] = r[2] + spill, re.sub(r"\D", "", r[3])
     # "3 P" | "ROJ" | "1NAME": the label PROJ1, which other departments leave
@@ -598,6 +602,14 @@ DAY_MAP_EXTENDED = {
 
 def is_day_of_week(s):
     return s in DAY_MAP_EXTENDED
+
+
+def unread_time(text, schedule):
+    """The booklet's own words for a class time that was not fully understood,
+    such as Pilani's "T Th 14". None when every hour in it was kept."""
+    hours = {int(n) for n in re.findall(r"(?<![.:\d])\d+(?![.:\d])", text or "")}
+    lost = hours - {h for e in schedule for h in e["hours"]}
+    return re.sub(r"\s+", " ", text).strip() if lost else None
 
 
 def parse_merged_schedule(schedule_str):
@@ -673,6 +685,7 @@ def parse_pilani_section(data, start_row):
     instructors = []
     rooms = []
     schedule = []
+    unread = None
     current_row = start_row
 
     while current_row < len(data):
@@ -690,7 +703,9 @@ def parse_pilani_section(data, start_row):
             rooms.append(room)
         merged = get_cell_str(r, 9)
         if merged:
-            schedule.extend(parse_merged_schedule(merged))
+            met = parse_merged_schedule(merged)
+            schedule.extend(met)
+            unread = unread or unread_time(merged, met)
         current_row += 1
 
     return {
@@ -700,6 +715,7 @@ def parse_pilani_section(data, start_row):
             "instructor": ", ".join(instructors),
             "room": ", ".join(rooms),
             "schedule": schedule,
+            **({"unreadTime": unread} if unread else {}),
         },
         "nextRow": current_row,
     }
@@ -852,44 +868,25 @@ def parse_goa_section_type(stat):
 
 
 def parse_goa_days_hours(days_hr_str):
-    if not days_hr_str or not days_hr_str.strip():
-        return []
-    parts = days_hr_str.strip().split()
+    """"M W 8 9" is hours 8 and 9 on both days; "M 7 T TH 10" is two meetings."""
     entries = []
-    current_days = []
-    pending_hour = None
+    days, hours = [], []
 
-    for part in parts:
+    def close():
+        if days and hours:
+            entries.append({"days": list(days), "hours": list(hours)})
+        days.clear()
+        hours.clear()
+
+    for part in (days_hr_str or "").split():
         if is_day_of_week(part):
-            if pending_hour is not None and current_days:
-                entries.append({"days": list(current_days), "hours": [pending_hour]})
-                current_days = []
-            current_days.append(DAY_MAP_EXTENDED[part])
-        elif "-" in part:
-            hr = part.split("-")
-            if len(hr) == 2:
-                try:
-                    start_h, end_h = int(hr[0]), int(hr[1])
-                    range_hours = [h for h in range(start_h, end_h + 1) if 1 <= h <= 12]
-                    if current_days and range_hours:
-                        entries.append({"days": list(current_days), "hours": range_hours})
-                        current_days = []
-                except ValueError:
-                    pass
-            pending_hour = None
-        else:
-            try:
-                hour = int(part)
-                if 1 <= hour <= 12:
-                    if current_days:
-                        entries.append({"days": list(current_days), "hours": [hour]})
-                        current_days = []
-                    pending_hour = hour
-            except ValueError:
-                pass
-
-    if pending_hour is not None and current_days:
-        entries.append({"days": list(current_days), "hours": [pending_hour]})
+            if hours:
+                close()
+            days.append(DAY_MAP_EXTENDED[part])
+        elif m := re.fullmatch(r"(\d{1,2})(?:-(\d{1,2}))?", part):
+            first, last = int(m.group(1)), int(m.group(2) or m.group(1))
+            hours += [h for h in range(first, last + 1) if 1 <= h <= 12 and h not in hours]
+    close()
     return entries
 
 
@@ -1033,12 +1030,14 @@ def parse_goa_course_group(data, start_row, code_col):
             current_row += 1
             continue
 
+        unread = unread_time(days_hr, schedule)
         sections.append({
             "sectionId": section_id,
             "type": section_type,
             "instructor": ", ".join(instructors),
             "room": room,
             "schedule": schedule,
+            **({"unreadTime": unread} if unread else {}),
         })
         current_row += 1
 
@@ -1463,8 +1462,10 @@ def _cal_parse_page(page):
                 end_m = re.search(r'\b(\d{1,2})\s*\((?:Su|Th|M|T|W|F|S)\)\s*', raw_label)
                 if end_m:
                     parsed["end_day"] = int(end_m.group(1))
-                    parsed["end_month"] = end_month or parsed["start_month"] + (
-                        1 if parsed["end_day"] < parsed["start_day"] else 0)
+                    parsed["end_month"] = end_month or (
+                        parsed["start_month"] % 12 + 1
+                        if parsed["end_day"] < parsed["start_day"]
+                        else parsed["start_month"])
                     raw_label = raw_label[:end_m.start()] + " " + raw_label[end_m.end():]
             label = _cal_strip_label(raw_label)
             if not label:
@@ -1789,7 +1790,22 @@ def sanity_problems(courses):
             f"{no_schedule}/{n} courses ({no_schedule / n:.0%}) have no schedule, "
             f"over the {MAX_NO_SCHEDULE_SHARE:.0%} ceiling — the days/hours column may have moved")
 
+    # Goa's labs once all came out one hour long, because "M 2 3" was read as 2.
+    labs = [e for c in courses for s in c.get("sections", [])
+            if s.get("type") == "SectionType.P" for e in s.get("schedule") or []]
+    longer = sum(1 for e in labs if len(e["hours"]) > 1)
+    if len(labs) >= 20 and longer / len(labs) < 0.2:
+        problems.append(
+            f"only {longer} of {len(labs)} labs last longer than an hour — "
+            f"the later hours were probably dropped")
+
     return problems
+
+
+def unread_times(courses):
+    """Sections whose printed time could not be read, for the admin to look up."""
+    return [f"{sanitize(c['courseCode'])} {s['sectionId']}: {s['unreadTime']}"
+            for c in courses for s in c.get("sections", []) if s.get("unreadTime")]
 
 
 def _guard_course_sanity(courses, force=False):
@@ -1861,7 +1877,7 @@ def upload_courses_to_firestore(courses, campus_code, clear_first=True, force=Fa
             sections = []
             for s in course.get("sections", []):
                 sections.append({
-                    **s,
+                    **{k: v for k, v in s.items() if k != "unreadTime"},
                     "instructor": sanitize(s.get("instructor", "")),
                     "room": sanitize(s.get("room", "")),
                 })
@@ -1979,6 +1995,7 @@ def build_timetable_preview(courses, campus_code):
         # Advisory here, fatal at write time — the preview's job is to show the
         # admin why the upload is about to be refused, before they trigger it.
         "problems": sanity_problems(list(incoming.values())),
+        "unreadTimes": unread_times(incoming.values()),
         "parserVersion": PARSER_VERSION,
     }
 

@@ -52,7 +52,7 @@ class _TimetableUploadSectionState extends State<TimetableUploadSection> with Ad
 
   /// Which semester the booklet is for. Asked because the PDF heading is often
   /// ambiguous or missing.
-  int _uploadSemester = 1;
+  int _uploadSemester = currentTermStart(DateTime.now()).month == 12 ? 2 : 1;
 
   bool _uploadingTimetable = false;
 
@@ -246,6 +246,15 @@ class _TimetableUploadSectionState extends State<TimetableUploadSection> with Ad
                             ),
                           ),
                         ),
+                      if (e.value.unreadTimes.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'Saved without these class times, which the PDF prints '
+                            'oddly: ${e.value.unreadTimes.join('; ')}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
                       Text(
                         'parser ${e.value.parserVersion}',
                         style: theme.textTheme.labelSmall,
@@ -254,8 +263,8 @@ class _TimetableUploadSectionState extends State<TimetableUploadSection> with Ad
                     ],
                     if (blocked)
                       Text(
-                        'The upload will be refused unless you tick "Force" and try '
-                        'again. Check the page range first.',
+                        'Check the page range first. "Upload anyway" replaces the live '
+                        'timetable with this one.',
                         style: theme.textTheme.bodySmall,
                       ),
                   ],
@@ -363,7 +372,8 @@ class _TimetableUploadSectionState extends State<TimetableUploadSection> with Ad
                 (calFrom != null && calTo != null) ? [calFrom, calTo] : null,
             examYear: year,
             semester: _uploadSemester,
-            force: _forceTimetableUpload,
+            // "Upload anyway" was pressed for the ones the check refused.
+            force: _forceTimetableUpload || previews[campus]!.problems.isNotEmpty,
             existingStoragePath: reusedPath,
           );
           done++;
@@ -629,7 +639,7 @@ class _TimetableUploadSectionState extends State<TimetableUploadSection> with Ad
   Widget build(BuildContext context) {
     return buildSection(
       title: 'Timetable Upload',
-      subtitle: 'Preview diffs against live before writing any changes',
+      subtitle: 'Add the booklet PDF, check what will change, then upload',
       icon: Icons.schedule_rounded,
       children: [
         for (final campus in CampusConstants.ids) ...[

@@ -296,6 +296,45 @@ def test_goa_section_on_two_rows_is_one_section():
     assert len(sections[0]["schedule"]) == 2, sections[0]["schedule"]
 
 
+def test_goa_keeps_every_hour_of_a_class():
+    """Labs lost their second hour, so clashes in it never showed."""
+    M, T, W, TH, F = (f"DayOfWeek.{d}" for d in ("M", "T", "W", "Th", "F"))
+    for text, want in {
+        "M 2 3": [([M], [2, 3])],
+        "M W 8 9": [([M, W], [8, 9])],
+        "T 7 8 9": [([T], [7, 8, 9])],
+        "F 2-4": [([F], [2, 3, 4])],
+        "M W F 4": [([M, W, F], [4])],
+        "T TH 5 M 10": [([T, TH], [5]), ([M], [10])],
+        "M 7 T TH 10": [([M], [7]), ([T, TH], [10])],
+        "T TH 12 to\n1.15 PM": [([T, TH], [12])],
+        "TBA": [],
+        "": [],
+    }.items():
+        got = [(e["days"], e["hours"]) for e in main.parse_goa_days_hours(text)]
+        assert got == want, f"{text!r}: {got}"
+    labs = [e for c in parse("goa") for s in c["sections"] if s["type"] == "SectionType.P" for e in s["schedule"]]
+    assert sum(len(e["hours"]) > 1 for e in labs) > 100, "Goa's labs are one hour long again"
+
+
+def test_a_time_the_booklet_misprints_is_reported():
+    assert main.unread_times(main.dedupe_by_doc_id(parse("pilani"))) == ["MPBA G506 L1: T Th 14"]
+    assert main.unread_times(parse("goa")) == []
+
+
+def test_labs_that_lost_their_hours_are_refused():
+    cut = [{**c, "sections": [
+        {**s, "schedule": [{**e, "hours": e["hours"][:1]} for e in s["schedule"]]}
+        for s in c["sections"]]} for c in parse("goa")]
+    assert any("labs" in p for p in main.sanity_problems(cut))
+    for campus in CAMPUS_CODES:
+        assert not main.sanity_problems(main.dedupe_by_doc_id(parse(campus)))
+
+
+def test_midsem_dates_without_spaces_are_read():
+    assert main.parse_midsem_exam("10/3-9.30 AM") == main.parse_midsem_exam("10/3 - 9.30 AM") != None
+
+
 def test_goa_finds_the_course_code_column():
     """The 2026-27 booklet dropped COM CODE, sliding the code from column 1 to 0.
 

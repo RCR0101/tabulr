@@ -20,6 +20,7 @@ class TimetablePreview {
     required this.removedSample,
     required this.changedSample,
     required this.problems,
+    this.unreadTimes = const [],
     required this.parserVersion,
     required this.term,
     this.storagePath,
@@ -38,6 +39,9 @@ class TimetablePreview {
   /// Signs that the columns were misread. When not empty, the upload is refused
   /// unless forced.
   final List<String> problems;
+
+  /// Class times the booklet prints in a way that could not be read.
+  final List<String> unreadTimes;
 
   /// Git sha of the deployed parser, so the diff can be attributed to code.
   final String parserVersion;
@@ -64,6 +68,7 @@ class TimetablePreview {
         removedSample: _strings(m['removedSample']),
         changedSample: _strings(m['changedSample']),
         problems: _strings(m['problems']),
+        unreadTimes: _strings(m['unreadTimes']),
         parserVersion: (m['parserVersion'] ?? 'unknown').toString(),
         term: m['term'] as String?,
         storagePath: m['storagePath'] as String?,
