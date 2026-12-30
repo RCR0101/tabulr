@@ -1,6 +1,7 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/widgets/page_selection_area.dart';
@@ -29,7 +30,48 @@ Future<void> _selectAll(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Text that leaves as its selection is cleared, as a list's does once the text
+/// it held has gone.
+class _Leaving extends StaticSelectionContainerDelegate {
+  bool gone = false;
+  @override
+  SelectionGeometry getSelectionGeometry() =>
+      gone ? const SelectionGeometry(status: SelectionStatus.none, hasContent: false) : super.getSelectionGeometry();
+  @override
+  SelectionResult handleClearSelection(ClearSelectionEvent event) {
+    gone = true;
+    return super.handleClearSelection(event);
+  }
+}
+
 void main() {
+  Future<Object?> clearWhileLeaving(WidgetTester tester, Widget Function(Widget) area) async {
+    final leaving = _Leaving();
+    addTearDown(leaving.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: area(ListView(children: [
+      SelectionContainer(delegate: leaving, child: const SizedBox(height: 50, child: Text('CS F211'))),
+      const SizedBox(height: 50, child: Text('CS F212')),
+      const SizedBox(height: 50, child: Text('CS F213')),
+    ])))));
+    await tester.pump();
+    Object? error;
+    try {
+      tester.state<SelectableRegionState>(find.byType(SelectableRegion)).clearSelection();
+    } catch (e) {
+      error = e;
+    }
+    await tester.pump();
+    return error;
+  }
+
+  testWidgets('Flutter still crashes on clearing text that has gone', (tester) async {
+    expect(await clearWhileLeaving(tester, (child) => SelectionArea(child: child)), isA<ConcurrentModificationError>());
+  });
+
+  testWidgets('clearing text that has gone works', (tester) async {
+    expect(await clearWhileLeaving(tester, (child) => PageSelectionArea(child: child)), isNull);
+  });
+
   final list = ListView(children: [
     const _Kept('first'),
     for (var i = 0; i < 80; i++) SizedBox(height: 50, child: Text('Row $i')),

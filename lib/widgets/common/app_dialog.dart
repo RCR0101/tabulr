@@ -205,6 +205,8 @@ class AppDialog {
     bool isDangerous = false,
     IconData? icon,
   }) async {
+    // Taken now: the page can rebuild under the pop-up and lose [context].
+    final navigator = Navigator.of(context);
     final result = await adaptive<bool>(
       context: context,
       title: title,
@@ -215,13 +217,13 @@ class AppDialog {
         AppButton(
           label: cancelLabel,
           variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.of(context).pop(false),
+          onTap: () => navigator.pop(false),
         ),
         AppButton(
           label: confirmLabel,
           variant:
               isDangerous ? AppButtonVariant.danger : AppButtonVariant.primary,
-          onTap: () => Navigator.of(context).pop(true),
+          onTap: () => navigator.pop(true),
         ),
       ],
     );
@@ -238,6 +240,7 @@ class AppDialog {
     String verb = 'leave',
     VoidCallback? onDiscard,
   }) async {
+    final navigator = Navigator.of(context);
     final keep = await adaptive<bool>(
       context: context,
       title: 'Unsaved changes',
@@ -248,16 +251,16 @@ class AppDialog {
         AppButton(
           label: 'Stay',
           variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.of(context).pop(),
+          onTap: () => navigator.pop(),
         ),
         AppButton(
           label: '${verb[0].toUpperCase()}${verb.substring(1)} without saving',
           variant: AppButtonVariant.danger,
-          onTap: () => Navigator.of(context).pop(false),
+          onTap: () => navigator.pop(false),
         ),
         AppButton(
           label: 'Save and $verb',
-          onTap: () => Navigator.of(context).pop(true),
+          onTap: () => navigator.pop(true),
         ),
       ],
     );
@@ -282,6 +285,7 @@ class AppDialog {
     String cancelLabel = 'Cancel',
     IconData? icon,
   }) async {
+    final navigator = Navigator.of(context);
     // Not disposed: the pop-up still uses it while it fades out.
     final controller = TextEditingController(text: initialValue);
     // Selected, so typing replaces a suggested name.
@@ -295,17 +299,17 @@ class AppDialog {
         controller: controller,
         autofocus: true,
         decoration: AppDesign.inputDecoration(context, label: hint ?? title),
-        onSubmitted: (value) => Navigator.of(context).pop(value),
+        onSubmitted: (value) => navigator.pop(value),
       ),
       actions: [
         AppButton(
           label: cancelLabel,
           variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.of(context).pop(null),
+          onTap: () => navigator.pop(null),
         ),
         AppButton(
           label: confirmLabel,
-          onTap: () => Navigator.of(context).pop(controller.text),
+          onTap: () => navigator.pop(controller.text),
         ),
       ],
     );

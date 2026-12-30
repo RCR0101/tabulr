@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 /// Lets a page's text be selected with the mouse.
 ///
@@ -6,16 +7,47 @@ import 'package:flutter/material.dart';
 /// scrolled away but kept alive (selectable_region.dart,
 /// `_updateLastSelectionEdgeLocationsFromGeometries`). The text is selected by
 /// then, so only the error is dropped. Text fields run through here too.
-class PageSelectionArea extends StatelessWidget {
+class PageSelectionArea extends StatefulWidget {
   const PageSelectionArea({super.key, required this.child});
 
   final Widget child;
 
   @override
+  State<PageSelectionArea> createState() => _PageSelectionAreaState();
+}
+
+class _PageSelectionAreaState extends State<PageSelectionArea> {
+  final _text = _PageText();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Actions(
         actions: {SelectAllTextIntent: _SelectAll()},
-        child: SelectionArea(child: child),
+        child: SelectionArea(
+          child: SelectionContainer(delegate: _text, child: widget.child),
+        ),
       );
+}
+
+/// Clearing a selection throws in Flutter 3.47 when text that has since gone
+/// from a list drops out part-way through. It is gone by the next try.
+class _PageText extends StaticSelectionContainerDelegate {
+  @override
+  SelectionResult handleClearSelection(ClearSelectionEvent event) {
+    for (int i = 0; i < 5; i++) {
+      try {
+        return super.handleClearSelection(event);
+      } on ConcurrentModificationError {
+        continue;
+      }
+    }
+    return SelectionResult.none;
+  }
 }
 
 class _SelectAll extends Action<SelectAllTextIntent> {

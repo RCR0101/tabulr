@@ -109,4 +109,27 @@ void main() {
       );
     });
   }
+
+  testWidgets('a pop-up still closes after the page that opened it has gone', (tester) async {
+    final page = ValueNotifier(true);
+    addTearDown(page.dispose);
+    Future<String?>? answer;
+    await tester.pumpWidget(MaterialApp(
+      home: ValueListenableBuilder(
+        valueListenable: page,
+        builder: (_, there, _) => there
+            ? Builder(builder: (context) => TextButton(
+                onPressed: () => answer = AppDialog.input(context: context, title: 'Name', initialValue: 'Plan A'),
+                child: const Text('New')))
+            : const SizedBox(),
+      ),
+    ));
+    await tester.tap(find.text('New'));
+    await tester.pumpAndSettle();
+    page.value = false;
+    await tester.pump();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(await answer, 'Plan A');
+  });
 }

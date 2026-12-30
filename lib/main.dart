@@ -300,15 +300,22 @@ class _AuthWrapperState extends State<AuthWrapper> {
   int _epoch = 0;
 
   Future<void> _onRecovered() async {
+    final epoch = _epoch;
     unawaited(StudentPlanSync.current()?.resume());
     if (PageLeaveWarningService().hasUnsavedChanges) return;
     await Future.wait([
-      ConfigService().loadSemesterDates(),
+      // It counts as loaded even when only the saved copy could be read.
+      ConfigService().loadSemesterDates(force: true),
       CoursesMasterService().loadForCampus().catchError((_) {}),
       _syncThemeFromFirestore(),
       ProfileService().load(),
     ]);
-    if (mounted && !PageLeaveWarningService().hasUnsavedChanges) {
+    // A pop-up belongs to the page that opened it. With that page replaced, its
+    // buttons do nothing.
+    while (mounted && Navigator.of(context).canPop()) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    if (mounted && epoch == _epoch && !PageLeaveWarningService().hasUnsavedChanges) {
       setState(() => _epoch++);
     }
   }

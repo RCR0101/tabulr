@@ -11,6 +11,7 @@ import 'package:timetable_maker/main.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/services/data/server_reads.dart';
 import 'package:timetable_maker/utils/app_routes.dart';
 
 import '../helpers/fake_path_provider.dart';
@@ -94,6 +95,36 @@ void main() {
       expect(navigator.canPop(), isFalse, reason: 'next: $next');
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  // On a shaky connection, "Create new timetable" was left with dead buttons.
+  testWidgets('a recovered connection waits for an open pop-up', (tester) async {
+    await tester.pumpWidget(MaterialApp(navigatorKey: AppRoutes.navigatorKey, home: const AuthWrapper()));
+    await wait(tester);
+    // Signed in only while asking which page would be shown, so it never builds.
+    Key? page() {
+      when(() => auth.currentUser).thenReturn(user);
+      final element = tester.element<StatefulElement>(find.byType(AuthWrapper, skipOffstage: false));
+      // ignore: invalid_use_of_protected_member
+      final key = element.state.build(element).key;
+      when(() => auth.currentUser).thenReturn(null);
+      return key;
+    }
+
+    final before = page();
+    final navigator = AppRoutes.navigatorKey.currentState!;
+    showDialog<void>(context: navigator.context, builder: (_) => const Text('Create new timetable'));
+    await tester.pump(const Duration(seconds: 1));
+    ConnectionWatch.recovered.value++;
+    await wait(tester);
+    await tester.pump(const Duration(seconds: 5));
+    await wait(tester);
+    expect(page(), before);
+    navigator.pop();
+    await tester.pump(const Duration(seconds: 1));
+    await wait(tester);
+    expect(page(), isNot(before));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets("settings that didn't load don't reset the theme", (tester) async {
