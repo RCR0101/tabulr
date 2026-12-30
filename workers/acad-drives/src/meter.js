@@ -40,7 +40,8 @@ export class Meter extends DurableObject {
         for (const k of (await this.ctx.storage.list({ prefix: 'u:' })).keys()) {
           if (!k.startsWith(prefix)) old.push(k);
         }
-        if (old.length) await this.ctx.storage.delete(old);
+        // One delete takes 128 keys at most.
+        for (let i = 0; i < old.length; i += 128) await this.ctx.storage.delete(old.slice(i, i + 128));
       }
       return this.#epoch;
     }

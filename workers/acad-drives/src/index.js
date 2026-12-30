@@ -60,14 +60,6 @@ export default {
       return json({ error: 'Sign in to open Acad Drives' }, 401, cors);
     }
 
-    // Lightweight token-only endpoint so bookmarks don't have to refetch the whole course index.
-    if (key === 'tabulr_meta/token') {
-      const headers = new Headers(cors);
-      headers.set('Cache-Control', 'no-store');
-      headers.set('X-File-Token', await signFileToken(userId, env.FILE_SECRET));
-      return json({ ok: true }, 200, headers);
-    }
-
     const limiter = isMeta ? env.META_LIMIT : env.FILE_LIMIT;
     const { success } = await limiter.limit({ key: userId });
     if (!success) {
@@ -81,6 +73,14 @@ export default {
       return json({
         error: `${spent === 'you' ? 'You have' : 'Everyone together has'} used up Acad Drives for today. It opens again at 05:30 IST.`,
       }, 429, { ...cors, 'X-Limit': 'day' });
+    }
+
+    // Lightweight token-only endpoint so bookmarks don't have to refetch the whole course index.
+    if (key === 'tabulr_meta/token') {
+      const headers = new Headers(cors);
+      headers.set('Cache-Control', 'no-store');
+      headers.set('X-File-Token', await signFileToken(userId, env.FILE_SECRET));
+      return json({ ok: true }, 200, headers);
     }
 
     try {

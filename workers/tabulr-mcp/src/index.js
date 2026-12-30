@@ -1140,7 +1140,10 @@ export default {
       // Running out of KV writes would also sign out people already
       // connected, so new registrations stop first. (/authorize is metered
       // inside defaultHandler once parseAuthRequest validates the request.)
-      if (pathname === '/register' && req.method === 'POST' && Number(req.headers.get('Content-Length') || 0) <= MAX_BODY
+      if (pathname === '/register' && Number(req.headers.get('Content-Length') || 0) > MAX_BODY) {
+        return new Response('Too large', { status: 413 });
+      }
+      if (pathname === '/register' && req.method === 'POST'
         && await looksLikeRegistration(req.clone())
         && !(await env.QUOTA.get(env.QUOTA.idFromName('global')).take(today(), EVERYONE.register, 'register'))) {
         return new Response(page(`<h1>Full for today</h1><p>Many people connected to Tabulr today. Try again after ${RESETS}. If you are already connected, everything still works.</p>`),

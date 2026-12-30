@@ -324,7 +324,7 @@ ${offered.map((campus) => {
     description,
     canonical: `${ORIGIN}/courses/${slugify(course.code)}/`,
     cssHref,
-    body: `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+    body: `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 <h1>${esc(heading)}</h1>
 ${facts ? `<dl class="facts">${facts}</dl>` : ''}
 ${thisSemester}

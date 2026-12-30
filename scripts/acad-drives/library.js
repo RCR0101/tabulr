@@ -208,7 +208,7 @@ async function list() {
   console.log(`${rows.length} files to look at:`, count, rows.length ? file : '');
 }
 
-/** Takes marks and student lists out of Acad Drives. The index build and the sync both skip a file with
+/** Takes marks, student lists and private papers (IDs, bank, medical) out of Acad Drives. The index build and the sync both skip a file with
  *  duplicateOf set, and neither deletes what is stored for it. */
 async function hide(apply, undo) {
   const { AcadDriveMaster } = require('./acad-drive-master');
@@ -217,7 +217,7 @@ async function hide(apply, undo) {
   const col = master.db.collection('acad_drives_files');
   const { FieldValue } = require('firebase-admin').firestore;
   const found = new Set();
-  if (!undo) await eachEntry((e) => { if (['marks', 'name', 'students'].includes(privacy(e.name, e.text)?.why)) found.add(e.id); });
+  if (!undo) await eachEntry((e) => { if (['marks', 'name', 'students', 'private'].includes(privacy(e.name, e.text)?.why)) found.add(e.id); });
   const docs = (await col.select('duplicateOf').get()).docs
     .filter((d) => (undo ? d.data().duplicateOf === 'private' : found.has(d.id) && !d.data().duplicateOf));
   for (let i = 0; apply && i < docs.length; i += 450) {

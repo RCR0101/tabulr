@@ -66,7 +66,7 @@ function classWindow(academicEvents, semesterDates = {}) {
 
 // ── text ────────────────────────────────────────────────────────────────
 
-const esc = (s) => String(s).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+const esc = (s) => String(s).replace(/\\/g, "\\\\").replace(/\r\n?|\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
 function fold(line) {
   if (line.length <= 75) return line;
   let out = line.slice(0, 75);
