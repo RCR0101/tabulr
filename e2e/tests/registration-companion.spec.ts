@@ -64,6 +64,7 @@ for (const mode of ['popup', 'floating', 'blocked']) {
         }});
       });
       await expect(win.getByRole('combobox')).toHaveValue('MATH F112 P1');
+      await expect(win.locator('select optgroup')).toHaveCount(2);
       await expect(win.getByText('COM 1234', {exact:false})).toBeVisible();
       expect(await win.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy();
       await win.screenshot({ path: test.info().outputPath('companion.png') });

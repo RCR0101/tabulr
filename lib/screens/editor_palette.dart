@@ -10,6 +10,10 @@ extension _EditorPalette on HomeScreenState {
   }
 
   Future<void> shareTimetable() async {
+    if (!StudentFeature.sharing.enabled) {
+      ToastService.showInfo('New shares are paused. Manage existing links from My timetables.');
+      return;
+    }
     final tt = currentTimetable;
     if (tt == null) return;
     if (!authService.isAuthenticated) {
@@ -21,7 +25,7 @@ extension _EditorPalette on HomeScreenState {
       return;
     }
 
-    if (await chooseShare(context, tt) != true || !mounted) return;
+    if (await chooseShare(context, tt) != true || !mounted || !StudentFeature.sharing.enabled) return;
     // The link shows what is saved. Saving here first also keeps this from
     // racing a save that is still under way.
     if ((hasUnsavedChanges || isSaving) && !await saveTimetable()) return;
@@ -70,6 +74,9 @@ extension _EditorPalette on HomeScreenState {
 
   void _register() {
     if (currentTimetable == null) return;
+    // A cold deep link can arrive before the first config snapshot. The
+    // route itself waits for access before creating a checklist.
+    if (!_canRegister && !RegistrationAccess.instance.loading) return;
     Navigator.push(context, MaterialPageRoute<void>(
       builder: (_) => RegistrationScreen(editor:editor),
       settings: RouteSettings(name: AppRoutes.registrationPath(currentTimetable!.id)),
@@ -99,8 +106,9 @@ extension _EditorPalette on HomeScreenState {
           icon:Icons.grid_on,category:CommandCategory.context,onSelect:()=>weekTools.currentState?.customize()),
         CommandPaletteEntry(label:'Keyboard shortcuts',subtitle:'Move between classes, remove one or change the view',
           icon:Icons.keyboard_outlined,category:CommandCategory.context,shortcut:'?',onSelect:_showShortcuts),
-        CommandPaletteEntry(label:'Registration mode',subtitle:'Lock selected sections, mark full sections and test backups',
-          icon:Icons.fact_check_outlined,category:CommandCategory.context,onSelect:_register),
+        if (_canRegister)
+          CommandPaletteEntry(label:'Registration mode',subtitle:'Lock selected sections, mark full sections and test backups',
+            icon:Icons.fact_check_outlined,category:CommandCategory.context,onSelect:_register),
         CommandPaletteEntry(label:'Versions & changes',subtitle:'Recover a draft, checkpoint or review changes',
           icon:Icons.history,category:CommandCategory.context,onSelect:_history),
         CommandPaletteEntry(
@@ -167,7 +175,7 @@ extension _EditorPalette on HomeScreenState {
             shortcut: PlatformShortcuts.redo(context),
             onSelect: redo,
           ),
-        CommandPaletteEntry(
+        if (StudentFeature.sharing.enabled) CommandPaletteEntry(
           label: 'Share timetable',
           subtitle: 'Share via code',
           icon: Icons.share,

@@ -26,13 +26,13 @@
 
 ## Registration beside ERP
 
-Use ↑ and ↓ to navigate, S for Selected, F for Full, R to reopen, and Ctrl/⌘ Z to undo a mark. The companion also supports ← and →. These keys act only in the focused Tabulr window.
+Each course shows its selected count, then its lectures, tutorials and practicals together. Tap a COM number to copy it. **Remaining** hides selected rows. **Fewest backups first** puts the most constrained courses first. Use ↑ and ↓ to navigate, S for Selected, F for Full, R to reopen, and Ctrl/⌘ Z to undo a mark. The companion also supports ← and →. These keys act only in the focused Tabulr window.
 
 Open **Registration → Use beside ERP** on the web. On supported desktop browsers, drag the floating checklist to a free corner. Choose the split icon to tile a separate window instead. Browsers without Document Picture-in-Picture try the separate window automatically. Allow pop-ups for Tabulr if prompted. Leave the original Registration screen open.
 
 Pick any section from the menu or step through with the arrows. For **MATH F112**, tap **F112** to copy just that part. The COM button copies the number separately when available. **Selected** locks that section and advances to the next pending one. Revisit a section to undo it. **Full** offers a way back to repairs. Confirm a replacement in Tabulr and the checklist follows the edited week. Save the plan separately. Closing the small window leaves marks intact.
 
-Tabulr never reads the ERP page, signs in to it or submits registration. The latest campus upload is a server timestamp, not seat availability or verification of a saved week. Check the portal for changes.
+When enabled on desktop web, **Connect to ERP** pairs with the [local browser extension](../extensions/erp-reader/README.md) for automatic section checks. Choose **Open ERP** or **Use open tab**, then click the reader on the Browse Course Catalog subject list. Sign in and register directly in ERP. Disconnect clears the displayed results and leaves ERP signed in. The campus upload timestamp only describes the timetable data.
 
 ## From planning to exams
 

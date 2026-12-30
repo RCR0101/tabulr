@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/services/data/server_reads.dart';
 import '../helpers/registration_flow.dart';
 import '../helpers/planning_profile.dart';
 import '../../tool/frame_budget.dart';
@@ -17,6 +18,8 @@ void main() {
 
     await registrationFlow(t, measure);
     expect(await planningProfile(t, measure), hasLength(5));
+    // The offline elective lookup starts a recovery probe in this fake clock.
+    ConnectionWatch.resetForTest();
     expect(recorded, unorderedEquals(frameScenarios));
   });
 }

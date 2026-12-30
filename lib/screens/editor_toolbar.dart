@@ -142,7 +142,7 @@ extension _EditorToolbar on HomeScreenState {
                   if (authService.isAuthenticated &&
                       !ConfigService().calendarFeedsOff)
                     row('calendar_feed', Icons.event_repeat_rounded, 'Sync to my calendar'),
-                  row('share', Icons.ios_share_rounded, 'Share timetable'),
+                  if (StudentFeature.sharing.enabled) row('share', Icons.ios_share_rounded, 'Share timetable'),
                   row('export_png', Icons.image_outlined, 'Export image'),
                   row('export_ics', Icons.calendar_today_outlined, 'Export calendar'),
                   row('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
@@ -274,7 +274,7 @@ extension _EditorToolbar on HomeScreenState {
               '(${PlatformShortcuts.redo(context)})',
         ),
       ],
-      if (!isCompactLayout && currentTimetable?.selectedSections.isNotEmpty == true)
+      if (_canRegister && !isCompactLayout && currentTimetable?.selectedSections.isNotEmpty == true)
         _registrationAction(),
       if (!isCompactLayout)
         Padding(
@@ -315,7 +315,7 @@ extension _EditorToolbar on HomeScreenState {
           onSelected: _handleEditorMenu,
           itemBuilder: (_) => _exportEntries(),
         ),
-        IconButton(
+        if (StudentFeature.sharing.enabled) IconButton(
           key: TutorialKeys.shareButton,
           icon: const Icon(Icons.ios_share_rounded),
           onPressed: shareTimetable,

@@ -1,3 +1,4 @@
+import '../services/data/student_features.dart';
 import '../widgets/common/app_button_styles.dart';
 import '../widgets/availability_dialog.dart';
 import '../widgets/timetable/week_tip.dart';
@@ -33,6 +34,7 @@ import '../services/data/auto_load_cdc_service.dart';
 import '../services/data/branch_structure_service.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/config_service.dart';
+import '../services/data/registration_access.dart';
 import '../services/data/course_data_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/profile_service.dart';
@@ -105,7 +107,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => HomeScreenState();
 }
 
-class HomeScreenState extends State<HomeScreen> {
+class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
   late final TimetableService timetableService =
       widget.timetableService ?? TimetableService();
   final AuthService authService = AuthService();
@@ -131,10 +133,16 @@ class HomeScreenState extends State<HomeScreen> {
 
   // Kept, as a new tear-off would not equal the one to clear.
   late final VoidCallback _openRegistration = _register;
+  bool get _canRegister => RegistrationAccess.instance.showRegistration;
+
+  void _registrationAccessChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
+    RegistrationAccess.instance.addListener(_registrationAccessChanged);
     CommandPaletteActions.restoreRecents();
     HardwareKeyboard.instance.addHandler(_handleGlobalCommandPaletteKey);
     _loadAcademicRecord();
@@ -189,6 +197,7 @@ class HomeScreenState extends State<HomeScreen> {
     // Leaving the editor (incl. discarding unsaved changes) must drop the web
     // beforeunload prompt so it doesn't linger on other screens.
     pageLeaveWarning.clear('timetable');
+    RegistrationAccess.instance.removeListener(_registrationAccessChanged);
     if (AppRoutes.openRegistration == _openRegistration) AppRoutes.openRegistration = null;
     HardwareKeyboard.instance.removeHandler(_handleGlobalCommandPaletteKey);
     editor.dispose();
@@ -1112,7 +1121,7 @@ class HomeScreenState extends State<HomeScreen> {
           unsaved: hasUnsavedChanges,
           saving: isSaving,
           onCourses: _showMobileCourses,
-          onRegister: currentTimetable?.selectedSections.isNotEmpty == true ? _register : null,
+          onRegister: _canRegister && currentTimetable?.selectedSections.isNotEmpty == true ? _register : null,
           onBuild: () => _showMobileBuildActions(context),
           onSave: saveTimetable,
         ),

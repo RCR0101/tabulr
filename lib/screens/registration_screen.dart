@@ -20,6 +20,13 @@ import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
 import '../services/core/registration.dart';
+import '../services/core/erp_availability.dart';
+import '../services/data/config_service.dart';
+import '../services/data/registration_access.dart';
+import '../services/ui/erp_reader.dart'
+    if (dart.library.js_interop) '../services/ui/erp_reader_web.dart'
+    as erp;
+import '../widgets/erp_panel.dart';
 import '../services/core/timetable_editor_controller.dart';
 import '../services/core/timetable_repair_service.dart';
 import '../services/core/clash_detector.dart';
@@ -30,21 +37,46 @@ import '../widgets/registration_practice.dart';
 import '../widgets/registration_tools.dart';
 import '../widgets/common/app_dialog.dart';
 
-class RegistrationScreen extends StatefulWidget {
+part 'registration_checklist.dart';
+
+class RegistrationScreen extends StatelessWidget {
   const RegistrationScreen({super.key, required this.editor});
   final TimetableEditorController editor;
   @override
-  State<RegistrationScreen> createState() => _RegistrationState();
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: RegistrationAccess.instance,
+    builder: (context, _) {
+      // Replacing the active session disposes its reader, companion window
+      // and progress subscriptions without discarding the editor's changes.
+      if (RegistrationAccess.instance.showRegistration) {
+        return _RegistrationSession(editor: editor);
+      }
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(child: RegistrationAccess.instance.loading
+            ? const CircularProgressIndicator()
+            : const Text('Registration mode is temporarily off.')),
+      );
+    },
+  );
 }
 
-class _RegistrationState extends State<RegistrationScreen> {
+class _RegistrationSession extends StatefulWidget {
+  const _RegistrationSession({required this.editor});
+  final TimetableEditorController editor;
+  @override
+  State<_RegistrationSession> createState() => _RegistrationState();
+}
+
+class _RegistrationState extends State<_RegistrationSession> {
   late final session = Registration(widget.editor.currentTimetable!);
   Timetable get tt => session.week;
   final _counts = <String, int>{};
   bool _priority = false;
   StreamSubscription<List<String>>? _setupUpdates;
-  List<SelectedSection> get _ordered =>
-      _priority ? session.priorityOrder(_counts) : tt.selectedSections;
+  Map<String, List<SelectedSection>> get _groups =>
+      session.courseGroups(priority: _priority ? _counts : null);
+  List<SelectedSection> get _ordered => _groups.values.expand((group) => group).toList();
   final _settings = UserSettingsService();
 
   /// For each full section, the backups the student ranked for it.
@@ -88,7 +120,7 @@ class _RegistrationState extends State<RegistrationScreen> {
     );
     if (!mounted || order == null) return;
     await _saveBackups(item, order);
-    refresh();
+    if (mounted) refresh();
   }
 
   Future<void> _planBackups() async {
@@ -96,11 +128,11 @@ class _RegistrationState extends State<RegistrationScreen> {
     await chooseBackups(
       context,
       session,
-      items: tt.selectedSections,
+      items: _ordered,
       shortlist: _settings.electiveShortlist,
       save: _saveBackups,
     );
-    refresh();
+    if (mounted) refresh();
   }
 
   Future<bool> _saveBackups(SelectedSection item, Backups order) async {
@@ -138,6 +170,79 @@ class _RegistrationState extends State<RegistrationScreen> {
   final _history = <({String id, String before, String after})>[];
   final _rows = <String, GlobalKey>{};
   String? _cursor;
+  ErpAvailability _erp = const ErpAvailability('off');
+  String? _connectedPlan;
+  int _erpGeneration = 0;
+
+  Set<String> get _codes => {
+    for (final item in tt.selectedSections) ...[
+      item.courseCode,
+      ...?session.courseBackups[item.courseCode],
+    ],
+  };
+
+  String? get _erpPlan => ErpAvailability.plan(
+    tt.campus.displayName,
+    tt.term?.isNotEmpty == true ? tt.term! : ConfigService().currentTerm,
+    _codes,
+  );
+
+  void _disconnectErp([String reason = 'off']) {
+    _erpGeneration++;
+    if (_connectedPlan != null) erp.disconnect();
+    _connectedPlan = null;
+    _erp = ErpAvailability(reason);
+  }
+
+  void _accessChanged() {
+    if (!RegistrationAccess.instance.showErp) {
+      // Also invalidate a pending installation check or consent dialog.
+      _disconnectErp();
+    }
+  }
+
+  Future<void> _toggleErp() async {
+    if (!RegistrationAccess.instance.showErp) return;
+    if (_erp.active) {
+      setState(() => _disconnectErp());
+      return;
+    }
+    final plan = _erpPlan;
+    if (plan == null) {
+      setState(() => _erp = const ErpAvailability('invalid'));
+      return;
+    }
+    final attempt = ++_erpGeneration;
+    final available = await erp.available();
+    if (!mounted || attempt != _erpGeneration || plan != _erpPlan) return;
+    if (!available) {
+      setState(() => _erp = const ErpAvailability('missing'));
+      return;
+    }
+    final codes = _codes;
+    final open = await showErpSetup(
+      context,
+      campus: tt.campus.displayName,
+      semester: jsonDecode(plan)['term'] as String,
+      courses: codes.length,
+    );
+    if (!mounted || open == null || attempt != _erpGeneration || plan != _erpPlan) return;
+    final token = ++_erpGeneration;
+    _connectedPlan = plan;
+    setState(() => _erp = const ErpAvailability('waiting'));
+    erp.connect(plan, (raw) {
+      if (!mounted || token != _erpGeneration) return;
+      setState(() {
+        if (_erpPlan != plan) return _disconnectErp('ended');
+        try {
+          _erp = ErpAvailability.parse(raw, codes, DateTime.now());
+          if (!_erp.active) _disconnectErp(_erp.state);
+        } catch (_) {
+          _disconnectErp('ended');
+        }
+      });
+    }, open: open);
+  }
 
   String? get _undoId {
     if (_history.isEmpty) return null;
@@ -296,6 +401,8 @@ class _RegistrationState extends State<RegistrationScreen> {
 
   @override
   void dispose() {
+    RegistrationAccess.instance.removeListener(_accessChanged);
+    _disconnectErp();
     widget.editor.removeListener(_coursesArrived);
     _marks?.state.removeListener(_publish);
     if (_showing) companion.closeWindow();
@@ -308,6 +415,7 @@ class _RegistrationState extends State<RegistrationScreen> {
   @override
   void initState() {
     super.initState();
+    RegistrationAccess.instance.addListener(_accessChanged);
     _noCourses = tt.availableCourses.isEmpty;
     widget.editor.addListener(_coursesArrived);
     _marks?.state.addListener(_publish);
@@ -324,6 +432,7 @@ class _RegistrationState extends State<RegistrationScreen> {
       if (ready) refresh();
     });
     _updates?.onDone(() {
+      if (mounted && _erp.active) setState(() => _disconnectErp());
       if (mounted && _showing) {
         companion.closeWindow();
         setState(() {
@@ -355,6 +464,9 @@ class _RegistrationState extends State<RegistrationScreen> {
       flexibility.clear();
       _swaps.clear();
       session.courseBackups = _settings.electiveBackups;
+      if (_connectedPlan != null && _connectedPlan != _erpPlan) {
+        _disconnectErp('ended');
+      }
       working = true;
     });
     _publish();
@@ -539,7 +651,8 @@ class _RegistrationState extends State<RegistrationScreen> {
   @override
   Widget build(BuildContext context) {
     final editor = widget.editor;
-    final sections = _ordered;
+    final groups = _groups;
+    final sections = groups.values.expand((group) => group).toList();
     final scheme = Theme.of(context).colorScheme;
     final missing = editor.service.getIncompleteSelectionWarnings(
       sections,
@@ -565,6 +678,11 @@ class _RegistrationState extends State<RegistrationScreen> {
             .where((s) => !session.locked.contains(Registration.id(s)))
             .toList();
     final visible = _pendingOnly ? pending : sections;
+    final smallToolbar = MediaQuery.sizeOf(context).width < 500;
+    void prioritize(bool value) {
+      setState(() => _priority = value);
+      _publish();
+    }
 
     Widget actions() => Row(
       children: [
@@ -680,21 +798,27 @@ class _RegistrationState extends State<RegistrationScreen> {
                 selected: _pendingOnly,
                 onSelected: (value) => setState(() => _pendingOnly = value),
               ),
-              FilterChip(
-                label: const Text('Fewest backups first'),
-                selected: _priority,
-                onSelected: (v) {
-                  setState(() => _priority = v);
-                  _publish();
-                },
-              ),
+              if (smallToolbar)
+                IconButton.filledTonal(
+                  tooltip: 'Fewest backups first',
+                  isSelected: _priority,
+                  icon: const Icon(Icons.sort_rounded),
+                  selectedIcon: const Icon(Icons.check_rounded),
+                  onPressed: () => prioritize(!_priority),
+                )
+              else
+                FilterChip(
+                  label: const Text('Fewest backups first'),
+                  selected: _priority,
+                  onSelected: prioritize,
+                ),
           ]),
           const SizedBox(height: 10),
           if (_priority)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'Start with sections that have no direct backup. Selected sections come last.',
+                'Courses with the fewest options for a remaining section come first.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -702,37 +826,19 @@ class _RegistrationState extends State<RegistrationScreen> {
             height: 2,
             child: working ? const LinearProgressIndicator(minHeight: 2) : null,
           ),
-          Material(
-            color: AppDesign.cardColor(context),
-            borderRadius: AppDesign.cardBorderRadius(context),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                if (visible.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(22),
-                    child: Text('All sections selected.'),
-                  ),
-                for (final (index, item) in visible.indexed) ...[
-                  if (index != 0)
-                    Divider(
-                      height: 1,
-                      color: scheme.outlineVariant.withAlpha(100),
-                    ),
-                  ColoredBox(
-                    key: _rows.putIfAbsent(
-                      Registration.id(item),
-                      () => GlobalKey(),
-                    ),
-                    color:
-                        _cursor == Registration.id(item)
-                            ? scheme.primary.withAlpha(32)
-                            : Colors.transparent,
-                    child: _section(item, palette.colorFor(item.courseCode)),
-                  ),
-                ],
-              ],
+          if (visible.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(22),
+              child: Text('All sections selected.'),
             ),
+          // Build as one column so keyboard navigation can reveal any row.
+          Column(
+            spacing: 12,
+            children: [
+              for (final group in groups.values)
+                if (!_pendingOnly || group.any(pending.contains))
+                  _courseGroup(group, palette.colorFor(group.first.courseCode)),
+            ],
           ),
         ],
         if (!wide) ...[const SizedBox(height: 16), _about(context)],
@@ -835,12 +941,15 @@ class _RegistrationState extends State<RegistrationScreen> {
                                     children: [
                                       SizedBox(
                                         width: 322,
-                                        child: ListView(
+                                        child: Column(
                                           children: [
-                                            summary,
+                                            Flexible(
+                                              child: SingleChildScrollView(child: summary),
+                                            ),
                                             if (sections.isNotEmpty) ...[
                                               const SizedBox(height: 14),
                                               actions(),
+                                              const SizedBox(height: 12),
                                             ],
                                           ],
                                         ),
@@ -938,6 +1047,8 @@ class _RegistrationState extends State<RegistrationScreen> {
             const SizedBox(height: 14),
             // A phone has no room for a second window.
             if (kIsWeb && count > 0 && !_onPhone) ...[
+              if (RegistrationAccess.instance.showErp)
+                ErpPanel(data: _erp, toggle: _toggleErp),
               Row(
                 children: [
                   Expanded(
@@ -1015,7 +1126,7 @@ class _RegistrationState extends State<RegistrationScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Register on the official portal. Tabulr can’t see live seats.',
+          'Tap Selected once you have a section on ERP. Always confirm availability and register on the official portal.',
           style: theme.textTheme.bodySmall?.copyWith(
             height: 1.45,
             color: scheme.onSurfaceVariant,
@@ -1166,232 +1277,6 @@ class _RegistrationState extends State<RegistrationScreen> {
               ),
             ),
         ],
-      ),
-    );
-  }
-
-  Widget _section(SelectedSection item, Color accent) {
-    final id = Registration.id(item);
-    final locked = session.registered.contains(id);
-    final full = session.closed.contains(id);
-    final practice = session.simulate.contains(id);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final course =
-        tt.availableCourses
-            .where((c) => c.courseCode == item.courseCode)
-            .firstOrNull;
-    final code = session.comCode(item, course);
-    final details = [
-      TimeSlotInfo.compactSchedule(item.section.schedule, longDays: true),
-      if (code != null && code > 0) 'COM $code',
-      item.section.instructor,
-    ].where((s) => s.isNotEmpty).join('  ·  ');
-    final chain = session.chain(item);
-    final others = session.courseBackups[item.courseCode] ?? const <String>[];
-    final secondary = theme.textTheme.bodySmall?.copyWith(
-      color: scheme.onSurfaceVariant,
-    );
-    final status =
-        locked
-            ? 'Locked'
-            : full
-            ? 'Marked full'
-            : practice
-            ? 'Rehearsal'
-            : flexibility[id] ??
-                (_noCourses
-                    ? 'Loading sections…'
-                    : working
-                    ? 'Checking backups…'
-                    : null);
-    final statusColor =
-        locked
-            ? AppDesign.success(context)
-            : full
-            ? scheme.error
-            : practice
-            ? scheme.primary
-            : scheme.onSurfaceVariant;
-
-    final copyButton = IconButton(
-      icon: const Icon(Icons.copy_rounded, size: 18),
-      tooltip: 'Copy $id',
-      onPressed: () => copy(line(item)),
-    );
-    // Off until the course list is here, but in its place: nothing moves then.
-    final rank = IconButton(
-      tooltip: 'Rank backups for $id',
-      onPressed: course == null ? null : () => _backups(item),
-      icon: const Icon(Icons.low_priority_rounded, size: 20),
-    );
-    Widget buttons({required bool wide}) => Wrap(
-      spacing: wide ? 6 : 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (wide) rank,
-        _mark(
-          'Selected',
-          locked,
-          AppDesign.success(context),
-          locked
-              ? Icons.check_box_rounded
-              : Icons.check_box_outline_blank_rounded,
-          () => update(id, locked ? 'open' : 'registered'),
-        ),
-        if (!locked)
-          _mark(
-            'Full',
-            full,
-            scheme.error,
-            Icons.block,
-            () => update(id, full ? 'open' : 'full'),
-          ),
-        if (!locked && !full)
-          TextButton.icon(
-            onPressed: () => update(id, 'test'),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              backgroundColor: practice ? scheme.primary.withAlpha(24) : null,
-            ),
-            icon: const Icon(Icons.science_outlined, size: 16),
-            label: const Text('What if full?'),
-          ),
-      ],
-    );
-    return LayoutBuilder(
-      key: ValueKey(id),
-      builder: (_, constraints) {
-        final inline =
-            constraints.maxWidth >=
-            690 * MediaQuery.textScalerOf(context).scale(1);
-        final info = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: AppDesign.pillBorderRadius,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        id,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        course?.courseTitle ?? ' ',
-                        style: secondary,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                if (!inline) ...[rank, copyButton],
-              ],
-            ),
-            if (details.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 5, bottom: 6),
-                child: Text(details, style: theme.textTheme.bodyMedium),
-              ),
-            if (chain.isNotEmpty || others.isNotEmpty)
-              Text(
-                'Backups · ${[...chain.map((s) => session.closed.contains("${item.courseCode} $s") ? "$s (full)" : s), ...others].join(" → ")}',
-                style: secondary,
-              ),
-            // Keeps its height when empty: rows that change size move the
-            // buttons from under the finger.
-            Visibility.maintain(
-              visible: status != null,
-              child: Row(
-                children: [
-                  Icon(
-                    locked
-                        ? Icons.lock_outline_rounded
-                        : full
-                        ? Icons.block
-                        : practice
-                        ? Icons.science_outlined
-                        : Icons.alt_route_rounded,
-                    size: 15,
-                    color: statusColor,
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      status ?? '',
-                      style: secondary?.copyWith(color: statusColor),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-          child:
-              inline
-                  ? Row(
-                    children: [
-                      Expanded(child: info),
-                      const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth * .49,
-                        ),
-                        child: buttons(wide: true),
-                      ),
-                      copyButton,
-                    ],
-                  )
-                  : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      info,
-                      const SizedBox(height: 6),
-                      buttons(wide: false),
-                    ],
-                  ),
-        );
-      },
-    );
-  }
-
-  Widget _mark(
-    String label,
-    bool active,
-    Color color,
-    IconData icon,
-    VoidCallback tap,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: active,
-      child: OutlinedButton.icon(
-        onPressed: tap,
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          foregroundColor: active ? color : scheme.onSurface,
-          backgroundColor: active ? color.withAlpha(22) : null,
-          side: BorderSide(
-            color: active ? color : scheme.outline.withAlpha(94),
-          ),
-        ),
-        icon: Icon(icon, size: 16),
-        label: Text(label),
       ),
     );
   }

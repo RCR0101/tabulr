@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/services/core/registration.dart';
 import 'package:timetable_maker/services/data/student_plan_sync.dart';
 import 'package:timetable_maker/widgets/registration_practice.dart';
@@ -182,6 +183,26 @@ void main() {
       expect(s.options(), isEmpty);
     },
   );
+  test('course groups stay together in the checklist and companion', () {
+    final week = makeTimetable(selectedSections: [
+      makeSelectedSection(sectionId: 'P2', section: makeSection(sectionId: 'P2', type: SectionType.P)),
+      makeSelectedSection(courseCode: 'MATH F111'),
+      makeSelectedSection(sectionId: 'T3', section: makeSection(sectionId: 'T3', type: SectionType.T)),
+      makeSelectedSection(),
+    ]);
+    final session = Registration(week);
+    final groups = session.courseGroups();
+    expect(groups.keys, ['CS F111', 'MATH F111']);
+    expect(groups.values.first.map((s) => s.sectionId), ['L1', 'T3', 'P2']);
+    const counts = {'CS F111 P2': 0, 'MATH F111 L1': 1, 'CS F111 L1': 4};
+    expect(session.courseGroups(priority: counts).keys.first, 'CS F111');
+    session.mark('CS F111 P2', 'registered');
+    expect(session.courseGroups(priority: counts).keys.first, 'MATH F111');
+    final rows = session.companionData(busy: false, undo: null, sync: 'Local', theme: {})['rows'] as List;
+    expect(rows.map((r) => r['id']), ['CS F111 L1', 'CS F111 T3', 'CS F111 P2', 'MATH F111 L1']);
+    expect(week.selectedSections.first.sectionId, 'P2');
+  });
+
   test(
     'priority keeps stable ties, selected last, without editing the week',
     () {

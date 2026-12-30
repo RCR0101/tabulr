@@ -226,6 +226,22 @@ class Registration {
         !ids.difference(active).any(closed.contains);
   }
 
+  /// A course takes the position of its first (or most constrained) section.
+  /// Keep components in a predictable order even as their status changes.
+  Map<String, List<SelectedSection>> courseGroups({Map<String, int>? priority}) {
+    final groups = <String, List<SelectedSection>>{};
+    final order = priority == null ? week.selectedSections : priorityOrder(priority);
+    for (final item in order) {
+      groups.putIfAbsent(item.courseCode, () => []);
+    }
+    for (final type in const [SectionType.L, SectionType.T, SectionType.P]) {
+      for (final item in week.selectedSections) {
+        if (item.section.type == type) groups[item.courseCode]!.add(item);
+      }
+    }
+    return groups;
+  }
+
   List<SelectedSection> priorityOrder(Map<String, int> counts) {
     final items = week.selectedSections;
     final positions = {for (final (i, s) in items.indexed) id(s): i};
@@ -346,7 +362,7 @@ class Registration {
       'sync': sync,
       'theme': theme,
       'rows': [
-        for (final s in ordered ?? week.selectedSections)
+        for (final s in ordered ?? courseGroups().values.expand((group) => group))
           {
             if (recovery[id(s)] case final hint?) 'recovery': hint,
             if (swaps[id(s)] case final swap?)

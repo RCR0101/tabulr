@@ -182,12 +182,19 @@
       bar.style.width = (selected * 100 / rows.length) + '%';
       track.append(bar);
       const nav = el('nav');
-      picker.replaceChildren(...rows.map(r => {
+      const courses = new Map();
+      for (const r of rows) {
+        if (!courses.has(r.course)) {
+          const group = el('optgroup');
+          group.label = r.title || r.course;
+          courses.set(r.course, group);
+        }
         const suffix = r.state === 'registered' ? ' ✓' : r.state === 'full' ? ' · Full' : '';
         const option = el('option', r.id + suffix);
         option.value = r.id;
-        return option;
-      }));
+        courses.get(r.course).append(option);
+      }
+      picker.replaceChildren(...courses.values());
       picker.value = current;
       nav.append(button('‹', () => move(-1), 'prev', 'Previous section'), picker,
         button('›', () => move(1), 'next', 'Next section'));

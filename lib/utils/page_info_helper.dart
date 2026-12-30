@@ -963,7 +963,7 @@ class PageInfoHelper {
 
   static const registration = PageInfo(
     title: 'Registration',
-    purpose: 'Track your progress alongside the official registration portal. Tabulr cannot register you or check live seats.',
+    purpose: 'Track your progress alongside the official registration portal. Only ERP can register you.',
     features: [
       FeatureInfo(Icons.keyboard_rounded, 'Keyboard and undo',
           'Use up and down to choose a section, S for Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the latest mark made here.'),

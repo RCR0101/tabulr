@@ -24,6 +24,7 @@ import 'package:timetable_maker/screens/registration_screen.dart';
 import 'package:timetable_maker/services/core/plan_journal.dart';
 import 'package:timetable_maker/services/core/timetable_editor_controller.dart';
 import 'package:timetable_maker/services/data/student_batch.dart';
+import 'package:timetable_maker/services/data/registration_access.dart';
 import 'package:timetable_maker/services/data/student_plan_sync.dart';
 import 'package:timetable_maker/utils/guide_content.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
@@ -359,6 +360,46 @@ void main() {
     await settle(tester);
   });
 
+  for (final phone in [false, true]) {
+    testWidgets('Registration respects student switches, deep links and admin changes, phone $phone', (tester) async {
+      phone ? usePreviewSurface(tester, const Size(780, 1688)) : desktop(tester);
+      await AuthService().signInAsGuest();
+      final access = RegistrationAccess.instance;
+      addTearDown(() {
+        access.setAdmin(false);
+        access.apply(null);
+      });
+      access.apply({'registration_off': true, 'erp_enabled': true});
+      final week = makeTimetable(courses: [makeCourse()]);
+      await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: week, openRegistration: true)));
+      await settle(tester);
+      final action = find.text(phone ? 'Register' : 'Registration');
+      expect(action, findsNothing);
+      AppRoutes.openRegistration!();
+      await settle(tester);
+      expect(find.byType(RegistrationScreen), findsNothing);
+
+      access.setAdmin(true);
+      await settle(tester);
+      expect(action, findsOneWidget);
+      await tester.tap(action);
+      await settle(tester);
+      expect(find.byType(RegistrationScreen), findsOneWidget);
+      expect(find.text('Selected'), findsWidgets);
+      access.setAdmin(false);
+      await settle(tester);
+      expect(find.text('Registration mode is temporarily off.'), findsOneWidget);
+      expect(find.text('Selected'), findsNothing);
+      await tester.pageBack();
+      await settle(tester);
+      expect(action, findsNothing);
+      access.apply({'registration_off': false});
+      await settle(tester);
+      expect(action, findsOneWidget);
+      expect(editor(tester).currentTimetable!.selectedSections, hasLength(1));
+    });
+  }
+
   testWidgets('a refresh does not cut an open Registration page off from the timetable', (tester) async {
     desktop(tester);
     await AuthService().signInAsGuest();
@@ -686,6 +727,11 @@ void main() {
       await capturePreview(tester, '${name}_entry', boundaryFinder: find.byKey(key));
       await tester.tap(find.text(narrow ? 'Register' : 'Registration'));
       await tester.pumpAndSettle();
+      final firstCourse = find.byKey(const ValueKey('registration-course-CS F211'));
+      expect(firstCourse, findsOneWidget);
+      expect(find.descendant(of: firstCourse, matching: find.text('CS F211')), findsOneWidget);
+      expect(find.descendant(of: firstCourse, matching: find.text('Lecture')), findsOneWidget);
+      expect(find.descendant(of: firstCourse, matching: find.text('Practical')), findsOneWidget);
       expect(find.text('selected'), findsOneWidget);
       expect(find.textContaining(RegExp('registered', caseSensitive: false)), findsNothing);
       await tester.tap(find.text('Selected').first);
@@ -694,6 +740,8 @@ void main() {
       await capturePreview(tester, name, boundaryFinder: find.byKey(key));
       await tester.tap(find.textContaining('Remaining ('));
       await tester.pumpAndSettle();
+      expect(find.descendant(of: firstCourse, matching: find.text('Lecture')), findsNothing);
+      expect(find.descendant(of: firstCourse, matching: find.text('Practical')), findsOneWidget);
       expect(find.text('Locked'), findsNothing);
       await tester.tap(find.text('What if full?').first);
       await tester.pumpAndSettle();
