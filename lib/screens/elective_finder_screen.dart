@@ -335,6 +335,12 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
                 : 'No class or exam clashes. Closest to what you picked first.',
             style: quiet,
           ),
+          if (widget.fit.selected.isEmpty)
+            Text(
+              'Built around your core courses. To fit electives beside a '
+              'timetable you already have, open it and find electives there.',
+              style: quiet,
+            ),
           const SizedBox(height: 10),
           for (final week in found.weeks) _buildOption(week),
         ],

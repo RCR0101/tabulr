@@ -80,8 +80,8 @@ class WeekStrips extends StatelessWidget {
         label:
             count == 0
                 ? '${getDayName(day)}: free'
-                : '${getDayName(day)}: $count hours of classes'
-                    '${gaps > 0 ? ', $gaps hours of gaps' : ''}'
+                : '${getDayName(day)}: $count hour${count == 1 ? '' : 's'} of classes'
+                    '${gaps > 0 ? ', $gaps hour${gaps == 1 ? '' : 's'} of gaps' : ''}'
                     '${noLunch ? ', no lunch break' : ''}',
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),

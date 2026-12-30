@@ -693,11 +693,15 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
                     '$_creditWord',
   );
 
+  double get _allCredits =>
+      _controller.cgpaData.semesters.values.fold(0, (sum, s) => sum + s.totalCredits);
+
   void _showSemesterCreditsDetails() => _showBreakdown(
     title:
         '${_creditWord[0].toUpperCase()}${_creditWord.substring(1)} by semester',
     total:
-        '${_controller.cgpaData.semesters.values.fold<double>(0, (sum, s) => sum + s.totalCredits).toStringAsFixed(0)} in all',
+        '${_allCredits.toStringAsFixed(0)} in all'
+        '${_allCredits == _controller.cgpaData.effectiveTotalCredits ? '' : ', with repeats counted each time'}',
     icon: Icons.school_outlined,
     value: (s) => s.totalCredits.toStringAsFixed(0),
     detail: _courseCount,

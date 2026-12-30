@@ -44,6 +44,11 @@ void main() {
     );
   });
 
+  test('a core course does not clash with itself', () {
+    final a = course('CS F211', [sec('L1', m, [1])]);
+    expect(fitOf(core: [a]).blockedBy(a), isNull);
+  });
+
   test('says what is in the way', () {
     final os = course(
       'CS F372',

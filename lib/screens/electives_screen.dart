@@ -539,6 +539,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                           .where((p) => pools.contains(p, c.courseCode))
                           .firstOrNull,
           blockedBy: _blockedBy,
+          besideWeek: widget.selectionLink != null,
           onRemove: (code) => _settings?.toggleShortlisted(code),
           onFind: () => _openFinder(fromShortlist: true),
           basis: _basis,

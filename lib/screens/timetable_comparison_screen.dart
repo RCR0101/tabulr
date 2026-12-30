@@ -54,8 +54,13 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
 
   void _setAll(List<Timetable> all) {
     _all = all;
-    _first = all.firstOrNull;
-    _second = all.length > 1 ? all[1] : null;
+    // Two with something in them, if there are two.
+    final best = [
+      ...all.where((t) => t.selectedSections.isNotEmpty),
+      ...all.where((t) => t.selectedSections.isEmpty),
+    ];
+    _first = best.firstOrNull;
+    _second = best.length > 1 ? best[1] : null;
   }
 
   Future<void> _load() async {
@@ -379,18 +384,23 @@ class _WeekFacts extends StatelessWidget {
     final first = WeekComparison(a), second = WeekComparison(b);
     final (x, y) = (first.stats, second.stats);
     final leftRigid = first.withoutBackup, rightRigid = second.withoutBackup;
-    String count(int? n) => n?.toString() ?? 'Unknown';
+    // An empty week has no gaps or early starts, which is no advantage.
+    final comparable = a.selectedSections.isNotEmpty && b.selectedSections.isNotEmpty;
+    final (leftClashes, rightClashes) = (first.clashes, second.clashes);
+    String count(Timetable t, int? n) =>
+        n?.toString() ?? (t.selectedSections.isEmpty ? '—' : 'Unknown');
     final gaps = x.totalGapHours - y.totalGapHours;
     final early = x.earlyStartDays.length - y.earlyStartDays.length;
     final advantages = <String>[];
     for (final (name, sign) in [(names.$1, 1), (names.$2, -1)]) {
       final reasons = [
+        if ((sign > 0 ? leftClashes : rightClashes) == 0 && leftClashes != rightClashes) 'no clashes',
         if (gaps * sign < 0) '${gaps.abs()} fewer gap hour${gaps.abs() == 1 ? "" : "s"}',
         if (early * sign < 0) '${early.abs()} fewer 8 AM start${early.abs() == 1 ? "" : "s"}',
         if (leftRigid != null && rightRigid != null && (leftRigid - rightRigid) * sign < 0)
           'fewer sections without a backup',
       ];
-      if (reasons.isNotEmpty) advantages.add('$name has ${reasons.join(" and ")}.');
+      if (comparable && reasons.isNotEmpty) advantages.add('$name has ${reasons.join(" and ")}.');
     }
     String number(double v) =>
         v % 1 == 0 ? '${v.toInt()}' : v.toStringAsFixed(1);
@@ -481,10 +491,11 @@ class _WeekFacts extends StatelessWidget {
         Table(children: [
           row('', names.$1, names.$2, head: true),
           prints,
+          row('Clashes', '${leftClashes == 0 ? 'None' : leftClashes}', '${rightClashes == 0 ? 'None' : rightClashes}'),
           for (final (label, of) in facts) row(label, of(x), of(y)),
           row('Latest finish', first.latestFinish, second.latestFinish),
-          row('Close exam pairs', count(first.closeExamPairs), count(second.closeExamPairs)),
-          row('No direct backup', count(leftRigid), count(rightRigid)),
+          row('Close exam pairs', count(a, first.closeExamPairs), count(b, second.closeExamPairs)),
+          row('No direct backup', count(a, leftRigid), count(b, rightRigid)),
         ]),
         const Divider(),
         Text('Close exams fall on the same or consecutive days. Backups fit without moving another section. Seat availability is unknown.',

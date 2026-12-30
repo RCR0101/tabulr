@@ -46,14 +46,16 @@ class _GradePlanTabState extends State<GradePlanTab>
       if (_plannable(e.value).isNotEmpty) e,
   ];
 
-  /// Withdrawn, cancelled and not-cleared courses never reach the CGPA, so
-  /// there is no grade to plan for them.
+  /// Courses that ended without a letter grade (NC, W, GD) never reach the
+  /// CGPA, so there is no grade to plan for them.
   static List<CourseEntry> _plannable(SemesterData semester) => [
     for (final c in semester.courses)
       if (c.courseType == CourseType.normal &&
-          !const {'NC', 'W', 'RC'}.contains(c.grade))
+          (_awaitingReports.contains(c.grade) || c.grade == null || GradeConstants.isLetterGrade(c.grade)))
         c,
   ];
+
+  static const _awaitingReports = {'', 'I', 'GA'};
 
   static bool _awaiting(CourseEntry c) =>
       !GradeConstants.isLetterGrade(c.grade);
@@ -117,12 +119,10 @@ class _GradePlanTabState extends State<GradePlanTab>
     return credits > 0 ? gradePoints / credits : 0;
   }
 
-  /// What this semester can still produce, rounded inwards to the two decimals
-  /// a CGPA is quoted in, so both ends can really be reached.
-  double get _lowest =>
-      (_cgpaAt(GradeConstants.points.last) * 100 - 1e-6).ceil() / 100;
-  double get _highest =>
-      (_cgpaAt(GradeConstants.points.first) * 100 + 1e-6).floor() / 100;
+  /// What this semester can still produce, in the two decimals a CGPA is
+  /// quoted in.
+  double get _lowest => (_cgpaAt(GradeConstants.points.last) * 100).round() / 100;
+  double get _highest => (_cgpaAt(GradeConstants.points.first) * 100).round() / 100;
 
   bool get _outOfReach => widget.target > _highest + 1e-6;
 
@@ -209,7 +209,7 @@ class _GradePlanTabState extends State<GradePlanTab>
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final standing = _standing;
+    final without = widget.cgpaData.standingBefore(semester: _semester);
     final open = _open;
     final low = _lowest.toStringAsFixed(2), high = _highest.toStringAsFixed(2);
 
@@ -250,8 +250,8 @@ class _GradePlanTabState extends State<GradePlanTab>
                   onChanged: (s) => setState(() => _load(s!)),
                 ),
               Text(
-                standing.credits > 0
-                    ? 'CGPA without it: ${(standing.gradePoints / standing.credits).toStringAsFixed(2)}'
+                without.credits > 0
+                    ? 'CGPA without it: ${(without.gradePoints / without.credits).toStringAsFixed(2)}'
                     : 'Your first graded semester',
                 style: muted,
               ),

@@ -19,6 +19,7 @@ class ElectiveShortlistScreen extends StatefulWidget {
     required this.notRunning,
     required this.poolOf,
     required this.blockedBy,
+    this.besideWeek = true,
     required this.onRemove,
     required this.onFind,
     this.basis = CreditBasis.units,
@@ -35,6 +36,9 @@ class ElectiveShortlistScreen extends StatefulWidget {
 
   /// Why a course can't be taken, or null when it can.
   final String? Function(Course course) blockedBy;
+
+  /// Whether [blockedBy] knows a timetable, or only the core courses.
+  final bool besideWeek;
   final void Function(String courseCode) onRemove;
 
   /// Done once the finder closes, since a week may have been used there.
@@ -154,7 +158,7 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
             final pool = widget.poolOf(c);
             return text(pool == null ? '—' : '${pool.label} (${pool.short})');
           }),
-          row('Your week', (c) => _buildFit(context, c)),
+          row(widget.besideWeek ? 'Your week' : 'Your cores', (c) => _buildFit(context, c)),
           row('Load', (c) => text(_load(c))),
           row('Classes', (c) => text(_classes(c))),
           row('Midsem', (c) => text(_exam(c.midSemExam))),
@@ -222,7 +226,7 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            reason ?? 'Fits',
+            reason ?? (widget.besideWeek ? 'Fits' : 'Fits your core courses'),
             style: TextStyle(fontSize: 13, color: color),
           ),
         ),

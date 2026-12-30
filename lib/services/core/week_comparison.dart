@@ -26,10 +26,14 @@ class WeekComparison {
   int? get closeExamPairs =>
       stats.allExams.isEmpty
           ? null
-          : stats.examClusters.fold<int>(
-            0,
-            (sum, cluster) => sum + cluster.exams.length - 1,
-          );
+          : [
+            for (final (i, a) in stats.allExams.indexed)
+              for (final b in stats.allExams.skip(i + 1))
+                if (b.date.difference(a.date).inDays <= 1) b,
+          ].length;
+
+  int get clashes =>
+      ScheduleClashes.detectClashes(week.selectedSections, week.availableCourses).length;
 
   int? get withoutBackup {
     final courses = {for (final c in week.availableCourses) c.courseCode: c};

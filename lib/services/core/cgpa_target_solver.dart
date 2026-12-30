@@ -75,8 +75,8 @@ class CgpaTargetSolver {
       final cg = cgpaFor(semPts);
       final grades = {for (var i = 0; i < n; i++) courses[i].code: letters[idx[i]]};
       final a = (grades: grades, resultingCgpa: cg, totalGradePoints: semPts);
-      // 1e-9 so a grade that lands exactly on the target isn't dropped by float slop.
-      (cg + 1e-9 >= targetCgpa ? meeting : closest).add(a);
+      // As a CGPA is printed: 8.466 is an 8.47.
+      ((cg * 100).round() / 100 + 1e-9 >= targetCgpa ? meeting : closest).add(a);
     }
 
     void rec(int pos, int minIdx) {
@@ -112,7 +112,7 @@ class CgpaTargetSolver {
     }
 
     return CgpaTargetSolution(
-      requiredSemesterAvg: requiredAvg,
+      requiredSemesterAvg: meeting.isEmpty ? requiredAvg : min(requiredAvg, pts.first),
       maxAchievableCgpa: maxCgpa,
       feasible: meeting.isNotEmpty,
       options: options,

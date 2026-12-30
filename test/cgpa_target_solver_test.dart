@@ -107,6 +107,14 @@ void main() {
       expect(sol.options.first.totalGradePoints, closeTo(bestEffort!, 1e-9));
     });
 
+    test('a target is met when the CGPA prints as it', () {
+      // 982 / 116 is 8.4655, printed as 8.47.
+      final sol = CgpaTargetSolver.solve(priorCredits: 113, priorGradePoints: 952,
+          courses: [(code: 'P', credits: 3)], targetCgpa: 8.47);
+      expect(sol.feasible, isTrue);
+      expect(sol.requiredSemesterAvg, 10);
+    });
+
     test('standingBefore drops a retaken course so it is not double-counted', () {
       CourseEntry entry(String code, String grade) => CourseEntry(
             courseCode: code,

@@ -89,6 +89,10 @@ void main() {
     expect(pair.withoutBackup, 2);
     expect(pair.latestFinish, '10:50 AM');
     expect(pair.closeExamPairs, 1);
+    // Three exams on one day are three pairs, not two.
+    final sameDay = [for (final c in ['A', 'B', 'C']) makeCourse(courseCode: c, sections: [makeSection()], midSemExam: makeExam())];
+    expect(WeekComparison(makeTimetable(courses: sameDay)).closeExamPairs, 3);
+    expect(WeekComparison(makeTimetable(courses: sameDay)).clashes, greaterThan(0));
     expect(WeekComparison(makeTimetable(courses: [a])).withoutBackup, 0);
     expect(WeekComparison(makeTimetable()).withoutBackup, isNull);
   });

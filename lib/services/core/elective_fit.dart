@@ -186,7 +186,8 @@ class _Plan {
   bool isOnTimetable(Course course) => _onTimetable.contains(course.courseCode);
 
   String? blockedBy(Course course) {
-    if (isOnTimetable(course)) return null;
+    // One of the core courses already has its place, and can't clash with itself.
+    if (isOnTimetable(course) || _placed.any((c) => c.courseCode == course.courseCode)) return null;
     for (final other in _examined) {
       if (ElectiveFit.examClash(course, other) case final exam?) {
         return '$exam clashes with ${other.courseCode}';
