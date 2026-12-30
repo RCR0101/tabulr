@@ -9,7 +9,7 @@ const PAGES = [
   'registration', 'semester-plan', 'status', 'credits', 'admin',
 ];
 const BUDGET = Number(process.env.BUDGET ?? 200_000);
-const SHARED = /^(Search( anything.*)?|Timetables|Degree|Week & Exams|Explore|Help & support|Appearance|(Collapse|Expand) sidebar|More|Menu|Open navigation menu)$/;
+const SHARED = /^(Search( anything.*)?|Timetables|Degree|Week & Exams|Past papers|Courses & faculty|Papers|Help & support|Appearance|(Collapse|Expand) sidebar|More|Menu|Open navigation menu)$/;
 const key = (l: string[]) => [...new Set(l)].sort().join('|');
 
 for (const path of PAGES) {

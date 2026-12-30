@@ -12,7 +12,7 @@ const PAGES = [
   'bug-report', 'sample-timetables', 'course-guide', 'catalog', 'course/CS_F211', 'degree-audit', 'electives', 'compare', 'profile', 'guide', 'acad-drives',
 ];
 /** The sidebar is on every page; only one page measures it. */
-const SHELL = /^(Search anything|Timetables$|Degree$|Week & Exams$|Explore$|Help & support$|Appearance$|(Collapse|Expand) sidebar|Account)/;
+const SHELL = /^(Search anything|Timetables$|Degree$|Week & Exams$|Past papers$|Courses & faculty$|Papers$|Help & support$|Appearance$|(Collapse|Expand) sidebar|Account)/;
 const BUDGET = 150_000; // per page; what is left out is printed
 /** Buttons that differ only by a day or a number, such as the grid's free hours, are pressed twice at most. */
 const fewAlike = () => {

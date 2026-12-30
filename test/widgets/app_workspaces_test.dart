@@ -39,7 +39,11 @@ void main() {
       expect(entries.where((e) => e.screen == screen), hasLength(1));
     }
     expect(entries.map((e) => e.id).toSet(), hasLength(entries.length));
-    expect(AppWorkspaces.primary, hasLength(4));
+    expect(AppWorkspaces.primary, hasLength(5));
+    // A phone's bar has room for four and More.
+    final phone = {for (final w in AppWorkspaces.primary) AppWorkspaces.onPhone(AppWorkspaces.of(w))};
+    expect(phone, hasLength(4));
+    expect(phone.last.entries.map((e) => e.id), ['acadDrives', 'courseCatalog', 'profChambers']);
   });
 
   test('guests retain public features without inheriting private access', () {
@@ -47,10 +51,9 @@ void main() {
       AppWorkspaces.of(AppWorkspace.degree).visibleEntries.map((e) => e.id),
       ['electives'],
     );
-    expect(
-      AppWorkspaces.of(AppWorkspace.explore).visibleEntries.map((e) => e.id),
-      isEmpty,
-    );
+    for (final w in [AppWorkspace.papers, AppWorkspace.courses]) {
+      expect(AppWorkspaces.of(w).visibleEntries, isEmpty);
+    }
     expect(
       AppWorkspaces.of(AppWorkspace.help).visibleEntries.map((e) => e.id),
       ['guide', 'serviceStatus', 'credits'],
@@ -73,7 +76,7 @@ void main() {
     );
     expect(
       AppWorkspaces.forTool(AppTool.profChambers)?.workspace,
-      AppWorkspace.explore,
+      AppWorkspace.courses,
     );
     expect(AppWorkspaces.forTool(AppTool.guide)?.workspace, AppWorkspace.help);
   });

@@ -129,7 +129,7 @@ class TutorialService {
       key: TutorialKeys.sidebarNav,
       title: 'Find your way around',
       description:
-          'The four main areas are Timetables, Degree, Week & Exams and Explore. Help & support is at the bottom.',
+          'Your timetables, degree, exams, past papers and courses are all here. Help & support is at the bottom.',
       shape: TutorialHighlightShape.rRect,
       align: TutorialCardAlign.right,
     );

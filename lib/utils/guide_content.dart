@@ -170,7 +170,7 @@ final List<GuideSection> guideSections = [
         anchor: 'finding-your-way',
         icon: Icons.explore_outlined,
         lead:
-            "Tabulr has four main areas: Timetables, Degree, Week & Exams and Explore. Related pages sit in tabs at the top of each. If you can't find something, press Ctrl+K (Cmd+K on a Mac) and search for it.",
+            "Tabulr has five main areas: Timetables, Degree, Week & Exams, Past papers, and Courses & faculty. On a phone the last two are together under Papers. Related pages sit in tabs at the top of each. If you can't find something, press Ctrl+K (Cmd+K on a Mac) and search for it.",
         steps: [
           'Timetables: your saved timetables, past semesters and samples.',
           'Degree: Semester planner, CGPA Calculator, Curriculum, Electives, Minors and Degree Audit.',
@@ -1039,7 +1039,7 @@ final List<GuideSection> guideSections = [
           'Open Appearance from the sidebar, or search for Change Theme.',
           'Choose Light, Dark or System. System follows your device.',
           'Choose Create theme, name it and pick two colours with sliders or hex codes. Preview both modes, then Save & apply. Create another theme anytime, or use the pencil on a saved theme to rename, recolour or delete it. Search for its name in the command palette to switch.',
-          'Compare the sample week, workspace icons and button shape on each card. The icons show Timetables, Degree, Week & Exams and Explore in order.',
+          'Compare the sample week, workspace icons and button shape on each card. The icons show the main areas in order.',
           'Tap anywhere on a card to use its theme. Open Week preferences in the editor to choose a different colour for a course.',
         ],
         keywords: [

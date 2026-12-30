@@ -178,6 +178,15 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
     );
   }
 
+  WorkspaceInfo _shown(bool mobile) =>
+      mobile ? AppWorkspaces.onPhone(widget.workspace) : widget.workspace;
+
+  /// The areas for this width, those sharing a place on a phone once.
+  List<WorkspaceInfo> _areas(bool mobile) =>
+      mobile
+          ? {for (final w in widget.workspaces) AppWorkspaces.onPhone(w)}.toList()
+          : widget.workspaces;
+
   void _showMore(BuildContext context) {
     AppDialog.sheet<void>(
       context: context,
@@ -191,10 +200,8 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final info in widget.workspaces)
-                      if (!AppWorkspaces.primary
-                          .take(4)
-                          .contains(info.workspace))
+                    for (final info in _areas(true))
+                      if (!AppWorkspaces.primary.contains(info.workspace))
                         ListTile(
                           leading: Icon(
                             info.icon,
@@ -242,11 +249,14 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
     final scheme = Theme.of(context).colorScheme;
     final area = AreaAccent.colorFor(context, widget.workspace.workspace);
     final primary =
-        widget.workspaces
-            .where((w) => AppWorkspaces.primary.take(4).contains(w.workspace))
+        _areas(mobile)
+            .where((w) => AppWorkspaces.primary.contains(w.workspace))
             .toList();
+    final workspace = _shown(mobile);
+    final entries =
+        workspace == widget.workspace ? widget.entries : workspace.visibleEntries;
     final primaryIndex = primary.indexWhere(
-      (w) => w.workspace == widget.workspace.workspace,
+      (w) => w.workspace == workspace.workspace,
     );
     final desktopContent = Column(
       children: [
@@ -393,6 +403,8 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
                     (index) =>
                         index == primary.length
                             ? _showMore(context)
+                            : index == primaryIndex
+                            ? null
                             : widget.onWorkspaceSelected(
                               primary[index].workspace,
                             ),
@@ -410,8 +422,8 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
       builder:
           (context, tabVisibility, child) => WorkspaceNavigationScope(
             mobile: mobile,
-            label: widget.workspace.label,
-            entries: widget.entries,
+            label: workspace.label,
+            entries: entries,
             selectedId: widget.selectedId,
             onEntrySelected: widget.onEntrySelected,
             onSearch: widget.onSearch,
@@ -441,7 +453,7 @@ class _WorkspaceDock extends StatelessWidget {
     final items = <(IconData, String, Color)>[
       for (final info in destinations) (
           info.icon,
-          info.label,
+          info.dockLabel ?? info.label,
           AreaAccent.colorFor(context, info.workspace),
         ),
       (Icons.grid_view_rounded, 'More', scheme.primary),

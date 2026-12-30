@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'app_destinations.dart';
 import 'app_tools.dart';
 
-enum AppWorkspace { timetables, degree, calendar, explore, help, admin }
+enum AppWorkspace { timetables, degree, calendar, papers, courses, help, admin }
 
 /// Presentation groups only: access and permanent URLs still belong to each
 /// feature. A public catalogue must not inherit a private neighbour's gate.
@@ -33,7 +33,16 @@ class WorkspaceEntry {
 
 @immutable
 class WorkspaceInfo {
-  const WorkspaceInfo(this.workspace, this.label, this.icon, this.entries);
+  const WorkspaceInfo(
+    this.workspace,
+    this.label,
+    this.icon,
+    this.entries, {
+    this.dockLabel,
+  });
+
+  /// A shorter name for a phone's bottom bar, where [label] would be tiny.
+  final String? dockLabel;
   final AppWorkspace workspace;
   final String label;
   final IconData icon;
@@ -47,7 +56,8 @@ abstract final class AppWorkspaces {
     AppWorkspace.timetables,
     AppWorkspace.degree,
     AppWorkspace.calendar,
-    AppWorkspace.explore,
+    AppWorkspace.papers,
+    AppWorkspace.courses,
   ];
 
   static const all = [
@@ -79,8 +89,10 @@ abstract final class AppWorkspaces {
         WorkspaceEntry.screen(DrawerScreen.announcements),
       ],
     ),
-    WorkspaceInfo(AppWorkspace.explore, 'Explore', Icons.explore_outlined, [
+    WorkspaceInfo(AppWorkspace.papers, 'Past papers', Icons.folder_copy_outlined, [
       WorkspaceEntry.screen(DrawerScreen.acadDrives),
+    ]),
+    WorkspaceInfo(AppWorkspace.courses, 'Courses & faculty', Icons.menu_book_outlined, [
       WorkspaceEntry.tool(AppTool.courseCatalog),
       WorkspaceEntry.screen(DrawerScreen.profChambers),
     ]),
@@ -103,6 +115,20 @@ abstract final class AppWorkspaces {
       [WorkspaceEntry.screen(DrawerScreen.admin)],
     ),
   ];
+
+  /// A phone's bar holds four areas and More, so these two share one there.
+  static const _together = {AppWorkspace.papers, AppWorkspace.courses};
+
+  static final _papersAndCourses = WorkspaceInfo(
+    AppWorkspace.papers,
+    'Papers & courses',
+    of(AppWorkspace.papers).icon,
+    [for (final w in _together) ...of(w).entries],
+    dockLabel: 'Papers',
+  );
+
+  static WorkspaceInfo onPhone(WorkspaceInfo info) =>
+      _together.contains(info.workspace) ? _papersAndCourses : info;
 
   static WorkspaceInfo of(AppWorkspace workspace) =>
       all.firstWhere((info) => info.workspace == workspace);

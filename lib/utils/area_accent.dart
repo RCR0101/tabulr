@@ -22,7 +22,7 @@ class AreaAccent extends InheritedWidget {
     return switch (workspace) {
           AppWorkspace.degree => areas?.degree,
           AppWorkspace.calendar => areas?.calendar,
-          AppWorkspace.explore => areas?.explore,
+          AppWorkspace.papers || AppWorkspace.courses => areas?.explore,
           _ => null,
         } ??
         theme.colorScheme.primary;
