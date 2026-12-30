@@ -4,8 +4,7 @@ import '../../utils/design_constants.dart';
 import '../../widgets/common/app_dialog.dart';
 import 'admin_form.dart';
 
-/// Turns one feature off for everyone, after asking. A row of the dashboard's
-/// Student features card.
+/// Confirms a pause and saves one row of the Student features card.
 class SwitchSection extends StatefulWidget {
   const SwitchSection({
     super.key,
@@ -18,7 +17,7 @@ class SwitchSection extends StatefulWidget {
     required this.confirmMessage,
     required this.subject,
     required this.setOff,
-    required this.onChanged,
+    this.onChanged,
   });
 
   final String title;
@@ -32,7 +31,7 @@ class SwitchSection extends StatefulWidget {
   final Future<void> Function(bool off) setOff;
 
   /// The dashboard shows the state elsewhere too.
-  final VoidCallback onChanged;
+  final VoidCallback? onChanged;
 
   @override
   State<SwitchSection> createState() => _SwitchSectionState();
@@ -75,12 +74,12 @@ class _SwitchSectionState extends State<SwitchSection> with AdminForm {
                           message: widget.confirmMessage,
                           confirmLabel: 'Turn off',
                         );
-                        if (!ok) return;
+                        if (!ok || !mounted || widget.off) return;
                       }
                       setStateIfMounted(() => _saving = true);
                       try {
                         await widget.setOff(!on);
-                        widget.onChanged();
+                        widget.onChanged?.call();
                         ToastService.showSuccess('${widget.subject} ${on ? 'on' : 'off'}');
                       } catch (e) {
                         ToastService.showError('Could not change it: $e');

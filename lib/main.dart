@@ -28,7 +28,14 @@ import 'services/data/config_service.dart';
 import 'services/data/user_settings_service.dart';
 import 'models/user_settings.dart' as user_settings;
 import 'services/data/acad_drives_service.dart';
+import 'services/data/academic_calendar_service.dart';
+import 'services/data/course_history_service.dart';
+import 'services/data/exam_seating_service.dart';
+import 'services/data/minor_service.dart';
+import 'services/data/professor_service.dart';
 import 'services/data/admin_service.dart';
+import 'services/data/registration_access.dart';
+import 'services/data/student_features.dart';
 import 'services/ui/secure_logger.dart';
 import 'services/ui/performance_monitor.dart';
 import 'services/ui/remote_log_sink.dart';
@@ -125,7 +132,12 @@ Future<void> _start() async {
     StudentPlanSync.signOut();
     TutorialService().reset();
     CommandPaletteActions.setSavedTimetables(const []);
-    AcadDrivesService.fileToken = null;
+    AcadDrivesService().forgetAccount();
+    AcademicCalendarService().forgetAccount();
+    CourseHistoryService().forgetAccount();
+    ExamSeatingService().forgetAccount();
+    ProfessorService().forgetAccount();
+    MinorService().invalidateCache();
   };
   AuthService().initialize().catchError((e) {
     SecureLogger.error('STARTUP', 'Failed to initialize auth', e);
@@ -133,7 +145,24 @@ Future<void> _start() async {
   CoursesMasterService().loadForCampus().catchError((e) {
     SecureLogger.error('STARTUP', 'Failed to load courses', e);
   });
-  AdminService().checkAdminStatus();
+  final admin = AdminService();
+  final access = RegistrationAccess.instance..waitForSettings();
+  final features = StudentFeatures.instance;
+  void updateRole() {
+    access.setAdmin(admin.isAdmin);
+    features.setAdmin(admin.isAdmin);
+  }
+  updateRole();
+  admin.addListener(updateRole);
+  // App-lifetime listener, shared by the dashboard, editors and open checks.
+  ConfigService().studentSettings.listen((doc) {
+    features.apply(doc.data(), fromCache: doc.metadata.isFromCache);
+    access.apply(doc.data(), fromCache: doc.metadata.isFromCache);
+  }, onError: (Object error) {
+    features.unavailable();
+    access.apply({'registration_off': access.registrationOff});
+    SecureLogger.error('CONFIG', 'Student settings unavailable', error);
+  });
 
   totalStopwatch.stop();
   SecureLogger.performance('total_startup', totalStopwatch.elapsed);

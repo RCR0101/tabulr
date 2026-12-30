@@ -36,7 +36,7 @@ final List<GuideSection> adminGuideSections = [
           'Upstream changes (only shown when there is something new): timetable-change and seating posts from the LMS, new Bulletins, and new faculty on the BITS website. Timetable changes have a Review button; seating and new-faculty notices have an Apply button.',
           'Data freshness: when each dataset was last updated. A tick is this term, a clock last term, a red mark never. Tap a campus to update it.',
           'Manage data has four groups. Courses: Course Management, Courses Master, Prerequisites, Duplicate Courses. Degrees: Curriculum, Branch Groups, Minor Programmes. This term: Academic Calendar, Exam Seating, Professor Chambers. From students: Bug Tracker, Drive Submissions.',
-          'Uploads: Timetable Upload, Exam Seating Upload and Professor Schedules. This semester: Semester Dates, Archive Timetables, and Student features, which holds the Live Calendar Links and Connect AI switches. On a phone these start folded; tap one to open it.',
+          'Uploads: Timetable Upload, Exam Seating Upload and Professor Schedules. This semester: Semester Dates, Archive Timetables, and Student features, where you can pause features across Tabulr or for one campus. On a phone these start folded; tap one to open it.',
           'An amber number on the sidebar Admin item and on the Bug Tracker row counts bug reports waiting on an admin.',
         ],
         keywords: ['layout', 'overview', 'cards', 'sections', 'badge'],
@@ -327,6 +327,43 @@ final List<GuideSection> adminGuideSections = [
           'Changes reach calendars at their next refresh, which can take from minutes to a day.',
         ],
         keywords: ['webcal', 'ics', 'subscribe', 'calendar link', 'kill switch'],
+      ),
+      GuideTopic(
+        title: 'Registration mode and Connect to ERP',
+        anchor: 'admin-registration',
+        icon: Icons.fact_check_outlined,
+        lead:
+            'Under Student features, choose what students see across campuses. Admins can always test both features on supported devices.',
+        steps: [
+          'Registration mode starts on. Turn it off to hide the checklist and stop student ERP checks. Saved marks and backups stay intact.',
+          'Connect to ERP starts off. Enable it to offer the desktop browser reader inside Registration. Students still sign in and enroll in ERP.',
+          'If you hide Registration, the ERP setting is remembered for when you bring Registration back.',
+        ],
+        keywords: ['erp', 'registration', 'reader', 'checklist', 'switch'],
+      ),
+      GuideTopic(
+        title: 'Sharing, files and submissions',
+        anchor: 'admin-sharing-files',
+        icon: Icons.folder_zip_outlined,
+        lead: 'Under Student features, these settings apply across campuses. Most pauses leave admin accounts available for testing.',
+        steps: [
+          'New shares and updates pauses publishing timetables and busy hours. Hosted link access also suspends existing links for everyone, including admins. Owners can still revoke them. Imported copies and plans embedded in a URL remain usable.',
+          'Bulk ZIP downloads pauses folders and exam packs. File delivery also stops individual files, content search and assistant access for everyone, including admins. Allow about a minute for the servers to catch up.',
+          'Drive submissions and Chamber corrections pause new suggestions independently. File reports, problem reports and review queues stay available.',
+        ],
+        keywords: ['links', 'sharing', 'files', 'zip', 'drives', 'submissions'],
+      ),
+      GuideTopic(
+        title: 'Campus settings',
+        anchor: 'admin-campus-switches',
+        icon: Icons.school_outlined,
+        lead: 'Choose the campus in Student features. This choice only affects the three switches below it.',
+        steps: [
+          'Exam seating hides the current room list and keeps exam dates visible. Verify any replacement in the admin account before restoring it.',
+          'Course Updates participation pauses posting, voting and verification for accounts at the chosen campus. Reading, flagging and deleting your own post still work.',
+          'Degree Audit hides progress and projections for the campus. Records and manual plans stay available.',
+        ],
+        keywords: ['campus', 'exam seating', 'degree audit', 'updates', 'reactions'],
       ),
       GuideTopic(
         title: 'Connect AI',

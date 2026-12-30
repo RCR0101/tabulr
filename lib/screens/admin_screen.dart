@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/data/data_freshness_service.dart';
 import '../services/data/config_service.dart';
+import '../services/data/registration_access.dart';
 import '../services/ui/responsive_service.dart';
 import '../widgets/app_destinations.dart';
 import '../utils/design_constants.dart';
@@ -36,6 +37,7 @@ import '../widgets/admin/professors_section.dart';
 import '../widgets/admin/archive_section.dart';
 import '../widgets/admin/semester_dates_section.dart';
 import '../widgets/admin/switch_section.dart';
+import '../widgets/admin/student_feature_switches.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
@@ -411,12 +413,52 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
+  Widget _registrationSwitches() => ListenableBuilder(
+        listenable: RegistrationAccess.instance,
+        builder: (context, _) {
+          final access = RegistrationAccess.instance;
+          return Column(spacing: AppDesign.spacingMd, children: [
+            SwitchSection(
+              title: 'Registration mode',
+              icon: Icons.fact_check_outlined,
+              off: access.registrationOff,
+              onText: 'Students can open Registration from the timetable editor.',
+              offText: 'Only admins can open Registration and connect to ERP.',
+              confirmTitle: 'Hide Registration from students?',
+              confirmMessage: 'This closes student checklists and stops ERP checks. '
+                  'Saved marks and backups stay intact. Admins keep access.',
+              subject: 'Registration mode is',
+              setOff: ConfigService().setRegistrationOff,
+            ),
+            SwitchSection(
+              title: 'Connect to ERP',
+              icon: Icons.link,
+              off: !access.erpEnabled,
+              onText: access.registrationOff
+                  ? 'Students will see Connect to ERP when Registration mode is back on.'
+                  : 'Students can connect the ERP reader on desktop web.',
+              offText: 'Only admins see Connect to ERP on desktop web.',
+              confirmTitle: 'Turn off ERP checks for students?',
+              confirmMessage: 'Student checks stop and the button disappears. '
+                  'This leaves the Registration mode setting unchanged. Admins can still connect.',
+              subject: 'Student ERP access is',
+              setOff: ConfigService().setErpOff,
+            ),
+          ]);
+        },
+      );
+
   Widget _studentFeatures() => AdminSection(
         title: 'Student features',
-        subtitle: 'Turn one off for everyone if it causes trouble',
+        subtitle: 'Choose which features students can use',
         child: Column(
           spacing: AppDesign.spacingMd,
-          children: [_calendarLinksSection(), _aiAccessSection()],
+          children: [
+            _registrationSwitches(),
+            _calendarLinksSection(),
+            _aiAccessSection(),
+            const StudentFeatureSwitches(),
+          ],
         ),
       );
 

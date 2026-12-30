@@ -1,3 +1,4 @@
+import 'student_features.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../constants/app_constants.dart';
@@ -158,10 +159,14 @@ class ExamSeatingService {
 
   /// Awaitable so a reload can't read the on-disk copy before it's gone.
   Future<void> invalidateCache() async {
+    forgetAccount();
+    await _localCache.invalidate(_cacheKey);
+  }
+
+  void forgetAccount() {
     _generation++;
     _cachedExams = null;
     _cachedCampusId = null;
-    await _localCache.invalidate(_cacheKey);
   }
 
   CollectionReference<Map<String, dynamic>> get _collectionRef =>
@@ -176,6 +181,7 @@ class ExamSeatingService {
 
   Future<List<ExamSeating>> fetchAllExamSeating() async {
     final campusId = CampusService.campusId;
+    if (!StudentFeatures.instance.allows(StudentFeature.seating, campusId)) return [];
     if (_cachedExams != null && _cachedCampusId == campusId) {
       return _cachedExams!;
     }
@@ -204,7 +210,9 @@ class ExamSeatingService {
         return data;
       }).toList();
 
-      await _localCache.write(cacheKey, rawDocs, readAt: readAt);
+      if (generation == _generation) {
+        await _localCache.write(cacheKey, rawDocs, readAt: readAt);
+      }
       return _remember(campusId, generation, _parseRawDocs(rawDocs));
     } catch (e) {
       SecureLogger.error('EXAM_SEATING', 'Error fetching exam seating', e);
@@ -219,6 +227,7 @@ class ExamSeatingService {
     int generation,
     List<ExamSeating> exams,
   ) {
+    if (!StudentFeatures.instance.allows(StudentFeature.seating, campusId)) return [];
     if (campusId == CampusService.campusId && generation == _generation) {
       _cachedExams = exams;
       _cachedCampusId = campusId;
@@ -228,10 +237,12 @@ class ExamSeatingService {
 
   Future<ExamSeating?> getExamByCourseCode(String courseCode) async {
     try {
+      final campus = CampusService.campusId;
+      if (!StudentFeature.seating.enabled) return null;
       final docId = courseCodeToDocId(courseCode);
       final doc = await _collectionRef.doc(docId).read();
 
-      if (!doc.exists) return null;
+      if (!doc.exists || campus != CampusService.campusId || !StudentFeature.seating.enabled) return null;
 
       return ExamSeating.fromFirestore(doc);
     } catch (e) {

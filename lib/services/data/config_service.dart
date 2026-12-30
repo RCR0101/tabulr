@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../constants/app_constants.dart';
 import '../ui/secure_logger.dart';
 import 'local_cache_service.dart';
 import 'server_reads.dart';
+import 'student_features.dart';
 
 class ConfigService {
   static final ConfigService _instance = ConfigService._internal();
@@ -112,13 +114,40 @@ class ConfigService {
     await _localCache.write(_cacheKey, [_serialize()]);
   }
 
+  // Do not trust an uncommitted local write to enable either feature.
+  Stream<DocumentSnapshot<Map<String, dynamic>>> get studentSettings =>
+      _configRef.snapshots(includeMetadataChanges: true)
+          .where((doc) => !doc.metadata.hasPendingWrites);
+
+  Future<void> setRegistrationOff(bool off) =>
+      _setFeature('registration_off', off);
+
+  Future<void> setErpOff(bool off) =>
+      _setFeature('erp_enabled', !off);
+
+  Future<void> setStudentFeatureOff(StudentFeature feature, bool off, {String? campus}) {
+    if (!StudentFeatures.instance.confirmed) {
+      throw StateError('Reconnect to check the current settings first.');
+    }
+    return _setFeature(feature.field(campus), off);
+  }
+
+  Future<void> _setFeature(String field, bool value) async {
+    await _configRef.set({
+      field: value,
+      'updated_at': DateTime.now().toIso8601String(),
+    }, SetOptions(merge: true));
+  }
+
   bool get isMaintenance => _maintenance;
   String get maintenanceMessage => _maintenanceMessage.isNotEmpty
       ? _maintenanceMessage
       : 'Tabulr is temporarily down for maintenance. Please check back soon.';
 
-  DocumentReference<Map<String, dynamic>> get _configRef => FirebaseFirestore
-      .instance
+  @visibleForTesting
+  FirebaseFirestore? firestoreForTest;
+
+  DocumentReference<Map<String, dynamic>> get _configRef => (firestoreForTest ?? FirebaseFirestore.instance)
       .collection(FirestoreCollections.reference)
       .doc('app_config');
 
