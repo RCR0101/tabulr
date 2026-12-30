@@ -231,7 +231,27 @@ class PerformanceSheetParser {
             word.text.substring(4),
       );
     }
-    return words;
+    // Units and grade read as one word: "3.0B", "30B" and even "40cC".
+    return [
+      for (final w in words)
+        if (_unitsAndGrade.firstMatch(w.text) case final m?
+            when _gradeSeen(m.group(2)!) != null) ...[
+          (text: m.group(1)!, page: w.page, left: w.left, right: w.left + (w.right - w.left) * .5, y: w.y, height: w.height),
+          (text: _gradeSeen(m.group(2)!)!, page: w.page, left: w.left + (w.right - w.left) * .6, right: w.right, y: w.y, height: w.height),
+        ] else if (w.text.length < 4 && _gradeSeen(w.text) != null)
+          (text: _gradeSeen(w.text)!, page: w.page, left: w.left, right: w.right, y: w.y, height: w.height)
+        else
+          w,
+    ];
+  }
+
+  static final _unitsAndGrade = RegExp(r'^(\d{1,2}(?:\.\d)?)([A-Za-z€©]{1,3}-?)$');
+
+  /// The grade in a reading of it: a lone C comes out as "c", "cC" or "€".
+  static String? _gradeSeen(String text) {
+    var t = text.replaceAll(RegExp('[€©]'), 'C').toUpperCase();
+    if (t.length > 1 && t[0] == t[1]) t = t.substring(1);
+    return _validGrades.contains(t) ? t : null;
   }
 
   /// Reads the sheet by where the words sit. Paper size, scale and the order
@@ -374,6 +394,11 @@ class PerformanceSheetParser {
           rawName: raw, normalizedName: name, courses: found[h]!));
     }
 
+    final ungraded = [
+      for (final s in semesters)
+        for (final c in s.courses)
+          if (c.grade == null) c.courseCode,
+    ];
     return ParsedPerformanceSheet(
       studentId: studentId,
       studentName: studentName,
@@ -385,6 +410,8 @@ class PerformanceSheetParser {
           'That PDF does not look like a performance sheet. Import the one '
               'you downloaded from ERP.'
         else ...[
+          if (fromPicture && ungraded.isNotEmpty)
+            'No grade seen for ${ungraded.join(', ')}. If your sheet has one, add it after importing.',
           if (unread.isNotEmpty)
             'Could not read the grade for ${unread.join(', ')}. Add it yourself after importing.',
           if (homeless.isNotEmpty)

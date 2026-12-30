@@ -32,6 +32,8 @@ class PerformanceSheetPreviewDialog extends StatelessWidget {
     final printed = parsed.cgpa;
     final agrees = printed != null &&
         leftOut.isEmpty &&
+        // Leaving a grade out can still give the right answer by chance.
+        !(parsed.fromPicture && parsed.semesters.any((s) => s.courses.any((c) => c.grade == null))) &&
         ours.toStringAsFixed(2) == printed.toStringAsFixed(2);
     final doubt = !parsed.fromPicture || agrees
         ? null

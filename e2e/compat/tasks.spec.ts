@@ -262,9 +262,9 @@ async function picturePdf(browser: Browser) {
   const page = await browser.newPage({ viewport: { width: 612, height: 792 }, deviceScaleFactor: 3 });
   const row = (code: string, title: string, units: string, grade: string) =>
     `<tr><td>${code.replace(' ', '&nbsp; ')}<td>${title}<td align=right>${units}<td>${grade}<td></tr>`;
-  await page.setContent(`<body style="margin:20px;font:7.5px Arial"><h3 align=center>Performance Sheet</h3><p style="font-size:9px">Name: TEST STUDENT &emsp; CGPA: 9.00</p>
+  await page.setContent(`<body style="margin:20px;font:7.5px Arial"><h3 align=center>Performance Sheet</h3><p style="font-size:9px">Name: TEST STUDENT &emsp; CGPA: 8.33</p>
     <table border=1 style="border-collapse:collapse;font-size:7.5px;width:290px"><tr><th colspan=5>FIRST SEMESTER 2024-2025</tr>
-    ${row('CS F211', 'DATA STRUCTURES', '3.0', 'A-')}${row('CS F212', 'DATABASE SYSTEMS', '3.0', 'B')}${row('CS F241', 'MICROPROC & INTERFACING', '3.0', 'A')}</table>`);
+    ${row('CS F211', 'DATA STRUCTURES', '3.0', 'A-')}${row('CS F212', 'DATABASE SYSTEMS', '3.0', 'B')}${row('CS F241', 'MICROPROC & INTERFACING', '3.0', 'B')}</table>`);
   const jpeg = await page.screenshot({ type: 'jpeg', quality: 92 });
   await page.close();
   const draw = 'q 612 0 0 792 0 0 cm /I Do Q';
@@ -287,10 +287,10 @@ test('a performance sheet that is only a picture is read too, from the button in
   await tap(page, /^Import$/);
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap(page, /^Performance sheet/)]);
   await chooser.setFiles({ name: 'sheet.pdf', mimeType: 'application/pdf', buffer: await picturePdf(browser) });
-  await seen(page, /3 courses .*CGPA 9\.00/);
-  await seen(page, /^These grades work out to 9\.00, the same as on your sheet/);
+  await seen(page, /3 courses .*CGPA 8\.33/);
+  await seen(page, /^These grades work out to 8\.33, the same as on your sheet/);
   await tap(page, /^1-1/);
-  for (const row of [/^CS F211 .*A-$/, /^CS F212 .*B$/, /^CS F241 .*A$/]) await seen(page, row);
+  for (const row of [/^CS F211 .*A-$/, /^CS F212 .*B$/, /^CS F241 .*B$/]) await seen(page, row);
 });
 
 test('a semester plan is kept', async ({ page, browser, user }) => {
