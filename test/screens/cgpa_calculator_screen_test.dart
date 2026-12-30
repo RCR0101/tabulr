@@ -158,6 +158,44 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
   });
 
+  testWidgets('Save keeps every changed semester, not only the one on screen', (tester) async {
+    usePreviewSurface(tester, const Size(780, 1688));
+    final cgpa = MockCGPAService();
+    final saved = <String>[];
+    when(() => cgpa.listProfiles()).thenAnswer((_) async => const []);
+    when(() => cgpa.prefetch()).thenAnswer((_) async {});
+    when(() => cgpa.loadAllCGPAData()).thenAnswer((_) async => CGPAData(
+      semesters: {for (final s in ['1-1', '1-2']) s: _semester(s, ['A'])},
+    ));
+    when(() => cgpa.saveSemesterData(any(), any(), profileId: any(named: 'profileId')))
+        .thenAnswer((call) async {
+      saved.add(call.positionalArguments.first as String);
+      return true;
+    });
+    final controller = createTestController(cgpaService: cgpa);
+    CGPACalculatorScreen.controllerForTest = () => controller;
+    await tester.pumpWidget(const MaterialApp(home: CGPACalculatorScreen()));
+    await tester.pumpAndSettle();
+    controller.updateGrade('1-1', 0, 'B');
+    controller.updateGrade('1-2', 0, 'B');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(saved.toSet(), {'1-1', '1-2'});
+    expect(controller.hasUnsavedChanges, isFalse);
+
+    // Also with nothing to keep in the semester on screen.
+    saved.clear();
+    controller.updateGrade('1-1', 0, 'C');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(saved, contains('1-1'));
+    expect(controller.hasUnsavedChanges, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 30));
+  });
+
   testWidgets('a failed load can be retried, and a missing semester opens', (
     tester,
   ) async {

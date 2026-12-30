@@ -112,15 +112,15 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
       DrawerScreen.cgpaCalculator,
       () => [
         CommandPaletteEntry(
-          label: 'Grade Planner',
-          subtitle: 'Reach a target: the grades you need this semester',
+          label: 'Reach a target',
+          subtitle: 'The grades you need this semester',
           icon: Icons.calculate_outlined,
           category: CommandCategory.context,
           onSelect: _openTarget,
         ),
         CommandPaletteEntry(
-          label: 'CG Booster',
-          subtitle: 'Reach a target: which courses to retake',
+          label: 'Retakes',
+          subtitle: 'Which courses are worth taking again',
           icon: Icons.bolt_outlined,
           category: CommandCategory.context,
           onSelect: () => _openTarget(CgpaTargetTab.retakes),
@@ -391,12 +391,20 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
   Future<void> _saveSemester(String semesterName) async {
     final result = await _controller.saveSemester(semesterName);
+    // Save means everything changed, not just the semester on screen.
+    final others =
+        result != SemesterSaveResult.failed && _controller.hasUnsavedChanges;
+    final kept = !others || await _controller.saveAll();
     if (!mounted) return;
     switch (result) {
+      case SemesterSaveResult.saved || SemesterSaveResult.nothingToSave when !kept:
+        ToastService.showWarning('Some semesters could not be saved. Press Save again.');
       case SemesterSaveResult.saved:
-        ToastService.showSuccess('Semester saved');
+        ToastService.showSuccess(others ? 'All semesters saved' : 'Semester saved');
       case SemesterSaveResult.nothingToSave:
-        ToastService.showInfo('Nothing to save');
+        others
+            ? ToastService.showSuccess('All semesters saved')
+            : ToastService.showInfo('Nothing to save');
       case SemesterSaveResult.failed:
         ToastService.showWarning(
           'Couldn\'t reach your account, so these grades are saved on this '
