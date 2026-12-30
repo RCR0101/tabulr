@@ -127,7 +127,7 @@ class CGPAService {
       ];
     } catch (e) {
       SecureLogger.error('CGPA', 'Failed to list CGPA profiles', e);
-      return const [];
+      rethrow;
     }
   }
 

@@ -87,6 +87,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   bool _isLoading = true;
   bool _loadFailed = false;
   List<ArchivedSemester> _archivedSemesters = [];
+  bool _archivesFailed = false;
   bool _archivesExpanded = false;
   StreamSubscription<dynamic>? _authSub;
 
@@ -309,8 +310,14 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     if (!_authService.isAuthenticated) return;
     try {
       final semesters = await TimetableStorageService().getArchivedSemesters();
-      if (mounted) setState(() => _archivedSemesters = semesters);
+      if (mounted) {
+        setState(() {
+          _archivedSemesters = semesters;
+          _archivesFailed = false;
+        });
+      }
     } catch (e) {
+      if (mounted) setState(() => _archivesFailed = true);
       SecureLogger.warning('TIMETABLES', 'Failed to load archived semesters', {
         'error': e.toString(),
       });
@@ -865,7 +872,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final heading = Text(
-                        '$count saved ${count == 1 ? 'plan' : 'plans'}',
+                        _loadFailed ? 'Your plans' : '$count saved ${count == 1 ? 'plan' : 'plans'}',
                         style: Theme.of(
                           context,
                         ).textTheme.headlineSmall?.copyWith(
@@ -1105,6 +1112,12 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                 const SizedBox(height: 8),
                 _buildArchivedSection(),
               ],
+              if (_archivesFailed)
+                TextButton.icon(
+                  onPressed: _loadArchivedSemesters,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text("Couldn't load past semesters. Try again"),
+                ),
             ],
           ),
         ),

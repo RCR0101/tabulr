@@ -7,7 +7,6 @@ import '../models/timetable.dart';
 import '../models/timetable_stats.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/responsive_service.dart';
-import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/common/app_dropdown.dart';
@@ -38,6 +37,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
   Timetable? _first;
   Timetable? _second;
   bool _isLoading = true;
+  bool _loadFailed = false;
   bool _showSame = false;
 
   @override
@@ -68,11 +68,11 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _loadFailed = true;
+      });
       SecureLogger.error('UI', 'Error loading timetables', e);
-      ToastService.showError(
-        'Couldn\'t load your timetables. Check your connection and try again.',
-      );
     }
   }
 
@@ -240,6 +240,22 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
 
   Widget _body() {
     final (a, b) = (_first, _second);
+    if (_loadFailed) {
+      return EmptyStateWidget(
+        icon: Icons.cloud_off_outlined,
+        title: "Couldn't load your timetables",
+        subtitle: 'Check your connection, then try again.',
+        actionLabel: 'Try again',
+        actionIcon: Icons.refresh_rounded,
+        onAction: () {
+          setState(() {
+            _isLoading = true;
+            _loadFailed = false;
+          });
+          _load();
+        },
+      );
+    }
     if (_all.length < 2) {
       return const EmptyStateWidget(
         icon: Icons.compare_arrows_rounded,

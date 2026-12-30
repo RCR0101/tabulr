@@ -24,7 +24,7 @@ typedef LoadedDegreeAudit = ({
 /// The signed-in student's record against their degree, or null when their
 /// profile names no branch. Throws when either can't be read.
 Future<LoadedDegreeAudit?> loadDegreeAudit() async {
-  final profile = await ProfileService().load();
+  final profile = await ProfileService().loadOrThrow();
   final primary = profile.primaryBranch;
   if (primary == null || primary.isEmpty) return null;
   final batch = clampedStudentBatch();

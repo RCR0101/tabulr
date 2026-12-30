@@ -215,6 +215,7 @@ class CourseDataService {
 
         final allCourses = <Course>[];
         final rawDocs = <Map<String, dynamic>>[];
+        var unreadable = 0;
         DocumentSnapshot? lastDocument;
         bool hasMore = true;
 
@@ -240,7 +241,8 @@ class CourseDataService {
                 allCourses.add(course);
                 rawDocs.add({...data, _codeKey: code});
               } catch (e) {
-                // Skip unparseable course ${doc.id}
+                unreadable++;
+                SecureLogger.error('COURSES', 'Skipped ${doc.id}: could not be read', e);
               }
             }
             
@@ -254,7 +256,8 @@ class CourseDataService {
 
         // Persist so the next page load costs 1 read instead of a full scan.
         await _localCache.write(cacheKey, rawDocs, readAt: readAt);
-        unawaited(_publishBundle(currentCampus, version, rawDocs));
+        // Everyone reads the bundle, so never one with courses missing.
+        if (unreadable == 0) unawaited(_publishBundle(currentCampus, version, rawDocs));
 
         return finish(allCourses, version);
       } catch (e, stack) {

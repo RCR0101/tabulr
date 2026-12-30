@@ -11,6 +11,7 @@ import '../../models/course_announcement.dart';
 import 'auth_service.dart';
 import 'reputation_service.dart';
 import '../ui/secure_logger.dart';
+import 'server_reads.dart';
 import '../../constants/app_constants.dart';
 
 class CourseAnnouncementService {
@@ -72,7 +73,7 @@ class CourseAnnouncementService {
         .where('eventDate', isGreaterThanOrEqualTo: Timestamp.fromDate(cutoff))
         .orderBy('eventDate', descending: true)
         .limit(announcementFetchLimit)
-        .snapshots()
+        .live()
         .map((snapshot) => snapshot.docs
             .map((doc) => CourseAnnouncement.fromFirestore(doc))
             .toList());

@@ -30,7 +30,10 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
   }
 
   Future<void> _load() async {
-    final timetables = await TimetableStorageService().getArchivedTimetables(widget.semester.id);
+    List<Timetable>? timetables;
+    try {
+      timetables = await TimetableStorageService().getArchivedTimetables(widget.semester.id);
+    } catch (_) {} // The page says so.
     if (mounted) {
       setState(() {
         _timetables = timetables;
@@ -82,7 +85,19 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
                 child: const TimetableListSkeleton(count: 4),
               ),
             )
-          : _timetables == null || _timetables!.isEmpty
+          : _timetables == null
+              ? EmptyStateWidget(
+                  icon: Icons.cloud_off_outlined,
+                  title: "Couldn't load these timetables",
+                  subtitle: 'Check your connection, then try again.',
+                  actionLabel: 'Try again',
+                  actionIcon: Icons.refresh_rounded,
+                  onAction: () {
+                    setState(() => _isLoading = true);
+                    _load();
+                  },
+                )
+          : _timetables!.isEmpty
               ? const EmptyStateWidget(
                   icon: Icons.archive_outlined,
                   title: 'No archived timetables',

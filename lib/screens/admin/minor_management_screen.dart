@@ -45,7 +45,13 @@ class _MinorManagementScreenState extends State<MinorManagementScreen> {
   /// Held in state rather than a [FutureBuilder] so an inline status change can
   /// swap one row without flashing the whole list back to a spinner.
   Future<void> _load({bool force = false}) async {
-    final list = await _service.getMinors(forceRefresh: force);
+    List<MinorProgramme> list;
+    try {
+      list = await _service.getMinors(forceRefresh: force);
+    } catch (_) {
+      ToastService.showError("Couldn't load the minors. Try again.");
+      list = _service.cached;
+    }
     if (!mounted) return;
     setState(() => _minors = list);
   }

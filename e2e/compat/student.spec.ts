@@ -126,6 +126,9 @@ test('search, then Back', async ({ page, user }) => {
   await seen(page, /^CS F212/);
 });
 
+/** What a page says when there is nothing to show, which is untrue while the server can't be asked. */
+const NOTHING = /^No .*(yet|listed|found|published)$|^0 (saved|people)|You need two timetables|Set your branch first|once you have a timetable|^Nothing coming up/i;
+
 for (const [how, path] of [
   ...PAGES.map((p) => ['refuses', p]),
   ...PAGES.map((p) => ['never answers', p]),
@@ -143,6 +146,7 @@ for (const [how, path] of [
     });
     await open(page, `/${path}`, user);
     await page.waitForTimeout(how === 'refuses' ? 12_000 : 30_000);
+    if (!OUTSIDE.includes(path)) expect((await labels(page)).filter((l) => NOTHING.test(l))).toEqual([]);
     down = false;
     stuck.forEach((go) => go());
     // The connection is back: the page must load without a reload, by itself or

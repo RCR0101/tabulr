@@ -279,10 +279,9 @@ class TimetableService {
 
       return timetable;
     } catch (e) {
+      // A blank week here would look like a lost one.
       SecureLogger.error('TIMETABLE_SVC', 'Error loading timetable: $e');
-      final timetable = _emptyTimetable();
-      await _loadCoursesFromFirestore(timetable, readAt: readAt);
-      return timetable;
+      rethrow;
     }
   }
 

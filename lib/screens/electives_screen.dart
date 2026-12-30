@@ -39,7 +39,7 @@ import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_menu_choice.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/deferred_screen.dart';
-import '../widgets/common/inline_error_card.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/elective_course_list.dart';
 import '../widgets/error_dialog.dart';
@@ -312,7 +312,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       final catalog =
           widget.selectionLink?.availableCourses ??
           await _courseData.fetchCourses();
-      await ProfileService().load();
+      await ProfileService().loadOrThrow();
 
       if (!mounted || seq != _loadSeq) return;
       setState(() {
@@ -887,6 +887,16 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     final scheme = Theme.of(context).colorScheme;
     final state = _current;
 
+    if (_loadError.isNotEmpty) {
+      return EmptyStateWidget(
+        icon: Icons.cloud_off_outlined,
+        title: "Couldn't load the electives",
+        subtitle: _loadError,
+        actionLabel: 'Try again',
+        actionIcon: Icons.refresh_rounded,
+        onAction: _loadInitialData,
+      );
+    }
     if (_askForDegree) {
       return SetDegreePrompt(
         onReturn: () {
@@ -1249,8 +1259,6 @@ class _ElectivesScreenState extends State<ElectivesScreen>
               ? const CourseListSkeleton()
               : Column(
                 children: [
-                  if (_loadError.isNotEmpty)
-                    InlineErrorCard(message: _loadError),
                   AnimatedSwitcher(
                     duration: AppDesign.motionStandard,
                     switchInCurve: AppDesign.curveStandard,

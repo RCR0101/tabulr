@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/timetable.dart';
@@ -99,8 +101,9 @@ class TimetableStorageService {
       bool saved;
       try {
         saved = await send();
-      } on FirebaseException catch (e) {
-        if (e.code != 'unavailable') rethrow;
+      } catch (e) {
+        // A lost connection also comes back as errors with no code.
+        if (e is TimeoutException || (e is FirebaseException && e.code != 'unavailable')) rethrow;
         // One dropped request must not leave the save on this device only.
         await Future<void>.delayed(const Duration(milliseconds: 700));
         saved = await send();
@@ -350,7 +353,7 @@ class TimetableStorageService {
       }).toList();
     } catch (e) {
       SecureLogger.error('FIRESTORE', 'Failed to load archived semesters', e);
-      return [];
+      rethrow;
     }
   }
 
@@ -375,7 +378,7 @@ class TimetableStorageService {
           .toList();
     } catch (e) {
       SecureLogger.error('FIRESTORE', 'Failed to load archived timetables', e);
-      return [];
+      rethrow;
     }
   }
 }

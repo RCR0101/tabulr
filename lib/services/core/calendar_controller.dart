@@ -17,6 +17,7 @@ import '../data/course_announcement_service.dart';
 import '../data/course_data_service.dart';
 import '../data/exam_seating_service.dart';
 import '../data/profile_service.dart';
+import '../ui/secure_logger.dart';
 import 'timetable_service.dart';
 
 typedef CalendarData =
@@ -37,8 +38,9 @@ class CalendarSource {
     final (timetables, userData, exams, courses, prefs) =
         await (
           TimetableService().getAllTimetables(),
-          ExamSeatingService().loadUserData(),
-          ExamSeatingService().fetchAllExamSeating(),
+          ExamSeatingService().loadUserData().catchError((_) => null),
+          // The week matters more than the rooms.
+          ExamSeatingService().fetchAllExamSeating().catchError((_) => <ExamSeating>[]),
           CourseDataService().fetchCourses().catchError((_) => <Course>[]),
           id != null
               ? CalendarPrefsService().getPrefs(id)
@@ -257,6 +259,9 @@ class CalendarController extends ChangeNotifier {
         .listen((found) {
           announcements = found;
           notifyListeners();
+        }, onError: (Object e) {
+          // The week shows without them.
+          SecureLogger.warning('CALENDAR', 'No course updates', {'error': '$e'});
         });
   }
 

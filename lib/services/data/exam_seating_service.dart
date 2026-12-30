@@ -208,7 +208,7 @@ class ExamSeatingService {
       return _remember(campusId, generation, _parseRawDocs(rawDocs));
     } catch (e) {
       SecureLogger.error('EXAM_SEATING', 'Error fetching exam seating', e);
-      return [];
+      rethrow;
     }
   }
 
@@ -311,8 +311,9 @@ class ExamSeatingService {
 
       return ExamSeatingUserData.fromMap(data);
     } catch (e) {
+      // Saving over courses that were never read would lose them.
       SecureLogger.error('EXAM_SEATING', 'Error loading user data', e);
-      return null;
+      rethrow;
     }
   }
 }

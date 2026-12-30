@@ -77,7 +77,9 @@ class AcademicCalendarService {
       // The admin editor asks with force, and saves over whatever it was given.
       if (force) rethrow;
       final cached = await _localCache.read(_cacheKey(id));
-      final events = cached == null ? const <AcademicCalendarEvent>[] : _parse(cached);
+      // Not kept: the next to ask tries again.
+      if (cached == null) return const [];
+      final events = _parse(cached);
       _byCampus[id] = events;
       return events;
     }
@@ -89,8 +91,9 @@ class AcademicCalendarService {
       if (e is Map) {
         try {
           events.add(AcademicCalendarEvent.fromJson(Map<String, dynamic>.from(e)));
-        } catch (_) {
+        } catch (e) {
           // Skip a malformed row rather than failing the whole calendar.
+          SecureLogger.warning('ACADEMIC_CALENDAR', 'Skipped a date that could not be read', {'error': '$e'});
         }
       }
     }

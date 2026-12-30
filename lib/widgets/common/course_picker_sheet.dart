@@ -130,13 +130,19 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
                   ? const GenericListSkeleton(count: 5)
                   : visible.isEmpty
                       ? EmptyStateWidget(
-                          icon: Icons.search_off,
+                          icon: _all.isEmpty ? Icons.cloud_off_outlined : Icons.search_off,
                           title: _all.isEmpty
-                              ? 'Catalogue unavailable'
+                              ? "Couldn't load the courses"
                               : 'No course matches "$_query"',
                           subtitle: _all.isEmpty
-                              ? 'The course master has not loaded for this campus.'
+                              ? 'Check your connection, then try again.'
                               : 'Try a code like CS F320.',
+                          actionLabel: _all.isEmpty ? 'Try again' : null,
+                          actionIcon: Icons.refresh_rounded,
+                          onAction: () {
+                            setState(() => _loading = true);
+                            _load();
+                          },
                         )
                       : ListView.builder(
                           itemCount: visible.length,

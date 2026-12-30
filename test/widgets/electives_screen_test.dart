@@ -49,6 +49,7 @@ void main() {
     testWidgets('shows one tab per pool under a single title', (tester) async {
       await tester.pumpWidget(host());
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1)); // the page's entrance
 
       expect(find.text('Electives'), findsWidgets);
       expect(find.byType(Tab), findsNWidgets(ElectivePool.values.length));
@@ -61,6 +62,7 @@ void main() {
     testWidgets('opens on the requested pool', (tester) async {
       await tester.pumpWidget(host(initial: ElectivePool.open));
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1)); // the page's entrance
 
       final controller = DefaultTabController.maybeOf(
               tester.element(find.byType(TabBar))) ??
@@ -71,6 +73,7 @@ void main() {
     testWidgets('defaults to Discipline', (tester) async {
       await tester.pumpWidget(host());
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1)); // the page's entrance
 
       final controller = tester.widget<TabBar>(find.byType(TabBar)).controller;
       expect(controller!.index, ElectivePool.discipline.index);
@@ -89,6 +92,7 @@ void main() {
       });
       await tester.pumpWidget(const MaterialApp(home: ElectivesScreen()));
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1)); // the page's entrance
     }
 
     testWidgets('no overflow on a 320 px phone', (tester) async {

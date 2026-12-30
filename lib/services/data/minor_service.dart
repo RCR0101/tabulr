@@ -89,7 +89,8 @@ class MinorService {
       return await keep(minors);
     } catch (e) {
       SecureLogger.error('MINORS', 'Failed to load minors', e);
-      return _cache ?? const [];
+      if (_cache case final cached?) return cached;
+      rethrow;
     }
   }
 

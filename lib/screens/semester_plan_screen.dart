@@ -12,6 +12,7 @@ import '../services/core/degree_auditor.dart';
 
 import '../models/academic_record.dart';
 import '../models/course_history.dart';
+import '../models/minor_programme.dart';
 import '../models/prerequisite.dart';
 import '../repositories/prerequisites_repository.dart';
 import '../services/core/degree_audit_loader.dart';
@@ -132,7 +133,7 @@ class _SemesterPlanState extends State<_CampusPlan> {
     final campus = CampusService.campusId;
     final minors = MinorService().getMinors().then(
       (all) => all.where((m) => m.offeredAt(campus)).toList(),
-    );
+    ).catchError((_) => <MinorProgramme>[]);
     final result = await Navigator.push(
       context,
       MaterialPageRoute<ScenarioResult>(

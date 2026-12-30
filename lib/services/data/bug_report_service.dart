@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../constants/app_constants.dart';
 import '../../models/bug_report.dart';
 import '../ui/secure_logger.dart';
+import 'server_reads.dart';
 import 'auth_service.dart';
 
 /// Reads and writes `bug_reports`. firestore.rules limits users to their own
@@ -66,7 +67,7 @@ class BugReportService {
         .where('authorUid', isEqualTo: uid)
         .orderBy('createdAt', descending: true)
         .limit(maxFetch)
-        .snapshots()
+        .live()
         .map((snap) => snap.docs.map(BugReport.fromFirestore).toList());
   }
 

@@ -158,7 +158,9 @@ class _MinorsScreenState extends State<MinorsScreen> {
       _future = _service.getMinors(forceRefresh: true);
     });
     _loadRecord();
-    await _future;
+    try {
+      await _future;
+    } catch (_) {} // The page says so.
   }
 
   @override
@@ -190,6 +192,16 @@ class _MinorsScreenState extends State<MinorsScreen> {
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const TimetableListSkeleton();
+              }
+              if (snapshot.hasError) {
+                return EmptyStateWidget(
+                  icon: Icons.cloud_off_outlined,
+                  title: "Couldn't load the minors",
+                  subtitle: 'Check your connection, then try again.',
+                  actionLabel: 'Try again',
+                  actionIcon: Icons.refresh_rounded,
+                  onAction: _refresh,
+                );
               }
               final all = snapshot.data ?? const <MinorProgramme>[];
               if (all.isEmpty) {

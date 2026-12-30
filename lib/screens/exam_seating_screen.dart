@@ -9,6 +9,7 @@ import '../services/data/courses_master_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/responsive_service.dart';
@@ -76,6 +77,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
   /// The ID [_searchResults] were looked up for. Rooms belong to that ID only.
   String? _searchedId;
   bool _isLoading = true;
+  bool _loadFailed = false;
   bool _isSaving = false;
   bool _idListenerAttached = false;
   List<String> _savedCodes = const [];
@@ -172,12 +174,26 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
     final campus = CampusService.currentCampus;
     final newCampus = _loadedCampus != null && _loadedCampus != campus;
     _loadedCampus = campus;
-    setState(() => _isLoading = true);
-    final exams = await _examService.fetchAllExamSeating();
+    setState(() {
+      _isLoading = true;
+      _loadFailed = false;
+    });
+    final List<ExamSeating> exams;
+    final ExamSeatingUserData? savedData;
+    try {
+      exams = await _examService.fetchAllExamSeating();
+      savedData = firstLoad ? await _examService.loadUserData() : null;
+    } catch (_) {
+      if (!mounted || _loadedCampus != campus) return;
+      setState(() {
+        _isLoading = false;
+        _loadFailed = true;
+      });
+      return;
+    }
     // Titles resolve from the catalogue on read; make sure it's there.
     await CoursesMasterService().loadForCampus().catchError((_) {});
 
-    final savedData = firstLoad ? await _examService.loadUserData() : null;
     final profile = await ProfileService().load();
 
     // A newer load, for the campus they have switched to since, will finish.
@@ -420,6 +436,19 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> {
       return Scaffold(
         appBar: AppDesign.appBar(context, title: 'Exam Seating'),
         body: const CourseListSkeleton(),
+      );
+    }
+    if (_loadFailed) {
+      return Scaffold(
+        appBar: AppDesign.appBar(context, title: 'Exam Seating'),
+        body: EmptyStateWidget(
+          icon: Icons.cloud_off_outlined,
+          title: "Couldn't load the exam rooms",
+          subtitle: 'Check your connection, then try again.',
+          actionLabel: 'Try again',
+          actionIcon: Icons.refresh_rounded,
+          onAction: _loadExamData,
+        ),
       );
     }
 

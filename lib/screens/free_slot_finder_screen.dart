@@ -85,6 +85,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
   List<Timetable> _myTimetables = [];
   final List<_SlotSource> _sources = [];
   bool _isLoading = true;
+  bool _loadFailed = false;
 
   // Selection state
   int? _selDayIdx;
@@ -165,12 +166,15 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
       setState(() {
         _myTimetables = timetables;
         _isLoading = false;
+        _loadFailed = false;
       });
       if (mine != null && mine.selectedSections.isNotEmpty) _addMyTimetable(mine);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
-      ToastService.showError('Error loading timetables');
+      setState(() {
+        _isLoading = false;
+        _loadFailed = true;
+      });
     }
   }
 
@@ -708,12 +712,16 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> {
           Icon(Icons.group, size: 48, color: scheme.onSurface.withValues(alpha: 0.2)),
           const SizedBox(height: 12),
           Text(
-            _myTimetables.isEmpty
+            _loadFailed
+                ? "Couldn't load your timetables. Check your connection, then try again."
+                : _myTimetables.isEmpty
                 ? 'Your own free hours show here once you have a timetable'
                 : 'Tap one of your timetables to see your own free hours',
             style: TextStyle(color: scheme.onSurfaceVariant),
             textAlign: TextAlign.center,
           ),
+          if (_loadFailed)
+            TextButton(onPressed: _loadTimetables, child: const Text('Try again')),
         ],
       ),
     );

@@ -16,6 +16,13 @@ extension ServerQuery<T> on Query<T> {
     if (snap.metadata.isFromCache) OfflineAnswers.last = DateTime.now();
     return snap;
   });
+
+  /// [snapshots], which answers "nothing" too while the server is out of reach.
+  /// Metadata changes are asked for, or "nothing" once it is back goes untold.
+  Stream<QuerySnapshot<T>> live() => snapshots(includeMetadataChanges: true).map((snap) {
+    if (snap.docs.isEmpty && snap.metadata.isFromCache) throw const Unreachable();
+    return snap;
+  });
 }
 
 extension ServerDocument<T> on DocumentReference<T> {

@@ -70,6 +70,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
   List<CourseAnnouncement> _announcements = [];
   bool _isLoading = true;
   bool _loadFailed = false;
+  bool _updatesFailed = false;
   bool _showExpired = false;
   StreamSubscription? _announcementsSub;
   StreamSubscription? _repSub;
@@ -215,12 +216,15 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
               _allAnnouncements = announcements;
               _applyFilter();
               _isLoading = false;
+              _updatesFailed = false;
             });
             _loadUserStates(announcements);
           },
           onError: (e) {
-            setState(() => _isLoading = false);
-            ToastService.showError('Couldn\'t load announcements');
+            setState(() {
+              _isLoading = false;
+              _updatesFailed = true;
+            });
           },
         );
   }
@@ -713,6 +717,15 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> {
         icon: Icons.class_outlined,
         title: 'This timetable is empty',
         subtitle: 'Add courses to it to see their updates.',
+      );
+    }
+    if (_announcements.isEmpty && _updatesFailed) {
+      return EmptyStateWidget(
+        icon: Icons.cloud_off_outlined,
+        title: "Couldn't load the updates",
+        subtitle: 'Check your connection and try again.',
+        actionLabel: 'Try again',
+        onAction: _loadTimetables,
       );
     }
     if (_announcements.isEmpty) {

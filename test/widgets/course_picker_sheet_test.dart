@@ -168,7 +168,8 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Catalogue unavailable'), findsOneWidget);
+      expect(find.text("Couldn't load the courses"), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
     });
   });
 }

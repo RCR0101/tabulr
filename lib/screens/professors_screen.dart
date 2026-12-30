@@ -404,7 +404,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (mobile) _campusSelector(),
-              Text(
+              if (_directory.error == null || count > 0) Text(
                 '$count ${count == 1 ? 'person' : 'people'}',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
