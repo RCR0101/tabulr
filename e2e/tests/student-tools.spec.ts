@@ -47,6 +47,10 @@ test('an opted-in offline copy is rendered as text and can be erased', async ({ 
   await page.goto('/calendar', {waitUntil:'commit'});
   await expect(page.getByText('CS F211 · L2')).toBeVisible();
   await expect(page.locator('#week b')).toHaveCount(0);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByText('Forget offline copy').click();
+  await expect(page.getByText('Forget offline copy')).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
   await page.getByText('Forget offline copy').click();
   await expect(page.locator('#week')).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem('tabulr.offline.week.v1'))).toBeNull();

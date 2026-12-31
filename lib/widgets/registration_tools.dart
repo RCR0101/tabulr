@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../models/course.dart';
+import '../services/data/section_availability.dart';
 import '../models/timetable.dart';
 import '../services/core/registration.dart';
-import '../services/ui/toast_service.dart';
 import 'common/app_dialog.dart';
 import '../utils/course_search.dart';
 import 'common/app_search_field.dart';
+
+export 'registration_review.dart' show reviewRegistration;
 
 typedef Backups = ({List<String> sections, List<String> courses});
 
@@ -16,16 +18,20 @@ Future<Backups?> editFallbacks(
   Registration session,
   SelectedSection item, {
   Set<String> shortlist = const {},
+  SectionAvailability? availability,
 }) => AppDialog.panel<Backups>(
   context: context,
   title: 'Backups · ${Registration.id(item)}',
   maxWidth: 560,
   maxHeight: 640,
-  builder: (_) => _BackupEditor(session, item, shortlist),
+  builder: (_) => availability == null ? _BackupEditor(session, item, shortlist, const {}) :
+    ListenableBuilder(listenable: availability,
+        builder: (_, _) => _BackupEditor(session, item, shortlist, availability.labels)),
 );
 
 class _BackupEditor extends StatefulWidget {
-  const _BackupEditor(this.session, this.item, this.shortlist);
+  const _BackupEditor(this.session, this.item, this.shortlist, this.availability);
+  final Map<String,String> availability;
   final Registration session;
   final SelectedSection item;
   final Set<String> shortlist;
@@ -106,7 +112,11 @@ class _BackupEditorState extends State<_BackupEditor> {
       courses,
       code,
       title: [code, if (_byCode[code] case final c?) c.courseTitle].join(' · '),
-      subtitle: swap.plan == null ? swap.why! : 'Fits · ${swap.detail}',
+      subtitle: [
+        swap.plan == null ? swap.why! : 'Fits · ${swap.detail}',
+        for (final s in swap.taken)
+          if (widget.availability[Registration.id(s)] case final label?) '${s.sectionId} · $label',
+      ].join('\n'),
     );
   }
 
@@ -146,6 +156,7 @@ class _BackupEditorState extends State<_BackupEditor> {
                   subtitle: [
                     TimeSlotInfo.compactSchedule(section.schedule),
                     section.instructor,
+                    if (widget.availability['${item.courseCode} ${section.sectionId}'] case final label?) label,
                   ].where((s) => s.isNotEmpty).join(' · '),
                 ),
               heading('Other courses, if no section is left'),
@@ -153,7 +164,7 @@ class _BackupEditorState extends State<_BackupEditor> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
                 child: AppSearchField(
-                  hint: 'Add a course by code or name',
+                  hint: 'Course code or name',
                   dense: true,
                   onChanged: (q) => setState(() => _query = q),
                 ),
@@ -198,7 +209,8 @@ class _BackupEditorState extends State<_BackupEditor> {
 /// The student's own backups for each full section, in their order. Without
 /// [onSwap] it only shows what would work.
 class HotSwapList extends StatelessWidget {
-  const HotSwapList(this.swaps, {super.key, this.onSwap});
+  const HotSwapList(this.swaps, {super.key, this.onSwap, this.availability = const {}});
+  final Map<String,String> availability;
   final Map<String, List<HotSwap>> swaps;
   final void Function(String id, HotSwap swap)? onSwap;
 
@@ -228,6 +240,9 @@ class HotSwapList extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(swap.label, style: theme.textTheme.titleSmall),
+                          for (final s in swap.taken)
+                            if (availability[Registration.id(s)] case final label?)
+                              Text('${s.sectionId} · $label', style: theme.textTheme.labelMedium),
                           if (swap.detail.isNotEmpty)
                             Text(
                               swap.detail,
@@ -264,50 +279,4 @@ class HotSwapList extends StatelessWidget {
       ],
     );
   }
-}
-
-Future<void> reviewRegistration(BuildContext context, Registration session) {
-  final groups = session.comparison;
-  final swaps = session.swaps;
-  final report = [
-    session.week.name,
-    '${session.locked.length} / ${session.active.length} selected',
-    ...swaps,
-    for (final e in groups.entries)
-      if (e.value.isNotEmpty) '${e.key} · ${e.value.join(", ")}',
-  ].join('\n');
-  return AppDialog.adaptive<void>(
-    context: context,
-    title: 'Review selection',
-    subtitle:
-        'Compare your Selected marks with the starting plan. Verify these against ERP.',
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (swaps.isNotEmpty) ...[
-          Text(
-            'Changed sections',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          for (final swap in swaps) Text(swap),
-          const Divider(),
-        ],
-        for (final e in groups.entries)
-          if (e.value.isNotEmpty) ...[
-            Text(
-              '${e.key} · ${e.value.length}',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            SelectableText(e.value.join('   ·   ')),
-            const SizedBox(height: 12),
-          ],
-        TextButton.icon(
-          onPressed: () => ToastService.copy(report, 'Copied selection review'),
-          icon: const Icon(Icons.copy),
-          label: const Text('Copy review'),
-        ),
-      ],
-    ),
-  );
 }

@@ -272,10 +272,11 @@ class Registration {
   }
 
   /// Match by component, never pair unrelated courses or guess a missing type.
-  List<String> get swaps {
-    final result = <String>[];
+  Map<String, String> get previousSections {
+    final result = <String, String>{};
+    final selected = locked;
     for (final item in week.selectedSections) {
-      if (!locked.contains(id(item)) || original.contains(id(item))) continue;
+      if (!selected.contains(id(item)) || original.contains(id(item))) continue;
       final sections =
           week.availableCourses
               .where((c) => c.courseCode == item.courseCode)
@@ -288,12 +289,19 @@ class Registration {
             original.contains('${item.courseCode} ${s.sectionId}'),
       );
       if (previous.length == 1) {
-        result.add(
-          '${item.courseCode} · ${previous.single.sectionId} → ${item.sectionId}',
-        );
+        result[id(item)] = previous.single.sectionId;
       }
     }
     return result;
+  }
+
+  List<String> get swaps {
+    final previous = previousSections;
+    return [
+      for (final item in week.selectedSections)
+        if (previous[id(item)] case final from?)
+          '${item.courseCode} · $from → ${item.sectionId}',
+    ];
   }
 
   Map<String, Set<String>> get comparison => {
@@ -352,6 +360,7 @@ class Registration {
     required Map<String, String> theme,
     List<SelectedSection>? ordered,
     Map<String, String> recovery = const {},
+    Map<String, String> availability = const {},
     Map<String, HotSwap> swaps = const {},
   }) {
     final courses = {for (final c in week.availableCourses) c.courseCode: c};
@@ -364,6 +373,7 @@ class Registration {
       'rows': [
         for (final s in ordered ?? courseGroups().values.expand((group) => group))
           {
+            if (availability[id(s)] case final label?) 'availability': label,
             if (recovery[id(s)] case final hint?) 'recovery': hint,
             if (swaps[id(s)] case final swap?)
               'swap': {

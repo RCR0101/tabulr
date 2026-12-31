@@ -15,7 +15,6 @@ import '../services/data/profile_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
-import 'common/app_tab_bar.dart';
 import 'common/app_button.dart';
 import 'common/app_search_field.dart';
 import 'common/empty_state_widget.dart';
@@ -342,22 +341,27 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                 ],
               );
             }
-            return DefaultTabController(
-              length: 2,
-              child: Column(
-                children: [
-                  AppTabBar(
-                    tabs: [
-                      const Tab(text: 'Options'),
-                      Tab(text: _plan == null ? 'My week' : 'New week'),
-                    ],
+            final count = (_plan?.newSections ?? _before).map((s) => s.courseCode).toSet().length;
+            return Column(
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      setState(() { _preview = !_preview; _beforeVisible = false; });
+                    },
+                    icon: Icon(_preview ? Icons.arrow_back : Icons.calendar_view_week_rounded, size: 18),
+                    label: Text(_preview ? 'Back to options' : 'Week preview · $count'),
                   ),
-                  Expanded(
-                    child: TabBarView(children: [_buildChoices(), _buildWeek()]),
-                  ),
-                  if (_plan != null) _buildApplyBar(),
-                ],
-              ),
+                ),
+                Expanded(child: IndexedStack(
+                  index: _preview ? 1 : 0,
+                  sizing: StackFit.expand,
+                  children: [_buildChoices(), if (_preview) _buildWeek()],
+                )),
+                if (_plan != null) _buildApplyBar(),
+              ],
             );
           },
         ),
@@ -390,6 +394,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
   }
 
   bool _beforeVisible = false;
+  bool _preview = false;
   Widget _buildWeek() {
     final sections = _beforeVisible ? _before : _plan?.newSections ?? _before;
     return Column(
@@ -472,6 +477,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
         subtitle: 'None of your courses has sections to choose from.',
       );
     }
+    final palette = CoursePalette.comparison(context, _before);
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -499,6 +505,8 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
               padding: const EdgeInsets.only(bottom: 8),
               child: TabulrSurface(
                 child: ListTile(
+                  minLeadingWidth: 3,
+                  leading: Container(width: 3, height: 40, color: palette.colorFor(code)),
                   title: Text(course.courseTitle),
                   subtitle: Text(
                     [
@@ -533,11 +541,13 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
           ),
         ),
         const SizedBox(height: 12),
+        Text('Change section or course?', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 4),
         SegmentedButton<_Mode>(
           showSelectedIcon: false,
           segments: const [
-            ButtonSegment(value: _Mode.section, label: Text('Section is full')),
-            ButtonSegment(value: _Mode.course, label: Text('Swap the course')),
+            ButtonSegment(value: _Mode.section, label: Text('Section')),
+            ButtonSegment(value: _Mode.course, label: Text('Course')),
           ],
           selected: {_mode},
           onSelectionChanged: (s) => _setMode(s.first),
@@ -818,17 +828,17 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
                           '${c.toSectionId}${_when(plan, c)}',
                           AppDesign.warning(context),
                         ),
-                    for (final c in plan.changes.where((c) => c.instructorChanged))
-                      _note(
-                        Icons.person_outline,
-                        '${c.courseCode} · ${c.fromInstructor} → ${c.toInstructor}',
-                        AppDesign.muted(context),
-                      ),
                     for (final day in plan.lostFreeDays)
                       _note(
                         Icons.event_busy_outlined,
                         '${getDayName(day)} is no longer free',
                         AppDesign.warning(context),
+                      ),
+                    for (final c in plan.changes.where((c) => c.instructorChanged))
+                      _note(
+                        Icons.person_outline,
+                        '${c.courseCode} · ${c.fromInstructor} → ${c.toInstructor}',
+                        AppDesign.muted(context),
                       ),
                   ],
                 ),
@@ -891,7 +901,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
             if (_mode == _Mode.section)
               TextButton(
                 onPressed: () => _markFull(section.sectionId, true),
-                child: const Text('Full too'),
+                child: const Text('Mark full'),
               ),
           ]),
         ],

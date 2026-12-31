@@ -82,7 +82,7 @@ void main() {
     };
   }
 
-  testWidgets('a full section lists what works, and "Full too" rules one out',
+  testWidgets('a full section lists what works, and "Mark full" rules one out',
       (tester) async {
     usePreviewSurface(tester, const Size(2600, 3000));
     List<SelectedSection>? applied;
@@ -106,7 +106,7 @@ void main() {
     expect(find.text('Nothing else moves'), findsOneWidget);
     expect(find.textContaining('Also moves PHY F213 L1 to L2'), findsOneWidget);
 
-    await tester.tap(find.text('Full too').first);
+    await tester.tap(find.text('Mark full').first);
     await tester.pumpAndSettle();
     expect(find.text('Also full: T2'), findsOneWidget);
     expect(find.text('Nothing else moves'), findsNothing);
@@ -206,7 +206,7 @@ void main() {
     await open(tester)();
     await tester.tap(find.text('Data Structures and Algorithms').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Swap the course'));
+    await tester.tap(find.text('Course'));
     await tester.pumpAndSettle();
     expect(find.text('Fits your week'), findsOneWidget);
     expect(
@@ -229,12 +229,12 @@ void main() {
                 : ThemeService().getLightThemeData(AppTheme.tabulr))();
         await tester.tap(find.text('Data Structures and Algorithms').first);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Section is full'));
+        await tester.tap(find.text('Section'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Tutorial T1'));
         await tester.pumpAndSettle();
         await capturePreview(tester, 'quick_replace_section_${kind}_$name');
-        await tester.tap(find.text('Swap the course'));
+        await tester.tap(find.text('Course'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('General Biology'));
         await tester.pumpAndSettle();

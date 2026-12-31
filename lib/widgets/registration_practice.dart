@@ -15,7 +15,10 @@ import 'registration_tools.dart';
 import 'week_print.dart';
 
 /// True when they went on to choose backups.
-Future<bool> practiseRegistration(BuildContext context, Registration source) async =>
+Future<bool> practiseRegistration(
+  BuildContext context,
+  Registration source,
+) async =>
     await AppDialog.panel<bool>(
       context: context,
       title: 'Practise registration',
@@ -25,9 +28,7 @@ Future<bool> practiseRegistration(BuildContext context, Registration source) asy
     ) ??
     false;
 
-/// Getting ready for the day. A newcomer is asked to practise, then to choose
-/// backups; in the page and never over it, since some will first open it with
-/// the clock running.
+/// Keep preparation tools in place throughout registration.
 class RegistrationPrepare extends StatelessWidget {
   const RegistrationPrepare(this.session, {super.key, required this.onBackups});
   final Registration session;
@@ -57,77 +58,55 @@ class RegistrationPrepare extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: UserSettingsService(),
-    builder: (context, _) {
-      Widget tool(IconData icon, String label, VoidCallback? run) => TextButton.icon(
-        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
-        onPressed: run,
-        icon: Icon(icon, size: 18),
-        label: Text(label),
-      );
-      final usual = Wrap(
-        children: [
-          tool(Icons.sports_esports_outlined, 'Practise', () => _practise(context)),
-          tool(Icons.low_priority_rounded, 'Backups', onBackups == null ? null : _backups),
-          tool(Icons.fact_check_outlined, 'Review', () => reviewRegistration(context, session)),
-        ],
-      );
-      final settings = UserSettingsService();
-      final practised = settings.isTutorialCompleted(TutorialSections.registration);
-      final hasBackups = session.fallbacks.values.any((b) => b.isNotEmpty) ||
-          session.week.selectedSections.any(
-            (s) => session.courseBackups[s.courseCode]?.isNotEmpty ?? false,
-          );
-      if (!settings.isReady ||
-          practised &&
-              (hasBackups || settings.isTutorialCompleted(TutorialSections.backups))) {
-        return usual;
-      }
-      final theme = Theme.of(context);
-      final intro = Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  practised ? 'No backups yet' : 'First time here?',
-                  style: theme.textTheme.titleSmall,
-                ),
-                Text(
-                  practised
-                      ? 'Choose what to take if one fills up.'
-                      : 'Take a one-minute practice run.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final icons =
+          box.maxWidth >= 305 * MediaQuery.textScalerOf(context).scale(1);
+      Widget tool(
+        IconData icon,
+        String label,
+        VoidCallback? run,
+        String hint,
+      ) => Tooltip(
+        message: hint,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minimumSize: const Size(0, 40),
           ),
-          FilledButton.tonal(
-            onPressed: practised
-                ? onBackups == null ? null : _backups
-                : () => _practise(context),
-            child: Text(practised ? 'Choose' : 'Practise'),
+          onPressed: run,
+          icon: icons ? Icon(icon, size: 17) : null,
+          label: Text(label),
+        ),
+      );
+      return Wrap(
+        children: [
+          tool(
+            Icons.sports_esports_outlined,
+            'Practise',
+            () => _practise(context),
+            'Take a one-minute practice run without changing this plan.',
           ),
-          IconButton(
-            tooltip: 'Not now',
-            onPressed: () => _seen(_all),
-            icon: const Icon(Icons.close_rounded, size: 20),
+          tool(
+            Icons.low_priority_rounded,
+            'Backups',
+            onBackups == null ? null : _backups,
+            'Choose what to take if a section fills up.',
+          ),
+          tool(
+            Icons.fact_check_outlined,
+            'Review',
+            () => reviewRegistration(context, session),
+            'Review your registration marks',
           ),
         ],
-      );
-      // As tall as both, or the first real mark would move the buttons below.
-      return IndexedStack(
-        alignment: AlignmentDirectional.centerStart,
-        index: session.locked.isEmpty && session.blocked.isEmpty ? 0 : 1,
-        children: [intro, usual],
       );
     },
   );
 }
 
-typedef _Way = ({String title, String detail, bool yours, List<SelectedSection> week});
+typedef _Way =
+    ({String title, String detail, bool yours, List<SelectedSection> week});
 
 /// Registration day, one section at a time. An isolated copy: no editor
 /// commands, storage writes or companion updates.
@@ -145,16 +124,21 @@ class _PracticeState extends State<RegistrationPractice> {
   final _left = <String>[];
   int _swapped = 0;
 
-  Registration _fresh() => widget.source.practice()
-    ..registered.clear()
-    ..closed.clear();
+  Registration _fresh() =>
+      widget.source.practice()
+        ..registered.clear()
+        ..closed.clear();
 
   List<SelectedSection> get _rows => _trial.week.selectedSections;
 
   /// A full section comes first: it is what needs dealing with.
   SelectedSection? get _now =>
-      _rows.where((s) => _trial.blocked.contains(Registration.id(s))).firstOrNull ??
-      _rows.where((s) => _trial.status(Registration.id(s)) == 'open').firstOrNull;
+      _rows
+          .where((s) => _trial.blocked.contains(Registration.id(s)))
+          .firstOrNull ??
+      _rows
+          .where((s) => _trial.status(Registration.id(s)) == 'open')
+          .firstOrNull;
 
   void _restart() => setState(() {
     _trial = _fresh();
@@ -173,7 +157,10 @@ class _PracticeState extends State<RegistrationPractice> {
   /// What to do about [item] being full, the student's own backups first.
   List<_Way> _ways(SelectedSection item) {
     final id = Registration.id(item);
-    final own = [for (final s in _trial.hotSwaps(id)) if (s.plan != null) s];
+    final own = [
+      for (final s in _trial.hotSwaps(id))
+        if (s.plan != null) s,
+    ];
     String alsoMoves(Iterable<String> moved) =>
         moved.isEmpty ? 'Nothing else moves' : 'Also moves ${moved.join(', ')}';
     return [
@@ -185,17 +172,26 @@ class _PracticeState extends State<RegistrationPractice> {
           week: s.plan!.newSections,
         ),
       for (final plan in _trial.options())
-        if (plan.changes.where((c) => c.requested).firstOrNull case final change?
+        if (plan.changes.where((c) => c.requested).firstOrNull
+            case final change?
             when !own.any((s) => s.section == change.toSectionId))
           (
             title: 'Take ${change.toSectionId}',
             detail: [
-              if (plan.newSections.where((s) =>
-                      s.courseCode == change.courseCode &&
-                      s.sectionId == change.toSectionId).firstOrNull
+              if (plan.newSections
+                      .where(
+                        (s) =>
+                            s.courseCode == change.courseCode &&
+                            s.sectionId == change.toSectionId,
+                      )
+                      .firstOrNull
                   case final to?)
                 TimeSlotInfo.compactSchedule(to.section.schedule),
-              alsoMoves(plan.collateralChanges.map((c) => '${c.courseCode} to ${c.toSectionId}')),
+              alsoMoves(
+                plan.collateralChanges.map(
+                  (c) => '${c.courseCode} to ${c.toSectionId}',
+                ),
+              ),
             ].join(' · '),
             yours: false,
             week: plan.newSections,
@@ -209,68 +205,85 @@ class _PracticeState extends State<RegistrationPractice> {
     final full = item != null && _trial.blocked.isNotEmpty;
     return GuidedSteps(
       progress: _progress(context, item),
-      progressLabel: '${_trial.locked.length} of ${_rows.length + _left.length} selected',
+      progressLabel:
+          '${_trial.locked.length} of ${_rows.length + _left.length} selected',
       step: (item == null ? '' : Registration.id(item), full),
-      actions: item == null
+      actions:
+          item == null
               ? StepButtons(
-                  AppButton(label: 'Practise again', variant: AppButtonVariant.secondary, expand: true, onTap: _restart),
-                  AppButton(
-                    label: 'Choose backups',
-                    expand: true,
-                    onTap: () => Navigator.pop(context, true),
-                  ),
-                )
+                AppButton(
+                  label: 'Practise again',
+                  variant: AppButtonVariant.secondary,
+                  expand: true,
+                  onTap: _restart,
+                ),
+                AppButton(
+                  label: 'Choose backups',
+                  expand: true,
+                  onTap: () => Navigator.pop(context, true),
+                ),
+              )
               : full
               ? StepButtons(
-                  AppButton(
-                    label: 'Go back',
-                    variant: AppButtonVariant.secondary,
-                    expand: true,
-                    onTap: () => setState(() => _trial.mark(Registration.id(item), 'open')),
-                  ),
-                  AppButton(
-                    label: 'Drop course',
-                    variant: _ways(item).isEmpty
-                        ? AppButtonVariant.primary
-                        : AppButtonVariant.secondary,
-                    expand: true,
-                    onTap: () => setState(() {
-                      // The whole course: ERP won't keep a lecture without its lab.
-                      final gone = _rows.where((s) => s.courseCode == item.courseCode);
-                      _left.addAll(gone.map(Registration.id));
-                      _rows.removeWhere((s) => s.courseCode == item.courseCode);
-                    }),
-                  ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    StepButtons(
-                      AppButton(
-                        label: 'Full',
-                        icon: Icons.block,
-                        variant: AppButtonVariant.danger,
-                        expand: true,
-                        onTap: () => _answer(item, false),
+                AppButton(
+                  label: 'Go back',
+                  variant: AppButtonVariant.secondary,
+                  expand: true,
+                  onTap:
+                      () => setState(
+                        () => _trial.mark(Registration.id(item), 'open'),
                       ),
-                      AppButton(
-                        label: 'Selected',
-                        icon: Icons.check_rounded,
-                        expand: true,
-                        onTap: () => _answer(item, true),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _answer(item, _random.nextDouble() > .4),
-                      child: const Text('Surprise me'),
-                    ),
-                  ],
                 ),
-      child: item == null
-          ? _done(context)
-          : full
-          ? _fullStep(context, item)
-          : _askStep(context, item),
+                AppButton(
+                  label: 'Drop course',
+                  variant:
+                      _ways(item).isEmpty
+                          ? AppButtonVariant.primary
+                          : AppButtonVariant.secondary,
+                  expand: true,
+                  onTap:
+                      () => setState(() {
+                        // The whole course: ERP won't keep a lecture without its lab.
+                        final gone = _rows.where(
+                          (s) => s.courseCode == item.courseCode,
+                        );
+                        _left.addAll(gone.map(Registration.id));
+                        _rows.removeWhere(
+                          (s) => s.courseCode == item.courseCode,
+                        );
+                      }),
+                ),
+              )
+              : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  StepButtons(
+                    AppButton(
+                      label: 'Full',
+                      icon: Icons.block,
+                      variant: AppButtonVariant.danger,
+                      expand: true,
+                      onTap: () => _answer(item, false),
+                    ),
+                    AppButton(
+                      label: 'Selected',
+                      icon: Icons.check_rounded,
+                      expand: true,
+                      onTap: () => _answer(item, true),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _answer(item, _random.nextDouble() > .4),
+                    child: const Text('Surprise me'),
+                  ),
+                ],
+              ),
+      child:
+          item == null
+              ? _done(context)
+              : full
+              ? _fullStep(context, item)
+              : _askStep(context, item),
     );
   }
 
@@ -285,7 +298,8 @@ class _PracticeState extends State<RegistrationPractice> {
         switch (_trial.status(Registration.id(s))) {
           'registered' => AppDesign.success(context),
           'full' => scheme.error,
-          _ => identical(s, now) ? scheme.primary : GuidedSteps.waiting(context),
+          _ =>
+            identical(s, now) ? scheme.primary : GuidedSteps.waiting(context),
         },
       for (final _ in _left) scheme.error.withAlpha(90),
     ];
@@ -304,7 +318,8 @@ class _PracticeState extends State<RegistrationPractice> {
       children: [
         StepHeading(
           Registration.id(item),
-          over: done == 0 ? 'Pretend you just added this on ERP' : 'Next on ERP',
+          over:
+              done == 0 ? 'Pretend you just added this on ERP' : 'Next on ERP',
           under: [
             _title(item),
             TimeSlotInfo.compactSchedule(item.section.schedule),
@@ -332,9 +347,10 @@ class _PracticeState extends State<RegistrationPractice> {
         StepHeading(
           Registration.id(item),
           over: 'Full',
-          under: ways.isEmpty
-              ? 'No other section fits your week.'
-              : 'Tabulr found what still fits. Pick one.',
+          under:
+              ways.isEmpty
+                  ? 'No other section fits your week.'
+                  : 'Tabulr found what still fits. Pick one.',
           color: scheme.error,
         ),
         const SizedBox(height: 20),
@@ -366,7 +382,12 @@ class _PracticeState extends State<RegistrationPractice> {
     Widget figure(int n, String label) => Expanded(
       child: Column(
         children: [
-          Text('$n', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+          Text(
+            '$n',
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
           Text(label, style: theme.textTheme.bodySmall),
         ],
       ),
@@ -374,18 +395,27 @@ class _PracticeState extends State<RegistrationPractice> {
     return Column(
       children: [
         const SizedBox(height: 12),
-        Icon(Icons.task_alt_rounded, size: 64, color: AppDesign.success(context)),
+        Icon(
+          Icons.task_alt_rounded,
+          size: 64,
+          color: AppDesign.success(context),
+        ),
         const SizedBox(height: 12),
         Text(
           "That's all of it",
-          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
         ),
         const SizedBox(height: 20),
         Row(
           children: [
             figure(_trial.locked.length, 'selected'),
             figure(_swapped, 'swapped'),
-            figure({for (final id in _left) id.split(' ').take(2).join(' ')}.length, 'dropped'),
+            figure(
+              {for (final id in _left) id.split(' ').take(2).join(' ')}.length,
+              'dropped',
+            ),
           ],
         ),
         const SizedBox(height: 24),

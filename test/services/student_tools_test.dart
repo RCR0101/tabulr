@@ -94,7 +94,14 @@ void main() {
     final editor = makeTimetable(courses: [makeCourse()]);
     final version = PlanVersion('Other', DateTime(2026),
         makeTimetable(courses: [makeCourse(courseCode:'MATH F111')]));
-    expect(version.changesFrom(editor), ['Adds MATH F111 L1', 'Removes CS F111 L1']);
+    expect(version.changesFrom(editor), [
+      (code: 'MATH F111', before: null, after: 'L1'),
+      (code: 'CS F111', before: 'L1', after: null),
+    ]);
+    final moved = PlanVersion('Moved', DateTime(2026), makeTimetable(
+      courses: [makeCourse(sections: [makeSection(sectionId: 'L2')])],
+    ));
+    expect(moved.changesFrom(editor), [(code: 'CS F111', before: 'L1', after: 'L2')]);
     expect(version.changesFrom(version.week), isEmpty);
   });
 
@@ -153,6 +160,13 @@ void main() {
     final rows = readSections('csf111 l1\nCS F111 L1\nCS F111 L7\nCS F111\nCS F999 L1\nMATH F111 (T2)',
         [makeCourse(),makeCourse(courseCode:'MATH F111',sections:[makeSection(sectionId:'T2',type:SectionType.T)])]);
     expect(rows.map(Registration.id), ['CS F111 L1','MATH F111 T2']);
+  });
+
+  test('an import reports exact duplicate and unknown candidates only', () {
+    final report = inspectSections('csf111 l1\nCS F111 L1\nCS F111 L7\nCS F111\nCS F999 L1', [makeCourse()]);
+    expect(report.matches.map(Registration.id), ['CS F111 L1']);
+    expect(report.duplicates, {'CS F111 L1'});
+    expect(report.unmatched, {'CS F111 L7', 'CS F999 L1'});
   });
 
   test('forecasts handle OR groups and concurrent requirements after moving a course', () {

@@ -14,6 +14,12 @@ for (const mode of ['popup', 'floating', 'blocked']) {
     await page.evaluate(({mode, fixture}) => {
       const api = (window as any).tabulrRegistration;
       const model = JSON.parse(fixture);
+      model.rows[0].availability = 'Open · 3/60 left · 2 min ago';
+      model.rows[1].availability = 'Closed · 8 min ago';
+      (window as any).expire = () => {
+        model.rows[0].availability = 'Out of date · 15 min ago';
+        api.render(JSON.stringify(model));
+      };
       (window as any).sync = (busy: boolean) => {
         model.busy = busy;
         model.undo = null;
@@ -65,6 +71,10 @@ for (const mode of ['popup', 'floating', 'blocked']) {
       });
       await expect(win.getByRole('combobox')).toHaveValue('MATH F112 P1');
       await expect(win.locator('select optgroup')).toHaveCount(2);
+      await expect(win.locator('article')).toContainText('Open · 3/60 left · 2 min ago');
+      await page.evaluate(() => (window as any).expire());
+      await expect(win.locator('article')).toContainText('Out of date · 15 min ago');
+      await expect(win.locator('body')).not.toContainText('3/60 left');
       await expect(win.getByText('COM 1234', {exact:false})).toBeVisible();
       expect(await win.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy();
       await win.screenshot({ path: test.info().outputPath('companion.png') });
@@ -90,6 +100,8 @@ for (const mode of ['popup', 'floating', 'blocked']) {
       await win.setViewportSize({width:320,height:150});
       await win.getByRole('button', {name:'Full'}).click();
       await expect(page).toHaveTitle('CS F213 L2 full');
+      await expect(win.locator('select option:checked')).toContainText('Marked full · Closed');
+      await expect(win.getByRole('combobox')).toHaveAttribute('title', /Marked full · Reported Closed/);
       await expect(win.getByText('Repairs ↗')).toBeVisible();
       await win.setViewportSize({width:356,height:204});
       await page.evaluate(() => (window as any).recover());

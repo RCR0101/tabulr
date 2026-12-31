@@ -162,7 +162,8 @@ Future<void> registrationFlow(WidgetTester t, Measure measure) async {
     await t.sendKeyEvent(LogicalKeyboardKey.keyS, physicalKey: PhysicalKeyboardKey.keyS);
     await t.pumpAndSettle();
     expect(find.text('Locked'), findsOneWidget);
-    final undo = find.text('Undo mark');
+    final compactUndo = find.byTooltip('Undo mark');
+    final undo = compactUndo.evaluate().isNotEmpty ? compactUndo : find.text('Undo mark');
     await t.ensureVisible(undo);
     await t.tap(undo);
     await t.pumpAndSettle();
@@ -172,7 +173,10 @@ Future<void> registrationFlow(WidgetTester t, Measure measure) async {
     await t.ensureVisible(lock);
     await t.tap(lock);
     await t.pumpAndSettle();
-    final simulate = find.text('What if full?').last;
+    final simulate = find.descendant(
+      of: find.byKey(const ValueKey('CS F212 P1')),
+      matching: find.textContaining(RegExp(r'^(What if full\?|Find backup)$')),
+    );
     await t.ensureVisible(simulate);
     await t.tap(simulate);
     await t.pumpAndSettle();

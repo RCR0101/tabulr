@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 import '../utils/page_info_helper.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, listEquals;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, listEquals;
 import '../utils/datetime_utils.dart';
 import '../services/data/data_freshness_service.dart';
 import '../services/data/student_plan_sync.dart';
@@ -20,13 +21,8 @@ import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
 import '../services/core/registration.dart';
-import '../services/core/erp_availability.dart';
-import '../services/data/config_service.dart';
+import '../services/data/section_availability.dart';
 import '../services/data/registration_access.dart';
-import '../services/ui/erp_reader.dart'
-    if (dart.library.js_interop) '../services/ui/erp_reader_web.dart'
-    as erp;
-import '../widgets/erp_panel.dart';
 import '../services/core/timetable_editor_controller.dart';
 import '../services/core/timetable_repair_service.dart';
 import '../services/core/clash_detector.dart';
@@ -40,7 +36,12 @@ import '../widgets/common/app_dialog.dart';
 part 'registration_checklist.dart';
 
 class RegistrationScreen extends StatelessWidget {
-  const RegistrationScreen({super.key, required this.editor});
+  const RegistrationScreen({
+    super.key,
+    required this.editor,
+    this.availabilityFactory,
+  });
+  final SectionAvailability Function(Timetable)? availabilityFactory;
   final TimetableEditorController editor;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -49,20 +50,27 @@ class RegistrationScreen extends StatelessWidget {
       // Replacing the active session disposes its reader, companion window
       // and progress subscriptions without discarding the editor's changes.
       if (RegistrationAccess.instance.showRegistration) {
-        return _RegistrationSession(editor: editor);
+        return _RegistrationSession(
+          editor: editor,
+          availabilityFactory: availabilityFactory,
+        );
       }
       return Scaffold(
         appBar: AppBar(),
-        body: Center(child: RegistrationAccess.instance.loading
-            ? const CircularProgressIndicator()
-            : const Text('Registration mode is temporarily off.')),
+        body: Center(
+          child:
+              RegistrationAccess.instance.loading
+                  ? const CircularProgressIndicator()
+                  : const Text('Registration mode is temporarily off.'),
+        ),
       );
     },
   );
 }
 
 class _RegistrationSession extends StatefulWidget {
-  const _RegistrationSession({required this.editor});
+  const _RegistrationSession({required this.editor, this.availabilityFactory});
+  final SectionAvailability Function(Timetable)? availabilityFactory;
   final TimetableEditorController editor;
   @override
   State<_RegistrationSession> createState() => _RegistrationState();
@@ -76,7 +84,8 @@ class _RegistrationState extends State<_RegistrationSession> {
   StreamSubscription<List<String>>? _setupUpdates;
   Map<String, List<SelectedSection>> get _groups =>
       session.courseGroups(priority: _priority ? _counts : null);
-  List<SelectedSection> get _ordered => _groups.values.expand((group) => group).toList();
+  List<SelectedSection> get _ordered =>
+      _groups.values.expand((group) => group).toList();
   final _settings = UserSettingsService();
 
   /// For each full section, the backups the student ranked for it.
@@ -100,13 +109,16 @@ class _RegistrationState extends State<_RegistrationSession> {
     if (swap.section == null) {
       // The rest still stand in, now for the backup itself.
       final rest = [
-        for (final code in session.courseBackups[from.courseCode] ?? const <String>[])
+        for (final code
+            in session.courseBackups[from.courseCode] ?? const <String>[])
           if (code != swap.code) code,
       ];
       if (rest.isNotEmpty) _settings.setElectiveBackups(swap.code, rest);
     }
     _cursor = Registration.id(swap.taken.first);
-    ToastService.showSuccess('Swapped to ${swap.code} ${swap.taken.map((s) => s.sectionId).join(', ')}. Now get it on ERP.');
+    ToastService.showSuccess(
+      'Swapped to ${swap.code} ${swap.taken.map((s) => s.sectionId).join(', ')}. Now get it on ERP.',
+    );
     refresh();
   }
 
@@ -116,6 +128,7 @@ class _RegistrationState extends State<_RegistrationSession> {
       context,
       session,
       item,
+      availability: _availability,
       shortlist: _settings.electiveShortlist,
     );
     if (!mounted || order == null) return;
@@ -136,7 +149,10 @@ class _RegistrationState extends State<_RegistrationSession> {
   }
 
   Future<bool> _saveBackups(SelectedSection item, Backups order) async {
-    if (!listEquals(order.courses, session.courseBackups[item.courseCode] ?? const [])) {
+    if (!listEquals(
+      order.courses,
+      session.courseBackups[item.courseCode] ?? const [],
+    )) {
       await _settings.setElectiveBackups(item.courseCode, order.courses);
       session.courseBackups = _settings.electiveBackups;
     }
@@ -170,78 +186,14 @@ class _RegistrationState extends State<_RegistrationSession> {
   final _history = <({String id, String before, String after})>[];
   final _rows = <String, GlobalKey>{};
   String? _cursor;
-  ErpAvailability _erp = const ErpAvailability('off');
-  String? _connectedPlan;
-  int _erpGeneration = 0;
-
-  Set<String> get _codes => {
-    for (final item in tt.selectedSections) ...[
-      item.courseCode,
-      ...?session.courseBackups[item.courseCode],
-    ],
-  };
-
-  String? get _erpPlan => ErpAvailability.plan(
-    tt.campus.displayName,
-    tt.term?.isNotEmpty == true ? tt.term! : ConfigService().currentTerm,
-    _codes,
-  );
-
-  void _disconnectErp([String reason = 'off']) {
-    _erpGeneration++;
-    if (_connectedPlan != null) erp.disconnect();
-    _connectedPlan = null;
-    _erp = ErpAvailability(reason);
-  }
-
-  void _accessChanged() {
-    if (!RegistrationAccess.instance.showErp) {
-      // Also invalidate a pending installation check or consent dialog.
-      _disconnectErp();
-    }
-  }
-
-  Future<void> _toggleErp() async {
-    if (!RegistrationAccess.instance.showErp) return;
-    if (_erp.active) {
-      setState(() => _disconnectErp());
-      return;
-    }
-    final plan = _erpPlan;
-    if (plan == null) {
-      setState(() => _erp = const ErpAvailability('invalid'));
-      return;
-    }
-    final attempt = ++_erpGeneration;
-    final available = await erp.available();
-    if (!mounted || attempt != _erpGeneration || plan != _erpPlan) return;
-    if (!available) {
-      setState(() => _erp = const ErpAvailability('missing'));
-      return;
-    }
-    final codes = _codes;
-    final open = await showErpSetup(
-      context,
-      campus: tt.campus.displayName,
-      semester: jsonDecode(plan)['term'] as String,
-      courses: codes.length,
-    );
-    if (!mounted || open == null || attempt != _erpGeneration || plan != _erpPlan) return;
-    final token = ++_erpGeneration;
-    _connectedPlan = plan;
-    setState(() => _erp = const ErpAvailability('waiting'));
-    erp.connect(plan, (raw) {
-      if (!mounted || token != _erpGeneration) return;
-      setState(() {
-        if (_erpPlan != plan) return _disconnectErp('ended');
-        try {
-          _erp = ErpAvailability.parse(raw, codes, DateTime.now());
-          if (!_erp.active) _disconnectErp(_erp.state);
-        } catch (_) {
-          _disconnectErp('ended');
-        }
-      });
-    }, open: open);
+  late final _availability =
+      widget.availabilityFactory?.call(tt) ??
+      SectionAvailability(campus: tt.campus.code, term: tt.term, plan: tt.id);
+  Map<String, String> _labels = const {};
+  void _availabilityChanged() {
+    if (!mounted) return;
+    setState(() => _labels = _availability.labels);
+    _publish();
   }
 
   String? get _undoId {
@@ -297,6 +249,7 @@ class _RegistrationState extends State<_RegistrationSession> {
       session.companionData(
         busy: _writing,
         ordered: _ordered,
+        availability: _labels,
         recovery: _recovery,
         swaps:
             working || _somethingMissing
@@ -304,7 +257,8 @@ class _RegistrationState extends State<_RegistrationSession> {
                 : {
                   for (final MapEntry(key: id, :value) in _swaps.entries)
                     if (session.closed.contains(id))
-                      if (value.where((s) => s.plan != null).firstOrNull case final best?)
+                      if (value.where((s) => s.plan != null).firstOrNull
+                          case final best?)
                         id: best,
                 },
         undo: _undoId,
@@ -327,6 +281,8 @@ class _RegistrationState extends State<_RegistrationSession> {
           'accent': hex(scheme.primary),
           'on': hex(scheme.onPrimary),
           'danger': hex(scheme.error),
+          'success': hex(AppDesign.success(context)),
+          'warning': hex(AppDesign.warning(context)),
         },
       ),
     );
@@ -344,8 +300,12 @@ class _RegistrationState extends State<_RegistrationSession> {
 
   final _fits = GlobalKey();
 
-  bool get _onPhone => MediaQuery.sizeOf(context).shortestSide < 600 &&
-      const {TargetPlatform.android, TargetPlatform.iOS}.contains(defaultTargetPlatform);
+  bool get _onPhone =>
+      MediaQuery.sizeOf(context).shortestSide < 600 &&
+      const {
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }.contains(defaultTargetPlatform);
 
   Future<void> _openCompanion() async {
     String result;
@@ -365,7 +325,9 @@ class _RegistrationState extends State<_RegistrationSession> {
           _undoMark();
         } else if (state == 'swap') {
           final best = _swaps[id]?.where((s) => s.plan != null).firstOrNull;
-          if (best != null && !_writing && session.store.sync?.active != false) {
+          if (best != null &&
+              !_writing &&
+              session.store.sync?.active != false) {
             _swap(id, best);
           }
           _publish(); // or its buttons stay off
@@ -401,8 +363,7 @@ class _RegistrationState extends State<_RegistrationSession> {
 
   @override
   void dispose() {
-    RegistrationAccess.instance.removeListener(_accessChanged);
-    _disconnectErp();
+    _availability.dispose();
     widget.editor.removeListener(_coursesArrived);
     _marks?.state.removeListener(_publish);
     if (_showing) companion.closeWindow();
@@ -415,7 +376,7 @@ class _RegistrationState extends State<_RegistrationSession> {
   @override
   void initState() {
     super.initState();
-    RegistrationAccess.instance.addListener(_accessChanged);
+    _availability.addListener(_availabilityChanged);
     _noCourses = tt.availableCourses.isEmpty;
     widget.editor.addListener(_coursesArrived);
     _marks?.state.addListener(_publish);
@@ -432,7 +393,6 @@ class _RegistrationState extends State<_RegistrationSession> {
       if (ready) refresh();
     });
     _updates?.onDone(() {
-      if (mounted && _erp.active) setState(() => _disconnectErp());
       if (mounted && _showing) {
         companion.closeWindow();
         setState(() {
@@ -464,12 +424,14 @@ class _RegistrationState extends State<_RegistrationSession> {
       flexibility.clear();
       _swaps.clear();
       session.courseBackups = _settings.electiveBackups;
-      if (_connectedPlan != null && _connectedPlan != _erpPlan) {
-        _disconnectErp('ended');
-      }
       working = true;
     });
     _publish();
+    _availability.select([
+      for (final item in tt.selectedSections) item.courseCode,
+      for (final item in tt.selectedSections)
+        ...?session.courseBackups[item.courseCode],
+    ]);
     // Without the course list, every section would look like it has no backup.
     if (tt.availableCourses.isEmpty) {
       setState(() => _noCourses = true); // _coursesArrived starts it again
@@ -521,7 +483,9 @@ class _RegistrationState extends State<_RegistrationSession> {
             options.isNotEmpty
                 ? null
                 : [
-                  for (final code in session.courseBackups[item.courseCode] ?? const <String>[])
+                  for (final code
+                      in session.courseBackups[item.courseCode] ??
+                          const <String>[])
                     session.courseSwap(item.courseCode, code),
                 ].where((s) => s.plan != null).firstOrNull;
         flexibility[id] =
@@ -543,9 +507,7 @@ class _RegistrationState extends State<_RegistrationSession> {
     if (state == 'test') {
       if (!session.simulate.remove(id)) {
         if (session.simulate.length >= 2) {
-          ToastService.showInfo(
-            'Try up to two sections at a time.',
-          );
+          ToastService.showInfo('Try up to two sections at a time.');
           return;
         }
         session.simulate.add(id);
@@ -678,7 +640,7 @@ class _RegistrationState extends State<_RegistrationSession> {
             .where((s) => !session.locked.contains(Registration.id(s)))
             .toList();
     final visible = _pendingOnly ? pending : sections;
-    final smallToolbar = MediaQuery.sizeOf(context).width < 500;
+
     void prioritize(bool value) {
       setState(() => _priority = value);
       _publish();
@@ -702,7 +664,22 @@ class _RegistrationState extends State<_RegistrationSession> {
         ],
         Expanded(
           child: FilledButton.icon(
-            style: AppButtonStyles.prominent,
+            style:
+                done || _saving || session.closed.isEmpty
+                    ? AppButtonStyles.prominent
+                    : AppButtonStyles.prominent.copyWith(
+                      backgroundColor: const WidgetStatePropertyAll(
+                        Colors.transparent,
+                      ),
+                      foregroundColor: WidgetStatePropertyAll(
+                        Theme.of(context).colorScheme.primary,
+                      ),
+                      side: WidgetStatePropertyAll(
+                        BorderSide(
+                          color: Theme.of(context).colorScheme.outline,
+                        ),
+                      ),
+                    ),
             icon: Icon(
               done ? Icons.task_alt_rounded : Icons.save_outlined,
               size: 19,
@@ -742,7 +719,9 @@ class _RegistrationState extends State<_RegistrationSession> {
         if (!wide) summary,
         for (final warning in missing) _notice(warning),
         if (conflicts.isNotEmpty)
-          _notice('${conflicts.length} clash${conflicts.length == 1 ? '' : 'es'} to review in the editor'),
+          _notice(
+            '${conflicts.length} clash${conflicts.length == 1 ? '' : 'es'} to review in the editor',
+          ),
         for (final id in stale)
           ListTile(
             title: Text('$id was selected but is missing here'),
@@ -765,6 +744,9 @@ class _RegistrationState extends State<_RegistrationSession> {
                 ),
             ],
           ),
+          // The alternatives below bring their own space.
+          if (session.simulate.isEmpty && session.blocked.isEmpty)
+            const SizedBox(height: 16),
         ],
         if (session.simulate.isNotEmpty || session.blocked.isNotEmpty)
           KeyedSubtree(key: _fits, child: _alternatives(stale.isEmpty)),
@@ -774,9 +756,10 @@ class _RegistrationState extends State<_RegistrationSession> {
             child: Text('Add a course in the editor first.'),
           )
         else ...[
-          SizedBox(height: wide ? 4 : 12),
-          SidewaysRow.of([
-              if (wide) Text('Sections', style: Theme.of(context).textTheme.titleLarge),
+          if (wide)
+            SidewaysRow.of([
+              if (wide)
+                Text('Sections', style: Theme.of(context).textTheme.titleLarge),
               // Always there: appearing after a mark, it pushed the list down.
               TextButton.icon(
                 onPressed: _writing || _undoId == null ? null : _undoMark,
@@ -798,22 +781,13 @@ class _RegistrationState extends State<_RegistrationSession> {
                 selected: _pendingOnly,
                 onSelected: (value) => setState(() => _pendingOnly = value),
               ),
-              if (smallToolbar)
-                IconButton.filledTonal(
-                  tooltip: 'Fewest backups first',
-                  isSelected: _priority,
-                  icon: const Icon(Icons.sort_rounded),
-                  selectedIcon: const Icon(Icons.check_rounded),
-                  onPressed: () => prioritize(!_priority),
-                )
-              else
-                FilterChip(
-                  label: const Text('Fewest backups first'),
-                  selected: _priority,
-                  onSelected: prioritize,
-                ),
-          ]),
-          const SizedBox(height: 10),
+              FilterChip(
+                label: const Text('Fewest backups first'),
+                selected: _priority,
+                onSelected: prioritize,
+              ),
+            ]),
+          SizedBox(height: wide ? 10 : 4),
           if (_priority)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -888,21 +862,63 @@ class _RegistrationState extends State<_RegistrationSession> {
         autofocus: true,
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Registration'),
+            title: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Registration'),
+            ),
             actions: [
-              IconButton(
-                tooltip: 'Copy registration details',
-                onPressed:
-                    sections.isEmpty
-                        ? null
-                        : () => copy(sections.map(line).join('\n')),
-                icon: const Icon(Icons.copy_all_outlined),
-              ),
-              IconButton(
-                tooltip: 'Reset registration',
-                onPressed: ready && !_writing ? reset : null,
-                icon: const Icon(Icons.restart_alt),
-              ),
+              if (!wide) ...[
+                IconButton(
+                  tooltip: 'Undo mark',
+                  onPressed: _writing || _undoId == null ? null : _undoMark,
+                  icon: const Icon(Icons.undo_rounded),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Registration options',
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'sort':
+                        prioritize(!_priority);
+                      case 'copy':
+                        copy(sections.map(line).join('\n'));
+                      case 'reset':
+                        reset();
+                    }
+                  },
+                  itemBuilder:
+                      (_) => [
+                        CheckedPopupMenuItem(
+                          value: 'sort',
+                          checked: _priority,
+                          child: const Text('Fewest backups first'),
+                        ),
+                        PopupMenuItem(
+                          value: 'copy',
+                          enabled: sections.isNotEmpty,
+                          child: const Text('Copy registration details'),
+                        ),
+                        PopupMenuItem(
+                          value: 'reset',
+                          enabled: ready && !_writing,
+                          child: const Text('Reset registration'),
+                        ),
+                      ],
+                ),
+              ] else ...[
+                IconButton(
+                  tooltip: 'Copy registration details',
+                  onPressed:
+                      sections.isEmpty
+                          ? null
+                          : () => copy(sections.map(line).join('\n')),
+                  icon: const Icon(Icons.copy_all_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Reset registration',
+                  onPressed: ready && !_writing ? reset : null,
+                  icon: const Icon(Icons.restart_alt),
+                ),
+              ],
               PageInfoHelper.infoButton(context, PageInfoHelper.registration),
               const SizedBox(width: 6),
             ],
@@ -944,7 +960,9 @@ class _RegistrationState extends State<_RegistrationSession> {
                                         child: Column(
                                           children: [
                                             Flexible(
-                                              child: SingleChildScrollView(child: summary),
+                                              child: SingleChildScrollView(
+                                                child: summary,
+                                              ),
                                             ),
                                             if (sections.isNotEmpty) ...[
                                               const SizedBox(height: 14),
@@ -976,35 +994,87 @@ class _RegistrationState extends State<_RegistrationSession> {
     final accent = done ? AppDesign.success(context) : scheme.primary;
     final total = widget.editor.currentTotalCredits();
     final credits =
-        total == total.round() ? total.toStringAsFixed(0) : total.toString();
+        _noCourses
+            ? '—'
+            : total == total.round()
+            ? total.toStringAsFixed(0)
+            : total.toString();
     return Material(
       color: AppDesign.cardColor(context),
       borderRadius: AppDesign.cardBorderRadius(context),
       child: Padding(
-        padding: EdgeInsets.all(wide ? 22 : 16),
+        padding:
+            wide
+                ? const EdgeInsets.all(22)
+                : const EdgeInsets.fromLTRB(10, 4, 10, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    tt.name,
-                    style: theme.textTheme.titleLarge,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+            if (!wide) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Tooltip(
+                      message: '${tt.name} · $credits ${tt.creditBasis.label}',
+                      child: Text(
+                        tt.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '$credits ${tt.creditBasis.label}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                  const SizedBox(width: 6),
+                  if (_availability.enabled)
+                    _refreshMenu()
+                  else
+                    Text(
+                      '$credits ${tt.creditBasis.label}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                ],
+              ),
+              Wrap(
+                spacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '$marked / $count',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            if (wide) ...[
+                  const Text('selected'),
+                  FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    showCheckmark: false,
+                    label: Text('Remaining (${count - marked})'),
+                    selected: _pendingOnly,
+                    onSelected: (v) => setState(() => _pendingOnly = v),
+                  ),
+                ],
+              ),
+            ] else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tt.name,
+                      style: theme.textTheme.titleLarge,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '$credits ${tt.creditBasis.label}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 24),
               Center(
                 child: WeekPrint(
@@ -1013,42 +1083,36 @@ class _RegistrationState extends State<_RegistrationSession> {
                   dayLetters: true,
                 ),
               ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Text(
+                    '$marked / $count',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text('selected'),
+                  const SizedBox(width: 10),
+                  const Spacer(),
+                  if (done) Icon(Icons.verified_rounded, color: accent),
+                ],
+              ),
             ],
-            SizedBox(height: wide ? 22 : 14),
-            Row(
-              children: [
-                Text(
-                  '$marked / $count',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: accent,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                const Text('selected'),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: wide ? null : PlanSyncStatus(_marks, label: 'Progress'),
-                  ),
-                ),
-                if (done) Icon(Icons.verified_rounded, color: accent),
-              ],
-            ),
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: count == 0 ? 0 : marked / count,
-              minHeight: 7,
+              minHeight: wide ? 7 : 3,
               borderRadius: AppDesign.pillBorderRadius,
               color: accent,
               backgroundColor: scheme.onSurface.withAlpha(24),
             ),
-            const SizedBox(height: 14),
+            if (wide) const SizedBox(height: 14),
+            if (!wide) PlanSyncStatus(_marks, label: 'Progress'),
             // A phone has no room for a second window.
             if (kIsWeb && count > 0 && !_onPhone) ...[
-              if (RegistrationAccess.instance.showErp)
-                ErpPanel(data: _erp, toggle: _toggleErp),
               Row(
                 children: [
                   Expanded(
@@ -1081,15 +1145,34 @@ class _RegistrationState extends State<_RegistrationSession> {
               if (_hint != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text(_hint!, style: theme.textTheme.bodySmall),
+                  child: Text(
+                    _hint!,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 13,
+                      height: 1.45,
+                      letterSpacing: 0,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-              if (wide) const SizedBox(height: 10),
+              if (wide) const SizedBox(height: 12),
             ],
+            if (_availability.enabled && wide) _refreshMenu(),
+            if (_availability.enabled && _availability.needsAttention)
+              AppNotice.inline(_availability.message, tone: NoticeTone.warning),
             if (count > 0)
-              RegistrationPrepare(session, onBackups: ready && !_noCourses ? _planBackups : null),
+              RegistrationPrepare(
+                session,
+                onBackups: ready && !_noCourses ? _planBackups : null,
+              ),
             if (wide) ...[
+              Divider(
+                height: 24,
+                thickness: 1,
+                color: AppDesign.dividerColor(context),
+              ),
               PlanSyncStatus(_marks, label: 'Progress'),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               _about(context),
             ],
           ],
@@ -1102,6 +1185,12 @@ class _RegistrationState extends State<_RegistrationSession> {
   Widget _about(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final caption = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 12.5,
+      height: 1.45,
+      letterSpacing: 0,
+      color: scheme.onSurfaceVariant,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1118,19 +1207,13 @@ class _RegistrationState extends State<_RegistrationSession> {
                     : date == null
                     ? 'Catalogue date unavailable'
                     : 'Latest upload ${formatDayMonthYear(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
-            return Text(
-              '${tt.campus.displayName} · $status',
-              style: theme.textTheme.bodySmall,
-            );
+            return Text('${tt.campus.displayName} · $status', style: caption);
           },
         ),
         const SizedBox(height: 6),
         Text(
-          'Tap Selected once you have a section on ERP. Always confirm availability and register on the official portal.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            height: 1.45,
-            color: scheme.onSurfaceVariant,
-          ),
+          'Confirm and register on ERP. Your marks track progress separately from shared reports. Save current plan saves your Tabulr edits. Progress syncs separately when signed in.',
+          style: caption,
         ),
       ],
     );
@@ -1147,7 +1230,7 @@ class _RegistrationState extends State<_RegistrationSession> {
     final color =
         practice ? theme.colorScheme.primary : AppDesign.warning(context);
     return Container(
-      margin: const EdgeInsets.only(top: 14, bottom: 8),
+      margin: const EdgeInsets.only(top: 14, bottom: 16),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: color.withAlpha(16),
@@ -1157,22 +1240,28 @@ class _RegistrationState extends State<_RegistrationSession> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(
-                practice ? Icons.science_outlined : Icons.alt_route,
-                color: color,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  practice
-                      ? 'Rehearsal'
-                      : _swaps.values.any((s) => s.isNotEmpty)
-                      ? 'Swap it out'
-                      : 'Weeks that still fit',
-                  style: theme.textTheme.titleMedium,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    practice ? Icons.science_outlined : Icons.alt_route,
+                    color: color,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      practice
+                          ? 'Rehearsal'
+                          : _swaps.values.any((s) => s.isNotEmpty)
+                          ? 'Swap it out'
+                          : 'Weeks that still fit',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                ],
               ),
               if (practice)
                 TextButton(
@@ -1193,7 +1282,11 @@ class _RegistrationState extends State<_RegistrationSession> {
             ),
           ],
           if (_swaps.values.any((s) => s.isNotEmpty)) ...[
-            HotSwapList(_swaps, onSwap: practice || !canApply ? null : _swap),
+            HotSwapList(
+              _swaps,
+              availability: _labels,
+              onSwap: practice || !canApply ? null : _swap,
+            ),
             const SizedBox(height: 8),
             Text('Other weeks that fit', style: theme.textTheme.titleMedium),
           ],
@@ -1208,7 +1301,9 @@ class _RegistrationState extends State<_RegistrationSession> {
             ),
           if (_noCourses) const Text('Waiting for the course list…'),
           if (!practice && !canApply)
-            _notice('Unlock the missing sections above to use one of these weeks.'),
+            _notice(
+              'Unlock the missing sections above to use one of these weeks.',
+            ),
           if (!working && plans.isEmpty)
             _notice(
               session.explainFailure() ??
@@ -1226,11 +1321,6 @@ class _RegistrationState extends State<_RegistrationSession> {
                   '${plan.instructorChangeCount} instructor change${plan.instructorChangeCount == 1 ? '' : 's'} · ${plan.lostFreeDays.length} free day${plan.lostFreeDays.length == 1 ? '' : 's'} lost',
                 ),
                 children: [
-                  WeekPrint(
-                    sections: plan.newSections,
-                    compareWith: tt.selectedSections,
-                    dayLetters: true,
-                  ),
                   if (!practice)
                     Padding(
                       padding: const EdgeInsets.all(12),
@@ -1238,18 +1328,6 @@ class _RegistrationState extends State<_RegistrationSession> {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          for (final c in plan.changes)
-                            if (c.toSectionId != null)
-                              TextButton(
-                                onPressed:
-                                    () => update(
-                                      '${c.courseCode} ${c.toSectionId}',
-                                      'full',
-                                    ),
-                                child: Text(
-                                  '${c.courseCode} ${c.toSectionId} full too',
-                                ),
-                              ),
                           FilledButton(
                             onPressed:
                                 !canApply
@@ -1270,9 +1348,26 @@ class _RegistrationState extends State<_RegistrationSession> {
                                     },
                             child: const Text('Use this week'),
                           ),
+                          for (final c in plan.changes)
+                            if (c.toSectionId != null)
+                              TextButton(
+                                onPressed:
+                                    () => update(
+                                      '${c.courseCode} ${c.toSectionId}',
+                                      'full',
+                                    ),
+                                child: Text(
+                                  '${c.courseCode} ${c.toSectionId} full too',
+                                ),
+                              ),
                         ],
                       ),
                     ),
+                  WeekPrint(
+                    sections: plan.newSections,
+                    compareWith: tt.selectedSections,
+                    dayLetters: true,
+                  ),
                 ],
               ),
             ),

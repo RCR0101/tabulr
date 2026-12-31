@@ -21,6 +21,7 @@ const PAGE = `<!DOCTYPE html>
   p { margin: 0 0 24px; }
   button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 28px; border: 0; border-radius: 10px;
     background: var(--accent); color: var(--on); }
+  section button { background: transparent; border: 1px solid currentColor; color: inherit; margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -55,6 +56,7 @@ const PAGE = `<!DOCTYPE html>
         for (const row of rows) add('p', row);
       }
       add('button', 'Forget offline copy').onclick = () => {
+        if (!window.confirm('Remove the offline copy from this browser? Your saved timetable will stay in Tabulr.')) return;
         localStorage.removeItem(key);
         week.replaceChildren();
         week.hidden = true;

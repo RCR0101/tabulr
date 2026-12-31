@@ -1,6 +1,55 @@
 part of 'registration_screen.dart';
 
 extension _RegistrationChecklist on _RegistrationState {
+  Widget _refreshMenu() => PopupMenuButton<String>(
+    tooltip: 'Shared availability and refresh',
+    onSelected: (v) {
+      if (v == 'refresh') {
+        if (_availability.canRefresh) _availability.refresh();
+      } else {
+        _availability.setAutomatic(!_availability.automatic);
+      }
+    },
+    itemBuilder:
+        (_) => [
+          PopupMenuItem(enabled: false, child: Text(_availability.message)),
+          PopupMenuItem(
+            value: 'refresh',
+            enabled: _availability.canRefresh,
+            child: const Text('Refresh now'),
+          ),
+          CheckedPopupMenuItem(
+            value: 'auto',
+            checked: _availability.automatic,
+            child: const Text('Refresh every 15 minutes'),
+          ),
+        ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            _availability.automatic
+                ? Icons.sync_rounded
+                : Icons.sync_disabled_rounded,
+            size: 17,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            _availability.loading
+                ? 'Checking…'
+                : _availability.automatic
+                ? 'Auto · 15 min'
+                : 'Manual',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          const Icon(Icons.arrow_drop_down, size: 18),
+        ],
+      ),
+    ),
+  );
+
   Widget _courseGroup(List<SelectedSection> items, Color accent) {
     final code = items.first.courseCode;
     final course =
@@ -34,13 +83,26 @@ extension _RegistrationChecklist on _RegistrationState {
               child: LayoutBuilder(
                 builder: (_, constraints) {
                   final stack = constraints.maxWidth < 485 * scaled;
-                  final name = Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  // Reserve the same title lines before course data arrives.
+                  // A late title must never move the next section under a tap.
+                  final titleStyle = theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  );
+                  final name = Stack(
+                    children: [
+                      if (stack)
+                        ExcludeSemantics(child: Text('\n', style: titleStyle)),
+                      Tooltip(
+                        message: title,
+                        excludeFromSemantics: true,
+                        child: Text(
+                          title,
+                          maxLines: stack ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: titleStyle,
+                        ),
+                      ),
+                    ],
                   );
                   return Row(
                     children: [
@@ -110,7 +172,7 @@ extension _RegistrationChecklist on _RegistrationState {
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
               child: Text(
-                'Backups · ${backups.join(" → ")}',
+                'Backups · ${backups.map((code) => code.replaceAll(' ', '\u00a0')).join(' → ')}',
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -214,7 +276,7 @@ extension _RegistrationChecklist on _RegistrationState {
       icon: const Icon(Icons.low_priority_rounded, size: 20),
     );
     final statusLine = Visibility.maintain(
-      visible: status != null,
+      visible: status != null && status != 'No backup found',
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -243,8 +305,9 @@ extension _RegistrationChecklist on _RegistrationState {
       key: ValueKey(id),
       builder: (_, constraints) {
         final scale = MediaQuery.textScalerOf(context).scale(1);
-        final inline = constraints.maxWidth >= 615 * scale;
-        final compact = constraints.maxWidth < 328 * scale;
+        final inline =
+            constraints.maxWidth >= (_availability.enabled ? 705 : 615) * scale;
+        final compact = constraints.maxWidth < 420 * scale;
         final number = Text(
           item.sectionId,
           semanticsLabel: '$id ${course?.courseTitle ?? ""} $kind',
@@ -270,6 +333,22 @@ extension _RegistrationChecklist on _RegistrationState {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+            if (_availability.enabled)
+              Text(
+                switch (_labels[id]) {
+                  null => _availability.loading ? 'Checking…' : 'Unverified',
+                  final label when label.startsWith('Out of date') => label,
+                  final label => 'Reported $label',
+                },
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: switch (_labels[id]?.split(' · ').first) {
+                    'Open' => AppDesign.success(context),
+                    'Closed' => scheme.error,
+                    'Wait List' || 'Out of date' => AppDesign.warning(context),
+                    _ => scheme.onSurfaceVariant,
+                  },
+                ),
+              ),
             if (item.section.instructor.isNotEmpty)
               Text(
                 item.section.instructor,
@@ -280,8 +359,6 @@ extension _RegistrationChecklist on _RegistrationState {
             if (code != null &&
                 (commonCode == null || constraints.maxWidth - 28 < 300 * scale))
               _copyCom(code),
-            if (_erp.sections[id] case final availability?)
-              Text('ERP · $availability', style: theme.textTheme.labelLarge),
             if (chain.isNotEmpty)
               Text(
                 'Backups · ${chain.map((s) => session.closed.contains("${item.courseCode} $s") ? "$s (full)" : s).join(" → ")}',
@@ -291,11 +368,11 @@ extension _RegistrationChecklist on _RegistrationState {
           ],
         );
         final marks = Wrap(
-          spacing: 6,
+          spacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _mark(
-              'Selected',
+              _availability.enabled && !locked ? 'Mark selected' : 'Selected',
               locked,
               AppDesign.success(context),
               locked
@@ -305,7 +382,7 @@ extension _RegistrationChecklist on _RegistrationState {
             ),
             if (!locked)
               _mark(
-                'Full',
+                _availability.enabled && !full ? 'Mark full' : 'Full',
                 full,
                 scheme.error,
                 Icons.block,
@@ -313,13 +390,18 @@ extension _RegistrationChecklist on _RegistrationState {
               ),
             if (!locked && !full)
               TextButton(
-                onPressed: () => update(id, 'test'),
+                onPressed:
+                    status == 'No backup found'
+                        ? () => _backups(item)
+                        : () => update(id, 'test'),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 7),
                   backgroundColor:
                       practice ? scheme.primary.withAlpha(24) : null,
                 ),
-                child: const Text('What if full?'),
+                child: Text(
+                  status == 'No backup found' ? 'Find backup' : 'What if full?',
+                ),
               ),
           ],
         );
@@ -343,7 +425,10 @@ extension _RegistrationChecklist on _RegistrationState {
                   ),
                   if (inline) ...[
                     const SizedBox(width: 6),
-                    SizedBox(width: 300 * scale, child: marks),
+                    SizedBox(
+                      width: (_availability.enabled ? 380 : 300) * scale,
+                      child: marks,
+                    ),
                   ],
                   rank,
                   copyButton,
@@ -371,14 +456,20 @@ extension _RegistrationChecklist on _RegistrationState {
       child: OutlinedButton.icon(
         onPressed: tap,
         style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(0, 36),
           foregroundColor: active ? color : scheme.onSurface,
           backgroundColor: active ? color.withAlpha(22) : null,
           side: BorderSide(
             color: active ? color : scheme.outline.withAlpha(94),
           ),
         ),
-        icon: Icon(icon, size: 16),
+        icon:
+            _availability.enabled &&
+                    MediaQuery.sizeOf(context).width < 500 &&
+                    !active
+                ? null
+                : Icon(icon, size: 16),
         label: Text(label),
       ),
     );

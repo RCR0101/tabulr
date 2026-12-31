@@ -67,18 +67,42 @@ class PlanVersion {
   final DateTime at;
   final Timetable week;
 
-  List<String> changesFrom(Timetable current) {
-    Set<String> ids(Timetable t) => {for (final s in t.selectedSections)
-      '${s.courseCode} ${s.sectionId}${s.comCode == null ? "" : " · COM ${s.comCode}"}'};
+  /// Changes are in restore order, from the open week to this version.
+  /// Pair only sections of the same type, so a lab cannot replace a lecture.
+  List<({String code, String? before, String? after})> changesFrom(Timetable current) {
+    Map<(String, SectionType), Set<String>> ids(Timetable timetable) {
+      final grouped = <(String, SectionType), Set<String>>{};
+      for (final s in timetable.selectedSections) {
+        (grouped[(s.courseCode, s.section.type)] ??= {}).add(
+          '${s.sectionId}${s.comCode == null ? "" : " · COM ${s.comCode}"}',
+        );
+      }
+      return grouped;
+    }
+
     final before = ids(current), after = ids(week);
-    final added = after.difference(before), removed = before.difference(after);
-    return [
-      if (added.isNotEmpty) 'Adds ${added.join(", ")}',
-      if (removed.isNotEmpty) 'Removes ${removed.join(", ")}',
-      if (week.creditBasis != current.creditBasis) 'Counts in ${week.creditBasis.label}',
-      if (week.projectCount != current.projectCount) 'Projects change from ${current.projectCount} to ${week.projectCount}',
-    ];
+    final rows = <({String code, String? before, String? after})>[];
+    for (final key in {...after.keys, ...before.keys}) {
+      final from = before[key] ?? <String>{}, to = after[key] ?? <String>{};
+      final added = to.difference(from), removed = from.difference(to);
+      if (added.length == 1 && removed.length == 1) {
+        rows.add((code: key.$1, before: removed.single, after: added.single));
+      } else {
+        for (final id in added) {
+          rows.add((code: key.$1, before: null, after: id));
+        }
+        for (final id in removed) {
+          rows.add((code: key.$1, before: id, after: null));
+        }
+      }
+    }
+    return rows;
   }
+
+  List<String> settingsChangesFrom(Timetable current) => [
+    if (week.creditBasis != current.creditBasis) 'Counts in ${week.creditBasis.label}',
+    if (week.projectCount != current.projectCount) 'Projects change from ${current.projectCount} to ${week.projectCount}',
+  ];
 
   String encode() => jsonEncode([name, at.toIso8601String(), week.toJson()..remove('shareId')]);
   static PlanVersion? read(String raw) {
