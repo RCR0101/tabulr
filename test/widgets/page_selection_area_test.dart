@@ -1,3 +1,5 @@
+import 'dart:async' show runZonedGuarded;
+import 'dart:math' show Random;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -102,6 +104,67 @@ void main() {
   testWidgets('selecting in another list works', (tester) async {
     expect(await selectAnotherWhileLeaving(tester, (child) => PageSelectionArea(child: child)), isNull);
   });
+
+  // Clicks, and text that comes and goes in lists within lists, the same
+  // each run. Live, this was a click in the catalog and then new results.
+  Future<Set<Type>> changingPages(WidgetTester tester, Widget Function(Widget) area, Iterable<int> seeds) async {
+    Widget item(Random shape, Random text, int depth) => switch (shape.nextInt(depth > 3 ? 2 : 7)) {
+          0 || 1 => switch (text.nextInt(6)) { 0 => const Text(''), 1 => const SizedBox(width: 30, height: 20), _ => const Text('CS F211 some words') },
+          2 || 3 || 4 => SizedBox(height: 40, width: 150, child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [for (var n = shape.nextInt(4); n > 0; n--) item(shape, text, depth + 1)])),
+          5 => SizedBox(height: 90, width: 150, child: ListView(children: [for (var n = shape.nextInt(6); n > 0; n--) item(shape, text, depth + 1)])),
+          _ => Wrap(children: [for (var n = shape.nextInt(3); n > 0; n--) item(shape, text, depth + 1)]),
+        };
+    final errors = <Type>{};
+    final report = FlutterError.onError;
+    for (final seed in seeds) {
+      final random = Random(seed);
+      Widget page() {
+        final shape = Random(seed);
+        return MaterialApp(home: Scaffold(body: area(Row(children: [
+          for (var i = 0; i < 2; i++) SizedBox(width: 60, child: Text(random.nextBool() ? 'Loading' : '')),
+          for (var i = 0; i < 2; i++) Expanded(child: ListView(children: [for (var n = shape.nextInt(8); n > 0; n--) item(shape, random, 1)])),
+        ]))));
+      }
+
+      FlutterError.onError = (details) {
+        errors.add(details.exception.runtimeType);
+        report!(details);
+      };
+      // Flutter does part of this in microtasks, whose errors only a zone sees.
+      Future<void> collect(Future<void> Function() act) async {
+        await runZonedGuarded(() async {
+          try {
+            await act();
+            await tester.pump(const Duration(milliseconds: 400));
+          } on Error catch (e) {
+            errors.add(e.runtimeType);
+          }
+        }, (e, _) => errors.add(e.runtimeType));
+        tester.takeException();
+      }
+
+      await collect(() => tester.pumpWidget(page()));
+      for (var i = 0; i < 3; i++) {
+        final at = Offset(random.nextDouble() * 780, random.nextDouble() * 300);
+        await collect(() => tester.tapAt(at, kind: PointerDeviceKind.mouse));
+        await collect(() => tester.pumpWidget(page()));
+      }
+      await collect(() => tester.pumpWidget(const SizedBox()));
+    }
+    FlutterError.onError = report;
+    return errors;
+  }
+
+  testWidgets('Flutter still crashes when text changes after a click', (tester) async {
+    expect(await changingPages(tester, (child) => SelectionArea(child: child), [0]), contains(ConcurrentModificationError));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('text can change after a click', (tester) async {
+    expect(await changingPages(tester, (child) => PageSelectionArea(child: child), Iterable.generate(120)),
+      isNot(contains(ConcurrentModificationError)));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   final list = ListView(children: [
     const _Kept('first'),

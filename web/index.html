@@ -26,6 +26,8 @@
   <!-- Preload the entrypoint Flutter will choose. This avoids downloading the
        JavaScript fallback on Chromium browsers that can run SkWasm. -->
   <script>
+    // Chrome keeps 10 lines, which stops short of what called a crash in Flutter.
+    Error.stackTraceLimit = 40;
     (function () {
       var wasmGcProbe = new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,95,1,120,0]);
       var isBlink = navigator.vendor === 'Google Inc.' || navigator.userAgent.indexOf('Edg/') !== -1;

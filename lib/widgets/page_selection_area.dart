@@ -50,6 +50,55 @@ class _PageText extends StaticSelectionContainerDelegate {
     return SelectionResult.none;
   }
 
+  bool _puttingBack = false;
+
+  /// Any click leaves a selection behind, and Flutter puts it back each time the
+  /// page's text changes. It does so without [dispatchSelectionEvent], so it
+  /// throws for the same reason; [handleSelectionEdgeUpdate] sends it there.
+  @override
+  void didChangeSelectables() {
+    _puttingBack = true;
+    try {
+      super.didChangeSelectables();
+    } finally {
+      _puttingBack = false;
+    }
+  }
+
+  @override
+  SelectionResult handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent event) {
+    if (!_puttingBack) return super.handleSelectionEdgeUpdate(event);
+    _puttingBack = false;
+    try {
+      return dispatchSelectionEvent(event);
+    } on Error {
+      // The text it points at has gone.
+      return dispatchSelectionEvent(const ClearSelectionEvent());
+    } finally {
+      _puttingBack = true;
+    }
+  }
+
+  /// New text inside a selection is caught up here, half-way through adding it.
+  /// An error would lose the rest of the page's text; [didChangeSelectables]
+  /// runs next and settles the selection.
+  @override
+  void ensureChildUpdated(Selectable selectable) {
+    try {
+      super.ensureChildUpdated(selectable);
+    } on ConcurrentModificationError {
+      return;
+    }
+  }
+
+  /// A page that loses all its text would leave [SelectionArea]'s own list
+  /// part-way through, where nothing here can catch it, so it always claims some.
+  @override
+  SelectionGeometry getSelectionGeometry() {
+    final geometry = super.getSelectionGeometry();
+    return geometry.hasContent ? geometry : geometry.copyWith(hasContent: true);
+  }
+
   /// Text on a page not drawn yet has no place to sort by, and throws.
   @override
   Comparator<Selectable> get compareOrder => (a, b) {
