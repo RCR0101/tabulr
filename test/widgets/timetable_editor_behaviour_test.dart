@@ -95,17 +95,19 @@ void main() {
   List<String> on(Timetable tt) => [for (final s in tt.selectedSections) '${s.courseCode} ${s.sectionId}'];
 
   group('pressing a clash', () {
-    // On Friday afternoon, away from what a week or a phone opens on.
+    // On Friday afternoon, away from what a week opens on. A phone opens on
+    // today, so on a Friday the clash is on Thursday.
     Timetable clashing({ExamSchedule? sameExam}) {
+      final day = DateTime.now().weekday == DateTime.friday ? DayOfWeek.Th : DayOfWeek.F;
       final offered = [
         makeCourse(courseCode: 'A F111', midSemExam: sameExam, sections: [
           makeSection(days: [DayOfWeek.M], hours: [1]),
         ]),
         makeCourse(courseCode: 'B F111', midSemExam: sameExam, sections: [
-          makeSection(days: sameExam == null ? [DayOfWeek.F] : [DayOfWeek.W], hours: [9]),
+          makeSection(days: sameExam == null ? [day] : [DayOfWeek.W], hours: [9]),
         ]),
         makeCourse(courseCode: 'C F111', sections: [
-          makeSection(days: sameExam == null ? [DayOfWeek.F] : [DayOfWeek.T], hours: [9]),
+          makeSection(days: sameExam == null ? [day] : [DayOfWeek.T], hours: [9]),
         ]),
       ];
       final picks = [
@@ -534,8 +536,8 @@ void main() {
     ];
     expect(whole, ['A F111', 'B F111', 'C F111']);
     // Everything that was there still is.
-    for (final day in ['Mon', 'Fri', 'Sat']) {
-      expect(find.text(day), findsOneWidget);
+    for (final (day, n) in [('Mon', 1), ('Fri', 5), ('Sat', 6)]) {
+      expect(find.text(DateTime.now().weekday == n ? 'Today' : day), findsOneWidget);
     }
     expect(find.text('Register').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Undo').hitTestable(), findsOneWidget);
