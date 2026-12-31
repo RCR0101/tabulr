@@ -1,3 +1,4 @@
+import '../widgets/common/hover_nudge.dart';
 import '../services/core/plan_journal.dart';
 import 'dart:async';
 
@@ -52,9 +53,11 @@ class _Person {
       ))
         nameOf(codes),
     ];
-    _search = [
-      for (final code in record.courses) '$code ${courseTitleOf(code) ?? ''}',
-    ].join('\n').toLowerCase();
+    _search =
+        [
+          for (final code in record.courses)
+            '$code ${courseTitleOf(code) ?? ''}',
+        ].join('\n').toLowerCase();
   }
 
   final String name;
@@ -68,8 +71,10 @@ class _Person {
           ? null
           : listed!.chamber;
 
-  late final String sortName =
-      name.toLowerCase().replaceFirst(RegExp(r'^(dr|prof|mr|ms|mrs)\b\.?\s*'), '');
+  late final String sortName = name.toLowerCase().replaceFirst(
+    RegExp(r'^(dr|prof|mr|ms|mrs)\b\.?\s*'),
+    '',
+  );
 
   bool matches(String query) =>
       name.toLowerCase().contains(query) ||
@@ -121,7 +126,9 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
     final names = await store.list('faculty');
     if (mounted && store.scope == StudentStore.current().scope) {
       setState(() {
-        _favorites..clear()..addAll(names);
+        _favorites
+          ..clear()
+          ..addAll(names);
         _onlyFavorites = false;
       });
     }
@@ -137,8 +144,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
       if (s == _Show.everyone || _people.any(s.includes)) s,
   ];
 
-  _Show get _showing =>
-      _choices.contains(_show) ? _show : _choices.first;
+  _Show get _showing => _choices.contains(_show) ? _show : _choices.first;
   _Sort _sort = _Sort.name;
 
   /// Who is open in the side panel.
@@ -213,7 +219,9 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
     final showing = _showing;
     final list = [
       for (final p in _people)
-        if ((_onlyFavorites ? _favorites.contains(p.name) : showing.includes(p)) &&
+        if ((_onlyFavorites
+                ? _favorites.contains(p.name)
+                : showing.includes(p)) &&
             (_query.isEmpty || p.matches(_query)))
           p,
     ];
@@ -267,7 +275,8 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
             if (kIsWeb)
               IconButton(
                 onPressed:
-                    () => Future.wait([_directory.refresh(), _history.refresh()]),
+                    () =>
+                        Future.wait([_directory.refresh(), _history.refresh()]),
                 icon: const Icon(Icons.refresh),
                 tooltip: 'Refresh',
               ),
@@ -345,58 +354,70 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(builder: (context, box) {
-            final narrow = box.maxWidth < 560;
-            return Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    label: 'Search faculty',
-                    textField: true,
-                    child: AppSearchField(
-                      controller: _searchController,
-                      focusNode: _searchFocusNode,
-                      hint:
-                          narrow
-                              ? 'Name, course'
-                              : 'Search by name, chamber, or a course they teach…',
-                      onSubmitted: (_) => _searchFocusNode.unfocus(),
-                      onClear: () {
-                        _searchController.clear();
-                        setState(() => _query = '');
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                AppDropdown<_Sort>(
-                  value: _sort,
-                  width: narrow ? 128 : 150,
-                  height: 46,
-                  isExpanded: true,
-                  items: [
-                    for (final s in _Sort.values)
-                      DropdownMenuItem(value: s, child: Text(s.label)),
-                  ],
-                  onChanged: (s) {
-                    if (s != null) setState(() => _sort = s);
+          LayoutBuilder(
+            builder: (context, box) {
+              final narrow =
+                  box.maxWidth <
+                  460 * MediaQuery.textScalerOf(context).scale(14) / 14;
+              final search = Semantics(
+                label: 'Search faculty',
+                textField: true,
+                child: AppSearchField(
+                  controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  hint:
+                      narrow
+                          ? 'Name, code, room'
+                          : 'Search by name, chamber, or a course they teach…',
+                  onSubmitted: (_) => _searchFocusNode.unfocus(),
+                  onClear: () {
+                    _searchController.clear();
+                    setState(() => _query = '');
                   },
                 ),
-              ],
-            );
-          }),
+              );
+              final sort = AppDropdown<_Sort>(
+                value: _sort,
+                width: narrow ? box.maxWidth : 150,
+                height: 44,
+                isExpanded: true,
+                items: [
+                  for (final s in _Sort.values)
+                    DropdownMenuItem(value: s, child: Text(s.label)),
+                ],
+                onChanged: (s) {
+                  if (s != null) setState(() => _sort = s);
+                },
+              );
+              return narrow
+                  ? Column(spacing: 8, children: [search, sort])
+                  : Row(spacing: 8, children: [Expanded(child: search), sort]);
+            },
+          ),
           const SizedBox(height: 10),
           SidewaysRow.of([
             // Everyone early: it is how to find someone the first choice leaves out.
-            for (final s in const [_Show.chamber, _Show.everyone, _Show.teaching])
-              if (_choices.contains(s)) ChoiceChip(
-                label: Text(s.label),
-                selected: !_onlyFavorites && _showing == s,
-                showCheckmark: false,
-                onSelected: (_) => setState(() { _onlyFavorites = false; _show = s; }),
-              ),
-            FilterChip(selected: _onlyFavorites, label: const Text('Starred'),
-              onSelected: (v) => setState(() => _onlyFavorites = v)),
+            for (final s in const [
+              _Show.chamber,
+              _Show.everyone,
+              _Show.teaching,
+            ])
+              if (_choices.contains(s))
+                ChoiceChip(
+                  label: Text(s.label),
+                  selected: !_onlyFavorites && _showing == s,
+                  showCheckmark: false,
+                  onSelected:
+                      (_) => setState(() {
+                        _onlyFavorites = false;
+                        _show = s;
+                      }),
+                ),
+            FilterChip(
+              selected: _onlyFavorites,
+              label: const Text('Starred'),
+              onSelected: (v) => setState(() => _onlyFavorites = v),
+            ),
           ]),
           const SizedBox(height: 4),
           Wrap(
@@ -404,12 +425,13 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (mobile) _campusSelector(),
-              if (_directory.error == null || count > 0) Text(
-                '$count ${count == 1 ? 'person' : 'people'}',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              if (_directory.error == null || count > 0)
+                Text(
+                  '$count ${count == 1 ? 'person' : 'people'}',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
               if (count > 0 && hidden > 0)
                 TextButton(
                   onPressed: () => setState(() => _show = _Show.everyone),
@@ -474,64 +496,91 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
       onTap: () => _openPerson(context, person),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: _favorites.contains(person.name) ? 'Unstar ${person.name}' : 'Star ${person.name}',
-              icon: Icon(_favorites.contains(person.name) ? Icons.star : Icons.star_outline),
-              onPressed: () {
-                setState(() {
-                  if (!_favorites.remove(person.name)) _favorites.add(person.name);
-                });
-                StudentStore.current().put('faculty', _favorites.toList());
-              }),
-            if (MediaQuery.sizeOf(context).width > 460) InitialAvatar(person.name),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    person.name,
-                    style: text.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final compact =
+                box.maxWidth <
+                480 * MediaQuery.textScalerOf(context).scale(14) / 14;
+            final details = [
+              if (chamber != null)
+                Text(
+                  chamber,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              if (listed?.schedule.isNotEmpty ?? false)
+                listed!.isCurrentlyOccupied()
+                    ? Text('In class', style: TextStyle(color: scheme.error))
+                    : Text(
+                      'No class now',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+            ];
+            return Row(
+              crossAxisAlignment:
+                  compact
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip:
+                      _favorites.contains(person.name)
+                          ? 'Unstar ${person.name}'
+                          : 'Star ${person.name}',
+                  icon: Icon(
+                    _favorites.contains(person.name)
+                        ? Icons.star
+                        : Icons.star_outline,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      if (!_favorites.remove(person.name)) {
+                        _favorites.add(person.name);
+                      }
+                    });
+                    StudentStore.current().put('faculty', _favorites.toList());
+                  },
+                ),
+                if (!compact) InitialAvatar(person.name),
+                SizedBox(width: compact ? 4 : 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        person.name,
+                        style: text.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (compact && details.isNotEmpty)
+                        Wrap(spacing: 10, children: details),
+                      if (line != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          line,
+                          style: text.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!compact && details.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * .35),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: details,
                     ),
                   ),
-                  if (line != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      line,
-                      style: text.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
                 ],
-              ),
-            ),
-            if (chamber != null || (listed?.schedule.isNotEmpty ?? false)) ...[
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (chamber != null)
-                    Text(
-                      chamber,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  if (listed!.schedule.isNotEmpty)
-                    listed.isCurrentlyOccupied()
-                        ? Text('In class', style: TextStyle(color: scheme.error))
-                        : Text(
-                          'Free now',
-                          style: TextStyle(color: AppDesign.success(context)),
-                        ),
-                ],
-              ),
-            ],
-            const SizedBox(width: 8),
-            Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
-          ],
+                const SizedBox(width: 8),
+                HoverNudge(child: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant)),
+              ],
+            );
+          },
         ),
       ),
     );

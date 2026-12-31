@@ -1,3 +1,4 @@
+import '../common/academic_date_picker.dart';
 import '../common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 
@@ -75,6 +76,7 @@ class _PostAnnouncementDialogState extends State<PostAnnouncementDialog> {
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
+      builder: academicDatePicker,
       context: context,
       initialDate: DateTime.now(),
       firstDate: DateTime.now().subtract(const Duration(days: 7)),
@@ -127,11 +129,13 @@ class _PostAnnouncementDialogState extends State<PostAnnouncementDialog> {
     return '$hour:$min $period';
   }
 
-  bool get _canPost =>
-      _titleController.text.trim().isNotEmpty &&
-      _selectedCourse != null &&
-      _selectedDate != null &&
-      !_isPosting;
+  List<String> get _missing => [
+    if (_selectedCourse == null) 'course',
+    if (_titleController.text.trim().isEmpty) 'title',
+    if (_selectedDate == null) 'event date',
+  ];
+
+  bool get _canPost => _missing.isEmpty && !_isPosting;
 
   Future<void> _post() async {
     if (!_canPost) return;
@@ -187,7 +191,9 @@ class _PostAnnouncementDialogState extends State<PostAnnouncementDialog> {
 
     return AppDialogFrame(
       title: 'Post an update',
-      subtitle: 'For everyone taking this course',
+      subtitle: _missing.isEmpty
+          ? 'For everyone taking this course'
+          : 'Still needed: ${_missing.join(', ')}',
       icon: Icons.campaign_outlined,
       content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -304,9 +310,9 @@ class _PostAnnouncementDialogState extends State<PostAnnouncementDialog> {
                   ),
               ],
             ),
-            const SizedBox(height: 24),
+            const Divider(height: 32),
             Text(
-              'Where did you hear this?',
+              'Source and confidence (optional)',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -317,7 +323,7 @@ class _PostAnnouncementDialogState extends State<PostAnnouncementDialog> {
               value: _selectedSourceType,
               decoration: AppDesign.inputDecoration(
                 context,
-                label: 'Source (optional)',
+                label: 'Where did you hear this?',
               ),
               items:
                   SourceType.values

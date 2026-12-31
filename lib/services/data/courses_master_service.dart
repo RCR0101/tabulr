@@ -1,3 +1,5 @@
+import '../../models/course.dart';
+import '../../utils/course_code.dart';
 import '../../utils/name_utils.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -68,7 +70,10 @@ class CoursesMasterService {
   );
 
   void _replaceCatalogue(Map<String, CourseMasterEntry> entries) {
-    _entries = entries;
+    _entries = {
+      for (final entry in entries.values)
+        normalizeCourseCode(entry.courseCode): entry,
+    };
     _search = null;
   }
   bool _loaded = false;
@@ -176,10 +181,28 @@ class CoursesMasterService {
   }
 
   String getTitle(String courseCode) {
-    return _entries[courseCode]?.title ?? courseCode;
+    return Course.usableTitle(courseCode, get(courseCode)?.title) ?? courseCode;
   }
 
-  CourseMasterEntry? get(String courseCode) => _entries[courseCode];
+  CourseMasterEntry? get(String courseCode) =>
+      _entries[normalizeCourseCode(courseCode)];
+
+  /// Repair code-only snapshots without replacing the original timetable's
+  /// sections, variants or existing names (it may be from another semester).
+  List<Course> fillMissingTitles(List<Course> courses) {
+    if (_entries.isEmpty) return courses;
+    List<Course>? updated;
+    for (var i = 0; i < courses.length; i++) {
+      final course = courses[i];
+      final code = course.courseCode;
+      if (Course.usableTitle(code, course.courseTitle) != null) continue;
+      final title = getTitle(code);
+      if (title == code) continue;
+      updated ??= List.of(courses);
+      updated[i] = course.withTitle(title);
+    }
+    return updated ?? courses;
+  }
 
   List<CourseMasterEntry> get allCourses => _entries.values.toList();
 

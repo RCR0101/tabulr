@@ -1,3 +1,4 @@
+import 'common/hover_nudge.dart';
 import 'package:flutter/material.dart';
 import '../screens/course_screen.dart';
 import 'common/app_tappable.dart';
@@ -232,7 +233,9 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
               _selectedPrimaryBranch!,
               if (_selectedSecondaryBranch != null) _selectedSecondaryBranch!,
             ],
-            detail: joinedLabel(_batch),
+            detail: _laterYearsPending
+                ? '${joinedLabel(_batch)} · Years 2–4 pending'
+                : joinedLabel(_batch),
             onChange: () => setState(() => _filtersExpanded = true),
           ),
           const SizedBox(height: AppDesign.spacingSm),
@@ -251,6 +254,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
       );
     }
 
+    final compact = MediaQuery.sizeOf(context).width < 400;
     return Container(
       padding: const EdgeInsets.all(AppDesign.spacingMd),
       decoration: AppDesign.cardDecoration(context),
@@ -265,8 +269,8 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
               decoration: AppDesign.inputDecoration(
                 context,
                 label: 'Your branch',
-                hint: 'Select a branch',
-                prefixIcon: const Icon(
+                hint: 'Pick a branch',
+                prefixIcon: compact ? null : const Icon(
                   Icons.school_rounded,
                   size: AppDesign.iconSizeMd,
                 ),
@@ -301,7 +305,7 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
               decoration: AppDesign.inputDecoration(
                 context,
                 label: 'Year you joined',
-                prefixIcon: const Icon(
+                prefixIcon: compact ? null : const Icon(
                   Icons.event_outlined,
                   size: AppDesign.iconSizeMd,
                 ),
@@ -327,8 +331,8 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
                 decoration: AppDesign.inputDecoration(
                   context,
                   label: 'Second branch',
-                  hint: 'Select a branch',
-                  prefixIcon: const Icon(
+                  hint: 'Pick a branch',
+                  prefixIcon: compact ? null : const Icon(
                     Icons.school_outlined,
                     size: AppDesign.iconSizeMd,
                   ),
@@ -428,6 +432,12 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
 
   // ── Results ────────────────────────────────────────────────────────────────
 
+  bool get _laterYearsPending =>
+      _batch == 2026 &&
+      _selectedSemester == null &&
+      _cdcData.isNotEmpty &&
+      _cdcData.entries.every((e) => e.value.isEmpty || e.key.startsWith('1-'));
+
   static const _laterYearsNote =
       'BITS revised the curriculum for students who join in 2026 or later. '
       'Years 2 to 4 will show here once departments publish them.';
@@ -487,18 +497,13 @@ class _CourseGuideWidgetState extends State<CourseGuideWidget> {
       );
     }
 
-    final laterYearsPending =
-        _batch == 2026 &&
-        _selectedSemester == null &&
-        semesters.every((s) => s.startsWith('1-'));
-
     return Opacity(
       // A reload keeps the old list on screen rather than flashing a spinner —
       // dimmed so it's clear the numbers are about to change.
       opacity: _isSearching ? 0.5 : 1,
       child: ListView.builder(
         padding: const EdgeInsets.symmetric(vertical: AppDesign.spacingSm),
-        itemCount: semesters.length + (laterYearsPending ? 1 : 0),
+        itemCount: semesters.length + (_laterYearsPending ? 1 : 0),
         itemBuilder:
             (context, i) => i == semesters.length
                 ? Padding(
@@ -660,15 +665,19 @@ class _SlotRow extends StatelessWidget {
                   bottom: BorderSide(color: AppDesign.dividerColor(context)),
                 ),
       ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDesign.spacingMd,
-        vertical: 10,
-      ),
+      // Each line keeps its own insets, so all of it can be pressed.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (slot.isChoice) ...[
-            Row(
+          if (slot.isChoice)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppDesign.spacingMd,
+                12,
+                AppDesign.spacingMd,
+                2,
+              ),
+              child: Row(
               children: [
                 Icon(Icons.alt_route_rounded, size: 15, color: scheme.tertiary),
                 const SizedBox(width: AppDesign.spacingXs + 2),
@@ -683,12 +692,13 @@ class _SlotRow extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppDesign.spacingSm),
-          ],
+            ),
           for (var i = 0; i < slot.options.length; i++) ...[
             if (i > 0)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDesign.spacingMd,
+                ),
                 child: Text(
                   'or',
                   style: TextStyle(
@@ -714,77 +724,59 @@ class _SlotRow extends StatelessWidget {
     // Some lines are a slot to fill, such as an elective, with no page.
     final opens = RegExp(r'^[A-Z]{2,5} [A-Z]\d{3}').hasMatch(entry.code);
 
-    final line = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          // Fixed so codes line up down the column — that is how a student
-          // scans for one. Every code is `XXX Fnnn`-shaped, so it fits.
-          width: 92,
-          child: Text(
-            entry.code,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
+    final code = Text(entry.code, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: scheme.onSurface));
+    final title = Text(name.isEmpty ? '—' : name, style: TextStyle(
+      fontSize: 13, height: 1.3,
+      color: scheme.onSurface.withValues(alpha: AppDesign.opacityHigh),
+    ));
+    final line = LayoutBuilder(builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+      final stack = box.maxWidth < 300 * scale;
+      final row = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (stack) Expanded(child: code) else ...[
+            SizedBox(width: 92 * scale, child: code),
+            const SizedBox(width: AppDesign.spacingSm),
+            Expanded(child: title),
+          ],
+          const SizedBox(width: AppDesign.spacingSm),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.1),
+              borderRadius: AppDesign.innerBorderRadius(context),
+            ),
+            child: Text(
+              '${CourseGuideSemesterCard._credits(entry.credits)}${entry.isInCreditHours ? 'CH' : 'U'}',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: scheme.primary),
             ),
           ),
-        ),
-        const SizedBox(width: AppDesign.spacingSm),
-        Expanded(
-          // Wrapped, never ellipsised: the title is how a student recognises
-          // the course.
-          child: Text(
-            name.isEmpty ? '—' : name,
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.3,
-              color: scheme.onSurface.withValues(alpha: AppDesign.opacityHigh),
-            ),
-          ),
-        ),
-        const SizedBox(width: AppDesign.spacingSm),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-          decoration: BoxDecoration(
-            color: scheme.primary.withValues(alpha: 0.1),
-            borderRadius: AppDesign.innerBorderRadius(context),
-          ),
-          child: Text(
-            '${CourseGuideSemesterCard._credits(entry.credits)}'
-            '${entry.isInCreditHours ? 'CH' : 'U'}',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: scheme.primary,
-            ),
-          ),
-        ),
-        // Says the line opens something, and keeps the credits lined up where
-        // it doesn't.
-        SizedBox(
-          width: 22,
-          child:
-              opens
-                  ? Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: scheme.onSurfaceVariant,
-                  )
-                  : null,
-        ),
-      ],
+          SizedBox(width: 22, child: opens
+              ? HoverNudge(child: Icon(Icons.chevron_right_rounded, size: 18, color: scheme.onSurfaceVariant))
+              : null),
+        ],
+      );
+      return stack ? Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 3, children: [row, title],
+      ) : row;
+    });
+    final padded = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDesign.spacingMd,
+        vertical: 14,
+      ),
+      child: line,
     );
-    if (!opens) return line;
+    if (!opens) return padded;
     return Semantics(
       button: true,
       child: AppTappable(
         behavior: HitTestBehavior.opaque,
+        borderRadius: BorderRadius.zero, // a band across the card
         onTap: () => CourseScreen.open(context, entry.code),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: line,
-        ),
+        child: padded,
       ),
     );
   }

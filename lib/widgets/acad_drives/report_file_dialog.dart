@@ -71,12 +71,13 @@ class _ReportFileDialogState extends State<_ReportFileDialog> {
   @override
   Widget build(BuildContext context) => AppDialogFrame(
     title: 'Report a problem',
-    subtitle: widget.fileName,
     icon: Icons.flag_outlined,
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(widget.fileName, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 12),
         for (final e in _reasons.entries)
           AppDialogOption(
             title: e.value,

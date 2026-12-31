@@ -1,3 +1,4 @@
+import '../common/hover_nudge.dart';
 import '../../services/data/student_features.dart';
 import '../common/app_action_row.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -89,7 +90,7 @@ class ExamPapersRow extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: hue),
+            HoverNudge(child: Icon(Icons.chevron_right_rounded, color: hue)),
           ],
         ),
       ),

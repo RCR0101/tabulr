@@ -17,9 +17,94 @@ void main() {
   tearDown(() {
     CourseCatalogScreen.poolsForTest = null;
     CourseCatalogScreen.historyForTest = null;
+    CourseCatalogScreen.offeringCodesForTest = null;
     CourseCatalogScreen.recordForTest = null;
     CoursesMasterService().clear();
   });
+
+  testWidgets(
+    'a failed history request offers retry without hiding the catalogue',
+    (t) async {
+      final read = Completer<CourseHistory>();
+      CourseCatalogScreen.historyForTest = read.future;
+      CoursesMasterService().seedForTest([
+        CourseMasterEntry(
+          courseCode: 'CS F211',
+          title: 'Sample',
+          credits: 4,
+          type: 'Normal',
+        ),
+      ]);
+      CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+      await t.pumpWidget(const MaterialApp(home: CourseCatalogScreen()));
+      read.completeError(Exception('offline'));
+      await t.pumpAndSettle();
+      expect(find.text('CS F211'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(
+        t
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, 'Not offered now'),
+            )
+            .onSelected,
+        isNull,
+      );
+      CourseCatalogScreen.historyForTest = CourseHistory.empty;
+      await t.tap(find.text('Retry'));
+      await t.pumpAndSettle();
+      expect(find.text('Retry'), findsNothing);
+      expect(
+        find.textContaining('Offering history unavailable'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  for (final verified in [false, true]) {
+    testWidgets(
+      'empty history never invents offering results, timetable $verified',
+      (t) async {
+        CoursesMasterService().seedForTest([
+          for (final code in ['CS F211', 'CS F212'])
+            CourseMasterEntry(
+              courseCode: code,
+              title: 'Sample',
+              credits: 4,
+              type: 'Normal',
+            ),
+        ]);
+        CourseCatalogScreen.historyForTest = CourseHistory.empty;
+        CourseCatalogScreen.offeringCodesForTest = verified
+            ? {'CS F211'}
+            : null;
+        CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+        await t.pumpWidget(const MaterialApp(home: CourseCatalogScreen()));
+        await t.pumpAndSettle();
+        expect(
+          find.textContaining('Offering history unavailable'),
+          findsOneWidget,
+        );
+        expect(find.text('2 courses'), findsOneWidget);
+        for (final label in [
+          'Offered now',
+          'Not offered now',
+          'No past record',
+          'New this sem',
+        ]) {
+          final chip = t.widget<ChoiceChip>(
+            find.widgetWithText(ChoiceChip, label),
+          );
+          expect(chip.onSelected != null, verified && label.endsWith('now'));
+        }
+        if (verified) {
+          await t.tap(find.text('Not offered now'));
+          await t.pumpAndSettle();
+          expect(find.text('CS F211'), findsNothing);
+          expect(find.text('CS F212'), findsOneWidget);
+        }
+      },
+    );
+  }
 
   testWidgets(
     'shows full master catalog with last-offered history and filters by pool & offering',
@@ -86,7 +171,7 @@ void main() {
       expect(find.text('CS F211'), findsOneWidget);
       expect(find.text('CS F320'), findsOneWidget);
       expect(find.text('BITS F499'), findsOneWidget);
-      expect(find.text('3 courses, running or not'), findsOneWidget);
+      expect(find.text('3 courses'), findsOneWidget);
 
       // History badges show current vs past vs no record.
       expect(find.textContaining('Offered this sem'), findsOneWidget);
@@ -110,7 +195,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Reset to All pool and filter by "No past record".
-      await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'All').first);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('No past record'));
       await tester.pumpAndSettle();
@@ -203,8 +288,42 @@ void main() {
     await t.drag(find.text('CS F210'), const Offset(0, -400));
     await t.pumpAndSettle();
     await capturePreview(t, 'catalog_phone_scrolled');
-    expect(find.text('Offered now').hitTestable(), findsNothing);
+    expect(find.text('50 courses').hitTestable(), findsNothing);
     expect(find.byType(TextField).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('on a phone one button holds the filters, and says what is on', (t) async {
+    await loadPreviewFont();
+    usePreviewSurface(t, const Size(780, 1688));
+    CoursesMasterService().seedForTest([
+      CourseMasterEntry(courseCode: 'CS F211', title: 'Data Structures', credits: 4, type: 'Normal'),
+      CourseMasterEntry(courseCode: 'CS F320', title: 'Data Science', credits: 3, type: 'Normal'),
+    ]);
+    CourseCatalogScreen.historyForTest = CourseHistory.empty;
+    CourseCatalogScreen.recordForTest = AcademicRecord.empty;
+    CourseCatalogScreen.poolsForTest = (_) async =>
+        const ElectivePools(cdcs: {'CS F211'}, dels: {'CS F320'}, huels: {});
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeService().getLightThemeData(AppTheme.githubDark),
+      home: const CourseCatalogScreen(initialBranch: 'A7'))));
+    await t.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    await t.tap(find.text('Filters'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Discipline (DEL)'));
+    await t.pumpAndSettle();
+    await capturePreview(t, 'catalog_phone_filters');
+    await t.tap(find.text('Show 1 course'));
+    await t.pumpAndSettle();
+    expect(find.text('Filters · 1'), findsOneWidget);
+    expect(find.text('CS F211'), findsNothing);
+    expect(find.text('CS F320'), findsOneWidget);
+    await t.tap(find.descendant(of: find.byType(InputChip), matching: find.byType(Icon)));
+    await t.pumpAndSettle();
+    expect(find.text('CS F211'), findsOneWidget);
+    expect(find.text('Filters'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('the search keeps its focus when a phone keyboard leaves little room', (t) async {
@@ -227,7 +346,7 @@ void main() {
     expect(t.testTextInput.isVisible, isTrue);
 
     // The list can still be reached by scrolling the page.
-    await t.drag(find.text('Offered now'), const Offset(0, -250));
+    await t.drag(find.text('50 courses'), const Offset(0, -250));
     await t.pumpAndSettle();
     await capturePreview(t, 'catalog_keyboard');
     expect(find.textContaining('CS F2').hitTestable(), findsWidgets);

@@ -1,3 +1,4 @@
+import '../widgets/common/hover_nudge.dart';
 import '../services/data/student_features.dart';
 import '../utils/page_info_helper.dart';
 import 'package:flutter/material.dart';
@@ -50,6 +51,17 @@ class PersonScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final ValueChanged<String>? onOpenCourse;
 
+  static Future<String?> requestChamber(
+    BuildContext context,
+    Professor professor,
+  ) => AppDialog.input(
+    context: context,
+    title: 'Chamber for ${professor.name}',
+    initialValue: professor.chamber == 'Unavailable' ? '' : professor.chamber,
+    hint: 'e.g. D-207',
+    confirmLabel: 'Send',
+  );
+
   static Future<void> open(
     BuildContext context,
     String name, {
@@ -89,7 +101,11 @@ class _PersonScreenState extends State<PersonScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_directory, _history, StudentFeatures.instance]),
+    listenable: Listenable.merge([
+      _directory,
+      _history,
+      StudentFeatures.instance,
+    ]),
     builder: (context, _) {
       final key = _history.history.keyOf(widget.name);
       final professor =
@@ -165,7 +181,10 @@ class _PersonScreenState extends State<PersonScreen> {
                                 ),
                                 if (record != null) ...[
                                   const SizedBox(height: 4),
-                                  Text(_summary(record), style: _quiet(context)),
+                                  Text(
+                                    _summary(record),
+                                    style: _quiet(context),
+                                  ),
                                 ],
                               ],
                             ),
@@ -236,7 +255,7 @@ class _PersonScreenState extends State<PersonScreen> {
             professor.schedule.isEmpty
                 ? null
                 : current == null
-                ? 'No class right now'
+                ? 'No class now'
                 : 'In class now, ${current.courseCode}'
                     '${current.room.isEmpty ? '' : ' in ${current.room}'}',
       ),
@@ -254,14 +273,15 @@ class _PersonScreenState extends State<PersonScreen> {
           phone,
           onTap: () => launchUrl(Uri.parse('tel:$phone')),
         ),
-      if (StudentFeature.chamberSuggestions.enabled) Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: TextButton.icon(
-          onPressed: () => _suggestChamber(professor),
-          icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
-          label: Text(unknown ? 'Know the chamber?' : 'Wrong chamber?'),
+      if (StudentFeature.chamberSuggestions.enabled)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => _suggestChamber(professor),
+            icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+            label: Text(unknown ? 'Know the chamber?' : 'Wrong chamber?'),
+          ),
         ),
-      ),
     ]);
   }
 
@@ -285,7 +305,9 @@ class _PersonScreenState extends State<PersonScreen> {
               children: [
                 Text(
                   text,
-                  style: TextStyle(color: onTap == null ? null : scheme.primary),
+                  style: TextStyle(
+                    color: onTap == null ? null : scheme.primary,
+                  ),
                 ),
                 if (detail != null) Text(detail, style: _quiet(context)),
               ],
@@ -307,16 +329,12 @@ class _PersonScreenState extends State<PersonScreen> {
   Future<void> _suggestChamber(Professor professor) async {
     final email = AuthService().userEmail;
     if (email == null || !AuthService().isBitsAccount) {
-      ToastService.showInfo('Sign in with your BITS email to suggest a chamber.');
+      ToastService.showInfo(
+        'Sign in with your BITS email to suggest a chamber.',
+      );
       return;
     }
-    final chamber = await AppDialog.input(
-      context: context,
-      title: 'Chamber for ${professor.name}',
-      initialValue: professor.chamber == 'Unavailable' ? '' : professor.chamber,
-      hint: 'e.g. D-207',
-      confirmLabel: 'Send',
-    );
+    final chamber = await PersonScreen.requestChamber(context, professor);
     final value = chamber?.trim() ?? '';
     if (value.isEmpty || value == professor.chamber) return;
     if (value.length > 40) {
@@ -367,7 +385,9 @@ class _PersonScreenState extends State<PersonScreen> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [for (final line in _classes(entries)) Text(line)],
+                    children: [
+                      for (final line in _classes(entries)) Text(line),
+                    ],
                   ),
                 ),
               ],
@@ -560,10 +580,10 @@ class _PersonScreenState extends State<PersonScreen> {
                 ],
               ),
             ),
-            Icon(
+            HoverNudge(child: Icon(
               Icons.chevron_right,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+            )),
           ],
         ),
       ),

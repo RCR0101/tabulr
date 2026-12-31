@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/timetable_selection_link.dart';
 import '../screens/course_screen.dart';
@@ -14,15 +15,27 @@ class DetailsPanel extends StatefulWidget {
     super.key,
     required this.onClose,
   }) : person = null,
-       selectionLink = null;
+       selectionLink = null,
+       root = null;
 
   const DetailsPanel.person(
     String this.person, {
     super.key,
     required this.onClose,
     this.selectionLink,
-  }) : code = null;
+  }) : code = null,
+       root = null;
 
+  /// Something else to start from, whose courses open over it.
+  const DetailsPanel.root(
+    Widget Function(ValueChanged<String> onOpenCourse) this.root, {
+    super.key,
+    required this.onClose,
+  }) : code = null,
+       person = null,
+       selectionLink = null;
+
+  final Widget Function(ValueChanged<String> onOpenCourse)? root;
   final String? code;
   final String? person;
   final VoidCallback onClose;
@@ -134,6 +147,31 @@ class _DetailsPanelState extends State<DetailsPanel> {
       setState(() => _stack = [..._stack, (code: code, person: person)]);
 
   @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addLateKeyEventHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeLateKeyEventHandler(_onKey);
+    super.dispose();
+  }
+
+  /// Esc closes the panel wherever the focus is, unless something nearer used
+  /// it first or the panel is behind a pop-up or on another tab.
+  KeyEventResult _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        !(ModalRoute.of(context)?.isCurrent ?? true) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return KeyEventResult.ignored;
+    }
+    widget.onClose();
+    return KeyEventResult.handled;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final top = _stack.last;
     final key = ValueKey((_stack.length, top));
@@ -143,6 +181,9 @@ class _DetailsPanelState extends State<DetailsPanel> {
             : () => setState(
               () => _stack = _stack.sublist(0, _stack.length - 1),
             );
+    if (top.code == null && top.person == null) {
+      return widget.root!((code) => _open(code: code));
+    }
     if (top.person case final person?) {
       return PersonScreen(
         key: key,

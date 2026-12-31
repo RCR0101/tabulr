@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
 import 'package:timetable_maker/widgets/common/app_button.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 import 'package:timetable_maker/widgets/acad_drives/file_card.dart';
 import 'package:timetable_maker/screens/acad_drives_screen.dart';
 import 'package:timetable_maker/constants/app_constants.dart';
@@ -285,7 +286,9 @@ void main() {
     await tester.tap(find.text('See all 1000'));
     await _settle(tester);
     expect(_builtFileCards(), inInclusiveRange(9, 39));
-    await tester.tap(find.text('Past papers · 1000'));
+    await tester.tap(
+      find.widgetWithText(AppDropdown<Object>, 'Past papers · 1000'),
+    );
     await _settle(tester);
     await tester.tap(find.text('All files · 3000').last);
     await _settle(tester);

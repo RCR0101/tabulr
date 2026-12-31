@@ -1,3 +1,4 @@
+import '../widgets/common/hover_nudge.dart';
 import '../widgets/common/section_actions.dart';
 import '../utils/page_info_helper.dart';
 import '../services/ui/toast_service.dart';
@@ -118,7 +119,7 @@ class _CourseScreenState extends State<CourseScreen> {
   Map<String, CoursePrerequisites> _prerequisites = const {};
   AcademicRecord _record = AcademicRecord.empty;
   String? _pool;
-  bool _allSections = false;
+  final _expandedSections = <SectionType>{};
   bool _allPeople = false;
   late int _tab = widget.showRequirements ? 1 : 0;
 
@@ -329,6 +330,7 @@ class _CourseScreenState extends State<CourseScreen> {
                     length: 3,
                     initialIndex: _tab,
                     child: AppTabBar(
+            fitLabels: true,
                       padding: const EdgeInsets.only(bottom: 12),
                       onTap: (i) => setState(() => _tab = i),
                       tabs: const [
@@ -361,50 +363,65 @@ class _CourseScreenState extends State<CourseScreen> {
     final theme = Theme.of(context);
     final running =
         _loading.contains(_Part.offered) || _failed.contains(_Part.offered)
-            ? null
-            : _offered != null;
+        ? null
+        : _offered != null;
+    final papers = AppButton(
+      label: 'Past papers & notes',
+      icon: Icons.folder_open_rounded,
+      onTap: () => Navigator.of(context).push(
+        FadeSlidePageRoute<void>(
+          page: AcadDrivesScreen(initialCourse: widget.code),
+        ),
+      ),
+    );
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _title.isEmpty ? widget.code : _title,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (_credits case final credits?) _tag(context, credits),
+            if (_pool case final pool?) _tag(context, pool),
+            if (running != null)
+              _tag(
+                context,
+                running ? 'Running this semester' : 'Not running now',
+                color: running ? AppDesign.success(context) : null,
+              ),
+            CourseRecordBadge(record: _record, courseCode: widget.code),
+          ],
+        ),
+      ],
+    );
     return AccentPanel(
       accent: widget.accent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _title.isEmpty ? widget.code : _title,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (_credits case final credits?) _tag(context, credits),
-              if (_pool case final pool?) _tag(context, pool),
-              if (running != null)
-                _tag(
-                  context,
-                  running ? 'Running this semester' : 'Not running now',
-                  color: running ? AppDesign.success(context) : null,
-                ),
-              CourseRecordBadge(record: _record, courseCode: widget.code),
-            ],
-          ),
-          if (_signedIn) ...[
-            const SizedBox(height: 16),
-            AppButton(
-              label: 'Past papers & notes',
-              icon: Icons.folder_open_rounded,
-              onTap:
-                  () => Navigator.of(context).push(
-                    FadeSlidePageRoute<void>(
-                      page: AcadDrivesScreen(initialCourse: widget.code),
-                    ),
-                  ),
-            ),
-          ],
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          if (!_signedIn) return details;
+          if (box.maxWidth >= MediaQuery.textScalerOf(context).scale(680)) {
+            return Row(
+              spacing: 16,
+              children: [
+                Expanded(child: details),
+                papers,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
+            children: [details, papers],
+          );
+        },
       ),
     );
   }
@@ -503,10 +520,10 @@ class _CourseScreenState extends State<CourseScreen> {
         ),
         CopyFactButton(label, value),
         if (onTap != null)
-          Icon(
+          HoverNudge(child: Icon(
             Icons.chevron_right_rounded,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          )),
       ],
     ),
   );
@@ -525,10 +542,11 @@ class _CourseScreenState extends State<CourseScreen> {
   ) {
     return TabulrSurface(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            for (final child in [
             if (title != null) ...[
               SizedBox(
                 width: double.infinity,
@@ -552,6 +570,14 @@ class _CourseScreenState extends State<CourseScreen> {
               ),
             ] else
               ...children(),
+            ])
+              // A row to press keeps its own insets, so it lights up in full.
+              child is AppTappable
+                  ? child
+                  : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: child,
+                  ),
           ],
         ),
       ),
@@ -571,7 +597,6 @@ class _CourseScreenState extends State<CourseScreen> {
         for (final s in course.sections) {
           (byType[s.type] ??= []).add(s);
         }
-        final more = byType.values.any((l) => l.length > _sectionsShown);
         return [
           for (final (i, MapEntry(key: type, value: sections))
               in byType.entries.indexed) ...[
@@ -582,19 +607,27 @@ class _CourseScreenState extends State<CourseScreen> {
             ),
             const SizedBox(height: 4),
             for (final (j, section)
-                in (_allSections ? sections : sections.take(_sectionsShown))
+                in (_expandedSections.contains(type)
+                        ? sections
+                        : sections.take(_sectionsShown))
                     .indexed) ...[
               if (j > 0) const Divider(height: 1),
               _section(context, section),
             ],
+            if (sections.length > _sectionsShown &&
+                !_expandedSections.contains(type))
+              _showAll(
+                _moreSections(type, sections.length - _sectionsShown),
+                () => _expandedSections.add(type),
+              ),
           ],
-          if (more && !_allSections)
-            _showAll(
-              'Show all ${course.sections.length} sections',
-              () => _allSections = true,
-            ),
         ];
       });
+
+  static String _moreSections(SectionType type, int count) {
+    final name = _kind(type).toLowerCase();
+    return 'Show $count more ${count == 1 ? name.substring(0, name.length - 1) : name}';
+  }
 
   static String _kind(SectionType type) => switch (type) {
     SectionType.L => 'Lectures',
@@ -740,7 +773,7 @@ class _CourseScreenState extends State<CourseScreen> {
       borderRadius: AppDesign.innerBorderRadius(context),
       onTap: () => _openPerson(p.name),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             InitialAvatar(name),
@@ -772,10 +805,10 @@ class _CourseScreenState extends State<CourseScreen> {
                 ],
               ),
             ),
-            Icon(
+            HoverNudge(child: Icon(
               Icons.chevron_right_rounded,
               color: theme.colorScheme.onSurfaceVariant,
-            ),
+            )),
           ],
         ),
       ),

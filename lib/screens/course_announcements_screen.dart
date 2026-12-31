@@ -503,7 +503,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
             const Padding(padding: EdgeInsets.all(12), child: Text('Posts and reactions are paused for your campus. You can still report an update.'))
           else if (_currentUserRep?.isSuspended == true)
             _buildSuspensionBanner(theme),
-          _buildTimetablePicker(theme),
+          _feedControls(_buildTimetablePicker(theme)),
           Expanded(child: _buildBody(theme)),
         ],
       ),
@@ -577,6 +577,19 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
       ),
     );
   }
+
+  static const _feedWidth = 760.0;
+
+  Widget _feedControls(Widget controls) => Center(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: _feedWidth + ResponsiveService.getAdaptivePadding(
+          context, const EdgeInsets.all(16),
+        ).horizontal,
+      ),
+      child: controls,
+    ),
+  );
 
   Widget _buildTimetablePicker(ThemeData theme) {
     final selected = _selectedTimetable;
@@ -680,7 +693,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
 
   Widget _buildShowOlderToggle(ThemeData theme) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: ResponsiveService.getAdaptivePadding(context, const EdgeInsets.symmetric(horizontal: 16, vertical: 4)),
       child: Row(
         children: [
           FilterChip(
@@ -746,7 +759,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
     if (_announcements.isEmpty) {
       return Column(
         children: [
-          _buildShowOlderToggle(theme),
+          _feedControls(_buildShowOlderToggle(theme)),
           Expanded(
             child: EmptyStateWidget(
               icon: Icons.campaign_outlined,
@@ -762,7 +775,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
     }
     return Column(
       children: [
-        _buildShowOlderToggle(theme),
+        _feedControls(_buildShowOlderToggle(theme)),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _loadTimetables,
@@ -798,7 +811,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
+        constraints: const BoxConstraints(maxWidth: _feedWidth),
         child: Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: TabulrSurface(
@@ -1198,6 +1211,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
         ReactionButton(
           icon: Icons.thumb_up_outlined,
           label: 'Helpful',
+          secondary: true,
           count: announcement.upvotes,
           isActive: state.vote == 1,
           activeColor: AppDesign.info(context),

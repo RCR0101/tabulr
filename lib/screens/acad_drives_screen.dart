@@ -564,78 +564,6 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> with WatchStudentFe
     );
   }
 
-  Widget _savedButton() {
-    final n = UserSettingsService().acadDriveBookmarks.length;
-    final label = Text(n == 0 ? 'Saved' : 'Saved · $n');
-    const icon = Icon(Icons.bookmarks_outlined, size: 18);
-    return _showingBookmarks
-        ? FilledButton.icon(onPressed: _goBackToCourses, icon: icon, label: label)
-        : OutlinedButton.icon(onPressed: _loadBookmarks, icon: icon, label: label);
-  }
-
-  /// Search stays put above every view; on phones the saved and share buttons
-  /// sit under it on the course list only, where there is room.
-  Widget _buildSearchBar(bool mobile) {
-    final hint =
-        _showingBookmarks
-            ? 'Search saved files'
-            : _selectedCourse != null
-            ? StudentFeature.files.enabled ? 'Search names and text in $_selectedCourse' : 'Search file names'
-            : 'Search courses, e.g. CS F111 or Chemistry';
-    final search = Semantics(
-      key: TutorialKeys.acadDrivesSearch,
-      label: 'Search Acad Drives',
-      textField: true,
-      child: AppSearchField(
-        controller: _searchController,
-        hint: hint,
-        dense: true,
-        onChanged: _onResourceSearchChanged,
-        onClear: _clearResourceSearch,
-      ),
-    );
-    final share = FilledButton.tonalIcon(
-      key: TutorialKeys.acadDrivesSubmit,
-      onPressed: _showSubmitDialog,
-      icon: const Icon(Icons.add_link_rounded, size: 18),
-      label: const Text('Share a drive'),
-    );
-    if (!mobile) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Row(
-          children: [
-            Expanded(child: search),
-            const SizedBox(width: 10),
-            _savedButton(),
-            const SizedBox(width: 8),
-            if (StudentFeature.driveSubmissions.enabled) share,
-          ],
-        ),
-      );
-    }
-    final onHome = _selectedCourse == null && !_showingBookmarks;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          search,
-          if (onHome) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: _savedButton()),
-                const SizedBox(width: 8),
-                if (StudentFeature.driveSubmissions.enabled) Expanded(child: share),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _buildContent(bool wide) {
     if (_showingBookmarks) return _buildBookmarksView();
     if (_selectedCourse == null) return _buildCoursesView();
@@ -981,7 +909,7 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> with WatchStudentFe
         title: 'No files for $code yet',
         body: !StudentFeature.driveSubmissions.enabled ? 'Check back later.' :
             'If you have notes or past papers for this course, share your Google Drive folder. It shows up here once it has been checked.',
-        action: !StudentFeature.driveSubmissions.enabled ? null : FilledButton.tonalIcon(
+        action: !StudentFeature.driveSubmissions.enabled ? null : TextButton.icon(
           onPressed: _showSubmitDialog,
           icon: const Icon(Icons.add_link_rounded, size: 18),
           label: const Text('Share a drive'),

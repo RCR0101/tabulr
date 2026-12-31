@@ -193,8 +193,9 @@ void main() {
         home: const AcadDrivesScreen(),
       ));
       await _settle(tester);
-      // Your courses and All courses each carry the one sort control.
-      expect(find.text('Most files'), findsNWidgets(2));
+      // All course groups share a single sort order.
+      expect(find.text('Most files'), findsOneWidget);
+      expect(find.text('Saved files'), findsOneWidget);
 
       await tester.tap(find.text('CS F111').first);
       await _settle(tester);

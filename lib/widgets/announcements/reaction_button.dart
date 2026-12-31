@@ -5,6 +5,7 @@ class ReactionButton extends StatelessWidget {
   final String label;
   final int count;
   final bool isActive;
+  final bool secondary;
   final Color activeColor;
   final VoidCallback? onTap;
 
@@ -14,6 +15,7 @@ class ReactionButton extends StatelessWidget {
     required this.label,
     required this.count,
     required this.isActive,
+    this.secondary = false,
     required this.activeColor,
     required this.onTap,
   });
@@ -33,7 +35,9 @@ class ReactionButton extends StatelessWidget {
           disabledForegroundColor: color,
           backgroundColor:
               isActive ? activeColor.withValues(alpha: 0.12) : null,
-          side: BorderSide(color: isActive ? activeColor : scheme.outlineVariant),
+          side: secondary && !isActive
+              ? BorderSide.none
+              : BorderSide(color: isActive ? activeColor : scheme.outlineVariant),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           minimumSize: const Size(0, 36),
         ),

@@ -87,6 +87,28 @@ class CourseDataService {
     return courses;
   }
 
+  /// Browse this semester or a linked timetable with searchable names. The
+  /// catalogue may still be loading at startup, or unavailable offline.
+  Future<List<Course>> fetchNamedCourses({List<Course>? linked}) async {
+    final campus = CampusService.currentCampus;
+    final master = CoursesMasterService();
+    final names = master.loadForCampus().catchError((Object error) {
+      SecureLogger.warning('COURSES', 'Course names unavailable', {
+        'error': error.toString(),
+      });
+    });
+    final courses = linked ?? await fetchCourses();
+    await names;
+    if (CampusService.currentCampus != campus) return courses;
+    return _fillTitles(courses);
+  }
+
+  List<Course> _fillTitles(List<Course> courses) {
+    final named = CoursesMasterService().fillMissingTitles(courses);
+    if (identical(courses, _cachedCourses)) _cachedCourses = named;
+    return named;
+  }
+
   /// Fetch all courses from Firestore using pagination (optimized)
   Future<List<Course>> fetchCourses() async {
     final perfSw = Stopwatch()..start();
@@ -100,7 +122,7 @@ class CourseDataService {
 
       if (cacheValid && _cachedCourses != null) {
         cacheHit = true;
-        return _cachedCourses!;
+        return _fillTitles(_cachedCourses!);
       }
       
       if (_loadCompleter != null &&

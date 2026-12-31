@@ -2,13 +2,14 @@ import 'app_dialog.dart';
 import 'package:flutter/material.dart';
 import '../../services/data/courses_master_service.dart';
 import '../../utils/course_code.dart';
+import '../../utils/course_search.dart';
 import '../../utils/design_constants.dart';
 import 'app_button.dart';
 import 'app_search_field.dart';
 import 'empty_state_widget.dart';
 import 'shimmer_loading.dart';
 
-/// Multi-select picker over the course catalogue. Resolves to the chosen
+/// Search the course catalogue. Resolves to the chosen
 /// entries, or null if dismissed.
 Future<List<CourseMasterEntry>?> showCoursePicker(
   BuildContext context, {
@@ -16,19 +17,30 @@ Future<List<CourseMasterEntry>?> showCoursePicker(
   /// the same course can't be added twice.
   Set<String> alreadyChosen = const {},
   String title = 'Add courses',
+  /// A single tap returns one course, without a multi-select confirmation.
+  bool singleSelect = false,
 }) {
   return AppDialog.sheet<List<CourseMasterEntry>>(
     context: context,
-    builder: (_) => _CoursePickerSheet(
-      alreadyChosen: {for (final c in alreadyChosen) normalizeCourseCode(c)},
-      title: title,
+    builder: (context) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: _CoursePickerSheet(
+        alreadyChosen: {for (final c in alreadyChosen) normalizeCourseCode(c)},
+        title: title,
+        singleSelect: singleSelect,
+      ),
     ),
   );
 }
 
 class _CoursePickerSheet extends StatefulWidget {
-  const _CoursePickerSheet({required this.alreadyChosen, required this.title});
+  const _CoursePickerSheet({
+    required this.alreadyChosen,
+    required this.title,
+    required this.singleSelect,
+  });
 
+  final bool singleSelect;
   final Set<String> alreadyChosen;
   final String title;
 
@@ -74,11 +86,8 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
 
   List<CourseMasterEntry> get _visible {
     if (_query.isEmpty) return _all;
-    final q = _query.toUpperCase();
     return _all
-        .where((c) =>
-            c.courseCode.toUpperCase().contains(q) ||
-            c.title.toUpperCase().contains(q))
+        .where((c) => courseMatches(c.courseCode, c.title, _query))
         .toList(growable: false);
   }
 
@@ -154,6 +163,14 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
                                 widget.alreadyChosen.contains(key);
                             final selected = _picked.containsKey(key);
 
+                            if (widget.singleSelect) {
+                              return ListTile(
+                                title: Text(course.courseCode),
+                                subtitle: Text(course.title),
+                                enabled: !existing,
+                                onTap: () => Navigator.of(context).pop([course]),
+                              );
+                            }
                             return CheckboxListTile(
                               dense: true,
                               value: existing || selected,
@@ -185,7 +202,7 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
                           },
                         ),
             ),
-            Padding(
+            if (!widget.singleSelect) Padding(
               padding: const EdgeInsets.all(AppDesign.spacingMd),
               child: AppButton(
                 label: _picked.isEmpty

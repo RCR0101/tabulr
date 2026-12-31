@@ -1,3 +1,4 @@
+import '../utils/course_code.dart';
 import '../utils/name_utils.dart';
 import '../constants/app_constants.dart';
 export '../constants/app_constants.dart' show TimeSlot, ExamSlotConstants;
@@ -136,16 +137,20 @@ class Course {
   }) : _storedVariants = variants;
 
   /// This course with only some of its sections to choose from.
-  Course withSections(List<Section> some) => Course(
+  Course withSections(List<Section> some) => _copy(sections: some);
+
+  Course withTitle(String title) => _copy(title: title);
+
+  Course _copy({String? title, List<Section>? sections}) => Course(
     courseCode: courseCode,
-    courseTitle: courseTitle,
+    courseTitle: title ?? courseTitle,
     lectureCredits: lectureCredits,
     practicalCredits: practicalCredits,
     totalCredits: totalCredits,
     totalCreditHours: totalCreditHours,
     comCodes: comCodes,
     variants: _storedVariants,
-    sections: some,
+    sections: sections ?? this.sections,
     midSemExam: midSemExam,
     endSemExam: endSemExam,
   );
@@ -167,8 +172,19 @@ class Course {
     };
   }
 
+  /// Timetables saved before the catalogue loaded may repeat the code as a title.
+  static String? usableTitle(String code, Object? value) {
+    if (value is! String || value.trim().isEmpty) return null;
+    return normalizeCourseCode(value) == normalizeCourseCode(code)
+        ? null
+        : value.trim();
+  }
+
   factory Course.fromJson(Map<String, dynamic> json, {String? courseCode, String? resolvedTitle}) {
     final code = courseCode ?? json['courseCode'] ?? '';
+    final title = usableTitle(code, resolvedTitle) ??
+        usableTitle(code, json['courseTitle']) ??
+        usableTitle(code, json['course_title']);
     final lecture = (json['lecture_credits'] ?? json['lectureCredits'] ?? 0).toDouble();
     final practical = (json['practical_credits'] ?? json['practicalCredits'] ?? 0).toDouble();
     // Prefer the stored unit count: projects, theses and labs carry units that
@@ -176,7 +192,7 @@ class Course {
     final storedTotal = json['total_credits'] ?? json['totalCredits'] ?? json['credits'];
     return Course(
       courseCode: code,
-      courseTitle: readableTitle(resolvedTitle ?? json['courseTitle'] ?? code),
+      courseTitle: title == null ? code : readableTitle(title),
       lectureCredits: lecture,
       practicalCredits: practical,
       totalCredits: storedTotal != null

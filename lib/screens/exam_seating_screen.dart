@@ -77,6 +77,8 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
 
   /// The ID [_searchResults] were looked up for. Rooms belong to that ID only.
   String? _searchedId;
+  bool _editingLookup = false;
+  final _compactScroll = ScrollController();
   bool _isLoading = true;
   bool _loadFailed = false;
   bool _isSaving = false;
@@ -146,6 +148,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
   void dispose() {
     CommandPaletteActions.unregister(DrawerScreen.examSeating);
     PageLeaveWarningService().clear('examSeating');
+    _compactScroll.dispose();
     _searchController.dispose();
     _idController.dispose();
     super.dispose();
@@ -319,6 +322,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
         c.courseCode: c.findRoomForStudent(studentId),
     };
     _searchedId = studentId;
+    _editingLookup = false;
   }
 
   Future<void> _importCoursesFromTimetable() async {
@@ -421,7 +425,9 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
       return;
     }
 
+    FocusScope.of(context).unfocus();
     setState(_findRooms);
+    if (_compactScroll.hasClients) _compactScroll.jumpTo(0);
   }
 
   Future<void> _saveUserData() async {
@@ -626,24 +632,66 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
       ..sort((a, b) => _compareExamDates(a.examDate, b.examDate));
     final next = _nextWithRoom(sortedCourses);
 
+    final found = _searchResults.values.whereType<ExamRoom>().length;
+    final compact =
+        !_editingLookup &&
+        found > 0 &&
+        sortedCourses.every((exam) => _searchResults.containsKey(exam.courseCode));
+    // Past exams should not push the next unresolved room below a later ticket.
+    if (compact) {
+      final today = DateTime.now();
+      bool upcoming(ExamSeating e) => daysToExam(e.examDate, today) != null;
+      final past = sortedCourses.where((e) => !upcoming(e)).toList();
+      sortedCourses
+        ..removeWhere((e) => !upcoming(e))
+        ..addAll(past);
+    }
     return RefreshIndicator(
       onRefresh: _reloadExamData,
       child: CustomScrollView(
+        controller: _compactScroll,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            sliver: SliverToBoxAdapter(child: _buildSearchSection()),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            sliver: SliverToBoxAdapter(child: _buildOverview()),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            sliver: SliverToBoxAdapter(child: _sectionHeader()),
-          ),
+          if (compact) ...[
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              sliver: SliverToBoxAdapter(child: _examCard(sortedCourses.first, next)),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('$found of ${sortedCourses.length} rooms found'),
+                    TextButton.icon(
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit courses or ID'),
+                      onPressed: () {
+                        setState(() => _editingLookup = true);
+                        _compactScroll.jumpTo(0);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else ...[
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              sliver: SliverToBoxAdapter(child: _buildSearchSection()),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              sliver: SliverToBoxAdapter(child: _buildOverview()),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              sliver: SliverToBoxAdapter(child: _sectionHeader()),
+            ),
+          ],
           if (sortedCourses.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -657,14 +705,25 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
-                  (context, index) => _examCard(sortedCourses[index], next),
-                  childCount: sortedCourses.length,
+                  (context, index) => _examCard(sortedCourses[index + (compact ? 1 : 0)], next),
+                  childCount: sortedCourses.length - (compact ? 1 : 0),
                 ),
               ),
             ),
         ],
       ),
     );
+  }
+
+  String get _lookupHint {
+    final count = _selectedCourses.length;
+    if (count == 0) return 'Add your courses to see all your rooms.';
+    final courses = count == 1 ? '1 course' : '$count courses';
+    if (_searchResults.length == count &&
+        _searchResults.values.every((room) => room == null)) {
+      return 'No room found for $_searchedId across $courses. Check your ID and the seating list.';
+    }
+    return '$courses selected. Add another course or update your ID.';
   }
 
   Widget _buildSearchSection() {
@@ -689,7 +748,10 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
                     color: scheme.primary,
                     borderRadius: AppDesign.innerBorderRadius(context),
                   ),
-                  child: Icon(Icons.event_seat_rounded, color: scheme.onPrimary),
+                  child: Icon(
+                    Icons.event_seat_rounded,
+                    color: scheme.onPrimary,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -703,7 +765,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
                         ),
                       ),
                       Text(
-                        'Add your courses to see all your rooms.',
+                        _lookupHint,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),

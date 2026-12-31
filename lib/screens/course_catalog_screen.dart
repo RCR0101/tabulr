@@ -1,5 +1,7 @@
 import '../services/ui/toast_service.dart';
+
 import 'dart:async';
+
 import '../utils/course_search.dart';
 
 import 'package:flutter/material.dart';
@@ -7,6 +9,10 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../constants/app_constants.dart';
 import '../models/academic_record.dart';
+import '../services/data/course_data_service.dart';
+import '../utils/course_code.dart';
+import '../utils/course_utils.dart';
+import '../widgets/common/app_notice.dart';
 import '../models/course_history.dart';
 import '../models/elective_pool.dart';
 import '../services/data/academic_record_service.dart';
@@ -25,6 +31,8 @@ import '../utils/design_constants.dart';
 import '../utils/error_messages.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/campus_selector_widget.dart';
+import '../widgets/common/app_button.dart';
+import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/course_record_badge.dart';
@@ -37,7 +45,7 @@ import 'course_screen.dart';
 import '../widgets/common/sideways_row.dart';
 
 enum _CatalogOfferingFilter {
-  all('Running or not'),
+  all('All'),
   offeredNow('Offered now'),
   notOfferedNow('Not offered now'),
   fresh('New this sem'),
@@ -56,6 +64,15 @@ enum _CatalogPoolFilter {
 
   const _CatalogPoolFilter(this.label);
   final String label;
+
+  /// In words, where there is room for them.
+  String get longLabel => switch (this) {
+    all => 'All',
+    cdc => 'Compulsory (CDC)',
+    del => 'Discipline (DEL)',
+    huel => 'Humanities (HUEL)',
+    opel => 'Open (OPEL)',
+  };
 }
 
 enum _CatalogSort {
@@ -88,7 +105,9 @@ class CourseCatalogScreen extends StatefulWidget {
 
   /// Test seam to inject a prebuilt course history without Firestore.
   @visibleForTesting
-  static CourseHistory? historyForTest;
+  static FutureOr<CourseHistory>? historyForTest;
+  @visibleForTesting
+  static Set<String>? offeringCodesForTest;
 
   /// Test seam to inject an academic record without Firestore.
   @visibleForTesting
@@ -109,6 +128,55 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
 
   List<CourseMasterEntry> _entries = const [];
   CourseHistory _history = CourseHistory.empty;
+  Set<String>? _currentCodes;
+  bool _historyFailed = false;
+
+  bool _canFilter(_CatalogOfferingFilter filter) => switch (filter) {
+    _CatalogOfferingFilter.all => true,
+    _CatalogOfferingFilter.offeredNow || _CatalogOfferingFilter.notOfferedNow =>
+      _currentCodes != null || !_history.isEmpty,
+    _ => !_history.isEmpty,
+  };
+
+  // A failed read can be retried. A campus with no terms yet has no history
+  // to retry, so return an empty history for that case and null for failures.
+  Future<CourseHistory?> _readHistory() async {
+    try {
+      final sample = CourseCatalogScreen.historyForTest;
+      if (sample != null) return await sample;
+      await _historyService.load();
+      return _historyService.error == null ? _historyService.history : null;
+    } catch (error) {
+      SecureLogger.error('CATALOG', 'Could not read offering history', error);
+      return null;
+    }
+  }
+
+  // An absent timetable cannot establish that a course is not running.
+  Future<Set<String>?> _offerings(CourseHistory history) async {
+    if (CourseCatalogScreen.historyForTest != null ||
+        CourseCatalogScreen.offeringCodesForTest != null) {
+      final sample = CourseCatalogScreen.offeringCodesForTest;
+      return sample == null || sample.isEmpty
+          ? null
+          : sample.map(normalizeCourseCode).toSet();
+    }
+    try {
+      final service = CourseDataService();
+      if (!history.isEmpty && service.cachedOfferingCodes.isEmpty) return null;
+      final courses = await service.fetchCourses().timeout(
+        AppDurations.shortNetworkTimeout,
+      );
+      if (service.isUnverified || courses.isEmpty) return null;
+      final codes = CourseUtils.filterOutSectionless(courses)
+          .map((course) => normalizeCourseCode(course.courseCode))
+          .toSet();
+      return codes.isEmpty ? null : codes;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Map<String, CourseTimeline> _historyByCode = const {};
   AcademicRecord _record = AcademicRecord.empty;
   CourseDescriptions _about = CourseDescriptions.empty;
@@ -229,23 +297,18 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
 
     try {
       final masterFuture = _master.loadForCampus();
-      final historyFuture =
-          CourseCatalogScreen.historyForTest != null
-              ? Future.value()
-              : _historyService.load();
-      final recordFuture =
-          CourseCatalogScreen.recordForTest != null
-              ? Future.value(CourseCatalogScreen.recordForTest!)
-              : AcademicRecordService().load().catchError(
-                (_) => AcademicRecord.empty,
-              );
+      final historyFuture = _readHistory();
+      final recordFuture = CourseCatalogScreen.recordForTest != null
+          ? Future.value(CourseCatalogScreen.recordForTest!)
+          : AcademicRecordService().load().catchError(
+              (_) => AcademicRecord.empty,
+            );
 
-      await Future.wait([masterFuture, historyFuture]);
+      await masterFuture;
       final record = await recordFuture;
+      final result = await historyFuture;
       if (!mounted || seq != _loadSeq) return;
-
-      final history =
-          CourseCatalogScreen.historyForTest ?? _historyService.history;
+      final history = result ?? CourseHistory.empty;
       final byCode = <String, CourseTimeline>{
         for (final c in history.courses) c.courseCode: c,
       };
@@ -254,11 +317,24 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       setState(() {
         _entries = entries;
         _history = history;
+        _historyFailed = result == null;
+        _currentCodes = null;
+        if (!_canFilter(_offeringFilter)) {
+          _offeringFilter = _CatalogOfferingFilter.all;
+        }
+        if (history.isEmpty && _sort != _CatalogSort.credits) {
+          _sort = _CatalogSort.code;
+        }
         _historyByCode = byCode;
         _record = record;
         _loading = false;
       });
       _loadPools();
+      // The timetable is optional. Keep search available while it loads.
+      final codes = await _offerings(history);
+      if (mounted && seq == _loadSeq && codes != null) {
+        setState(() => _currentCodes = codes);
+      }
     } catch (e) {
       SecureLogger.error('CATALOG', 'Failed to load course catalogue', e);
       if (!mounted || seq != _loadSeq) return;
@@ -341,27 +417,28 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
   List<CourseMasterEntry> _visibleEntries() {
     final currentTerm = _history.currentTerm;
     _mentions.clear();
-    final list =
-        _entries.where((entry) {
-          if (_query.isNotEmpty &&
-              !courseMatches(entry.courseCode, entry.title, _query)) {
-            final mention = _about.mention(entry.courseCode, _query);
-            if (mention == null) return false;
-            _mentions[entry.courseCode] = mention;
-          }
-          if (!_matchesPool(entry.courseCode)) return false;
-          final timeline = _historyByCode[entry.courseCode];
-          return switch (_offeringFilter) {
-            _CatalogOfferingFilter.all => true,
-            _CatalogOfferingFilter.offeredNow =>
-              currentTerm != null && timeline?.lastOfferedTerm == currentTerm,
-            _CatalogOfferingFilter.notOfferedNow =>
-              currentTerm == null || timeline?.lastOfferedTerm != currentTerm,
-            _CatalogOfferingFilter.fresh =>
-              timeline?.isNewIn(_history.terms) ?? false,
-            _CatalogOfferingFilter.neverRecorded => timeline == null,
-          };
-        }).toList();
+    final list = _entries.where((entry) {
+      if (_query.isNotEmpty &&
+          !courseMatches(entry.courseCode, entry.title, _query)) {
+        final mention = _about.mention(entry.courseCode, _query);
+        if (mention == null) return false;
+        _mentions[entry.courseCode] = mention;
+      }
+      if (!_matchesPool(entry.courseCode)) return false;
+      final timeline = _historyByCode[entry.courseCode];
+      final offered =
+          _currentCodes?.contains(normalizeCourseCode(entry.courseCode)) ??
+          (currentTerm != null && timeline?.lastOfferedTerm == currentTerm);
+      return switch (_offeringFilter) {
+        _CatalogOfferingFilter.all => true,
+        _CatalogOfferingFilter.offeredNow => offered,
+        _CatalogOfferingFilter.notOfferedNow =>
+          !offered && _canFilter(_offeringFilter),
+        _CatalogOfferingFilter.fresh =>
+          offered && (timeline?.isNewIn(_history.terms) ?? false),
+        _CatalogOfferingFilter.neverRecorded => timeline == null,
+      };
+    }).toList();
 
     list.sort(switch (_sort) {
       _CatalogSort.code => (a, b) => a.courseCode.compareTo(b.courseCode),
@@ -433,7 +510,8 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
           subtitle: 'Every course, and when it last ran',
         ),
         actions: [
-          if (_query.isNotEmpty || _poolFilter != _CatalogPoolFilter.all ||
+          if (_query.isNotEmpty ||
+              _poolFilter != _CatalogPoolFilter.all ||
               _offeringFilter != _CatalogOfferingFilter.all)
             IconButton(tooltip: 'Reset filters', icon: const Icon(Icons.filter_alt_off_outlined),
               onPressed: _resetFilters),
@@ -444,36 +522,35 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
         Center(
           child: ConstrainedBox(
             constraints: AppDesign.listBounds,
-            child:
-                _loading
-                    ? const GenericListSkeleton(count: 6)
-                    : _error != null && _entries.isEmpty
-                    ? EmptyStateWidget(
-                      icon: Icons.wifi_off_rounded,
-                      title: 'Could not load course catalog',
-                      subtitle: _error!,
-                      actionLabel: 'Retry',
-                      actionIcon: Icons.refresh_rounded,
-                      onAction: _loadAll,
-                    )
-                    : ShortPage(
-                      minHeight: 420,
-                      child: LayoutBuilder(
-                        // Beside a course's details the list is as narrow as
-                        // on a phone.
-                        builder: (context, box) =>
-                            _buildLoadedBody(context, box.maxWidth < 600),
-                      ),
+            child: _loading
+                ? const GenericListSkeleton(count: 6)
+                : _error != null && _entries.isEmpty
+                ? EmptyStateWidget(
+                    icon: Icons.wifi_off_rounded,
+                    title: 'Could not load course catalog',
+                    subtitle: _error!,
+                    actionLabel: 'Retry',
+                    actionIcon: Icons.refresh_rounded,
+                    onAction: _loadAll,
+                  )
+                : ShortPage(
+                    minHeight: 420,
+                    child: LayoutBuilder(
+                      // Beside a course's details the list is as narrow as
+                      // on a phone.
+                      builder: (context, box) =>
+                          _buildLoadedBody(context, box.maxWidth < 600),
                     ),
+                  ),
           ),
         ),
         _panel == null
             ? null
             : DetailsPanel.course(
-              _panel!,
-              key: ValueKey(_panel),
-              onClose: () => setState(() => _panel = null),
-            ),
+                _panel!,
+                key: ValueKey(_panel),
+                onClose: () => setState(() => _panel = null),
+              ),
       ),
     );
   }
@@ -488,25 +565,36 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
       _poolFilter = _CatalogPoolFilter.all;
       _offeringFilter = _CatalogOfferingFilter.all;
     });
-    ToastService.showInfo('Filters cleared', actionLabel: 'Undo', onAction: () {
-      if (!mounted || _searchController.text.isNotEmpty ||
-          _poolFilter != _CatalogPoolFilter.all || _offeringFilter != _CatalogOfferingFilter.all) { return; }
-      _searchController.text = query;
-      setState(() {
-        _query = query.trim().toLowerCase();
-        _poolFilter = pool;
-        _offeringFilter = offering;
-      });
-    });
+    ToastService.showInfo(
+      'Filters cleared',
+      actionLabel: 'Undo',
+      onAction: () {
+        if (!mounted ||
+            _searchController.text.isNotEmpty ||
+            _poolFilter != _CatalogPoolFilter.all ||
+            _offeringFilter != _CatalogOfferingFilter.all) {
+          return;
+        }
+        _searchController.text = query;
+        setState(() {
+          _query = query.trim().toLowerCase();
+          _poolFilter = pool;
+          if (_canFilter(offering)) _offeringFilter = offering;
+        });
+      },
+    );
   }
 
   Widget _buildLoadedBody(BuildContext context, bool narrow) {
     final visible = _visibleEntries();
     final isMobile = narrow || ResponsiveService.isMobile(context);
-    final noPools = _branch != null && _pools.isEmpty &&
+    final noPools =
+        _branch != null &&
+        _pools.isEmpty &&
         _poolFilter != _CatalogPoolFilter.all;
 
-    final filters = _filters(context, visible.length, isMobile);
+    final filters =
+        isMobile ? _phoneSummary(visible.length) : _filters(context, visible.length);
     final Widget? instead =
               noPools && _poolsLoading
                   ? const GenericListSkeleton(count: 6)
@@ -540,7 +628,8 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     return Column(
       children: [
         _searchRow(isMobile),
-        // On a phone they would leave room for two courses, so they scroll away.
+        // On a phone they are behind the Filters button, and only what is on
+        // shows, scrolling away with the list.
         if (!isMobile) ...[filters, const Divider(height: 1)],
         Expanded(
           child: CustomScrollView(
@@ -550,7 +639,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
             slivers: [
               if (isMobile) SliverToBoxAdapter(child: filters),
               if (instead != null)
-                SliverFillRemaining(hasScrollBody: _poolsLoading && noPools, child: instead)
+                SliverFillRemaining(
+                  hasScrollBody: _poolsLoading && noPools,
+                  child: instead,
+                )
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(
@@ -561,7 +653,8 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                   ),
                   sliver: SliverList.builder(
                     itemCount: visible.length,
-                    itemBuilder: (context, i) => _courseCard(context, visible[i]),
+                    itemBuilder: (context, i) =>
+                        _courseCard(context, visible[i]),
                   ),
                 ),
             ],
@@ -593,46 +686,60 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
         AppDesign.spacingSm + 2,
       ),
       child: isMobile
-          ? search
+          ? Row(
+              children: [
+                Expanded(child: search),
+                const SizedBox(width: AppDesign.spacingSm),
+                _filtersButton(),
+              ],
+            )
           : Row(
-            children: [
-              Expanded(child: search),
-              const SizedBox(width: AppDesign.spacingSm),
-              _sortPicker(width: 176, height: 46),
-            ],
-          ),
+              children: [
+                Expanded(child: search),
+                const SizedBox(width: AppDesign.spacingSm),
+                _sortPicker(width: 176, height: 46),
+              ],
+            ),
     );
   }
 
-  Widget _sortPicker({required double width, required double height}) =>
-    AppDropdown<_CatalogSort>(
-      value: _sort,
-      width: width,
-      height: height,
-      isExpanded: true,
-      icon: const Icon(Icons.sort, size: AppDesign.iconSizeSm),
-      items: [
-        for (final s in _CatalogSort.values)
-          DropdownMenuItem(
-            value: s,
-            child: Text(
-              s.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-      ],
-      onChanged: (v) {
-        if (v != null) setState(() => _sort = v);
-      },
-    );
+  Widget _sortPicker({
+    required double width,
+    required double height,
+    VoidCallback? onChanged,
+  }) =>
+      AppDropdown<_CatalogSort>(
+        value: _sort,
+        width: width,
+        height: height,
+        isExpanded: true,
+        icon: const Icon(Icons.sort, size: AppDesign.iconSizeSm),
+        items: [
+          for (final s in _CatalogSort.values)
+            if (!_history.isEmpty ||
+                s == _CatalogSort.code ||
+                s == _CatalogSort.credits)
+              DropdownMenuItem(
+                value: s,
+                child: Text(
+                  s.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+        ],
+        onChanged: (v) {
+          if (v == null) return;
+          setState(() => _sort = v);
+          onChanged?.call();
+        },
+      );
 
-  Widget _filters(BuildContext context, int count, bool isMobile) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _branchPicker({required double width, VoidCallback? onChanged}) {
     final branches = branchCodeToName.keys.toList()..sort();
-    final branch = AppDropdown<String?>(
+    return AppDropdown<String?>(
       value: _branch,
-      width: isMobile ? double.infinity : 250,
+      width: width,
       height: 40,
       isExpanded: true,
       hint: const Text(
@@ -653,7 +760,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
           DropdownMenuItem<String?>(
             value: code,
             child: Text(
-              [branchLabel(code), if (_secondOf(code) case final second?) second].join(' + '),
+              [
+                branchLabel(code),
+                if (_secondOf(code) case final second?) second,
+              ].join(' + '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -665,84 +775,243 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
           _pools = ElectivePools.empty;
           if (code == null) _poolFilter = _CatalogPoolFilter.all;
         });
-        _loadPools();
+        onChanged?.call();
+        // The count in the pop-up follows once the branch's list is here.
+        _loadPools().then((_) => onChanged?.call());
       },
     );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppDesign.spacingMd,
-        0,
-        AppDesign.spacingMd,
-        AppDesign.spacingSm + 2,
+  }
+
+  /// Kinds of course for the chosen branch. [long] spells them out.
+  List<Widget> _poolChips({bool long = false, VoidCallback? onChanged}) => [
+    for (final pool in _CatalogPoolFilter.values)
+      ChoiceChip(
+        label: Text(long ? pool.longLabel : pool.label),
+        selected: _poolFilter == pool,
+        showCheckmark: false,
+        onSelected: (_) {
+          setState(() => _poolFilter = pool);
+          onChanged?.call();
+        },
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: AppDesign.spacingSm,
-            runSpacing: AppDesign.spacingSm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (isMobile)
-                Row(
-                  children: [
-                    Expanded(child: branch),
-                    const SizedBox(width: AppDesign.spacingSm),
-                    _sortPicker(width: 140, height: 40),
-                  ],
-                )
-              else
-                branch,
-              if (_branch != null)
-                SidewaysRow.of([
-                  for (final pool in _CatalogPoolFilter.values)
-                    ChoiceChip(
-                      label: Text(pool.label),
-                      selected: _poolFilter == pool,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() => _poolFilter = pool),
-                    ),
-                ]),
-            ],
+  ];
+
+  List<Widget> _offeringChips({VoidCallback? onChanged}) => [
+    for (final f in _CatalogOfferingFilter.values)
+      ChoiceChip(
+        label: Text(f.label),
+        selected: _offeringFilter == f,
+        showCheckmark: false,
+        onSelected: _canFilter(f)
+            ? (_) {
+                setState(() => _offeringFilter = f);
+                onChanged?.call();
+              }
+            : null,
+      ),
+  ];
+
+  Widget _countRow(int count) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          '$count course${count == 1 ? '' : 's'}',
+          style: TextStyle(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-          if (_poolsFailed && _branch != null && _poolFilter == _CatalogPoolFilter.all)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                "Couldn't load elective pools for ${branchLabel(_branch!)}.",
-                style: TextStyle(fontSize: 12, color: scheme.error),
-              ),
+        ),
+      ),
+      const CampusSelectorWidget(),
+    ],
+  );
+
+  /// What went wrong with the lists the filters need, if anything did.
+  List<Widget> _problems() => [
+    if (_poolsFailed &&
+        _branch != null &&
+        _poolFilter == _CatalogPoolFilter.all)
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          "Couldn't load elective pools for ${branchLabel(_branch!)}.",
+          style: TextStyle(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.error,
+          ),
+        ),
+      ),
+    if (_history.isEmpty)
+      AppNotice.inline(
+        _currentCodes == null
+            ? 'Offering history unavailable. Current offerings are unknown.'
+            : 'Offering history unavailable. Current offerings use the timetable.',
+        action: _historyFailed
+            ? TextButton(onPressed: _loadAll, child: const Text('Retry'))
+            : null,
+      ),
+  ];
+
+  int get _filtersOn =>
+      (_poolFilter == _CatalogPoolFilter.all ? 0 : 1) +
+      (_offeringFilter == _CatalogOfferingFilter.all ? 0 : 1);
+
+  Widget _filtersButton() => SizedBox(
+    height: 48,
+    child: OutlinedButton.icon(
+      onPressed: _openFilters,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+      ),
+      icon: const Icon(Icons.tune, size: 18),
+      label: Text(_filtersOn == 0 ? 'Filters' : 'Filters · $_filtersOn'),
+    ),
+  );
+
+  /// A phone's filters. The list behind follows each change, so the button at
+  /// the bottom can say how many courses are left.
+  Future<void> _openFilters() {
+    _searchFocusNode.unfocus();
+    return AppDialog.open<void>(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setSheet) {
+          void refresh() {
+            if (context.mounted) setSheet(() {});
+          }
+
+          final count = _visibleEntries().length;
+          Widget group(String title, Widget child) => Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.labelLarge),
+                child,
+              ],
             ),
-          const SizedBox(height: AppDesign.spacingSm),
-          SidewaysRow.of([
-            for (final f in _CatalogOfferingFilter.values)
-              FilterChip(
-                label: Text(f.label),
-                selected: _offeringFilter == f,
-                showCheckmark: false,
-                onSelected: (_) => setState(() => _offeringFilter = f),
-              ),
-          ]),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$count course${count == 1 ? '' : 's'}${_offeringFilter == _CatalogOfferingFilter.all ? ', running or not' : ''}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
+          );
+          Widget chips(List<Widget> children) =>
+              Wrap(spacing: 8, runSpacing: 8, children: children);
+          return AppDialogFrame(
+            title: 'Filters',
+            icon: Icons.tune,
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                group(
+                  'Branch',
+                  _branchPicker(width: double.infinity, onChanged: refresh),
+                ),
+                if (_branch != null)
+                  group(
+                    'Counts as',
+                    chips(_poolChips(long: true, onChanged: refresh)),
+                  ),
+                group(
+                  'Running this semester',
+                  chips(_offeringChips(onChanged: refresh)),
+                ),
+                group(
+                  'Sort by',
+                  _sortPicker(
+                    width: double.infinity,
+                    height: 46,
+                    onChanged: refresh,
                   ),
                 ),
+              ],
+            ),
+            actions: [
+              if (_filtersOn > 0)
+                AppButton(
+                  label: 'Clear',
+                  variant: AppButtonVariant.ghost,
+                  onTap: () {
+                    setState(() {
+                      _poolFilter = _CatalogPoolFilter.all;
+                      _offeringFilter = _CatalogOfferingFilter.all;
+                    });
+                    refresh();
+                  },
+                ),
+              AppButton(
+                label: 'Show $count course${count == 1 ? '' : 's'}',
+                onTap: () => Navigator.pop(context),
               ),
-              const CampusSelectorWidget(),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
+
+  /// Above a phone's list: how many, where, and any filter that is on.
+  Widget _phoneSummary(int count) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppDesign.spacingMd,
+      0,
+      AppDesign.spacingMd,
+      AppDesign.spacingXs,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_filtersOn > 0)
+          Wrap(
+            spacing: 8,
+            children: [
+              if (_poolFilter != _CatalogPoolFilter.all)
+                InputChip(
+                  label: Text(_poolFilter.longLabel),
+                  onDeleted: () =>
+                      setState(() => _poolFilter = _CatalogPoolFilter.all),
+                ),
+              if (_offeringFilter != _CatalogOfferingFilter.all)
+                InputChip(
+                  label: Text(_offeringFilter.label),
+                  onDeleted: () => setState(
+                    () => _offeringFilter = _CatalogOfferingFilter.all,
+                  ),
+                ),
+            ],
+          ),
+        ..._problems(),
+        _countRow(count),
+      ],
+    ),
+  );
+
+  Widget _filters(BuildContext context, int count) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppDesign.spacingMd,
+      0,
+      AppDesign.spacingMd,
+      AppDesign.spacingSm + 2,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: AppDesign.spacingSm,
+          runSpacing: AppDesign.spacingSm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _branchPicker(width: 250),
+            if (_branch != null) SidewaysRow.of(_poolChips()),
+          ],
+        ),
+        const SizedBox(height: AppDesign.spacingSm),
+        SidewaysRow.of(_offeringChips()),
+        const SizedBox(height: 8),
+        ..._problems(),
+        _countRow(count),
+      ],
+    ),
+  );
 
   Widget _courseCard(BuildContext context, CourseMasterEntry entry) {
     final scheme = Theme.of(context).colorScheme;
@@ -750,22 +1019,31 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     final poolLabel = _poolLabelFor(entry.courseCode);
     final credits = _creditsLabel(entry);
 
-    final Widget offeringBadge;
-    if (timeline == null) {
+    final Widget? offeringBadge;
+    final current = _currentCodes?.contains(
+      normalizeCourseCode(entry.courseCode),
+    );
+    if (current == true) {
       offeringBadge = Text(
-        _history.isEmpty
-            ? 'Offering history unavailable'
-            : 'No record in the ${_history.terms.length} semesters we have',
+        'Offered this semester',
+        style: TextStyle(color: scheme.primary),
+      );
+    } else if (_history.isEmpty) {
+      offeringBadge = null;
+    } else if (timeline == null) {
+      offeringBadge = Text(
+        'No record in the ${_history.terms.length} semesters we have',
         style: TextStyle(fontSize: 12, color: AppDesign.muted(context)),
       );
     } else {
       final ago = timeline.termsSinceOffered(_history.terms);
       final termLabel = Terms.label(timeline.lastOfferedTerm);
       final color = ago == 0 ? scheme.primary : scheme.tertiary;
-      final text =
-          ago == 0
-              ? 'Offered this sem · $termLabel'
-              : 'Last offered: ${Terms.relative(ago)} ($termLabel) · Ran ${timeline.timesOffered}×';
+      final text = ago == 0 && current == null
+          ? 'Offered this sem · $termLabel'
+          : ago == 0
+          ? 'Last recorded · $termLabel'
+          : 'Last offered: ${Terms.relative(ago)} ($termLabel) · Ran ${timeline.timesOffered}×';
       offeringBadge = Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
@@ -841,8 +1119,10 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 8),
-            offeringBadge,
+            if (offeringBadge != null) ...[
+              const SizedBox(height: 8),
+              offeringBadge,
+            ],
           ],
         ),
       ),

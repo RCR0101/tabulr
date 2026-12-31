@@ -136,7 +136,7 @@ void main() {
       testWidgets('course page - $device $name', (tester) async {
         await show(tester, 'CS F211', size, brightness);
         expect(find.text('Data Structures & Algorithms'), findsWidgets);
-        expect(find.text('Show all 10 sections'), findsOneWidget);
+        expect(find.text('Show 4 more lectures'), findsOneWidget);
         expect(find.text('Practicals  ·  2'), findsOneWidget);
         await capturePreview(tester, 'course_page_${device}_$name');
         if (device == 'phone') await openTab(tester, 'Prerequisites');

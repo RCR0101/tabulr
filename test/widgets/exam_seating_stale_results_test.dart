@@ -50,5 +50,8 @@ void main() {
     await tester.enterText(idField, '2023B5PS0007H');
     await tester.pumpAndSettle();
     expect(find.textContaining('C-101'), findsNothing);
+    await tester.tap(find.text('Find rooms'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No room found for 2023B5PS0007H across 1 course.'), findsOneWidget);
   });
 }

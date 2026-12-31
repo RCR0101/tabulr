@@ -185,7 +185,6 @@ class _ProgressState extends State<_Progress> {
       canPop: false,
       child: AppDialogFrame(
         title: 'Making your zip',
-        subtitle: widget.name,
         icon: Icons.folder_zip_outlined,
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,7 +193,9 @@ class _ProgressState extends State<_Progress> {
               encoding
                   ? 'Creating zip…'
                   : done == 0
-                  ? 'Preparing $total files…'
+                  ? (total == 1
+                      ? 'Preparing 1 file…'
+                      : 'Preparing $total files…')
                   : 'Downloading $done/$total files…',
             ),
             const SizedBox(height: 12),
@@ -203,6 +204,8 @@ class _ProgressState extends State<_Progress> {
               minHeight: 6,
               borderRadius: AppDesign.pillBorderRadius,
             ),
+            const SizedBox(height: 12),
+            Text(widget.name, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
         actions: [

@@ -1,3 +1,4 @@
+import '../widgets/common/app_dialog.dart';
 import 'package:flutter/material.dart';
 import '../models/faq_content.dart';
 import '../utils/design_constants.dart';
@@ -82,7 +83,7 @@ class _FaqScreenState extends State<FaqScreen> {
           context,
           icon: Icons.help_outline,
           title: 'Academic Rules',
-          subtitle: 'Straight answers from the regulations',
+          subtitle: 'Student regulations',
         ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.academicFaq),
@@ -143,21 +144,28 @@ class _FaqScreenState extends State<FaqScreen> {
         children: [
           AppSearchField(
             controller: _search,
-            hint: 'Search grades, CGPA, Practice School…',
+            hint: 'Search rules',
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
           const SizedBox(height: AppDesign.spacingSm),
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                _categoryChip(context, null, 'All'),
-                for (final c in faqCategories)
-                  _categoryChip(context, c.title, c.title, icon: c.icon),
-              ],
+          if (MediaQuery.sizeOf(context).width < 600)
+            OutlinedButton.icon(
+              onPressed: _pickTopic,
+              icon: const Icon(Icons.filter_list_rounded, size: 18),
+              label: Text(_category ?? 'All topics'),
+            )
+          else
+            SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  _categoryChip(context, null, 'All'),
+                  for (final c in faqCategories)
+                    _categoryChip(context, c.title, c.title, icon: c.icon),
+                ],
+              ),
             ),
-          ),
           if (_query.isNotEmpty) ...[
             const SizedBox(height: AppDesign.spacingSm),
             Text(
@@ -170,6 +178,36 @@ class _FaqScreenState extends State<FaqScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _pickTopic() async {
+    final picked = await AppDialog.panel<String>(
+      context: context,
+      title: 'Academic rules by topic',
+      maxWidth: 480,
+      maxHeight: 580,
+      builder:
+          (ctx) => ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              AppDialogOption(
+                title: 'All topics',
+                selected: _category == null,
+                onTap: () => Navigator.pop(ctx, ''),
+              ),
+              for (final c in faqCategories)
+                AppDialogOption(
+                  title: c.title,
+                  icon: c.icon,
+                  selected: c.title == _category,
+                  onTap: () => Navigator.pop(ctx, c.title),
+                ),
+            ],
+          ),
+    );
+    if (mounted && picked != null) {
+      setState(() => _category = picked.isEmpty ? null : picked);
+    }
   }
 
   Widget _categoryChip(
