@@ -1,3 +1,4 @@
+import 'common/section_header.dart';
 import 'package:flutter/material.dart';
 import '../models/timetable.dart';
 import '../models/timetable_constraints.dart';
@@ -55,38 +56,14 @@ class SampleTimetableCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          Padding(
+          SectionHeader(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title ?? generated.id,
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        // No credit total: a sample is the published package.
-                        subtitle ?? '${generated.sections.length} sections',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurface
-                              .withValues(alpha: AppDesign.opacityMedium),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                FilledButton.icon(
-                  onPressed: onUse,
-                  icon: const Icon(Icons.check, size: 18),
-                  label: Text(useLabel),
-                ),
-              ],
+            title: title ?? generated.id,
+            subtitle: subtitle ?? '${generated.sections.length} sections',
+            trailing: FilledButton.icon(
+              onPressed: onUse,
+              icon: const Icon(Icons.check, size: 18),
+              label: Text(useLabel),
             ),
           ),
           if (strip.isNotEmpty)
@@ -132,7 +109,7 @@ class SampleTimetableCard extends StatelessWidget {
           Expanded(
             child: TimetableWidget(
               timetableSlots: slots,
-              size: TimetableSize.compact,
+              size: TimetableSize.fit,
               incompleteSelectionWarnings: const [],
               readOnly: true,
             ),

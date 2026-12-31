@@ -1,3 +1,4 @@
+import 'common/hover_nudge.dart';
 import 'package:flutter/material.dart';
 import '../models/timetable.dart';
 import '../services/ui/responsive_service.dart';
@@ -115,11 +116,11 @@ class ClashWarningsWidget extends StatelessWidget {
                       ),
                     ),
                     if (onShow != null)
-                      Icon(
+                      HoverNudge(child: Icon(
                         Icons.chevron_right_rounded,
                         size: 20,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      )),
                   ],
                 ),
               );

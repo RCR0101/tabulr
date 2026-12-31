@@ -13,11 +13,15 @@ class SlotBlock extends StatelessWidget {
   /// Larger text, for a list with the width to spare.
   final bool roomy;
 
+  /// Its height on the week, which decides what fits. Null in a list.
+  final double? height;
+
   const SlotBlock({super.key,
     required this.item,
     required this.onTap,
     required this.onLongPress,
     this.roomy = false,
+    this.height,
   });
 
   @override
@@ -25,7 +29,8 @@ class SlotBlock extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isScrapped = item.scrapped;
-    final tall = roomy || item.spanHours > 1;
+    final height = this.height ?? double.infinity;
+    final tall = roomy || item.spanHours > 1 && height >= 90;
     // Classes are solid tiles, as on the timetable. Exams and events stay
     // tinted, so they don't pass for one.
     final solid =
@@ -82,7 +87,10 @@ class SlotBlock extends StatelessWidget {
                               isScrapped ? TextDecoration.lineThrough : null,
                         ),
                         // Beside something else, an exam's name needs a second line.
-                        maxLines: item.type == CalendarItemType.exam ? 2 : 1,
+                        maxLines:
+                            item.type == CalendarItemType.exam && height >= 62
+                                ? 2
+                                : 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       if (item.examRoom != null) ...[
@@ -109,7 +117,7 @@ class SlotBlock extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
-                      if (item.instructor != null) ...[
+                      if (item.instructor != null && height >= 56) ...[
                         const SizedBox(height: 2),
                         Text(
                           item.instructor!,

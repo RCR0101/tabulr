@@ -1,3 +1,6 @@
+import '../models/timetable.dart';
+import '../services/ui/theme_service.dart';
+import '../utils/design_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../models/export_options.dart';
@@ -6,7 +9,8 @@ import 'common/app_dialog.dart';
 
 /// What a picture or calendar file of the timetable should show.
 class ExportOptionsDialog extends StatefulWidget {
-  const ExportOptionsDialog({super.key, this.image = true});
+  const ExportOptionsDialog({super.key, this.image = true, this.example});
+  final TimetableSlot? example;
 
   /// Otherwise a calendar file, which has no background to choose.
   final bool image;
@@ -14,9 +18,10 @@ class ExportOptionsDialog extends StatefulWidget {
   static Future<ExportOptions?> show(
     BuildContext context, {
     bool image = true,
+    TimetableSlot? example,
   }) => AppDialog.open<ExportOptions>(
     context: context,
-    builder: (_) => ExportOptionsDialog(image: image),
+    builder: (_) => ExportOptionsDialog(image: image, example: example),
   );
 
   @override
@@ -25,6 +30,35 @@ class ExportOptionsDialog extends StatefulWidget {
 
 class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
   ExportOptions _options = const ExportOptions();
+
+  Widget _preview(BuildContext context, TimetableSlot slot) {
+    final o = _options;
+    final service = ThemeService();
+    final theme = o.darkBackground
+        ? service.getDarkThemeData(service.currentTheme)
+        : service.getLightThemeData(service.currentTheme);
+    final details = [
+      if (o.showSectionId) slot.sectionId,
+      if (o.showRoom && slot.room.isNotEmpty) slot.room,
+      if (o.showInstructor && slot.instructor.isNotEmpty) slot.instructor,
+    ];
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.scaffoldBackgroundColor,
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: AppDesign.cardBorderRadius(context),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (o.showCourseCode) Text(slot.courseCode, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+        if (o.showCourseTitle) Text(slot.courseTitle, style: theme.textTheme.bodyMedium),
+        if (details.isNotEmpty) Text(details.join(' · '), style: theme.textTheme.bodySmall),
+        if (o.showExamDates) Text('Exam dates included below the week', style: theme.textTheme.labelSmall),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +123,7 @@ class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
                   ),
               ],
             ),
+            if (widget.example case final slot?) _preview(context, slot),
           ],
         ],
       ),
@@ -99,7 +134,7 @@ class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
           onTap: () => Navigator.pop(context),
         ),
         AppButton(
-          label: 'Save',
+          label: widget.image ? 'Save image' : 'Save calendar',
           icon: Icons.download_rounded,
           onTap: named ? () => Navigator.pop(context, _options) : null,
         ),

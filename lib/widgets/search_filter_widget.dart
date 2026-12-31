@@ -105,8 +105,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
     widget.onSearchChanged(_searchController.text, _filters);
   }
 
-  /// Picks an exam date within that exam's window. Cancelling clears the
-  /// filter.
+  /// Cancelling preserves the active filter. Each pill has its own clear button.
   Future<void> _pickExamDate({required bool midSem}) async {
     final config = ConfigService();
     final first = midSem ? config.midsemStart : config.endsemStart;
@@ -114,6 +113,18 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
     final current = midSem ? _selectedMidSemDate : _selectedEndSemDate;
     final date = await showDatePicker(
       context: context,
+      helpText: midSem ? 'Midsem date' : 'Compre date',
+      builder: (context, child) {
+        final theme = Theme.of(context);
+        return Theme(
+          data: theme.copyWith(
+            datePickerTheme: theme.datePickerTheme.copyWith(
+              headerHeadlineStyle: theme.textTheme.titleLarge,
+            ),
+          ),
+          child: child!,
+        );
+      },
       // A previously picked date can fall outside the window if the admin has
       // moved it since; showDatePicker asserts on that, so fall back.
       initialDate: (current != null &&
@@ -124,7 +135,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       firstDate: first,
       lastDate: last,
     );
-    if (!mounted) return;
+    if (!mounted || date == null) return;
     setState(() {
       if (midSem) {
         _selectedMidSemDate = date;
@@ -622,23 +633,22 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                         ),
                         const SizedBox(height: 12),
                         _sectionLabel('Exam Dates'),
-                        Row(
+                        Flex(
+                          direction: box.maxWidth < 360 * MediaQuery.textScalerOf(context).scale(1)
+                              ? Axis.vertical : Axis.horizontal,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Expanded(
-                              child: _examDatePill(
-                                midSem: true,
-                                label: 'Midsem',
-                                value: _selectedMidSemDate,
+                            for (final midSem in [true, false]) ...[
+                              if (!midSem) const SizedBox(width: 8, height: 6),
+                              Flexible(
+                                child: _examDatePill(
+                                  midSem: midSem,
+                                  label: midSem ? 'Midsem' : 'Compre',
+                                  value: midSem ? _selectedMidSemDate : _selectedEndSemDate,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _examDatePill(
-                                midSem: false,
-                                label: 'Compre',
-                                value: _selectedEndSemDate,
-                              ),
-                            ),
+                            ],
                           ],
                         ),
                       ] else

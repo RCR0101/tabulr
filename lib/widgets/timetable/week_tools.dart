@@ -17,6 +17,7 @@ import '../../services/data/auto_load_cdc_service.dart';
 import '../../services/data/branch_structure_service.dart';
 import '../../services/data/profile_service.dart';
 import 'free_hour_picker.dart';
+import 'weekly_event_dialog.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/datetime_utils.dart';
 import '../../utils/design_constants.dart';
@@ -272,15 +273,15 @@ class WeekToolsState extends State<WeekTools> {
       },
       onEvent: owner == null ? null : () async {
         Navigator.pop(ctx);
-        final title = await AppDialog.input(context: context, title: 'Weekly event',
-            hint: 'Project meeting', confirmLabel: 'Add');
+        final range = FreeSlotRange(hour, hour);
+        final title = await showWeeklyEventDialog(context,
+            title: 'Weekly event', dayLabel: getDayName(day), range: range);
         if (title == null || title.trim().isEmpty || !mounted || AuthService().userDocId != owner) return;
         try {
           await CalendarPrefsService().addEvent(owner, CalendarEvent(
             id: DateTime.now().microsecondsSinceEpoch.toString(), title: title.trim(),
             day: day, hour: hour, durationHours: 1, type: 'custom',
-            startTime: TimeOfDay(hour: 7 + hour, minute: 0),
-            endTime: TimeOfDay(hour: 8 + hour, minute: 0)));
+            startTime: range.start, endTime: range.end));
           ToastService.showSuccess('Added. See it in Week & Exams, under Calendar.');
         } catch (_) {
           ToastService.showError('Could not save event. Try again.');

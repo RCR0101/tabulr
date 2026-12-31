@@ -1,3 +1,4 @@
+import '../widgets/timetable/course_tags.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import '../models/course.dart';
@@ -16,6 +17,7 @@ import '../utils/branch_constants.dart' as branch_constants;
 import '../utils/design_constants.dart';
 import '../widgets/auto_load_cdc_dialog.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/section_header.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/carousel_pager.dart';
 import '../widgets/common/empty_state_widget.dart';
@@ -32,6 +34,7 @@ class SampleTimetablesScreen extends StatefulWidget {
     this.courseLoader,
     this.initialPick,
     this.sampleBuilder,
+    this.profilePick,
   });
 
   /// Non-null when opened from inside the editor, in which case a sample can be
@@ -42,6 +45,9 @@ class SampleTimetablesScreen extends StatefulWidget {
   final Future<List<Course>> Function()? courseLoader;
 
   final AutoLoadCDCResult? initialPick;
+
+  /// Stands in for the student's profile in tests.
+  final Future<AutoLoadCDCResult?> Function(List<String> semesters)? profilePick;
   final Future<SampleTimetables> Function(
     AutoLoadCDCResult pick,
     List<Course> courses,
@@ -94,13 +100,14 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
           await (widget.courseLoader?.call() ??
               CourseDataService().fetchCourses());
       final semesters = await SampleTimetableService.semestersFor(courses);
+      final initial = _picked ?? await _fromProfile(semesters);
       if (!mounted) return;
       setState(() {
         _courses = courses;
         _semesters = semesters;
+        _picked = initial;
         _loading = false;
       });
-      final initial = _picked;
       if (initial != null) await _generate(initial);
     } catch (e) {
       if (!mounted) return;
@@ -112,11 +119,15 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
     }
   }
 
+  Future<AutoLoadCDCResult?> _fromProfile(List<String> semesters) =>
+      (widget.profilePick ?? AutoLoadCDCResult.fromProfile)(semesters);
+
   Future<void> _changePick() async {
     final result = await AppDialog.open<AutoLoadCDCResult>(
       context: context,
       builder: (_) => AutoLoadCDCDialog(
         title: 'Pick a sample',
+        actionLabel: 'Generate samples',
         semesters: _semesters,
         initialValue: _picked,
       ),
@@ -201,12 +212,9 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
               ? 'Guests have one timetable at a time. Sign in to keep more.'
               : null,
       icon: Icons.calendar_view_week,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final s in sections) Text('${s.courseCode}  ·  ${s.sectionId}'),
-        ],
+      content: CourseTags(
+        [for (final s in sections) '${s.courseCode} ${s.sectionId}'],
+        label: 'Sections',
       ),
       actions: [
         AppButton(
@@ -451,7 +459,6 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
   }
 
   Widget _setup() {
-    final scheme = Theme.of(context).colorScheme;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppDesign.spacingLg),
       child: Center(
@@ -468,42 +475,11 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: scheme.primary,
-                          borderRadius: AppDesign.innerBorderRadius(context),
-                        ),
-                        child: Icon(
-                          Icons.calendar_view_week_rounded,
-                          color: scheme.onPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Start with your compulsory courses',
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Choose your branch and semester to see timetables with your compulsory courses and no clashes.',
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  const SectionHeader(
+                    title: 'Start with your compulsory courses',
+                    subtitle: 'Choose a branch and semester for clash-free sample weeks.',
+                    padding: EdgeInsets.only(bottom: 16),
                   ),
-                  const SizedBox(height: 28),
                   AutoLoadCDCSelector(
                     semesters: _semesters,
                     actionLabel: 'Generate samples',
@@ -541,12 +517,12 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
       return _explain(
         Icons.inbox_outlined,
         result.leftOut.isNotEmpty
-            ? 'The core courses for this semester have no class times listed: '
-                '${result.leftOut.join(', ')}.'
+            ? 'No class times are listed for these core courses.'
             : 'No core courses are published for '
                 '${branch_constants.branchLabel(pick.primaryBranch)} in '
                 '${pick.semester} on this campus, so there is nothing to build '
                 'a sample from.',
+        codes: result.leftOut,
       );
     }
     if (result.samples.isEmpty) {
@@ -556,11 +532,12 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
         blocking == null
             ? 'The ${result.codes.length} core courses for this semester cannot '
                 'all fit in one week: no clash-free arrangement of their '
-                'sections exists.\n\n${result.codes.join(', ')}'
+                'sections exists.'
             : '${blocking.$1} and ${blocking.$2} clash in every combination of '
                 'their sections, so no timetable can hold both.\n\nThis is the '
                 'published package, not a limit of the generator, so it is worth '
                 'raising with your department.',
+        codes: blocking == null ? result.codes : const [],
         isError: true,
       );
     }
@@ -571,9 +548,11 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
         if (result.leftOut.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              'Not included: ${result.leftOut.join(', ')}. No class times are listed for ${result.leftOut.length == 1 ? 'it' : 'them'}.',
-              textAlign: TextAlign.center,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .16),
+              child: SingleChildScrollView(
+                child: CourseTags(result.leftOut, label: 'Excluded without class times'),
+              ),
             ),
           ),
         Expanded(
@@ -581,7 +560,7 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
             controller: _pageController,
             onPageChanged: (i) => setState(() => _page = i),
             itemCount: samples.length,
-            itemBuilder: (context, i) => _sampleCard(samples[i]),
+            itemBuilder: (context, i) => _sampleCard(samples[i], i + 1),
           ),
         ),
         _pager(samples.length),
@@ -589,7 +568,8 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
     );
   }
 
-  Widget _sampleCard(RankedTimetable ranked) => SampleTimetableCard(
+  Widget _sampleCard(RankedTimetable ranked, int number) => SampleTimetableCard(
+    title: 'Sample $number',
     generated: ranked.timetable,
     slots: TimetableService().generateTimetableSlots(
       _sectionsOf(ranked),
@@ -610,14 +590,14 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
     curve: Curves.easeOut,
   );
 
-  Widget _explain(IconData icon, String message, {bool isError = false}) {
+  Widget _explain(IconData icon, String message, {bool isError = false, Iterable<String> codes = const []}) {
     final scheme = Theme.of(context).colorScheme;
     final color =
         isError
             ? scheme.error
             : scheme.onSurface.withValues(alpha: AppDesign.opacityMedium);
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -625,6 +605,10 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
             Icon(icon, size: 48, color: color),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
+            if (codes.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              CourseTags(codes),
+            ],
             const SizedBox(height: 16),
             AppButton(
               label: 'Pick another semester',

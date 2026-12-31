@@ -94,116 +94,131 @@ class _TagEditorState extends State<_TagEditor> {
     final text = Theme.of(context).textTheme;
     final thisYear = DateTime.now().year;
     const gap = AppDesign.spacingSm + 4;
-    Widget pair(Widget a, Widget b) => Row(
+    Widget pair(Widget a, Widget b) => LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth <
+            MediaQuery.textScalerOf(context).scale(360)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: [a, b],
+          );
+        }
+        return Row(
           children: [
             Expanded(child: a),
             const SizedBox(width: gap),
             Expanded(child: b),
           ],
         );
+      },
+    );
     return AppDialogFrame(
       title: 'Edit tags',
-      subtitle: widget.name,
       icon: Icons.sell_outlined,
       content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        pair(
-          _choice<String>('Type', 'resource_type', {
-            for (final t in AcadResourceType.values) t.key: t.label,
-          }),
-          _choice<String>('Exam', 'exam', {
-            null: 'None',
-            for (final e in const ['midsem', 'compre', 'quiz', 'test']) e: acadExamLabel(e)!,
-          }),
-        ),
-        const SizedBox(height: gap),
-        pair(
-          _choice<int>('Year', 'acad_year', {
-            null: 'Not known',
-            for (var y = thisYear; y >= 2005; y--)
-              y: '$y-${((y + 1) % 100).toString().padLeft(2, '0')}',
-          }),
-          _choice<Object>('Semester', 'semester', const {
-            null: 'Not known',
-            1: 'Sem 1',
-            2: 'Sem 2',
-            'summer': 'Summer term',
-          }),
-        ),
-        const SizedBox(height: AppDesign.spacingMd),
-        Text('Courses', style: text.labelLarge),
-        const SizedBox(height: AppDesign.spacingXs),
-        Wrap(
-          spacing: AppDesign.spacingSm,
-          runSpacing: AppDesign.spacingXs,
-          children: [
-            for (final c in _courses)
-              InputChip(
-                label: Text(c),
-                onDeleted: () => setState(() => _courses.remove(c)),
-              ),
-            ActionChip(
-              avatar: const Icon(Icons.add_rounded, size: 16),
-              label: const Text('Add course'),
-              onPressed: _courses.length >= 10 ? null : _addCourses,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppDesign.spacingMd),
-        Text('Other tags', style: text.labelLarge),
-        const SizedBox(height: AppDesign.spacingXs),
-        if (_free.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
-            child: Wrap(
-              spacing: AppDesign.spacingSm,
-              runSpacing: AppDesign.spacingXs,
-              children: [
-                for (final t in _free)
-                  InputChip(
-                    label: Text(t),
-                    onDeleted: () => setState(() => _free.remove(t)),
-                  ),
-              ],
-            ),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.name, style: text.titleSmall),
+          const SizedBox(height: gap),
+          pair(
+            _choice<String>('Type', 'resource_type', {
+              for (final t in AcadResourceType.values) t.key: t.label,
+            }),
+            _choice<String>('Exam', 'exam', {
+              null: 'None',
+              for (final e in const ['midsem', 'compre', 'quiz', 'test'])
+                e: acadExamLabel(e)!,
+            }),
           ),
-        TextField(
-          controller: _newTag,
-          maxLength: 40,
-          style: AppDesign.fieldText(context),
-          decoration: AppDesign.inputDecoration(
-            context,
-            hint: 'Add a tag, like Makeup or Open book',
-            dense: true,
-            suffixIcon: IconButton(
-              tooltip: 'Add tag',
-              icon: const Icon(Icons.add_rounded, size: 18),
-              onPressed: _addTag,
+          const SizedBox(height: gap),
+          pair(
+            _choice<int>('Year', 'acad_year', {
+              null: 'Not known',
+              for (var y = thisYear; y >= 2005; y--)
+                y: '$y-${((y + 1) % 100).toString().padLeft(2, '0')}',
+            }),
+            _choice<Object>('Semester', 'semester', const {
+              null: 'Not known',
+              1: 'Sem 1',
+              2: 'Sem 2',
+              'summer': 'Summer term',
+            }),
+          ),
+          const SizedBox(height: AppDesign.spacingMd),
+          Text('Courses', style: text.labelLarge),
+          const SizedBox(height: AppDesign.spacingXs),
+          Wrap(
+            spacing: AppDesign.spacingSm,
+            runSpacing: AppDesign.spacingXs,
+            children: [
+              for (final c in _courses)
+                InputChip(
+                  label: Text(c),
+                  onDeleted: () => setState(() => _courses.remove(c)),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Add course'),
+                onPressed: _courses.length >= 10 ? null : _addCourses,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppDesign.spacingMd),
+          Text('Other tags', style: text.labelLarge),
+          const SizedBox(height: AppDesign.spacingXs),
+          if (_free.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+              child: Wrap(
+                spacing: AppDesign.spacingSm,
+                runSpacing: AppDesign.spacingXs,
+                children: [
+                  for (final t in _free)
+                    InputChip(
+                      label: Text(t),
+                      onDeleted: () => setState(() => _free.remove(t)),
+                    ),
+                ],
+              ),
             ),
-          ).copyWith(counterText: ''),
-          onSubmitted: (_) => _addTag(),
-        ),
-      ],
-    ),
+          TextField(
+            controller: _newTag,
+            maxLength: 40,
+            style: AppDesign.fieldText(context),
+            decoration: AppDesign.inputDecoration(
+              context,
+              hint: 'Add a tag, like Makeup or Open book',
+              dense: true,
+              suffixIcon: IconButton(
+                tooltip: 'Add tag',
+                icon: const Icon(Icons.add_rounded, size: 18),
+                onPressed: _addTag,
+              ),
+            ).copyWith(counterText: ''),
+            onSubmitted: (_) => _addTag(),
+          ),
+        ],
+      ),
       actions: [
-            AppButton(
-              label: 'Cancel',
-              variant: AppButtonVariant.ghost,
-              onTap: () => Navigator.pop(context),
-            ),
-            AppButton(
-              label: 'Save tags',
-              // A file has to belong somewhere, or no one can find it.
-              onTap: _courses.isEmpty
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.pop(context),
+        ),
+        AppButton(
+          label: 'Save tags',
+          // A file has to belong somewhere, or no one can find it.
+          onTap:
+              _courses.isEmpty
                   ? null
                   : () {
-                      _addTag(); // typed but not added yet
-                      Navigator.pop(context, _tags);
-                    },
-            ),
-          ],
+                    _addTag(); // typed but not added yet
+                    Navigator.pop(context, _tags);
+                  },
+        ),
+      ],
     );
   }
 }

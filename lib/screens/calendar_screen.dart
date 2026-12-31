@@ -21,7 +21,6 @@ import '../utils/datetime_utils.dart';
 import '../utils/calendar_period.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/short_page.dart';
-import '../widgets/common/sideways_row.dart';
 import '../widgets/timetable/course_palette.dart';
 import '../widgets/timetable/editor_exports.dart';
 import '../widgets/common/empty_state_widget.dart';
@@ -324,9 +323,15 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
               )
               : LayoutBuilder(
                 builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 900;
+                  final compact =
+                      constraints.maxWidth <
+                      900 *
+                          (MediaQuery.textScalerOf(context).scale(14) / 14)
+                              .clamp(1, 1.5);
                   final body = _buildCalendarBody(theme, compact: compact);
-                  return compact ? ShortPage(minHeight: 460, child: body) : body;
+                  return compact
+                      ? ShortPage(minHeight: 460, child: body)
+                      : body;
                 },
               ),
     );
@@ -336,7 +341,9 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     final scheme = theme.colorScheme;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final viewKey = ValueKey(
-      compact ? '${_calendar.weekKey}-day-$_mobileDayIndex' : '${_calendar.weekKey}-week',
+      compact
+          ? '${_calendar.weekKey}-day-$_mobileDayIndex'
+          : '${_calendar.weekKey}-week',
     );
     final view = KeyedSubtree(
       key: viewKey,
@@ -346,14 +353,33 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     );
 
     return DecoratedBox(
-      decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor),
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+      ),
       child: Column(
         children: [
-          compact ? _buildMobileHeader(theme) : _buildDesktopHeader(theme),
+          compact
+              ? _buildMobileHeader(theme)
+              : LayoutBuilder(
+                builder:
+                    (context, box) => _buildDesktopHeader(
+                      theme,
+                      inlineSync:
+                          box.maxWidth >=
+                          1100 *
+                              (MediaQuery.textScalerOf(context).scale(14) / 14)
+                                  .clamp(1, 2),
+                    ),
+              ),
           if (compact) _buildMobileDaySelector(theme),
           if (_calendar.selected != null && !_examsMatchTimetable)
             Padding(
-              padding: EdgeInsets.fromLTRB(compact ? 10 : 20, 8, compact ? 10 : 20, 0),
+              padding: EdgeInsets.fromLTRB(
+                compact ? 10 : 20,
+                8,
+                compact ? 10 : 20,
+                0,
+              ),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
@@ -418,7 +444,8 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
   }
 
   /// Why [date] is empty, when that is because classes haven't begun.
-  String _emptyDay(DateTime date) {
+  String _emptyDay(DateTime date, {required bool hasBanners}) {
+    if (hasBanners) return 'No classes';
     final start = classWindow(
       _calendar.academicEvents,
       semesterStart: _config.semesterStart,
@@ -481,7 +508,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
                 _agendaLabel(theme, 'SCHEDULE'),
                 if (items.isEmpty)
                   Text(
-                    _emptyDay(date),
+                    _emptyDay(date, hasBanners: banners.isNotEmpty),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -637,14 +664,15 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
   Widget _buildWeekMenu({
     bool iconOnly = false,
     bool includeUtilities = false,
+    bool includeSync = false,
   }) {
-    return PopupMenuButton<String>(clipBehavior: Clip.antiAlias,
+    return PopupMenuButton<String>(
+      clipBehavior: Clip.antiAlias,
       tooltip: includeUtilities ? 'Calendar options' : 'Week options',
       borderRadius: AppDesign.buttonBorderRadius(context),
       icon: iconOnly ? const Icon(Icons.more_horiz_rounded) : null,
       onSelected: (value) {
-        if (value == 'today') _goToToday();
-        if (value == 'timetable') _showTimetablePicker();
+        if (value == 'sync') _syncCalendar();
         if (value == 'student_id') _editStudentId();
         if (value == 'scrap_week') _calendar.cancelWeek();
         if (value == 'restore_week') {
@@ -653,41 +681,27 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
       },
       itemBuilder:
           (context) => [
-            if (includeUtilities) ...[
-              if (!isToday)
+            if (includeUtilities || includeSync) ...[
+              if (_canSync)
                 const PopupMenuItem(
-                  value: 'today',
+                  value: 'sync',
                   child: ListTile(
                     dense: true,
-                    leading: Icon(Icons.today_outlined),
-                    title: Text('Go to today'),
+                    leading: Icon(Icons.event_repeat_rounded),
+                    title: Text('Sync to my calendar'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-              PopupMenuItem(
-                value: 'timetable',
-                enabled: _calendar.timetables.isNotEmpty,
-                child: ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.calendar_view_week_outlined),
-                  title: const Text('Switch timetable'),
-                  subtitle: Text(
-                    _calendar.selected?.name ?? 'No timetable selected',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              if (includeUtilities)
+                const PopupMenuItem(
+                  value: 'student_id',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.badge_outlined),
+                    title: Text('Student ID'),
+                    contentPadding: EdgeInsets.zero,
                   ),
-                  contentPadding: EdgeInsets.zero,
                 ),
-              ),
-              const PopupMenuItem(
-                value: 'student_id',
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(Icons.badge_outlined),
-                  title: Text('Student ID'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
               const PopupMenuDivider(),
             ],
             const PopupMenuItem(
@@ -726,7 +740,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     );
   }
 
-  Widget _buildDesktopHeader(ThemeData theme) {
+  Widget _buildDesktopHeader(ThemeData theme, {required bool inlineSync}) {
     final scheme = theme.colorScheme;
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 18, 20, 12),
@@ -777,7 +791,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
                   TextButton(onPressed: _goToToday, child: const Text('Today')),
                 ],
                 const Spacer(),
-                if (_canSync) ...[
+                if (_canSync && inlineSync) ...[
                   OutlinedButton.icon(
                     onPressed: _syncCalendar,
                     icon: const Icon(Icons.event_repeat_rounded, size: 18),
@@ -807,13 +821,14 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
                   onPressed: _editStudentId,
                   icon: const Icon(Icons.badge_outlined, size: 18),
                   label: Text(
-                    _calendar.studentId != null && _calendar.studentId!.isNotEmpty
+                    _calendar.studentId != null &&
+                            _calendar.studentId!.isNotEmpty
                         ? _calendar.studentId!
                         : 'Set student ID',
                   ),
                 ),
                 const Spacer(),
-                _buildWeekMenu(),
+                _buildWeekMenu(includeSync: _canSync && !inlineSync),
               ],
             ),
           ],
@@ -823,6 +838,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
   }
 
   Widget _buildMobileHeader(ThemeData theme) {
+    final showToday = !isToday || _mobileDayIndex != calendarDayIndex(DateTime.now());
     final scheme = theme.colorScheme;
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 8),
@@ -878,19 +894,41 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
                 _buildWeekMenu(iconOnly: true, includeUtilities: true),
               ],
             ),
-            SidewaysRow.of([
-              if (_canSync)
-                TextButton.icon(
-                  onPressed: _syncCalendar,
-                  icon: const Icon(Icons.event_repeat_rounded, size: 18),
-                  label: const Text('Sync to my calendar'),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: _calendar.timetables.isEmpty ? null : _showTimetablePicker,
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _calendar.selected?.name ?? 'Switch timetable',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                      ],
+                    ),
+                  ),
                 ),
-              TextButton.icon(
-                onPressed: _showAcademicCalendar,
-                icon: const Icon(Icons.event_note_outlined, size: 18),
-                label: const Text('Academic dates'),
-              ),
-            ]),
+                if (showToday) TextButton(onPressed: _goToToday, child: const Text('Today')),
+                if (showToday ||
+                    MediaQuery.sizeOf(context).width < MediaQuery.textScalerOf(context).scale(360))
+                  IconButton(
+                    tooltip: 'Academic dates',
+                    onPressed: _showAcademicCalendar,
+                    icon: const Icon(Icons.event_note_outlined),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: _showAcademicCalendar,
+                    icon: const Icon(Icons.event_note_outlined, size: 18),
+                    label: const Text('Academic dates'),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1014,7 +1052,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
           if (items.isEmpty) {
             return EmptyStateWidget(
               icon: Icons.event_available_outlined,
-              title: _emptyDay(date),
+              title: _emptyDay(date, hasBanners: banners.isNotEmpty),
               actionLabel: _calendar.canEdit && day != null ? 'Add event' : null,
               actionIcon: Icons.add_rounded,
               onAction: _addEvent,
@@ -1133,7 +1171,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     else ...[
       AppDialogOption(
         icon: Icons.event_busy_outlined,
-        title: 'Cancelled this time',
+        title: 'Cancel this occurrence',
         onTap: () {
           Navigator.pop(context);
           _calendar.cancelSlot(item.slotKey);
@@ -1141,7 +1179,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
       ),
       AppDialogOption(
         icon: Icons.event_busy_rounded,
-        title: 'Cancelled all week',
+        title: 'Cancel for the week',
         onTap: () {
           Navigator.pop(context);
           _cancelAllWeek(item);

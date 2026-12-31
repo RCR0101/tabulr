@@ -75,6 +75,11 @@ void main() {
         expect(tester.takeException(), isNull, reason: '$week $i settled');
       }
     }
+    expect(find.text('Test'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Today'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextButton, 'Today'), findsNothing);
+    expect(find.text('Today'), findsOneWidget);
     semantics.dispose();
   });
 
@@ -102,8 +107,9 @@ void main() {
     expect(find.text('Founders Day'), findsOneWidget);
     expect(find.text('Quiz 2'), findsOneWidget);
     // Under the day's title, not in the list of timed things.
-    expect(find.text('Nothing scheduled'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Quiz 2')).dy, lessThan(tester.getTopLeft(find.text('Nothing scheduled')).dy));
+    expect(find.text('Nothing scheduled'), findsNothing);
+    expect(find.text('No classes'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Quiz 2')).dy, lessThan(tester.getTopLeft(find.text('No classes')).dy));
 
     addEvent();
     await tester.pumpAndSettle();

@@ -80,6 +80,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a filled-in profile goes straight to its samples', (tester) async {
+    AutoLoadCDCResult? built;
+    await tester.pumpWidget(MaterialApp(home: SampleTimetablesScreen(
+      courseLoader: () async => const [],
+      profilePick: (_) async => AutoLoadCDCResult(primaryBranch: 'A7', semester: '2-2'),
+      sampleBuilder: (pick, _) async {
+        built = pick;
+        return const SampleTimetables(codes: ['CS F111'], samples: []);
+      },
+    )));
+    await tester.pumpAndSettle();
+    expect(built?.semester, '2-2');
+    expect(find.text('Generate samples'), findsNothing);
+    expect(find.text('Change'), findsOneWidget);
+  });
+
   testWidgets('courses that did not load can be asked for again', (tester) async {
     var down = true;
     await tester.pumpWidget(

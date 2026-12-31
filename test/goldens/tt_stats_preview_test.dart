@@ -151,6 +151,8 @@ void main() {
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
         if (device == 'phone') {
+          await tester.tap(find.text('Find a better week'));
+          await tester.pumpAndSettle();
           await tester.tap(find.textContaining('CS F211 lecture  ·'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('L1 to L2'));

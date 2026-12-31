@@ -1,3 +1,4 @@
+import '../common/hover_nudge.dart';
 import '../common/app_action_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -28,6 +29,7 @@ class TimetableLibraryCard extends StatefulWidget {
     required this.onDuplicate,
     required this.onDelete,
     this.isDefault = false,
+    this.isInUse = false,
     this.onToggleDefault,
   });
 
@@ -47,8 +49,11 @@ class TimetableLibraryCard extends StatefulWidget {
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
-  /// The timetable every other page opens on.
+  /// The student set it as the one every other page opens on.
   final bool isDefault;
+
+  /// The other pages open on it, whether the student or Tabulr picked it.
+  final bool isInUse;
 
   /// Null where it can't be one, as for a past semester.
   final VoidCallback? onToggleDefault;
@@ -92,8 +97,8 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             final compact = constraints.maxWidth < 620;
             final preview = WeekPrint(
               sections: widget.timetable.selectedSections,
-              tile: compact ? const Size(15, 10) : const Size(19, 11),
-              dayLetters: true,
+              tile: compact ? const Size(11, 6) : const Size(19, 11),
+              dayLetters: !compact,
             );
             final details = _buildDetails(context, scheme, metadata);
 
@@ -143,10 +148,10 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                       const SizedBox(width: 28),
                       preview,
                       const SizedBox(width: 22),
-                      Icon(
+                      HoverNudge(child: Icon(
                         Icons.arrow_forward_rounded,
                         color: scheme.onSurfaceVariant,
-                      ),
+                      )),
                     ],
                   ),
                 ),
@@ -245,30 +250,34 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
         ),
         const SizedBox(width: 11),
         Expanded(
-          child: Text(
-            widget.timetable.name,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        if (widget.isDefault) ...[
-          const SizedBox(width: 8),
-          Container(
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                widget.timetable.name,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              if (widget.isInUse) Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
               color: scheme.primaryContainer,
               borderRadius: AppDesign.chipBorderRadius(context),
             ),
             child: Text(
-              'Default',
+              'In use',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: scheme.onPrimaryContainer,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-        ],
+            ],
+          ),
+        ),
         if (withMenu) _buildMenu(scheme),
       ],
     );
@@ -292,11 +301,12 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
       },
       itemBuilder:
           (context) => [
-            if (widget.onToggleDefault != null)
+            // The others have a button for it.
+            if (widget.onToggleDefault != null && widget.isInUse)
               PopupMenuItem(
                 value: 'default',
                 child: Text(
-                  widget.isDefault ? 'Remove as default' : 'Set as default',
+                  widget.isDefault ? 'Let Tabulr choose' : 'Always use this one',
                 ),
               ),
             const PopupMenuItem(value: 'rename', child: Text('Rename')),
@@ -332,6 +342,19 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
+          if (widget.isInUse)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                // Calendar keeps whichever was last picked there.
+                widget.isDefault
+                    ? 'Shown in Calendar, Exam Seating and Updates'
+                    : 'Shown in Exam Seating and Updates',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.primary),
+              ),
+            ),
           if (widget.courseCodes.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
@@ -355,6 +378,27 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
   /// stats, so nobody found that tapping it opened anything.
   /// Pulled left, so that its icon stays in line with the text above.
   Widget _buildStatsLink(BuildContext context, ColorScheme scheme) {
+    final stats = _statsLink(context, scheme);
+    if (widget.isInUse || widget.onToggleDefault == null) return stats;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: [
+        stats,
+        TextButton(
+          onPressed: widget.onToggleDefault,
+          child: Text(
+            'Use this one',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statsLink(BuildContext context, ColorScheme scheme) {
     return Padding(
       padding: EdgeInsets.only(left: _titleInset, top: 10),
       child: Transform.translate(
@@ -389,11 +433,11 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                Icon(
+                HoverNudge(child: Icon(
                   Icons.chevron_right_rounded,
                   size: 18,
                   color: scheme.primary,
-                ),
+                )),
               ],
             ),
           ),

@@ -14,7 +14,17 @@ import '../helpers/test_data.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  Future<void> improve(WidgetTester tester) async {
+    final button = find.widgetWithText(ExpansionTile, 'Find a better week');
+    if (button.evaluate().isEmpty || find.byType(FilterChip).evaluate().isNotEmpty) return;
+    await tester.ensureVisible(button);
+    await tester.tap(find.text('Find a better week'));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> unfold(WidgetTester tester) async {
+    await improve(tester);
+    await tester.ensureVisible(find.textContaining('CS F211 lecture  ·'));
     await tester.tap(find.textContaining('CS F211 lecture  ·'));
     await tester.pumpAndSettle();
   }
@@ -44,6 +54,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await improve(tester);
   }
 
   Course early({double lecture = 3, double practical = 1}) => makeCourse(
@@ -75,7 +86,7 @@ void main() {
 
   testWidgets('a past semester gets no options', (tester) async {
     await pump(tester, makeTimetable(courses: [early()]), canSwitch: false);
-    expect(find.text('Other ways your week could look'), findsNothing);
+    expect(find.text('Find a better week'), findsNothing);
     expect(find.text('Exams'), findsOneWidget);
   });
 
@@ -142,7 +153,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.textContaining('CS F211 lecture  ·'));
     await unfold(tester);
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.text('Exams'));

@@ -12,6 +12,7 @@ class _BlockCard extends StatelessWidget {
     required this.isSelected,
     required this.isTouch,
     required this.isForExport,
+    required this.sharesCell,
     required this.textScaler,
     required this.visibleFields,
     required this.incompleteWarning,
@@ -44,6 +45,7 @@ class _BlockCard extends StatelessWidget {
   final bool isSelected;
   final bool isTouch;
   final bool isForExport;
+  final bool sharesCell;
   final TextScaler textScaler;
   final Set<TimetableField> visibleFields;
   final String? incompleteWarning;
@@ -229,6 +231,7 @@ class _BlockCard extends StatelessWidget {
                         constraints.maxHeight -
                             (narrow ? metrics.codeLine : 0),
                         constraints.maxWidth,
+                        preferCode: sharesCell && _shows(TimetableField.courseCode),
                       ),
                       // Keep the course hue while maintaining legibility on
                       // its tinted background, including hover and selection.
@@ -389,6 +392,14 @@ class _BlockCard extends StatelessWidget {
     final lines = <Widget>[];
 
     if (_shows(TimetableField.courseCode)) {
+      // A small laptop's rows have height for the code alone, but width for the
+      // room beside it.
+      final beside = [
+        if (!plan.showsMeta && !stackCode && width >= 104 && height >= 22) ...[
+          if (_shows(TimetableField.sectionId)) slot.sectionId,
+          if (_shows(TimetableField.room) && slot.room.isNotEmpty) slot.room,
+        ],
+      ].join(' · ');
       lines.add(
         Padding(
           padding: EdgeInsets.only(right: codeInset),
@@ -396,10 +407,23 @@ class _BlockCard extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              stackCode
-                  ? slot.courseCode.replaceFirst(' ', '\n')
-                  : slot.courseCode,
+            child: Text.rich(
+              TextSpan(
+                text: stackCode
+                    ? slot.courseCode.replaceFirst(' ', '\n')
+                    : slot.courseCode,
+                children: [
+                  if (beside.isNotEmpty)
+                    TextSpan(
+                      text: '  $beside',
+                      style: TextStyle(
+                        fontSize: metrics.metaSize,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.onSurface.withValues(alpha: 0.72),
+                      ),
+                    ),
+                ],
+              ),
               textScaler: TextScaler.noScaling,
               style: TextStyle(
                 fontSize: metrics.codeSize,
@@ -413,7 +437,9 @@ class _BlockCard extends StatelessWidget {
       );
     }
 
-    if (plan.showsTitle && _shows(TimetableField.courseTitle) && slot.courseTitle.isNotEmpty) {
+    if (plan.showsTitle &&
+        _shows(TimetableField.courseTitle) &&
+        slot.courseTitle.isNotEmpty) {
       lines.add(
         Text(
           slot.courseTitle,
@@ -431,7 +457,10 @@ class _BlockCard extends StatelessWidget {
 
     final trailing = <String>[
       if (plan.showsMeta && _shows(TimetableField.sectionId)) slot.sectionId,
-      if (plan.showsMeta && _shows(TimetableField.room) && slot.room.isNotEmpty)
+      if ((!sharesCell || width >= 72) &&
+          plan.showsMeta &&
+          _shows(TimetableField.room) &&
+          slot.room.isNotEmpty)
         slot.room,
     ];
     if (trailing.isNotEmpty) {
@@ -584,7 +613,12 @@ class _ContentPlan {
 
   final bool showsInstructor;
 
-  static _ContentPlan fit(_CardMetrics metrics, double height, double width) {
+  static _ContentPlan fit(
+    _CardMetrics metrics,
+    double height,
+    double width, {
+    required bool preferCode,
+  }) {
     // Under these a title or an instructor name is a row of ellipses, so the
     // space is better spent on fewer, readable lines.
     final narrow = width < 78;
@@ -601,10 +635,16 @@ class _ContentPlan {
       return true;
     }
 
-    // Title before section, room and instructor: a first-year can't decode the
-    // code alone.
-    final showsTitle = !veryNarrow && take(metrics.metaLine);
-    final showsMeta = !veryNarrow && take(metrics.metaLine);
+    // Overlaps and short rows can leave room for just a code and one line,
+    // and the room is worth more than the title. Exports with course codes
+    // hidden still need their title to identify the class.
+    final oneLine =
+        remaining - 2 * (metrics.gap + metrics.metaLine) < rounding;
+    final showsTitle =
+        !veryNarrow &&
+        (!(narrow || oneLine) || !preferCode) &&
+        take(metrics.metaLine);
+    final showsMeta = width >= 24 && take(metrics.metaLine);
     // The instructor is offered a line before the title is allowed a second
     // one, so a long title never crowds out who is teaching.
     final showsInstructor = !narrow && take(metrics.metaLine);

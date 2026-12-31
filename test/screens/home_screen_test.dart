@@ -25,6 +25,8 @@ import 'package:timetable_maker/services/core/plan_journal.dart';
 import 'package:timetable_maker/services/core/timetable_editor_controller.dart';
 import 'package:timetable_maker/services/data/student_batch.dart';
 import 'package:timetable_maker/services/data/registration_access.dart';
+import 'package:timetable_maker/services/data/section_availability.dart';
+import 'package:timetable_maker/services/data/data_freshness_service.dart';
 import 'package:timetable_maker/services/data/student_plan_sync.dart';
 import 'package:timetable_maker/utils/guide_content.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
@@ -400,6 +402,54 @@ void main() {
     });
   }
 
+  testWidgets('shared reports fit beside personal registration marks on a phone', (tester) async {
+    usePreviewSurface(tester, const Size(720, 1480));
+    await tester.runAsync(loadPreviewFont);
+    await AuthService().signInAsGuest();
+    final week = DemoData.timetable;
+    DataFreshnessService.firestoreForTest = db;
+    addTearDown(() => DataFreshnessService.firestoreForTest = null);
+    final access = RegistrationAccess()
+      ..setAccount('uid','f20231234@hyderabad.bits-pilani.ac.in')
+      ..apply({'availability_hyderabad_enabled':true,'current_term':week.term??'2026-2027_sem2'});
+    final controller = TimetableEditorController(
+      service: service, onUnsavedChanged: (_) {}, onCourseAdded: (_) {}, onError: fail,
+    )..currentTimetable = week;
+    addTearDown(controller.dispose);
+    final now = DateTime.now();
+    var reads = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme:ThemeService().getLightThemeData(AppTheme.tabulr),
+      home: RegistrationScreen(editor:controller,availabilityFactory: (tt) => SectionAvailability(
+        campus:tt.campus.code, term:tt.term, plan:tt.id, access:access, clock:()=>now,
+        versions:Stream.value('v1'), call:(args)async{
+          expect(args['action'],'read');
+          reads++;
+          return {'version':'v1','now':now.millisecondsSinceEpoch,'until':now.millisecondsSinceEpoch+900000,
+            'rows':{'CS F211 P1':{'at':now.millisecondsSinceEpoch-480000,'status':'Closed'}}};
+        },
+      )),
+    ));
+    await tester.pumpAndSettle();
+    final report=find.text('Reported Closed · 8 min ago');
+    expect(report,findsOneWidget);
+    expect(find.text('0 / 7'),findsOneWidget);
+    expect(find.text('Mark full').at(1).hitTestable(),findsOneWidget);
+    await tester.tap(find.text('Auto · 15 min'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckedPopupMenuItem<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('Manual'),findsOneWidget);
+    await tester.tap(find.text('Mark selected').at(1));
+    await tester.pumpAndSettle();
+    expect(report,findsOneWidget);
+    expect(find.text('1 / 7'),findsOneWidget);
+    expect(reads,1);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+    access.dispose();
+  });
+
   testWidgets('a refresh does not cut an open Registration page off from the timetable', (tester) async {
     desktop(tester);
     await AuthService().signInAsGuest();
@@ -437,7 +487,7 @@ void main() {
     expect(home.currentTimetable!.selectedSections.single.sectionId, 'L2');
   });
 
-  testWidgets('a newcomer is asked to practise once, and never mid-registration', (tester) async {
+  testWidgets('practice, backups and review stay available without moving the checklist', (tester) async {
     await AuthService().signInAsGuest();
     await tester.runAsync(() => UserSettingsService().initializeSettings(force: true));
     final s = Registration(makeTimetable(courses: [makeCourse()]));
@@ -450,7 +500,8 @@ void main() {
         const Text('below'),
       ]);
     }))));
-    expect(find.text('First time here?'), findsOneWidget);
+    expect(find.text('Practise'), findsOneWidget);
+    expect(find.text('Review'), findsOneWidget);
     final below = tester.getTopLeft(find.text('below'));
     refresh(() => s.mark('CS F111 L1', 'registered'));
     await tester.pump();
@@ -462,11 +513,11 @@ void main() {
     // Having practised, it is backups next.
     await tester.runAsync(() => UserSettingsService().markTutorialCompleted('registration_practice'));
     await tester.pump();
-    expect(find.text('No backups yet'), findsOneWidget);
-    await tester.runAsync(() => tester.tap(find.text('Choose')));
+    expect(find.text('Backups'), findsOneWidget);
+    await tester.runAsync(() => tester.tap(find.text('Backups')));
     await tester.pumpAndSettle();
     expect(asked, 1);
-    expect(find.text('No backups yet'), findsNothing);
+    expect(find.text('Practise'), findsOneWidget);
   });
 
   testWidgets('a full course is swapped for its backup in one tap, and the swap can be undone', (tester) async {
@@ -491,7 +542,7 @@ void main() {
       MaterialPageRoute<void>(builder: (_) => RegistrationScreen(editor: home.editor)),
     );
     await settle(tester);
-    expect(find.text('Backups · HSS F222 → HSS F235'), findsOneWidget);
+    expect(find.text('Backups · HSS\u00a0F222 → HSS\u00a0F235'), findsOneWidget);
     expect(find.text('No other section fits · HSS F222 is ready'), findsOneWidget);
     await tester.tap(find.text('Full'));
     await settle(tester);
@@ -743,9 +794,13 @@ void main() {
       expect(find.descendant(of: firstCourse, matching: find.text('Lecture')), findsNothing);
       expect(find.descendant(of: firstCourse, matching: find.text('Practical')), findsOneWidget);
       expect(find.text('Locked'), findsNothing);
-      await tester.tap(find.text('What if full?').first);
+      final backup = find.descendant(of: firstCourse,matching:find.text('Find backup'));
+      expect(backup,findsOneWidget);
+      await tester.ensureVisible(backup);
+      await tester.tap(backup);
       await tester.pumpAndSettle();
-      expect(find.text('End rehearsal'), findsOneWidget);
+      expect(find.text('Course code or name'), findsOneWidget);
+      expect(find.text('End rehearsal'), findsNothing);
       expect(find.text('Use this week'), findsNothing);
       expect(tester.takeException(), isNull);
     });

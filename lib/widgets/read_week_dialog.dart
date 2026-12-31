@@ -1,3 +1,4 @@
+import 'timetable/course_tags.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -24,6 +25,7 @@ class _ReadWeekState extends State<ReadWeekDialog> {
   String? problem;
   bool busy = false;
   List<SelectedSection> matches = [];
+  Set<String> unmatched = {}, duplicates = {};
   final keep = <SelectedSection>{};
   CreditBasis? picked;
   CreditBasis basis = CreditBasis.units;
@@ -34,12 +36,18 @@ class _ReadWeekState extends State<ReadWeekDialog> {
     super.dispose();
   }
 
+  void _resetResults() {
+    problem = null;
+    matches = [];
+    unmatched = {};
+    duplicates = {};
+    keep.clear();
+  }
+
   Future<void> check({bool screenshot = false}) async {
     setState(() {
       busy = true;
-      problem = null;
-      matches = [];
-      keep.clear();
+      _resetResults();
     });
     try {
       if (screenshot) {
@@ -57,7 +65,10 @@ class _ReadWeekState extends State<ReadWeekDialog> {
       }
       final catalog = await CourseDataService().fetchCourses();
       if (!mounted) return;
-      matches = readSections(input.text,catalog);
+      final result = inspectSections(input.text, catalog);
+      matches = result.matches;
+      unmatched = result.unmatched;
+      duplicates = result.duplicates;
       keep.addAll(matches);
       final codes = {for (final s in matches) s.courseCode};
       basis = picked ?? studentBasis(catalog.where((c) => codes.contains(c.courseCode)));
@@ -81,9 +92,17 @@ class _ReadWeekState extends State<ReadWeekDialog> {
       ],
       const SizedBox(height: 12),
       TextField(controller: input, enabled: !busy, maxLines: 4,
-          onChanged: (_) => setState(() { matches = []; keep.clear(); problem = null; }),
+          onChanged: (_) => setState(_resetResults),
           decoration: const InputDecoration(labelText: 'Paste or correct text', hintText: 'CS F211 L1\nCS F211 T2')),
       if (problem != null) Text(problem!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if (unmatched.isNotEmpty) Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: CourseTags(unmatched, label: 'No match'),
+      ),
+      if (duplicates.isNotEmpty) Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: CourseTags(duplicates, label: 'Duplicates ignored'),
+      ),
       if (busy) const LinearProgressIndicator(),
       if (matches.isNotEmpty) ...[
         AppDropdown<CreditBasis>(value: basis,

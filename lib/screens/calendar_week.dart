@@ -11,7 +11,7 @@ extension _CalendarWeek on _CalendarScreenState {
 
     const startHour = 1;
     const endHour = 12;
-    const hourHeight = 64.0;
+    const hours = endHour - startHour + 1;
     const headerHeight = 58.0;
     const timeColWidth = 60.0;
 
@@ -133,9 +133,13 @@ extension _CalendarWeek on _CalendarScreenState {
 
             // Scrollable time grid
             Expanded(
-              child: SingleChildScrollView(
+              child: LayoutBuilder(builder: (context, room) {
+                // The whole day on screen, unless that leaves tiles too short
+                // to read and press.
+                final hourHeight = (room.maxHeight / hours).clamp(44.0, 64.0);
+                return SingleChildScrollView(
                 child: SizedBox(
-                  height: (endHour - startHour + 1) * hourHeight,
+                  height: hours * hourHeight,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -143,7 +147,7 @@ extension _CalendarWeek on _CalendarScreenState {
                       SizedBox(
                         width: timeColWidth,
                         child: Column(
-                          children: List.generate(endHour - startHour + 1, (i) {
+                          children: List.generate(hours, (i) {
                             final hour = startHour + i;
                             final label =
                                 TimeSlotInfo.hourSlotNames[hour]
@@ -200,7 +204,7 @@ extension _CalendarWeek on _CalendarScreenState {
                                   ),
                                 ),
                               // An hour is a tile
-                              ...List.generate(endHour - startHour + 1, (i) {
+                              ...List.generate(hours, (i) {
                                 return Positioned(
                                   top: i * hourHeight,
                                   left: 0,
@@ -231,6 +235,7 @@ extension _CalendarWeek on _CalendarScreenState {
                                   height: height,
                                   child: SlotBlock(
                                     item: item,
+                                    height: height,
                                     onTap: () => _showItemDetail(context, item),
                                     onLongPress: () => _showSlotMenu(item),
                                   ),
@@ -249,7 +254,8 @@ extension _CalendarWeek on _CalendarScreenState {
                     ],
                   ),
                 ),
-              ),
+              );
+              }),
             ),
           ],
         );

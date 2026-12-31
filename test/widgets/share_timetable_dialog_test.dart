@@ -46,6 +46,22 @@ void main() {
     expect(rows.last.url,endsWith('/token.ics'));
   });
 
+  testWidgets('invalid share URLs explain how to fix the input', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+      body: ImportTimetableDialog(),
+    )));
+    final input = find.byType(TextField);
+    await tester.enterText(input, 'https://example.test/wrong/path');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Find it'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a Tabulr timetable link or code.'), findsOneWidget);
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+    await tester.enterText(input, 'new');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a Tabulr timetable link or code.'), findsNothing);
+  });
+
   testWidgets('privacy choice comes before publishing on a small phone', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.devicePixelRatio = 1;
@@ -60,12 +76,12 @@ void main() {
     ))));
     await tester.tap(find.text('Share'));
     await tester.pumpAndSettle();
-    expect(find.text('Create private link'), findsOneWidget);
+    expect(find.text('Link for signed-in students'), findsOneWidget);
     expect(decision,isNull);
     await tester.ensureVisible(find.text('Full timetable'));
     await tester.tap(find.text('Full timetable'));
     await tester.pumpAndSettle();
-    expect(find.text('Create private link'),findsNothing);
+    expect(find.text('Link for signed-in students'),findsNothing);
     await tester.tap(find.text('Share full week'));
     await tester.pumpAndSettle();
     expect(decision,isTrue);

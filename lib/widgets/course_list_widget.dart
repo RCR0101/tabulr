@@ -22,6 +22,8 @@ class CourseListWidget extends StatelessWidget {
   final Function(String courseCode, String sectionId, bool isSelected)
   onSectionToggle;
   final bool showOnlySelected;
+  /// Compact heading for the dedicated Add or replace browser.
+  final bool compactRail;
 
   /// Used to resolve [selectedSections] for exam checks; defaults to [courses].
   /// Elective browsers pass the full catalogue.
@@ -62,6 +64,7 @@ class CourseListWidget extends StatelessWidget {
     required this.selectedSections,
     required this.onSectionToggle,
     this.showOnlySelected = false,
+    this.compactRail = false,
     this.catalog,
     this.record = AcademicRecord.empty,
     this.selectable = true,
@@ -401,6 +404,7 @@ class CourseListWidget extends StatelessWidget {
           record: record,
           isSelectedCourse: isSelectedCourse,
           accent: isSelectedCourse ? palette.colorFor(course.courseCode) : null,
+          rail: compactRail ? palette.previewColorFor(course.courseCode) : null,
           showOnlySelected: showOnlySelected,
           clashes: clashes,
           preference: clashes.isEmpty ? _coursePreferenceClash(course) : null,
@@ -504,12 +508,14 @@ class _CourseCard extends StatefulWidget {
     required this.onPreview,
     this.creditBasis,
     this.accent,
+    this.rail,
   });
 
   final Course course;
 
   /// The course's colour on the week, once it is on the timetable.
   final Color? accent;
+  final Color? rail;
   final AcademicRecord record;
   final bool isSelectedCourse;
   final bool showOnlySelected;
@@ -622,12 +628,18 @@ class _CourseCardState extends State<_CourseCard> {
                   });
                 },
                 showTrailingIcon: false,
-                tilePadding: const EdgeInsets.fromLTRB(16, 10, 5, 10),
+                tilePadding: widget.rail == null
+                    ? const EdgeInsets.fromLTRB(16,10,5,10)
+                    : const EdgeInsets.fromLTRB(10,3,5,3),
                 childrenPadding: const EdgeInsets.only(bottom: 10),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                title: _header(context),
+                title: widget.rail == null ? _header(context) : Container(
+                  padding: const EdgeInsets.only(left: 8),
+                  decoration: BoxDecoration(border: Border(left: BorderSide(color: widget.rail!, width: 3))),
+                  child: _header(context),
+                ),
                 subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 9, bottom: 4),
+                  padding: EdgeInsets.only(top: widget.rail == null ? 9 : 4, bottom: 4),
                   // The arrow sits under the info button, in one column.
                   child: Row(
                     children: [
@@ -939,7 +951,7 @@ class _CourseCardState extends State<_CourseCard> {
     );
   }
 
-  /// One line per section, where the old card used three.
+  /// Keep the time range intact when the thumbnail and action cannot fit.
   Widget _sectionRow(BuildContext context, _SectionState state) {
     final scheme = Theme.of(context).colorScheme;
     final section = state.section;
@@ -981,83 +993,92 @@ class _CourseCardState extends State<_CourseCard> {
         borderRadius: AppDesign.cardBorderRadius(context),
         border: Border.all(color: rowBorder),
       ),
-      child: Row(
-        children: [
-          if (!section.isUnscheduled) ...[
-            // The words beside it say the same, so it is silent.
-            WeekPrint(
-              sections: widget.selectedSections,
-              candidates: [
-                SelectedSection(
-                  courseCode: course.courseCode,
-                  sectionId: section.sectionId,
-                  section: section,
-                ),
-              ],
-              tile: const Size(8, 5),
-              semanticLabel: '',
-            ),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(builder: (context, constraints) {
+        final compact = constraints.maxWidth < 335 * MediaQuery.textScalerOf(context).scale(12) / 12;
+        final time = Text(
+          section.isUnscheduled
+              ? 'No class times listed, so clashes can’t be checked'
+              : TimeSlotInfo.compactSchedule(section.schedule),
+          style: TextStyle(fontSize: 12, color: textColor.withValues(alpha: .85)),
+        );
+        final details = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Text(
-                      section.sectionId,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: textColor,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(
-                      section.isUnscheduled ? 'No class times listed, so clashes can’t be checked'
-                          : TimeSlotInfo.compactSchedule(section.schedule),
-                      style: TextStyle(fontSize: 12, color: textColor.withValues(alpha: .85)),
-                    )),
-                    SectionPinButton(course.courseCode, section.sectionId),
-                  ],
+                Text(
+                  section.sectionId,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
                 ),
-                SectionFacts(section, style: TextStyle(
-                  fontSize: 11.5, height: 1.4, color: textColor.withValues(alpha: .75),
-                )),
-                // A clash and "you already chose" read differently.
-                if (state.conflict != null)
-                  _reason(
-                    context,
-                    Icons.error_outline,
-                    state.conflict!,
-                    scheme.error,
-                  )
-                else if (state.switchesOut != null)
-                  _reason(
-                    context,
-                    Icons.swap_horiz,
-                    'Replaces ${state.switchesOut} on your timetable',
-                    scheme.onSurface.withValues(alpha: 0.55),
-                  ),
-                if (state.conflict == null && state.preference != null)
-                  _reason(
-                    context,
-                    Icons.warning_amber_rounded,
-                    state.preference!,
-                    scheme.onSurface,
-                    iconColor: AppDesign.warning(context),
-                  ),
+                if (compact) const Spacer() else ...[
+                  const SizedBox(width: 8),
+                  Expanded(child: time),
+                ],
+                SectionPinButton(course.courseCode, section.sectionId),
+                if (compact && selectable) _action(context, state),
               ],
             ),
-          ),
-          if (selectable) ...[
-            const SizedBox(width: 8),
-            _action(context, state),
+            if (compact) time,
+            SectionFacts(section, style: TextStyle(
+              fontSize: 11.5, height: 1.4, color: textColor.withValues(alpha: .75),
+            )),
+            // A clash and "you already chose" read differently.
+            if (state.conflict != null)
+              _reason(
+                context,
+                Icons.error_outline,
+                state.conflict!,
+                scheme.error,
+              )
+            else if (state.switchesOut != null)
+              _reason(
+                context,
+                Icons.swap_horiz,
+                'Replaces ${state.switchesOut} on your timetable',
+                scheme.onSurface.withValues(alpha: 0.55),
+              ),
+            if (state.conflict == null && state.preference != null)
+              _reason(
+                context,
+                Icons.warning_amber_rounded,
+                state.preference!,
+                scheme.onSurface,
+                iconColor: AppDesign.warning(context),
+              ),
           ],
-        ],
-      ),
+        );
+        if (compact) return details;
+        return Row(
+          children: [
+            if (!section.isUnscheduled) ...[
+              // The words beside it say the same, so it is silent.
+              WeekPrint(
+                sections: widget.selectedSections,
+                candidates: [
+                  SelectedSection(
+                    courseCode: course.courseCode,
+                    sectionId: section.sectionId,
+                    section: section,
+                  ),
+                ],
+                tile: const Size(8, 5),
+                semanticLabel: '',
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(child: details),
+            if (selectable) ...[
+              const SizedBox(width: 8),
+              _action(context, state),
+            ],
+          ],
+        );
+      }),
     );
   }
 

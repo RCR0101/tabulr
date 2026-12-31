@@ -1,3 +1,4 @@
+import '../widgets/timetable/course_tags.dart';
 import '../widgets/common/app_action_row.dart';
 import '../widgets/common/app_sort_button.dart';
 import '../widgets/shared_links.dart';
@@ -61,6 +62,29 @@ String freeName(String name, Set<String> taken) {
     n++;
   }
   return '$name ($n)';
+}
+
+Future<void> showImportOmissions(
+  BuildContext context, {
+  required String name,
+  required List<String> gone,
+  required List<String> skipped,
+}) async {
+  await AppDialog.adaptive<void>(
+    context: context,
+    title: 'Imported with omissions',
+    subtitle: 'Some sections could not be added to "$name".',
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (gone.isNotEmpty) CourseTags(gone, label: 'No longer offered'),
+        if (gone.isNotEmpty && skipped.isNotEmpty) const SizedBox(height: 16),
+        if (skipped.isNotEmpty) CourseTags(skipped, label: 'Skipped for clashes'),
+      ],
+    ),
+    actions: [AppButton(label: 'Done', onTap: () => Navigator.pop(context))],
+  );
 }
 
 class TimetablesScreen extends StatefulWidget {
@@ -429,23 +453,10 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _timetables.add(newTimetable);
       });
       _applySorting();
-      if (mounted) {
-        if (gone.isNotEmpty) {
-          ToastService.showWarning(
-            'Imported "${result.name}" without ${gone.join(', ')}: '
-            'not in the current timetable'
-            '${skipped.isEmpty ? '' : '. Also skipped for a clash: ${skipped.join(', ')}'}',
-          );
-        } else if (skipped.isEmpty) {
-          ToastService.showSuccess(
-            'Imported "${result.name}" from ${result.ownerName}',
-          );
-        } else {
-          ToastService.showWarning(
-            'Imported "${result.name}" but skipped ${skipped.length} '
-            'clashing ${skipped.length == 1 ? 'section' : 'sections'}: ${skipped.join(', ')}',
-          );
-        }
+      if (gone.isEmpty && skipped.isEmpty) {
+        ToastService.showSuccess('Imported "${result.name}" from ${result.ownerName}');
+      } else {
+        await showImportOmissions(context, name: result.name, gone: gone, skipped: skipped);
       }
     } catch (e) {
       if (mounted) _showErrorDialog('Error importing timetable: $e');
@@ -601,7 +612,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       context: context,
       title: 'Clear all timetables',
       message:
-          'Are you sure you want to delete all ${_sortedTimetables.length} timetables? This action cannot be undone.',
+          'Delete all ${_sortedTimetables.length} timetables? This device keeps only '
+          'the last 10 deleted plans or conflicts for recovery.',
       confirmLabel: 'Clear All',
       isDangerous: true,
     );
@@ -838,7 +850,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         fromText: _fromText,
         fromBackup: _fromBackup,
       ),
-      TextButton.icon(
+      if (count >= 2) TextButton.icon(
         key: TutorialKeys.compareBtn,
         onPressed:
             () => AppTools.of(
@@ -1039,6 +1051,11 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     final totalCredits = mix.amountFor(basis) + timetable.projectCount * 3;
     final stats = TimetableStats.fromTimetable(timetable);
     final colors = AppDesign.timetableColors(context);
+    // What startingTimetable gives the other pages. One plan needs no choosing.
+    final inUse =
+        chosenTimetable(_timetables, _userSettingsService.defaultTimetableId) ??
+        defaultTimetable(_timetables);
+    final canChoose = _timetables.length > 1;
 
     return TimetableLibraryCard(
       // ReorderableListView needs a key per item; without it the list throws.
@@ -1063,8 +1080,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
             onOpen: () => _openTimetable(timetable),
           ),
       isDefault: _userSettingsService.defaultTimetableId == timetable.id,
+      isInUse: canChoose && inUse?.id == timetable.id,
       onToggleDefault:
-          ConfigService().isPastTerm(timetable.term)
+          !canChoose || ConfigService().isPastTerm(timetable.term)
               ? null
               : () => _toggleDefault(timetable),
       onRename: () => _renameTimetable(timetable),

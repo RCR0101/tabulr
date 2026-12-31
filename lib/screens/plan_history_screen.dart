@@ -1,3 +1,4 @@
+import '../widgets/timetable/course_tags.dart';
 import '../widgets/common/app_button_styles.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -349,7 +350,8 @@ class _History extends State<PlanHistoryScreen> {
     final stamp = '${locale.formatShortDate(at)} · ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(at))}';
     final record = draft ? journal.syncedDraft : _named.contains(row)
         ? journal.store.synced('checkpoints.${journal.id}') : null;
-    final diff = week == null ? const <String>[] : row.changesFrom(week!);
+    final diff = week == null ? null : row.changesFrom(week!);
+    final settings = week == null ? const <String>[] : row.settingsChangesFrom(week!);
     return ExpansionTile(
       key: ValueKey(row.source),
       shape: const Border(),
@@ -363,27 +365,45 @@ class _History extends State<PlanHistoryScreen> {
               state == PlanSyncState.synced ? 'Synced' : 'Account copy · last known state')),
       ]),
       childrenPadding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (week != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(
-          diff.isEmpty ? 'Same sections and credit basis as the open week' :
-              'Compared with the open week\n${diff.join("\n")}', textAlign: TextAlign.center)),
-        WeekPrint(sections: picks, dayLetters: true),
-        if (picks.isNotEmpty) Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 14,
-            runSpacing: 6,
-            children: [
-              for (final pick in picks) Text('${pick.courseCode} ${pick.sectionId}',
-                  style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
+        if (diff != null)
+          if (diff.isEmpty && settings.isEmpty)
+            const Text('Same sections and credit basis as the open week')
+          else ...[
+            Text('Compared with the open week', style: Theme.of(context).textTheme.titleSmall),
+            for (final change in diff)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    Text(change.code, style: Theme.of(context).textTheme.labelLarge),
+                    Text(change.before == null
+                        ? 'Add ${change.after}'
+                        : change.after == null
+                            ? 'Remove ${change.before}'
+                            : '${change.before} → ${change.after}'),
+                  ],
+                ),
+              ),
+            for (final setting in settings) Text(setting),
+          ],
+        if (picks.isNotEmpty) ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+          leading: WeekPrint(sections: picks, tile: const Size(9, 5)),
+          title: const Text('View sections'),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CourseTags([for (final pick in picks) '${pick.courseCode} ${pick.sectionId}']),
+            const SizedBox(height: 12),
+          ],
         ),
-        if (week != null) const Text('Restore uses current class times. Review the week before saving.',
-            textAlign: TextAlign.center),
+        if (week != null) const Text('Restore uses current class times. Review the week before saving.'),
         const SizedBox(height: 12),
-        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
+        Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 6, children: [
           if (draft) TextButton(
             onPressed: busy ? null : () => _remove(row),
             style: AppButtonStyles.danger(context),

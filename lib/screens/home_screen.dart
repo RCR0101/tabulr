@@ -1,5 +1,7 @@
+import '../widgets/timetable/course_tags.dart';
 import '../services/data/student_features.dart';
 import '../widgets/common/app_button_styles.dart';
+import '../widgets/common/app_button.dart';
 import '../widgets/availability_dialog.dart';
 import '../widgets/timetable/week_tip.dart';
 import '../utils/missing_course.dart';
@@ -522,18 +524,18 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
     final codes = creditMix.coursesFor(basis).toSet();
     if (codes.isEmpty) return;
 
-    final confirmed = await AppDialog.confirm(
+    final navigator = Navigator.of(context);
+    final confirmed = await AppDialog.adaptive<bool>(
       context: context,
-      title: 'Remove ${basis.label} courses',
-      message:
-          codes.length == 1
-              ? 'Remove ${codes.first} from this timetable?'
-              : 'Remove all ${codes.length} courses counted in ${basis.label}?\n\n'
-                  '${codes.join(', ')}',
-      confirmLabel: 'Remove',
-      isDangerous: true,
+      title: 'Remove ${codes.length == 1 ? 'course' : 'courses'}?',
+      subtitle: 'This clears every section counted in ${basis.label} from this timetable.',
+      content: CourseTags(codes, label: 'Courses'),
+      actions: [
+        AppButton(label: 'Cancel', variant: AppButtonVariant.ghost, onTap: () => navigator.pop(false)),
+        AppButton(label: 'Remove', variant: AppButtonVariant.danger, onTap: () => navigator.pop(true)),
+      ],
     );
-    if (!mounted || !confirmed) return;
+    if (!mounted || confirmed != true) return;
 
     editor.edit('Remove all ${basis.label} courses', (tt) {
       tt.selectedSections.removeWhere((s) => codes.contains(s.courseCode));

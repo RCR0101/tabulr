@@ -65,12 +65,30 @@ extension _StudyGroups on _FreeSlotFinderScreenState {
     if (!mounted) return;
     final changes = record?.watch((updated) => rows.value = updated.where(isStudyGroup).toList());
 
-    Future<void> persist(List<String> next) async {
+    var open = true;
+    Future<bool> persist(List<String> next) async {
       final before = rows.value;
       rows.value = next;
-      if (!await store.patch(key, before, next)) {
-        ToastService.showError('Couldn’t save groups on this device');
-      }
+      if (await store.patch(key, before, next)) return true;
+      if (open && identical(rows.value, next)) rows.value = before;
+      ToastService.showError('Couldn’t save groups on this device');
+      return false;
+    }
+
+    Future<void> forget(String raw) async {
+      final next = [...rows.value]..remove(raw);
+      if (!await persist(next)) return;
+      ToastService.showInfo('Study group removed', actionLabel: 'Undo', onAction: () async {
+        if (StudentStore.current().scope != store.scope) return;
+        final current = await store.list(key);
+        if (current.contains(raw)) return;
+        final restored = [raw, ...current];
+        if (!await store.patch(key, current, restored)) {
+          ToastService.showError('Couldn’t restore this group');
+        } else if (open) {
+          rows.value = restored.where(isStudyGroup).toList();
+        }
+      });
     }
 
     List? selected;
@@ -90,7 +108,7 @@ extension _StudyGroups on _FreeSlotFinderScreenState {
                 title: Text(group.first), subtitle: Text('${group.length-1} schedules'),
                 onTap: () => Navigator.pop(ctx, group),
                 trailing: IconButton(tooltip: 'Forget group', icon: const Icon(Icons.delete_outline),
-                  onPressed: () => persist([...rows.value]..remove(raw))),
+                  onPressed: () => forget(raw)),
               );
             }),
           ]),
@@ -110,6 +128,7 @@ extension _StudyGroups on _FreeSlotFinderScreenState {
         return;
       }
     } finally {
+      open = false;
       await changes?.cancel();
       rows.dispose();
     }

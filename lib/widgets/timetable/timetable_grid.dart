@@ -1058,6 +1058,7 @@ class _TimetableGridState extends State<TimetableGrid>
           visibleFields: widget.visibleFields,
           incompleteWarning: warning,
           clashPulse: clashPulse,
+          sharesCell: laneCount > 1,
           isGhostSource: focus.ghostKey == block.sectionKey,
           isQuiet:
               focus.ghostKey != null && focus.ghostKey != block.sectionKey,

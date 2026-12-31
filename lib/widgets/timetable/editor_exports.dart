@@ -31,6 +31,30 @@ Future<bool> _exportIncomplete(BuildContext context) async {
   );
 }
 
+Future<void> showExportComplete(BuildContext context, String filePath) async {
+  final path = filePath.replaceAll('\\', '/');
+  final name = path.split('/').last;
+  await AppDialog.adaptive<void>(
+    context: context,
+    title: 'Export successful',
+    icon: Icons.check_circle_outline,
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SelectableText(name, style: Theme.of(context).textTheme.titleSmall),
+        if (name != path)
+          ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+            title: const Text('File location'),
+            children: [SelectableText(filePath)],
+          ),
+      ],
+    ),
+    actions: [AppButton(label: 'Done', onTap: () => Navigator.pop(context))],
+  );
+}
+
 Future<void> exportTimetableToIcs(BuildContext context, Timetable? tt) async {
   if (tt == null || tt.selectedSections.isEmpty) {
     ToastService.showWarning(
@@ -59,13 +83,7 @@ Future<void> exportTimetableToIcs(BuildContext context, Timetable? tt) async {
 
     if (!context.mounted) return;
 
-    AppDialog.adaptive(
-      context: context,
-      title: 'Export successful',
-      icon: Icons.check_circle_outline,
-      content: Text('Timetable exported to: $filePath'),
-      actions: [AppButton(label: 'OK', onTap: () => Navigator.pop(context))],
-    );
+    await showExportComplete(context, filePath);
   } catch (e) {
     if (context.mounted) ErrorDialog.show(context, 'Export failed: $e');
   }
@@ -97,14 +115,31 @@ Future<void> showLiveCalendarLink(BuildContext context, Timetable? tt) async {
   }
   if (!context.mounted) return;
 
+  if (auth.userDocId != owner) return;
+  await showCalendarSubscription(
+    context, tt, token,
+    onTurnOff: () {
+      if (auth.userDocId != owner) throw StateError('Account changed.');
+      return CalendarFeedService().turnOff(owner: owner, timetableId: tt.id);
+    },
+  );
+}
+
+Future<void> showCalendarSubscription(
+  BuildContext context,
+  Timetable tt,
+  String token, {
+  required Future<void> Function() onTurnOff,
+}) async {
   Future<void> open(String url) =>
       launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
+  var turningOff = false;
   final onAndroid = defaultTargetPlatform == TargetPlatform.android;
   final onPhone = onAndroid || defaultTargetPlatform == TargetPlatform.iOS;
   final onApple = defaultTargetPlatform == TargetPlatform.iOS ||
       defaultTargetPlatform == TargetPlatform.macOS;
-  AppDialog.adaptive(
+  await AppDialog.adaptive<void>(
     context: context,
     title: 'Sync to my calendar',
     icon: Icons.event_repeat_rounded,
@@ -168,23 +203,25 @@ Future<void> showLiveCalendarLink(BuildContext context, Timetable? tt) async {
       ],
     ),
     actions: [
-      AppButton(
+      StatefulBuilder(builder: (dialogContext, refresh) => AppButton(
         label: 'Turn off link',
         variant: AppButtonVariant.ghost,
-        onTap: () async {
-          final navigator = Navigator.of(context);
+        isLoading: turningOff,
+        onTap: turningOff ? null : () async {
+          refresh(() => turningOff = true);
           try {
-            await CalendarFeedService().turnOff(owner: owner, timetableId: tt.id);
+            await onTurnOff();
             ToastService.showSuccess('Link turned off. Calendars using it stop updating.');
-            navigator.pop();
+            if (dialogContext.mounted) AppDialog.closeIfOpen(dialogContext);
           } catch (e) {
+            if (dialogContext.mounted) refresh(() => turningOff = false);
             SecureLogger.error('UI', 'Could not turn the link off', e);
             ToastService.showError(
               'Couldn\'t turn the link off. Check your connection and try again.',
             );
           }
         },
-      ),
+      )),
       AppButton(label: 'Done', onTap: () => Navigator.pop(context)),
     ],
   );
@@ -215,8 +252,10 @@ Future<void> exportTimetableToPng(
 
   if (!context.mounted) return;
 
+  final slots = timetableService.generateTimetableSlots(tt.selectedSections, tt.availableCourses);
   final ExportOptions? exportOptions = await ExportOptionsDialog.show(
     context,
+    example: slots.firstOrNull,
   );
 
   if (exportOptions == null) return; // User cancelled
@@ -248,10 +287,7 @@ Future<void> exportTimetableToPng(
                 // to their content.
                 child: UnconstrainedBox(
                   child: TimetableWidget(
-                    timetableSlots: timetableService.generateTimetableSlots(
-                      tt.selectedSections,
-                      tt.availableCourses,
-                    ),
+                    timetableSlots: slots,
                     incompleteSelectionWarnings: timetableService
                         .getIncompleteSelectionWarnings(
                           tt.selectedSections,
@@ -286,13 +322,7 @@ Future<void> exportTimetableToPng(
 
     if (!context.mounted) return;
 
-    AppDialog.adaptive(
-      context: context,
-      title: 'Export successful',
-      icon: Icons.check_circle_outline,
-      content: Text('Timetable downloaded as: $filePath'),
-      actions: [AppButton(label: 'OK', onTap: () => Navigator.pop(context))],
-    );
+    await showExportComplete(context, filePath);
   } catch (e) {
     SecureLogger.error('EXPORT', 'PNG export failed', e);
     if (context.mounted) ErrorDialog.show(context, 'Export failed: $e');
@@ -310,15 +340,7 @@ Future<void> exportTimetableToFile(BuildContext context, Timetable? tt) async {
   try {
     final filePath = await ExportService.exportToTTWithFilePicker(tt);
     if (!context.mounted) return;
-    AppDialog.adaptive(
-      context: context,
-      title: 'Export successful',
-      icon: Icons.check_circle_outline,
-      content: Text('Timetable exported to: $filePath'),
-      actions: [
-        AppButton(label: 'OK', onTap: () => Navigator.of(context).pop()),
-      ],
-    );
+    await showExportComplete(context, filePath);
   } catch (e) {
     if (context.mounted) ErrorDialog.show(context, 'Export failed: $e');
   }

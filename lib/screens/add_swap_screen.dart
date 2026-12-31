@@ -11,7 +11,6 @@ import '../services/core/timetable_service.dart';
 import '../services/core/undo_redo_service.dart';
 import '../utils/course_utils.dart';
 import '../utils/design_constants.dart';
-import '../widgets/common/app_tab_bar.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/empty_state_widget.dart';
@@ -86,6 +85,7 @@ class AddSwapScreen extends StatefulWidget {
 class _AddSwapScreenState extends State<AddSwapScreen> {
   final _search = TextEditingController();
   bool _onlyFitting = false;
+  bool _preview = false;
   late bool _replacing = widget.replacing;
 
   /// Codes that fit the week as it stands, or null while they are worked out.
@@ -149,6 +149,15 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
         context,
         title: 'Add or replace',
         actions: [
+          if (!_replacing && MediaQuery.sizeOf(context).width < 900)
+            TextButton.icon(
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                setState(() => _preview = !_preview);
+              },
+              icon: Icon(_preview ? Icons.list_rounded : Icons.calendar_view_week_rounded, size: 18),
+              label: Text(_preview ? 'Courses' : 'Week · $_courseCount'),
+            ),
           PageInfoHelper.infoButton(
             context,
             _replacing ? PageInfoHelper.quickReplace : PageInfoHelper.addSwap,
@@ -175,7 +184,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
               ],
               selected: {_replacing},
               onSelectionChanged:
-                  (s) => setState(() => _replacing = s.first),
+                  (s) => setState(() { _replacing = s.first; _preview = false; }),
             ),
           ),
           Expanded(
@@ -223,21 +232,10 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
               ],
             ));
           }
-          return DefaultTabController(
-            length: 2,
-            child: Column(
-              children: [
-                AppTabBar(
-                  tabs: [
-                    const Tab(text: 'Courses'),
-                    Tab(text: 'My week · $_courseCount'),
-                  ],
-                ),
-                Expanded(
-                  child: TabBarView(children: [_buildCourses(), _buildWeek()]),
-                ),
-              ],
-            ),
+          return IndexedStack(
+            index: _preview ? 1 : 0,
+            sizing: StackFit.expand,
+            children: [_buildCourses(), if (_preview) _buildWeek()],
           );
         },
       );
@@ -252,36 +250,25 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSearchField(
-                controller: _search,
-                hint: 'Course code or name',
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('All courses'),
-                    selected: !_onlyFitting,
-                    onSelected: (_) => setState(() => _onlyFitting = false),
-                  ),
-                  ChoiceChip(
-                    label: Text(
-                      fits == null ? 'Fits my week…' : 'Fits my week · $fits',
-                    ),
-                    tooltip: 'No class or exam clashes with your timetable',
-                    selected: _onlyFitting,
-                    onSelected: (_) => setState(() => _onlyFitting = true),
-                  ),
-                ],
-              ),
-            ],
-          ),
+          child: LayoutBuilder(builder: (context, box) {
+            final search = AppSearchField(
+              controller: _search,
+              hint: 'Course code or name',
+              onChanged: (_) => setState(() {}),
+            );
+            final filter = FilterChip(
+              label: Text(fits == null ? 'Fits my week…' : 'Fits my week · $fits'),
+              tooltip: 'No class or exam clashes with your timetable',
+              selected: _onlyFitting,
+              onSelected: (value) => setState(() => _onlyFitting = value),
+            );
+            if (box.maxWidth >= MediaQuery.textScalerOf(context).scale(415)) {
+              return Row(children: [Expanded(child: search), const SizedBox(width: 8), filter]);
+            }
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              search, const SizedBox(height: 4), filter,
+            ]);
+          }),
         ),
         Expanded(
           child:
@@ -298,6 +285,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                   )
                   : CourseListWidget(
                     courses: visible,
+                    compactRail: true,
                     catalog: _tt.availableCourses,
                     selectedSections: _tt.selectedSections,
                     onSectionToggle: widget.onSectionToggle,

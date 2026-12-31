@@ -138,16 +138,11 @@ extension _EditorToolbar on HomeScreenState {
                     row('stats', Icons.insights_outlined, 'Timetable stats'),
                   row('preferences', Icons.grid_on_outlined, 'Week preferences'),
                   row('versions', Icons.history, 'Versions & changes'),
-                  heading('Share and export'),
-                  if (authService.isAuthenticated &&
-                      !ConfigService().calendarFeedsOff)
-                    row('calendar_feed', Icons.event_repeat_rounded, 'Sync to my calendar'),
-                  if (StudentFeature.sharing.enabled) row('share', Icons.ios_share_rounded, 'Share timetable'),
-                  row('export_png', Icons.image_outlined, 'Export image'),
-                  row('export_ics', Icons.calendar_today_outlined, 'Export calendar'),
-                  row('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
-                  row('import_tt', Icons.file_download_outlined, 'Import .tt file'),
-                  heading('Rules'),
+                  ExpansionTile(
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+                    title: const Text('Rules'),
+                    subtitle: Text('${[allowSectionClash, allowExamClash, allowCreditBypass].where((on) => on).length} overrides active'),
+                    children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
                     child: SegmentedButton<CreditBasis>(
@@ -174,6 +169,18 @@ extension _EditorToolbar on HomeScreenState {
                   allow(TimetableBypass.sectionClash, 'Allow section clashes', allowSectionClash),
                   allow(TimetableBypass.examClash, 'Allow exam clashes', allowExamClash),
                   allow(TimetableBypass.creditLimit, 'Allow going over the unit limit', allowCreditBypass),
+                    ],
+                  ),
+                  heading('Share and export'),
+                  if (authService.isAuthenticated &&
+                      !ConfigService().calendarFeedsOff)
+                    row('calendar_feed', Icons.event_repeat_rounded, 'Sync to my calendar'),
+                  if (StudentFeature.sharing.enabled) row('share', Icons.ios_share_rounded, 'Share timetable'),
+                  row('export_png', Icons.image_outlined, 'Export image'),
+                  row('export_ics', Icons.calendar_today_outlined, 'Export calendar'),
+                  row('export_tt', Icons.file_upload_outlined, 'Export .tt file'),
+                  heading('Import'),
+                  row('import_tt', Icons.file_download_outlined, 'Import .tt file'),
                   heading('More'),
                   for (final info in AppTools.editorMenu)
                     row(info.tool.name, info.icon, info.label),

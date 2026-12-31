@@ -113,7 +113,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
         child: Row(
           children: [
-            Expanded(child: _picker('First', _first, (t) => _first = t)),
+            Expanded(child: _picker('A', _first, (t) => _first = t)),
             IconButton(
               icon: const Icon(Icons.swap_horiz_rounded),
               tooltip: 'Swap sides',
@@ -124,7 +124,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
                     _second = first;
                   }),
             ),
-            Expanded(child: _picker('Second', _second, (t) => _second = t)),
+            Expanded(child: _picker('B', _second, (t) => _second = t)),
           ],
         ),
       ),
@@ -150,12 +150,13 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _WeekFacts(names: names, a: a, b: b, palette: palette),
-              if (changed.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text('Colour marks changes. Grey classes stay put. Stripes show hours free in only that week.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-              ],
+              _WeekFacts(
+                names: names,
+                a: a,
+                b: b,
+                palette: palette,
+                hasChanges: changed.isNotEmpty,
+              ),
               const SizedBox(height: 24),
               Text(
                 changed.isEmpty
@@ -370,7 +371,15 @@ List<SectionDifference> compareSections(Timetable a, Timetable b) {
 
 /// The two weeks in numbers. Rows that differ are bold; neither is "better".
 class _WeekFacts extends StatelessWidget {
-  const _WeekFacts({required this.names, required this.a, required this.b, required this.palette});
+  const _WeekFacts({
+    required this.names,
+    required this.a,
+    required this.b,
+    required this.palette,
+    required this.hasChanges,
+  });
+
+  final bool hasChanges;
 
   final CoursePalette palette;
 
@@ -460,20 +469,30 @@ class _WeekFacts extends StatelessWidget {
     }
 
     // The weeks themselves first: the shapes differ before any number does.
-    final prints = TableRow(
+    final prints = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox.shrink(),
-        for (final t in [a, b])
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: WeekPrint(
-                sections: t.selectedSections,
-                comparisonPalette: palette,
-                compareWith: identical(t, a) ? b.selectedSections : a.selectedSections,
-                tile: const Size(15, 10),
-                dayLetters: true,
+        for (final (label, t, name) in [('A', a, names.$1), ('B', b, names.$2)])
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+              child: Column(
+                children: [
+                  Text(label, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: WeekPrint(
+                      sections: t.selectedSections,
+                      comparisonPalette: palette,
+                      compareWith: identical(t, a) ? b.selectedSections : a.selectedSections,
+                      tile: const Size(15, 10),
+                      dayLetters: true,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(name, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                ],
               ),
             ),
           ),
@@ -481,25 +500,42 @@ class _WeekFacts extends StatelessWidget {
     );
 
     return TabulrSurface(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.all(8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (advantages.isNotEmpty) Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(advantages.join(' '), style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
         ),
-        Table(children: [
-          row('', names.$1, names.$2, head: true),
-          prints,
-          row('Clashes', '${leftClashes == 0 ? 'None' : leftClashes}', '${rightClashes == 0 ? 'None' : rightClashes}'),
-          for (final (label, of) in facts) row(label, of(x), of(y)),
-          row('Latest finish', first.latestFinish, second.latestFinish),
-          row('Close exam pairs', count(a, first.closeExamPairs), count(b, second.closeExamPairs)),
-          row('No direct backup', count(a, leftRigid), count(b, rightRigid)),
-        ]),
-        const Divider(),
-        Text('Close exams fall on the same or consecutive days. Backups fit without moving another section. Seat availability is unknown.',
-          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        prints,
+        if (leftClashes > 0 || rightClashes > 0)
+          Table(children: [
+            row('', 'A', 'B', head: true),
+            row('Clashes', '${leftClashes == 0 ? 'None' : leftClashes}', '${rightClashes == 0 ? 'None' : rightClashes}'),
+          ]),
+        if (hasChanges)
+          Text('Colour marks changes. Grey classes stay put. Stripes show hours free in only one week.',
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        ])),
+        ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+          childrenPadding: const EdgeInsets.symmetric(horizontal: 8),
+          title: const Text('All week stats'),
+          children: [
+            Table(children: [
+              row('', 'A', 'B', head: true),
+              if (leftClashes == 0 && rightClashes == 0) row('Clashes', 'None', 'None'),
+              for (final (label, of) in facts) row(label, of(x), of(y)),
+              row('Latest finish', first.latestFinish, second.latestFinish),
+              row('Close exam pairs', count(a, first.closeExamPairs), count(b, second.closeExamPairs)),
+              row('No direct backup', count(a, leftRigid), count(b, rightRigid)),
+            ]),
+            const Divider(),
+            Text('Close exams fall on the same or consecutive days. Backups fit without moving another section. Seat availability is unknown.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ],
+        ),
       ]),
     );
   }
@@ -586,9 +622,9 @@ class _DifferenceCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: side(names.$1, row.first)),
+                  Expanded(child: side('A · ${names.$1}', row.first)),
                   const SizedBox(width: 16),
-                  Expanded(child: side(names.$2, row.second)),
+                  Expanded(child: side('B · ${names.$2}', row.second)),
                 ],
               ),
           ],

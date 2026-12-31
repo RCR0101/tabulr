@@ -20,9 +20,7 @@ import '../services/ui/toast_service.dart';
 import '../constants/app_constants.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/app_dialog.dart';
-import '../widgets/common/app_button.dart';
-import '../widgets/common/accent_panel.dart';
-import '../widgets/common/guided_steps.dart';
+import '../widgets/timetable/weekly_event_dialog.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/share_timetable_dialog.dart';
 import '../widgets/shared_week_grid.dart';
@@ -99,19 +97,6 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
   ];
   static const _dayLabels = DayConstants.shortLabels;
   List<int> get _hours => SharedWeekGrid.hoursFor(_sources.map((s) => s.busySlots));
-
-  static String _hourStartTime(int hour) {
-    final full = TimeSlotInfo.hourSlotNames[hour] ?? '';
-    if (full.isEmpty) return 'H$hour';
-    return full.split('-')[0].trim();
-  }
-
-  static String _hourEndTime(int hour) {
-    final full = TimeSlotInfo.hourSlotNames[hour] ?? '';
-    if (full.isEmpty) return '';
-    final parts = full.split('-');
-    return parts.length > 1 ? parts[1].trim() : '';
-  }
 
   @override
   void initState() {
@@ -342,14 +327,11 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
     if (_selDayIdx == null || _selStartHour == null) return '';
     final day = _dayLabels[_selDayIdx!];
     if (_selEndHour == null) {
-      return '$day ${_hourStartTime(_selStartHour!)}. Tap another slot to extend';
+      final time = FreeSlotRange(_selStartHour!, _selStartHour!).start;
+      return '$day ${CalendarEvent.formatTime(time)}. Tap another slot to extend';
     }
-    final lo = _rangeStart;
-    final hi = _rangeEnd;
-    final startStr = _hourStartTime(lo);
-    final endStr = _hourEndTime(hi);
-    final count = hi - lo + 1;
-    return '$day $startStr – $endStr ($count ${count == 1 ? 'hour' : 'hours'})';
+    final range = FreeSlotRange(_rangeStart, _rangeEnd);
+    return '$day ${range.label} (${range.duration} ${range.duration == 1 ? 'hour' : 'hours'})';
   }
 
   Future<void> _createEventFromSelection() async {
@@ -359,65 +341,10 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
     final hi = _rangeEnd;
     final day = _days[_selDayIdx!];
     final dayLabel = _dayLabels[_selDayIdx!];
-    final duration = hi - lo + 1;
-    final timeRange = '${_hourStartTime(lo)} – ${_hourEndTime(hi)}';
-
-    final controller = TextEditingController();
-    final title = await AppDialog.adaptive<String>(
-      context: context,
-      title: 'Add event',
-      icon: Icons.calendar_month,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3),
-              borderRadius: AppDesign.cardBorderRadius(context),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.schedule, size: 16, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  '$dayLabel $timeRange',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: controller,
-            autofocus: true,
-            decoration: AppDesign.inputDecoration(
-              context,
-              label: 'Event title',
-              hint: 'e.g. Study session, Lunch',
-            ),
-            onSubmitted: (v) => Navigator.pop(context, v.trim()),
-          ),
-        ],
-      ),
-      actions: [
-        AppButton(
-          label: 'Cancel',
-          variant: AppButtonVariant.ghost,
-          onTap: () => Navigator.pop(context),
-        ),
-        AppButton(
-          label: 'Add to Calendar',
-          icon: Icons.calendar_month,
-          onTap: () => Navigator.pop(context, controller.text.trim()),
-        ),
-      ],
-    );
-
+    final range = FreeSlotRange(lo, hi);
+    final owner = _authService.userDocId;
+    final title = await showWeeklyEventDialog(context, dayLabel: dayLabel, range: range);
+    if (owner != _authService.userDocId) return;
     if (title == null || title.isEmpty || !mounted) return;
 
     final event = CalendarEvent(
@@ -426,9 +353,9 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
       type: 'custom',
       day: day,
       hour: lo,
-      durationHours: duration,
-      startTime: _hourToTimeOfDay(lo),
-      endTime: _hourToTimeOfDay(hi + 1),
+      durationHours: range.duration,
+      startTime: range.start,
+      endTime: range.end,
     );
 
     try {
@@ -440,12 +367,6 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
     } catch (e) {
       if (mounted) ToastService.showError('Couldn\'t add event');
     }
-  }
-
-  TimeOfDay _hourToTimeOfDay(int hour) {
-    final time = ScheduleConstants.hourToTime[hour];
-    if (time != null) return TimeOfDay(hour: time[0], minute: time[1]);
-    return TimeOfDay(hour: 7 + hour, minute: 0);
   }
 
   Future<void> _saveEventToCalendar(CalendarEvent event) async {
@@ -477,19 +398,22 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (!StudentFeature.links.enabled)
-                        const Text('Shared links are paused. You can still compare your own timetables.')
-                      else if (_alone) ...[_buildInvite(), const SizedBox(height: 16)],
-                      _buildSourceSelector(scheme),
+                        const Text('Shared links are paused. You can still compare your own timetables.'),
+                      _buildSourceSelector(),
                       const SizedBox(height: 16),
                       if (_sources.isNotEmpty) ...[
                         if (_sources.length > 1) ...[
                           _buildBestTimes(scheme),
                           const SizedBox(height: 16),
                         ],
+                        if (isMobile && _selStartHour != null) ...[
+                          _buildSelectionBar(scheme),
+                          const SizedBox(height: 12),
+                        ],
                         _buildLegend(scheme),
                         const SizedBox(height: 12),
                         _buildGrid(isMobile),
-                        if (_selStartHour != null) ...[
+                        if (!isMobile && _selStartHour != null) ...[
                           const SizedBox(height: 12),
                           _buildSelectionBar(scheme),
                         ],
@@ -503,81 +427,66 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
     );
   }
 
-  /// Only the student's own timetables so far, if any.
-  bool get _alone => _sources.every((s) => s.kind == 'mine');
-
-  Widget _buildInvite() => AccentPanel(
-    child: Column(
-      children: [
-        const StepHeading(
-          'When are you both free?',
-          under: 'Ask a friend for their Tabulr share link and add it here.',
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            AppButton(
-              label: 'Add a friend',
-              icon: Icons.person_add_alt_1_rounded,
-              onTap: _addFromCode,
-            ),
-            AppButton(
-              label: 'Availability link',
-              icon: Icons.link,
-              variant: AppButtonVariant.secondary,
-              onTap: _pasteAvailability,
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-
-  Widget _buildSourceSelector(ColorScheme scheme) {
+  Widget _buildSourceSelector() {
+    final remaining = _myTimetables.where((tt) => !_sources.any((s) => s.id == tt.id));
+    final canInvite = StudentFeature.links.enabled;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: AppDesign.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Whose timetables?',
-              style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurface)),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final s in _sources)
-                InputChip(
+          Text('Whose timetables?', style: Theme.of(context).textTheme.titleMedium),
+          if (_sources.every((s) => s.kind == 'mine') && canInvite)
+            const Text('Add a friend’s timetable or busy hours using their Tabulr link.'),
+          if (_sources.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final s in _sources) InputChip(
                   avatar: CircleAvatar(backgroundColor: s.color, radius: 6),
-                  label: Text(s.name),
+                  label: Text(s.name, overflow: TextOverflow.ellipsis),
                   deleteButtonTooltipMessage: 'Remove ${s.name}',
-                  onDeleted: () => setState(() => _sources.remove(s)),
+                  onDeleted: () {
+                    _clearSelection();
+                    setState(() => _sources.remove(s));
+                  },
                 ),
-              for (final tt in _myTimetables)
-                if (!_sources.any((s) => s.id == tt.id))
-                  ActionChip(
-                    avatar: Icon(Icons.add_rounded, size: 16, color: scheme.primary),
-                    label: Text(tt.name),
-                    onPressed: () => _addMyTimetable(tt),
+              ]),
+            ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            MenuAnchor(
+              builder: (_, menu, _) => FilledButton.icon(
+                onPressed: !canInvite && remaining.isEmpty
+                    ? null
+                    : () => menu.isOpen ? menu.close() : menu.open(),
+                icon: const Icon(Icons.add),
+                label: const Text('Add schedule'),
+              ),
+              menuChildren: [
+                if (canInvite) ...[
+                  MenuItemButton(
+                    onPressed: _addFromCode,
+                    leadingIcon: const Icon(Icons.person_add_alt_1_rounded),
+                    child: const Text('Add a friend'),
                   ),
-              // Above, and larger, until there is someone to meet.
-              if (!_alone && StudentFeature.links.enabled) ...[
-                ActionChip(
-                  avatar: Icon(Icons.person_add_alt_1_rounded, size: 16, color: scheme.primary),
-                  label: const Text('Add a friend'),
-                  onPressed: _addFromCode,
-                ),
-                ActionChip(label: const Text('Availability link'),
-                  avatar: const Icon(Icons.link), onPressed: _pasteAvailability),
+                  MenuItemButton(
+                    onPressed: _pasteAvailability,
+                    leadingIcon: const Icon(Icons.link),
+                    child: const Text('Availability link'),
+                  ),
+                ],
+                for (final tt in remaining)
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.calendar_view_week_outlined),
+                    onPressed: () => _addMyTimetable(tt),
+                    child: Text(tt.name),
+                  ),
               ],
-              ActionChip(label: const Text('Study groups'),
-                avatar: const Icon(Icons.groups_outlined), onPressed: _groups),
-            ],
-          ),
+            ),
+            TextButton.icon(onPressed: _groups, icon: const Icon(Icons.groups_outlined), label: const Text('Study groups')),
+          ]),
         ],
       ),
     );
@@ -613,7 +522,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
                   ActionChip(
                     avatar: Icon(Icons.schedule_rounded, size: 16, color: scheme.primary),
                     label: Text(
-                      '${_dayLabels[t.day]} ${_hourStartTime(t.from)} – ${_hourEndTime(t.to)}',
+                      '${_dayLabels[t.day]} ${FreeSlotRange(t.from, t.to).label}',
                     ),
                     onPressed: () => setState(() {
                       _selDayIdx = t.day;
@@ -681,16 +590,11 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
         borderRadius: AppDesign.cardBorderRadius(context),
         border: Border.all(color: scheme.primary.withValues(alpha: 0.3)),
       ),
-      child: Row(
-        children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(_selectionLabel, style: Theme.of(context).textTheme.titleSmall),
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
           IconButton(tooltip: 'Share proposed time', icon: const Icon(Icons.ios_share),
-              onPressed: () => shareText('Study break on ${_dayLabels[_selDayIdx!]} · ${_hourStartTime(_rangeStart)} – ${_hourEndTime(_rangeEnd)} IST?')),
-          Expanded(
-            child: Text(
-              _selectionLabel,
-              style: TextStyle(fontSize: 13, color: scheme.onSurface),
-            ),
-          ),
+              onPressed: () => shareText('Study break on ${_dayLabels[_selDayIdx!]} · ${FreeSlotRange(_rangeStart, _rangeEnd).label} IST?')),
           IconButton(tooltip: 'Cancel', onPressed: _clearSelection, icon: const Icon(Icons.close)),
           if (hasRange)
             Semantics(
@@ -702,8 +606,8 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
                 label: const Text('Create event'),
               ),
             ),
-        ],
-      ),
+        ]),
+      ]),
     );
   }
 
@@ -729,7 +633,7 @@ class _FreeSlotFinderScreenState extends State<FreeSlotFinderScreen> with WatchS
                 ? "Couldn't load your timetables. Check your connection, then try again."
                 : _myTimetables.isEmpty
                 ? 'Your own free hours show here once you have a timetable'
-                : 'Tap one of your timetables to see your own free hours',
+                : 'Choose Add schedule to see your own free hours',
             style: TextStyle(color: scheme.onSurfaceVariant),
             textAlign: TextAlign.center,
           ),

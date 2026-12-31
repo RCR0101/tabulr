@@ -568,11 +568,24 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     );
   }
 
-  /// The direct replacement for the old floating zoom stack: one button that
-  /// puts the entire grid on screen and toggles back.
-  Widget _buildFitButton(BuildContext context) {
+  /// The whole week on screen, which is how it opens, or taller rows. In words
+  /// where they fit.
+  Widget _buildFitButton(BuildContext context, {required bool worded}) {
     final scheme = Theme.of(context).colorScheme;
     final isFit = widget.size == TimetableSize.fit;
+    if (worded) {
+      return Tooltip(
+        message:
+            isFit
+                ? 'Back to ${_lastFixedSize.label}'
+                : 'Fit whole week on screen',
+        child: TextButton.icon(
+          onPressed: widget.onSizeChanged == null ? null : _toggleFit,
+          icon: Icon(isFit ? Icons.expand : Icons.fit_screen, size: 17),
+          label: Text(isFit ? 'Taller rows' : 'Fit whole week'),
+        ),
+      );
+    }
     return IconButton(
       onPressed: widget.onSizeChanged == null ? null : _toggleFit,
       icon: Icon(
@@ -662,7 +675,10 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     );
   }
 
-  List<Widget> _buildPrimaryControls({required bool compact}) => [
+  List<Widget> _buildPrimaryControls({
+    required bool compact,
+    bool worded = true,
+  }) => [
     if (widget.onUndo != null) ...[
       IconButton(
         onPressed: widget.canUndo ? widget.onUndo : null,
@@ -684,7 +700,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         ),
       ),
     ],
-    if (!_isAgenda) _buildFitButton(context),
+    if (!_isAgenda) _buildFitButton(context, worded: worded),
     const SizedBox(width: 6),
     _buildLayoutMenu(context, compact: compact),
     if (!_isAgenda) ...[
@@ -816,7 +832,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(1);
             final fullBreakpoint =
-                widget.onCreditBasisChanged == null ? 1020.0 : 1300.0;
+                widget.onCreditBasisChanged == null ? 1160.0 : 1520.0;
             final mediumBreakpoint =
                 widget.onCreditBasisChanged == null ? 780.0 : 880.0;
             final full =
@@ -851,7 +867,12 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                 Flexible(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    child: Row(children: _buildPrimaryControls(compact: true)),
+                    child: Row(
+                      children: _buildPrimaryControls(
+                        compact: true,
+                        worded: false,
+                      ),
+                    ),
                   ),
                 ),
                 _buildOverflowMenu(),

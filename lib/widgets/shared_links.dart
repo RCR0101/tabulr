@@ -8,18 +8,20 @@ import 'common/app_dialog.dart';
 
 Future<void> showSharedLinks(
   BuildContext context,
-  List<Timetable> weeks,
-) => AppDialog.adaptive<void>(
+  List<Timetable> weeks, {
+  Future<List<SharedLink>> Function(Map<String, String>) load = SharedLink.load,
+}) => AppDialog.adaptive<void>(
   context: context,
   title: 'Shared links',
   icon: Icons.link_rounded,
   subtitle:
       'Across all campuses and devices. Revoking a link cannot remove copies already imported.',
-  content: _Links({for (final week in weeks) week.id: week.name}),
+  content: _Links({for (final week in weeks) week.id: week.name}, load),
 );
 
 class _Links extends StatefulWidget {
-  const _Links(this.plans);
+  const _Links(this.plans, this.load);
+  final Future<List<SharedLink>> Function(Map<String, String>) load;
   final Map<String, String> plans;
   @override
   State<_Links> createState() => _LinksState();
@@ -27,9 +29,20 @@ class _Links extends StatefulWidget {
 
 class _LinksState extends State<_Links> with WatchStudentFeatures {
   late final uid = AuthService().currentUser?.uid;
-  late Future<List<SharedLink>> links = SharedLink.load(widget.plans);
+  // The read can fail before the next frame attaches the FutureBuilder.
+  Future<List<SharedLink>?> load() async {
+    try {
+      return await widget.load(widget.plans);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  late Future<List<SharedLink>?> links = load();
   bool busy = false;
-  void refresh() => setState(() => links = SharedLink.load(widget.plans));
+  void refresh() => setState(() {
+    links = load();
+  });
 
   Future<void> revoke(SharedLink link) async {
     if (!await AppDialog.confirm(
@@ -98,18 +111,19 @@ class _LinksState extends State<_Links> with WatchStudentFeatures {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (link.kind == LinkKind.calendar || StudentFeature.links.enabled)
+                        if (link.kind == LinkKind.calendar ||
+                            StudentFeature.links.enabled)
                           IconButton(
-                          icon: const Icon(Icons.copy_rounded),
-                          tooltip: 'Copy link',
-                          onPressed:
-                              busy
-                                  ? null
-                                  : () => ToastService.copy(
-                                    link.url,
-                                    'Link copied',
-                                  ),
-                        ),
+                            icon: const Icon(Icons.copy_rounded),
+                            tooltip: 'Copy link',
+                            onPressed:
+                                busy
+                                    ? null
+                                    : () => ToastService.copy(
+                                      link.url,
+                                      'Link copied',
+                                    ),
+                          ),
                         IconButton(
                           icon: const Icon(Icons.link_off_rounded),
                           tooltip: 'Revoke link',

@@ -35,6 +35,9 @@ class WeekStrips extends StatelessWidget {
       for (final (_, h) in left) h,
     ].reduce(max);
     final previewing = to != null;
+    final scaler = MediaQuery.textScalerOf(context);
+    final dayWidth = max(34.0, scaler.scale(12) * 2.9);
+    final summaryWidth = week.noLunchDays.isEmpty ? max(44.0, scaler.scale(11) * 3) : 78.0;
     // A tint of the class colour, not a warning: some students want gaps.
     final gap = scheme.primary.withValues(alpha: 0.34);
 
@@ -88,7 +91,7 @@ class WeekStrips extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 34,
+                width: dayWidth,
                 child: Text(
                   DayConstants.shortLabels[day.index],
                   style: theme.textTheme.labelMedium,
@@ -97,7 +100,7 @@ class WeekStrips extends StatelessWidget {
               for (var h = 1; h <= last; h++) cell(day, h),
               const SizedBox(width: 8),
               SizedBox(
-                width: 78,
+                width: summaryWidth,
                 child: Text(
                   count == 0
                       ? 'Free'
@@ -135,22 +138,22 @@ class WeekStrips extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ExcludeSemantics(
-          child: Row(
-            children: [
-              const SizedBox(width: 34),
-              for (var h = 1; h <= last; h += 2)
-                Expanded(
-                  flex: h == last ? 1 : 2,
-                  child: Text(
-                    ScheduleConstants.hourLabels[h] ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    softWrap: false,
-                    style: small,
+          child: Padding(
+            padding: EdgeInsets.only(left: dayWidth, right: summaryWidth + 8),
+            child: LayoutBuilder(builder: (context, box) {
+              // Reserve enough cells for each tick, including at large type.
+              final minimum = scaler.scale(small?.fontSize ?? 11) * 3.6;
+              final step = max(2, (minimum * last / max(1, box.maxWidth)).ceil());
+              return Row(children: [
+                for (var h = 1; h <= last; h += step)
+                  Expanded(
+                    flex: min(step, last - h + 1),
+                    child: (last - h + 1) * box.maxWidth / last < minimum
+                        ? const SizedBox.shrink()
+                        : Text(ScheduleConstants.hourLabels[h] ?? '', style: small),
                   ),
-                ),
-              const SizedBox(width: 86),
-            ],
+              ]);
+            }),
           ),
         ),
         const SizedBox(height: 4),

@@ -1,3 +1,4 @@
+import '../widgets/week_print.dart';
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
@@ -136,21 +137,10 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
                               children: [
                                 Row(
                                   children: [
+                                    WeekPrint(sections: tt.selectedSections, tile: const Size(11,6)),
+                                    const SizedBox(width: 12),
                                     Expanded(
                                       child: Text(tt.name, style: Theme.of(context).textTheme.titleMedium),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: scheme.secondaryContainer,
-                                        borderRadius: AppDesign.chipBorderRadius(context),
-                                      ),
-                                      child: Text(
-                                        'Archived',
-                                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                          color: scheme.onSecondaryContainer,
-                                        ),
-                                      ),
                                     ),
                                   ],
                                 ),
@@ -175,11 +165,31 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
                                   ),
                                 ],
                                 const SizedBox(height: AppDesign.spacingSm),
-                                Text(
-                                  '${courseCodes.length} course${courseCodes.length != 1 ? 's' : ''}',
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
-                                  ),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: scheme.secondaryContainer,
+                                        borderRadius: AppDesign.chipBorderRadius(context),
+                                      ),
+                                      child: Text(
+                                        'Read-only',
+                                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                          color: scheme.onSecondaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${courseCodes.length} course${courseCodes.length != 1 ? 's' : ''}',
+                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        color: scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),

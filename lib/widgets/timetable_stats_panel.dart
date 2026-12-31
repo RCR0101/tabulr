@@ -285,7 +285,18 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 weekView,
-                if (others != null) ...[const SizedBox(height: 32), others],
+                if (others != null) ...[
+                  const SizedBox(height: 16),
+                  if (options.isEmpty)
+                    others
+                  else
+                    ExpansionTile(
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+                      title: const Text('Find a better week'),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [others],
+                    ),
+                ],
                 if (open != null) open,
               ],
             ),
@@ -347,8 +358,8 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Other ways your week could look',
+        if (!_narrow(context)) Text(
+          'Find a better week',
           style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
@@ -397,8 +408,7 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
           ],
           const SizedBox(height: 12),
           Text(
-            'Tabulr can\'t see how many seats are left, so check before you '
-            'register.',
+            'Check availability before registering.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -527,7 +537,7 @@ class _TimetableStatsPanelState extends State<TimetableStatsPanel> {
                 _previewed = null;
                 if (!_open.remove(name)) _open.add(name);
               }),
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
           child: Row(
             children: [
               Expanded(

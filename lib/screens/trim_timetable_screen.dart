@@ -9,6 +9,7 @@ import '../services/data/campus_service.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/carousel_pager.dart';
 import '../widgets/common/shimmer_loading.dart';
@@ -152,13 +153,33 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
         ),
         actions: [PageInfoHelper.infoButton(context, PageInfoHelper.trimTimetable)],
       ),
-      body: Column(
-        children: [
-          _controls(),
-          if (_tuning) Expanded(child: _tuningPanel()) else Expanded(child: _results()),
-        ],
-      ),
+      body: _tuning ? _tuningPanel() : _choices(),
     );
+  }
+
+  Widget _choices() {
+    if (_courseCount == 0) return _results();
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.maxWidth < 660 ||
+          MediaQuery.textScalerOf(context).scale(14) > 18;
+      if (!compact && constraints.maxHeight >= 600) {
+        return Column(children: [
+          _controls(compact: false),
+          Expanded(child: _results()),
+        ]);
+      }
+      // A PageView needs a finite height. On shorter screens scroll the
+      // controls away with the options to leave room for the actual week.
+      return SingleChildScrollView(
+        child: Column(children: [
+          _controls(compact: compact),
+          SizedBox(
+            height: (constraints.maxHeight - 128).clamp(520.0, double.infinity).toDouble(),
+            child: _results(),
+          ),
+        ]),
+      );
+    });
   }
 
   /// The generator's preferences, without the instructor ones, which need
@@ -174,6 +195,14 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
                   [_prefs.constraints, _prefs.importance]),
               builder: (context, _) => Column(
                 children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _tuning = false),
+                      icon: const Icon(Icons.close),
+                      label: const Text('Close'),
+                    ),
+                  ),
                   ConstraintsPanel(
                     controller: _prefs,
                     availableCourses: widget.link?.availableCourses ?? const [],
@@ -212,107 +241,95 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
     );
   }
 
-  Widget _controls() {
-    final scheme = Theme.of(context).colorScheme;
-    final considered = _result?.considered ?? const <String>[];
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDesign.spacingMd),
-      color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Future<void> _choosePins() async {
+    final next = {..._pinned};
+    final apply = await AppDialog.adaptive<bool>(
+      context: context,
+      title: 'Pinned courses',
+      subtitle: 'Keep these courses in every option',
+      content: StatefulBuilder(
+        builder: (_, update) => Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Keep at most',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.onSurface
-                          .withValues(alpha: AppDesign.opacityMedium),
-                    ),
-                  ),
-                ),
-                _keepChip(null, 'As many as fit'),
-                for (var n = 2; n <= 6 && n < _courseCount; n++)
-                  _keepChip(n, '$n'),
-              ],
-            ),
-            const SizedBox(height: AppDesign.spacingXs),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _tunedCount == 0
-                        ? 'Ranked on gaps, exam spacing and week shape'
-                        : '$_tunedCount preference${_tunedCount == 1 ? '' : 's'} set',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: _tunedCount == 0
-                          ? scheme.onSurface
-                              .withValues(alpha: AppDesign.opacityMedium)
-                          : scheme.primary,
-                    ),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed:
-                      _running ? null : () => setState(() => _tuning = !_tuning),
-                  icon: Icon(_tuning ? Icons.close : Icons.tune, size: 16),
-                  label: Text(_tuning ? 'Close' : 'Tune'),
-                ),
-              ],
-            ),
-            if (considered.isNotEmpty) ...[
-              const SizedBox(height: AppDesign.spacingSm),
-              Text(
-                _pinned.isEmpty
-                    ? 'Tap a course to keep it in every option'
-                    : '${_pinned.length} pinned',
-                style: TextStyle(
-                  fontSize: 12,
-                  color:
-                      scheme.onSurface.withValues(alpha: AppDesign.opacityMedium),
-                ),
+            for (final code in _result!.considered)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(code),
+                value: next.contains(code),
+                onChanged: (v) => update(() {
+                  if (v == true) {
+                    next.add(code);
+                  } else {
+                    next.remove(code);
+                  }
+                }),
               ),
-              const SizedBox(height: AppDesign.spacingXs),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final code in considered)
-                    FilterChip(
-                      label: Text(code, style: const TextStyle(fontSize: 11)),
-                      selected: _pinned.contains(code),
-                      avatar: _pinned.contains(code)
-                          ? Icon(
-                              Icons.push_pin,
-                              size: 13,
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            )
-                          : null,
-                      onSelected: _running
-                          ? null
-                          : (on) {
-                              setState(() {
-                                if (on) {
-                                  _pinned.add(code);
-                                } else {
-                                  _pinned.remove(code);
-                                }
-                              });
-                              _run();
-                            },
-                    ),
-                ],
-              ),
-            ],
           ],
         ),
       ),
+      actions: [
+        AppButton(label: 'Cancel', variant: AppButtonVariant.ghost, onTap: () => Navigator.pop(context)),
+        AppButton(label: 'Apply', onTap: () => Navigator.pop(context, true)),
+      ],
+    );
+    if (!mounted || apply != true) return;
+    _pinned..clear()..addAll(next);
+    await _run();
+  }
+
+  Widget _controls({required bool compact}) {
+    final keep = [
+      for (var n = 2; n <= 6 && n < _courseCount; n++) n,
+    ];
+    final actions = Wrap(
+      spacing: 8,
+      children: [
+        TextButton.icon(
+          onPressed: _running ? null : _choosePins,
+          icon: const Icon(Icons.push_pin_outlined, size: 16),
+          label: Text('Pinned courses · ${_pinned.length}'),
+        ),
+        TextButton.icon(
+          onPressed: _running ? null : () => setState(() => _tuning = true),
+          icon: const Icon(Icons.tune, size: 16),
+          label: Text(_tunedCount == 0 ? 'Tune' : 'Tune · $_tunedCount'),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppDropdown<int>(
+                  value: _keepAtMost ?? 0,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Keep at most'),
+                  items: [
+                    const DropdownMenuItem(value: 0, child: Text('As many as fit')),
+                    for (final n in keep) DropdownMenuItem(value: n, child: Text('$n courses')),
+                  ],
+                  onChanged: _running ? null : (v) {
+                    _keepAtMost = v == 0 ? null : v;
+                    _run();
+                  },
+                ),
+                actions,
+              ],
+            )
+          : Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  const Text('Keep at most'),
+                  _keepChip(null, 'As many as fit'),
+                  for (final n in keep) _keepChip(n, '$n'),
+                ]),
+                actions,
+              ],
+            ),
     );
   }
 

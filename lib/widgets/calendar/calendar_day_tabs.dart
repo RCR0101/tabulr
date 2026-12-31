@@ -65,12 +65,15 @@ class CalendarDayTabs extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Column(
             children: [
-              Text(
-                current ? 'Today' : DayConstants.weekDays[i],
-                maxLines: 1,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: ink ?? scheme.onSurfaceVariant,
-                  fontWeight: weight,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  current ? 'Today' : DayConstants.weekDays[i],
+                  maxLines: 1,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: ink ?? scheme.onSurfaceVariant,
+                    fontWeight: weight,
+                  ),
                 ),
               ),
               Text(

@@ -135,7 +135,8 @@ void main() {
     for (final (name, size) in [
       ('a phone turns to its day', const Size(390, 780)),
       ('a phone on its side', const Size(740, 360)),
-      ('a laptop scrolls to it', const Size(1280, 600)),
+      // Any taller and the whole week is already on screen.
+      ('a very short window scrolls to it', const Size(1280, 480)),
     ]) {
       testWidgets(name, (tester) async {
         await show(tester, clashing(), size);
@@ -478,6 +479,9 @@ void main() {
       }
       expect(find.byIcon(Icons.more_horiz_rounded), findsOneWidget);
       await tester.tap(find.byTooltip('Editor menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 overrides active'), findsOneWidget);
+      await tester.tap(find.text('Rules'));
       await tester.pumpAndSettle();
       for (final entry in [
         'Add compulsory courses', 'Timetable stats', 'Week preferences', 'Versions & changes',

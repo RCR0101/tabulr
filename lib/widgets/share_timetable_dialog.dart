@@ -11,6 +11,7 @@ import '../utils/app_routes.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
 import 'common/app_button.dart';
+import 'shared_links.dart';
 import 'common/app_dialog.dart';
 import 'common/tabulr_mark.dart';
 
@@ -154,40 +155,34 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> with WatchS
                       color: AppDesign.cardColor(context),
                       borderRadius: AppDesign.buttonBorderRadius(context),
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: SelectableText(AppRoutes.shareUrl(_code)),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.copy_rounded, size: 20),
-                          tooltip: 'Copy',
-                          onPressed: _isRevoking ? null : _copy,
-                        ),
-                      ],
-                    ),
+                    child: SelectableText(AppRoutes.shareUrl(_code)),
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    'Shared with someone by mistake? A new link stops this one '
-                    'from working.',
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                  TextButton.icon(
-                    onPressed: _isRevoking ? null : () => shareText(AppRoutes.shareUrl(_code)),
-                    icon: const Icon(Icons.ios_share), label: const Text('Share link')),
-                  TextButton.icon(
-                    onPressed: _isRevoking ? null : _revoke,
-                    style: AppButtonStyles.danger(context),
-                    icon:
-                        _isRevoking
-                            ? const SizedBox.square(
-                              dimension: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                            : const Icon(Icons.link_off_rounded, size: 18),
-                    label: const Text('Make a new link'),
-                  ),
+                  Text('Creating a replacement link stops the current one from working.',
+                    style: TextStyle(color: scheme.onSurfaceVariant)),
+                  Wrap(children: [
+                    TextButton.icon(
+                      onPressed: _isRevoking ? null : () async {
+                        await showSharedLinks(context, [widget.timetable]);
+                        // A revoked link must not remain available for copying.
+                        if (context.mounted) Navigator.pop(context);
+                      },
+                      icon: const Icon(Icons.link),
+                      label: const Text('Manage shared links'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _isRevoking ? null : _revoke,
+                      style: AppButtonStyles.danger(context),
+                      icon:
+                          _isRevoking
+                              ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                              : const Icon(Icons.link_off_rounded, size: 18),
+                      label: const Text('Make a new link'),
+                    ),
+                  ]),
                 ],
               ),
       actions: [
@@ -196,6 +191,13 @@ class _ShareTimetableDialogState extends State<ShareTimetableDialog> with WatchS
           variant: AppButtonVariant.ghost,
           onTap: () => Navigator.pop(context),
         ),
+        if (_ready && !_isRevoking && _error == null)
+          AppButton(
+            label: 'Share link',
+            variant: AppButtonVariant.secondary,
+            icon: Icons.ios_share,
+            onTap: () => shareText(AppRoutes.shareUrl(_code)),
+          ),
         if (_error != null)
           AppButton(label: 'Try again', onTap: _retry)
         else if (_ready && !_isRevoking)
@@ -253,6 +255,8 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> with Watc
     super.featuresChanged();
   }
   final _controller = TextEditingController();
+  final _codeFocus = FocusNode();
+  int _lookupId = 0;
   final _name = TextEditingController();
   bool _isLoading = false;
   SharedTimetableData? _preview;
@@ -269,6 +273,7 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> with Watc
 
   @override
   void dispose() {
+    _codeFocus.dispose();
     _controller.dispose();
     _name.dispose();
     super.dispose();
@@ -281,8 +286,16 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> with Watc
 
   Future<void> _lookup() async {
     // People paste the whole link, because that is what they were given.
+    final request = ++_lookupId;
     final code = AppRoutes.shareCodeInText(_controller.text);
-    if (code == null) return;
+    if (code == null) {
+      _codeFocus.requestFocus();
+      setState(() {
+        _preview = null;
+        _error = 'Enter a Tabulr timetable link or code.';
+      });
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -292,7 +305,7 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> with Watc
 
     try {
       final data = await TimetableSharingService().fetchSharedTimetable(code);
-      if (!mounted) return;
+      if (!mounted || request != _lookupId) return;
       final problem =
           data == null
               ? 'No timetable found for this link'
@@ -310,7 +323,7 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> with Watc
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == _lookupId) {
         setState(() {
           _error = e is FormatException
               ? e.message
@@ -336,11 +349,17 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> with Watc
         children: [
           TextField(
             controller: _controller,
+            focusNode: _codeFocus,
             decoration: AppDesign.inputDecoration(
               context,
               label: 'Link or code',
             ),
-            onChanged: (_) => setState(() => _preview = null),
+            onChanged: (_) => setState(() {
+              _lookupId++;
+              _preview = null;
+              _error = null;
+              _isLoading = false;
+            }),
             onSubmitted: (_) => _lookup(),
           ),
           if (_error != null) ...[
