@@ -1,6 +1,5 @@
 import '../../models/academic_record.dart';
 import '../../models/cdc_slot.dart';
-import '../../models/elective_pool.dart';
 import '../../models/elective_requirements.dart';
 import '../../utils/course_code.dart';
 import '../data/academic_record_service.dart';
@@ -78,40 +77,4 @@ Future<LoadedDegreeAudit?> loadDegreeAudit() async {
     ),
     electiveReq: electiveReq,
   );
-}
-
-/// What is left of one elective pool, in the words the Electives page shows.
-String electivesLeft(ElectivePool pool, DegreeAudit audit, ElectiveRequirement req) {
-  final (double unitsDone, int coursesDone, int unitsMin, int? coursesMin) =
-      switch (pool) {
-        ElectivePool.discipline => (
-          audit.delUnitsCleared,
-          audit.clearedDels,
-          req.totalDelUnitsMin,
-          req.delCoursesMin,
-        ),
-        ElectivePool.humanities => (
-          audit.huelUnitsCleared,
-          audit.clearedHuels,
-          req.huelUnitsMin,
-          req.huelCoursesMin,
-        ),
-        ElectivePool.open => (
-          audit.opelUnitsCleared,
-          audit.clearedOpels,
-          req.opelUnitsMin,
-          req.opelCoursesMin,
-        ),
-      };
-  if (unitsMin == 0) return 'Your degree needs no extra ones of these.';
-  final units = (unitsMin - unitsDone).clamp(0, double.infinity).ceil();
-  final courses = ((coursesMin ?? 0) - coursesDone).clamp(0, 99);
-  if (units == 0 && courses == 0) {
-    return 'You have cleared all of these your degree needs.';
-  }
-  final parts = [
-    if (courses > 0) 'at least $courses more course${courses == 1 ? '' : 's'}',
-    if (units > 0) '$units more unit${units == 1 ? '' : 's'}',
-  ];
-  return 'Your degree still needs ${parts.join(' and ')} of these.';
 }

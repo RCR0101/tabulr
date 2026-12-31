@@ -95,6 +95,40 @@ void main() {
       await tester.pump(const Duration(seconds: 1)); // the page's entrance
     }
 
+    testWidgets('long search leaves the catalog action visible at large type', (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const query = 'Computational Thinking and Programming';
+      var opened = false;
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 720),
+            textScaler: TextScaler.linear(1.5),
+          ),
+          child: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ElectiveResultHeader(
+                query: query,
+                count: 2,
+                pool: ElectivePool.discipline,
+                onlyShortlist: false,
+                unavailable: 4,
+                openCatalog: () => opened = true,
+              ),
+            ),
+          ),
+        ),
+      ));
+      expect(find.text('2 matches'), findsOneWidget);
+      expect(find.textContaining(query), findsNothing);
+      await tester.tap(find.text('See all in Catalog'));
+      expect(opened, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('no overflow on a 320 px phone', (tester) async {
       await pumpAt(tester, const Size(320, 720));
       expect(tester.takeException(), isNull);

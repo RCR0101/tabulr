@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
@@ -66,6 +67,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('2-1  SGPA 5.60'), findsOneWidget);
       expect(find.text('Target 8.00'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next semester'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2-2  SGPA'), findsOneWidget);
+      final icon = find.byIcon(Icons.chevron_left).first;
+      Focus.of(tester.element(icon)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2-1  SGPA 5.60'), findsOneWidget);
       await capturePreview(tester, 'cgpa_trajectory_$name');
     });
   }

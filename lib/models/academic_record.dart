@@ -10,9 +10,30 @@ class AcademicRecord {
   final Map<String, CourseAttempt> attempts;
   final double cgpa;
 
-  const AcademicRecord({required this.attempts, required this.cgpa});
+  /// The full semester history is distinct from the attempt used for standing.
+  /// Projected records can contain just the latter.
+  final Map<String, SemesterData> semesters;
+
+  const AcademicRecord({
+    required this.attempts,
+    required this.cgpa,
+    this.semesters = const {},
+  });
+
+  factory AcademicRecord.fromData(CGPAData data) => AcademicRecord(
+    semesters: data.semesters,
+    attempts: {
+      for (final e in data.completionAttempts().entries)
+        normalizeCode(e.key): e.value,
+    },
+    cgpa: data.cgpa,
+  );
 
   static const AcademicRecord empty = AcademicRecord(attempts: {}, cgpa: 0);
+
+  /// Includes courses still awaiting a grade.
+  bool get hasCourses =>
+      attempts.isNotEmpty || semesters.values.any((s) => s.courses.isNotEmpty);
 
   bool get isEmpty => attempts.isEmpty;
   bool get isNotEmpty => attempts.isNotEmpty;

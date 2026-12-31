@@ -1,13 +1,16 @@
 import '../utils/page_info_helper.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/course.dart';
 import '../models/elective_pool.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/courses_master_service.dart';
 import '../utils/course_utils.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/empty_state_widget.dart';
 import 'course_screen.dart';
 
@@ -68,31 +71,30 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
       appBar: AppDesign.appBar(context, title: 'Shortlist',
           actions: [PageInfoHelper.infoButton(context, PageInfoHelper.shortlist)]),
       body: SafeArea(
-        child:
-            _courses.isEmpty && _notRunning.isEmpty
-                ? const EmptyStateWidget(
-                  icon: Icons.star_outline_rounded,
-                  title: 'Nothing shortlisted yet',
-                  subtitle: 'Tap the star on an elective to compare it here.',
-                )
-                : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (_courses.isNotEmpty) _buildTable(context),
-                            if (_notRunning.isNotEmpty) _buildNotRunning(context),
-                          ],
-                        ),
+        child: _courses.isEmpty && _notRunning.isEmpty
+            ? const EmptyStateWidget(
+                icon: Icons.star_outline_rounded,
+                title: 'Nothing shortlisted yet',
+                subtitle: 'Tap the star on an elective to compare it here.',
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_courses.isNotEmpty) _buildTable(context),
+                          if (_notRunning.isNotEmpty) _buildNotRunning(context),
+                        ],
                       ),
                     ),
-                    if (_courses.isNotEmpty) _buildFindBar(context),
-                  ],
-                ),
+                  ),
+                  if (_courses.isNotEmpty) _buildFindBar(context),
+                ],
+              ),
       ),
     );
   }
@@ -115,77 +117,198 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
     ),
   );
 
+  Course? _left, _right;
+  int _first = 0;
+
   Widget _buildTable(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final line = BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6));
-    final phone = MediaQuery.sizeOf(context).width < 600;
-
-    Widget cell(Widget child) => Padding(
-      padding: const EdgeInsets.fromLTRB(0, 10, 16, 10),
-      child: child,
-    );
-    TableRow row(String label, Widget Function(Course c) value) => TableRow(
-      decoration: BoxDecoration(border: Border(top: line)),
-      children: [
-        cell(
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        for (final c in _courses) cell(value(c)),
-      ],
-    );
-    Widget text(String s) => Text(s, style: theme.textTheme.bodyMedium);
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    final fields = <String, Widget Function(Course)>{
+      widget.besideWeek ? 'Your week' : 'Your cores': (c) =>
+          _buildFit(context, c),
+      'Counts as': (c) {
+        final pool = widget.poolOf(c);
+        return Text(pool == null ? '—' : '${pool.label} (${pool.short})');
+      },
+      'Load': (c) => Text(_load(c)),
+      'Classes': (c) => Text(_classes(c)),
+      'Midsem': (c) => Text(_exam(c.midSemExam)),
+      'Compre': (c) => Text(_exam(c.endSemExam)),
+      'In charge': (c) {
+        final who = CourseUtils.getInstructorInCharge(c);
+        return Text(who.isEmpty ? 'Not listed' : who);
+      },
+    };
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Table(
-        defaultColumnWidth: FixedColumnWidth(phone ? 190 : 230),
-        columnWidths: {0: FixedColumnWidth(phone ? 78 : 110)},
-        children: [
-          TableRow(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final slots = ((box.maxWidth - 112 * scale) / (205 * scale)).floor();
+          if (slots < 2) {
+            final a = _courses.contains(_left)
+                ? _left!
+                : _courses.firstWhere(
+                    (c) => c != _right,
+                    orElse: () => _courses.first,
+                  );
+            final b = _courses.contains(_right) && a != _right
+                ? _right
+                : _courses.where((c) => c != a).firstOrNull;
+            final pair = [a, if (b != null) b];
+            final stacked = box.maxWidth < 260 * scale;
+            Widget values(
+              Widget Function(Course) render, {
+              bool header = false,
+            }) => stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 10,
+                    children: [
+                      for (final c in pair) ...[
+                        if (!header && pair.length > 1)
+                          Text(c.courseCode, style: theme.textTheme.labelLarge),
+                        render(c),
+                      ],
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 14,
+                    children: [
+                      for (final c in pair) Expanded(child: render(c)),
+                    ],
+                  );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                values(
+                  (c) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_courses.length > 2) ...[
+                        AppDropdown<Course>(
+                          value: c,
+                          isExpanded: true,
+                          height: 44,
+                          items: [
+                            for (final option in _courses)
+                              if (option == c || !pair.contains(option))
+                                DropdownMenuItem(
+                                  value: option,
+                                  child: Text(option.courseCode),
+                                ),
+                          ],
+                          onChanged: (option) => setState(() {
+                            _left = c == a ? option : a;
+                            _right = c == b ? option : b;
+                          }),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
+                      _buildHead(context, c, showCode: _courses.length <= 2),
+                    ],
+                  ),
+                  header: true,
+                ),
+                for (final e in fields.entries) ...[
+                  const Divider(height: 24),
+                  Text(
+                    e.key,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  values(e.value),
+                ],
+              ],
+            );
+          }
+          // Page whole columns so the criteria remain visible at every width.
+          final first = _first.clamp(0, (_courses.length - 1) ~/ slots * slots);
+          final columns = _courses.skip(first).take(slots).toList();
+          Widget cell(Widget child) => Padding(
+            padding: const EdgeInsets.fromLTRB(0, 10, 16, 10),
+            child: child,
+          );
+          return Column(
             children: [
-              const SizedBox.shrink(),
-              for (final c in _courses) cell(_buildHead(context, c)),
+              if (_courses.length > slots)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: 'Previous courses',
+                      onPressed: first == 0
+                          ? null
+                          : () => setState(() => _first = first - slots),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Text(
+                      '${first + 1}–${first + columns.length} of ${_courses.length}',
+                    ),
+                    IconButton(
+                      tooltip: 'Next courses',
+                      onPressed: first + slots >= _courses.length
+                          ? null
+                          : () => setState(() => _first = first + slots),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                ),
+              Table(
+                columnWidths: {0: FixedColumnWidth(112 * scale)},
+                border: TableBorder(
+                  horizontalInside: BorderSide(color: scheme.outlineVariant),
+                ),
+                children: [
+                  TableRow(
+                    children: [
+                      const SizedBox.shrink(),
+                      for (final c in columns) cell(_buildHead(context, c)),
+                    ],
+                  ),
+                  for (final e in fields.entries)
+                    TableRow(
+                      children: [
+                        cell(
+                          Text(
+                            e.key,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        for (final c in columns) cell(e.value(c)),
+                      ],
+                    ),
+                ],
+              ),
             ],
-          ),
-          row('Counts as', (c) {
-            final pool = widget.poolOf(c);
-            return text(pool == null ? '—' : '${pool.label} (${pool.short})');
-          }),
-          row(widget.besideWeek ? 'Your week' : 'Your cores', (c) => _buildFit(context, c)),
-          row('Load', (c) => text(_load(c))),
-          row('Classes', (c) => text(_classes(c))),
-          row('Midsem', (c) => text(_exam(c.midSemExam))),
-          row('Compre', (c) => text(_exam(c.endSemExam))),
-          row('In charge', (c) {
-            final who = CourseUtils.getInstructorInCharge(c);
-            return text(who.isEmpty ? 'Not listed' : who);
-          }),
-        ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildHead(BuildContext context, Course c) {
+  Widget _buildHead(BuildContext context, Course c, {bool showCode = true}) {
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(c.courseTitle, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 2),
-        Text(
-          c.courseCode,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+        if (Course.usableTitle(c.courseCode, c.courseTitle) case final title?) ...[
+          Text(title, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 2),
+        ],
+        if (showCode)
+          Text(
+            c.courseCode,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-        Row(
+        Wrap(
           children: [
             IconButton(
               onPressed: () => _remove(c.courseCode),
@@ -249,7 +372,25 @@ class _ElectiveShortlistScreenState extends State<ElectiveShortlistScreen> {
           runSpacing: 8,
           children: [
             for (final code in _notRunning)
-              InputChip(label: Text(code), onDeleted: () => _remove(code)),
+              InputChip(
+                label: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(code),
+                    if (CoursesMasterService().getTitle(code) case final title
+                        when title != code)
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.bodySmall,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+                deleteButtonTooltipMessage: 'Remove $code from shortlist',
+                onDeleted: () => _remove(code),
+              ),
           ],
         ),
       ],

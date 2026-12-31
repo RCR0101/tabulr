@@ -1,3 +1,4 @@
+import '../../utils/course_utils.dart' show wholeOrDecimal;
 import '../common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 import '../../models/cgpa_data.dart';
@@ -27,8 +28,10 @@ class RetakesTab extends StatefulWidget {
   static double bestPossible(CGPAData data) {
     final credits = data.effectiveTotalCredits;
     if (credits <= 0) return 0;
-    final gain = _mostToGain(_candidatesIn(data).where((c) => c.selected), 10)
-        .fold(0.0, (sum, c) => sum + c.credits * (10 - c.currentGradePoints));
+    final gain = _mostToGain(
+      _candidatesIn(data).where((c) => c.selected),
+      10,
+    ).fold(0.0, (sum, c) => sum + c.credits * (10 - c.currentGradePoints));
     return (data.effectiveTotalGradePoints + gain) / credits;
   }
 
@@ -40,7 +43,8 @@ class RetakesTab extends StatefulWidget {
     Iterable<_RepeatCandidate> courses,
     double best,
   ) {
-    double gain(_RepeatCandidate c) => c.credits * (best - c.currentGradePoints);
+    double gain(_RepeatCandidate c) =>
+        c.credits * (best - c.currentGradePoints);
     return (courses.toList()..sort((a, b) => gain(b).compareTo(gain(a))))
         .take(_maxCourses)
         .toList();
@@ -58,26 +62,22 @@ class RetakesTab extends StatefulWidget {
 
     final history = data.attemptHistory();
     return latest.values
-            .where(
-              (c) => c.entry.gradePoints < 10.0 && c.entry.gradePoints > 0.0,
-            )
-            .map((c) {
-              final taken = history[c.entry.courseCode] ?? [c.semester];
-              return _RepeatCandidate(
-                courseCode: c.entry.courseCode,
-                courseTitle: c.entry.courseTitle,
-                credits: c.entry.credits,
-                currentGrade: c.entry.grade!,
-                currentGradePoints: c.entry.gradePoints,
-                semester: c.semester,
-                takenIn: taken,
-                selected: taken.length - 1 < CGPAData.maxRepeats,
-              );
-            })
-            .toList()
-          ..sort(
-            (a, b) => a.currentGradePoints.compareTo(b.currentGradePoints),
+        .where((c) => c.entry.gradePoints < 10.0 && c.entry.gradePoints > 0.0)
+        .map((c) {
+          final taken = history[c.entry.courseCode] ?? [c.semester];
+          return _RepeatCandidate(
+            courseCode: c.entry.courseCode,
+            courseTitle: c.entry.courseTitle,
+            credits: c.entry.credits,
+            currentGrade: c.entry.grade!,
+            currentGradePoints: c.entry.gradePoints,
+            semester: c.semester,
+            takenIn: taken,
+            selected: taken.length - 1 < CGPAData.maxRepeats,
           );
+        })
+        .toList()
+      ..sort((a, b) => a.currentGradePoints.compareTo(b.currentGradePoints));
   }
 
   @override
@@ -91,6 +91,7 @@ class _RetakesTabState extends State<RetakesTab>
     widget.cgpaData,
   );
   List<_BoostResult> _results = [];
+  bool _showAll = false;
 
   /// Why there are no results yet, shown where the results would be.
   String? _status;
@@ -137,6 +138,7 @@ class _RetakesTabState extends State<RetakesTab>
   void _recalculate() => setState(_search);
 
   void _search() {
+    _showAll = false;
     final targetCG = widget.target;
     final targetText = targetCG.toStringAsFixed(2);
     final maxCredits =
@@ -194,7 +196,8 @@ class _RetakesTabState extends State<RetakesTab>
               ),
             ],
             resultingCG:
-                (_totalGradePoints + c.credits * (best - c.currentGradePoints)) /
+                (_totalGradePoints +
+                    c.credits * (best - c.currentGradePoints)) /
                 _totalCredits,
             totalRepeatCredits: c.credits,
           ),
@@ -375,62 +378,54 @@ class _RetakesTabState extends State<RetakesTab>
       );
     }
     return LayoutBuilder(
-                builder: (context, constraints) {
-                  // Same cards as Grade Planner and Trends. Wide screens put
-                  // the answer beside the inputs so a change shows at once.
-                  final wide = constraints.maxWidth >= 840;
-                  const gap = SizedBox(
-                    height: AppDesign.spacingMd,
-                    width: AppDesign.spacingMd,
-                  );
-                  final target = _card(
-                    title: 'Your limits',
-                    child: _targetInputs(scheme),
-                  );
-                  final results = _resultsCard(scheme);
-                  final courses = _coursesCard(scheme);
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppDesign.spacingMd),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1100),
-                        child:
-                            wide
-                                ? Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        children: [
-                                          target,
-                                          gap,
-                                          courses,
-                                        ],
-                                      ),
-                                    ),
-                                    gap,
-                                    Expanded(child: results),
-                                  ],
-                                )
-                                : Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    target,
-                                    gap,
-                                    results,
-                                    gap,
-                                    courses,
-                                  ],
-                                ),
+      builder: (context, constraints) {
+        // Same cards as Grade Planner and Trends. Wide screens put
+        // the answer beside the inputs so a change shows at once.
+        final wide = constraints.maxWidth >= 840;
+        const gap = SizedBox(
+          height: AppDesign.spacingMd,
+          width: AppDesign.spacingMd,
+        );
+        final target = _card(
+          title: 'Your limits',
+          child: _targetInputs(scheme),
+        );
+        final results = _resultsCard(scheme);
+        final courses = _coursesCard(scheme);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(AppDesign.spacingMd),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1100),
+              child:
+                  wide
+                      ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(children: [target, gap, courses]),
+                          ),
+                          gap,
+                          Expanded(child: results),
+                        ],
+                      )
+                      : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [target, gap, results, gap, courses],
                       ),
-                    ),
-                  );
-                },
-              );
+            ),
+          ),
+        );
+      },
+    );
   }
 
   /// A titled panel, as `_card` in the trajectory screen.
-  Widget _card({required String title, Widget? trailing, required Widget child}) {
+  Widget _card({
+    required String title,
+    Widget? trailing,
+    required Widget child,
+  }) {
     return TabulrSurface(
       padding: const EdgeInsets.all(AppDesign.spacingMd),
       child: Column(
@@ -445,9 +440,9 @@ class _RetakesTabState extends State<RetakesTab>
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 if (trailing != null) trailing,
               ],
@@ -481,7 +476,7 @@ class _RetakesTabState extends State<RetakesTab>
                 ),
                 decoration: AppDesign.inputDecoration(
                   context,
-                  label: 'Most $_unit you would retake',
+                  label: 'Retake limit ($_unit)',
                   hint: 'No limit',
                 ),
               ),
@@ -542,12 +537,12 @@ class _RetakesTabState extends State<RetakesTab>
           }
           _recalculate();
         },
-        child: Text(open.every((c) => c.selected) ? 'Deselect all' : 'Select all'),
+        child: Text(
+          open.every((c) => c.selected) ? 'Deselect all' : 'Select all',
+        ),
       ),
       child: Column(
-        children: [
-          for (final c in _candidates) _buildCandidateRow(c, scheme),
-        ],
+        children: [for (final c in _candidates) _buildCandidateRow(c, scheme)],
       ),
     );
   }
@@ -642,42 +637,41 @@ class _RetakesTabState extends State<RetakesTab>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '${candidate.courseCode}  ',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        TextSpan(
-                          text: candidate.courseTitle,
-                          style: TextStyle(
-                            color: scheme.onSurface.withValues(
-                              alpha: dim ? 0.45 : 0.7,
-                            ),
+                  Wrap(
+                    spacing: AppDesign.spacingSm,
+                    runSpacing: AppDesign.spacingXs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        candidate.courseCode,
+                        style: text.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface.withValues(
+                            alpha: dim ? 0.55 : 1,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      Text(
+                        '${wholeOrDecimal(candidate.credits)} $_unit',
+                        style: text.labelSmall?.copyWith(
+                          color: scheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      _gradePill(candidate.currentGrade, strong: true),
+                    ],
+                  ),
+                  Text(
+                    candidate.courseTitle,
                     style: text.bodyMedium?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: dim ? 0.55 : 1),
+                      color: scheme.onSurface.withValues(
+                        alpha: dim ? 0.55 : 0.7,
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                   if (note != null) note,
                 ],
               ),
             ),
-            const SizedBox(width: AppDesign.spacingSm),
-            Text(
-              '${candidate.credits.toStringAsFixed(0)} $_unit',
-              style: text.labelSmall?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-            const SizedBox(width: AppDesign.spacingSm),
-            _gradePill(candidate.currentGrade, strong: true),
           ],
         ),
       ),
@@ -689,10 +683,28 @@ class _RetakesTabState extends State<RetakesTab>
   Widget _resultsCard(ColorScheme scheme) {
     final text = Theme.of(context).textTheme;
     final status = _status;
+    List<Widget> rows(List<_BoostResult> options, {bool numbered = true}) {
+      final long = options.length > 3;
+      return [
+        for (final (i, r)
+            in (long && !_showAll ? options.take(1) : options).indexed) ...[
+          if (i > 0 || !numbered)
+            Divider(height: 24, color: AppDesign.dividerColor(context)),
+          _resultRow(numbered ? i : null, r, scheme),
+        ],
+        if (long)
+          TextButton(
+            onPressed: () => setState(() => _showAll = !_showAll),
+            child: Text(_showAll ? 'Show fewer' : 'See all ${options.length}'),
+          ),
+      ];
+    }
+
     if (status != null) {
       final single = _oneByOne;
       return _card(
-        title: single.isEmpty ? 'Ways to get there' : 'What each retake could do',
+        title:
+            single.isEmpty ? 'Ways to get there' : 'What each retake could do',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -704,10 +716,7 @@ class _RetakesTabState extends State<RetakesTab>
             ),
             if (_outOfReach)
               if (widget.elsewhere case final other?) other,
-            for (final r in single) ...[
-              Divider(height: 24, color: AppDesign.dividerColor(context)),
-              _resultRow(null, r, scheme),
-            ],
+            ...rows(single, numbered: false),
           ],
         ),
       );
@@ -720,14 +729,7 @@ class _RetakesTabState extends State<RetakesTab>
           color: scheme.onSurface.withValues(alpha: 0.7),
         ),
       ),
-      child: Column(
-        children: [
-          for (final (i, r) in _results.indexed) ...[
-            if (i > 0) Divider(height: 24, color: AppDesign.dividerColor(context)),
-            _resultRow(i, r, scheme),
-          ],
-        ],
-      ),
+      child: Column(children: rows(_results)),
     );
   }
 
@@ -745,12 +747,13 @@ class _RetakesTabState extends State<RetakesTab>
           spacing: AppDesign.spacingSm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (index != null) Text(
-              'Option ${index + 1}',
-              style: text.labelMedium?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
+            if (index != null)
+              Text(
+                'Option ${index + 1}',
+                style: text.labelMedium?.copyWith(
+                  color: scheme.onSurface.withValues(alpha: 0.7),
+                ),
               ),
-            ),
             Text(
               'CGPA ${result.resultingCG.toStringAsFixed(2)}',
               style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
@@ -763,7 +766,7 @@ class _RetakesTabState extends State<RetakesTab>
               ),
             ),
             Text(
-              '${result.totalRepeatCredits.toStringAsFixed(0)} $_unit',
+              '${wholeOrDecimal(result.totalRepeatCredits)} $_unit',
               style: text.labelMedium?.copyWith(
                 color: scheme.onSurface.withValues(alpha: 0.7),
               ),
@@ -774,42 +777,45 @@ class _RetakesTabState extends State<RetakesTab>
         for (final change in result.changes)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppDesign.spacingXxs),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
+                Wrap(
+                  spacing: AppDesign.spacingSm,
+                  runSpacing: AppDesign.spacingXs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      change.courseCode,
+                      style: text.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        TextSpan(
-                          text: '${change.courseCode}  ',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        TextSpan(
-                          text: change.courseTitle,
-                          style: TextStyle(
-                            color: scheme.onSurface.withValues(alpha: 0.7),
+                        _gradePill(change.oldGrade),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDesign.spacingXs,
+                          ),
+                          child: Icon(
+                            Icons.arrow_forward,
+                            size: 14,
+                            color: scheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
+                        _gradePill(change.newGrade, strong: true),
                       ],
                     ),
-                    style: text.bodyMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  ],
+                ),
+                Text(
+                  change.courseTitle,
+                  style: text.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(width: AppDesign.spacingSm),
-                _gradePill(change.oldGrade),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDesign.spacingXs,
-                  ),
-                  child: Icon(
-                    Icons.arrow_forward,
-                    size: 14,
-                    color: scheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
-                _gradePill(change.newGrade, strong: true),
               ],
             ),
           ),

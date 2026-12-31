@@ -1,4 +1,5 @@
 import '../../models/course.dart';
+import '../../utils/course_code.dart';
 import '../ui/secure_logger.dart';
 import 'branch_structure_service.dart';
 
@@ -20,8 +21,9 @@ class OpenElectivesService {
         excludedCodes.addAll(await _branchService.getHUELs(branch));
       }
 
+      final excluded = excludedCodes.map(normalizeCourseCode).toSet();
       final result = availableCourses
-          .where((c) => !excludedCodes.contains(c.courseCode))
+          .where((c) => !excluded.contains(normalizeCourseCode(c.courseCode)))
           .toList()
         ..sort((a, b) => a.courseCode.compareTo(b.courseCode));
 

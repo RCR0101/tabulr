@@ -110,7 +110,11 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
     return TabulrSurface(
       level: TabulrSurfaceLevel.raised,
       padding: const EdgeInsets.all(AppDesign.spacingLg),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 4,
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,9 +134,9 @@ class _CgpaTrajectoryScreenState extends State<CgpaTrajectoryScreen> {
               ),
             ],
           ),
-          const Spacer(),
           if (points.length >= 2)
             Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   up ? Icons.trending_up : Icons.trending_down,

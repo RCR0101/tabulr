@@ -66,6 +66,7 @@ class DegreeWall extends StatefulWidget {
 
 class _DegreeWallState extends State<DegreeWall> {
   CoreRequirement? _picked;
+  int _pair = 0;
 
   static String _codeOf(CoreRequirement r) =>
       r.clearedBy ?? r.slot.options.first;
@@ -133,7 +134,19 @@ class _DegreeWallState extends State<DegreeWall> {
       builder: (context, box) {
         final semesters = widget.audit.bySemester;
         // A code needs this much on one line; under it, "MATH" sits over "F111".
-        final stacked = box.maxWidth / semesters.length < 92;
+        final width = MediaQuery.textScalerOf(context).scale(92);
+        final paged =
+            semesters.length > 2 && box.maxWidth < semesters.length * width;
+        final last = (semesters.length - 1) ~/ 2;
+        final page = _pair.clamp(0, last);
+        final shown = paged
+            ? semesters.entries.skip(2 * page).take(2)
+            : semesters.entries;
+        final stacked = box.maxWidth < shown.length * width;
+        void go(int index) => setState(() {
+          _pair = index;
+          _picked = null;
+        });
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -146,11 +159,31 @@ class _DegreeWallState extends State<DegreeWall> {
               ],
             ),
             const SizedBox(height: 12),
+            if (paged)
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Previous semesters',
+                    onPressed: page > 0 ? () => go(page - 1) : null,
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Semesters ${2 * page + 1}–${2 * page + shown.length} of ${semesters.length}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next semesters',
+                    onPressed: page < last ? () => go(page + 1) : null,
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final MapEntry(key: semester, value: courses)
-                    in semesters.entries)
+                for (final MapEntry(key: semester, value: courses) in shown)
                   Expanded(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 160),
@@ -250,9 +283,12 @@ class _DegreeWallState extends State<DegreeWall> {
           onTap: () => _pick(r),
           borderRadius: radius,
           child: Container(
-            height: text.scale(20 + units.clamp(1, 6) * 6),
-            alignment:
-                stacked ? Alignment.center : AlignmentDirectional.centerStart,
+            height: text
+                .scale(20 + units.clamp(1, 6) * 6)
+                .clamp(44.0, double.infinity),
+            alignment: stacked
+                ? Alignment.center
+                : AlignmentDirectional.centerStart,
             padding: EdgeInsets.symmetric(horizontal: stacked ? 2 : 10),
             decoration: BoxDecoration(
               color: look.fill,

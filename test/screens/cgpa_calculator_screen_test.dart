@@ -11,14 +11,14 @@ import '../helpers/mock_services.dart';
 import '../helpers/preview_harness.dart';
 import '../helpers/test_service_setup.dart';
 
-SemesterData _semester(String name, List<String?> grades) => SemesterData(
+SemesterData _semester(String name, List<String?> grades, {double units = 3}) => SemesterData(
   semesterName: name,
   courses: [
     for (final (i, g) in grades.indexed)
       CourseEntry(
         courseCode: 'CS F${name[0]}${name[2]}$i',
         courseTitle: 'Course $i of $name',
-        credits: 3,
+        credits: units,
         courseType: CourseType.normal,
         grade: g,
       ),
@@ -150,8 +150,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Course 0 of 1-1'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('See it by semester'));
+    await tester.tap(find.text('Analysis'));
     await tester.pumpAndSettle();
+    expect(find.text('Trends'), findsOneWidget);
+    expect(find.text('Reach a target'), findsOneWidget);
     await tester.tap(find.text('SGPA by semester'));
     await tester.pumpAndSettle();
     double y(String s) => tester.getTopLeft(find.text(s)).dy;
@@ -212,7 +214,7 @@ void main() {
         semesters: {
           '1-1': _semester('1-1', ['A']),
           '2-1': _semester('2-1', ['B']),
-          '2-2': _semester('2-2', ['B']),
+          '2-2': _semester('2-2', ['B'], units: 1.5),
           '3-1': _semester('3-1', [null]),
         },
       );
@@ -225,6 +227,15 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('See it by semester'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Units by semester'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('7.5 graded units'), findsWidgets);
+    expect(find.text('1.5'), findsOneWidget);
+    expect(find.text('1 course · 1 pending'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('2-1'));
     await tester.pumpAndSettle();
     expect(find.text('Course 0 of 2-1'), findsOneWidget);

@@ -43,7 +43,7 @@ Future<String?> pickSemesterCourse(
                       child: AppSearchField(
                         autofocus: true,
                         onChanged: (s) => update(() => query = s),
-                        hint: 'Search by course code or title',
+                        hint: 'Code or title',
                       ),
                     ),
                     if (hits.isEmpty)

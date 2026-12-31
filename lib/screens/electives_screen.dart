@@ -2,6 +2,7 @@ import '../services/data/student_features.dart';
 import '../widgets/common/app_button_styles.dart';
 import 'dart:async';
 import '../utils/course_search.dart';
+import '../utils/course_code.dart';
 
 import 'package:flutter/material.dart';
 
@@ -39,10 +40,13 @@ import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_menu_choice.dart';
 import '../widgets/common/app_search_field.dart';
+import '../widgets/common/section_header.dart';
+import '../widgets/common/short_page.dart';
 import '../widgets/common/deferred_screen.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/elective_course_list.dart';
+import '../widgets/elective_progress_summary.dart';
 import '../widgets/error_dialog.dart';
 import '../utils/page_info_helper.dart';
 import 'course_catalog_screen.dart' deferred as course_catalog_screen;
@@ -276,6 +280,10 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       widget.selectionLink?.revision.addListener(_onSelectionRevision);
       _fitCache = null;
     }
+    if (!identical(oldWidget.selectionLink?.availableCourses,
+        widget.selectionLink?.availableCourses)) {
+      _loadInitialData();
+    }
   }
 
   @override
@@ -310,9 +318,9 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       );
       // Linked to a timetable: browse that timetable's embedded catalog, so
       // everything offered here is something it can actually accept.
-      final catalog =
-          widget.selectionLink?.availableCourses ??
-          await _courseData.fetchCourses();
+      final catalog = await _courseData.fetchNamedCourses(
+        linked: widget.selectionLink?.availableCourses,
+      );
       await ProfileService().loadOrThrow();
 
       if (!mounted || seq != _loadSeq) return;
@@ -379,6 +387,8 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       _coreCourses = const [];
       return;
     }
+    final selection = (_loadSeq, _primary, _secondary, _semester);
+    bool current() => mounted && selection == (_loadSeq, _primary, _secondary, _semester);
     try {
       final slots = await _branchStructure
           .getCoreCourseSlots(
@@ -389,17 +399,21 @@ class _ElectivesScreenState extends State<ElectivesScreen>
             batch: clampedStudentBatch(),
           )
           .timeout(AppDurations.shortNetworkTimeout);
-      final byCode = {for (final c in _catalog) c.courseCode: c};
+      if (!current()) return;
+      final byCode = {
+        for (final c in _catalog) normalizeCourseCode(c.courseCode): c,
+      };
       _coreCourses = [
         for (final slot in slots)
           if ([
                 for (final code in slot.options)
-                  if (byCode[code] case final c?) c,
+                  if (byCode[normalizeCourseCode(code)] case final c?) c,
               ]
               case final running when running.isNotEmpty)
             running,
       ];
     } catch (_) {
+      if (!current()) return;
       // Advisory: without the CDC list the clash filter simply has less to
       // check, which must not break browsing.
       _coreCourses = const [];
@@ -420,6 +434,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
 
     try {
       await _loadCoreCourses();
+      if (!mounted || state.turn != turn) return;
       final (courses, unavailable) = await _fetch(pool);
       if (!mounted || state.turn != turn) return;
       setState(() {
@@ -514,9 +529,14 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   }
 
   Future<void> _openShortlist() async {
-    final pools = await _branchStructure
+    final degree = await _branchStructure
         .electivePoolsFor([_primary?.code, _secondary?.code])
         .catchError((_) => ElectivePools.empty);
+    final pools = ElectivePools(
+      cdcs: degree.cdcs.map(normalizeCourseCode).toSet(),
+      dels: degree.dels.map(normalizeCourseCode).toSet(),
+      huels: degree.huels.map(normalizeCourseCode).toSet(),
+    );
     if (!mounted) return;
     final codes = _shortlist;
     final running = [
@@ -537,7 +557,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                   pools.isEmpty
                       ? null
                       : ElectivePool.values
-                          .where((p) => pools.contains(p, c.courseCode))
+                          .where((p) => pools.contains(p, normalizeCourseCode(c.courseCode)))
                           .firstOrNull,
           blockedBy: _blockedBy,
           besideWeek: widget.selectionLink != null,
@@ -585,25 +605,9 @@ class _ElectivesScreenState extends State<ElectivesScreen>
             .toList();
     switch (pool) {
       case ElectivePool.discipline:
-        // Unfiltered on purpose: _dropClashes below handles all three pools.
-        final electives = await _disciplineService
-            .getFilteredDisciplineElectives(
-              _primary!.code,
-              _secondary?.code,
-              offered,
-            )
+        return _disciplineService
+            .offeredDisciplineElectives(_primary!.code, _secondary?.code, offered)
             .timeout(AppDurations.networkTimeout);
-        final courses =
-            electives
-                .map(
-                  (e) => _disciplineService.getCourseDetails(
-                    e.courseCode,
-                    offered,
-                  ),
-                )
-                .whereType<Course>()
-                .toList();
-        return (courses, electives.length - courses.length);
 
       case ElectivePool.humanities:
         final courses = await _humanitiesService
@@ -876,9 +880,11 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Text(
-        electivesLeft(_pool, p.audit, req),
-        style: Theme.of(context).textTheme.titleSmall,
+      child: ElectiveProgressSummary(
+        pool: _pool,
+        audit: p.audit,
+        requirements: req,
+        compact: true,
       ),
     );
   }
@@ -886,7 +892,6 @@ class _ElectivesScreenState extends State<ElectivesScreen>
   // ── Results ───────────────────────────────────────────────────────────────
 
   Widget _buildBody(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final state = _current;
 
     if (_loadError.isNotEmpty) {
@@ -918,6 +923,15 @@ class _ElectivesScreenState extends State<ElectivesScreen>
     }
     if (state.loading) return const CourseListSkeleton();
 
+    if (state.courses.isEmpty && state.unavailable > 0) {
+      return EmptyStateWidget(
+        icon: _pool.icon,
+        title: 'No discipline electives offered this semester',
+        subtitle: 'See all ${state.unavailable} in the course catalog.',
+        actionLabel: 'See all in Catalog',
+        onAction: _openFullCatalog,
+      );
+    }
     if (state.courses.isEmpty) {
       return _placeholder(
         _pool.icon,
@@ -991,41 +1005,13 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                 ],
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Text(
-                    state.query.isEmpty
-                        ? '${results.length} ${_onlyShortlist ? 'on your shortlist' : '${_pool.short} course${results.length == 1 ? '' : 's'}'}'
-                        : '${results.length} matching "${state.query}"',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  if (state.unavailable > 0) ...[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '· ${state.unavailable} not offered this sem',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ] else
-                    const Spacer(),
-                  TextButton.icon(
-                    onPressed: _openFullCatalog,
-                    icon: const Icon(Icons.library_books_outlined, size: 14),
-                    label: Text(
-                      state.unavailable > 0 ? 'See all in Catalog' : 'Course Catalog',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    style: AppButtonStyles.inline,
-                  ),
-                ],
+              ElectiveResultHeader(
+                query: state.query,
+                count: results.length,
+                pool: _pool,
+                onlyShortlist: _onlyShortlist,
+                unavailable: state.unavailable,
+                openCatalog: _openFullCatalog,
               ),
             ],
           ),
@@ -1256,10 +1242,13 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                   ],
                 ),
       ),
-      body:
-          _loading
-              ? const CourseListSkeleton()
-              : Column(
+      body: _loading
+          ? const CourseListSkeleton()
+          : ShortPage(
+              minHeight: isMobile
+                  ? MediaQuery.textScalerOf(context).scale(660)
+                  : 540,
+              child: Column(
                 children: [
                   AnimatedSwitcher(
                     duration: AppDesign.motionStandard,
@@ -1273,6 +1262,50 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                   Expanded(child: _buildBody(context)),
                 ],
               ),
+            ),
+    );
+  }
+}
+
+/// Keeps the catalogue link reachable even for long searches and large type.
+class ElectiveResultHeader extends StatelessWidget {
+  const ElectiveResultHeader({
+    super.key,
+    required this.query,
+    required this.count,
+    required this.pool,
+    required this.onlyShortlist,
+    required this.unavailable,
+    required this.openCatalog,
+  });
+
+  final String query;
+  final int count;
+  final ElectivePool pool;
+  final bool onlyShortlist;
+  final int unavailable;
+  final VoidCallback openCatalog;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = query.isNotEmpty
+        ? '$count ${count == 1 ? 'match' : 'matches'}'
+        : onlyShortlist
+        ? '$count on your shortlist'
+        : '$count ${pool.short} course${count == 1 ? '' : 's'}';
+    return SectionHeader(
+      padding: EdgeInsets.zero,
+      title: title,
+      subtitle: unavailable > 0 ? '$unavailable not offered this sem' : null,
+      trailing: TextButton.icon(
+        onPressed: openCatalog,
+        icon: const Icon(Icons.library_books_outlined, size: 14),
+        label: Text(
+          unavailable > 0 ? 'See all in Catalog' : 'Course Catalog',
+          style: const TextStyle(fontSize: 12),
+        ),
+        style: AppButtonStyles.barAction,
+      ),
     );
   }
 }

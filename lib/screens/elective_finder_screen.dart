@@ -13,6 +13,7 @@ import '../services/ui/secure_logger.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import '../widgets/common/app_button.dart';
+import '../widgets/common/app_dialog.dart';
 import '../widgets/common/app_tab_bar.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/tabulr_surface.dart';
@@ -72,6 +73,8 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
   ElectiveSearch? _found;
   ElectiveWeek? _week;
   bool _saving = false;
+  bool _failed = false;
+  bool _editPreferences = false;
   int _seq = 0;
 
   @override
@@ -87,15 +90,17 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
       _week = null;
     });
     ElectiveSearch? found;
+    var failed = false;
     try {
       for (final pool in ElectivePool.values) {
         if (_want[pool]! > 0 && !_pools.containsKey(pool)) {
           _pools[pool] = await widget.loadPool(pool);
           // Coming from the shortlist: don't ask for a kind it doesn't have.
           if (widget.fromShortlist) {
-            final starred = _pools[pool]!
-                .where((c) => widget.shortlist.contains(c.courseCode))
-                .length;
+            final starred =
+                _pools[pool]!
+                    .where((c) => widget.shortlist.contains(c.courseCode))
+                    .length;
             if (_want[pool]! > starred) _want[pool] = starred;
           }
         }
@@ -127,6 +132,7 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
         cancelled: () => !mounted || seq != _seq,
       );
     } catch (e) {
+      failed = true;
       SecureLogger.error('ELECTIVES', 'Elective finder failed', e);
       found = (
         weeks: const [],
@@ -137,6 +143,7 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
     }
     if (!mounted || seq != _seq || found == null) return;
     setState(() {
+      _failed = failed;
       _found = found;
       _week = found!.weeks.firstOrNull;
     });
@@ -150,9 +157,10 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
   Future<void> _use() async {
     final week = _week!;
     setState(() => _saving = true);
-    final done = await widget.onUse(week.sections, [
-      for (final (_, c) in week.electives) c.courseCode,
-    ].join(' + '));
+    final done = await widget.onUse(
+      week.sections,
+      [for (final (_, c) in week.electives) c.courseCode].join(' + '),
+    );
     if (!mounted) return;
     setState(() => _saving = false);
     if (done) Navigator.of(context).pop();
@@ -161,8 +169,13 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppDesign.appBar(context, title: 'Find electives that fit',
-          actions: [PageInfoHelper.infoButton(context, PageInfoHelper.electiveFinder)]),
+      appBar: AppDesign.appBar(
+        context,
+        title: 'Find electives that fit',
+        actions: [
+          PageInfoHelper.infoButton(context, PageInfoHelper.electiveFinder),
+        ],
+      ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {
@@ -188,9 +201,13 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
               length: 2,
               child: Column(
                 children: [
-                  const AppTabBar(tabs: [Tab(text: 'Options'), Tab(text: 'Week')]),
+                  const AppTabBar(
+                    tabs: [Tab(text: 'Options'), Tab(text: 'Week')],
+                  ),
                   Expanded(
-                    child: TabBarView(children: [_buildChoices(), _buildWeek()]),
+                    child: TabBarView(
+                      children: [_buildChoices(compact: true), _buildWeek()],
+                    ),
                   ),
                   if (_week != null) _buildUseBar(),
                 ],
@@ -202,30 +219,101 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
     );
   }
 
-  Widget _buildUseBar() => Material(
-    color: Theme.of(context).colorScheme.surfaceContainer,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              [for (final (_, c) in _week!.electives) c.courseCode].join(', '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 12),
-          AppButton(
-            label: widget.useLabel,
-            icon: Icons.check_rounded,
-            isLoading: _saving,
-            onTap: _saving ? null : _use,
-          ),
-        ],
+  Widget _buildUseBar() {
+    final codes = _week!.electives.map((e) => e.$2.courseCode).toList();
+    final selection = Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      children: [
+        for (final code in codes)
+          Text(code, style: Theme.of(context).textTheme.labelLarge),
+      ],
+    );
+    final action = AppButton(
+      label: widget.useLabel,
+      icon: Icons.check_rounded,
+      isLoading: _saving,
+      onTap: _saving ? null : _use,
+    );
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            final many = codes.length > 3;
+            final summary =
+                many
+                    ? TextButton(
+                      onPressed:
+                          () => AppDialog.adaptive<void>(
+                            context: context,
+                            title: 'Selected electives',
+                            content: selection,
+                          ),
+                      child: Text('${codes.length} electives'),
+                    )
+                    : selection;
+            if (box.maxWidth < (many ? 320 : 166 + 84 * codes.length) * scale) {
+              return Column(
+                spacing: 8,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [summary, action],
+              );
+            }
+            return Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Align(alignment: Alignment.centerLeft, child: summary),
+                ),
+                action,
+              ],
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  Widget _problem(String problem) {
+    final missing =
+        _failed || !_onlyShortlist
+            ? null
+            : ElectivePool.values
+                .where(
+                  (pool) =>
+                      _want[pool]! > 0 &&
+                      !_pools[pool]!.any(
+                        (c) => widget.shortlist.contains(c.courseCode),
+                      ),
+                )
+                .firstOrNull;
+    return EmptyStateWidget(
+      icon: _failed ? Icons.cloud_off_outlined : Icons.event_busy_outlined,
+      title: _failed ? 'Couldn’t load electives' : 'No week to show',
+      subtitle:
+          missing == null
+              ? problem
+              : 'No ${missing.short} courses are on your shortlist this semester.',
+      actionLabel:
+          _failed
+              ? 'Retry'
+              : _onlyShortlist
+              ? 'Search all'
+              : null,
+      onAction:
+          _failed
+              ? _find
+              : _onlyShortlist
+              ? () => _change(() => _onlyShortlist = false)
+              : null,
+      secondaryLabel: missing == null ? null : 'Set ${missing.short} to 0',
+      onSecondary:
+          missing == null ? null : () => _change(() => _want[missing] = 0),
+    );
+  }
 
   Widget _buildWeek() {
     final sections = _week?.sections ?? widget.fit.selected;
@@ -256,51 +344,79 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
 
   // -- Left side --
 
-  Widget _buildChoices() {
+  Widget _buildChoices({bool compact = false}) {
     final theme = Theme.of(context);
     final quiet = theme.textTheme.bodySmall?.copyWith(
       color: AppDesign.muted(context),
     );
     final found = _found;
     return ListView(
+      // Keeps your place while you look at the Week tab.
+      key: const PageStorageKey('elective-choices'),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
-        Text('How many do you want?', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        for (final pool in ElectivePool.values) _buildStepper(pool),
-        if (widget.shortlist.isNotEmpty)
-          SwitchListTile(
+        if (compact)
+          ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Only from my shortlist'),
-            value: _onlyShortlist,
-            onChanged: (v) => _change(() => _onlyShortlist = v),
+            title: Text(
+              [
+                for (final e in _want.entries)
+                  if (e.value > 0) '${e.value} ${e.key.short}',
+                if (_want.values.every((count) => count == 0))
+                  'Select electives',
+                if (_onlyShortlist) 'Shortlist only',
+                for (final w in _wishes) w.label,
+              ].join(' · '),
+            ),
+            trailing: Text(
+              _editPreferences ? 'Done' : 'Edit',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            onTap: () => setState(() => _editPreferences = !_editPreferences),
           ),
-        const SizedBox(height: 16),
-        Text('Anything you want from the week?', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final wish in WeekWish.values)
-              // Nothing here has an instructor yet to keep.
-              if (wish != WeekWish.sameInstructor)
-                FilterChip(
-                  label: Text(wish.label),
-                  selected: _wishes.contains(wish),
-                  onSelected:
-                      (on) => _change(() {
-                        if (on) {
-                          _wishes
-                            ..remove(wish.opposite)
-                            ..add(wish);
-                        } else {
-                          _wishes.remove(wish);
-                        }
-                      }),
-                ),
-          ],
-        ),
+        if (!compact || _editPreferences) ...[
+          Text('How many do you want?', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          for (final pool in ElectivePool.values) _buildStepper(pool),
+          if (widget.shortlist.isNotEmpty)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Only from my shortlist'),
+              value: _onlyShortlist,
+              onChanged: (v) => _change(() => _onlyShortlist = v),
+            ),
+          const SizedBox(height: 16),
+          Text(
+            'Anything you want from the week?',
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final wish in WeekWish.values)
+                // Nothing here has an instructor yet to keep.
+                if (wish != WeekWish.sameInstructor)
+                  FilterChip(
+                    label: Text(wish.label),
+                    selected: _wishes.contains(wish),
+                    onSelected:
+                        (on) => _change(() {
+                          if (on) {
+                            _wishes
+                              ..remove(wish.opposite)
+                              ..add(wish);
+                          } else {
+                            _wishes.remove(wish);
+                          }
+                        }),
+                  ),
+            ],
+          ),
+        ],
         const SizedBox(height: 20),
         for (final c in widget.fit.leftOut)
           Padding(
@@ -317,11 +433,7 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
             child: Center(child: TileLoader()),
           )
         else if (found.problem case final problem?)
-          EmptyStateWidget(
-            icon: Icons.event_busy_outlined,
-            title: 'No week to show',
-            subtitle: problem,
-          )
+          _problem(problem)
         else ...[
           Text(
             '${found.weeks.length} ${found.weeks.length == 1 ? 'week' : 'weeks'} '
@@ -387,7 +499,8 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
       child: Semantics(
         selected: selected,
         child: TabulrSurface(
-          level: selected ? TabulrSurfaceLevel.raised : TabulrSurfaceLevel.panel,
+          level:
+              selected ? TabulrSurfaceLevel.raised : TabulrSurfaceLevel.panel,
           borderColor: selected ? scheme.primary : null,
           onTap: () => setState(() => _week = week),
           padding: const EdgeInsets.all(14),
@@ -400,7 +513,9 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
                 sections: week.sections,
                 candidates: [
                   for (final s in week.sections)
-                    if (week.electives.any((e) => e.$2.courseCode == s.courseCode))
+                    if (week.electives.any(
+                      (e) => e.$2.courseCode == s.courseCode,
+                    ))
                       s,
                 ],
                 tile: const Size(11, 7),
@@ -420,10 +535,9 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    course.courseTitle,
-                                    style: theme.textTheme.titleSmall,
-                                  ),
+                                  if (Course.usableTitle(course.courseCode, course.courseTitle)
+                                      case final title?)
+                                    Text(title, style: theme.textTheme.titleSmall),
                                   Text(
                                     '${course.courseCode} · ${pool.short} · '
                                     '${_times(week, course)}',

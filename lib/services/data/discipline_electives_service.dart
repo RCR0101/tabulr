@@ -1,9 +1,13 @@
 import '../../models/course.dart';
+import '../../utils/course_code.dart';
 import '../../utils/branch_constants.dart' as constants;
 import 'branch_structure_service.dart';
 
 class DisciplineElectivesService {
-  final BranchStructureService _branchService = BranchStructureService();
+  DisciplineElectivesService([BranchStructureService? branches])
+      : _branchService = branches ?? BranchStructureService();
+
+  final BranchStructureService _branchService;
 
   Future<List<BranchInfo>> getAvailableBranches() async {
     final codes = await _branchService.getAvailableBranches();
@@ -27,43 +31,22 @@ class DisciplineElectivesService {
         .toList();
   }
 
-  Future<List<DisciplineElective>> getAllDisciplineElectives(
+  /// Count unavailable DELs against both branches before filtering by term.
+  Future<(List<Course>, int)> offeredDisciplineElectives(
     String primaryBranch,
     String? secondaryBranch,
     List<Course> availableCourses,
   ) async {
-    final electives = await getDisciplineElectives(primaryBranch);
-
-    if (secondaryBranch != null && secondaryBranch.isNotEmpty) {
-      electives.addAll(await getDisciplineElectives(secondaryBranch));
-    }
-
-    final availableCodes = availableCourses.map((c) => c.courseCode).toSet();
-
-    final unique = <String, DisciplineElective>{};
-    for (final e in electives) {
-      if (availableCodes.contains(e.courseCode)) {
-        unique[e.courseCode] = e;
-      }
-    }
-
-    return unique.values.toList()..sort((a, b) => a.courseCode.compareTo(b.courseCode));
-  }
-
-  Future<List<DisciplineElective>> getFilteredDisciplineElectives(
-    String primaryBranch,
-    String? secondaryBranch,
-    List<Course> availableCourses,
-  ) async {
-    return getAllDisciplineElectives(primaryBranch, secondaryBranch, availableCourses);
-  }
-
-  Course? getCourseDetails(String courseCode, List<Course> availableCourses) {
-    try {
-      return availableCourses.firstWhere((c) => c.courseCode == courseCode);
-    } catch (_) {
-      return null;
-    }
+    final codes = <String>{
+      ...await _branchService.getDELs(primaryBranch),
+      if (secondaryBranch != null && secondaryBranch.isNotEmpty)
+        ...await _branchService.getDELs(secondaryBranch),
+    }.map(normalizeCourseCode).toSet();
+    final offered = [
+      for (final course in availableCourses)
+        if (codes.remove(normalizeCourseCode(course.courseCode))) course,
+    ]..sort((a, b) => a.courseCode.compareTo(b.courseCode));
+    return (offered, codes.length);
   }
 }
 

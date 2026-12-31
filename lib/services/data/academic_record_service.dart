@@ -1,5 +1,4 @@
 import '../../models/academic_record.dart';
-import '../../models/cgpa_data.dart';
 import '../ui/secure_logger.dart';
 import 'cgpa_service.dart';
 
@@ -17,11 +16,7 @@ class AcademicRecordService {
       final data = await CGPAService().loadAllCGPAData();
       if (data.semesters.isEmpty) return AcademicRecord.empty;
 
-      final attempts = <String, CourseAttempt>{};
-      data.completionAttempts().forEach((code, attempt) {
-        attempts[AcademicRecord.normalizeCode(code)] = attempt;
-      });
-      return AcademicRecord(attempts: attempts, cgpa: data.cgpa);
+      return AcademicRecord.fromData(data);
     } catch (e) {
       SecureLogger.warning('ACADEMIC_RECORD', 'Could not load CGPA record', {
         'error': e.toString(),

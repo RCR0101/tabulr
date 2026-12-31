@@ -1,3 +1,4 @@
+import '../widgets/common/hover_nudge.dart';
 import '../services/data/student_features.dart';
 import 'package:flutter/material.dart';
 import '../models/academic_record.dart';
@@ -5,6 +6,9 @@ import '../models/elective_requirements.dart';
 import '../repositories/prerequisites_repository.dart';
 import '../services/core/bottleneck_analyzer.dart';
 import '../services/core/degree_audit_loader.dart';
+import '../services/core/audit_semesters.dart';
+import '../widgets/audit_course_row.dart';
+import '../widgets/elective_progress_summary.dart';
 import '../services/core/degree_auditor.dart';
 import '../services/data/course_history_service.dart';
 import '../services/data/courses_master_service.dart';
@@ -15,7 +19,8 @@ import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/app_tools.dart';
 import '../widgets/command_palette.dart';
-import '../widgets/common/app_tappable.dart';
+import '../models/elective_pool.dart';
+import '../widgets/common/app_action_row.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
@@ -74,7 +79,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> with WatchStudent
     if (_active) _load();
     CommandPaletteActions.registerTool(AppTool.degreeAudit, () => !_active ? [] : [
       CommandPaletteEntry(
-        label: 'Filter: All core courses',
+        label: 'Filter: All courses',
         subtitle: _statusFilter == null ? 'Current filter' : 'Clear status filter',
         icon: Icons.list_alt_rounded,
         category: CommandCategory.context,
@@ -102,7 +107,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> with WatchStudent
       ),
       CommandPaletteEntry(
         label: 'Filter: Cleared',
-        subtitle: 'Show completed core courses',
+        subtitle: 'Show courses cleared in each semester',
         icon: Icons.check_circle_outline_rounded,
         category: CommandCategory.context,
         onSelect: () {
@@ -337,7 +342,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> with WatchStudent
       return SetDegreePrompt(onReturn: _reload);
     }
     final audit = _audit;
-    if (audit == null || audit.total == 0) {
+    if (audit == null || (audit.total == 0 && !_record.hasCourses)) {
       return Center(
         child: EmptyStateWidget(
           icon: Icons.school_outlined,
@@ -421,30 +426,14 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
 
   static const double _gap = AppDesign.spacingMd;
 
-  (IconData, Color, String) _look(CoreStatus status) {
-    final scheme = Theme.of(context).colorScheme;
-    return switch (status) {
-      // success() is the theme's secondary, which is grey in some themes.
-      CoreStatus.cleared => (
-        Icons.check_rounded,
-        Color.lerp(Colors.green, scheme.primary, 0.2)!,
-        'Cleared',
-      ),
-      CoreStatus.failed => (Icons.replay_rounded, scheme.error, 'Retake'),
-      CoreStatus.pending => (
-        Icons.hourglass_empty_rounded,
-        scheme.onSurfaceVariant,
-        'To do',
-      ),
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final report = widget.report;
+    final bySemester = auditSemesters(widget.audit, widget.record);
+    final courses = bySemester.values.expand((rows) => rows);
     final semesters = [
-      for (final e in widget.audit.bySemester.entries)
-        if (_only == null || e.value.any((r) => r.status == _only))
+      for (final e in bySemester.entries)
+        if (e.value.any((row) => row.matches(_only)))
           _semesterCard(e.key, e.value),
     ];
     final showReport = report != null &&
@@ -463,12 +452,18 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: _gap,
-                  children: [
+                  // Each card is drawn once and then only moves.
+                  children: [for (final card in <Widget>[
                     if (widget.degree != null) widget.degree!,
-                    _overview(wide: columns == 2),
-                    if (widget.record.isNotEmpty)
+                    if (widget.audit.total > 0)
+                      _overview()
+                    else
+                      _note(Icons.info_outline_rounded, 'Core requirements are unavailable for this branch. Showing your saved courses.'),
+
+                    if (showReport) _planAhead(report),
+                    if (widget.record.isNotEmpty && widget.audit.total > 0)
                       _electivesSection(wide: box.maxWidth >= 820),
-                    if (widget.record.isEmpty)
+                    if (!widget.record.hasCourses)
                       _note(
                         Icons.calculate_outlined,
                         'Add your grades in the CGPA Calculator to see what '
@@ -480,8 +475,8 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                         'First year only. Years 2 to 4 of the 2026 curriculum '
                         'will be counted once departments publish them.',
                       ),
-                    if (showReport) _planAhead(report),
-                    _filters(),
+                    Text('Courses by semester', style: Theme.of(context).textTheme.titleMedium),
+                    _filters(courses),
                     // Dealt left to right, so the semesters still read in order.
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -493,7 +488,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                               spacing: _gap,
                               children: [
                                 for (var i = c; i < semesters.length; i += columns)
-                                  semesters[i],
+                                  RepaintBoundary(child: semesters[i]),
                               ],
                             ),
                           ),
@@ -501,17 +496,13 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                     ),
                     Text(
                       widget.electiveReq != null
-                          ? 'Core (CDC) status uses your branch chart. Elective targets '
-                              '(Bulletin 2025–26): discipline ${widget.electiveReq!.delTargetLabel}, '
-                              'humanities ${widget.electiveReq!.huelTargetLabel}, '
-                              'open ${widget.electiveReq!.opelTargetLabel}.'
-                          : 'Core (CDC) courses only. Elective targets shown here are '
-                              'from Bulletin 2025–26 (2025 & earlier batches).',
+                          ? 'Core status uses your branch chart. Elective targets come from the 2025–26 Bulletin.'
+                          : 'Core status uses your branch chart. Elective targets are unavailable for this curriculum.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ],
+                  ]) RepaintBoundary(child: card)],
                 );
               },
             ),
@@ -521,7 +512,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
     );
   }
 
-  Widget _overview({required bool wide}) {
+  Widget _overview() {
     final audit = widget.audit;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
@@ -552,388 +543,164 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
         ),
       ],
     );
-    final req = widget.electiveReq;
-    String fmtUnits(double u) => u == u.truncateToDouble() ? '${u.toInt()} U' : '${u.toStringAsFixed(1)} U';
-    final delTile = _stat(
-      'Discipline electives',
-      audit.clearedDels,
-      scheme.primary,
-      subtitle: req != null
-          ? '${fmtUnits(audit.delUnitsCleared)} · ${req.delTargetLabel}'
-          : fmtUnits(audit.delUnitsCleared),
-    );
-    final huelTile = _stat(
-      'Humanities electives',
-      audit.clearedHuels,
-      scheme.tertiary,
-      subtitle: req != null
-          ? '${fmtUnits(audit.huelUnitsCleared)} · ${req.huelTargetLabel}'
-          : fmtUnits(audit.huelUnitsCleared),
-    );
-    final opelTile = _stat(
-      'Open electives',
-      audit.clearedOpels,
-      scheme.secondary,
-      subtitle: req != null
-          ? '${fmtUnits(audit.opelUnitsCleared)} · ${req.opelTargetLabel}'
-          : fmtUnits(audit.opelUnitsCleared),
-    );
-    final retakeTile = _stat(
-      'To retake',
-      audit.failed,
-      _look(CoreStatus.failed).$2,
-    );
-    final stats = wide
-        ? IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppDesign.spacingSm,
-              children: [
-                Expanded(child: retakeTile),
-                Expanded(child: delTile),
-                Expanded(child: huelTile),
-                Expanded(child: opelTile),
-              ],
-            ),
-          )
-        : Column(
-            spacing: AppDesign.spacingSm,
-            children: [
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: AppDesign.spacingSm,
-                  children: [
-                    Expanded(child: retakeTile),
-                    Expanded(child: delTile),
-                  ],
-                ),
-              ),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: AppDesign.spacingSm,
-                  children: [
-                    Expanded(child: huelTile),
-                    Expanded(child: opelTile),
-                  ],
-                ),
-              ),
-            ],
-          );
-
     return TabulrSurface(
       padding: const EdgeInsets.all(AppDesign.spacingLg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
         children: [
           progress,
-          const SizedBox(height: AppDesign.spacingLg),
-          stats,
+          if (audit.failed > 0)
+            TextButton.icon(
+              onPressed: () => _filter(
+                _only == CoreStatus.failed ? null : CoreStatus.failed,
+              ),
+              icon: Icon(Icons.replay, color: scheme.error),
+              label: Text(
+                _only == CoreStatus.failed
+                    ? 'Show all courses'
+                    : '${audit.failed} core course${audit.failed == 1 ? "" : "s"} to retake',
+                style: TextStyle(color: scheme.error),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _stat(String label, int count, Color color, {String? subtitle}) {
-    final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(AppDesign.spacingSm + 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
-        borderRadius: AppDesign.cardBorderRadius(context),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$count',
-            style: AppDesign.tabular(
-              text.titleLarge!.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: text.labelSmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppDesign.tabular(
-                text.labelSmall!.copyWith(
-                  color: color.withValues(alpha: 0.9),
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
+  void _filter(CoreStatus? status) {
+    if (widget.onStatusFilterChanged != null) {
+      widget.onStatusFilterChanged!(status);
+    } else {
+      setState(() => _localOnly = status);
+    }
   }
+
+  final _expanded = <ElectivePool>{};
 
   Widget _electivesSection({required bool wide}) {
     final audit = widget.audit;
     final req = widget.electiveReq;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    String fmtUnits(double u) =>
-        u == u.truncateToDouble() ? '${u.toInt()} U' : '${u.toStringAsFixed(1)} U';
-
-    Widget groupCard({
-      required String title,
-      required IconData icon,
-      required Color color,
-      required List<ClearedElective> items,
-      required double units,
-      String? target,
-    }) {
-      return TabulrSurface(
-        padding: const EdgeInsets.all(AppDesign.spacingMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 17, color: color),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: AppDesign.pillBorderRadius,
-                  ),
-                  child: Text(
-                    '${items.length} · ${fmtUnits(units)}',
-                    style: AppDesign.tabular(
-                      text.labelSmall!.copyWith(
-                        color: color,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+    Widget group(ElectivePool pool) {
+      final items = switch (pool) {
+        ElectivePool.discipline => audit.delCourses,
+        ElectivePool.humanities => audit.huelCourses,
+        ElectivePool.open => audit.opelCourses,
+      };
+      final open = _expanded.contains(pool);
+      final summary = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ElectiveProgressSummary(
+              pool: pool,
+              audit: audit,
+              requirements: req,
             ),
-            if (target != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                'Bulletin 2025–26: $target',
-                style: text.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: AppDesign.spacingSm),
+          ),
+          if (items.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Icon(open ? Icons.expand_less : Icons.expand_more),
+          ],
+        ],
+      );
+      return TabulrSurface(
+        child: Column(
+          children: [
             if (items.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  'None cleared yet.',
-                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              )
+              Padding(padding: const EdgeInsets.all(12), child: summary)
             else
-              for (final (i, item) in items.indexed) ...[
-                if (i > 0)
-                  Divider(
-                    height: 12,
-                    color: scheme.outlineVariant.withValues(alpha: 0.45),
-                  ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              AppActionRow(
+                expanded: open,
+                padding: const EdgeInsets.all(12),
+                onTap: () => setState(() {
+                  if (!_expanded.remove(pool)) _expanded.add(pool);
+                }),
+                child: summary,
+              ),
+            if (open)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 0, 2, 2),
+                child: Column(
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: AppTappable(
-                                  onTap:
-                                      () => CourseScreen.open(
-                                        context,
-                                        item.courseCode,
-                                      ),
-                                  child: Text(
-                                    item.courseCode,
-                                    style: text.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: scheme.primary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (item.overflowFrom != null) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: scheme.primary.withValues(alpha: 0.12),
-                                    borderRadius: AppDesign.pillBorderRadius,
-                                  ),
-                                  child: Text(
-                                    item.overflowFrom == 'DEL'
-                                        ? 'extra discipline elective'
-                                        : 'from ${item.overflowFrom}',
-                                    style: text.labelSmall?.copyWith(
-                                      color: scheme.primary,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          Text(
-                            widget.titles[normalizeCourseCode(item.courseCode)] ??
-                                item.courseTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                    for (final item in items) ...[
+                      Divider(
+                        height: 1,
+                        indent: AuditCourseRow.inset,
+                        endIndent: AuditCourseRow.inset,
+                        color: scheme.outlineVariant,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          item.grade ?? '—',
-                          style: AppDesign.tabular(
-                            text.labelMedium!.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: color,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${item.semester} · ${fmtUnits(item.credits)}',
-                          style: AppDesign.tabular(
-                            text.labelSmall!.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      AuditCourseRow(
+                        code: _pretty(item.courseCode),
+                        title: _title(item.courseCode, item.courseTitle),
+                        credits: item.credits,
+                        inHours: widget.record.attemptFor(item.courseCode)?.entry.isInCreditHours ?? false,
+                        grade: item.grade,
+                        cleared: true,
+                        semester: item.semester,
+                        note: switch (item.overflowFrom) {
+                          'DEL' => 'Extra discipline elective',
+                          null => null,
+                          final pool => 'From $pool',
+                        },
+                        onOpen: () => CourseScreen.open(context, item.courseCode),
+                      ),
+                    ],
                   ],
                 ),
-              ],
+              ),
           ],
         ),
       );
     }
 
-    final delCard = groupCard(
-      title: 'Discipline',
-      icon: Icons.school_outlined,
-      color: scheme.primary,
-      items: audit.delCourses,
-      units: audit.delUnitsCleared,
-      target: req?.delTargetLabel,
-    );
-    final huelCard = groupCard(
-      title: 'Humanities',
-      icon: Icons.library_books_outlined,
-      color: scheme.tertiary,
-      items: audit.huelCourses,
-      units: audit.huelUnitsCleared,
-      target: req?.huelTargetLabel,
-    );
-    final opelCard = groupCard(
-      title: 'Open',
-      icon: Icons.explore_outlined,
-      color: scheme.secondary,
-      items: audit.opelCourses,
-      units: audit.opelUnitsCleared,
-      target: req?.opelTargetLabel,
-    );
-
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppDesign.spacingSm,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Text(
-            'Electives completed',
-            style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
+        Text('Electives', style: text.titleMedium),
+        if (req == null)
+          Text('Elective targets unavailable', style: text.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          )),
         if (wide)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: _gap,
             children: [
-              Expanded(child: delCard),
-              Expanded(child: huelCard),
-              Expanded(child: opelCard),
+              for (final pool in ElectivePool.values)
+                Expanded(child: group(pool)),
             ],
           )
         else
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: _gap,
-            children: [delCard, huelCard, opelCard],
-          ),
+          for (final pool in ElectivePool.values) group(pool),
       ],
     );
   }
 
-  Widget _filters() {
+  Widget _filters(Iterable<AuditCourse> courses) {
     final audit = widget.audit;
     Widget chip(String label, int count, CoreStatus? status) => ChoiceChip(
       showCheckmark: false,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       label: Text('$label · $count'),
       selected: _only == status,
-      onSelected: (_) {
-        if (widget.onStatusFilterChanged != null) {
-          widget.onStatusFilterChanged!(status);
-        } else {
-          setState(() => _localOnly = status);
-        }
-      },
+      onSelected: (_) => _filter(status),
     );
     return Wrap(
       spacing: AppDesign.spacingSm,
       runSpacing: AppDesign.spacingSm,
       children: [
-        chip('All', audit.total, null),
-        for (final (status, count) in [
-          (CoreStatus.failed, audit.failed),
-          (CoreStatus.pending, audit.pending),
-          (CoreStatus.cleared, audit.cleared),
+        chip('All', courses.length, null),
+        for (final (status, label, count) in [
+          (CoreStatus.failed, 'Retake', audit.failed),
+          (CoreStatus.pending, 'To do', audit.pending),
+          (CoreStatus.cleared, 'Cleared', courses.where((c) => c.cleared).length),
         ])
-          if (count > 0 || _only == status) chip(_look(status).$3, count, status),
+          if (count > 0 || _only == status) chip(label, count, status),
       ],
     );
   }
@@ -979,11 +746,11 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                 ),
                 for (final (i, code) in report.criticalPath.indexed) ...[
                   if (i > 0)
-                    Icon(
+                    HoverNudge(child: Icon(
                       Icons.arrow_forward_rounded,
                       size: 14,
                       color: scheme.onSurfaceVariant,
-                    ),
+                    )),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                     decoration: BoxDecoration(
@@ -1003,25 +770,35 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
     );
   }
 
-  Widget _semesterCard(String semester, List<CoreRequirement> reqs) {
+  /// In line with the text of the rows, whose highlight reaches further out.
+  static Widget _inset(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AuditCourseRow.inset),
+    child: child,
+  );
+
+  Widget _semesterCard(String semester, List<AuditCourse> rows) {
     final text = Theme.of(context).textTheme;
-    final cleared = reqs.where((r) => r.status == CoreStatus.cleared).length;
-    final done = _look(CoreStatus.cleared).$2;
+    final cleared = rows.where((row) => row.cleared).length;
+    final visible = rows.where((row) => row.matches(_only)).toList();
+    final done = AuditCourseRow.clearedColor(Theme.of(context));
     return TabulrSurface(
-      padding: const EdgeInsets.all(AppDesign.spacingMd),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDesign.spacingMd - AuditCourseRow.inset,
+        vertical: AppDesign.spacingMd,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          _inset(Row(
             children: [
               Expanded(
                 child: Text(
-                  'Semester $semester',
+                  semester.startsWith('ST ') ? semester : 'Semester $semester',
                   style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               Text(
-                '$cleared/${reqs.length}',
+                '$cleared/${rows.length}',
                 style: AppDesign.tabular(
                   text.labelMedium!.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1029,64 +806,71 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
                 ),
               ),
             ],
-          ),
+          )),
           const SizedBox(height: AppDesign.spacingSm),
-          ClipRRect(
+          _inset(ClipRRect(
             borderRadius: AppDesign.chipBorderRadius(context),
             child: LinearProgressIndicator(
-              value: reqs.isEmpty ? 0 : cleared / reqs.length,
+              value: cleared / rows.length,
               minHeight: 5,
               backgroundColor: done.withValues(alpha: 0.15),
               color: done,
             ),
-          ),
+          )),
           const SizedBox(height: AppDesign.spacingSm),
-          for (final r in reqs)
-            if (_only == null || r.status == _only) _requirement(r),
+          for (final (i, row) in visible.indexed) ...[
+            if (i > 0)
+              _inset(
+                Divider(
+                  height: 1,
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+            _semesterRow(row),
+          ],
         ],
       ),
     );
   }
 
-  Widget _requirement(CoreRequirement r) {
-    final (icon, color, word) = _look(r.status);
-    // A cleared choice names the course taken; an open one lists them all.
-    final codes = r.clearedBy != null ? [r.clearedBy!] : r.slot.options;
-    final grade = codes
-        .map(widget.record.gradeFor)
-        .whereType<String>()
-        .firstOrNull;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        children: [
-          _badge(icon, color),
-          const SizedBox(width: AppDesign.spacingSm + 4),
-          Expanded(
-            child: Column(
+  String _title(String code, String fallback) {
+    final title = widget.titles[normalizeCourseCode(code)];
+    return title == null || title.isEmpty ? fallback : title;
+  }
+
+  Widget _planButton(CoreRequirement r) => IconButton(
+    tooltip: 'Plan ${r.slot.options.join(" / ")}',
+    icon: const Icon(Icons.playlist_add_rounded),
+    onPressed: () => planFromAudit(context, r.slot),
+  );
+
+  Widget _semesterRow(AuditCourse row) {
+    final course = row.entry;
+    final core = row.core;
+    final code = course?.courseCode ?? core?.clearedBy ?? core!.slot.options.first;
+    final key = normalizeCourseCode(code);
+    final needsPlan = core != null && core.status != CoreStatus.cleared;
+    return AuditCourseRow(
+      code: _pretty(code),
+      title: _title(code, course?.courseTitle ?? ''),
+      credits: course?.credits ?? widget.units[key],
+      inHours: course?.isInCreditHours ?? false,
+      grade: course?.grade,
+      pendingLabel: course == null ? 'To do' : 'Pending',
+      cleared: row.cleared,
+      category: core == null ? row.category : 'CDC',
+      onOpen: () => CourseScreen.open(context, code),
+      plan: needsPlan ? _planButton(core) : null,
+      alternatives: needsPlan && core.slot.isChoice
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final (i, code) in codes.indexed)
-                  _course(code, prefix: i > 0 ? 'or ' : ''),
+                for (final option in core.slot.options)
+                  if (normalizeCourseCode(option) != key)
+                    _course(option, prefix: 'or '),
               ],
-            ),
-          ),
-          if (r.status != CoreStatus.cleared)
-            IconButton(
-              tooltip: 'Plan ${codes.join(" / ")}',
-              icon: const Icon(Icons.playlist_add_rounded),
-              onPressed: () => planFromAudit(context, r.slot),
-            ),
-          const SizedBox(width: AppDesign.spacingSm),
-          Text(
-            grade == null ? word : '$word · $grade',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 

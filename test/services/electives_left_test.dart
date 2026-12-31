@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/elective_pool.dart';
 import 'package:timetable_maker/models/elective_requirements.dart';
-import 'package:timetable_maker/services/core/degree_audit_loader.dart';
+import 'package:timetable_maker/services/core/elective_progress.dart';
 import 'package:timetable_maker/services/core/degree_auditor.dart';
 import 'package:timetable_maker/utils/calendar_period.dart';
 
@@ -17,16 +17,14 @@ void main() {
 
   test('says what is left, and when nothing is', () {
     const none = DegreeAudit(requirements: []);
-    expect(
-      electivesLeft(ElectivePool.discipline, none, single),
-      'Your degree still needs at least 4 more courses and 12 more units of these.',
-    );
-    // Three courses done but too few units still leaves something to take.
+    final discipline = ElectiveProgress(ElectivePool.discipline, none, single);
+    expect(discipline.coursesLeft, 4);
+    expect(discipline.unitsLeft, 12);
     const huels = DegreeAudit(requirements: [], clearedHuels: 3);
-    expect(
-      electivesLeft(ElectivePool.humanities, huels, single),
-      'Your degree still needs 8 more units of these.',
-    );
+    final humanities = ElectiveProgress(ElectivePool.humanities, huels, single);
+    expect(humanities.coursesLeft, 0);
+    expect(humanities.unitsLeft, 8);
+    expect(humanities.met, isFalse);
     const dual = ElectiveRequirement(
       huelUnitsMin: 8,
       huelCoursesMin: 3,
@@ -35,10 +33,10 @@ void main() {
       opelUnitsMin: 0,
       isDual: true,
     );
-    expect(
-      electivesLeft(ElectivePool.open, none, dual),
-      'Your degree needs no extra ones of these.',
-    );
+    final open = ElectiveProgress(ElectivePool.open, none, dual);
+    expect(open.optional, isTrue);
+    expect(open.fraction, isNull);
+    expect(ElectiveProgress(ElectivePool.open, none, null).optional, isFalse);
   });
 
   test('old cancelled weeks are dropped, junk too', () {

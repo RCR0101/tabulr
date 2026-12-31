@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../../models/cgpa_data.dart';
 
 /// SGPA bars with the CGPA as a line, on one 0-10 scale. [targetCgpa] adds a
@@ -57,35 +59,76 @@ class _CgpaTrajectoryChartState extends State<CgpaTrajectoryChart> {
       );
     }
     final p = widget.points[_index];
+    void step(int by) => setState(() {
+      _selected = (_index + by).clamp(0, widget.points.length - 1);
+    });
     final muted = scheme.onSurface.withValues(alpha: 0.7);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // The readable values: text inks, never the series colours.
-        Text.rich(
-          TextSpan(
+        CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () => step(-1),
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () => step(1),
+          },
+          child: Row(
             children: [
-              TextSpan(
-                text: p.semester,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+              IconButton(
+                tooltip: 'Previous semester',
+                onPressed: _index > 0 ? () => step(-1) : null,
+                icon: const Icon(Icons.chevron_left),
               ),
-              TextSpan(text: '  SGPA ', style: TextStyle(color: muted)),
-              TextSpan(
-                text: p.sgpa.toStringAsFixed(2),
-                style: const TextStyle(fontWeight: FontWeight.w600),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  excludeSemantics: true,
+                  label:
+                      '${p.semester}, SGPA ${p.sgpa.toStringAsFixed(2)}, CGPA ${p.cumulativeCgpa.toStringAsFixed(2)}, ${p.credits.toStringAsFixed(0)} ${widget.unit}',
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: p.semester,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        TextSpan(
+                          text: '  SGPA ',
+                          style: TextStyle(color: muted),
+                        ),
+                        TextSpan(
+                          text: p.sgpa.toStringAsFixed(2),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        TextSpan(
+                          text: '  ·  CGPA ',
+                          style: TextStyle(color: muted),
+                        ),
+                        TextSpan(
+                          text: p.cumulativeCgpa.toStringAsFixed(2),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        TextSpan(
+                          text:
+                              '  ·  ${p.credits.toStringAsFixed(0)} ${widget.unit}',
+                          style: TextStyle(color: muted),
+                        ),
+                      ],
+                    ),
+                    style: text.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ),
-              TextSpan(text: '  ·  CGPA ', style: TextStyle(color: muted)),
-              TextSpan(
-                text: p.cumulativeCgpa.toStringAsFixed(2),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              TextSpan(
-                text: '  ·  ${p.credits.toStringAsFixed(0)} ${widget.unit}',
-                style: TextStyle(color: muted),
+              IconButton(
+                tooltip: 'Next semester',
+                onPressed: _index < widget.points.length - 1
+                    ? () => step(1)
+                    : null,
+                icon: const Icon(Icons.chevron_right),
               ),
             ],
           ),
-          style: text.bodyMedium,
         ),
         const SizedBox(height: 8),
         LayoutBuilder(

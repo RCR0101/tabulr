@@ -265,14 +265,16 @@ void main() {
     await capturePreview(tester, 'semester_plan_complete');
     await tester.tap(find.text('Graduation outlook'));
     await tester.pumpAndSettle();
-    expect(find.text('32 passed · 0 planned'), findsOneWidget);
+    expect(find.textContaining('0 planned'), findsNothing);
+    expect(find.text('Elective targets unavailable'), findsOneWidget);
   });
 
   testWidgets('empty plan on a small phone', (tester) async {
     await show(tester, [[], [], [], []], width: 320);
     await capturePreview(tester, 'semester_plan_empty');
     await tester.tap(find.byTooltip('Add course to semester 2'));
-    await tester.tap(find.byTooltip('Add semester'));
+    await tester.ensureVisible(find.text('Add semester'));
+    await tester.tap(find.text('Add semester'));
     await tester.tap(find.byTooltip('Remove empty semester'));
     expect(events, ['add 1', 'add term', 'remove term']);
   });

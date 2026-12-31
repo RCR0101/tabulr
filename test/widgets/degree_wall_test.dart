@@ -13,6 +13,41 @@ void main() {
         clearedBy: status == CoreStatus.cleared ? code : null,
       );
 
+  testWidgets('a narrow wall shows two readable terms at a time', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 280,
+              child: DegreeWall(
+                audit: DegreeAudit(
+                  requirements: [
+                    for (var i = 0; i < 8; i++)
+                      course(
+                        '${i ~/ 2 + 1}-${i % 2 + 1}',
+                        'CS F21$i',
+                        CoreStatus.pending,
+                      ),
+                  ],
+                ),
+                needs: const {},
+                current: const {},
+                onOpenCourse: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('CS F210'), findsOneWidget);
+    expect(find.text('CS F212'), findsNothing);
+    await t.tap(find.byTooltip('Next semesters'));
+    await t.pumpAndSettle();
+    expect(find.text('CS F212'), findsOneWidget);
+    expect(find.text('CS F210'), findsNothing);
+  });
+
   testWidgets('a tap says what a course needs and opens up', (tester) async {
     String? opened;
     await tester.pumpWidget(

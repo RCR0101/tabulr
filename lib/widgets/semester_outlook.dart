@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import '../models/elective_pool.dart';
+import 'common/app_notice.dart';
+import 'elective_progress_summary.dart';
+import 'requirement_status.dart';
 import '../services/core/degree_audit_loader.dart';
 import '../services/core/degree_auditor.dart';
 import '../utils/area_accent.dart';
@@ -22,6 +24,9 @@ class SemesterOutlook extends StatelessWidget {
     final completed =
         projected.total > 0 && data.audit.cleared == projected.total;
     final accent = AreaAccent.of(context);
+    final planned = projected.cleared - data.audit.cleared;
+    final remaining = projected.total - projected.cleared;
+    final scheme = Theme.of(context).colorScheme;
     final count = '${projected.cleared}/${projected.total}';
     return ExpansionTile(
       tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -53,7 +58,7 @@ class SemesterOutlook extends StatelessWidget {
       subtitle: Text(
         [
           if (projected.total > 0)
-            completed ? '$count cores passed' : '$count cores projected'
+            planned == 0 ? '$count cores passed' : '$count cores projected'
           else
             'Core targets unavailable',
           if (checks > 0) '$checks to check',
@@ -65,28 +70,67 @@ class SemesterOutlook extends StatelessWidget {
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '${data.audit.cleared} passed · ${projected.cleared - data.audit.cleared} planned',
-        ),
+        const Divider(height: 1),
+        const SizedBox(height: 14),
+        if (!completed && projected.total > 0) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (data.audit.cleared > 0)
+                RequirementBadge(
+                  '${data.audit.cleared} passed',
+                  state: RequirementState.met,
+                ),
+              if (planned > 0)
+                RequirementBadge(
+                  '$planned planned',
+                  state: RequirementState.planned,
+                ),
+              if (remaining > 0)
+                RequirementBadge(
+                  '$remaining unplanned',
+                  state: RequirementState.remaining,
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
         if (req != null)
-          for (final pool in ElectivePool.values)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
+          ElectiveProgressGroup(
+            audit: projected,
+            actual: data.audit,
+            compare: data.audit,
+            requirements: req,
+          )
+        else
+          const AppNotice.inline('Elective targets unavailable'),
+        if (unknown) ...[
+          const SizedBox(height: 12),
+          const AppNotice(
+            'Some credits cannot be projected. Check your degree audit.',
+            tone: NoticeTone.warning,
+          ),
+        ],
+        const SizedBox(height: 14),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.info_outline_rounded,
+              size: 16,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 7),
+            Expanded(
               child: Text(
-                '${pool.short} · ${electivesLeft(pool, projected, req)}',
+                'Projections assume you pass planned courses. Confirm prerequisites, CGPA, PS or thesis and graduation eligibility with your department.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
-        if (req == null) const Text('Elective targets unavailable'),
-        if (projected.pending + projected.failed > 0)
-          Text("${projected.pending + projected.failed} cores still unplanned"),
-        if (unknown)
-          const Text(
-            'Some credits cannot be projected. Check your degree audit.',
-          ),
-        const SizedBox(height: 6),
-        Text(
-          'Assumes planned courses pass. Verify prerequisites, CGPA, PS or thesis and final eligibility with your department.',
-          style: Theme.of(context).textTheme.bodySmall,
+          ],
         ),
       ],
     );

@@ -31,6 +31,40 @@ class AutoLoadCDCResult {
     this.chosen = const {},
     this.batch,
   });
+
+  /// The profile's degree and semester, or null when the student still has
+  /// something to answer: a gap in the profile, a semester not on offer, or a
+  /// choice between core courses.
+  static Future<AutoLoadCDCResult?> fromProfile(List<String> semesters) async {
+    try {
+      final profile = await ProfileService().load();
+      final branch = profile.primaryBranch, semester = profile.currentSemester;
+      final names = constants.branchCodeToName;
+      if (!names.containsKey(branch) || !semesters.contains(semester)) {
+        return null;
+      }
+      final second = profile.secondaryBranch;
+      final result = AutoLoadCDCResult(
+        primaryBranch: branch!,
+        secondaryBranch:
+            names.containsKey(second) && second != branch ? second : null,
+        semester: semester!,
+        batch: clampedStudentBatch(),
+      );
+      final slots = await BranchStructureService()
+          .getCoreCourseSlots(
+            result.semester,
+            result.primaryBranch,
+            null,
+            result.secondaryBranch,
+            batch: result.batch,
+          )
+          .timeout(AppDurations.shortNetworkTimeout);
+      return slots.any((slot) => slot.isChoice) ? null : result;
+    } catch (_) {
+      return null; // The form asks instead.
+    }
+  }
 }
 
 /// Reusable branch and semester picker used inline and inside a dialog.
@@ -244,7 +278,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
             onTap: _back,
           ),
           AppButton(
-            label: _choices == null ? 'Add courses' : 'Use choices',
+            label: _choices == null ? widget.actionLabel : 'Use choices',
             isLoading: _resolving,
             onTap: _canAdvance ? _advance : null,
           ),
@@ -377,7 +411,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
           items: [
             const DropdownMenuItem<String?>(
               value: null,
-              child: Text('None - single degree'),
+              child: Text('Single degree'),
             ),
             for (final branch in _branches.where(
               (item) => item != _selectedBranch,
@@ -457,15 +491,19 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.dialogTitle == null) ...[
-          Text(
-            'Choose your degree and semester to add its compulsory courses.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            if (wide)
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: branch), const SizedBox(width: 16), Expanded(child: semester),
+              ])
+            else ...[branch, const SizedBox(height: 16), semester],
+            const SizedBox(height: 8),
+            ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+              title: const Text('Second branch and joining year'),
+              subtitle: Text('${_selectedSecondaryBranch ?? "Single degree"} · ${joinedLabel(_selectedBatch)}'),
+              children: [secondary, const SizedBox(height: 16), batch],
             ),
-          ),
-          const SizedBox(height: 20),
-          ],
-          if (wide) ...[
+          ] else if (wide) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -601,17 +639,20 @@ class AutoLoadCDCDialog extends StatelessWidget {
   const AutoLoadCDCDialog({
     super.key,
     this.title = 'Add compulsory courses',
+    this.actionLabel = 'Add courses',
     this.semesters,
     this.initialValue,
   });
 
   final String title;
+  final String actionLabel;
   final List<String>? semesters;
   final AutoLoadCDCResult? initialValue;
 
   @override
   Widget build(BuildContext context) => AutoLoadCDCSelector(
     dialogTitle: title,
+    actionLabel: actionLabel,
     semesters: semesters,
     initialValue: initialValue,
     onCancel: () => Navigator.pop(context),

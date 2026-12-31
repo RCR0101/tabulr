@@ -115,10 +115,13 @@ class _SemesterPlanBoardState extends State<SemesterPlanBoard> {
               spacing: 16,
               runSpacing: 4,
               children: [
-                TextButton.icon(
+                // Pulled left, so the name stays in line with what is below.
+                Transform.translate(
+                  offset: const Offset(-10, 0),
+                  child: TextButton.icon(
                   onPressed: widget.onChoosePlan,
                   style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     foregroundColor: Theme.of(context).colorScheme.onSurface,
                     textStyle: Theme.of(context).textTheme.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.bold),
@@ -126,6 +129,7 @@ class _SemesterPlanBoardState extends State<SemesterPlanBoard> {
                   iconAlignment: IconAlignment.end,
                   icon: const Icon(Icons.keyboard_arrow_down_rounded),
                   label: Text(widget.planName, overflow: TextOverflow.ellipsis),
+                ),
                 ),
                 widget.syncStatus,
               ],
@@ -210,30 +214,6 @@ class _SemesterPlanBoardState extends State<SemesterPlanBoard> {
                       ),
                   ],
                 ),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (terms.length > 1 && terms.last.isEmpty)
-                      IconButton(
-                        tooltip: 'Remove empty semester',
-                        onPressed: widget.onRemoveSemester,
-                        icon: const Icon(Icons.remove_circle_outline, size: 19),
-                      ),
-                    if (MediaQuery.sizeOf(context).width < 400 ||
-                        MediaQuery.textScalerOf(context).scale(14) > 18)
-                      IconButton.filledTonal(
-                        tooltip: 'Add semester',
-                        icon: const Icon(Icons.add_rounded, size: 20),
-                        onPressed: widget.onAddSemester,
-                      )
-                    else
-                      TextButton.icon(
-                        onPressed: widget.onAddSemester,
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Add semester'),
-                      ),
-                  ],
-                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -285,6 +265,23 @@ class _SemesterPlanBoardState extends State<SemesterPlanBoard> {
                   );
                 },
               ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (terms.length > 1 && terms.last.isEmpty)
+                  IconButton(
+                    tooltip: 'Remove empty semester',
+                    onPressed: widget.onRemoveSemester,
+                    icon: const Icon(Icons.remove_circle_outline, size: 19),
+                  ),
+                TextButton.icon(
+                  onPressed: widget.onAddSemester,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add semester'),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             Text(
               'Assumes earlier courses are passed. Offerings and eligibility can change.',

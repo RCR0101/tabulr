@@ -7,6 +7,7 @@ import 'package:timetable_maker/screens/elective_finder_screen.dart';
 import 'package:timetable_maker/screens/elective_shortlist_screen.dart';
 import 'package:timetable_maker/services/core/elective_fit.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 
 import '../helpers/preview_harness.dart';
 import '../helpers/test_data.dart';
@@ -99,8 +100,9 @@ void main() {
 
     await tester.tap(find.text('Only from my shortlist'));
     await tester.pumpAndSettle();
-    expect(find.text('No DEL fits your week.'), findsOneWidget);
-    await tester.tap(find.byTooltip('Fewer DELs'));
+    expect(find.text('No DEL courses are on your shortlist this semester.'), findsOneWidget);
+    expect(find.text('Search all'), findsOneWidget);
+    await tester.tap(find.text('Set DEL to 0'));
     await tester.pumpAndSettle();
     expect(find.text('1 week to choose from'), findsOneWidget);
   });
@@ -118,6 +120,38 @@ void main() {
     expect(removed, 'HSS F235');
     expect(find.text('Introductory Philosophy'), findsNothing);
   });
+
+  testWidgets(
+    'narrow shortlist swaps a course and keeps both criteria visible at large type',
+    (t) async {
+      usePreviewSurface(t, const Size(640, 1560));
+      await t.pumpWidget(
+        host(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 780),
+              textScaler: TextScaler.linear(1.4),
+            ),
+            child: shortlist(),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Your week'), findsOneWidget);
+      expect(find.text('Fits'), findsNWidgets(2));
+      await t.tap(find.byType(AppDropdown<Course>).first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('HSS F235').last);
+      await t.pumpAndSettle();
+      expect(find.text('Introductory Philosophy'), findsOneWidget);
+      expect(find.text('Linguistics'), findsOneWidget);
+      expect(
+        find.text('Its only lecture clashes with every lecture of CS F212'),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
 
   for (final (name, brightness) in previewBrightnesses) {
     for (final (kind, size) in [

@@ -39,6 +39,55 @@ import '../services/data/minor_service.dart';
 
 class SemesterPlanScreen extends StatelessWidget {
   const SemesterPlanScreen({super.key});
+
+  static Future<bool> confirmPreviewCopy(BuildContext context) =>
+      AppDialog.confirm(
+        context: context,
+        title: 'Plan changed',
+        message:
+            'Keep your preview as a separate plan to preserve the newer edits?',
+        confirmLabel: 'Save as new',
+      );
+
+  static Future<CdcSlot?> chooseRequirement(
+    BuildContext context,
+    List<CoreRequirement> options, {
+    required Map<String, CourseMasterEntry> courses,
+    required int? Function(CoreRequirement) due,
+  }) => AppDialog.adaptive<CdcSlot>(
+    context: context,
+    title: 'Compulsory courses to plan',
+    subtitle:
+        'Retakes and earlier requirements come first. Pick a course to see possible semesters.',
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final r in options)
+          ListTile(
+            title: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [for (final code in r.slot.options) Text(code)],
+            ),
+            subtitle: Text(
+              [
+                if (r.status == CoreStatus.failed) 'Retake',
+                'Semester ${r.semester}',
+                if ((due(r) ?? 0) < 0) 'Earlier requirement',
+                if (r.slot.options.length > 1)
+                  'Choose one'
+                else if (courses[normalizeCourseCode(r.slot.options.first)]
+                    case final c?)
+                  c.title,
+              ].join(' · '),
+            ),
+            trailing: const Icon(Icons.add),
+            onTap: () => Navigator.pop(context, r.slot),
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => StreamBuilder(
     stream: CampusService.campusChangeStream,
@@ -59,7 +108,8 @@ class _SemesterPlanState extends State<_CampusPlan> with WatchStudentFeatures {
   final courses = <String, CourseMasterEntry>{};
   final offered = <String, String>{};
   LoadedDegreeAudit? _loadedAudit;
-  LoadedDegreeAudit? get audit => StudentFeature.audit.enabled ? _loadedAudit : null;
+  LoadedDegreeAudit? get audit =>
+      StudentFeature.audit.enabled ? _loadedAudit : null;
   AcademicRecord record = AcademicRecord.empty;
   List<CoursePrerequisites>? prereqs;
   bool loading = true;
@@ -133,9 +183,10 @@ class _SemesterPlanState extends State<_CampusPlan> with WatchStudentFeatures {
     final source = plan;
     final batch = currentStudentBatch();
     final campus = CampusService.campusId;
-    final minors = MinorService().getMinors().then(
-      (all) => all.where((m) => m.offeredAt(campus)).toList(),
-    ).catchError((_) => <MinorProgramme>[]);
+    final minors = MinorService()
+        .getMinors()
+        .then((all) => all.where((m) => m.offeredAt(campus)).toList())
+        .catchError((_) => <MinorProgramme>[]);
     final result = await Navigator.push(
       context,
       MaterialPageRoute<ScenarioResult>(
@@ -166,13 +217,7 @@ class _SemesterPlanState extends State<_CampusPlan> with WatchStudentFeatures {
     }
     if (source.key != plan.key ||
         !listEquals(SemesterPlan.pack(original), SemesterPlan.pack(terms))) {
-      final save = await AppDialog.confirm(
-        context: context,
-        title: 'Plan changed',
-        message:
-            'Keep your preview as a separate plan to preserve the newer edits?',
-        confirmLabel: 'Save as new',
-      );
+      final save = await SemesterPlanScreen.confirmPreviewCopy(context);
       if (!mounted || !save) return;
       final copy = await saveSemesterCopy(
         store,
@@ -281,32 +326,11 @@ class _SemesterPlanState extends State<_CampusPlan> with WatchStudentFeatures {
     int priority(CoreRequirement r) =>
         r.status == CoreStatus.failed ? -100 : _due(r) ?? 0;
     options.sort((a, b) => priority(a).compareTo(priority(b)));
-    final slot = await AppDialog.adaptive<CdcSlot>(
-      context: context,
-      title: 'Compulsory courses to plan',
-      subtitle:
-          'Retakes and earlier requirements come first. Pick a course to see possible semesters.',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final r in options)
-            ListTile(
-              title: Text(r.slot.options.join(' / ')),
-              subtitle: Text(
-                [
-                  if (r.status == CoreStatus.failed) 'Retake',
-                  'Semester ${r.semester}',
-                  if ((_due(r) ?? 0) < 0) 'Earlier requirement',
-                  if (courses[normalizeCourseCode(r.slot.options.first)]
-                      case final c?)
-                    c.title,
-                ].join(' · '),
-              ),
-              trailing: const Icon(Icons.add),
-              onTap: () => Navigator.pop(context, r.slot),
-            ),
-        ],
-      ),
+    final slot = await SemesterPlanScreen.chooseRequirement(
+      context,
+      options,
+      courses: courses,
+      due: _due,
     );
     if (slot != null && mounted) await planCore(slot);
   }

@@ -1,4 +1,5 @@
 import '../../models/course.dart';
+import '../../utils/course_code.dart';
 import '../ui/secure_logger.dart';
 import 'branch_structure_service.dart';
 
@@ -15,13 +16,13 @@ class HumanitiesElectivesService {
       final huelCodes = <String>{};
       for (final branch in branches) {
         final huels = await _branchService.getHUELs(branch);
-        huelCodes.addAll(huels);
+        huelCodes.addAll(huels.map(normalizeCourseCode));
       }
 
       SecureLogger.debug('HUEL', 'Found ${huelCodes.length} unique HUEL course codes');
 
       final result = availableCourses
-          .where((c) => huelCodes.contains(c.courseCode))
+          .where((c) => huelCodes.contains(normalizeCourseCode(c.courseCode)))
           .toList();
 
       SecureLogger.debug('HUEL', 'Found ${result.length} available HUEL courses');
@@ -42,7 +43,9 @@ class HumanitiesElectivesService {
       ...await _branchService.getHUELs(primaryBranch),
       if (secondaryBranch != null)
         ...await _branchService.getHUELs(secondaryBranch),
-    };
-    return availableCourses.where((c) => codes.contains(c.courseCode)).toList();
+    }.map(normalizeCourseCode).toSet();
+    return availableCourses
+        .where((c) => codes.contains(normalizeCourseCode(c.courseCode)))
+        .toList();
   }
 }

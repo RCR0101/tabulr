@@ -1,3 +1,4 @@
+import '../../utils/course_utils.dart' show wholeOrDecimal;
 import 'package:flutter/material.dart';
 
 import '../../constants/app_constants.dart';
@@ -25,6 +26,8 @@ class GradePlanTab extends StatefulWidget {
   /// Shown when the target is out of reach here.
   final Widget? elsewhere;
 
+  static bool allGraded(CGPAData data) => _GradePlanTabState.allGraded(data);
+
   @override
   State<GradePlanTab> createState() => _GradePlanTabState();
 }
@@ -51,11 +54,21 @@ class _GradePlanTabState extends State<GradePlanTab>
   static List<CourseEntry> _plannable(SemesterData semester) => [
     for (final c in semester.courses)
       if (c.courseType == CourseType.normal &&
-          (_awaitingReports.contains(c.grade) || c.grade == null || GradeConstants.isLetterGrade(c.grade)))
+          (_awaitingReports.contains(c.grade) ||
+              c.grade == null ||
+              GradeConstants.isLetterGrade(c.grade)))
         c,
   ];
 
   static const _awaitingReports = {'', 'I', 'GA'};
+
+  /// Whether every semester on record already has its grades, which leaves this
+  /// tab nothing ahead to plan.
+  static bool allGraded(CGPAData data) {
+    final semesters = data.semesters.values.map(_plannable);
+    return semesters.any((s) => s.isNotEmpty) &&
+        !semesters.any((s) => s.any(_awaiting));
+  }
 
   static bool _awaiting(CourseEntry c) =>
       !GradeConstants.isLetterGrade(c.grade);
@@ -114,15 +127,18 @@ class _GradePlanTabState extends State<GradePlanTab>
       final fixed = _fixed[c.courseCode];
       credits += c.credits;
       gradePoints +=
-          c.credits * (fixed == null ? points : GradeConstants.pointsFor(fixed));
+          c.credits *
+          (fixed == null ? points : GradeConstants.pointsFor(fixed));
     }
     return credits > 0 ? gradePoints / credits : 0;
   }
 
   /// What this semester can still produce, in the two decimals a CGPA is
   /// quoted in.
-  double get _lowest => (_cgpaAt(GradeConstants.points.last) * 100).round() / 100;
-  double get _highest => (_cgpaAt(GradeConstants.points.first) * 100).round() / 100;
+  double get _lowest =>
+      (_cgpaAt(GradeConstants.points.last) * 100).round() / 100;
+  double get _highest =>
+      (_cgpaAt(GradeConstants.points.first) * 100).round() / 100;
 
   bool get _outOfReach => widget.target > _highest + 1e-6;
 
@@ -167,41 +183,41 @@ class _GradePlanTabState extends State<GradePlanTab>
       );
     }
     return LayoutBuilder(
-                builder: (context, box) {
-                  final wide = box.maxWidth >= 900;
-                  final courses = _buildCourses();
-                  final options = _buildOptions();
-                  return SingleChildScrollView(
-                    padding: EdgeInsets.all(wide ? 24 : 16),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1200),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildTarget(),
-                            const SizedBox(height: 16),
-                            if (wide)
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(flex: 3, child: courses),
-                                  const SizedBox(width: 16),
-                                  Expanded(flex: 2, child: options),
-                                ],
-                              )
-                            else ...[
-                              courses,
-                              const SizedBox(height: 16),
-                              options,
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              );
+      builder: (context, box) {
+        final wide = box.maxWidth >= 900;
+        final courses = _buildCourses();
+        final options = _buildOptions();
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(wide ? 24 : 16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildTarget(),
+                  const SizedBox(height: 16),
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: courses),
+                        const SizedBox(width: 16),
+                        Expanded(flex: 2, child: options),
+                      ],
+                    )
+                  else ...[
+                    courses,
+                    const SizedBox(height: 16),
+                    options,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildTarget() {
@@ -223,7 +239,9 @@ class _GradePlanTabState extends State<GradePlanTab>
     } else {
       final average = _solution.requiredSemesterAvg;
       final courses =
-          open.length == 1 ? 'your open course' : 'your ${open.length} open courses';
+          open.length == 1
+              ? 'your open course'
+              : 'your ${open.length} open courses';
       verdict =
           average <= GradeConstants.points.last
               ? 'Any pass in $courses gets you there.'
@@ -241,14 +259,14 @@ class _GradePlanTabState extends State<GradePlanTab>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               AppDropdown<String>(
-                  value: _semester,
-                  textStyle: theme.textTheme.titleMedium,
-                  items: [
-                    for (final e in _semesters)
-                      DropdownMenuItem(value: e.key, child: Text(e.key)),
-                  ],
-                  onChanged: (s) => setState(() => _load(s!)),
-                ),
+                value: _semester,
+                textStyle: theme.textTheme.titleMedium,
+                items: [
+                  for (final e in _semesters)
+                    DropdownMenuItem(value: e.key, child: Text(e.key)),
+                ],
+                onChanged: (s) => setState(() => _load(s!)),
+              ),
               Text(
                 without.credits > 0
                     ? 'CGPA without it: ${(without.gradePoints / without.credits).toStringAsFixed(2)}'
@@ -324,9 +342,12 @@ class _GradePlanTabState extends State<GradePlanTab>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(c.courseCode, style: theme.textTheme.titleSmall),
                             Text(
-                              '${c.courseTitle} · ${c.credits.toStringAsFixed(0)} '
+                              c.courseCode,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            Text(
+                              '${c.courseTitle} · ${wholeOrDecimal(c.credits)} '
                               '${c.isInCreditHours ? 'credit hours' : 'units'}',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
@@ -365,11 +386,16 @@ class _GradePlanTabState extends State<GradePlanTab>
       itemBuilder:
           (context) => [
             if (fixed)
-              const PopupMenuItem(value: '', child: Text('Let the planner decide')),
+              const PopupMenuItem(
+                value: '',
+                child: Text('Let the planner decide'),
+              ),
             for (final g in GradeConstants.normal)
               PopupMenuItem(
                 value: g,
-                child: Text('$g · ${GradeConstants.pointsFor(g).toInt()} points'),
+                child: Text(
+                  '$g · ${GradeConstants.pointsFor(g).toInt()} points',
+                ),
               ),
           ],
       child: Container(
@@ -428,7 +454,9 @@ class _GradePlanTabState extends State<GradePlanTab>
           for (final (i, o) in options.indexed)
             ListTile(
               selected: i == _option,
-              selectedTileColor: theme.colorScheme.primary.withValues(alpha: 0.08),
+              selectedTileColor: theme.colorScheme.primary.withValues(
+                alpha: 0.08,
+              ),
               onTap: () => setState(() => _option = i),
               leading: Icon(
                 i == _option
@@ -440,9 +468,26 @@ class _GradePlanTabState extends State<GradePlanTab>
                 [for (final c in open) o.grades[c.courseCode]].join('  '),
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              trailing: Text(
-                o.resultingCgpa.toStringAsFixed(2),
-                style: theme.textTheme.bodyMedium,
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Projected CGPA ${o.resultingCgpa.toStringAsFixed(2)}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  if (i == _option)
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [
+                        for (final c in open)
+                          Text(
+                            '${c.courseCode} · ${o.grades[c.courseCode]}',
+                            style: theme.textTheme.labelLarge,
+                          ),
+                      ],
+                    ),
+                ],
               ),
             ),
           const SizedBox(height: 10),

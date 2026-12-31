@@ -25,14 +25,16 @@ class CgpaTargetScreen extends StatefulWidget {
     super.key,
     required this.cgpaData,
     this.profileId,
-    this.initialTab = CgpaTargetTab.thisSemester,
+    this.initialTab,
   });
 
   final CGPAData cgpaData;
 
   /// Null for the student's own record. Each profile has its own target.
   final String? profileId;
-  final CgpaTargetTab initialTab;
+
+  /// Null opens on the semester being graded, or the next one if none is.
+  final CgpaTargetTab? initialTab;
 
   /// The target last set on this device, or null if none was.
   static Future<double?> savedTarget(String? profileId) async {
@@ -52,7 +54,12 @@ class _CgpaTargetScreenState extends State<CgpaTargetScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(
     length: CgpaTargetTab.values.length,
-    initialIndex: widget.initialTab.index,
+    initialIndex:
+        (widget.initialTab ??
+                (GradePlanTab.allGraded(widget.cgpaData)
+                    ? CgpaTargetTab.nextSemester
+                    : CgpaTargetTab.thisSemester))
+            .index,
     vsync: this,
   );
 
@@ -138,8 +145,7 @@ class _CgpaTargetScreenState extends State<CgpaTargetScreen>
                 : 'It is possible with:',
           ),
           for (final tab in others) link(tab.label, tab),
-          if (partial)
-            link('See what retakes could do', CgpaTargetTab.retakes),
+          if (partial) link('See what retakes could do', CgpaTargetTab.retakes),
         ],
       ),
     );
@@ -164,7 +170,13 @@ class _CgpaTargetScreenState extends State<CgpaTargetScreen>
       body: Column(
         children: [
           _targetBar(context),
+          if (!_valid)
+            Text(
+              'Showing results for ${_target.toStringAsFixed(2)}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           AppTabBar(
+            fitLabels: true,
             controller: _tabs,
             tabs: [for (final t in CgpaTargetTab.values) Tab(text: t.label)],
           ),
@@ -216,7 +228,10 @@ class _CgpaTargetScreenState extends State<CgpaTargetScreen>
                 context,
                 label: 'Target CGPA',
                 hint: 'e.g. 8.5',
-              ).copyWith(errorText: _valid ? null : 'Type a number up to 10'),
+              ).copyWith(
+                errorText: _valid ? null : 'Type a number up to 10',
+                errorMaxLines: 3,
+              ),
               onChanged: _onTyped,
             ),
           ),

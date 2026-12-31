@@ -37,7 +37,7 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     String? profile,
-    CgpaTargetTab tab = CgpaTargetTab.thisSemester,
+    CgpaTargetTab? tab = CgpaTargetTab.thisSemester,
     Size size = const Size(820, 1700),
     CGPAData? of,
   }) async {
@@ -108,6 +108,20 @@ void main() {
     expect(find.text('8.12'), findsWidgets);
   });
 
+  testWidgets('opens on next semester once every grade is in', (tester) async {
+    int tab() => tester.widget<TabBar>(find.byType(TabBar)).controller!.index;
+    await open(tester, tab: null); // 1-2 still has a course to grade
+    expect(tab(), CgpaTargetTab.thisSemester.index);
+    await open(
+      tester,
+      tab: null,
+      of: CGPAData(semesters: {'1-1': data.semesters['1-1']!}),
+    );
+    expect(tab(), CgpaTargetTab.nextSemester.index);
+    await open(tester, tab: null, of: CGPAData(semesters: const {}));
+    expect(tab(), CgpaTargetTab.thisSemester.index);
+  });
+
   testWidgets('a half-typed target keeps the last one and says what to type', (
     tester,
   ) async {
@@ -143,6 +157,10 @@ void main() {
       );
       expect(find.text('What each retake could do'), findsOneWidget);
       // One B to A out of ten courses.
+      expect(find.text('CGPA 8.20'), findsOneWidget);
+      await tester.ensureVisible(find.text('See all 10'));
+      await tester.tap(find.text('See all 10'));
+      await tester.pumpAndSettle();
       expect(find.text('CGPA 8.20'), findsNWidgets(10));
       await capturePreview(tester, 'cgpa_target_retakes_${target.toInt()}');
     }
