@@ -82,7 +82,7 @@ class _AppButtonState extends State<AppButton> {
                     const SizedBox(width: AppDesign.spacingSm),
                   ],
                   Flexible(
-                    child: Text(widget.label, overflow: TextOverflow.ellipsis),
+                    child: Text(widget.label, textAlign: TextAlign.center),
                   ),
                 ],
               ),

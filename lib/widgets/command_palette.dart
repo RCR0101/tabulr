@@ -13,6 +13,7 @@ import '../screens/electives_screen.dart' deferred as electives;
 import '../screens/minors_screen.dart' deferred as minors;
 import '../screens/person_screen.dart';
 import '../utils/datetime_utils.dart';
+import '../utils/course_search.dart' show courseMatches;
 import 'timetable_stats_panel.dart';
 import 'week_print.dart';
 import '../screens/course_screen.dart';
@@ -51,6 +52,7 @@ import 'take_lite.dart';
 part 'palette_search.dart';
 part 'palette_actions.dart';
 part 'palette_planning.dart';
+part 'palette_schedule.dart';
 part 'palette_entries.dart';
 part 'palette_results.dart';
 
@@ -302,13 +304,38 @@ class _CommandPaletteState extends State<CommandPalette> {
                 if (info.screen != null) info.screen!,
             };
 
+    String purpose(String? workspace, String label, String detail) {
+      if (workspace == null || workspace == label) return detail;
+      return '$workspace · $detail';
+    }
+
     nonRecentEntries.addAll([
       for (final destination in AppDestinations.visible)
         if (!linkedScreens.contains(destination.screen))
           CommandPaletteEntry(
             label: destination.label,
-            subtitle:
-                '${AppWorkspaces.contextForScreen(destination.screen)}: ${destination.description}',
+            subtitle: purpose(
+              AppWorkspaces.forScreen(destination.screen).label,
+              destination.label,
+              switch (destination.screen) {
+                DrawerScreen.timetables => 'Build and manage plans',
+                DrawerScreen.calendar => 'Classes, exams and events',
+                DrawerScreen.freeSlotFinder => 'Find shared free time',
+                DrawerScreen.cgpaCalculator => 'Plan your CGPA',
+                DrawerScreen.examSeating => 'Find exam rooms',
+                DrawerScreen.acadDrives => 'Course materials',
+                DrawerScreen.profChambers => 'Contacts and courses',
+                DrawerScreen.announcements => 'Class updates',
+                DrawerScreen.minors => 'Track minor progress',
+                DrawerScreen.faq => 'Academic rules',
+                DrawerScreen.bugReport => 'File and track reports',
+                DrawerScreen.admin => 'Manage Tabulr',
+              },
+            ),
+            keywords: [
+              AppWorkspaces.contextForScreen(destination.screen),
+              destination.description,
+            ],
             icon: destination.icon,
             category: CommandCategory.navigation,
             onSelect: () => widget.onNavigate(destination.screen),
@@ -321,10 +348,31 @@ class _CommandPaletteState extends State<CommandPalette> {
             info.isReachable)
           CommandPaletteEntry(
             label: info.label,
-            subtitle: [
-              AppWorkspaces.contextForTool(info.tool),
+            subtitle: purpose(
+              AppWorkspaces.forTool(info.tool)?.label,
+              info.label,
+              switch (info.tool) {
+                AppTool.semesterPlan => 'Plan credits and prerequisites',
+                AppTool.serviceStatus => 'Check access and updates',
+                AppTool.sampleTimetables => 'Browse sample plans',
+                AppTool.trimTimetable => 'Choose courses to drop',
+                AppTool.courseGuide => 'Courses by semester',
+                AppTool.courseCatalog => 'Offerings and sections',
+                AppTool.degreeAudit => 'Check remaining courses',
+                AppTool.electives => 'Explore electives',
+                AppTool.minors => 'Track minor progress',
+                AppTool.profChambers => 'Contacts and courses',
+                AppTool.compareTimetables => 'Compare plans',
+                AppTool.credits => 'The team behind Tabulr',
+                AppTool.guide => 'Help and shortcuts',
+                AppTool.profile => 'ID, branch and semester',
+              },
+            ),
+            keywords: [
+              if (AppWorkspaces.contextForTool(info.tool) case final name?)
+                name,
               info.description,
-            ].whereType<String>().join(': '),
+            ],
             icon: info.icon,
             category: CommandCategory.navigation,
             onSelect: () => info.pushOn(nav, widget.selectionLink),
@@ -361,14 +409,19 @@ class _CommandPaletteState extends State<CommandPalette> {
     final themeService = ThemeService();
     final themePreferences = ThemePreferencesController();
     for (final item in themeService.savedThemes) {
-      nonRecentEntries.add(CommandPaletteEntry(
-        id: 'custom-theme/${item.id}',
-        label: 'Theme: ${item.name}',
-        subtitle: themeService.activeCustom?.id == item.id ? 'Current theme' : 'Custom theme',
-        icon: AppTheme.custom.icon,
-        category: CommandCategory.action,
-        onSelect: () => themePreferences.applyCustom(item),
-      ));
+      nonRecentEntries.add(
+        CommandPaletteEntry(
+          id: 'custom-theme/${item.id}',
+          label: 'Theme: ${item.name}',
+          subtitle:
+              themeService.activeCustom?.id == item.id
+                  ? 'Current theme'
+                  : 'Custom theme',
+          icon: AppTheme.custom.icon,
+          category: CommandCategory.action,
+          onSelect: () => themePreferences.applyCustom(item),
+        ),
+      );
     }
     for (final theme in themeService.presets) {
       nonRecentEntries.add(
@@ -624,14 +677,13 @@ class _CommandPaletteState extends State<CommandPalette> {
     final byId = {for (final e in nonRecentEntries) e.identity: e};
     final saved = CommandPaletteActions._saved;
     if (CoursesMasterService().isLoaded) {
-      for (final id in saved.where(
-        (id) => id.startsWith('course/'),
-      )) {
+      for (final id in saved.where((id) => id.startsWith('course/'))) {
         final parts = id.split('/');
         if (parts.length < 3) continue;
         final term = switch (parts.last) {
           'requirements' => ' prereq',
           'papers' => ' pyq',
+          'notes' => ' notes',
           _ => '',
         };
         final matches = _matchingCourseEntries(
@@ -651,8 +703,12 @@ class _CommandPaletteState extends State<CommandPalette> {
   }
 
   CommandCategory _group(CommandPaletteEntry entry) {
-    if (_controller.text.trim().isNotEmpty || _scope != PaletteScope.all) return entry.category;
-    if (CommandPaletteActions._pins.contains(entry.identity)) return CommandCategory.pinned;
+    if (_controller.text.trim().isNotEmpty || _scope != PaletteScope.all) {
+      return entry.category;
+    }
+    if (CommandPaletteActions._pins.contains(entry.identity)) {
+      return CommandCategory.pinned;
+    }
     if (_viewedIds.contains(entry.identity)) return CommandCategory.viewed;
     if (_recentIds.contains(entry.identity)) return CommandCategory.recent;
     return entry.category;
@@ -705,6 +761,15 @@ class _CommandPaletteState extends State<CommandPalette> {
     if (!preserve && _scrollController.hasClients) _scrollController.jumpTo(0);
     final effectiveScope = _effectiveScope;
     final query = rawQuery.trim().replaceFirst(RegExp(r'^[>@?]\s*'), '');
+
+    if (effectiveScope == PaletteScope.all &&
+        const {'/', 'examples', 'commands'}.contains(query.toLowerCase())) {
+      setState(() {
+        _filtered = _examples();
+        _selectedIndex = 0;
+      });
+      return;
+    }
 
     final scopedEntries =
         _allEntries.where((e) => _matchesScope(e, effectiveScope)).toList();
@@ -769,6 +834,10 @@ class _CommandPaletteState extends State<CommandPalette> {
   void _selectCurrent() {
     if (_filtered.isEmpty) return;
     final entry = _filtered[_selectedIndex];
+    if (entry.category == CommandCategory.example) {
+      entry.onSelect();
+      return;
+    }
     // Ephemeral answers and repair actions depend on the current revision.
     if (entry.identity.startsWith('course/') ||
         _allEntries.any((e) => e.identity == entry.identity)) {
@@ -805,9 +874,25 @@ class _CommandPaletteState extends State<CommandPalette> {
 
   /// Known up front, so the scroll position and the scrollbar are exact instead
   /// of estimated from whichever rows happen to be built.
+  bool _wrapPreview(CommandPaletteEntry entry) =>
+      entry.preview != null &&
+      MediaQuery.sizeOf(context).width <
+          (entry.identity.startsWith('schedule/') ? 600 : 380) *
+              MediaQuery.textScalerOf(context).scale(1);
+
+  bool _wrapNavigation(CommandPaletteEntry entry) =>
+      entry.category == CommandCategory.navigation &&
+      MediaQuery.sizeOf(context).width <
+          620 * MediaQuery.textScalerOf(context).scale(1);
+
   double _rowExtent(int index) =>
       _headerExtent(index) +
       24 +
+      (_wrapPreview(_filtered[index])
+          ? MediaQuery.textScalerOf(context).scale(40)
+          : _wrapNavigation(_filtered[index])
+          ? MediaQuery.textScalerOf(context).scale(18)
+          : 0) +
       math.max(38, MediaQuery.textScalerOf(context).scale(38));
 
   void _ensureVisible({required bool animate}) {
@@ -964,8 +1049,11 @@ class _CommandPaletteState extends State<CommandPalette> {
           ),
         ),
         if (!compact)
-          IconButton(tooltip: 'Keyboard shortcuts', icon: const Icon(Icons.keyboard_outlined),
-            onPressed: () => CommandPaletteActions.shortcuts(context)),
+          IconButton(
+            tooltip: 'Keyboard shortcuts',
+            icon: const Icon(Icons.keyboard_outlined),
+            onPressed: () => CommandPaletteActions.shortcuts(context),
+          ),
         if (compact)
           PopupMenuButton<PaletteScope>(
             clipBehavior: Clip.antiAlias,
@@ -974,16 +1062,23 @@ class _CommandPaletteState extends State<CommandPalette> {
             position: PopupMenuPosition.under,
             menuPadding: const EdgeInsets.symmetric(vertical: 4),
             onSelected: _setScope,
-            itemBuilder: (_) => [
-              for (final scope in PaletteScope.values)
-                AppMenuChoice(value: scope, label: scope.label, selected: scope == _effectiveScope),
-            ],
+            itemBuilder:
+                (_) => [
+                  for (final scope in PaletteScope.values)
+                    AppMenuChoice(
+                      value: scope,
+                      label: scope.label,
+                      selected: scope == _effectiveScope,
+                    ),
+                ],
             child: SizedBox(
               height: 46,
               child: Row(
                 children: [
                   Text(
-                    _effectiveScope == PaletteScope.plansAndCourses ? 'Lookup' : _effectiveScope.label,
+                    _effectiveScope == PaletteScope.plansAndCourses
+                        ? 'Lookup'
+                        : _effectiveScope.label,
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
                   const Icon(Icons.expand_more, size: 18),
@@ -1048,6 +1143,9 @@ class _CommandPaletteState extends State<CommandPalette> {
             hintText:
                 widget.activePlan == null
                     ? 'Find a course or action'
+                    : MediaQuery.sizeOf(context).width <
+                        320 * MediaQuery.textScalerOf(context).scale(1)
+                    ? 'free thu 2pm'
                     : 'Try “free thu 2pm”',
             hintStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: scheme.onSurfaceVariant.withValues(alpha: 0.62),

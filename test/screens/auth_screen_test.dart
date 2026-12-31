@@ -76,6 +76,8 @@ void main() {
           signIn: () async => AuthSignInResult.signedIn,
           guest: () async {});
       expect(find.text('Sign in to open this timetable'), findsOneWidget);
+      expect(find.text('Explore without opening this link'), findsOneWidget);
+      expect(find.text('Continue to Tabulr'), findsNothing);
       expect(find.textContaining("Guest mode can't open"), findsOneWidget);
       expect(find.text('Sign in with Google'), findsOneWidget);
       expect(tester.takeException(), isNull);

@@ -30,6 +30,7 @@ class CommandPaletteEntry {
 }
 
 enum CommandCategory {
+  example('Try a search', Icons.lightbulb_outline_rounded),
   pinned('Pinned', Icons.push_pin),
   recent('Recent', Icons.history),
   viewed('Recently viewed courses', Icons.history_edu_rounded),

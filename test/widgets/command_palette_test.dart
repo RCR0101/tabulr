@@ -244,18 +244,19 @@ void main() {
           ),
         ),
       );
-      for (final query in ['dsa pyq', 'pyq dsa']) {
+      for (final query in ['dsa pyq', 'pyq dsa', 'notes dsa', 'csf211 notes']) {
+        final notes = query.contains('notes');
         await tester.tap(find.text('go'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField), query);
         await tester.pumpAndSettle();
-        expect(find.text('Past papers: CS F211'), findsOneWidget);
+        expect(find.text(notes ? 'Notes and resources · CS F211' : 'Past papers: CS F211'), findsOneWidget);
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pumpAndSettle();
         expect(went.single, DrawerScreen.acadDrives);
         expect(AcadDrivesScreen.requestedCourse.value, (
           code: 'CS F211',
-          papers: true,
+          papers: !notes,
         ));
         AcadDrivesScreen.requestedCourse.value = null;
         went.clear();

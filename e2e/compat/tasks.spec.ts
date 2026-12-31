@@ -36,6 +36,8 @@ async function editor(page: Page, user: string) {
   await seen(page, /^Course data was updated|Course data was updated/); // its notice has shown
   await page.waitForTimeout(6000); // and gone
 }
+/** Its buttons only show under the pointer. */
+const hover = async (page: Page, what: RegExp) => page.mouse.move(...await middle(page, what));
 async function type(page: Page, field: RegExp, text: string) {
   await tap(page, field);
   await page.waitForTimeout(400);
@@ -76,10 +78,11 @@ test('make, rename and delete timetables', async ({ page, browser, user }) => {
 test('add, replace and undo courses, then save', async ({ page, browser, user, isMobile }) => {
   test.skip(isMobile, 'the phone layout is covered by the registration journey');
   await editor(page, user);
+  await hover(page, /^CS F212 L1, /);
   await tap(page, /^Remove CS F212 L1$/);
   await seen(page, /^Save$/);
   await tap(page, /^Undo: Remove CS F212 L1/);
-  await seen(page, /^Remove CS F212 L1$/);
+  await seen(page, /^CS F212 L1, /);
   await tap(page, /^Redo: /);
   await seen(page, /^My Plan 1$/);
   await tap(page, /^Save$/);
@@ -133,7 +136,12 @@ test('a checkpoint is kept, and brings the old week back', async ({ page, user, 
 
 test('the calendar can be synced from its own page', async ({ page, user, isMobile }, info) => {
   await visit(page, '/calendar', user);
-  await tap(page, /^Sync to my calendar$/);
+  // On smaller windows Sync moves into the week menu after the plan loads.
+  const sync = /^Sync to my calendar$/;
+  if (!(await labels(page)).some(l => sync.test(l))) {
+    await tap(page, /^(Calendar|Week) options/);
+  }
+  await tap(page, sync);
   await seen(page, /^Rooms, timings, holidays/);
   // Google's phone app cannot add one, so an Android phone is told what to do instead.
   await seen(page, /^(Android|WhatsApp)$/.test(info.project.name) ? /^Send the link to a computer/ : /^Apple Calendar/);
@@ -398,7 +406,8 @@ test('exports: a picture, and the timetable itself', async ({ page, user, isMobi
     const file = await download;
     expect(file.suggestedFilename()).toMatch(name);
     expect(readFileSync(await file.path(), 'latin1')).toMatch(holds);
-    await tap(page, /^OK$/);
+    await seen(page, /^Export successful$/);
+    await tap(page, /^Done$/);
     await page.waitForTimeout(800);
   }
 });
@@ -408,13 +417,16 @@ test('two timetables are compared', async ({ page, user }) => {
     ...(await mine(user, 'timetables'))[0].timetableData, id: 't2', name: 'Plan B', selectedSections: [] } });
   await visit(page, '/compare', user);
   await seen(page, /Plan B/);
+  await tap(page, /^All week stats/);
   await seen(page, /Course load/);
 });
 
 test('free time is found, shared with a group and kept', async ({ page, browser, user }) => {
   await visit(page, '/free-slots', user);
-  await seen(page, /^When are you both free\?/);
+  await seen(page, /^Whose timetables\?/);
+  await tap(page, /^Add schedule$/);
   await seen(page, /^Add a friend$/);
+  await page.keyboard.press('Escape');
   await seen(page, /^Tue 9:00, busy$/);
   await tap(page, /^Mon 8:00, free$/);
   await seen(page, /^Mon 8:00, picked$/);
@@ -425,7 +437,10 @@ test('free time is found, shared with a group and kept', async ({ page, browser,
 test('the week shows its tip once, without getting any smaller', async ({ page, browser, user, isMobile }) => {
   await put(`users/${user}H/settings/preferences`, { userId: `${user}H`, completedTutorials: ['onboarding_skipped'], lastUpdated: '2026-12-24T00:00:00.000Z' });
   await editor(page, user);
-  if (!isMobile) await seen(page, /^Remove CS F212 L1$/); // only on classes with the room for it
+  if (!isMobile) {
+    await hover(page, /^CS F212 L1, /);
+    await seen(page, /^Remove CS F212 L1$/); // only on classes with the room for it
+  }
   await tap(page, /^Hide tip$/);
   await expect.poll(async () => (await labels(page)).some((l) => /^Hide tip$/.test(l))).toBe(false);
   await page.waitForTimeout(1500);

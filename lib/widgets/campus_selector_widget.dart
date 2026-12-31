@@ -40,7 +40,10 @@ class _CampusSelectorWidgetState extends State<CampusSelectorWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<Campus>(
+    // Its own Material: a bar's colour would hide the highlight.
+    return Material(
+      type: MaterialType.transparency,
+      child: PopupMenuButton<Campus>(
       clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.chipBorderRadius(context),
       position: PopupMenuPosition.under,
@@ -107,6 +110,7 @@ class _CampusSelectorWidgetState extends State<CampusSelectorWidget> {
           ],
         ),
       ),
+    ),
     );
   }
 }

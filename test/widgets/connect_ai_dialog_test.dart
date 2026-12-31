@@ -98,6 +98,8 @@ void main() {
 
   testWidgets('an example question is copied with one tap', (tester) async {
     await pump(tester);
+    expect(find.text(ConnectAi.examples.first),findsNothing);
+    await tapOn(tester, find.text('Try asking'));
     await tapOn(tester, find.text(ConnectAi.examples.first));
     expect(copied, [ConnectAi.examples.first]);
     await tester.pump(const Duration(seconds: 10)); // the toast

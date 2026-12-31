@@ -59,7 +59,11 @@ class TabulrSurface extends StatelessWidget {
           ? content
           : Semantics(
               button: true,
-              child: InkWell(onTap: onTap, child: content),
+              child: InkWell(
+                onTap: onTap,
+                hoverDuration: AppDesign.motionFast,
+                child: content,
+              ),
             ),
     );
 

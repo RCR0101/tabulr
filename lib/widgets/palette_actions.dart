@@ -108,6 +108,7 @@ class CommandPaletteActions {
                         ('@', 'Plans and courses'),
                         ('>', 'Actions'),
                         ('?', 'Guides in the palette'),
+                        ('/', 'Try examples inside the palette'),
                         ('Tab', 'Cycle search scopes'),
                         ('↑ ↓', 'Move through results'),
                         ('Enter', 'Run selection'),

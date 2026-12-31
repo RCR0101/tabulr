@@ -51,6 +51,11 @@ extension _PaletteResults on _CommandPaletteState {
                   context,
                 ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
+              TextButton.icon(
+                icon: const Icon(Icons.lightbulb_outline_rounded, size: 18),
+                label: const Text('Try search examples'),
+                onPressed: () => _tryQuery('examples'),
+              ),
             ],
           ),
         ),
@@ -214,7 +219,7 @@ extension _PaletteResults on _CommandPaletteState {
                                         children: [
                                           Text(
                                             entry.label,
-                                            maxLines: 1,
+                                            maxLines: _wrapPreview(entry) ? 2 : 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: Theme.of(
                                               context,
@@ -227,7 +232,10 @@ extension _PaletteResults on _CommandPaletteState {
                                             const SizedBox(height: 1),
                                             Text(
                                               entry.subtitle!,
-                                              maxLines: 1,
+                                              maxLines:
+                                                  _wrapNavigation(entry) || _wrapPreview(entry)
+                                                      ? 2
+                                                      : 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: Theme.of(
                                                 context,
@@ -241,13 +249,23 @@ extension _PaletteResults on _CommandPaletteState {
                                     ),
                                     if (CommandPaletteActions.canPin(entry))
                                       IconButton(
-                                        tooltip: CommandPaletteActions._pins.contains(entry.identity)
-                                            ? 'Unpin ${entry.label}' : 'Pin ${entry.label}',
+                                        tooltip:
+                                            CommandPaletteActions._pins
+                                                    .contains(entry.identity)
+                                                ? 'Unpin ${entry.label}'
+                                                : 'Pin ${entry.label}',
                                         iconSize: 17,
-                                        icon: Icon(CommandPaletteActions._pins.contains(entry.identity)
-                                            ? Icons.push_pin : Icons.push_pin_outlined),
+                                        icon: Icon(
+                                          CommandPaletteActions._pins.contains(
+                                                entry.identity,
+                                              )
+                                              ? Icons.push_pin
+                                              : Icons.push_pin_outlined,
+                                        ),
                                         onPressed: () async {
-                                          await CommandPaletteActions.pin(entry.identity);
+                                          await CommandPaletteActions.pin(
+                                            entry.identity,
+                                          );
                                           if (!mounted) return;
                                           _allEntries = _buildEntries();
                                           _applyFilter(_controller.text);

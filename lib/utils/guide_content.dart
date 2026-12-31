@@ -178,6 +178,7 @@ final List<GuideSection> guideSections = [
           'Explore: Acad Drives, Course Catalog and Faculty.',
           'Help & support: Using Tabulr, Service status, Academic Rules, Report a Problem and About. On a phone, it is under More.',
           'In search, start with > for actions, ? for help topics, or @ for your timetables and courses.',
+          'Type / inside the palette to try searches. With a timetable, try “classes today”, “free thu”, “room dbms” or “exams”. These use weekly class times and listed exams. Check the calendar for holidays and changes.',
           'Pin frequent results. Press Tab to cycle through search scopes. Press ? outside a text field for shortcuts and the option to open search with /.',
           'The info button on a page tells you what the page does. Some pages also have a short tour.',
         ],
@@ -253,10 +254,11 @@ final List<GuideSection> guideSections = [
         lead:
             'Open a timetable with sections and choose Registration, or Register on the phone toolbar. Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Use beside ERP opens a compact web checklist. Press the arrow keys to move, S to mark Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the last mark, even after the companion advances. The catalogue date shows the latest upload. Check seats and complete registration on the official portal.',
         steps: [
+          'If shared reports are available, open Auto to see the next refresh or switch to manual updates. Reports expire after 15 minutes. Only your own marks change the checklist.',
           'Before registration day, choose Backups. Tabulr asks what you would take if each section filled up, riskiest first. The ranking icon beside a section changes its backups later, and can add other courses to take instead.',
-          'If a section fills up, tap Full. Your backups appear in order, and Swap puts one on your week in one tap, here or in the window beside ERP. Then get it on ERP.',
+          'If a section fills up, tap Mark full or Full. Your backups appear in order, and Swap puts one on your week in one tap, here or in the window beside ERP. Then get it on ERP.',
           'Choose Practise for a one-minute run through your own timetable: say which sections you got and which were full, and see what Tabulr offers instead. Nothing is saved.',
-          'No backup ranked? After Full, Tabulr still lists other weeks that fit. Review any other moves before you use one.',
+          'Use Find backup to rehearse a closure. After Full, Tabulr still lists other weeks that fit. Review any other moves before you use one.',
           'Open Review to compare your Selected marks with the starting timetable. Confirm the result in ERP.',
         ],
         keywords: ['practise', 'rehearsal', 'fallback', 'swap', 'hot swap', 'closed course', 'reconciliation', 'register', 'remaining', 'closed', 'full', 'marks', 'backup', 'portal', 'ERP', 'floating', 'companion', 'split screen'],
@@ -448,7 +450,7 @@ final List<GuideSection> guideSections = [
           "Add any limits: most hours in a day, times to avoid, instructors you want or don't want.",
           'Say what matters most: a free day, late starts or short days.',
           'Use Generator presets to save a combination of preferences on this device. Applying one preserves your course list.',
-          'Tap Generate, look through the results and keep the one you like.',
+          'Tap Generate and look through the results. Each one lists its days off, start, finish and gaps, and outlines the classes that differ from an earlier option. See sections shows the rest. Select the one you like.',
           'Why this rank explains why a result is where it is. Protect strength keeps something you like about it while you change the rest.',
           'If nothing matches, Tabulr suggests limits you could loosen. It never loosens one without asking.',
         ],
@@ -489,7 +491,7 @@ final List<GuideSection> guideSections = [
         lead:
             "Not sure where to start? Choose your branch and semester, and Tabulr makes a few timetables with your compulsory courses. They have no clashes and use this semester's real sections.",
         steps: [
-          'Choose your branch and semester. Add your second branch if you are a dual degree student.',
+          'With your branch and semester in Profile, samples appear straight away. Otherwise choose them here, with your second branch if you are a dual degree student.',
           'If you can choose between two courses, pick the one you are taking.',
           'Look through the results and tap Use this sample on the one you want.',
           'Add it to your open timetable, save it as a new one, or replace one you already have.',
@@ -742,7 +744,7 @@ final List<GuideSection> guideSections = [
         pageInfo: PageInfoHelper.courseCatalog,
         steps: [
           'Open Explore, then Course Catalog.',
-          'Pick a branch to see what each course counts as. You can also show only courses running now.',
+          'Pick a branch to see what each course counts as. You can also show only courses running now. On a phone, both are behind Filters.',
           'Tap a course to see its prerequisites, past semesters and who taught it.',
         ],
         keywords: [
@@ -803,6 +805,11 @@ final List<GuideSection> guideSections = [
         icon: Icons.workspace_premium_outlined,
         lead:
             'Every minor on offer and the courses it needs. If you have added your grades, you can see what you have finished and what is left.',
+        steps: [
+          'Tap a minor to see its courses. The ones you have started come first, with what is left.',
+          'With your branch in Profile, each course your degree already makes compulsory is marked. At most 2 of them, 6 units in all, count towards a minor.',
+          'Will it count shows your CGPA and units in those courses.',
+        ],
         pageInfo: PageInfoHelper.minors,
         keywords: ['minor', 'programme', 'program', 'requirements', 'progress'],
       ),
@@ -866,9 +873,9 @@ final List<GuideSection> guideSections = [
         anchor: 'exam-seating',
         icon: Icons.event_seat,
         lead:
-            'See where you sit for each exam. Tabulr takes the courses from your default timetable and your ID from your profile, then finds your rooms. You also get each date, the session and how many days are left.',
+            'See where you sit for each exam. Tabulr takes the courses from the timetable you have in use and your ID from your profile, then finds your rooms. You also get each date, the session and how many days are left.',
         steps: [
-          'To choose your default timetable, open the menu on its card in My timetables and tap Set as default.',
+          'Tabulr uses the timetable marked In use in My timetables. To change it, tap Use this one on another card.',
           'You can also search for courses or change the ID, then tap Find rooms.',
           'No room found means your ID is not in the list for that course. Check with your department.',
           'Tap Save to keep the list for next time. Refresh when a new seating list comes out.',

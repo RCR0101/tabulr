@@ -1,6 +1,45 @@
 part of 'command_palette.dart';
 
 extension _PaletteSearch on _CommandPaletteState {
+  void _tryQuery(String text) {
+    _scope = PaletteScope.all;
+    _controller.value = TextEditingValue(
+      text: text, selection: TextSelection.collapsed(offset: text.length),
+    );
+    _filter(text);
+    _focusNode.requestFocus();
+  }
+
+  List<CommandPaletteEntry> _examples() {
+    final plan = widget.activePlan ?? CommandPaletteActions.savedTimetables
+        .map((item) => item.timetable).whereType<Timetable>().firstOrNull;
+    final code = plan?.selectedSections.firstOrNull?.courseCode;
+    final examples = [
+      if (plan != null) ...[
+        ('classes today', 'See today’s weekly classes and rooms', Icons.calendar_today_outlined),
+        ('free thu', 'Find free blocks on Thursday', Icons.event_available_outlined),
+        if (code != null) ('room $code', 'Look up a classroom by course', Icons.place_outlined),
+        ('exams', 'List your midsems and compres by date', Icons.event_note_outlined),
+        if (code != null) ('instructor $code', 'Check who teaches your section', Icons.person_outline_rounded),
+      ],
+      ('prereqs ${code ?? "CS F211"}', 'Check course prerequisites', Icons.account_tree_outlined),
+      if (AppDestinations.of(DrawerScreen.acadDrives).isVisible) ...[
+        ('notes ${code ?? "CS F211"}', 'Find study material in Acad Drives', Icons.folder_open_outlined),
+        ('pyq ${code ?? "CS F211"}', 'Find past papers', Icons.history_edu_outlined),
+      ],
+      if (AppTools.of(AppTool.electives).isReachable)
+        ('huel fits', 'Find humanities electives that fit', Icons.school_outlined),
+      ('? electives', 'Search guides and FAQs', Icons.help_outline_rounded),
+    ];
+    return [
+      for (final (text, hint, icon) in examples)
+        CommandPaletteEntry(
+          label: text, subtitle: hint, icon: icon, category: CommandCategory.example,
+          onSelect: () => _tryQuery(text),
+        ),
+    ];
+  }
+
   Set<String> _profileDepartments() {
     const prefixes = {'A1':'CHE', 'A2':'CE', 'A3':'EEE', 'A4':'ME', 'A5':'PHA',
       'A7':'CS', 'A8':'INSTR', 'AA':'ECE', 'AB':'MF', 'AD':'MNC',
@@ -40,10 +79,13 @@ extension _PaletteSearch on _CommandPaletteState {
     final raw = query.trim().toLowerCase();
     final papers = RegExp(r'\b(?:past\s+papers?|papers?|pyqs?)\b');
     final prereqs = RegExp(r'\bprereq(?:uisite)?s?\b');
+    final notes = RegExp(r'\bnotes\b|^drives?\s+');
+    final wantsNotes = notes.hasMatch(raw);
     final wantsPapers = papers.hasMatch(raw);
     final wantsPrereqs = prereqs.hasMatch(raw);
     final q = raw
         .replaceAll(papers, '')
+        .replaceAll(notes, '')
         .replaceAll(prereqs, '')
         .trim()
         .replaceAll(RegExp(r'\s+'), ' ');
@@ -70,7 +112,7 @@ extension _PaletteSearch on _CommandPaletteState {
     return [
       for (final hit in matches)
         if (master.get(hit.code) case final c?) ...[
-          if (!wantsPapers || !canReadPapers)
+          if ((!wantsPapers && !wantsNotes) || !canReadPapers)
             CommandPaletteEntry(
               id:
                   'course/${c.courseCode}/${wantsPrereqs ? "requirements" : "overview"}',
@@ -97,7 +139,20 @@ extension _PaletteSearch on _CommandPaletteState {
                     ),
                   ),
             ),
-          if (canReadPapers &&
+          if (canReadPapers && wantsNotes)
+            CommandPaletteEntry(
+              id: 'course/${c.courseCode}/notes',
+              score: hit.score + 20,
+              label: 'Notes and resources · ${c.courseCode}',
+              subtitle: disambiguate(c) ?? c.title,
+              icon: Icons.folder_open_outlined,
+              category: CommandCategory.course,
+              onSelect: () {
+                AppShell.requestAcadCourse(c.courseCode);
+                widget.onNavigate(DrawerScreen.acadDrives);
+              },
+            ),
+          if (canReadPapers && !wantsNotes &&
               (wantsPapers || (!wantsPrereqs && hit.score >= 90)))
             CommandPaletteEntry(
               id: 'course/${c.courseCode}/papers',

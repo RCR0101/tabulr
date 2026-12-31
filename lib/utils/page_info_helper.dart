@@ -598,7 +598,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.school_outlined,
         'Your branch',
-        'choose your branch and semester, and a second branch if you have one',
+        'taken from your profile, or choose them here, with a second branch if you have one',
       ),
       FeatureInfo(
         Icons.rule_rounded,
@@ -732,7 +732,7 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.category_outlined,
         'For your branch',
-        'show only CDCs, DELs, HUELs or OPELs',
+        'show only compulsory courses (CDC) or discipline (DEL), humanities (HUEL) or open (OPEL) electives',
       ),
     ],
   );
@@ -750,12 +750,12 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.donut_large,
         'Progress',
-        'what you have done and what is left, from your CGPA calculator',
+        'what is left to take, by name, and what you have done, from your CGPA calculator',
       ),
       FeatureInfo(
         Icons.playlist_add_check,
-        'Remaining',
-        'the courses you still need to finish it',
+        'Will it count?',
+        "at most 2 of your degree's compulsory courses, 6 units in all, can count towards a minor",
       ),
     ],
   );
@@ -911,12 +911,12 @@ class PageInfoHelper {
   static final degreeAudit = PageInfo(
     title: 'Degree Audit',
     purpose:
-        'See which core courses you have finished, which are left, and what could hold you up.',
+        'Track core progress and see all your courses by semester.',
     features: [
       FeatureInfo(
         Icons.fact_check_outlined,
-        'Core progress',
-        'Use the add-to-plan icon beside an outstanding core to choose a plan, course and semester. Completed cores come from your grades.',
+        'Courses by semester',
+        'All shows saved courses and remaining cores. Cleared shows passing results. Retake and To do focus on core requirements. Use the add-to-plan icon to schedule one.',
       ),
       FeatureInfo(
         Icons.account_tree_outlined,
@@ -965,6 +965,8 @@ class PageInfoHelper {
     title: 'Registration',
     purpose: 'Track your progress alongside the official registration portal. Only ERP can register you.',
     features: [
+      FeatureInfo(Icons.sync_rounded, 'Shared availability',
+          'Where enabled, Auto checks every 15 minutes. Open the refresh menu to see when the next check is due or switch to manual updates. A reported closure never changes your marks. Confirm availability in ERP.'),
       FeatureInfo(Icons.keyboard_rounded, 'Keyboard and undo',
           'Use up and down to choose a section, S for Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the latest mark made here.'),
       FeatureInfo(Icons.picture_in_picture_alt_outlined, 'Use beside ERP',
@@ -986,9 +988,9 @@ class PageInfoHelper {
       FeatureInfo(Icons.fact_check_outlined, 'Review',
           'Compare Selected marks with the starting plan. Copy the review to check it against ERP. Reset starts a new comparison from the current timetable.'),
       FeatureInfo(Icons.science_outlined, 'What if full?',
-          'Try up to two sections as if they had filled up, without changing your timetable. End rehearsal to go back.'),
+          'Try up to two sections as if they had filled up. When no direct backup appears, use Find backup to rehearse possible changes. End rehearsal leaves the week unchanged.'),
       FeatureInfo(Icons.cloud_done_outlined, 'Progress',
-          'Sections you mark Selected or Full sync when signed in. Reset clears those marks for this timetable and term on all devices.'),
+          'Save current plan saves timetable edits. Selected and Full marks sync separately when signed in. Reset clears those marks for this timetable and term on all devices.'),
     ],
   );
 

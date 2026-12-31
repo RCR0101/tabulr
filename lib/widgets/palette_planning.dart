@@ -98,6 +98,7 @@ Iterable<CommandPaletteEntry> _planningEntries(
     }
     return;
   }
+  yield* _scheduleAnswers(q, nav, active == null ? plans : [active]);
   final full = _closedSection.hasMatch(q);
   final section = _sectionId.firstMatch(q)?.group(0)?.toUpperCase();
   final course = q

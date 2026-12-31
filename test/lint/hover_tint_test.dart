@@ -86,7 +86,7 @@ void main() {
                 )
                 .decoration
             as BoxDecoration;
-    expect(tint().color, isNull);
+    expect(tint().color?.a, 0);
     await mouse.moveTo(tester.getCenter(find.byKey(const Key('tap'))));
     await tester.pumpAndSettle();
     expect(tint().color, theme.hoverColor);
@@ -94,7 +94,7 @@ void main() {
 
     await mouse.moveTo(tester.getCenter(find.byKey(const Key('card'))));
     await tester.pumpAndSettle();
-    expect(tint().color, isNull);
+    expect(tint().color?.a, 0);
     expect(
       Material.of(tester.element(find.byKey(const Key('card')))),
       paints..rect(color: theme.hoverColor),

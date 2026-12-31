@@ -76,12 +76,14 @@ test('a later visit shows what an admin just changed', async ({ page, browser, u
   const viewport = { width: 1000, height: 3000 };
   await page.setViewportSize(viewport);
   await open(page, '/minors', user);
-  await seen(page, new RegExp(`Minor ${user}.*Old words here`));
+  await tap(page, new RegExp(`^Minor ${user}`)); // what it is about is in its details
+  await seen(page, /Old words here/);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('flutter.fs_cache_minors_catalog') ?? '')).toContain(user);
   await save('New words here', `2020-01-01 ${user}`);
   const later = await laterVisit(page, browser, { viewport });
   await open(later, '/minors', user);
-  await seen(later, new RegExp(`Minor ${user}.*New words here`));
+  await tap(later, new RegExp(`^Minor ${user}`)); // what it is about is in its details
+  await seen(later, /New words here/);
 });
 
 test('signing in works while a signed-out tab is open', async ({ page, context, user }) => {

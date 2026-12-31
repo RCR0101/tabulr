@@ -22,6 +22,7 @@ import '../screens/guide_screen.dart';
 // Deferred: ~7k lines across screens/admin/ that only allowlisted accounts can
 // open, otherwise compiled into the bundle every visitor downloads.
 import '../screens/admin_screen.dart' deferred as admin_screen;
+import '../screens/availability_workspace.dart' deferred as availability;
 import '../screens/free_slot_finder_screen.dart'
     deferred as free_slot_finder_screen;
 import '../services/data/admin_service.dart';
@@ -304,6 +305,14 @@ class _AppShellState extends State<AppShell> {
       name: name == null || name.isEmpty ? (user.email ?? 'Account') : name,
       email: user.email,
       onProfile: _openProfile,
+      onAvailability: _adminService.isAdmin || _adminService.updaterCampus != null
+          ? () => Navigator.push(context, MaterialPageRoute<void>(
+              builder: (_) => DeferredScreen(
+                load: availability.loadLibrary,
+                builder: () => availability.AvailabilityWorkspace(
+                    assignedCampus: _adminService.updaterCampus),
+              )))
+          : null,
       onSignOut: _signOut,
     );
   }

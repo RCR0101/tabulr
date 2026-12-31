@@ -12,6 +12,7 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
     this.controller,
     this.onTap,
     this.scrollable = false,
+    this.fitLabels = false,
     this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 8),
   });
 
@@ -21,6 +22,9 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// For lists of tabs that can outgrow the page, such as semesters.
   final bool scrollable;
+
+  /// Scroll text tabs when equal slots would cut off a label.
+  final bool fitLabels;
   final EdgeInsets padding;
 
   static const double _height = 44;
@@ -30,6 +34,32 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (fitLabels && !scrollable) {
+      return LayoutBuilder(
+        builder: (context, bounds) {
+          final slot = (bounds.maxWidth - padding.horizontal - 6) / tabs.length;
+          final style = Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
+          final needsScroll = tabs.whereType<Tab>().any(
+            (tab) =>
+                tab.text != null &&
+                TextPainter.computeWidth(
+                          text: TextSpan(text: tab.text, style: style),
+                          textDirection: Directionality.of(context),
+                          textScaler: MediaQuery.textScalerOf(context),
+                        ) +
+                        4 >
+                    slot,
+          );
+          return _buildBar(context, needsScroll);
+        },
+      );
+    }
+    return _buildBar(context, scrollable);
+  }
+
+  Widget _buildBar(BuildContext context, bool scrollable) {
     final scheme = Theme.of(context).colorScheme;
     final radius = AppDesign.buttonBorderRadius(context);
     return Padding(
@@ -57,7 +87,9 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
                 onTap: onTap,
                 isScrollable: scrollable,
                 tabAlignment: scrollable ? TabAlignment.start : null,
-                labelPadding: EdgeInsets.symmetric(horizontal: scrollable ? 14 : 2),
+                labelPadding: EdgeInsets.symmetric(
+                  horizontal: scrollable ? 14 : 2,
+                ),
                 // A divider would also stretch scrolling tabs to full width.
                 dividerHeight: 0,
                 indicatorSize: TabBarIndicatorSize.tab,

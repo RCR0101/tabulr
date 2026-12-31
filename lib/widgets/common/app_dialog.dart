@@ -466,20 +466,13 @@ class AppDialogFrame extends StatelessWidget {
     children: actions,
   );
 
-  /// Full-width buttons for thumbs: two short ones side by side, otherwise
-  /// stacked with the main one on top.
+  // Let OverflowBar measure both actions, including icons and scaled labels.
   static Widget _wide(List<Widget> actions) {
-    final long = actions.any((a) => a is AppButton && a.label.length > 16);
-    if (actions.length > 2 || (long && actions.length > 1)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppDesign.spacingSm,
-        children: actions.reversed.toList(),
-      );
-    }
-    return Row(
+    if (actions.length == 2) return _row(actions);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppDesign.spacingSm,
-      children: [for (final a in actions) Expanded(child: a)],
+      children: actions.reversed.toList(),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/design_constants.dart';
+import 'hover_nudge.dart';
 
 /// A tap target with the app's hover tint and a hand cursor, reachable by Tab
 /// and pressed with Enter or Space. The tint is drawn over [child], so it shows
@@ -70,14 +71,19 @@ class _AppTappableState extends State<AppTappable> {
           onTap: onTap,
           onDoubleTap: widget.onDoubleTap,
           onLongPress: widget.onLongPress,
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
+          child: AnimatedContainer(
+            duration:
+                MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : AppDesign.motionFast,
+            foregroundDecoration: BoxDecoration(
               color:
                   _hovered && onTap != null && !link
                       ? widget.onColor?.withValues(alpha: 0.2) ??
                           Theme.of(context).hoverColor
-                      : null,
+                      // Faded from its own hue, not from black.
+                      : (widget.onColor ?? Theme.of(context).hoverColor)
+                          .withValues(alpha: 0),
               borderRadius: widget.borderRadius ?? AppDesign.innerBorderRadius(context),
               border:
                   _focused
@@ -98,7 +104,10 @@ class _AppTappableState extends State<AppTappable> {
                       ),
                       child: widget.child,
                     )
-                    : widget.child,
+                    : HoverScope(
+                      hovered: _hovered && onTap != null,
+                      child: widget.child,
+                    ),
           ),
         ),
       ),

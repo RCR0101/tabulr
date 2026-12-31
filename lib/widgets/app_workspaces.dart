@@ -89,13 +89,21 @@ abstract final class AppWorkspaces {
         WorkspaceEntry.screen(DrawerScreen.announcements),
       ],
     ),
-    WorkspaceInfo(AppWorkspace.papers, 'Past papers', Icons.folder_copy_outlined, [
-      WorkspaceEntry.screen(DrawerScreen.acadDrives),
-    ]),
-    WorkspaceInfo(AppWorkspace.courses, 'Courses & faculty', Icons.menu_book_outlined, [
-      WorkspaceEntry.tool(AppTool.courseCatalog),
-      WorkspaceEntry.screen(DrawerScreen.profChambers),
-    ]),
+    WorkspaceInfo(
+      AppWorkspace.papers,
+      'Past papers',
+      Icons.folder_copy_outlined,
+      [WorkspaceEntry.screen(DrawerScreen.acadDrives)],
+    ),
+    WorkspaceInfo(
+      AppWorkspace.courses,
+      'Courses & faculty',
+      Icons.menu_book_outlined,
+      [
+        WorkspaceEntry.tool(AppTool.courseCatalog),
+        WorkspaceEntry.screen(DrawerScreen.profChambers),
+      ],
+    ),
     WorkspaceInfo(
       AppWorkspace.help,
       'Help & support',
@@ -121,10 +129,10 @@ abstract final class AppWorkspaces {
 
   static final _papersAndCourses = WorkspaceInfo(
     AppWorkspace.papers,
-    'Papers & courses',
+    'Courses, faculty and papers',
     of(AppWorkspace.papers).icon,
     [for (final w in _together) ...of(w).entries],
-    dockLabel: 'Papers',
+    dockLabel: 'Explore',
   );
 
   static WorkspaceInfo onPhone(WorkspaceInfo info) =>

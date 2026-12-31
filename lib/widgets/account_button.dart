@@ -9,6 +9,7 @@ class AccountButton extends StatelessWidget {
     required String this.name,
     this.email,
     this.onProfile,
+    this.onAvailability,
     required VoidCallback onSignOut,
   }) : onAction = onSignOut;
 
@@ -16,12 +17,14 @@ class AccountButton extends StatelessWidget {
     : name = null,
       email = null,
       onProfile = null,
+      onAvailability = null,
       onAction = onSignIn;
 
   /// Display name, or the email when the account has none. Null for a guest.
   final String? name;
   final String? email;
   final VoidCallback? onProfile;
+  final VoidCallback? onAvailability;
 
   /// Sign out, or for a guest, sign in.
   final VoidCallback onAction;
@@ -38,13 +41,23 @@ class AccountButton extends StatelessWidget {
         label: const Text('Sign in'),
       );
     }
-    return PopupMenuButton<String>(
+    // Its own Material: a bar's colour would hide the highlight.
+    return Material(
+      type: MaterialType.transparency,
+      child: PopupMenuButton<String>(
       clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.pillBorderRadius,
       tooltip: 'Account',
       position: PopupMenuPosition.under,
-      onSelected:
-          (value) => value == 'profile' ? onProfile?.call() : onAction(),
+      onSelected: (value) {
+        if (value == 'profile') {
+          onProfile?.call();
+        } else if (value == 'availability') {
+          onAvailability?.call();
+        } else {
+          onAction();
+        }
+      },
       itemBuilder:
           (_) => [
             PopupMenuItem(
@@ -76,6 +89,15 @@ class AccountButton extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
+            if (onAvailability != null)
+              const PopupMenuItem(
+                value: 'availability',
+                child: ListTile(
+                  leading: Icon(Icons.event_seat_outlined),
+                  title: Text('Section availability'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
             const PopupMenuItem(
               value: 'sign_out',
               child: ListTile(
@@ -97,6 +119,7 @@ class AccountButton extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

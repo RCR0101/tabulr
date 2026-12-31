@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/models/user_settings.dart' show AppThemeMode;
 import 'package:timetable_maker/utils/design_constants.dart';
 import 'package:timetable_maker/widgets/theme_selector_widget.dart';
 
@@ -49,6 +50,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(AppTheme.tabulr.paletteLabel), findsOneWidget);
     expect(find.byType(ThemePreviewCard), findsWidgets);
+    expect(find.text('Generate'), findsNothing);
+    expect(find.byType(SegmentedButton<AppThemeMode>), findsNothing);
   });
 
   testWidgets('shared card geometry stays stable across palettes', (

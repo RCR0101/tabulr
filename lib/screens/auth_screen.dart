@@ -227,36 +227,39 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _buildAuthPanel({bool compact = false}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final shared = AppRoutes.pendingShareCode != null;
+    final guestLabel =
+        shared ? 'Explore without opening this link' : 'Continue as Guest';
     return TabulrSurface(
       level: compact ? TabulrSurfaceLevel.canvas : TabulrSurfaceLevel.raised,
       padding: EdgeInsets.all(compact ? 14 : 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (AppRoutes.pendingShareCode != null) ...[
+          if (shared) ...[
             _sharedLinkNotice(),
-            const SizedBox(height: 22),
+          ] else ...[
+            Text(
+              'Continue to Tabulr',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.45,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Sign in to save your work, or look around as a guest.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ],
-          Text(
-            'Continue to Tabulr',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -.45,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Sign in to save your work, or look around as a guest.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 22),
           Semantics(
             label: 'Sign in with Google',
             button: true,
-            child: SizedBox(
-              height: 52,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
               child: FilledButton.icon(
                 key: const ValueKey('google-sign-in-button'),
                 onPressed: _isLoading ? null : _signInWithGoogle,
@@ -281,24 +284,12 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 24),
-          Text(
-            'YOUR WORKSPACE INCLUDES',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.primary,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.05,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _valueRow(Icons.view_week_outlined, 'Timetables and weekly planning'),
-          _valueRow(Icons.school_outlined, 'Grades and degree progress'),
-          _valueRow(Icons.event_seat_outlined, 'Exams and campus resources'),
           const SizedBox(height: 22),
           Row(
             children: [
               Expanded(child: Divider(color: scheme.outlineVariant)),
               Flexible(
+                flex: 6,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Text(
@@ -315,10 +306,10 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           const SizedBox(height: 22),
           Semantics(
-            label: 'Continue as Guest',
+            label: guestLabel,
             button: true,
-            child: SizedBox(
-              height: 52,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
               child: OutlinedButton.icon(
                 key: const ValueKey('guest-sign-in-button'),
                 onPressed: _isLoading ? null : _continueAsGuest,
@@ -334,7 +325,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 label: Text(
                   _activeAction == _AuthAction.guest
                       ? 'Opening Tabulr…'
-                      : 'Continue as Guest',
+                      : guestLabel,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -346,16 +337,35 @@ class _AuthScreenState extends State<AuthScreen> {
           const SizedBox(height: 16),
           GuestModeDisclaimerWidget(
             customText:
-                _guestSaved
+                _guestSaved && !shared
                     ? 'Your guest timetable is still saved in this browser. '
                         'Continue as Guest to open it.'
                     : null,
           ),
           TextButton.icon(
-            onPressed: () => PageInfoHelper.show(context, PageInfoHelper.signIn),
+            onPressed:
+                () => PageInfoHelper.show(context, PageInfoHelper.signIn),
             icon: const Icon(Icons.help_outline, size: 17),
             label: const Text('What gets saved?'),
           ),
+          if (!shared) ...[
+            const SizedBox(height: 24),
+            Text(
+              'YOUR WORKSPACE INCLUDES',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.05,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _valueRow(
+              Icons.view_week_outlined,
+              'Timetables and weekly planning',
+            ),
+            _valueRow(Icons.school_outlined, 'Grades and degree progress'),
+            _valueRow(Icons.event_seat_outlined, 'Exams and campus resources'),
+          ],
         ],
       ),
     ).motionEntry(
@@ -456,7 +466,8 @@ class _SchedulePreviewState extends State<_SchedulePreview> {
   ];
 
   List<(double, double)> _day() {
-    final count = _load.minClasses +
+    final count =
+        _load.minClasses +
         _random.nextInt(_load.maxClasses - _load.minClasses + 1);
     final slot = 1 / count;
     return [
@@ -536,9 +547,11 @@ class _SchedulePreviewState extends State<_SchedulePreview> {
                                     ),
                                   ),
                                 ),
-                                for (var slot = 0;
-                                    slot < _days[index].length;
-                                    slot++)
+                                for (
+                                  var slot = 0;
+                                  slot < _days[index].length;
+                                  slot++
+                                )
                                   Positioned(
                                     left: width * _days[index][slot].$1,
                                     width: width * _days[index][slot].$2,

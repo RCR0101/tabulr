@@ -35,6 +35,7 @@ class TimetableSettings {
   Map<String, dynamic> toJson() {
     return {
       'size': size.toString(),
+      'sizeV': 2,
       'layout': layout.toString(),
       if (phoneLayout != null) 'phoneLayout': phoneLayout.toString(),
       // Written only once dismissed, so the default costs nothing in every
@@ -44,11 +45,18 @@ class TimetableSettings {
   }
 
   factory TimetableSettings.fromJson(Map<String, dynamic> json) {
+    final size =
+        TimetableSize.values
+            .where((e) => e.toString() == json['size'])
+            .firstOrNull ??
+        TimetableSize.fit;
     return TimetableSettings(
-      size: TimetableSize.values.firstWhere(
-        (e) => e.toString() == json['size'],
-        orElse: () => TimetableSize.medium,
-      ),
+      // Medium was once the default and was saved with any other setting, so
+      // without the mark it was never chosen.
+      size:
+          size == TimetableSize.medium && json['sizeV'] == null
+              ? TimetableSize.fit
+              : size,
       layout: TimetableLayout.values.firstWhere(
         (e) => e.toString() == json['layout'],
         orElse: () => TimetableLayout.vertical,
@@ -64,7 +72,7 @@ class TimetableSettings {
 
   factory TimetableSettings.defaultSettings() {
     return const TimetableSettings(
-      size: TimetableSize.medium,
+      size: TimetableSize.fit,
       layout: TimetableLayout.vertical,
     );
   }

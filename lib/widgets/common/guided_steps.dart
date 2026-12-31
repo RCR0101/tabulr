@@ -53,11 +53,15 @@ class GuidedSteps extends StatelessWidget {
       ),
       Expanded(
         child: AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : AppDesign.motionFast,
-          layoutBuilder: (now, before) =>
-              Stack(fit: StackFit.expand, children: [...before, if (now != null) now]),
+          duration:
+              MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : AppDesign.motionFast,
+          layoutBuilder:
+              (now, before) => Stack(
+                fit: StackFit.expand,
+                children: [...before, if (now != null) now],
+              ),
           child: SingleChildScrollView(
             key: ValueKey(step),
             primary: false,
@@ -116,12 +120,22 @@ class StepButtons extends StatelessWidget {
   final Widget first, second;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(child: first),
-      const SizedBox(width: 12),
-      Expanded(child: second),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth <
+          20 * MediaQuery.textScalerOf(context).scale(14)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [second, first],
+        );
+      }
+      return Row(
+        spacing: 12,
+        children: [Expanded(child: first), Expanded(child: second)],
+      );
+    },
   );
 }
 
@@ -156,9 +170,10 @@ class ChoiceCard extends StatelessWidget {
         button: true,
         selected: selected,
         child: Material(
-          color: strong
-              ? scheme.primary.withAlpha(24)
-              : AppDesign.cardColor(context),
+          color:
+              strong
+                  ? scheme.primary.withAlpha(24)
+                  : AppDesign.cardColor(context),
           shape: RoundedRectangleBorder(
             borderRadius: AppDesign.cardBorderRadius(context),
             side: BorderSide(

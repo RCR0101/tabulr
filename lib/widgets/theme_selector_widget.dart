@@ -1,3 +1,4 @@
+import 'common/app_dropdown.dart';
 import 'package:flutter/material.dart';
 
 import '../models/user_settings.dart' as user_settings;
@@ -38,7 +39,10 @@ class ThemeSelectorWidget extends StatelessWidget {
       listenable: themeService,
       builder: (context, _) {
         final custom = themeService.savedThemes;
-        final themes = [AppTheme.tabulr, ...themeService.presets.where((t) => t != AppTheme.tabulr)];
+        final themes = [
+          AppTheme.tabulr,
+          ...themeService.presets.where((t) => t != AppTheme.tabulr),
+        ];
         final mode = _settingsMode(themeService.currentThemeMode);
         final platformBrightness = MediaQuery.platformBrightnessOf(context);
         final effectiveBrightness = switch (mode) {
@@ -51,7 +55,9 @@ class ThemeSelectorWidget extends StatelessWidget {
           final result = await AppDialog.open<SavedTheme>(
             context: context,
             maxWidth: 480,
-            builder: (_) => _ThemeCreator(item: item, brightness: effectiveBrightness),
+            builder:
+                (_) =>
+                    _ThemeCreator(item: item, brightness: effectiveBrightness),
           );
           if (result != null) await preferences.applyCustom(result);
         }
@@ -84,8 +90,10 @@ class ThemeSelectorWidget extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-                  final columns = constraints.maxWidth >= 560 && textScale <= 1.35 ? 2 : 1;
+                  final textScale =
+                      MediaQuery.textScalerOf(context).scale(14) / 14;
+                  final columns =
+                      constraints.maxWidth >= 560 && textScale <= 1.35 ? 2 : 1;
                   return GridView.builder(
                     padding: const EdgeInsets.fromLTRB(
                       AppDesign.spacingMd,
@@ -97,7 +105,8 @@ class ThemeSelectorWidget extends StatelessWidget {
                       crossAxisCount: columns,
                       mainAxisSpacing: AppDesign.spacingMd,
                       crossAxisSpacing: AppDesign.spacingMd,
-                      mainAxisExtent: 170 + 42 * (textScale - 1).clamp(0.0, 2.0),
+                      mainAxisExtent:
+                          170 + 42 * (textScale - 1).clamp(0.0, 2.0),
                     ),
                     itemCount: custom.length + themes.length,
                     itemBuilder: (context, index) {
@@ -110,13 +119,18 @@ class ThemeSelectorWidget extends StatelessWidget {
                             ThemePreviewCard(
                               theme: AppTheme.custom,
                               name: item.name,
-                              themeData: themeService.preview(item.seeds, effectiveBrightness),
+                              themeData: themeService.preview(
+                                item.seeds,
+                                effectiveBrightness,
+                              ),
                               effectiveBrightness: effectiveBrightness,
-                              isSelected: themeService.activeCustom?.id == item.id,
+                              isSelected:
+                                  themeService.activeCustom?.id == item.id,
                               onTap: () => preferences.applyCustom(item),
                             ),
                             PositionedDirectional(
-                              end: 6, top: 6,
+                              end: 6,
+                              top: 6,
                               child: IconButton.filledTonal(
                                 tooltip: 'Edit ${item.name}',
                                 icon: const Icon(Icons.edit_outlined, size: 18),
@@ -174,52 +188,96 @@ class _ModeSelector extends StatelessWidget {
           color: scheme.outlineVariant.withValues(alpha: 0.55),
         ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: SegmentedButton<user_settings.AppThemeMode>(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final available =
+              box.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+          if (available < 255) {
+            return AppDropdown<user_settings.AppThemeMode>(
               key: const ValueKey('theme-mode-selector'),
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
+              value: mode,
+              isExpanded: true,
+              decoration: AppDesign.inputDecoration(context, label: 'Mode'),
+              items: const [
+                DropdownMenuItem(
                   value: user_settings.AppThemeMode.light,
-                  icon: Icon(Icons.light_mode_outlined, size: 17),
-                  label: Text('Light'),
+                  child: Text('Light'),
                 ),
-                ButtonSegment(
+                DropdownMenuItem(
                   value: user_settings.AppThemeMode.dark,
-                  icon: Icon(Icons.dark_mode_outlined, size: 17),
-                  label: Text('Dark'),
+                  child: Text('Dark'),
                 ),
-                ButtonSegment(
+                DropdownMenuItem(
                   value: user_settings.AppThemeMode.system,
-                  icon: Icon(Icons.brightness_auto_outlined, size: 17),
-                  label: Text('System'),
+                  child: Text('System'),
                 ),
               ],
-              selected: {mode},
-              onSelectionChanged: (selection) => onChanged(selection.first),
-              style: ButtonStyle(
-                visualDensity: VisualDensity.compact,
-                textStyle: WidgetStatePropertyAll(
-                  Theme.of(context).textTheme.labelMedium,
+              onChanged: (v) {
+                if (v != null) onChanged(v);
+              },
+            );
+          }
+          final icons = available >= 352;
+          return Row(
+            children: [
+              Expanded(
+                child: SegmentedButton<user_settings.AppThemeMode>(
+                  key: const ValueKey('theme-mode-selector'),
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: user_settings.AppThemeMode.light,
+                      icon:
+                          icons
+                              ? const Icon(Icons.light_mode_outlined, size: 17)
+                              : null,
+                      label: const Text('Light'),
+                    ),
+                    ButtonSegment(
+                      value: user_settings.AppThemeMode.dark,
+                      icon:
+                          icons
+                              ? const Icon(Icons.dark_mode_outlined, size: 17)
+                              : null,
+                      label: const Text('Dark'),
+                    ),
+                    ButtonSegment(
+                      value: user_settings.AppThemeMode.system,
+                      icon:
+                          icons
+                              ? const Icon(
+                                Icons.brightness_auto_outlined,
+                                size: 17,
+                              )
+                              : null,
+                      label: const Text('System'),
+                    ),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (selection) => onChanged(selection.first),
+                  style: ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    textStyle: WidgetStatePropertyAll(
+                      Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          if (MediaQuery.sizeOf(context).width >= 520) ...[
-            const SizedBox(width: AppDesign.spacingMd),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 180),
-              child: Text(
-                description,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ),
-          ],
-        ],
+              if (available >= 564) ...[
+                const SizedBox(width: AppDesign.spacingMd),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(
+                    description,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -304,7 +362,8 @@ class ThemePreviewCard extends StatelessWidget {
       button: true,
       selected: isSelected,
       excludeSemantics: true,
-      label: '${name ?? theme.displayName} theme, ${theme.paletteLabel}, ${effectiveBrightness.name}',
+      label:
+          '${name ?? theme.displayName} theme, ${theme.paletteLabel}, ${effectiveBrightness.name}',
       onTap: isSelected ? null : onTap,
       child: Material(
         color: Colors.transparent,
@@ -386,101 +445,148 @@ class _ThemePreviewContent extends StatelessWidget {
     ];
     return ColoredBox(
       color: themeData.scaffoldBackgroundColor,
-      child: Column(children: [
-        Container(
-          color: scheme.surface,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(geometry.buttonRadius),
-              ),
-              child: Icon(theme.icon, size: 19, color: scheme.onPrimaryContainer),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        children: [
+          Container(
+            color: scheme.surface,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
               children: [
-                Text(name ?? theme.displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: themeData.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                Text(theme.paletteLabel, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: themeData.textTheme.bodySmall?.copyWith(
-                        fontSize: 11, color: scheme.onSurfaceVariant)),
-              ],
-            )),
-            const SizedBox(width: 4),
-            if (reserveEditSpace) const SizedBox(width: 44) else Text(
-              brightness == Brightness.dark ? 'DARK' : 'LIGHT',
-              key: ValueKey('theme-preview-brightness-${theme.name}'),
-              style: themeData.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant, fontSize: 9, letterSpacing: .7,
-              ),
-            ),
-            if (selected && name == null) ...[
-              const SizedBox(width: 5),
-              Icon(Icons.check_circle, color: scheme.primary, size: 17),
-            ],
-          ]),
-        ),
-        Expanded(child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            Expanded(child: Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(geometry.inputRadius),
-                border: Border.all(color: scheme.outlineVariant),
-              ),
-              child: FittedBox(
-                fit: BoxFit.fill,
-                child: WeekPrint(
-                  sections: DemoData.timetable.selectedSections,
-                  tile: const Size(19, 8),
-                  semanticLabel: '',
-                ),
-              ),
-            )),
-            const SizedBox(width: 12),
-            Expanded(child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(child: Row(children: [
-                  for (final (icon, color) in swatches)
-                    Expanded(child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Container(
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: Color.lerp(scheme.surface, color, .12),
-                          borderRadius: BorderRadius.circular(geometry.chipRadius),
-                        ),
-                        child: Icon(icon, size: 15, color: readableAccent(
-                            color, Color.lerp(scheme.surface, color, .12)!)),
-                      ),
-                    )),
-                ])),
-                const SizedBox(height: 10),
-                Expanded(child: Container(
-                  alignment: Alignment.center,
+                Container(
+                  padding: const EdgeInsets.all(7),
                   decoration: BoxDecoration(
-                    color: scheme.primary,
+                    color: scheme.primaryContainer,
                     borderRadius: BorderRadius.circular(geometry.buttonRadius),
                   ),
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(
-                    'Generate',
-                    style: themeData.textTheme.labelMedium?.copyWith(
-                      color: scheme.onPrimary, fontWeight: FontWeight.w700,
+                  child: Icon(
+                    theme.icon,
+                    size: 19,
+                    color: scheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name ?? theme.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: themeData.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        theme.paletteLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: themeData.textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                if (reserveEditSpace)
+                  const SizedBox(width: 44)
+                else
+                  Text(
+                    brightness == Brightness.dark ? 'DARK' : 'LIGHT',
+                    key: ValueKey('theme-preview-brightness-${theme.name}'),
+                    style: themeData.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 9,
+                      letterSpacing: .7,
                     ),
-                  )),
-                )),
+                  ),
+                if (selected && name == null) ...[
+                  const SizedBox(width: 5),
+                  Icon(Icons.check_circle, color: scheme.primary, size: 17),
+                ],
               ],
-            )),
-          ]),
-        )),
-      ]),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: scheme.surface,
+                        borderRadius: BorderRadius.circular(
+                          geometry.inputRadius,
+                        ),
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.fill,
+                        child: WeekPrint(
+                          sections: DemoData.timetable.selectedSections,
+                          tile: const Size(19, 8),
+                          semanticLabel: '',
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              for (final (icon, color) in swatches)
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 2,
+                                    ),
+                                    child: Container(
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: Color.lerp(
+                                          scheme.surface,
+                                          color,
+                                          .12,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          geometry.chipRadius,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        icon,
+                                        size: 15,
+                                        color: readableAccent(
+                                          color,
+                                          Color.lerp(
+                                            scheme.surface,
+                                            color,
+                                            .12,
+                                          )!,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -75,8 +75,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
-  int? get _yearInId =>
-      batchFromBitsId(_idController.text);
+  int? get _yearInId => batchFromBitsId(_idController.text);
 
   Future<void> _save() async {
     setState(() => _saving = true);
@@ -87,8 +86,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         secondaryBranch: _secondaryBranch,
         currentSemester: _semester,
         // The ID already says it, and to the exact year.
-        joinYear:
-            _joinYear == _yearInId?.clamp(2024, 2026) ? null : _joinYear,
+        joinYear: _joinYear == _yearInId?.clamp(2024, 2026) ? null : _joinYear,
       ),
     );
     if (!mounted) return;
@@ -109,7 +107,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           context,
           icon: Icons.badge_outlined,
           title: 'Profile',
-          subtitle: 'Set defaults used across Tabulr',
+          subtitle: 'Your defaults',
         ),
         actions: [PageInfoHelper.infoButton(context, PageInfoHelper.profile)],
         centerTitle: false,
@@ -167,9 +165,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             decoration: AppDesign.inputDecoration(
               context,
               label: 'Student ID',
-              hint: 'e.g. 2023XXPSYYYYH',
               prefixIcon: const Icon(Icons.badge_outlined),
-            ),
+            ).copyWith(helperText: 'e.g. 2023XXPSYYYYH', helperMaxLines: 2),
           ),
           const SizedBox(height: AppDesign.spacingMd),
           AppDropdown<String>(
@@ -188,8 +185,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
               context,
-              label: 'Secondary branch (dual degree)',
-            ),
+              label: 'Dual degree',
+            ).copyWith(floatingLabelBehavior: FloatingLabelBehavior.always),
             items: [
               const DropdownMenuItem<String?>(value: null, child: Text('None')),
               ..._branchItems(),
@@ -221,7 +218,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
               context,
-              label: 'Year you joined',
+              label: 'Curriculum batch',
             ),
             items: [
               for (final e in curriculumBatchLabels.entries)

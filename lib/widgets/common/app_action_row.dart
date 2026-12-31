@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/design_constants.dart';
+import 'hover_nudge.dart';
 
 /// One activation surface with optional independent controls inside. The row
 /// owns its insets so the whole padded area responds to pointer and keyboard.
-class AppActionRow extends StatelessWidget {
+class AppActionRow extends StatefulWidget {
   const AppActionRow({
     super.key,
     required this.onTap,
@@ -23,15 +24,27 @@ class AppActionRow extends StatelessWidget {
   final BorderRadius? borderRadius;
 
   @override
+  State<AppActionRow> createState() => _AppActionRowState();
+}
+
+class _AppActionRowState extends State<AppActionRow> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    enabled: onTap != null,
-    expanded: expanded,
-    selected: selected,
+    enabled: widget.onTap != null,
+    expanded: widget.expanded,
+    selected: widget.selected,
     child: InkWell(
-      onTap: onTap,
-      borderRadius: borderRadius ?? AppDesign.innerBorderRadius(context),
-      child: Padding(padding: padding, child: child),
+      onTap: widget.onTap,
+      onHover: (hovered) => setState(() => _hovered = hovered),
+      hoverDuration: AppDesign.motionFast,
+      borderRadius: widget.borderRadius ?? AppDesign.innerBorderRadius(context),
+      child: HoverScope(
+        hovered: _hovered,
+        child: Padding(padding: widget.padding, child: widget.child),
+      ),
     ),
   );
 }

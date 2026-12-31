@@ -44,36 +44,41 @@ class _ThemeCreatorState extends State<_ThemeCreator> {
     ValueChanged<double> change,
     List<Color> stops,
   ) {
+    final track = Stack(
+      alignment: Alignment.center,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Container(
+            height: 10,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              gradient: LinearGradient(colors: stops),
+            ),
+          ),
+        ),
+        Semantics(
+          label: label,
+          child: Slider(
+            activeColor: Colors.transparent,
+            inactiveColor: Colors.transparent,
+            thumbColor: Theme.of(context).colorScheme.onSurface,
+            value: value,
+            onChanged: change,
+          ),
+        ),
+      ],
+    );
+    if (MediaQuery.textScalerOf(context).scale(14) > 14) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Text(label), track],
+      );
+    }
     return Row(
       children: [
         SizedBox(width: 88, child: Text(label)),
-        Expanded(
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Container(
-                  height: 10,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(5),
-                    gradient: LinearGradient(colors: stops),
-                  ),
-                ),
-              ),
-              Semantics(
-                label: label,
-                child: Slider(
-                  activeColor: Colors.transparent,
-                  inactiveColor: Colors.transparent,
-                  thumbColor: Theme.of(context).colorScheme.onSurface,
-                  value: value,
-                  onChanged: change,
-                ),
-              ),
-            ],
-          ),
-        ),
+        Expanded(child: track),
       ],
     );
   }

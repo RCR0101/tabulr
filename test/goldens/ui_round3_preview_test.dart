@@ -101,6 +101,7 @@ void main() {
   Widget drives() => AdminWorkspace(
         child: ReviewQueue(
           title: '5 submissions to review',
+          onSelect: () {},
           rejectLabel: 'Reject all',
           onRejectAll: () {},
           approveLabel: 'Approve all',

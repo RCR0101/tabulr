@@ -20,10 +20,18 @@ void main() {
       expect(restored.layout, TimetableLayout.horizontal);
     });
 
-    test('defaultSettings uses medium and vertical', () {
+    test('defaultSettings shows the whole week, days as columns', () {
       final settings = TimetableSettings.defaultSettings();
-      expect(settings.size, TimetableSize.medium);
+      expect(settings.size, TimetableSize.fit);
       expect(settings.layout, TimetableLayout.vertical);
+    });
+
+    test('medium counts as chosen only when saved since it stopped being the default', () {
+      const old = {'size': 'TimetableSize.medium', 'layout': 'TimetableLayout.vertical'};
+      expect(TimetableSettings.fromJson(old).size, TimetableSize.fit);
+      expect(TimetableSettings.fromJson({...old, 'size': 'TimetableSize.large'}).size, TimetableSize.large);
+      const chosen = TimetableSettings(size: TimetableSize.medium, layout: TimetableLayout.vertical);
+      expect(TimetableSettings.fromJson(chosen.toJson()).size, TimetableSize.medium);
     });
 
     test('copyWith overrides size only', () {
@@ -43,7 +51,7 @@ void main() {
         'layout': 'TimetableLayout.doesNotExist',
       });
 
-      expect(settings.size, TimetableSize.medium);
+      expect(settings.size, TimetableSize.fit);
       expect(settings.layout, TimetableLayout.vertical);
     });
   });
@@ -106,7 +114,7 @@ void main() {
       final settings = UserSettings.defaultSettings('user-1');
       final ttSettings = settings.getTimetableSettings('nonexistent');
 
-      expect(ttSettings.size, TimetableSize.medium);
+      expect(ttSettings.size, TimetableSize.fit);
       expect(ttSettings.layout, TimetableLayout.vertical);
     });
 

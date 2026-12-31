@@ -1,3 +1,4 @@
+import '../widgets/common/hover_nudge.dart';
 import '../utils/page_info_helper.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -196,7 +197,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
           context,
           icon: Icons.info_outline,
           title: 'About',
-          subtitle: 'Tabulr & the people behind it',
+          subtitle: 'The Tabulr team',
         ),
       ),
       body: Center(
@@ -356,11 +357,11 @@ class _CreditsScreenState extends State<CreditsScreen> {
                 ),
               ),
               const SizedBox(width: AppDesign.spacingSm),
-              Icon(
+              HoverNudge(child: Icon(
                 Icons.arrow_forward_rounded,
                 size: 18,
                 color: scheme.primary,
-              ),
+              )),
             ],
           ),
         );

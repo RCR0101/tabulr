@@ -58,6 +58,8 @@ void main() {
     await tester.tap(find.text('Try again'));
     await settle();
     expect(find.text('2023A7PS0100H'), findsOneWidget);
+    expect(find.text('Dual degree'), findsOneWidget);
+    expect(find.text('Curriculum batch'), findsOneWidget);
     expect(find.text('Save profile'), findsOneWidget);
 
     // The year comes from the ID until another is picked, and pages follow it.
@@ -72,7 +74,7 @@ void main() {
     await save();
     expect((await doc.get()).data()!['joinYear'], isNull);
     await tester.ensureVisible(find.text('2024 and earlier'));
-    await tester.tap(find.text('2024 and earlier'));
+    await tester.tapAt(tester.getCenter(find.text('2024 and earlier')));
     await settle();
     await tester.tap(find.text('2025').last);
     await settle();
@@ -88,8 +90,11 @@ void main() {
     await settle();
     expect(find.text('Joined 2025'), findsOneWidget);
     expect(find.text('Semester'), findsOneWidget);
-    expect(find.text('Second branch (optional)'), findsNothing);
+    expect(find.text('Second branch and joining year'), findsNothing);
     await tester.tap(find.text('Change'));
+    await settle();
+    expect(find.text('Second branch (optional)'), findsNothing);
+    await tester.tap(find.text('Second branch and joining year'));
     await settle();
     expect(find.text('Second branch (optional)'), findsOneWidget);
   });
