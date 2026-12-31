@@ -86,7 +86,7 @@ test('reader pairs to one document, reads only matching sections and revokes acc
     assert.equal(await view.locator('h1').innerText(), expected);
     return view;
   };
-  const idle = await popup(page, 'Start in Registration');
+  const idle = await popup(page, 'Start in Tabulr');
   await idle.close();
   const signIn = context.waitForEvent('page');
   await page.evaluate(()=>{

@@ -1,8 +1,38 @@
-// This public ID identifies the local extension. No ERP requests originate here.
+// This public ID identifies the Chromium extension. Firefox uses the same-origin
+// content-script bridge on this page. No ERP requests originate here.
 (() => {
   'use strict';
   const id = 'nhomekiljlliadpkfjhoedbkjbepekca';
-  const request = message => window.chrome.runtime.sendMessage(id, message);
+  let seq = 0;
+  const pending = new Map();
+  window.addEventListener('message', event => {
+    if (event.source !== window || event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || data.channel !== 'tabulr-erp-response') return;
+    const finish = pending.get(data.id);
+    if (!finish) return;
+    pending.delete(data.id);
+    finish(data.response);
+  });
+  const bridgeRequest = message => new Promise(resolve => {
+    const reqId = `tabulr-${++seq}`;
+    const timeout = setTimeout(() => {
+      pending.delete(reqId);
+      resolve(undefined);
+    }, message.type === 'ping' ? 1200 : 5000);
+    pending.set(reqId, response => {
+      clearTimeout(timeout);
+      resolve(response);
+    });
+    window.postMessage(
+      {channel: 'tabulr-erp-request', id: reqId, message},
+      window.location.origin,
+    );
+  });
+  const request = message =>
+    window.chrome?.runtime?.sendMessage
+      ? window.chrome.runtime.sendMessage(id, message)
+      : bridgeRequest(message);
   let active;
   function disconnect() {
     if (!active) return;

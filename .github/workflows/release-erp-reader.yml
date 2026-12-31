@@ -1,0 +1,55 @@
+name: Release ERP Reader Extension
+
+on:
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Package and verify version
+        id: build
+        run: |
+          VERSION=$(node tool/build_erp_reader_zip.mjs --print-version)
+          if ! grep -q "erpReaderVersion = '$VERSION'" lib/constants/app_constants.dart; then
+            echo "AppUrls.erpReaderVersion in lib/constants/app_constants.dart does not match manifest version $VERSION."
+            exit 1
+          fi
+          node tool/build_erp_reader_zip.mjs
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha256_chromium=$(cut -d' ' -f1 build/tabulr-erp-reader.zip.sha256)" >> "$GITHUB_OUTPUT"
+          echo "sha256_firefox=$(cut -d' ' -f1 build/tabulr-erp-reader-firefox.zip.sha256)" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: erp-reader-v${{ steps.build.outputs.version }}
+          name: Tabulr ERP reader v${{ steps.build.outputs.version }}
+          draft: true
+          body: |
+            Desktop reader for authorised Tabulr section updaters. Students do not need to install it.
+
+            ### Chromium (Chrome, Edge, Brave, Arc, Vivaldi, Opera)
+            1. Download and unzip `tabulr-erp-reader.zip`.
+            2. Open your browser's Extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions`, `opera://extensions`, or `vivaldi://extensions`).
+            3. Turn on **Developer mode**, choose **Load unpacked**, and select the unzipped `tabulr-erp-reader` folder.
+            4. Return to Account → Section availability and click **Check again** or **Connect to ERP**.
+
+            ### Firefox (unsigned temporary add-on)
+            1. Download `tabulr-erp-reader-firefox.zip` (no unzip needed).
+            2. Open `about:debugging#/runtime/this-firefox`.
+            3. Click **Load Temporary Add-on…** and select `tabulr-erp-reader-firefox.zip`.
+            4. Return to Account → Section availability and click **Check again** or **Connect to ERP**. (Until signed on Mozilla Add-ons, Firefox removes temporary add-ons on quit.)
+
+            SHA-256:
+            - `tabulr-erp-reader.zip`: `${{ steps.build.outputs.sha256_chromium }}`
+            - `tabulr-erp-reader-firefox.zip`: `${{ steps.build.outputs.sha256_firefox }}`
+          files: |
+            build/tabulr-erp-reader.zip
+            build/tabulr-erp-reader.zip.sha256
+            build/tabulr-erp-reader-firefox.zip
+            build/tabulr-erp-reader-firefox.zip.sha256

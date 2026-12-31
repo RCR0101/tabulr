@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Tabulr ERP reader",
+  "version": "0.2.0",
+  "description": "Read section availability in a BITS course catalog tab you choose for Tabulr Registration.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "erp-reader@tabulr.net",
+      "strict_min_version": "121.0"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://tabulr.net/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "Tabulr ERP reader",
+    "default_icon": "icon.png",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "scripts": [
+      "catalog.js",
+      "worker.js"
+    ]
+  }
+}
