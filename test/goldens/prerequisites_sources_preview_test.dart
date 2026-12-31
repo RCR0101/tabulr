@@ -124,10 +124,10 @@ void main() {
         }
 
         await openTab();
-        expect(find.text('Published list'), findsOneWidget);
-        expect(find.text('ERP'), findsOneWidget);
+        // AUGSD's list is the one drawn; the ERP's is a note under it.
         expect(find.text('CE F343'), findsOneWidget);
-        expect(find.text('CE F320'), findsOneWidget);
+        expect(find.text('CE F320'), findsNothing);
+        expect(find.text('ERP: CE F311 (alongside) or CE F320'), findsOneWidget);
         // CE F343 has a requirement of its own, and opens into it.
         await tester.tap(find.text('Needs 1'));
         await tester.pumpAndSettle();
@@ -142,7 +142,7 @@ void main() {
         expect(find.textContaining('CE F313'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(find.text('Published list'), findsOneWidget);
+        expect(find.textContaining('ERP: '), findsOneWidget);
       });
     }
   }

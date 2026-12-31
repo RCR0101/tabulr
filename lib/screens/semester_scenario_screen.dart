@@ -1,8 +1,10 @@
 import '../services/data/student_features.dart';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
+import '../models/cdc_slot.dart';
 import '../models/academic_record.dart';
 import '../models/course_type.dart';
 import '../models/minor_programme.dart';
@@ -18,7 +20,9 @@ import '../services/data/courses_master_service.dart';
 import '../utils/area_accent.dart';
 import '../utils/course_code.dart';
 import '../utils/page_info_helper.dart';
-import '../models/elective_pool.dart';
+import '../widgets/requirement_status.dart';
+import '../widgets/elective_progress_summary.dart';
+import '../utils/course_utils.dart' show wholeOrDecimal;
 import '../widgets/common/accent_panel.dart';
 import '../widgets/common/app_button.dart';
 import '../widgets/common/app_dialog.dart';
@@ -57,8 +61,15 @@ class SemesterScenarioScreen extends StatefulWidget {
   State<SemesterScenarioScreen> createState() => _ScenarioState();
 }
 
-class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeatures {
-  LoadedDegreeAudit? get _audit => StudentFeature.audit.enabled ? widget.audit : null;
+class _ScenarioState extends State<SemesterScenarioScreen>
+    with WatchStudentFeatures {
+  LoadedDegreeAudit? get _audit =>
+      StudentFeature.audit.enabled ? widget.audit : null;
+  /// Only some of these can count towards a minor.
+  late final Set<String> _degreeCodes = {
+    for (final slots in widget.audit?.cores.values ?? const <List<CdcSlot>>[])
+      for (final slot in slots) ...slot.options.map(normalizeCourseCode),
+  };
   static const _contentWidth = 820.0;
   static const _gutter = 16.0;
   late List<List<String>> terms = copyTerms(widget.original);
@@ -104,7 +115,36 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
     terms = next;
   }
 
+  VoidCallback? _undoReset;
+
+  void _reset() {
+    final oldTerms = terms;
+    final oldGrades = {...grades};
+    final oldPins = {...pins};
+    final oldCutoff = cutoff;
+    final oldMessage = message;
+    edit(() {
+      _undoReset =
+          () => edit(() {
+            terms = oldTerms;
+            grades
+              ..clear()
+              ..addAll(oldGrades);
+            pins
+              ..clear()
+              ..addAll(oldPins);
+            cutoff = oldCutoff;
+            message = oldMessage;
+          });
+      terms = copyTerms(widget.original);
+      grades.clear();
+      pins.clear();
+      cutoff = null;
+    });
+  }
+
   void edit(VoidCallback fn) => setState(() {
+    _undoReset = null;
     message = null;
     fn();
   });
@@ -241,21 +281,26 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
             .length;
     final moves = changes;
     final dirty = moves.isNotEmpty || terms.length != widget.original.length;
-    final title = Theme.of(context).textTheme.titleMedium;
+    Widget comparison(
+      String label,
+      Object from,
+      Object to, {
+      String suffix = '',
+    }) => RequirementRow(
+      label,
+      RequirementBadge(
+        from == to ? '$to$suffix' : '$from → $to$suffix',
+        state: from == to ? RequirementState.neutral : RequirementState.planned,
+      ),
+    );
     final ps = psIndex(terms);
     return Scaffold(
       appBar: AppBar(
         title: const Text('What if?'),
         actions: [
           TextButton(
-            onPressed:
-                () => edit(() {
-                  terms = copyTerms(widget.original);
-                  grades.clear();
-                  pins.clear();
-                  cutoff = null;
-                }),
-            child: const Text('Reset'),
+            onPressed: _undoReset ?? _reset,
+            child: Text(_undoReset != null ? 'Undo reset' : 'Reset'),
           ),
           PageInfoHelper.infoButton(context, PageInfoHelper.semesterScenario),
         ],
@@ -280,25 +325,36 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppButton(
-                          label: 'Save as new',
-                          compact: true,
-                          variant: AppButtonVariant.secondary,
-                          onTap: dirty ? () => finish(true) : null,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: AppButton(
-                          label: 'Apply to plan',
-                          compact: true,
-                          onTap: dirty ? () => finish(false) : null,
-                        ),
-                      ),
-                    ],
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final narrow =
+                          box.maxWidth <
+                          240 * MediaQuery.textScalerOf(context).scale(14) / 14;
+                      final copy = AppButton(
+                        label: 'Save as new',
+                        compact: true,
+                        variant: AppButtonVariant.secondary,
+                        onTap: dirty ? () => finish(true) : null,
+                      );
+                      final apply = AppButton(
+                        label: 'Apply to plan',
+                        compact: true,
+                        onTap: dirty ? () => finish(false) : null,
+                      );
+                      return narrow
+                          ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 6,
+                            children: [apply, copy],
+                          )
+                          : Row(
+                            spacing: 8,
+                            children: [
+                              Expanded(child: copy),
+                              Expanded(child: apply),
+                            ],
+                          );
+                    },
                   ),
                 ],
               ),
@@ -324,8 +380,7 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
                     AppDropdown<int>(
                       value: cutoff ?? -1,
                       isExpanded: true,
-                      onChanged:
-                          (n) => setState(() => cutoff = n == -1 ? null : n),
+                      onChanged: (n) => edit(() => cutoff = n == -1 ? null : n),
                       items: [
                         const DropdownMenuItem(
                           value: -1,
@@ -349,102 +404,52 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
                     ),
                     const SizedBox(height: 8),
                     if (widget.requirements.isNotEmpty)
-                      Text(
-                        'Requirement warnings    ${checks(originalIssues)} → ${checks(warnings)}',
-                      ),
-                    if (widget.requirements.isEmpty)
-                      const Text('Prerequisites unavailable'),
+                      comparison(
+                        'Requirement warnings',
+                        checks(originalIssues),
+                        checks(warnings),
+                      )
+                    else
+                      const AppNotice.inline('Prerequisites unavailable'),
                     if (after.degree case final d?) ...[
-                      Text(
-                        'Core courses    ${before.degree!.cleared} → ${d.cleared} of ${d.total}',
-                        style: title,
-                      ),
-                      for (final (name, old, value, target) in [
+                      if (before.degree!.cleared != d.cleared)
+                        comparison(
+                          'Core courses',
+                          before.degree!.cleared,
+                          d.cleared,
+                          suffix: ' of ${d.total}',
+                        ),
+                      for (final (name, old, value) in [
                         (
-                          'DEL',
+                          'Discipline',
                           before.degree!.delUnitsCleared,
                           d.delUnitsCleared,
-                          _audit?.electiveReq?.totalDelUnitsMin,
                         ),
                         (
-                          'HUEL',
+                          'Humanities',
                           before.degree!.huelUnitsCleared,
                           d.huelUnitsCleared,
-                          _audit?.electiveReq?.huelUnitsMin,
                         ),
                         (
-                          'OPEL',
+                          'Open',
                           before.degree!.opelUnitsCleared,
                           d.opelUnitsCleared,
-                          _audit?.electiveReq?.opelUnitsMin,
                         ),
                       ])
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    name,
-                                    style:
-                                        Theme.of(context).textTheme.labelLarge,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      '${old.toStringAsFixed(1)} → ${value.toStringAsFixed(1)}${target == null ? "" : " / $target"} units',
-                                      textAlign: TextAlign.end,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (target != null && target > 0)
-                                LinearProgressIndicator(
-                                  value: (value / target).clamp(0, 1),
-                                  color: AreaAccent.of(context),
-                                  semanticsLabel: '$name units',
-                                ),
-                            ],
+                        if (old != value)
+                          comparison(
+                            name,
+                            wholeOrDecimal(old),
+                            wholeOrDecimal(value),
+                            suffix: ' units',
                           ),
-                        ),
-                      ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        backgroundColor: Colors.transparent,
-                        collapsedBackgroundColor: Colors.transparent,
-                        shape: const Border(),
-                        collapsedShape: const Border(),
-                        title: const Text('Remaining requirements'),
-                        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (d.total > d.cleared)
-                            Text(
-                              'Core · ${[...d.failedRequirements, ...d.pendingRequirements].map((r) => r.slot.options.join("/")).join(", ")}',
-                            )
-                          else if (d.total > 0)
-                            const Text('Core coursework covered'),
-                          if (_audit?.electiveReq case final req?)
-                            for (final pool in ElectivePool.values)
-                              Text(
-                                '${pool.short} · ${electivesLeft(pool, d, req)}',
-                              )
-                          else
-                            const Text('Elective targets unavailable'),
-                        ],
-                      ),
-                    ] else
-                      const Text(
-                        'Degree projection unavailable. Check your branch in Profile.',
-                      ),
+                    ],
                     if (after.loads.any((l) => l.unknown > 0 || l.hours > 0))
                       const Text(
                         'Unknown credits and contact hours are excluded from unit totals.',
                       ),
                     if (grades.isNotEmpty)
-                      Text(
-                        'CGPA    ${score(before.cgpa)} → ${score(after.cgpa)}',
-                        style: title,
-                      ),
+                      comparison('CGPA', score(before.cgpa), score(after.cgpa)),
                     const SizedBox(height: 6),
                     Text(
                       'Assumes passes unless graded. CGPA uses only letter grades with compatible credits. Verify eligibility with your department.',
@@ -454,7 +459,63 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
                 ),
               ),
               const SizedBox(height: 12),
-              _minorPanel(before, after),
+              ExpansionTile(
+                title: const Text('All requirements'),
+                tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (after.degree case final d?) ...[
+                    if (d.total > 0)
+                      comparison(
+                        'Core courses',
+                        before.degree!.cleared,
+                        d.cleared,
+                        suffix: ' of ${d.total}',
+                      )
+                    else
+                      const AppNotice.inline('Core targets unavailable'),
+                    const SizedBox(height: 12),
+                    if (_audit?.electiveReq == null)
+                      const AppNotice.inline('Elective targets unavailable'),
+                    ElectiveProgressGroup(
+                      audit: d,
+                      actual: _audit!.audit,
+                      compare: before.degree,
+                      requirements: _audit?.electiveReq,
+                    ),
+                    if (d.total > d.cleared)
+                      ExpansionTile(
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+                        backgroundColor: Colors.transparent,
+                        collapsedBackgroundColor: Colors.transparent,
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        title: Text('Remaining cores (${d.total - d.cleared})'),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final r in [
+                            ...d.failedRequirements,
+                            ...d.pendingRequirements,
+                          ])
+                            RequirementRow(
+                              r.slot.options.join(' or '),
+                              RequirementBadge(
+                                r.slot.options.any(after.record.hasFailed)
+                                    ? 'Retake'
+                                    : r.slot.isChoice
+                                    ? 'Choose one'
+                                    : 'To do',
+                                state: RequirementState.remaining,
+                              ),
+                            ),
+                        ],
+                      ),
+                  ] else
+                    const Text(
+                      'Degree projection unavailable. Check your branch in Profile.',
+                    ),
+                ],
+              ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -465,9 +526,7 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
                     icon: Icons.balance,
                     compact: true,
                     onTap:
-                        grades.containsValue('E')
-                            ? null
-                            : () => setState(balance),
+                        grades.containsValue('E') ? null : () => edit(balance),
                   ),
                   TextButton.icon(
                     onPressed: repeat,
@@ -477,20 +536,18 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
-                'Pin courses to keep them in place. Balancing skips mixed or unknown loads and placement or thesis terms.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
               if (grades.containsValue('E'))
                 const AppNotice(
                   'Clear failing grade assumptions to balance automatically.',
                 ),
               if (message != null) AppNotice(message!),
-              if (moves.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text('Proposed changes', style: title),
-                for (final move in moves) Text(move),
-              ],
+              if (moves.isNotEmpty)
+                ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+                  title: const Text('Proposed changes'),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [for (final move in moves) Text(move)],
+                ),
               for (final (i, row) in terms.indexed) ...[
                 const SizedBox(height: 12),
                 _term(i, row, warnings),
@@ -500,6 +557,13 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
                 icon: const Icon(Icons.add),
                 label: const Text('Add semester'),
               ),
+              const SizedBox(height: 12),
+              Text(
+                'Pin courses to keep them in place. Balancing skips mixed or unknown loads and placement or thesis terms.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              _minorPanel(before, after),
             ],
           ),
         ),
@@ -521,8 +585,12 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
         final all = snap.data ?? [];
         if (all.isEmpty) return const Text('Minor catalogue unavailable.');
         final m = minor;
-        final p = m == null ? null : MinorProgress.of(m, after.record);
+        final p = m == null ? null : MinorProgress.of(m, after.record, degreeCodes: _degreeCodes);
         final matches = m == null ? <String, String>{} : after.overlap(m);
+        final previous =
+            m == null
+                ? null
+                : MinorProgress.of(m, before.record, degreeCodes: _degreeCodes).countedCourses;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -540,30 +608,52 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
               onChanged: (value) => setState(() => minor = value),
             ),
             if (m != null && p != null) ...[
-              Text(
-                'Courses    ${MinorProgress.of(m, before.record).countedCourses} → ${p.countedCourses} of ${m.minCourses ?? m.courseCount}',
+              RequirementRow(
+                'Courses',
+                Text(
+                  '${previous == p.countedCourses ? "" : "$previous → "}${p.countedCourses} of ${m.minCourses ?? m.courseCount}',
+                ),
               ),
               if (m.minUnits != null)
-                Text(
-                  'Listed units · ${p.clearedUnits} / ${m.minUnits}${p.unitsAreComplete ? "" : " (incomplete data)"}',
+                RequirementRow(
+                  'Listed units',
+                  Text(
+                    '${p.unitsAreComplete ? "" : "At least "}${p.clearedUnits} / ${m.minUnits}',
+                  ),
                 ),
               if (m.needsReview)
-                const Text('Requirements pending verification'),
-              for (final group in m.groups)
-                if (group.required != null &&
-                    group.courses
-                            .where((c) => c.codes.any(after.record.hasPassed))
-                            .length <
-                        group.required!)
-                  Text(
-                    '${group.name} · ${group.required! - group.courses.where((c) => c.codes.any(after.record.hasPassed)).length} more needed',
+                const AppNotice.inline('Requirements pending verification'),
+              for (final (i, group) in m.groups.indexed)
+                if ((i < p.groups.length
+                        ? p.groups[i].remaining
+                        : group.required ?? 0)
+                    case final remaining when remaining > 0)
+                  RequirementRow(
+                    group.name,
+                    RequirementBadge(
+                      '$remaining more needed',
+                      state: RequirementState.remaining,
+                    ),
                   ),
-              if (matches.isNotEmpty)
+              if (matches.isNotEmpty) ...[
                 Text(
-                  'Elective overlap · ${matches.entries.map((e) => "${e.key} (${e.value})").join(", ")}',
+                  'Elective overlap',
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    for (final match in matches.entries)
+                      RequirementBadge(
+                        '${match.key} · ${match.value}',
+                        state: RequirementState.neutral,
+                      ),
+                  ],
+                ),
+              ],
               ExpansionTile(
-                tilePadding: EdgeInsets.zero,
+                tilePadding: const EdgeInsets.symmetric(horizontal: 10),
                 title: const Text('Explore minor courses'),
                 children: [
                   for (final group in m.groups) ...[
@@ -708,7 +798,7 @@ class _ScenarioState extends State<SemesterScenarioScreen> with WatchStudentFeat
       leading: IconButton(
         tooltip: pinned ? 'Unpin $code' : 'Pin $code',
         onPressed:
-            () => setState(() {
+            () => edit(() {
               if (!pins.remove(key)) pins.add(key);
             }),
         icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18),

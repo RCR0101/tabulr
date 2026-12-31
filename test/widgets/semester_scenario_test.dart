@@ -3,6 +3,9 @@ import 'package:timetable_maker/widgets/common/app_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/academic_record.dart';
+import 'package:timetable_maker/models/cdc_slot.dart';
+import 'package:timetable_maker/models/elective_requirements.dart';
+import 'package:timetable_maker/services/core/degree_auditor.dart';
 import 'package:timetable_maker/models/prerequisite.dart';
 import 'package:timetable_maker/screens/semester_scenario_screen.dart';
 import 'package:timetable_maker/services/core/semester_plan.dart';
@@ -88,7 +91,18 @@ void main() {
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
     expect(find.text('Proposed changes'), findsNothing);
-    await tester.ensureVisible(find.text('Balance workload'));
+    await tester.tap(find.text('Undo reset'));
+    await tester.pumpAndSettle();
+    expect(find.text('Proposed changes'), findsOneWidget);
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    // Reset removes the proposed changes and can scroll the action above
+    // the lazy list's build range.
+    await tester.scrollUntilVisible(
+      find.text('Balance workload'),
+      -160,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Balance workload'));
     await tester.pumpAndSettle();
@@ -98,4 +112,77 @@ void main() {
     expect(original.last, isEmpty);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'What if separates planned electives from remaining core choices',
+    (tester) async {
+      tester.view.physicalSize = const Size(340, 930);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const cores = {
+        '2-1': [
+          CdcSlot(['CS F211', 'CS F212']),
+        ],
+      };
+      const requirements = ElectiveRequirement(
+        delUnitsMin: 3,
+        delCoursesMin: 1,
+        huelCoursesMin: 3,
+        huelUnitsMin: 8,
+        opelUnitsMin: 0,
+        isDual: true,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SemesterScenarioScreen(
+            original: const [
+              ['CS F320'],
+            ],
+            plan: const SemesterPlan('semesters', 'Main', 4052),
+            label: (i) => 'Semester ${i + 1}',
+            courses: {
+              'CSF320': CourseMasterEntry(
+                courseCode: 'CS F320',
+                title: 'Foundations of Data Science',
+                credits: 3,
+                type: 'Normal',
+              ),
+            },
+            actual: AcademicRecord.empty,
+            audit: (
+              primaryBranch: 'A7',
+              secondaryBranch: 'B3',
+              batch: 2024,
+              record: AcademicRecord.empty,
+              cores: cores,
+              dels: const {'CS F320'},
+              huels: const {},
+              audit: DegreeAuditor.audit(
+                cdcsBySemester: cores,
+                record: AcademicRecord.empty,
+              ),
+              electiveReq: requirements,
+            ),
+            requirements: const [],
+            forecast: null,
+            minors: Future.value([]),
+            balance: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All requirements'));
+      await tester.pumpAndSettle();
+      expect(find.text('Planned'), findsOneWidget);
+      expect(find.text('No minimum'), findsOneWidget);
+      expect(find.text('3 courses · 8 U left'), findsOneWidget);
+      await tester.ensureVisible(find.text('Remaining cores (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remaining cores (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose one'), findsOneWidget);
+      expect(find.text('CS F211 or CS F212'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

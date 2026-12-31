@@ -97,6 +97,30 @@ class CoursePrerequisites {
     this.erpGroups = const [],
   });
 
+  /// The requirements in a sentence: "CHE F214 and CHE F243", "CE F311
+  /// (alongside) or CE F320". "Nothing" when there are none.
+  String get inWords {
+    String option(Prerequisite p) =>
+        p.type == 'co/pre' ? '${p.courseCode} (alongside)' : p.courseCode;
+    final parts = [
+      for (final g in groups)
+        if (g.isNotEmpty)
+          switch (g.options.map(option).toList()) {
+            [final one] => one,
+            [...final most, final last] =>
+              groups.length > 1
+                  ? 'one of ${most.join(', ')} or $last'
+                  : '${most.join(', ')} or $last',
+            _ => '',
+          },
+    ];
+    return switch (parts) {
+      [] => 'Nothing',
+      [final one] => one,
+      [...final most, final last] => '${most.join(', ')} and $last',
+    };
+  }
+
   /// The ERP's version of this course, or null when the two sources agree.
   CoursePrerequisites? get erpVariant {
     if (erpGroups.isEmpty || _signature(erpGroups) == _signature(groups)) {
@@ -109,19 +133,27 @@ class CoursePrerequisites {
     );
   }
 
-  static String _signature(List<PrerequisiteGroup> groups) {
-    final parts = [
+  static String _signature(List<PrerequisiteGroup> groups) =>
+      (groups.map(_groupSignature).toList()..sort()).join('&');
+
+  static String _groupSignature(PrerequisiteGroup g) =>
+      ({for (final o in g.options) '${o.courseCode}:${o.type}'}.toList()
+            ..sort())
+          .join('|');
+
+  /// Without exact repeats, which ask for nothing more.
+  static List<PrerequisiteGroup> _distinct(Iterable<PrerequisiteGroup> groups) {
+    final seen = <String>{};
+    return [
       for (final g in groups)
-        ([for (final o in g.options) '${o.courseCode}:${o.type}']..sort())
-            .join('|'),
-    ]..sort();
-    return parts.join('&');
+        if (seen.add(_groupSignature(g))) g,
+    ];
   }
 
-  static List<PrerequisiteGroup> _groupsFrom(dynamic raw) => [
+  static List<PrerequisiteGroup> _groupsFrom(dynamic raw) => _distinct([
         for (final g in (raw as List?) ?? const [])
           PrerequisiteGroup.fromMap(g as Map<String, dynamic>),
-      ].where((g) => g.isNotEmpty).toList();
+      ].where((g) => g.isNotEmpty));
 
   /// Reads both the new grouped shape (`groups`) and the legacy flat shape
   /// (`prereqs` + `all_one`), converting the latter on the fly so the app keeps
@@ -145,7 +177,7 @@ class CoursePrerequisites {
             .toList() ??
         const <Prerequisite>[];
     final allOne = (map['all_one'] as String?)?.toLowerCase() == 'one';
-    final groups = legacyToGroups(legacy, allOne: allOne);
+    final groups = _distinct(legacyToGroups(legacy, allOne: allOne));
     return CoursePrerequisites(
       courseCode: courseCode,
       groups: groups,
@@ -156,10 +188,10 @@ class CoursePrerequisites {
   Map<String, dynamic> toMap() {
     return {
       'course_code': courseCode,
-      'groups': groups.map((g) => g.toMap()).toList(),
+      'groups': _distinct(groups).map((g) => g.toMap()).toList(),
       'has_prerequisites': hasPrerequisites,
       if (erpGroups.isNotEmpty)
-        'erp_groups': erpGroups.map((g) => g.toMap()).toList(),
+        'erp_groups': _distinct(erpGroups).map((g) => g.toMap()).toList(),
     };
   }
 

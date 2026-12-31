@@ -67,7 +67,13 @@ const canonicalType = (raw) => (raw.trim().toUpperCase() === 'CO' ? 'co/pre' : '
  */
 export function rowsToGroups(rows, targetCode) {
   const groups = [];
-  for (const row of [...rows].sort((a, b) => Number(a[COL.key]) - Number(b[COL.key]))) {
+  // The export repeats lines, some under a second ID for the same course. The
+  // copy of a course's first line has no "OR", so it would read as a second
+  // requirement for the same course. A line is its key and the course it names.
+  const line = (r) => [r[COL.key], r[COL.prereqSubject], r[COL.prereqCatalog]].join('|');
+  const seen = new Set();
+  const once = rows.filter((r) => !seen.has(line(r)) && seen.add(line(r)));
+  for (const row of once.sort((a, b) => Number(a[COL.key]) - Number(b[COL.key]))) {
     const option = {
       course_code: code(row[COL.prereqSubject], row[COL.prereqCatalog]),
       type: canonicalType(row[COL.reqType]),
@@ -189,6 +195,12 @@ function selfCheck() {
   assert.deepStrictEqual(
     rowsToGroups([row('0001', 'CS', 'F111', ''), row('0002', 'CS', 'F111', 'OR')], 'ECON C411'),
     [{ options: [{ course_code: 'CS F111', type: 'pre' }] }],
+  );
+
+  // A row the export repeats, as it does for CS F301, asks for one thing.
+  assert.deepStrictEqual(
+    rowsToGroups([row('0001', 'CS', 'F211', ''), row('0001', 'CS', 'F211', '')], 'CS F301'),
+    [{ options: [{ course_code: 'CS F211', type: 'pre' }] }],
   );
 
   // Cross-listings come back; an unrelated live option does not.

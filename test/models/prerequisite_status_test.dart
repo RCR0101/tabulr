@@ -21,6 +21,26 @@ CoursePrerequisites courseWith(List<List<(String, String)>> groups) {
 }
 
 void main() {
+  test('a requirement listed twice is read and saved once', () {
+    Map<String, dynamic> group(List<String> codes) => {
+      'options': [for (final c in codes) {'course_code': c, 'type': 'pre'}],
+    };
+    final course = CoursePrerequisites.fromMap({
+      'course_code': 'CS F301',
+      'groups': [
+        group(['CS F211']),
+        group(['CS F211']),
+        group(['CS F211', 'IS F211']),
+        group(['IS F211', 'CS F211']),
+      ],
+    });
+    expect([for (final g in course.groups) g.label], ['CS F211', 'CS F211 / IS F211']);
+    final typedTwice = courseWith([[('CS F211', 'pre')], [('CS F211', 'pre')]]);
+    expect(typedTwice.toMap()['groups'], hasLength(1));
+    // The same course asked for differently is not a repeat.
+    expect(courseWith([[('CS F211', 'pre')], [('CS F211', 'co/pre')]]).toMap()['groups'], hasLength(2));
+  });
+
   group('PrerequisiteStatus', () {
     test('verdict is unknown without a record, never negative', () {
       final status = PrerequisiteStatus.of(

@@ -132,6 +132,7 @@ class _CourseNodeState extends State<_CourseNode> {
             : own.groups.where((g) => g.isNotEmpty).length;
 
     final (note, noteColor) = switch (widget.option.type) {
+      _ when passed => ('Done', AppDesign.success(context)),
       'pre' => ('Finish it first', scheme.onSurfaceVariant),
       'co/pre' => ('Before or alongside', scheme.onSurfaceVariant),
       _ => ('Timing not recorded: check ERP', AppDesign.warning(context)),
@@ -155,46 +156,61 @@ class _CourseNodeState extends State<_CourseNode> {
                       : scheme.outlineVariant,
             ),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: AppActionRow(
-                  onTap: () => chain.onOpen(code),
-                  padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(code, style: theme.textTheme.titleSmall),
-                          const SizedBox(width: 8),
-                          CourseRecordBadge(
-                            record: chain.record,
-                            courseCode: code,
-                          ),
-                        ],
-                      ),
-                      if (title.isNotEmpty && title != code)
-                        Text(title, style: theme.textTheme.bodyMedium),
-                      Text(
-                        note,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: noteColor,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // The whole card opens the course; the toggle sits on top of it.
+              Widget card(Widget child) => AppActionRow(
+                onTap: () => chain.onOpen(code),
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                child: child,
+              );
+              final item = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(code, style: theme.textTheme.titleSmall),
+                        CourseRecordBadge(
+                          record: chain.record,
+                          courseCode: code,
                         ),
+                      ],
+                    ),
+                    if (title.isNotEmpty && title != code)
+                      Text(title, style: theme.textTheme.bodyMedium),
+                    Text(
+                      note,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: noteColor,
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              if (needs > 0)
-                TextButton.icon(
-                  onPressed: () => setState(() => _open = !_open),
-                  iconAlignment: IconAlignment.end,
-                  icon: Icon(_open ? Icons.expand_less : Icons.expand_more),
-                  label: Text(_open ? 'Hide' : 'Needs $needs'),
-                ),
-              const SizedBox(width: 4),
-            ],
+                    ),
+                  ],
+              );
+              if (needs == 0) {
+                return card(SizedBox(width: double.infinity, child: item));
+              }
+              final toggle = TextButton.icon(
+                onPressed: () => setState(() => _open = !_open),
+                iconAlignment: IconAlignment.end,
+                icon: Icon(_open ? Icons.expand_less : Icons.expand_more),
+                label: Text(_open ? 'Hide' : 'Needs $needs'),
+              );
+              if (box.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(14) * 18) {
+                return card(Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    item,
+                    Align(alignment: Alignment.centerLeft, child: toggle),
+                  ],
+                ));
+              }
+              return card(Row(
+                children: [Expanded(child: item), toggle],
+              ));
+            },
           ),
         ),
         const SizedBox(height: 8),

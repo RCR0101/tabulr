@@ -69,82 +69,71 @@ class CourseRequirements extends StatelessWidget {
     ];
   }
 
-  /// The requirements, or both versions of them when the published list and the
-  /// ERP disagree: side by side where there is room, stacked on a phone.
-  List<Widget> _buildSources(
-    BuildContext context,
-  ) {
+  /// AUGSD's list, which is the one to go by, then what the ERP has instead
+  /// where the two disagree.
+  List<Widget> _buildSources(BuildContext context) {
     final erp = course.erpVariant;
-    if (erp == null) return _buildRequirements(context, course);
-
-    final published = _buildSource(
-      context,
-      Icons.description_outlined,
-      'Published list',
-      'The prerequisite list BITS puts out',
-      course,
-    );
-    final inErp = _buildSource(
-      context,
-      Icons.dns_outlined,
-      'ERP',
-      'What the registration system has',
-      erp,
-    );
-
     return [
-      _buildSourcesDifferNotice(context),
-      const SizedBox(height: 16),
-      LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 720) {
-            return Column(
-              children: [published, const SizedBox(height: 16), inErp],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: published),
-              const SizedBox(width: 24),
-              Expanded(child: inErp),
-            ],
-          );
-        },
-      ),
+      ..._buildRequirements(context, course),
+      if (erp != null) _buildErpNote(context, erp),
     ];
   }
 
-  Widget _buildSourcesDifferNotice(BuildContext context) {
+  Widget _buildErpNote(BuildContext context, CoursePrerequisites erp) {
+    final theme = Theme.of(context);
     final color = AppDesign.warning(context);
+    final here = PrerequisiteStatus.of(course, record).isMet;
+    final there = PrerequisiteStatus.of(erp, record);
+    // Only when going by the ERP would change the answer above.
+    final verdict = switch (there.isMet) {
+      false when here != false =>
+        "By the ERP you still need "
+            "${there.outstanding.map((g) => g.label).join(', ')}, so it may "
+            'stop you at registration.',
+      true when here == false => "By the ERP you've met them.",
+      _ => null,
+    };
     return Container(
       width: double.infinity,
+      margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
         children: [
           Icon(Icons.compare_arrows, size: 20, color: color),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
               children: [
                 Text(
-                  'BITS lists two different sets of prerequisites',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  'The ERP asks for something else',
+                  style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 4),
                 Text(
-                  "The published list and ERP don't match for this course. Check with AUGSD before you register.",
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  'ERP: ${erp.inWords}',
+                  style: theme.textTheme.bodyMedium,
+                ),
+                if (verdict != null)
+                  Text(
+                    verdict,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                Text(
+                  "The list above is AUGSD's, from January 2026. Ask AUGSD if "
+                  'the ERP stops you.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -152,41 +141,6 @@ class CourseRequirements extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildSource(
-    BuildContext context,
-    IconData icon,
-    String name,
-    String explanation,
-    CoursePrerequisites course,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 8),
-            Text(
-              name,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          explanation,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 12),
-        ..._buildRequirements(context, course),
-      ],
     );
   }
 
