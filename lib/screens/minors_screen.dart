@@ -13,22 +13,60 @@ import '../utils/design_constants.dart';
 import '../utils/page_transitions.dart';
 import 'faq_screen.dart';
 import '../utils/area_accent.dart';
-import '../widgets/common/accent_panel.dart';
+import '../widgets/common/app_action_row.dart';
 import '../widgets/common/app_search_field.dart';
-import '../widgets/common/app_tappable.dart';
+import '../widgets/common/tabulr_surface.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../widgets/common/shimmer_loading.dart';
 import '../widgets/elective_course_list.dart';
-import '../widgets/minor_card.dart';
+import '../widgets/minor_details.dart';
+import '../widgets/details_panel.dart';
+import '../widgets/app_workspaces.dart';
+import '../services/data/branch_structure_service.dart';
+import '../services/data/course_data_service.dart';
+import '../services/data/profile_service.dart';
 import '../utils/page_info_helper.dart';
 import 'course_screen.dart';
 
-/// Browsable catalogue of minors, searchable by course. With a CGPA record it
-/// also shows progress.
+/// Every minor, searchable by course, with what is left of each once there is a
+/// CGPA record. The one picked fills the side, or a page of its own on a phone.
 class MinorsScreen extends StatefulWidget {
   /// Set when opened from the editor, which gives courses running this semester
   /// an add button.
   final TimetableSelectionLink? selectionLink;
+
+  /// Sections for one course, in a sheet.
+  static Future<void> openSections(
+    BuildContext context,
+    Course course,
+    TimetableSelectionLink link,
+  ) => AppDialog.sheet<void>(
+    context: context,
+    builder:
+        (context) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.6,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDesign.spacingMd,
+                    vertical: AppDesign.spacingSm,
+                  ),
+                  child: ElectiveTimetableBanner(selectionLink: link),
+                ),
+                Expanded(
+                  child: ElectiveCourseList(
+                    courses: [course],
+                    catalog: link.availableCourses,
+                    selectionLink: link,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+  );
 
   final String? initialMinorId;
   const MinorsScreen({super.key, this.selectionLink, this.initialMinorId});
@@ -43,11 +81,24 @@ class _MinorsScreenState extends State<MinorsScreen> {
 
   late Future<List<MinorProgramme>> _future;
   String _query = '';
-  final Set<String> _expanded = {};
 
-  /// Loaded separately from the catalogue so a slow or failed CGPA fetch never
-  /// holds up the minors list — progress just doesn't appear.
+  /// The minor the student picked, and a count that starts its panel afresh.
+  late String? _picked = widget.initialMinorId;
+  int _fresh = 0;
+
+  /// These load after the list, so a slow or failed one never holds it up.
   AcademicRecord _record = AcademicRecord.empty;
+  Set<String>? _degreeCodes;
+  Set<String>? _running;
+
+  /// Tells a minor's own page, which this one doesn't rebuild, that one landed.
+  final ValueNotifier<int> _landed = ValueNotifier(0);
+
+  void _land(VoidCallback change) {
+    if (!mounted) return;
+    setState(change);
+    _landed.value++;
+  }
 
   /// Codes the open timetable can offer, normalized for lookup. Comes free from
   /// the link's embedded catalogue — no extra fetch.
@@ -62,77 +113,93 @@ class _MinorsScreenState extends State<MinorsScreen> {
   void initState() {
     super.initState();
     _future = _service.getMinors();
-    if (widget.initialMinorId case final id?) {
-      _expanded.add(id);
-      final minor = _service.cached.where((m) => m.id == id).firstOrNull;
-      if (minor != null) _search.text = _query = minor.name;
+    _loadRunning();
+    if (_picked case final id?) {
+      // On a phone the minor asked for is a page over the list.
+      _future.then((all) {
+        final minor = all.where((m) => m.id == id).firstOrNull;
+        if (minor == null || !mounted) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final list = _list.currentContext;
+          if (list != null && list.mounted && !DetailsPanel.fits(list)) {
+            _openPage(minor);
+          }
+        });
+      }, onError: (_) {});
     }
   }
+
+  final GlobalKey _list = GlobalKey();
 
   int? _recordRevision;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Runs when the tab is shown again: the grades may have changed meanwhile.
-    if (TickerMode.valuesOf(context).enabled &&
-        _recordRevision != CGPAService.revision) {
-      _loadRecord();
-    }
+    // Runs when the tab is shown again: the grades or the branch may have
+    // changed meanwhile.
+    if (!TickerMode.valuesOf(context).enabled) return;
+    if (_recordRevision != CGPAService.revision) _loadRecord();
+    _loadDegree();
   }
 
   Future<void> _loadRecord() async {
     _recordRevision = CGPAService.revision;
     final record = await AcademicRecordService().load();
-    if (mounted) setState(() => _record = record);
+    _land(() => _record = record);
   }
 
-  /// Sections for one course, in a sheet.
-  void _openSections(Course course) {
-    final link = widget.selectionLink!;
-    AppDialog.sheet<void>(
-      context: context,
-      builder:
-          (context) => SafeArea(
-            child: SizedBox(
-              height: MediaQuery.sizeOf(context).height * 0.6,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDesign.spacingMd,
-                      vertical: AppDesign.spacingSm,
-                    ),
-                    child: ElectiveTimetableBanner(selectionLink: link),
-                  ),
-                  Expanded(
-                    child: ElectiveCourseList(
-                      courses: [course],
-                      catalog: link.availableCourses,
-                      selectionLink: link,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-    );
+  Future<void> _loadDegree() async {
+    Set<String>? codes;
+    try {
+      final profile = await ProfileService().load();
+      final found = await BranchStructureService().compulsoryCodes([
+        profile.primaryBranch,
+        profile.secondaryBranch,
+      ]);
+      codes = found.isEmpty ? null : found;
+    } catch (_) {} // The page says the limit is unchecked.
+    _land(() => _degreeCodes = codes);
+  }
+
+  Future<void> _loadRunning() async {
+    if (widget.selectionLink != null) {
+      _running = _offered.keys.toSet();
+      return;
+    }
+    try {
+      final service = CourseDataService();
+      final courses = await service.fetchCourses();
+      if (service.isUnverified || courses.isEmpty) return;
+      _land(
+        () => _running = {
+          for (final c in CourseUtils.filterOutSectionless(courses))
+            AcademicRecord.normalizeCode(c.courseCode),
+        },
+      );
+    } catch (_) {} // Only a label on each course.
   }
 
   @override
   void dispose() {
     _search.dispose();
+    _landed.dispose();
     super.dispose();
   }
 
-  /// Minors with a course already done come first, the furthest along on top.
+  MinorProgress _progress(MinorProgramme minor) => MinorProgress.of(
+    minor,
+    _record,
+    degreeCodes: _degreeCodes ?? const {},
+  );
+
+  /// Minors with a course already done come first, the closest to done on top.
   (List<MinorProgramme>, List<MinorProgramme>) _split(
     List<MinorProgramme> minors,
   ) {
     final along = {
       for (final m in minors)
-        if (MinorProgress.of(m, _record) case final p when p.hasStarted)
-          m: p.fraction,
+        if (_progress(m) case final p when p.hasStarted) m: p.fraction,
     };
     return (
       along.keys.toList()..sort((a, b) {
@@ -146,11 +213,6 @@ class _MinorsScreenState extends State<MinorsScreen> {
     );
   }
 
-  Widget _heading(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-  );
-
   Future<void> _refresh() async {
     // Block body, not an arrow: an arrow returns the assigned value, and
     // setState asserts its callback didn't hand back a Future.
@@ -161,6 +223,65 @@ class _MinorsScreenState extends State<MinorsScreen> {
     try {
       await _future;
     } catch (_) {} // The page says so.
+  }
+
+  void _pick(BuildContext row, MinorProgramme minor) {
+    if (DetailsPanel.fits(row)) {
+      setState(() {
+        _picked = minor.id;
+        _fresh++;
+      });
+    } else {
+      _openPage(minor);
+    }
+  }
+
+  void _openPage(MinorProgramme minor) => Navigator.of(context).push(
+    FadeSlidePageRoute<void>(
+      page: AreaAccent(
+        workspace: AppWorkspace.degree,
+        child: Builder(
+          builder:
+              (context) => DetailsPanel.frame(
+                context,
+                title: 'Minor',
+                body: ListenableBuilder(
+                  listenable: _landed,
+                  builder:
+                      (context, _) => _details(
+                        minor,
+                        (code) => CourseScreen.open(context, code),
+                      ),
+                ),
+              ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _details(MinorProgramme minor, ValueChanged<String> onOpenCourse) {
+    final link = widget.selectionLink;
+    return MinorDetails(
+      minor: minor,
+      progress: _progress(minor),
+      record: _record,
+      degreeCodes: _degreeCodes,
+      running: _running,
+      onOpenCourse: onOpenCourse,
+      addAction:
+          link == null
+              ? null
+              : (course) {
+                final offered =
+                    course.codes
+                        .map((c) => _offered[AcademicRecord.normalizeCode(c)])
+                        .nonNulls
+                        .firstOrNull;
+                return offered == null
+                    ? null
+                    : () => MinorsScreen.openSections(context, offered, link);
+              },
+    );
   }
 
   @override
@@ -184,198 +305,169 @@ class _MinorsScreenState extends State<MinorsScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 860),
-          child: FutureBuilder<List<MinorProgramme>>(
-            future: _future,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const TimetableListSkeleton();
-              }
-              if (snapshot.hasError) {
-                return EmptyStateWidget(
-                  icon: Icons.cloud_off_outlined,
-                  title: "Couldn't load the minors",
-                  subtitle: 'Check your connection, then try again.',
-                  actionLabel: 'Try again',
-                  actionIcon: Icons.refresh_rounded,
-                  onAction: _refresh,
-                );
-              }
-              final all = snapshot.data ?? const <MinorProgramme>[];
-              if (all.isEmpty) {
-                return const EmptyStateWidget(
-                  icon: Icons.workspace_premium_outlined,
-                  title: 'No minors listed yet',
-                  subtitle: 'The catalogue has not been published.',
-                );
-              }
-
-              final (begun, rest) = _split([
-                for (final m in all)
-                  if (m.matches(_query)) m,
-              ]);
-              final visible = [...begun, ...rest];
-
-              return CustomScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                slivers: [
-                  SliverToBoxAdapter(child: _buildHeader(context)),
-                  if (visible.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _noResults(context),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppDesign.spacingMd,
-                        0,
-                        AppDesign.spacingMd,
-                        AppDesign.spacingXl,
-                      ),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) => Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (begun.isNotEmpty && i == 0)
-                                _heading(context, 'You have courses in these'),
-                              if (begun.isNotEmpty && i == begun.length)
-                                _heading(context, 'All other minors'),
-                              _minorCard(visible[i]),
-                            ],
-                          ),
-                          childCount: visible.length,
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
+      body: FutureBuilder<List<MinorProgramme>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const GenericListSkeleton(count: 8);
+          }
+          if (snapshot.hasError) {
+            return EmptyStateWidget(
+              icon: Icons.cloud_off_outlined,
+              title: "Couldn't load the minors",
+              subtitle: 'Check your connection, then try again.',
+              actionLabel: 'Try again',
+              actionIcon: Icons.refresh_rounded,
+              onAction: _refresh,
+            );
+          }
+          final all = snapshot.data ?? const <MinorProgramme>[];
+          if (all.isEmpty) {
+            return const EmptyStateWidget(
+              icon: Icons.workspace_premium_outlined,
+              title: 'No minors listed yet',
+              subtitle: 'The catalogue has not been published.',
+            );
+          }
+          final (begun, rest) = _split([
+            for (final m in all)
+              if (m.matches(_query)) m,
+          ]);
+          final shown =
+              all.where((m) => m.id == _picked).firstOrNull ??
+              begun.firstOrNull ??
+              rest.firstOrNull;
+          return DetailsPanel.beside(
+            _buildList(begun, rest, shown?.id),
+            shown == null
+                ? null
+                : DetailsPanel.root(
+                  (open) => Material(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: _details(shown, open),
+                  ),
+                  key: ValueKey((shown.id, _fresh)),
+                  onClose: () => setState(() => _fresh++),
+                ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppDesign.spacingMd,
-        AppDesign.spacingMd,
-        AppDesign.spacingMd,
-        AppDesign.spacingMd,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildList(
+    List<MinorProgramme> begun,
+    List<MinorProgramme> rest,
+    String? shown,
+  ) => Center(
+    key: _list,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 860),
+      child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           AppSearchField(
             controller: _search,
-            hint: 'Search a minor, or a course code like CS F320…',
+            hint: 'A minor, or a course like CS F320',
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
           _rules(context),
+          if (begun.isEmpty && rest.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 48),
+              child: _noResults(context),
+            ),
+          if (begun.isNotEmpty)
+            ..._section('You have courses in these', begun, shown),
+          if (rest.isNotEmpty)
+            ..._section(
+              begun.isEmpty ? null : 'All other minors',
+              rest,
+              shown,
+            ),
         ],
       ),
-    );
+    ),
+  );
+
+  List<Widget> _section(
+    String? title,
+    List<MinorProgramme> minors,
+    String? shown,
+  ) => [
+    if (title == null)
+      const SizedBox(height: 10)
+    else
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      ),
+    TabulrSurface(
+      padding: const EdgeInsets.all(4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final minor in minors)
+            Builder(
+              builder: (row) {
+                MediaQuery.sizeOf(row); // The panel comes and goes with it.
+                return MinorRow(
+                  key: ValueKey(minor.id),
+                  minor: minor,
+                  progress: _progress(minor),
+                  inDegree: _inDegree(minor),
+                  // Only beside the panel that shows it.
+                  selected: minor.id == shown && DetailsPanel.fits(row),
+                  onTap: () => _pick(row, minor),
+                );
+              },
+            ),
+        ],
+      ),
+    ),
+  ];
+
+  int _inDegree(MinorProgramme minor) {
+    final codes = _degreeCodes;
+    if (codes == null) return 0;
+    return minor.groups
+        .expand((g) => g.courses)
+        .where(
+          (c) =>
+              c.codes.any((x) => codes.contains(AcademicRecord.normalizeCode(x))),
+        )
+        .length;
   }
 
-  /// The rules in short. The rest are in the FAQ.
-  Widget _rules(BuildContext context) {
-    final theme = Theme.of(context);
-    Widget fact(String figure, String words) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  /// The rules in a line. The rest are in the FAQ.
+  Widget _rules(BuildContext context) => AppActionRow(
+    onTap:
+        () => Navigator.of(context).push(
+          FadeSlidePageRoute<void>(
+            page: const FaqScreen(initialCategory: 'Minors'),
+          ),
+        ),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    child: Text.rich(
+      TextSpan(
+        text:
+            'At least 5 courses, 15 units and a 4.5 CGPA in them. Declare at '
+            'the end of your 2nd year. ',
         children: [
-          Text(
-            figure,
-            style: theme.textTheme.titleLarge?.copyWith(
+          TextSpan(
+            text: 'Fees and rules',
+            style: TextStyle(
+              color: AreaAccent.of(context),
               fontWeight: FontWeight.w700,
             ),
           ),
-          Text(words, style: theme.textTheme.bodySmall),
         ],
       ),
-    );
-    return AppTappable(
-      borderRadius: AppDesign.cardBorderRadius(context),
-      onTap:
-          () => Navigator.of(context).push(
-            FadeSlidePageRoute<void>(
-              page: const FaqScreen(initialCategory: 'Minors'),
-            ),
-          ),
-      child: AccentPanel(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: [
-                fact('5', 'courses at least'),
-                fact('15', 'units at least'),
-                fact('4.5', 'CGPA in them'),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'You declare a minor at the end of your 2nd year. At most 2 of '
-              'its courses can be ones your degree already makes compulsory.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    'Fees, cut-offs and how to plan it',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AreaAccent.of(context),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: AreaAccent.of(context),
-                ),
-              ],
-            ),
-          ],
-        ),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
-    );
-  }
-
-  Widget _minorCard(MinorProgramme minor) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: MinorCard(
-      key: ValueKey(minor.id),
-      minor: minor,
-      progress: MinorProgress.of(minor, _record),
-      record: _record,
-      open: _expanded.contains(minor.id),
-      onToggle:
-          () => setState(() {
-            if (!_expanded.remove(minor.id)) _expanded.add(minor.id);
-          }),
-      onOpenCourse: (code) => CourseScreen.open(context, code),
-      addAction:
-          widget.selectionLink == null
-              ? null
-              : (course) {
-                final offered =
-                    _offered[AcademicRecord.normalizeCode(course.code)];
-                return offered == null ? null : () => _openSections(offered);
-              },
     ),
   );
 

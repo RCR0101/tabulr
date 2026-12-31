@@ -53,6 +53,59 @@ void main() {
       expect(progress.meetsCourseCount, isFalse);
     });
 
+    group('courses the degree already makes compulsory', () {
+      MinorProgress of(
+        Map<String, int> units, {
+        int need = 5,
+        int? minUnits,
+        Set<String> degree = const {'CSF211', 'CSF213', 'CSF320'},
+      }) => MinorProgress.of(
+        MinorProgramme(
+          id: 'm',
+          name: 'M',
+          minCourses: need,
+          minUnits: minUnits,
+          groups: [
+            MinorCourseGroup(name: 'Electives', courses: [
+              for (final e in units.entries) course(e.key, units: e.value),
+              course('ZZ F100'),
+              course('ZZ F101'),
+            ]),
+          ],
+        ),
+        recordOf({
+          for (final code in units.keys) code: (grade: 'A', credits: 3),
+        }),
+        degreeCodes: degree.map(AcademicRecord.normalizeCode).toSet(),
+      );
+
+      test('at most two count', () {
+        final p = of({'CS F211': 3, 'CS F213': 3, 'CS F320': 3, 'ME F100': 3});
+        expect(p.clearedCount, 4);
+        expect(p.compulsory, hasLength(3));
+        expect(p.uncounted, hasLength(1));
+        expect((p.countedCourses, p.coursesLeft, p.clearedUnits), (3, 2, 9));
+        expect(p.compulsoryLimitReached, isTrue);
+      });
+
+      test('and at most six units of them', () {
+        final p = of({'CS F211': 4, 'CS F213': 3, 'ME F100': 3});
+        expect(p.uncounted.single.code, 'CS F211', reason: 'the lighter one counts');
+        expect((p.countedCourses, p.clearedUnits), (2, 6));
+      });
+
+      test('without a known branch every course counts', () {
+        final p = of({'CS F211': 4, 'CS F213': 4, 'CS F320': 4}, degree: const {});
+        expect(p.countedCourses, 3);
+        expect(p.uncounted, isEmpty);
+      });
+
+      test('enough courses can still be short of units', () {
+        final p = of({'ME F100': 2, 'ME F101': 3}, need: 2, minUnits: 6);
+        expect((p.coursesLeft, p.unitsLeft, p.meetsCoursework), (0, 1, false));
+      });
+    });
+
     test('a failed course is tracked apart, not counted as cleared', () {
       final progress = MinorProgress.of(
         minor,

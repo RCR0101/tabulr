@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../models/cdc_slot.dart';
 import '../../models/elective_pool.dart';
 import '../../utils/branch_constants.dart' as constants;
+import '../../utils/course_code.dart';
 import '../../constants/app_constants.dart';
 import '../ui/secure_logger.dart';
 import 'local_cache_service.dart';
@@ -189,6 +190,16 @@ class BranchStructureService {
     await _ensureLoaded();
     return _cache[branchCode]?.everyCdc ?? const [];
   }
+
+  /// Every course a degree makes compulsory for the student's batch, both
+  /// halves of a dual, normalized. Empty when no branch is known.
+  Future<Set<String>> compulsoryCodes(Iterable<String?> branchCodes) async => {
+    for (final branch in branchCodes.nonNulls)
+      for (final code in CdcSlot.expandAll(
+        (await getBranchData(branch)).cdcs.values.expand((v) => v),
+      ))
+        normalizeCourseCode(code),
+  };
 
   Future<List<String>> getDELs(String branchCode) async {
     final data = await getBranchData(branchCode);

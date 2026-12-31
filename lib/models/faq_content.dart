@@ -523,7 +523,7 @@ const List<FaqCategory> faqCategories = [
         answer:
             'A minor lets you study a second area in depth alongside your degree. You get a separate certificate for it.',
         bullets: [
-          'Sixteen exist: Aeronautics, Computational Economics, Computing and Intelligence, Data Science, English Studies, Entrepreneurship, Film and Media, Finance, Management, Materials Science and Engineering, Philosophy Economics and Politics, Physics, Public Policy, Robotics and Automation, Supply Chain Analytics, Water and Sanitation.',
+          'Twenty-three exist: Aeronautics, Biomedical Engineering, Computational Economics, Computational Mechanics, Computing and Intelligence, Data Science, Data Science in Climate and Health, English Studies, Entrepreneurship, Film and Media, Finance, Management, Materials Science and Engineering, Nanoscience and Nanobiotechnology, Philosophy Economics and Politics, Physics, Public Policy, Quantum Information and Technologies, Robotics and Automation, Semiconductor Devices and Technology, Supply Chain Analytics, Tissue Engineering, Water and Sanitation.',
           'Which ones run depends on your campus, but new minors and rule changes apply to all three.',
           'You need its core courses, its electives, and at least 4.50 in them.',
         ],
@@ -551,7 +551,7 @@ const List<FaqCategory> faqCategories = [
           'Minor Core: at most 4 courses, at most 12 units.',
           'Minor Electives: at least 2 courses, at least 6 units.',
           'Total: at least 5 courses and 15 units.',
-          'Aeronautics, Computing and Intelligence, Film and Media, and PEP each need 6 courses and 18 units.',
+          'Aeronautics, Computing and Intelligence, Film and Media, and PEP each need 6 courses and 18 units. Data Science in Climate and Health needs 6 courses and 17 units.',
           'Only one project or seminar course can count towards a minor.',
         ],
         source: 'Minor Programmes handbook · Bulletin 2025-26, Part IV',
@@ -575,11 +575,10 @@ const List<FaqCategory> faqCategories = [
         answer:
             'It is paid on top of your semester fees, in two halves: one when you join the minor and one when you finish.',
         bullets: [
-          "The part you pay for the certificate is 6% of that year's semester tuition fee.",
-          'International students pay 3% at the start and 3% on completion instead.',
-          'In 2022-23 the total was ₹26,000, paid as ₹13,000 + ₹13,000. It changes every year, so treat this as a rough idea.',
+          'In 2025-26 it is ₹32,000: ₹16,000 when you are admitted to the minor and ₹16,000 when you finish. It goes up over the years.',
+          "International students pay 3% of that year's semester tuition fee at the start and 3% on completion instead.",
         ],
-        source: 'Minor Programmes handbook',
+        source: 'Bulletin 2025-26, Part III',
         keywords: ['fee', 'cost', 'price', 'money', 'payment', 'rupees'],
       ),
       FaqEntry(
