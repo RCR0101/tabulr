@@ -11,7 +11,7 @@ This review covers the local source, synthetic browser fixtures and Firebase emu
 | Personal records | The owner's plans, settings, grades, reports and links under the existing ownership checks. A recipient with an active share can see its shared fields under that feature's access rules. | Other accounts' private records and lists of other people's links. Calendar URLs are bearer links. Treat anyone who has one as a recipient. |
 | Announcements | BITS accounts can read their campus feed. Each query is limited to 200 posts. The client filters for courses in the student's plan. | Other campuses and other students' private reactions. The course filter is a UI preference. It does not prove enrollment. |
 | Acad Drives | Signed-in course index, published course files and search data, individual bookmarks, and time-limited links. The MCP file reader can return parts of published text. | The general bucket, raw text downloads, removed and unlisted objects, internal snapshots, submission lists and crawler administration. |
-| Backups and Registration | New `.tt` files include the chosen sections and metadata for their courses. ERP reader results are advisory and held in memory. | Unselected course metadata and ERP results are excluded from backups. Tabulr does not need an ERP password or session cookie. |
+| Backups and Registration | New `.tt` files include the chosen sections and metadata for their courses. Shared section observations are advisory. Private Firebase collections hold the latest per-course results, refresh windows and publisher audit. [Access and expiry](section-availability.md). | Unselected course metadata and ERP results are excluded from backups. Tabulr does not need an ERP password or session cookie. |
 
 ## Remaining exposure
 

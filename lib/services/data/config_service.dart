@@ -122,9 +122,6 @@ class ConfigService {
   Future<void> setRegistrationOff(bool off) =>
       _setFeature('registration_off', off);
 
-  Future<void> setErpOff(bool off) =>
-      _setFeature('erp_enabled', !off);
-
   Future<void> setStudentFeatureOff(StudentFeature feature, bool off, {String? campus}) {
     if (!StudentFeatures.instance.confirmed) {
       throw StateError('Reconnect to check the current settings first.');
@@ -210,6 +207,25 @@ class ConfigService {
   /// Force a re-fetch of the app config (used by the maintenance "Retry"
   /// action). Cheap: a single read of `reference/app_config`.
   Future<void> reloadAppConfig() => loadSemesterDates(force: true);
+
+  /// Only a server-confirmed configuration is editable. A missing dates
+  /// map means first-time setup. A partial or unreadable map is unsafe.
+  Future<Map<String, DateTime>?> datesForEditing() async {
+    final snapshot = await _configRef.get(const GetOptions(source: Source.server))
+        .timeout(AppDurations.startupReadTimeout);
+    if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites || !snapshot.exists) {
+      throw const Unreachable();
+    }
+    final raw = snapshot.data()?['semester_dates'];
+    if (raw == null || (raw is Map && raw.isEmpty)) return null;
+    if (raw is! Map) throw const FormatException();
+    final dates = <String, DateTime>{};
+    for (final key in dateKeys) {
+      final value = raw[key];
+      dates[key] = value is Timestamp ? value.toDate() : DateTime.parse(value as String);
+    }
+    return dates;
+  }
 
   /// Persist admin-set semester dates and apply them in-memory immediately.
   Future<void> saveSemesterDates(Map<String, DateTime> dates) async {

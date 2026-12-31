@@ -776,3 +776,8 @@ exports.archiveTimetables = adminFunctions.archiveTimetables;
 
 exports.mcpIsAdmin = require("./mcp").mcpIsAdmin;
 exports.mcpData = require("./mcp").mcpData;
+
+exports.registrationAvailability = onCall(
+  { region: REGION, maxInstances: 30 },
+  request => require("./availability").availability(db, admin.auth())(request)
+);

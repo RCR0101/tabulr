@@ -91,7 +91,8 @@ class AdminService extends ChangeNotifier {
       // Revoke the old account's UI before checking the next one. A slow
       // response for the previous account cannot restore its privileges.
       _authGeneration++;
-      if (_isAdmin) {
+      if (_isAdmin || _updaterCampus != null) {
+        _updaterCampus = null;
         _isAdmin = false;
         notifyListeners();
       }
@@ -137,6 +138,8 @@ class AdminService extends ChangeNotifier {
     }
   }
 
+  String? _updaterCampus;
+  String? get updaterCampus => _updaterCampus;
   bool _isAdmin = false;
   int _authGeneration = 0;
 
@@ -151,6 +154,7 @@ class AdminService extends ChangeNotifier {
       return false;
     }
     bool current() => generation == _authGeneration && user.uid == _authService.currentUser?.uid;
+    String? updater;
     var allowed = false;
     try {
       final result =
@@ -162,10 +166,12 @@ class AdminService extends ChangeNotifier {
         await user.getIdToken(true);
       }
       allowed = result.data['isAdmin'] == true;
+      updater = result.data['updaterCampus'] as String?;
     } catch (e) {
       allowed = false;
     }
     if (!current()) return false;
+    _updaterCampus = updater;
     _isAdmin = allowed;
     notifyListeners();
     return _isAdmin;

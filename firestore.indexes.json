@@ -77,6 +77,12 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "availability_windows",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "votes",
       "fieldPath": "uid",
       "indexes": [

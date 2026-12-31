@@ -9,7 +9,7 @@ Module._resolveFilename = function (request, ...args) {
   if (request === "firebase-admin") return STUB;
   return originalResolve.call(this, request, ...args);
 };
-const { archiveUser } = require("../admin.js")._test;
+const { archiveUser, validateArchiveTerm, nextTerm } = require("../admin.js")._test;
 Module._resolveFilename = originalResolve;
 
 /** One user's timetables and archives, held in two maps. */
@@ -48,4 +48,22 @@ test("a second run adds to the archive instead of replacing it", async () => {
   u.live.late = { id: "late", term: KEY };
   await archiveUser(u, sem1);
   assert.deepEqual(ids(u.archives[KEY]), ["a", "late"]);
+});
+
+test("validation rejects malformed archive terms before reading any student data", () => {
+  for (const year of [null, 2026, ["2026-2027"], "2026-2026", "2026-2028",
+    "2026-2025", "0000-0001", "2026-27", "2026-2027 ", "9998-9999"]) {
+    assert.throws(() => validateArchiveTerm(year, 2), {code: "invalid-argument"});
+  }
+  for (const sem of [null, "2", 0, 3]) {
+    assert.throws(() => validateArchiveTerm("2026-2027", sem), {code: "invalid-argument"});
+  }
+});
+
+test("archive term validation supports both rollovers", () => {
+  for (const sem of [1, 2]) {
+    assert.doesNotThrow(() => validateArchiveTerm("2026-2027", sem));
+  }
+  assert.equal(nextTerm("2026-2027", 1), "2026-2027_sem2");
+  assert.equal(nextTerm("2026-2027", 2), "2027-2028_sem1");
 });

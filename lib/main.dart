@@ -147,6 +147,7 @@ Future<void> _start() async {
   });
   final admin = AdminService();
   final access = RegistrationAccess.instance..waitForSettings();
+  AuthService().authStateChanges.listen((user) => access.setAccount(user?.uid, user?.email));
   final features = StudentFeatures.instance;
   void updateRole() {
     access.setAdmin(admin.isAdmin);

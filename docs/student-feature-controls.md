@@ -29,7 +29,7 @@ Before restoring seating, verify the corrected list as an admin. Allow the assis
 
 ## Existing switches
 
-Registration mode defaults to on and Connect to ERP defaults to off. Hiding Registration also stops student ERP checks when the app receives the change, preserving the ERP setting. Admins keep access to both on supported devices. Live Calendar Links affects all subscribers at their next refresh. Connect AI has its own admin exception.
+Registration mode defaults to on. Shared availability starts off per campus. Hiding Registration closes student checklists and leaves authorised publishing available. See [Section availability](section-availability.md). Live Calendar Links affects all subscribers at their next refresh. Connect AI has its own admin exception.
 
 ## Release and verification
 

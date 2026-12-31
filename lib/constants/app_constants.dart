@@ -93,6 +93,13 @@ abstract final class AppUrls {
       'https://tabulr-mcp.dalmia-aryan.workers.dev/mcp';
   static const String githubRepo =
       'https://github.com/RCR0101/tabulr';
+  /// Matches `version` in `extensions/erp-reader/manifest.json` and the
+  /// `erp-reader-v<version>` tag produced by `release-erp-reader.yml`.
+  static const String erpReaderVersion = '0.2.0';
+  static const String erpReaderDownload =
+      '$githubRepo/releases/download/erp-reader-v$erpReaderVersion/tabulr-erp-reader.zip';
+  static const String erpReaderFirefoxDownload =
+      '$githubRepo/releases/download/erp-reader-v$erpReaderVersion/tabulr-erp-reader-firefox.zip';
   /// The Acad Drives bucket, served by workers/acad-drives to signed-in
   /// users only (rate-limited per user). Every file URL, the index and the
   /// per-course shards are built from it.
@@ -398,7 +405,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '3.0.57';
+  static const String version = '3.0.58';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =

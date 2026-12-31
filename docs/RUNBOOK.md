@@ -67,7 +67,7 @@ In this order:
 ## During the semester
 
 - **Student features.** [How to pause and restore features](student-feature-controls.md) covers sharing, downloads, submissions and the campus controls for seating, Updates and Degree Audit. A localhost admin session using the normal Firebase configuration can change the live settings.
-- **Registration and ERP.** Under **Admin → Student features**, Registration mode defaults to on and Connect to ERP defaults to off for students across campuses. Admins keep both on supported devices. Hiding Registration also hides the reader without changing its setting. Open student sessions stop checks when they receive the change. Marks and backups remain saved. These controls apply to Tabulr. See the [reader setup guide](../extensions/erp-reader/README.md) for installation and local testing.
+- **Registration and section availability.** Under **Admin → Student features**, Registration defaults to on. [Shared section availability](section-availability.md) defaults to off per campus. Admins and assigned updaters can prepare results while Registration is closed. Students can refresh every 15 minutes without ERP access. Marks and backups remain saved when results are hidden.
 
 - **Timetable changes.** The Timetable Division posts "Timetable changes-N" PDFs
   on the LMS front page. `poll_upstream` checks every Monday (or now, via **Check now** on Data freshness) and queues them

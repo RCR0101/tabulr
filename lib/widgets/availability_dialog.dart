@@ -110,7 +110,7 @@ class _SharingState extends State<_SharingOptions> with WatchStudentFeatures {
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
       if (StudentFeature.sharing.enabled) FilledButton(onPressed: busy ? null : full ? () => Navigator.pop(context,true)
           : days.isEmpty ? null : () => change(),
-          child: Text(full ? 'Share full week' : 'Create private link')),
+          child: Text(full ? 'Share full week' : 'Link for signed-in students')),
     ],
   );
 }

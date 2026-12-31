@@ -1031,6 +1031,17 @@ if (process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
   console.log('\nstorage rules NOT tested: run the emulator with --only firestore,storage');
 }
 
+await test('availability observations, assignments, refresh windows and audit are callable-only', async () => {
+  for (const email of [HYD, ADMIN]) {
+    const db = user(email);
+    for (const path of ['availability_updaters/user', 'availability_windows/user',
+      'registration_availability/goa/courses/CS F211', 'registration_availability/goa/sessions/user', 'availability_audit/event']) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(setDoc(doc(db, path), { status: 'Open' }));
+    }
+  }
+});
+
 await env.cleanup();
 console.log(failures === 0 ? '\nall passed\n' : `\n${failures} failed\n`);
 process.exit(failures === 0 ? 0 : 1);

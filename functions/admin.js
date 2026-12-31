@@ -54,7 +54,11 @@ exports.checkAdminStatus = onCall({ region: REGION, enforceAppCheck: false }, as
   if (hadClaim !== isAdmin) {
     await admin.auth().setCustomUserClaims(uid, { admin: isAdmin });
   }
-  return { isAdmin, claimRefreshed: hadClaim !== isAdmin };
+  const grant = verifiedGoogle && !isAdmin ?
+    (await db.collection("availability_updaters").doc(uid).get()).data() : null;
+  const updaterCampus = grant && grant.until > Date.now() && grant.email === token.email.toLowerCase()
+    ? grant.campus : null;
+  return { isAdmin, updaterCampus, claimRefreshed: hadClaim !== isAdmin };
 });
 
 // ─── List admins (for the public Credits screen) ───
@@ -647,6 +651,20 @@ exports.onTimetableChanged = onDocumentWritten(
 
 // ─── Archive timetables for a semester ───
 
+// Term ids sort lexicographically, so both this year and the successor
+// must stay within the four-digit year range.
+function validateArchiveTerm(academicYear, semester) {
+  const parts = typeof academicYear === "string" &&
+    /^([1-9]\d{3})-([1-9]\d{3})$/.exec(academicYear);
+  if (!parts || Number(parts[2]) !== Number(parts[1]) + 1 ||
+      (semester === 2 && parts[2] === "9999")) {
+    throw new HttpsError("invalid-argument", "Enter consecutive academic years, for example 2026-2027.");
+  }
+  if (semester !== 1 && semester !== 2) {
+    throw new HttpsError("invalid-argument", "Invalid semester");
+  }
+}
+
 // The term that follows the one being archived. BITS runs two terms per academic
 // year, so sem 1 rolls into sem 2 of the same year and sem 2 into sem 1 of the
 // next. Written to reference/app_config as the new current term, which is what
@@ -695,14 +713,8 @@ exports.archiveTimetables = onCall(
   async (request) => {
     await requireAdmin(request);
 
-    const { academicYear, semester } = request.data;
-
-    if (!academicYear || !/^\d{4}-\d{4}$/.test(academicYear)) {
-      throw new HttpsError("invalid-argument", "academicYear must be in YYYY-YYYY format");
-    }
-    if (semester !== 1 && semester !== 2) {
-      throw new HttpsError("invalid-argument", "semester must be 1 or 2");
-    }
+    const { academicYear, semester } = request.data ?? {};
+    validateArchiveTerm(academicYear, semester);
 
     const archiveKey = `${academicYear}_sem${semester}`;
     console.log(`[archiveTimetables] archiving ${archiveKey}`);
@@ -764,4 +776,4 @@ exports.archiveTimetables = onCall(
 );
 
 exports.isAdminEmail = isAdminEmail;
-exports._test = { archiveUser, professorFields, matchExisting, sameProfessor, rebuildSchedules };
+exports._test = { validateArchiveTerm, nextTerm, archiveUser, professorFields, matchExisting, sameProfessor, rebuildSchedules };

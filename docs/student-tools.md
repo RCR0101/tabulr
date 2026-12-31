@@ -4,7 +4,7 @@
 
 | Where | What to try |
 | --- | --- |
-| Editor → Registration (Register on mobile) | Filter to remaining sections. Tap Selected once ERP gives you a section, and it stays in place. Use What if full? on one or two sections. Compare backups without changing the week. Mark a real closure full to apply a repair. Seat status comes from the student. |
+| Editor → Registration (Register on mobile) | Filter to remaining sections. Tap Selected once ERP gives you a section, and it stays in place. Use What if full? on one or two sections. Compare backups without changing the week. Mark a real closure full to apply a repair. Shared availability is advisory. Only your own actions change your marks. |
 | Editor → Versions & changes | Name a checkpoint, recover a draft, inspect official schedule changes or restore a separate copy. |
 | My timetables | Open Import for a code, screenshot (web) or text. Use the menu beside sorting for deleted plans, conflicts and clearing plans. On web, this menu also offers one offline snapshot on a private browser. Refresh it by choosing the week again. |
 | Editor grid | Tap a free hour to search matching sections, mark it as preferred free or add a weekly event when signed in. Choose a branch to filter by HUEL, DEL, OPEL or CDC. Counts are courses. Check the meeting days before adding or swapping a section. Drag over an alternative to check the entire proposed week. Review other moves before applying. |
@@ -32,7 +32,7 @@ Open **Registration → Use beside ERP** on the web. On supported desktop browse
 
 Pick any section from the menu or step through with the arrows. For **MATH F112**, tap **F112** to copy just that part. The COM button copies the number separately when available. **Selected** locks that section and advances to the next pending one. Revisit a section to undo it. **Full** offers a way back to repairs. Confirm a replacement in Tabulr and the checklist follows the edited week. Save the plan separately. Closing the small window leaves marks intact.
 
-When enabled on desktop web, **Connect to ERP** pairs with the [local browser extension](../extensions/erp-reader/README.md) for automatic section checks. Choose **Open ERP** or **Use open tab**, then click the reader on the Browse Course Catalog subject list. Sign in and register directly in ERP. Disconnect clears the displayed results and leaves ERP signed in. The campus upload timestamp only describes the timetable data.
+When enabled, verified campus accounts see shared availability for their timetable and backups on phones and desktops. No extension or ERP login is needed to view it. Refresh runs every 15 minutes while the page is visible. Turn off automatic refresh to check manually when the countdown ends. A refresh reads Tabulr’s latest observations. It cannot force an ERP check. **Unverified** means no matching result. **Out of date** means the observation is at least 15 minutes old. A missing count is unknown. Always confirm in the official portal.
 
 ## From planning to exams
 
