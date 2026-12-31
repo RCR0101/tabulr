@@ -103,9 +103,8 @@ class _BranchGroupManagementScreenState
       context: context,
       title: 'Delete group?',
       message:
-          '"${group.name}" will be removed. Its ${group.branches.length} '
-          'branch(es) become ungrouped. Branch CDCs already saved are not '
-          'cleared.',
+          '"${group.name}" will be removed. Its branches will be ungrouped. '
+          'Saved branch CDCs will stay in place.',
       confirmLabel: 'Delete',
       isDangerous: true,
     );
@@ -296,20 +295,27 @@ class _BranchGroupManagementScreenState
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      group.name,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${group.branches.length} branches',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppDesign.muted(context),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          group.name,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        Text(
+                          group.branches.length == 1
+                              ? '1 branch'
+                              : '${group.branches.length} branches',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppDesign.muted(context),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   PopupMenuButton<String>(
@@ -501,24 +507,23 @@ class _BranchGroupManagementScreenState
             ),
             if (sub != null && sub.isNotEmpty) ...[
               const SizedBox(width: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: Text(
-                  sub,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurface.withValues(
-                      alpha: AppDesign.opacityMedium,
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: Text(
+                    sub,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurface.withValues(
+                        alpha: AppDesign.opacityMedium,
+                      ),
                     ),
                   ),
                 ),
               ),
             ],
-            AppRemoveButton(
-              tooltip: 'Remove $label',
-              onPressed: onRemove,
-            ),
+            AppRemoveButton(tooltip: 'Remove $label', onPressed: onRemove),
           ],
         ),
       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/admin/admin_field_pair.dart';
 import 'campus_search_state.dart';
 import '../../services/data/admin_data_service.dart';
 import '../../services/data/admin_service.dart';
@@ -49,99 +50,94 @@ class _ExamSeatingManagementScreenState
 
     await AppDialog.open<void>(
       context: context,
-      builder: (_) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final scheme = Theme.of(ctx).colorScheme;
-          final accent = scheme.primary;
+      builder:
+          (_) => StatefulBuilder(
+            builder: (ctx, setDialogState) {
+              final scheme = Theme.of(ctx).colorScheme;
+              final accent = scheme.primary;
 
-          Widget roomCard(int idx) {
-            final r = rooms[idx];
-            // Preserve the correct field state when a sibling room is removed.
-            return Container(
-              key: ObjectKey(r),
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.2),
-                borderRadius: AppDesign.cardBorderRadius(ctx),
-              ),
-              child: Column(
-                children: [
-                  Row(
+              Widget roomCard(int idx) {
+                final r = rooms[idx];
+                // Preserve the correct field state when a sibling room is removed.
+                return Container(
+                  key: ObjectKey(r),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.2,
+                    ),
+                    borderRadius: AppDesign.cardBorderRadius(ctx),
+                  ),
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: TextFormField(
-                          initialValue: r['roomNo']?.toString() ?? '',
-                          style: AppDesign.fieldText(context, size: 14),
-                          decoration: AppDesign.inputDecoration(
-                            ctx,
-                            hint: 'Room No',
-                            dense: true,
-                          ),
-                          onChanged: (v) => r['roomNo'] = v,
+                      AdminFieldPair(
+                        firstFlex: 3,
+                        secondFlex: 2,
+                        first: Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                initialValue: r['roomNo']?.toString() ?? '',
+                                style: AppDesign.fieldText(context, size: 14),
+                                decoration: AppDesign.inputDecoration(
+                                  ctx,
+                                  label: 'Room No',
+                                  dense: true,
+                                ),
+                                onChanged: (v) => r['roomNo'] = v,
+                              ),
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: scheme.error,
+                              ),
+                              onPressed:
+                                  () =>
+                                      setDialogState(() => rooms.removeAt(idx)),
+                              tooltip: 'Remove room',
+                              padding: const EdgeInsets.only(left: 8),
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 60,
-                        child: TextFormField(
+                        second: TextFormField(
                           initialValue: r['studentCount']?.toString() ?? '',
                           keyboardType: TextInputType.number,
                           style: AppDesign.fieldText(context, size: 14),
                           decoration: AppDesign.inputDecoration(
                             ctx,
-                            hint: 'Count',
+                            label: 'Student count',
                             dense: true,
+                          ).copyWith(
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                           ),
                           onChanged: (v) => r['studentCount'] = int.tryParse(v),
                         ),
                       ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                          color: scheme.error,
-                        ),
-                        onPressed:
-                            () => setDialogState(() => rooms.removeAt(idx)),
-                        tooltip: 'Remove room',
-                        padding: const EdgeInsets.only(left: 8),
-                        constraints: const BoxConstraints(
-                          minWidth: 28,
-                          minHeight: 28,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
+                      const SizedBox(height: 6),
+                      AdminFieldPair(
+                        first: TextFormField(
                           initialValue: r['idFrom']?.toString() ?? '',
                           style: AppDesign.fieldText(context, size: 12),
                           decoration: AppDesign.inputDecoration(
                             ctx,
-                            hint: 'ID From',
+                            label: 'ID From',
                             dense: true,
                           ),
                           onChanged: (v) => r['idFrom'] = v,
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Text(
-                          '-',
-                          style: TextStyle(color: AppDesign.muted(ctx)),
-                        ),
-                      ),
-                      Expanded(
-                        child: TextFormField(
+                        second: TextFormField(
                           initialValue: r['idTo']?.toString() ?? '',
                           style: AppDesign.fieldText(context, size: 12),
                           decoration: AppDesign.inputDecoration(
                             ctx,
-                            hint: 'ID To',
+                            label: 'ID To',
                             dense: true,
                           ),
                           onChanged: (v) => r['idTo'] = v,
@@ -149,162 +145,158 @@ class _ExamSeatingManagementScreenState
                       ),
                     ],
                   ),
-                ],
-              ),
-            );
-          }
+                );
+              }
 
-          return AppDialogFrame(
-            title: isNew ? 'Add Exam Seating' : 'Edit Exam Seating',
-            icon: isNew ? Icons.add_rounded : Icons.edit_rounded,
-            content: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppDesign.spacingSm,
-                        ),
-                        child: TextField(
-                          controller: codeCtrl,
-                          readOnly: !isNew,
-                          style: AppDesign.fieldText(context, size: 14),
-                          decoration: AppDesign.inputDecoration(
-                            ctx,
-                            label: 'Course Code',
-                            hint: 'e.g. CS F111',
-                          ),
-                        ),
+              return AppDialogFrame(
+                title: isNew ? 'Add Exam Seating' : 'Edit Exam Seating',
+                icon: isNew ? Icons.add_rounded : Icons.edit_rounded,
+                content: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        bottom: AppDesign.spacingSm,
                       ),
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppDesign.spacingSm,
-                        ),
-                        child: TextField(
-                          controller: dateCtrl,
-                          style: AppDesign.fieldText(context, size: 14),
-                          decoration: AppDesign.inputDecoration(
-                            ctx,
-                            label: 'Exam Date',
-                            hint: 'e.g. 07/05/2026',
-                          ),
+                      child: TextField(
+                        controller: codeCtrl,
+                        readOnly: !isNew,
+                        style: AppDesign.fieldText(context, size: 14),
+                        decoration: AppDesign.inputDecoration(
+                          ctx,
+                          label: 'Course Code',
+                          hint: 'e.g. CS F111',
                         ),
                       ),
-                      const Divider(),
-                      Row(
-                        children: [
-                          Text(
-                            'Rooms',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                          const Spacer(),
-                          TextButton.icon(
-                            icon: Icon(
-                              Icons.add_rounded,
-                              size: 16,
-                              color: accent,
-                            ),
-                            label: Text(
-                              'Add Room',
-                              style: TextStyle(fontSize: 12, color: accent),
-                            ),
-                            onPressed:
-                                () => setDialogState(
-                                  () => rooms.add({
-                                    'roomNo': '',
-                                    'idFrom': null,
-                                    'idTo': null,
-                                    'studentCount': null,
-                                  }),
-                                ),
-                          ),
-                        ],
-                      ),
-                      for (var i = 0; i < rooms.length; i++) roomCard(i),
-                    ],
-                  ),
-            actions: [
-                    if (!isNew)
-                      AppButton(
-                        label: 'Delete',
-                        icon: Icons.delete_outline_rounded,
-                        variant: AppButtonVariant.danger,
-                        onTap:
-                            saving
-                                ? null
-                                : () async {
-                                  final confirm = await AppDialog.confirm(
-                                    context: ctx,
-                                    title: 'Delete Exam Seating',
-                                    message:
-                                        'Delete seating for ${codeCtrl.text}?',
-                                    isDangerous: true,
-                                  );
-                                  if (confirm && ctx.mounted) {
-                                    try {
-                                      await _crud.deleteExamSeating(
-                                        campusId,
-                                        existing['docId'],
-                                      );
-                                      ToastService.showSuccess('Deleted');
-                                      if (ctx.mounted) Navigator.pop(ctx);
-                                      loadRows();
-                                    } catch (e) {
-                                      ToastService.showError('Delete failed');
-                                    }
-                                  }
-                                },
-                      ),
-                    AppButton(
-                      label: 'Cancel',
-                      variant: AppButtonVariant.ghost,
-                      onTap: saving ? null : () => Navigator.pop(ctx),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        bottom: AppDesign.spacingSm,
+                      ),
+                      child: TextField(
+                        controller: dateCtrl,
+                        style: AppDesign.fieldText(context, size: 14),
+                        decoration: AppDesign.inputDecoration(
+                          ctx,
+                          label: 'Exam Date',
+                          hint: 'e.g. 07/05/2026',
+                        ),
+                      ),
+                    ),
+                    const Divider(),
+                    Row(
+                      children: [
+                        Text(
+                          'Rooms',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          icon: Icon(
+                            Icons.add_rounded,
+                            size: 16,
+                            color: accent,
+                          ),
+                          label: Text(
+                            'Add Room',
+                            style: TextStyle(fontSize: 12, color: accent),
+                          ),
+                          onPressed:
+                              () => setDialogState(
+                                () => rooms.add({
+                                  'roomNo': '',
+                                  'idFrom': null,
+                                  'idTo': null,
+                                  'studentCount': null,
+                                }),
+                              ),
+                        ),
+                      ],
+                    ),
+                    for (var i = 0; i < rooms.length; i++) roomCard(i),
+                  ],
+                ),
+                actions: [
+                  if (!isNew)
                     AppButton(
-                      label: 'Save',
-                      icon: Icons.check_rounded,
-                      isLoading: saving,
+                      label: 'Delete',
+                      icon: Icons.delete_outline_rounded,
+                      variant: AppButtonVariant.danger,
                       onTap:
                           saving
                               ? null
                               : () async {
-                                final code = codeCtrl.text.trim();
-                                if (code.isEmpty) {
-                                  ToastService.showError(
-                                    'Course code required',
-                                  );
-                                  return;
-                                }
-                                setDialogState(() => saving = true);
-                                try {
-                                  final docId =
-                                      isNew
-                                          ? code.replaceAll(RegExp(r'\s+'), '_')
-                                          : existing['docId'];
-                                  await _crud
-                                      .saveExamSeating(campusId, docId, {
-                                        'exam_date': dateCtrl.text.trim(),
-                                        'rooms': rooms,
-                                      });
-                                  ToastService.showSuccess('Saved');
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                  loadRows();
-                                } catch (e) {
-                                  ToastService.showError('Save failed');
-                                } finally {
-                                  if (ctx.mounted) {
-                                    setDialogState(() => saving = false);
+                                final confirm = await AppDialog.confirm(
+                                  context: ctx,
+                                  title: 'Delete seating?',
+                                  confirmLabel: 'Delete',
+                                  message:
+                                      'Delete seating for ${codeCtrl.text}?',
+                                  isDangerous: true,
+                                );
+                                if (confirm && ctx.mounted) {
+                                  try {
+                                    await _crud.deleteExamSeating(
+                                      campusId,
+                                      existing['docId'],
+                                    );
+                                    ToastService.showSuccess('Deleted');
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                    loadRows();
+                                  } catch (e) {
+                                    ToastService.showError('Delete failed');
                                   }
                                 }
                               },
                     ),
-                  ],
-          );
-        },
-      ),
+                  AppButton(
+                    label: 'Cancel',
+                    variant: AppButtonVariant.ghost,
+                    onTap: saving ? null : () => Navigator.pop(ctx),
+                  ),
+                  AppButton(
+                    label: 'Save',
+                    icon: Icons.check_rounded,
+                    isLoading: saving,
+                    onTap:
+                        saving
+                            ? null
+                            : () async {
+                              final code = codeCtrl.text.trim();
+                              if (code.isEmpty) {
+                                ToastService.showError('Course code required');
+                                return;
+                              }
+                              setDialogState(() => saving = true);
+                              try {
+                                final docId =
+                                    isNew
+                                        ? code.replaceAll(RegExp(r'\s+'), '_')
+                                        : existing['docId'];
+                                await _crud.saveExamSeating(campusId, docId, {
+                                  'exam_date': dateCtrl.text.trim(),
+                                  'rooms': rooms,
+                                });
+                                ToastService.showSuccess('Saved');
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                loadRows();
+                              } catch (e) {
+                                ToastService.showError('Save failed');
+                              } finally {
+                                if (ctx.mounted) {
+                                  setDialogState(() => saving = false);
+                                }
+                              }
+                            },
+                  ),
+                ],
+              );
+            },
+          ),
     );
   }
 

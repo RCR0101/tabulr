@@ -1,3 +1,4 @@
+import '../common/academic_date_picker.dart';
 import 'package:flutter/material.dart';
 import '../../services/data/config_service.dart';
 import '../../services/ui/toast_service.dart';
@@ -5,6 +6,7 @@ import '../../utils/design_constants.dart';
 import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_tappable.dart';
 import 'admin_form.dart';
+import '../common/app_notice.dart';
 
 /// The dates calendars and exports run on.
 class SemesterDatesSection extends StatefulWidget {
@@ -24,10 +26,35 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
   @override
   void initState() {
     super.initState();
-    widget.config.catchError((_) {}).whenComplete(() => setStateIfMounted(() {
-          _semesterDates.addAll(ConfigService().semesterDates);
-          _loading = false;
-        }));
+    _load();
+  }
+
+  bool _failed = false;
+  bool _firstSetup = false;
+  bool _confirmed = false;
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      await widget.config.catchError((_) {});
+      if (!mounted) return;
+      final dates = await ConfigService().datesForEditing();
+      setStateIfMounted(() {
+        _failed = false;
+        _firstSetup = dates == null;
+        _confirmed = dates != null;
+        _semesterDates
+          ..clear()
+          ..addAll(dates ?? ConfigService().semesterDates);
+      });
+    } catch (_) {
+      setStateIfMounted(() {
+        _failed = true;
+        _confirmed = false;
+      });
+    } finally {
+      setStateIfMounted(() => _loading = false);
+    }
   }
 
   static const _spans = [
@@ -41,15 +68,13 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
   String? _datesResult;
 
   Future<void> _saveSemesterDates() async {
+    if (!_confirmed || _failed || _savingDates) return;
     // Sanity: each start must not be after its matching end.
-    bool ordered(String a, String b) =>
-        !_semesterDates[a]!.isAfter(_semesterDates[b]!);
+    bool ordered(String a, String b) => !_semesterDates[a]!.isAfter(_semesterDates[b]!);
     if (!ordered('semesterStart', 'semesterEnd') ||
         !ordered('midsemStart', 'midsemEnd') ||
         !ordered('endsemStart', 'endsemEnd')) {
-      ToastService.showError(
-        'Each start date must be on or before its end date',
-      );
+      ToastService.showError('Each start date must be on or before its end date');
       return;
     }
     setStateIfMounted(() {
@@ -58,7 +83,10 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
     });
     try {
       await ConfigService().saveSemesterDates(_semesterDates);
-      setStateIfMounted(() => _datesResult = 'Semester dates saved');
+      setStateIfMounted(() {
+        _datesResult = 'Semester dates saved';
+        _firstSetup = false;
+      });
       ToastService.showSuccess('Semester dates saved');
     } catch (e) {
       setStateIfMounted(() => _datesResult = 'Error: $e');
@@ -71,6 +99,7 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
   Future<void> _pickSemesterDate(String key) async {
     final current = _semesterDates[key]!;
     final picked = await showDatePicker(
+      builder: academicDatePicker,
       context: context,
       initialDate: current,
       firstDate: DateTime(current.year - 2),
@@ -79,6 +108,7 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
     if (picked != null) {
       setStateIfMounted(() {
         _semesterDates[key] = picked;
+        if (_firstSetup) _confirmed = false;
         _datesResult = null;
       });
     }
@@ -106,10 +136,9 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
             fit: BoxFit.scaleDown,
             child: Text(
               date,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: scheme.primary),
             ),
           ),
         ),
@@ -131,34 +160,64 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
             child: Center(child: CircularProgressIndicator()),
           )
         else ...[
-          if (!ConfigService().hasSavedDates)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm + 4),
-              child: Text(
-                "The saved dates didn't load. These are stand-ins: reload the page before saving.",
-                style: text.bodySmall?.copyWith(color: AppDesign.warning(context)),
+          if (_failed)
+            AppNotice.inline(
+              'Could not verify the saved dates. Check your connection and retry.',
+              tone: NoticeTone.warning,
+              action: TextButton(onPressed: _load, child: const Text('Retry')),
+            )
+          else ...[
+            if (_firstSetup)
+              const AppNotice.inline(
+                'No semester dates are saved yet. Review all six dates before publishing.',
               ),
-            ),
-          for (final (label, from, to) in _spans)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
-              child: Row(
-                children: [
-                  SizedBox(width: 76, child: Text(label, style: text.bodyMedium)),
-                  Expanded(child: _date(from)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text('to', style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
-                  ),
-                  Expanded(child: _date(to)),
-                ],
+            for (final (label, from, to) in _spans)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    if (box.maxWidth < MediaQuery.textScalerOf(context).scale(360)) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('$label start', style: text.bodySmall),
+                          _date(from),
+                          Text('$label end', style: text.bodySmall),
+                          _date(to),
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        SizedBox(width: 84, child: Text(label, style: text.bodyMedium)),
+                        Expanded(child: _date(from)),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 6),
+                          child: Text('to'),
+                        ),
+                        Expanded(child: _date(to)),
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
+            if (_firstSetup)
+              Material(
+                type: MaterialType.transparency,
+                child: CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('I checked all six dates'),
+                  value: _confirmed,
+                  onChanged:
+                      _savingDates ? null : (value) => setState(() => _confirmed = value == true),
+                ),
+              ),
+          ],
           const SizedBox(height: AppDesign.spacingXs),
           AppButton(
             label: 'Save Dates',
             icon: Icons.check_rounded,
-            onTap: !_savingDates ? _saveSemesterDates : null,
+            onTap: _confirmed && !_failed && !_savingDates ? _saveSemesterDates : null,
             isLoading: _savingDates,
             expand: true,
           ),

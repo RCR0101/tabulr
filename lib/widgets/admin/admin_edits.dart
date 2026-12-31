@@ -138,17 +138,31 @@ class AdminSaveAction extends StatelessWidget {
                 ? const SizedBox.shrink()
                 : Padding(
                   padding: const EdgeInsets.only(right: AppDesign.spacingSm),
-                  child: AppButton(
-                    label: 'Save',
-                    variant: variant,
-                    compact: true,
-                    icon:
-                        variant == AppButtonVariant.ghost
-                            ? Icons.save_rounded
-                            : Icons.check_rounded,
-                    isLoading: edits.saving,
-                    onTap: enabled ? edits.save : null,
+                  child: UnsavedIndicator(
+                    child: AppButton(
+                      label: 'Save',
+                      variant: variant,
+                      compact: true,
+                      icon:
+                          variant == AppButtonVariant.ghost
+                              ? Icons.save_rounded
+                              : Icons.check_rounded,
+                      isLoading: edits.saving,
+                      onTap: enabled ? edits.save : null,
+                    ),
                   ),
                 ),
+  );
+}
+
+/// Shows the draft status without crowding a narrow app bar.
+class UnsavedIndicator extends StatelessWidget {
+  const UnsavedIndicator({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Unsaved changes',
+    child: Badge(backgroundColor: AppDesign.warning(context), smallSize: 9, child: child),
   );
 }

@@ -153,17 +153,41 @@ class _TimetableUploadSectionState extends State<TimetableUploadSection> with Ad
   /// confirm.
   Future<bool?> _showTimetableDiff(Map<String, TimetablePreview> previews) {
     final theme = Theme.of(context);
-    final blocked = previews.values.any((p) => p.problems.isNotEmpty);
+    final campuses = previews.entries.toList();
+    // Bring parsing problems into view before the admin sees the override.
+    final problems =
+        campuses.where((e) => e.value.problems.isNotEmpty).toList();
+    final blocked = problems.isNotEmpty;
+    final count = campuses.length;
 
-    Widget line(String label, int n, Color? colour, List<String> sample) {
+    Widget line(String label, int n, Color colour, List<String> sample) {
       if (n == 0) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Text(
-          '$label: $n${sample.isEmpty ? '' : '  —  ${sample.join(', ')}'
-                  '${n > sample.length ? ', …' : ''}'}',
-          style: theme.textTheme.bodySmall?.copyWith(color: colour),
-        ),
+      final title = Text(
+        '$label · $n',
+        style: theme.textTheme.labelLarge?.copyWith(color: colour),
+      );
+      if (sample.isEmpty) return title;
+      return ExpansionTile(
+        dense: true,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        title: title,
+        expandedAlignment: Alignment.centerLeft,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final code in sample)
+                Text(code, style: theme.textTheme.bodySmall),
+              if (n > sample.length)
+                Text(
+                  '+${n - sample.length} more',
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ],
       );
     }
 
@@ -172,114 +196,137 @@ class _TimetableUploadSectionState extends State<TimetableUploadSection> with Ad
       maxWidth: 560,
       builder:
           (ctx) => AppDialogFrame(
-            title: blocked ? 'Parse looks wrong' : 'Confirm timetable upload',
-            icon: blocked ? Icons.warning_amber_rounded : Icons.upload_file_outlined,
+            title:
+                blocked
+                    ? 'Check the parsed timetable'
+                    : 'Confirm timetable upload',
+            subtitle:
+                'Replaces live timetables for $count ${count == 1 ? 'campus' : 'campuses'}.'
+                '${blocked ? ' Check the PDF page range first.' : ''}',
+            icon:
+                blocked
+                    ? Icons.warning_amber_rounded
+                    : Icons.upload_file_outlined,
             iconColor: blocked ? theme.colorScheme.error : null,
             content: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final e in previews.entries) ...[
-                      Text(
-                        CampusConstants.labels[e.key] ?? e.key,
-                        style: theme.textTheme.titleSmall,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final e in [
+                  ...problems,
+                  ...campuses.where((e) => e.value.problems.isEmpty),
+                ]) ...[
+                  Text(
+                    CampusConstants.labels[e.key] ?? e.key,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  Text(
+                    e.value.isFirstUpload
+                        ? '${e.value.parsed} courses parsed — first upload for this campus'
+                        : '${e.value.parsed} parsed vs ${e.value.live} live '
+                            '· ${e.value.unchanged} unchanged',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  // Derived from the exam year and semester dropdown, so it
+                  // is confirmed here.
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      e.value.term == null
+                          ? 'Course history: not recorded (no semester given)'
+                          : 'Course history: filed as ${e.value.term}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color:
+                            e.value.term == null
+                                ? theme.colorScheme.error
+                                : theme.colorScheme.onSurfaceVariant,
                       ),
-                      Text(
-                        e.value.isFirstUpload
-                            ? '${e.value.parsed} courses parsed — first upload for this campus'
-                            : '${e.value.parsed} parsed vs ${e.value.live} live '
-                                '· ${e.value.unchanged} unchanged',
+                    ),
+                  ),
+                  for (final p in e.value.problems)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '⚠ $p',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  line(
+                    'Added',
+                    e.value.added,
+                    theme.colorScheme.primary,
+                    e.value.addedSample,
+                  ),
+                  line(
+                    'Removed',
+                    e.value.removed,
+                    theme.colorScheme.error,
+                    e.value.removedSample,
+                  ),
+                  line(
+                    'Changed',
+                    e.value.changed,
+                    theme.colorScheme.tertiary,
+                    e.value.changedSample,
+                  ),
+                  if (e.value.isDisruptive && e.value.problems.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'This replaces more than half of the live collection — '
+                        'usually a wrong page range.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  if (e.value.unreadTimes.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Saved without these class times, which the PDF prints '
+                        'oddly: ${e.value.unreadTimes.join('; ')}',
                         style: theme.textTheme.bodySmall,
                       ),
-                      // Derived from the exam year and semester dropdown, so it
-                      // is confirmed here.
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          e.value.term == null
-                              ? 'Course history: not recorded (no semester given)'
-                              : 'Course history: filed as ${e.value.term}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color:
-                                e.value.term == null
-                                    ? theme.colorScheme.error
-                                    : theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      line(
-                        'Added',
-                        e.value.added,
-                        theme.colorScheme.primary,
-                        e.value.addedSample,
-                      ),
-                      line(
-                        'Removed',
-                        e.value.removed,
-                        theme.colorScheme.error,
-                        e.value.removedSample,
-                      ),
-                      line(
-                        'Changed',
-                        e.value.changed,
-                        theme.colorScheme.tertiary,
-                        e.value.changedSample,
-                      ),
-                      if (e.value.isDisruptive && e.value.problems.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'This replaces more than half of the live collection — '
-                            'usually a wrong page range.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.error,
-                            ),
-                          ),
-                        ),
-                      for (final p in e.value.problems)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            '⚠ $p',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.error,
-                            ),
-                          ),
-                        ),
-                      if (e.value.unreadTimes.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'Saved without these class times, which the PDF prints '
-                            'oddly: ${e.value.unreadTimes.join('; ')}',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ),
-                      Text(
-                        'parser ${e.value.parserVersion}',
-                        style: theme.textTheme.labelSmall,
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (blocked)
-                      Text(
-                        'Check the page range first. "Upload anyway" replaces the live '
-                        'timetable with this one.',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                  ],
-                ),
+                    ),
+                  Text(
+                    'parser ${e.value.parserVersion}',
+                    style: theme.textTheme.labelSmall,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ],
+            ),
             actions: [
-              AppButton(
-                label: 'Cancel',
-                variant: AppButtonVariant.ghost,
-                onTap: () => Navigator.pop(ctx, false),
-              ),
-              AppButton(
-                label: blocked ? 'Upload anyway' : 'Upload',
-                variant: blocked ? AppButtonVariant.danger : AppButtonVariant.primary,
-                onTap: () => Navigator.pop(ctx, true),
-              ),
+              if (blocked)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppButton(
+                      label: 'Upload anyway',
+                      variant: AppButtonVariant.danger,
+                      onTap: () => Navigator.pop(ctx, true),
+                    ),
+                    AppButton(
+                      label: 'Cancel',
+                      variant: AppButtonVariant.ghost,
+                      onTap: () => Navigator.pop(ctx, false),
+                    ),
+                  ],
+                )
+              else ...[
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  onTap: () => Navigator.pop(ctx, false),
+                ),
+                AppButton(
+                  label: 'Upload',
+                  onTap: () => Navigator.pop(ctx, true),
+                ),
+              ],
             ],
           ),
     );
@@ -685,6 +732,11 @@ class _TimetableUploadSectionState extends State<TimetableUploadSection> with Ad
               style: TextStyle(fontSize: 13),
             ),
           ),
+        if (_hasTimetableFiles)
+          Padding(
+          padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+          child: Text("Publish ${_derivedTerm()} for ${CampusConstants.ids.where((id) => _timetableFiles[id] != null).map((id) => CampusConstants.labels[id]).join(', ')}", style: Theme.of(context).textTheme.labelLarge),
+        ),
         AppButton(
           label: 'Upload Timetables',
           icon: Icons.cloud_upload_rounded,

@@ -1,3 +1,4 @@
+import '../common/hover_nudge.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/app_constants.dart';
@@ -37,9 +38,11 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
     setState(() => _checking = true);
     try {
       final added = await AdminService.checkUpstreamNow();
-      ToastService.showSuccess(added.isEmpty
-          ? 'Nothing new on the LMS or the Bulletin page'
-          : '${added.length} new. See Upstream changes');
+      ToastService.showSuccess(
+        added.isEmpty
+            ? 'Nothing new on the LMS or the Bulletin page'
+            : '${added.length} new. See Upstream changes',
+      );
     } catch (e) {
       ToastService.showError('Check failed: $e');
     } finally {
@@ -53,13 +56,21 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
   Widget build(BuildContext context) {
     return AdminSection(
       title: 'Data freshness',
-      subtitle: 'Tap one to update it',
-      trailing: TextButton.icon(
-        icon: _checking
-            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.sync_rounded, size: 18),
-        label: const Text('Check now'),
-        onPressed: _checking ? null : _checkNow,
+      subtitle: 'Latest recorded updates',
+      trailing: Tooltip(
+        message: 'Check upstream sources',
+        child: TextButton.icon(
+          icon:
+              _checking
+                  ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : const Icon(Icons.sync_rounded, size: 18),
+          label: Text(MediaQuery.sizeOf(context).width < 640 ? 'Check' : 'Check upstream sources'),
+          onPressed: _checking ? null : _checkNow,
+        ),
       ),
       child: FutureBuilder<List<FreshnessRow>>(
         future: _rows,
@@ -71,9 +82,36 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
             );
           }
           final now = DateTime.now();
-          return Column(
-            spacing: AppDesign.spacingMd,
-            children: [for (final row in snap.data!) _row(context, row, now)],
+          final rows = snap.data!;
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final twoCol = constraints.maxWidth >= 700;
+              if (!twoCol) {
+                return Column(
+                  spacing: AppDesign.spacingMd,
+                  children: [for (final row in rows) _row(context, row, now)],
+                );
+              }
+              return Column(
+                spacing: AppDesign.spacingMd,
+                children: [
+                  for (var i = 0; i < rows.length; i += 2)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: AppDesign.spacingLg,
+                      children: [
+                        Expanded(child: _row(context, rows[i], now)),
+                        Expanded(
+                          child:
+                              i + 1 < rows.length
+                                  ? _row(context, rows[i + 1], now)
+                                  : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                ],
+              );
+            },
           );
         },
       ),
@@ -92,15 +130,13 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
           Text(row.howTo!, style: text.bodySmall?.copyWith(color: AppDesign.muted(context))),
       ],
     );
-    final cells = [
-      for (final e in row.stamps.entries) _cell(context, row, e.key, e.value, now),
-    ];
+    final cells = [for (final e in row.stamps.entries) _cell(context, row, e.key, e.value, now)];
     if (cells.length == 1) {
       return Row(
         children: [
           Expanded(child: name),
           const SizedBox(width: AppDesign.spacingSm),
-          SizedBox(width: 112, child: cells.single),
+          Expanded(child: cells.single),
         ],
       );
     }
@@ -109,15 +145,31 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
       children: [
         name,
         const SizedBox(height: 6),
-        Row(
-          spacing: 6,
-          children: [for (final cell in cells) Expanded(child: cell)],
+        LayoutBuilder(
+          builder:
+              (context, box) =>
+                  box.maxWidth < MediaQuery.textScalerOf(context).scale(390)
+                      ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 6,
+                        children: cells,
+                      )
+                      : Row(
+                        spacing: 6,
+                        children: [for (final cell in cells) Expanded(child: cell)],
+                      ),
         ),
       ],
     );
   }
 
-  Widget _cell(BuildContext context, FreshnessRow row, String? campusId, DateTime? at, DateTime now) {
+  Widget _cell(
+    BuildContext context,
+    FreshnessRow row,
+    String? campusId,
+    DateTime? at,
+    DateTime now,
+  ) {
     final campus = CampusConstants.labels[campusId];
     final text = Theme.of(context).textTheme;
     final state = freshnessOf(at, now);
@@ -127,7 +179,10 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
       Freshness.stale => AppDesign.warning(context),
       Freshness.missing => AppDesign.danger(context),
     };
-    final when = at == null ? 'Never' : MaterialLocalizations.of(context).formatShortMonthDay(at.toLocal());
+    final when =
+        at == null
+            ? 'No update recorded'
+            : MaterialLocalizations.of(context).formatShortMonthDay(at.toLocal());
     final cell = Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -162,11 +217,11 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
                 child: Text(
                   when,
                   semanticsLabel: state == Freshness.stale ? '$when, last term' : when,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
+              if (row.page != null && widget.onOpen != null)
+                HoverNudge(child: const Icon(Icons.chevron_right, size: 14)),
             ],
           ),
         ],

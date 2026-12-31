@@ -1,3 +1,4 @@
+import '../common/hover_nudge.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -258,7 +259,7 @@ class _TodoRow extends StatelessWidget {
               ],
             ),
           ),
-          if (onTap != null) Icon(Icons.chevron_right_rounded, color: AppDesign.muted(context)),
+          if (onTap != null) HoverNudge(child: Icon(Icons.chevron_right_rounded, color: AppDesign.muted(context))),
         ],
       ),
     );

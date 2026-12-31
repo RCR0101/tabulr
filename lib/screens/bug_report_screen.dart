@@ -119,7 +119,9 @@ class _BugReportScreenState extends State<BugReportScreen> {
       });
       ToastService.showSuccess('Report sent. Thank you');
     } else {
-      ToastService.showError('Could not send your report. Check that you are signed in.');
+      ToastService.showError(
+        'Could not send your report. Check that you are signed in.',
+      );
     }
   }
 
@@ -132,7 +134,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
           context,
           icon: Icons.bug_report_outlined,
           title: 'Report a Problem',
-          subtitle: 'Help us make Tabulr better',
+          subtitle: 'Reports and replies',
         ),
         actions: [PageInfoHelper.infoButton(context, PageInfoHelper.bugReport)],
         centerTitle: false,
@@ -209,7 +211,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
             decoration: AppDesign.inputDecoration(
               context,
               label: 'Sub-category',
-              hint: _category == null ? 'Pick a category first' : null,
+              hint: _category == null ? 'Category first' : null,
             ),
             items:
                 _subOptions
@@ -234,25 +236,32 @@ class _BugReportScreenState extends State<BugReportScreen> {
             ),
           ),
           const SizedBox(height: AppDesign.spacingSm),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Text(
-                  'Only you and the Tabulr team can see your reports.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppDesign.spacingMd),
-              AppButton(
+          LayoutBuilder(
+            builder: (context, box) {
+              final privacy = Text(
+                'Only you and the Tabulr team can see your reports.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              );
+              final submit = AppButton(
                 label: 'Submit report',
                 icon: Icons.send_rounded,
                 isLoading: _submitting,
                 onTap: _submitting ? null : _submit,
-              ),
-            ],
+              );
+              return box.maxWidth <
+                      450 * MediaQuery.textScalerOf(context).scale(1)
+                  ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [privacy, submit],
+                  )
+                  : Row(
+                    spacing: 16,
+                    children: [Expanded(child: privacy), submit],
+                  );
+            },
           ),
         ],
       ),
@@ -274,7 +283,8 @@ class _BugReportScreenState extends State<BugReportScreen> {
             child: EmptyStateWidget(
               icon: Icons.cloud_off_outlined,
               title: "Couldn't load your reports",
-              subtitle: 'They are safe. Check your connection and open this page again.',
+              subtitle:
+                  'They are safe. Check your connection and open this page again.',
             ),
           );
         }
@@ -354,9 +364,9 @@ class _BugReportScreenState extends State<BugReportScreen> {
             children: [
               Text(
                 formatRelativeDate(r.createdAt),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const Spacer(),
               if (_hasNewReply(r) && !open) ...[

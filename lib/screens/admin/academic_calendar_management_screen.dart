@@ -1,3 +1,4 @@
+import '../../widgets/common/academic_date_picker.dart';
 import 'package:flutter/material.dart';
 import '../../constants/app_constants.dart';
 import '../../utils/datetime_utils.dart';
@@ -95,6 +96,7 @@ class _AcademicCalendarManagementScreenState
       context: context,
       builder:
           (_) => _EventEditorDialog(
+            campus: _campusLabel(_campusId),
             initial: index == null ? null : _events[index],
           ),
     );
@@ -309,7 +311,8 @@ class _AcademicCalendarManagementScreenState
 
 /// Dialog to add or edit one calendar entry.
 class _EventEditorDialog extends StatefulWidget {
-  const _EventEditorDialog({this.initial});
+  const _EventEditorDialog({required this.campus, this.initial});
+  final String campus;
   final AcademicCalendarEvent? initial;
 
   @override
@@ -341,6 +344,7 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
   Future<void> _pickDate({required bool isEnd}) async {
     final initial = isEnd ? (_endDate ?? _date) : _date;
     final picked = await showDatePicker(
+      builder: academicDatePicker,
       context: context,
       initialDate: initial,
       firstDate: DateTime(initial.year - 2),
@@ -360,7 +364,7 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
   @override
   Widget build(BuildContext context) {
     return AppDialogFrame(
-      title: widget.initial == null ? 'Add entry' : 'Edit entry',
+      title: '${widget.initial == null ? 'Add entry' : 'Edit entry'} · ${widget.campus}',
       icon: Icons.event_outlined,
       content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -417,7 +421,7 @@ class _EventEditorDialogState extends State<_EventEditorDialog> {
           onTap: () => Navigator.pop(context),
         ),
         AppButton(
-          label: 'Done',
+          label: widget.initial == null ? 'Add to draft' : 'Update draft',
           onTap: () {
             final label = _labelCtrl.text.trim();
             if (label.isEmpty) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/admin/admin_field_pair.dart';
 import '../../models/minor_programme.dart';
 import '../../services/data/courses_master_service.dart';
 import '../../services/data/minor_service.dart';
@@ -123,10 +124,16 @@ class _MinorManagementScreenState extends State<MinorManagementScreen> {
                   Expanded(
                     child:
                         visible.isEmpty
-                            ? const EmptyStateWidget(
+                            ? EmptyStateWidget(
                               icon: Icons.inbox_outlined,
                               title: 'Nothing here',
                               subtitle: 'No minor matches these filters.',
+                              actionLabel: _query.isNotEmpty || _reviewOnly ? 'Clear filters' : null,
+                              onAction: () => setState(() {
+                                _search.clear();
+                                _query = '';
+                                _reviewOnly = false;
+                              }),
                             )
                             : ListView(
                               padding: const EdgeInsets.fromLTRB(
@@ -458,30 +465,23 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
                   ),
                 ),
                 const SizedBox(height: AppDesign.spacingMd),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _minCourses,
-                        keyboardType: TextInputType.number,
-                        decoration: AppDesign.inputDecoration(
-                          context,
-                          label: 'Min courses',
-                        ),
-                      ),
+                AdminFieldPair(
+                  first: TextFormField(
+                    controller: _minCourses,
+                    keyboardType: TextInputType.number,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'Min courses',
                     ),
-                    const SizedBox(width: AppDesign.spacingMd),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _minUnits,
-                        keyboardType: TextInputType.number,
-                        decoration: AppDesign.inputDecoration(
-                          context,
-                          label: 'Min units',
-                        ),
-                      ),
+                  ),
+                  second: TextFormField(
+                    controller: _minUnits,
+                    keyboardType: TextInputType.number,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'Min units',
                     ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: AppDesign.spacingMd),
                 Align(
@@ -559,51 +559,51 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: g.nameController,
-                    decoration: AppDesign.inputDecoration(
-                      context,
-                      label: 'Group name',
-                      dense: true,
+            AdminFieldPair(
+              firstFlex: 2,
+              minWidth: 420,
+              first: Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: g.nameController,
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Group name',
+                        dense: true,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppDesign.spacingSm),
-                SizedBox(
-                  width: 92,
-                  child: TextFormField(
-                    controller: g.requiredController,
-                    keyboardType: TextInputType.number,
-                    decoration: AppDesign.inputDecoration(
-                      context,
-                      label: 'Required',
-                      dense: true,
-                    ),
-                    // Blank is meaningful (no per-group figure in the Bulletin),
-                    // so only a nonsensical number is rejected.
-                    validator: (v) {
-                      final raw = (v ?? '').trim();
-                      if (raw.isEmpty) return null;
-                      final n = int.tryParse(raw);
-                      if (n == null || n < 0) return '?';
-                      return n > g.courses.length ? '>list' : null;
-                    },
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    tooltip: 'Remove group',
+                    onPressed:
+                        _groups.length == 1
+                            ? null
+                            : () => setState(() {
+                              _groups.removeAt(index).dispose();
+                            }),
                   ),
+                ],
+              ),
+              second: TextFormField(
+                controller: g.requiredController,
+                keyboardType: TextInputType.number,
+                decoration: AppDesign.inputDecoration(
+                  context,
+                  label: 'Required',
+                  dense: true,
                 ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  tooltip: 'Remove group',
-                  onPressed:
-                      _groups.length == 1
-                          ? null
-                          : () => setState(() {
-                            _groups.removeAt(index).dispose();
-                          }),
-                ),
-              ],
+                // Blank is meaningful (no per-group figure in the Bulletin),
+                // so only a nonsensical number is rejected.
+                validator: (v) {
+                  final raw = (v ?? '').trim();
+                  if (raw.isEmpty) return null;
+                  final n = int.tryParse(raw);
+                  if (n == null || n < 0) return '?';
+                  return n > g.courses.length ? '>list' : null;
+                },
+              ),
             ),
             const SizedBox(height: AppDesign.spacingSm),
             if (g.courses.isEmpty)
@@ -740,7 +740,8 @@ class _MinorEditorScreenState extends State<_MinorEditorScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.close, size: 18),
-            tooltip: 'Remove',
+            tooltip: 'Remove ${course.code} from '
+                '${group.nameController.text.trim().isEmpty ? 'Group ${groupIndex + 1}' : group.nameController.text.trim()}',
             visualDensity: density,
             constraints: iconConstraints,
             padding: EdgeInsets.zero,

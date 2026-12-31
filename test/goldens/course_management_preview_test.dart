@@ -5,6 +5,7 @@ import 'package:timetable_maker/screens/admin/course_management_screen.dart';
 import 'package:timetable_maker/services/data/admin_data_service.dart';
 import 'package:timetable_maker/services/data/campus_service.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 
 import '../helpers/preview_harness.dart';
 
@@ -44,7 +45,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('CS F211'), findsOneWidget);
 
-      await tester.tap(find.text('Everyone (shared)'));
+      await tester.tap(find.byType(AppDropdown<int?>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Joined 2026 onwards').last);
       await tester.pumpAndSettle();

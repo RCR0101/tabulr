@@ -21,6 +21,7 @@ class BugTrackerScreen extends StatefulWidget {
 class _BugTrackerScreenState extends State<BugTrackerScreen> {
   final BugReportService _service = BugReportService();
 
+  late final _reports = _service.allReports();
   BugStatus? _filter; // null = all
   bool _attentionOnly = false;
   bool _showHidden = false;
@@ -45,7 +46,7 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
         centerTitle: false,
       ),
       body: StreamBuilder<List<BugReport>>(
-        stream: _service.allReports(),
+        stream: _reports,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const GenericListSkeleton();
@@ -62,10 +63,11 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
 
           final everything = snapshot.data ?? const <BugReport>[];
           final all = everything.where((r) => r.hidden == _showHidden).toList();
-          final filtered = all.where((r) {
-            if (_attentionOnly) return r.needsAdminAttention;
-            return _filter == null || r.status == _filter;
-          }).toList();
+          final filtered =
+              all.where((r) {
+                if (_attentionOnly) return r.needsAdminAttention;
+                return _filter == null || r.status == _filter;
+              }).toList();
 
           return Center(
             child: ConstrainedBox(
@@ -88,28 +90,37 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
     final hidden = everything.where((r) => r.hidden).length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          AppDesign.spacingMd, AppDesign.spacingMd, AppDesign.spacingMd, 0),
-      child: SegmentedButton<bool>(
-        segments: [
-          ButtonSegment(value: false, label: Text('Active (${everything.length - hidden})')),
-          ButtonSegment(
-            value: true,
-            icon: const Icon(Icons.visibility_off_outlined, size: 18),
-            label: Text('Hidden ($hidden)'),
-          ),
-        ],
-        selected: {_showHidden},
-        onSelectionChanged: (v) => setState(() {
-          _showHidden = v.first;
-          _page = 0;
-        }),
+        AppDesign.spacingMd,
+        AppDesign.spacingMd,
+        AppDesign.spacingMd,
+        0,
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SegmentedButton<bool>(
+          segments: [
+            ButtonSegment(value: false, label: Text('Active (${everything.length - hidden})')),
+            ButtonSegment(
+              value: true,
+              icon: const Icon(Icons.visibility_off_outlined, size: 18),
+              label: Text('Hidden ($hidden)'),
+            ),
+          ],
+          selected: {_showHidden},
+          onSelectionChanged:
+              (v) => setState(() {
+                _showHidden = v.first;
+                _attentionOnly = false;
+                _filter = null;
+                _page = 0;
+              }),
+        ),
       ),
     );
   }
 
   Widget _buildFilters(BuildContext context, List<BugReport> all) {
-    int count(BugStatus? s) =>
-        s == null ? all.length : all.where((r) => r.status == s).length;
+    int count(BugStatus? s) => s == null ? all.length : all.where((r) => r.status == s).length;
     final attention = all.where((r) => r.needsAdminAttention).length;
 
     Widget chip(String label, BugStatus? status) {
@@ -143,17 +154,21 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
             Padding(
               padding: const EdgeInsets.only(right: AppDesign.spacingSm),
               child: FilterChip(
-                avatar: Icon(Icons.priority_high_rounded,
-                    size: 16,
-                    color: _attentionOnly
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : AppDesign.warning(context)),
+                avatar: Icon(
+                  Icons.priority_high_rounded,
+                  size: 16,
+                  color:
+                      _attentionOnly
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : AppDesign.warning(context),
+                ),
                 label: Text('Needs a look ($attention)'),
                 selected: _attentionOnly,
-                onSelected: (_) => setState(() {
-                  _attentionOnly = true;
-                  _page = 0;
-                }),
+                onSelected:
+                    (_) => setState(() {
+                      _attentionOnly = true;
+                      _page = 0;
+                    }),
               ),
             ),
           chip('All', null),
@@ -165,7 +180,17 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
 
   Widget _buildList(BuildContext context, List<BugReport> reports) {
     if (reports.isEmpty) {
-      return const EmptyStateWidget(
+      final filtered = _attentionOnly || _filter != null;
+      return EmptyStateWidget(
+        actionLabel: filtered ? 'Clear filter' : null,
+        onAction:
+            filtered
+                ? () => setState(() {
+                  _filter = null;
+                  _attentionOnly = false;
+                  _page = 0;
+                })
+                : null,
         icon: Icons.inbox_outlined,
         title: 'No reports',
         subtitle: 'Nothing matches this filter.',
@@ -175,18 +200,13 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
     final pageCount = (reports.length + _pageSize - 1) ~/ _pageSize;
     final page = _page.clamp(0, pageCount - 1);
     final start = page * _pageSize;
-    final pageItems = reports.sublist(
-      start,
-      (start + _pageSize).clamp(0, reports.length),
-    );
+    final pageItems = reports.sublist(start, (start + _pageSize).clamp(0, reports.length));
 
     return Column(
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDesign.spacingMd,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingMd),
             children: pageItems.map((r) => _reportCard(context, r)).toList(),
           ),
         ),
@@ -207,30 +227,18 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Text('${r.category} · ${r.subCategory}', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 2),
+            Text(
+              '${r.authorEmail}  ·  ${_formatDateTime(r.createdAt)}',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppDesign.muted(context)),
+            ),
+            const SizedBox(height: AppDesign.spacingSm),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${r.category} · ${r.subCategory}',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${r.authorEmail}  ·  ${_formatDateTime(r.createdAt)}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.55),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppDesign.spacingSm),
                 if (r.hasUnreadForAdmin) ...[
                   const _UnreadDot(),
                   const SizedBox(width: AppDesign.spacingSm),
@@ -251,40 +259,41 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
             const SizedBox(height: AppDesign.spacingSm),
             Text(r.description, style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppDesign.spacingMd),
-            Row(
-              children: [
-                Text(
-                  'Status',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.55),
-                  ),
-                ),
-                const SizedBox(width: AppDesign.spacingSm),
-                _statusDropdown(context, r),
-                const Spacer(),
-                IconButton(
-                  tooltip: r.hidden ? 'Move back to Active' : 'Hide',
-                  icon: Icon(
-                    r.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                    size: 18,
-                  ),
-                  onPressed: () async {
-                    final ok = await _service.setHidden(r.id, !r.hidden);
-                    if (!ok) ToastService.showError('Could not update the report');
-                  },
-                ),
-                TextButton.icon(
-                  onPressed:
-                      () => setState(() {
-                        if (!_openThreads.remove(r.id)) _openThreads.add(r.id);
-                      }),
-                  icon: Icon(
-                    open ? Icons.expand_less : Icons.forum_outlined,
-                    size: 18,
-                  ),
-                  label: Text(open ? 'Hide' : 'Reply'),
-                ),
-              ],
+            LayoutBuilder(
+              builder: (context, box) {
+                final narrow = box.maxWidth < MediaQuery.textScalerOf(context).scale(450);
+                final status = _statusDropdown(context, r);
+                final actions = Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: r.hidden ? 'Move back to Active' : 'Hide',
+                      icon: Icon(
+                        r.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () async {
+                        final ok = await _service.setHidden(r.id, !r.hidden);
+                        if (!ok) ToastService.showError('Could not update the report');
+                      },
+                    ),
+                    TextButton.icon(
+                      onPressed:
+                          () => setState(() {
+                            if (!_openThreads.remove(r.id)) _openThreads.add(r.id);
+                          }),
+                      icon: Icon(open ? Icons.expand_less : Icons.forum_outlined, size: 18),
+                      label: Text(open ? 'Close thread' : 'Reply'),
+                    ),
+                  ],
+                );
+                return narrow
+                    ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [status, actions],
+                    )
+                    : Row(children: [Expanded(child: status), const Spacer(), actions]);
+              },
             ),
             if (open) ...[
               const SizedBox(height: AppDesign.spacingSm),
@@ -300,21 +309,20 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
 
   Widget _statusDropdown(BuildContext context, BugReport r) {
     return AppDropdown<BugStatus>(
-          value: r.status,
-          items:
-              BugStatus.values
-                  .map(
-                    (s) => DropdownMenuItem(
-                      value: s,
-                      child: Text(
-                        s.label,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ),
-                  )
-                  .toList(),
-          onChanged: (next) => _changeStatus(r, next),
-        );
+      value: r.status,
+      isExpanded: true,
+      decoration: AppDesign.inputDecoration(context, label: 'Status', dense: true),
+      items:
+          BugStatus.values
+              .map(
+                (s) => DropdownMenuItem(
+                  value: s,
+                  child: Text(s.label, style: Theme.of(context).textTheme.bodyMedium),
+                ),
+              )
+              .toList(),
+      onChanged: (next) => _changeStatus(r, next),
+    );
   }
 
   Future<void> _changeStatus(BugReport r, BugStatus? next) async {
@@ -339,15 +347,9 @@ class _BugTrackerScreenState extends State<BugTrackerScreen> {
             icon: const Icon(Icons.chevron_left),
             tooltip: 'Previous',
           ),
-          Text(
-            'Page ${page + 1} of $pageCount',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+          Text('Page ${page + 1} of $pageCount', style: Theme.of(context).textTheme.bodyMedium),
           IconButton(
-            onPressed:
-                page < pageCount - 1
-                    ? () => setState(() => _page = page + 1)
-                    : null,
+            onPressed: page < pageCount - 1 ? () => setState(() => _page = page + 1) : null,
             icon: const Icon(Icons.chevron_right),
             tooltip: 'Next',
           ),

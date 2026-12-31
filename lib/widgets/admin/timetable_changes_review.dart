@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
+import '../common/app_dialog.dart';
 import '../common/tabulr_mark.dart';
 
 /// The edits a "Timetable changes-N" PDF proposes, checked against the live
@@ -53,16 +54,17 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
   }
 
   void _take(Map data) {
-    final list = [
-      for (final c in (data['changes'] as List)) Map<String, dynamic>.from(c as Map)
-    ]..sort((a, b) => _order.indexOf(a['status']).compareTo(_order.indexOf(b['status'])));
+    final list = [for (final c in (data['changes'] as List)) Map<String, dynamic>.from(c as Map)]
+      ..sort((a, b) => _order.indexOf(a['status']).compareTo(_order.indexOf(b['status'])));
     _changes = list;
     _summary = '${data['summary'] ?? ''}';
     for (final c in list) {
       final shot = c['snippet'];
       if (shot is String && !_shots.containsKey(c['key'])) {
         _shots[c['key'] as String] = base64Decode(shot);
-        if (const {'check', 'manual', 'missing'}.contains(c['status'])) _open.add(c['key'] as String);
+        if (const {'check', 'manual', 'missing'}.contains(c['status'])) {
+          _open.add(c['key'] as String);
+        }
       }
     }
     _selected
@@ -93,12 +95,49 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
   }
 
   (Color, String) _status(BuildContext context, String status) => switch (status) {
-        'apply' => (AppDesign.info(context), 'Ready'),
-        'check' => (AppDesign.warning(context), 'Check'),
-        'done' => (AppDesign.success(context), 'Already in'),
-        'manual' => (AppDesign.danger(context), 'Add by hand'),
-        _ => (AppDesign.danger(context), 'Not found'),
-      };
+    'apply' => (AppDesign.info(context), 'Ready'),
+    'check' => (AppDesign.warning(context), 'Check'),
+    'done' => (AppDesign.success(context), 'Already in'),
+    'manual' => (AppDesign.danger(context), 'Add by hand'),
+    _ => (AppDesign.danger(context), 'Not found'),
+  };
+
+  Widget _comparison(String label, String value, String other) {
+    final words = value.split(' ');
+    final reference = other.split(' ');
+    var prefix = 0;
+    while (prefix < words.length &&
+        prefix < reference.length &&
+        words[prefix] == reference[prefix]) {
+      prefix++;
+    }
+    var end = words.length;
+    var referenceEnd = reference.length;
+    while (end > prefix && referenceEnd > prefix && words[end - 1] == reference[referenceEnd - 1]) {
+      end--;
+      referenceEnd--;
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Text.rich(
+      TextSpan(
+        text: '$label: ',
+        children: [
+          for (final (i, word) in words.indexed)
+            TextSpan(
+              text: i == 0 ? word : ' $word',
+              style:
+                  i < prefix || i >= end || other.isEmpty
+                      ? null
+                      : TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: scheme.onSecondaryContainer,
+                        backgroundColor: scheme.secondaryContainer,
+                      ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -117,8 +156,10 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text("Couldn't read this PDF",
-                        style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    Text(
+                      "Couldn't read this PDF",
+                      style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
                     const SizedBox(height: 4),
                     SelectableText(_error!, style: text.bodyMedium),
                   ],
@@ -140,10 +181,7 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
     }
     final changes = _changes;
     if (changes == null) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(child: TileLoader()),
-      );
+      return const Padding(padding: EdgeInsets.all(24), child: Center(child: TileLoader()));
     }
     return SizedBox(
       width: 640,
@@ -168,49 +206,96 @@ class _TimetableChangesReviewState extends State<TimetableChangesReview> {
                 final key = c['key'] as String;
                 final selectable = c['status'] == 'apply' || c['status'] == 'check';
                 final (color, word) = _status(context, c['status'] as String);
-                return CheckboxListTile(
-                  value: _selected.contains(key),
-                  onChanged: selectable && !_applying
-                      ? (v) => setState(() => v! ? _selected.add(key) : _selected.remove(key))
-                      : null,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  contentPadding: EdgeInsets.zero,
-                  title: Row(
-                    children: [
-                      Expanded(
+                final before = '${c['before'] ?? ''}';
+                final after = '${c['after'] ?? ''}';
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (i == 0 || changes[i - 1]['status'] != c['status'])
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 4),
                         child: Text(
-                          '${'${c['course']} ${c['section']}'.trim()} · ${_kinds[c['kind']] ?? c['kind']}',
-                          style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                          '$word · ${changes.where((row) => row['status'] == c['status']).length}',
+                          style: text.titleSmall?.copyWith(color: color),
                         ),
                       ),
-                      Text(word, style: text.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if ('${c['before']}'.isNotEmpty) Text('Now: ${c['before']}'),
-                      if ('${c['after']}'.isNotEmpty)
-                        Text('${c['status'] == 'done' ? 'PDF' : 'New'}: ${c['after']}'),
-                      if ('${c['reason']}'.isNotEmpty)
-                        Text('${c['reason']}', style: TextStyle(color: color)),
-                      if (_shots[key] != null) ...[
-                        TextButton.icon(
-                          style: AppButtonStyles.inline,
-                          onPressed: () => setState(() => _open.contains(key) ? _open.remove(key) : _open.add(key)),
-                          icon: Icon(_open.contains(key) ? Icons.expand_less : Icons.picture_as_pdf_outlined, size: 18),
-                          label: Text(_open.contains(key) ? 'Hide the PDF' : 'What the PDF says'),
-                        ),
-                        if (_open.contains(key))
-                          Container(
-                            // The PDF is black on white in either theme.
-                            color: Colors.white,
-                            padding: const EdgeInsets.all(4),
-                            child: Image.memory(_shots[key]!, filterQuality: FilterQuality.medium),
-                          ),
-                      ],
-                    ],
-                  ),
+                    CheckboxListTile(
+                      value: _selected.contains(key),
+                      onChanged:
+                          selectable && !_applying
+                              ? (v) =>
+                                  setState(() => v! ? _selected.add(key) : _selected.remove(key))
+                              : null,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        '${'${c['course']} ${c['section']}'.trim()} · ${_kinds[c['kind']] ?? c['kind']}',
+                        style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (before.isNotEmpty) _comparison('Now', before, after),
+                          if (after.isNotEmpty)
+                            _comparison(c['status'] == 'done' ? 'PDF' : 'New', after, before),
+                          if ('${c['reason']}'.isNotEmpty)
+                            Text('${c['reason']}', style: TextStyle(color: color)),
+                          if (_shots[key] != null) ...[
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                TextButton.icon(
+                                  style: AppButtonStyles.inline,
+                                  onPressed:
+                                      () => setState(
+                                        () =>
+                                            _open.contains(key)
+                                                ? _open.remove(key)
+                                                : _open.add(key),
+                                      ),
+                                  icon: Icon(
+                                    _open.contains(key)
+                                        ? Icons.expand_less
+                                        : Icons.picture_as_pdf_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    _open.contains(key) ? 'Hide the PDF' : 'What the PDF says',
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  icon: const Icon(Icons.zoom_in, size: 18),
+                                  label: const Text('View source'),
+                                  onPressed:
+                                      () => AppDialog.panel(
+                                        context: context,
+                                        title: "PDF · ${c['course']} ${c['section']}",
+                                        maxWidth: 1000,
+                                        maxHeight: 720,
+                                        builder:
+                                            (_) => InteractiveViewer(
+                                              maxScale: 12,
+                                              child: Center(child: Image.memory(_shots[key]!)),
+                                            ),
+                                      ),
+                                ),
+                              ],
+                            ),
+                            if (_open.contains(key))
+                              Container(
+                                // The PDF is black on white in either theme.
+                                color: Colors.white,
+                                padding: const EdgeInsets.all(4),
+                                child: Image.memory(
+                                  _shots[key]!,
+                                  filterQuality: FilterQuality.medium,
+                                ),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                 );
               },
             ),

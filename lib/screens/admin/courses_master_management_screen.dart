@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/admin/admin_field_pair.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../../constants/app_constants.dart';
@@ -316,53 +317,43 @@ class _CoursesMasterManagementScreenState
                     ),
                   ),
                   const SizedBox(height: AppDesign.spacingMd),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 100,
-                        child: TextField(
-                          controller: creditsController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: AppDesign.inputDecoration(
-                            context,
-                            label: 'Units',
-                          ),
-                        ),
+                  AdminFieldPair(
+                    first: TextField(
+                      controller: creditsController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
-                      const SizedBox(width: AppDesign.spacingSm),
-                      // Contact hours, not units x 3: CHEM U101 is 3 units and
-                      // 7 credit hours.
-                      SizedBox(
-                        width: 110,
-                        child: TextField(
-                          controller: creditHoursController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: AppDesign.inputDecoration(
-                            context,
-                            label: 'Credit hrs',
-                          ),
-                        ),
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Units',
                       ),
-                      const SizedBox(width: AppDesign.spacingMd),
-                      Expanded(
-                        child: AppDropdown<String>(
-                          value: type,
-                          height: 48,
-                          isExpanded: true,
-                          items: [
-                            for (final t in AdminDataService.courseTypes)
-                              DropdownMenuItem(value: t, child: Text(t)),
-                          ],
-                          onChanged: (t) {
-                            if (t != null) setInner(() => type = t);
-                          },
-                        ),
+                    ),
+                    second: TextField(
+                      controller: creditHoursController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
+                      decoration: AppDesign.inputDecoration(
+                        context,
+                        label: 'Credit hrs',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppDesign.spacingSm),
+                  AppDropdown<String>(
+                    value: type,
+                    decoration: AppDesign.inputDecoration(
+                      context,
+                      label: 'Course type',
+                    ),
+                    isExpanded: true,
+                    items: [
+                      for (final t in AdminDataService.courseTypes)
+                        DropdownMenuItem(value: t, child: Text(t)),
                     ],
+                    onChanged: (t) {
+                      if (t != null) setInner(() => type = t);
+                    },
                   ),
                   const SizedBox(height: AppDesign.spacingSm),
                   // Campuses differ on purpose in places, so this is off by

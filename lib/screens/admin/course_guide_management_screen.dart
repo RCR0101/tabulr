@@ -54,6 +54,10 @@ class _CourseGuideManagementScreenState
   /// Which chart is being edited; null is the shared one.
   String? _batch;
 
+  String get _editScope => _batch == null
+      ? '$_selectedBranch · Shared chart'
+      : '$_selectedBranch · Joined ${curriculumBatchLabels[int.parse(_batch!)]}';
+
   Map<String, List<String>> get _cdcs =>
       _batch == null ? _shared : _byBatch[_batch!] ??= {};
 
@@ -146,7 +150,7 @@ class _CourseGuideManagementScreenState
     final picked = await showCoursePicker(
       context,
       alreadyChosen: _codesAt(semester),
-      title: 'Add courses to $semester',
+      title: 'Add courses to $semester · $_editScope',
     );
     if (picked == null || picked.isEmpty) return;
     var changed = false;
@@ -169,7 +173,7 @@ class _CourseGuideManagementScreenState
     final picked = await showCoursePicker(
       context,
       alreadyChosen: _codesAt(semester),
-      title: 'Optional CDC for $semester — pick the alternatives',
+      title: 'Optional CDC alternatives for $semester · $_editScope',
     );
     if (picked == null) return;
     if (picked.length < 2) {

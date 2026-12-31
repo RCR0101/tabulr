@@ -40,7 +40,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     try {
       final available = await widget.onRetry();
       if (!available && mounted) {
-        ToastService.showWarning('Still down. Please check back later.');
+        ToastService.showWarning('Still unavailable. Please check back later.');
       }
     } finally {
       if (mounted) setState(() => _checking = false);
@@ -54,50 +54,63 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      body: Center(child: SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Padding(
-            padding: const EdgeInsets.all(AppDesign.spacingXl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.cloud_off_rounded,
-                  size: 64,
-                  color: colors.onSurfaceVariant,
-                ),
-                const SizedBox(height: AppDesign.spacingLg),
-                Text(
-                  'Tabulr is down',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: colors.onSurface,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppDesign.spacingSm + 4),
-                Text(
-                  widget.message,
-                  style: theme.textTheme.bodyMedium?.copyWith(
+      body: Center(
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(AppDesign.spacingXl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.cloud_off_rounded,
+                    size: 64,
                     color: colors.onSurfaceVariant,
                   ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 28),
-                AppButton(
-                  label: _checking ? 'Checking…' : 'Try again',
-                  icon: Icons.refresh_rounded,
-                  isLoading: _checking,
-                  onTap: _checking ? null : _retry,
-                ),
-                TextButton(onPressed: () => PageInfoHelper.show(context, PageInfoHelper.maintenance),
-                    child: const Text('What can I do?')),
-              ],
+                  const SizedBox(height: AppDesign.spacingLg),
+                  Text(
+                    RegExp(
+                          'maintenance|scheduled|in progress|updating',
+                          caseSensitive: false,
+                        ).hasMatch(widget.message)
+                        ? 'Maintenance in progress'
+                        : 'Tabulr is down',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colors.onSurface,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppDesign.spacingSm + 4),
+                  Text(
+                    widget.message,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 28),
+                  AppButton(
+                    label: _checking ? 'Checking…' : 'Try again',
+                    icon: Icons.refresh_rounded,
+                    isLoading: _checking,
+                    onTap: _checking ? null : _retry,
+                  ),
+                  TextButton(
+                    onPressed:
+                        () => PageInfoHelper.show(
+                          context,
+                          PageInfoHelper.maintenance,
+                        ),
+                    child: const Text('What can I do?'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      )),
+      ),
     );
   }
 }

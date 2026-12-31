@@ -12,7 +12,7 @@ void main() {
         onRetry: () async => false,
       )));
 
-      expect(find.text('Tabulr is down'), findsOneWidget);
+      expect(find.text('Maintenance in progress'), findsOneWidget);
       expect(find.text('Down for scheduled maintenance.'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
     });
@@ -46,7 +46,7 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Still down'), findsOneWidget);
+      expect(find.textContaining('Still unavailable'), findsOneWidget);
 
       // Flush the toast's auto-dismiss timer/animation so no timers leak.
       await tester.pump(const Duration(seconds: 4));

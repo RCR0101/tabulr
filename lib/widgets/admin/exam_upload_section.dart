@@ -108,6 +108,10 @@ class _ExamUploadSectionState extends State<ExamUploadSection> with AdminForm {
         ),
         const SizedBox(height: AppDesign.spacingSm),
         buildHeaderExclusions(_examHeaders),
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+          child: Text("Seating for ${CampusConstants.labels[widget.campus.value]}", style: Theme.of(context).textTheme.labelLarge),
+        ),
         AppButton(
           label: 'Upload Exam Seating',
           icon: Icons.cloud_upload_rounded,

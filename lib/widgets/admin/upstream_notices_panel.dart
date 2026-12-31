@@ -83,7 +83,7 @@ class _UpstreamNoticesPanelState extends State<UpstreamNoticesPanel> {
           padding: const EdgeInsets.only(bottom: AppDesign.spacingMd),
           child: AdminSection(
             title: 'Upstream changes',
-            subtitle: '${docs.length} new since you last looked. Apply them, then mark done.',
+            subtitle: '${docs.length} new since you last looked. Mark handled after updating. Dismiss unrelated notices.',
             trailing: Icon(Icons.campaign_rounded, size: 19, color: AppDesign.warning(context)),
             padding: EdgeInsets.zero,
             child: Column(
@@ -96,17 +96,15 @@ class _UpstreamNoticesPanelState extends State<UpstreamNoticesPanel> {
                     busy: _busy.contains(d.id),
                     onClose: (status) => _close(d.reference, status),
                     onApply: () => _apply(d),
-                    onReview: () => AppDialog.adaptive(
+                    onReview: () => AppDialog.panel(
                       context: context,
                       title: '${d.data()['title']}',
                       maxWidth: 720,
-                      content: TimetableChangesReview(noticeId: d.id),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('Close'),
-                        ),
-                      ],
+                      maxHeight: 800,
+                      builder: (_) => Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: TimetableChangesReview(noticeId: d.id),
+                      ),
                     ),
                   ),
                 ],
@@ -212,7 +210,7 @@ class UpstreamNoticeRow extends StatelessWidget {
         if (!apply)
           OutlinedButton(
             onPressed: busy ? null : () => onClose('done'),
-            child: const Text('Done'),
+            child: const Text('Mark handled'),
           ),
         if (review) FilledButton(onPressed: onReview, child: const Text('Review')),
         if (apply)

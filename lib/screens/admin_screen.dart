@@ -1,3 +1,4 @@
+import '../widgets/common/hover_nudge.dart';
 import 'package:flutter/material.dart';
 import '../services/data/data_freshness_service.dart';
 import '../services/data/config_service.dart';
@@ -23,9 +24,11 @@ import '../widgets/admin/data_freshness_panel.dart' hide FreshnessRow;
 import '../widgets/admin/upstream_notices_panel.dart';
 import '../widgets/admin/bug_attention_badge.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/common/app_dropdown.dart';
 import '../widgets/common/app_tappable.dart';
 import '../utils/admin_guide_content.dart';
 import 'guide_screen.dart';
+import 'availability_workspace.dart';
 import '../models/admin_todo.dart';
 import '../models/data_freshness.dart';
 import '../widgets/tutorial_service.dart';
@@ -69,6 +72,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   @override
   void dispose() {
+    _section.dispose();
     _examCampus.dispose();
     _profsCampus.dispose();
     super.dispose();
@@ -76,11 +80,44 @@ class _AdminScreenState extends State<AdminScreen> {
 
   // Where a to-do or a freshness row scrolls to. Every section has a global key,
   // so a half-filled form survives the switch between the narrow and wide layout.
+  final _overviewKey = GlobalKey();
+  final _manageKey = GlobalKey();
+  final _uploadsKey = GlobalKey();
+  final _semesterKey = GlobalKey();
+  final _featuresKey = GlobalKey();
   final _profsKey = GlobalKey();
   final _datesKey = GlobalKey();
   final _archiveKey = GlobalKey();
   final _aiKey = GlobalKey();
   final _linksKey = GlobalKey();
+
+  final _section = ValueNotifier<int>(0);
+  final _viewport = GlobalKey();
+  late final _sections = [
+    ('Overview', Icons.dashboard_outlined, _overviewKey),
+    ('Manage data', Icons.dataset_outlined, _manageKey),
+    ('Uploads', Icons.cloud_upload_outlined, _uploadsKey),
+    ('Semester', Icons.calendar_today_outlined, _semesterKey),
+    ('Features', Icons.toggle_on_outlined, _featuresKey),
+  ];
+
+  bool _trackSection(ScrollNotification event) {
+    if (event.depth != 0 || event.metrics.axis != Axis.vertical) return false;
+    final box = _viewport.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return false;
+    final threshold = box.localToGlobal(Offset.zero).dy + 40;
+    var active = 0;
+    for (final (i, item) in _sections.indexed) {
+      final anchor = item.$3.currentContext?.findRenderObject() as RenderBox?;
+      if (anchor != null && anchor.hasSize && anchor.localToGlobal(Offset.zero).dy <= threshold) {
+        active = i;
+      }
+    }
+    _section.value = event.metrics.extentAfter == 0 && event.metrics.pixels > 0
+        ? _sections.length - 1
+        : active;
+    return false;
+  }
 
   void _scrollTo(GlobalKey key) {
     final target = key.currentContext;
@@ -204,31 +241,89 @@ class _AdminScreenState extends State<AdminScreen> {
               ),
             ),
             if (badge != null) badge,
-            Icon(Icons.chevron_right_rounded, size: 20, color: AppDesign.muted(context)),
+            HoverNudge(child: Icon(Icons.chevron_right_rounded, size: 20, color: AppDesign.muted(context))),
           ],
         ),
       ),
     );
   }
 
-  Widget _manageGroup(String title, List<Widget> rows, {Key? key}) => TabulrSurface(
-        key: key,
-        level: TabulrSurfaceLevel.panel,
-        padding: const EdgeInsets.all(AppDesign.spacingSm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(AppDesign.spacingSm, AppDesign.spacingSm, AppDesign.spacingSm, AppDesign.spacingXs),
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(color: AppDesign.muted(context)),
-              ),
+  Widget _manageGroup(String title, List<Widget> rows, {Key? key}) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return TabulrSurface(
+      key: key,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDesign.spacingMd,
+              AppDesign.spacingSm + 4,
+              AppDesign.spacingMd,
+              AppDesign.spacingSm + 2,
             ),
-            ...rows,
-          ],
-        ),
-      );
+            child: Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: AppDesign.borderRadiusXxs,
+                  ),
+                ),
+                const SizedBox(width: AppDesign.spacingSm + 2),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: scheme.onSurface.withValues(alpha: 0.06),
+                    borderRadius: AppDesign.pillBorderRadius,
+                  ),
+                  child: Text(
+                    '${rows.length}',
+                    style: AppDesign.tabular(
+                      text.labelSmall?.copyWith(
+                            color: AppDesign.muted(context),
+                            fontWeight: FontWeight.w600,
+                          ) ??
+                          const TextStyle(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: AppDesign.dividerColor(context)),
+          Padding(
+            padding: const EdgeInsets.all(AppDesign.spacingSm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, row) in rows.indexed) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: 40,
+                      endIndent: 8,
+                      color: AppDesign.dividerColor(context),
+                    ),
+                  row,
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   List<Widget> _manageGroups() => [
         _manageGroup('Courses', key: TutorialKeys.adminManagement, [
@@ -387,83 +482,174 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
       body: AdminWorkspace(
         padding: EdgeInsets.zero,
-        child: SingleChildScrollView(
-          padding: padding,
-          child: _layout(wide),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: ValueListenableBuilder<int>(
+                valueListenable: _section,
+                builder: (_, index, _) => _dashboardHeader(wide, index),
+              ),
+            ),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _trackSection,
+                child: SingleChildScrollView(
+                  key: _viewport,
+                  padding: padding,
+                  child: _layout(wide),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  /// Which term the app is on. Every upload and archive depends on it.
-  Widget _termLine() {
+  /// Which term the app is on, plus quick-jump links to each dashboard module.
+  Widget _dashboardHeader(bool wide, int index) {
     final config = ConfigService();
     final [years, half, ...] = [...config.currentTerm.split('_sem'), ''];
-    if (half.isEmpty) return const SizedBox.shrink();
     final day = MaterialLocalizations.of(context).formatShortMonthDay;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, AppDesign.spacingSm + 4),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          'Tabulr is on Semester $half of $years, ${day(config.semesterStart)} to ${day(config.semesterEnd)}.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppDesign.muted(context)),
-        ),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    if (!wide || MediaQuery.textScalerOf(context).scale(14) > 17) {
+      return AppDropdown<int>(
+        value: index,
+        height: 44,
+        isExpanded: true,
+        items: [
+          for (final (i, item) in _sections.indexed)
+            DropdownMenuItem(value: i, child: Text(item.$1)),
+        ],
+        onChanged: (i) {
+          if (i != null) _scrollTo(_sections[i].$3);
+        },
+      );
+    }
+    final nav = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final (i, item) in _sections.indexed)
+          ChoiceChip(
+            avatar: Icon(item.$2, size: 16),
+            label: Text(item.$1),
+            showCheckmark: false,
+            selected: index == i,
+            visualDensity: VisualDensity.compact,
+            onSelected: (_) => _scrollTo(item.$3),
+          ),
+      ],
+    );
+
+    final termInfo = half.isEmpty
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.12),
+                  borderRadius: AppDesign.innerBorderRadius(context),
+                ),
+                child: Icon(Icons.school_outlined, size: 19, color: scheme.primary),
+              ),
+              const SizedBox(width: AppDesign.spacingSm + 4),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Semester $half · $years',
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      '${day(config.semesterStart)} – ${day(config.semesterEnd)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppDesign.muted(context),
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+
+    return TabulrSurface(
+      level: TabulrSurfaceLevel.panel,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDesign.spacingMd,
+        vertical: AppDesign.spacingSm + 4,
       ),
+      child: wide && termInfo != null
+          ? Row(
+              children: [
+                Expanded(child: termInfo),
+                const SizedBox(width: AppDesign.spacingMd),
+                Flexible(
+                  flex: 2,
+                  child: Align(alignment: Alignment.centerRight, child: nav),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppDesign.spacingSm + 2,
+              children: [if (termInfo != null) termInfo, nav],
+            ),
     );
   }
 
   Widget _registrationSwitches() => ListenableBuilder(
-        listenable: RegistrationAccess.instance,
-        builder: (context, _) {
-          final access = RegistrationAccess.instance;
-          return Column(spacing: AppDesign.spacingMd, children: [
-            SwitchSection(
-              title: 'Registration mode',
-              icon: Icons.fact_check_outlined,
-              off: access.registrationOff,
-              onText: 'Students can open Registration from the timetable editor.',
-              offText: 'Only admins can open Registration and connect to ERP.',
-              confirmTitle: 'Hide Registration from students?',
-              confirmMessage: 'This closes student checklists and stops ERP checks. '
-                  'Saved marks and backups stay intact. Admins keep access.',
-              subject: 'Registration mode is',
-              setOff: ConfigService().setRegistrationOff,
-            ),
-            SwitchSection(
-              title: 'Connect to ERP',
-              icon: Icons.link,
-              off: !access.erpEnabled,
-              onText: access.registrationOff
-                  ? 'Students will see Connect to ERP when Registration mode is back on.'
-                  : 'Students can connect the ERP reader on desktop web.',
-              offText: 'Only admins see Connect to ERP on desktop web.',
-              confirmTitle: 'Turn off ERP checks for students?',
-              confirmMessage: 'Student checks stop and the button disappears. '
-                  'This leaves the Registration mode setting unchanged. Admins can still connect.',
-              subject: 'Student ERP access is',
-              setOff: ConfigService().setErpOff,
-            ),
-          ]);
-        },
+    listenable: RegistrationAccess.instance,
+    builder: (context, _) {
+      final access = RegistrationAccess.instance;
+      return Column(
+        spacing: AppDesign.spacingMd,
+        children: [
+          SwitchSection(
+            title: 'Registration mode',
+            icon: Icons.fact_check_outlined,
+            off: access.registrationOff,
+            onText: 'Students can open Registration from the timetable editor.',
+            offText: 'Only admins can open Registration. Updaters can still publish.',
+            confirmTitle: 'Hide Registration from students?',
+            confirmMessage:
+                'This closes student checklists and hides shared availability. '
+                'Saved marks and backups stay intact. Admins keep access.',
+            subject: 'Registration mode is',
+            setOff: ConfigService().setRegistrationOff,
+          ),
+        ],
       );
+    },
+  );
 
   Widget _studentFeatures() => AdminSection(
-        title: 'Student features',
-        subtitle: 'Choose which features students can use',
-        child: Column(
-          spacing: AppDesign.spacingMd,
-          children: [
-            _registrationSwitches(),
-            _calendarLinksSection(),
-            _aiAccessSection(),
-            const StudentFeatureSwitches(),
-          ],
-        ),
-      );
+    key: _featuresKey,
+    title: 'Student features',
+    subtitle: 'Control which tools and queues are open to students',
+    child: StudentFeatureSwitches(
+      onAvailability: (campus) => Navigator.push(
+        context,
+        FadeSlidePageRoute<void>(page: AvailabilityWorkspace(initialCampus: campus)),
+      ),
+      coreAccess: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDesign.spacingMd,
+        children: [_registrationSwitches(), _calendarLinksSection(), _aiAccessSection()],
+      ),
+    ),
+  );
 
-  /// What needs doing comes first, with the state of the data; then the pages,
-  /// the uploads and the settings.
+  /// Clean, modular bands: overview & health, data managers, uploads,
+  /// semester lifecycle, and student feature controls.
   Widget _layout(bool wide) {
     const gap = AppDesign.spacingMd;
     Widget stack(List<Widget> children) => Column(
@@ -471,34 +657,47 @@ class _AdminScreenState extends State<AdminScreen> {
           spacing: gap,
           children: children,
         );
-    Widget pair(int left, Widget a, int right, Widget b) => wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: gap,
-            children: [Expanded(flex: left, child: a), Expanded(flex: right, child: b)],
-          )
-        : stack([a, b]);
+    Widget pair(int left, Widget a, int right, Widget b, {bool alignHeight = false}) {
+      if (!wide) return stack([a, b]);
+      final row = Row(
+        crossAxisAlignment:
+            alignHeight ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
+        spacing: gap,
+        children: [Expanded(flex: left, child: a), Expanded(flex: right, child: b)],
+      );
+      return alignHeight ? IntrinsicHeight(child: row) : row;
+    }
 
     final groups = _manageGroups();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _termLine(),
-        pair(
-          3,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const UpstreamNoticesPanel(),
-              AdminTodoPanel(freshness: _freshness, onOpen: _openTodo),
-              const AdminGroupTitle('Manage data'),
-              pair(1, stack([groups[0], groups[3]]), 1, stack([groups[1], groups[2]])),
-            ],
-          ),
-          2,
-          DataFreshnessPanel(rows: _freshness, onOpen: _open),
+        Column(
+          key: _overviewKey,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const UpstreamNoticesPanel(),
+            AdminTodoPanel(freshness: _freshness, onOpen: _openTodo),
+            const SizedBox(height: gap),
+            DataFreshnessPanel(rows: _freshness, onOpen: _open),
+          ],
         ),
-        const AdminGroupTitle('Uploads'),
+        AdminGroupTitle(
+          'Manage data',
+          key: _manageKey,
+          icon: Icons.dataset_outlined,
+          subtitle: 'Catalog, degree rules, term schedules, and student queues',
+        ),
+        stack([
+          pair(1, groups[0], 1, groups[1], alignHeight: true),
+          pair(1, groups[2], 1, groups[3], alignHeight: true),
+        ]),
+        AdminGroupTitle(
+          'Uploads',
+          key: _uploadsKey,
+          icon: Icons.cloud_upload_outlined,
+          subtitle: 'Parse and publish official PDFs and faculty rosters',
+        ),
         pair(
           3,
           TimetableUploadSection(key: TutorialKeys.adminTimetableUpload),
@@ -508,16 +707,20 @@ class _AdminScreenState extends State<AdminScreen> {
             ProfessorsSection(key: _profsKey, campus: _profsCampus),
           ]),
         ),
-        const AdminGroupTitle('This semester'),
+        AdminGroupTitle(
+          'Semester & archive',
+          key: _semesterKey,
+          icon: Icons.calendar_today_outlined,
+          subtitle: 'Set active term dates and roll over completed semesters',
+        ),
         pair(
           1,
           SemesterDatesSection(key: _datesKey, config: _config),
           1,
-          stack([
-            ArchiveSection(key: _archiveKey, config: _config),
-            _studentFeatures(),
-          ]),
+          ArchiveSection(key: _archiveKey, config: _config),
         ),
+        const SizedBox(height: gap),
+        _studentFeatures(),
       ],
     );
   }

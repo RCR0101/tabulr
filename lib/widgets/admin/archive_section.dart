@@ -58,19 +58,37 @@ class _ArchiveSectionState extends State<ArchiveSection> with AdminForm {
   static String _termLabel(String term) =>
       'Semester ${term.split('_sem').last} of ${term.split('_').first}';
 
+  String? get _nextTerm {
+    final year = _archiveYearController.text.trim();
+    final match = RegExp(r'^([1-9]\d{3})-([1-9]\d{3})$').firstMatch(year);
+    if (match == null) return null;
+    final end = int.parse(match[2]!);
+    if (int.parse(match[1]!) + 1 != end) return null;
+    if (_archiveSemester == 1) return '${year}_sem2';
+    return end < 9999 ? '$end-${end + 1}_sem1' : null;
+  }
+
+  String _effect(String next) {
+    final current = ConfigService().currentTerm;
+    if (ConfigService.termBefore(current) != null &&
+        current.compareTo(next) >= 0) {
+      return 'Keeps ${_termLabel(current)} open. This rerun only moves remaining timetables.';
+    }
+    return 'Opens ${_termLabel(next)} for all campuses.';
+  }
+
   Future<void> _archiveTimetables() async {
     final year = _archiveYearController.text.trim();
-    if (year.isEmpty || !RegExp(r'^\d{4}-\d{4}$').hasMatch(year)) {
-      ToastService.showError('Enter academic year in YYYY-YYYY format');
-      return;
-    }
+    final next = _nextTerm;
+    if (next == null) return;
     final label = _termLabel('${year}_sem$_archiveSemester');
     final sure = await AppDialog.confirm(
       context: context,
       title: 'Archive $label?',
       message:
-          "This moves every student's timetables from that semester into "
-          'their archive, where they can only be read.',
+          'Timetables through this semester, including undated ones, become read-only '
+          'for all students. ${_effect(next)}',
+      isDangerous: true,
       confirmLabel: 'Archive',
     );
     if (!sure || !mounted) return;
@@ -114,7 +132,8 @@ class _ArchiveSectionState extends State<ArchiveSection> with AdminForm {
   Widget build(BuildContext context) {
     return buildSection(
       title: 'Archive Timetables',
-      subtitle: 'Move saved timetables into each student\'s archive and open the next term',
+      subtitle:
+          'Move saved timetables into each student\'s archive and open the next term',
       icon: Icons.archive_rounded,
       children: [
         Text(
@@ -129,6 +148,7 @@ class _ArchiveSectionState extends State<ArchiveSection> with AdminForm {
         const SizedBox(height: AppDesign.spacingSm),
         TextField(
           controller: _archiveYearController,
+          onChanged: (_) => setState(() {}),
           style: AppDesign.fieldText(context, size: 13),
           decoration: AppDesign.inputDecoration(
             context,
@@ -153,16 +173,28 @@ class _ArchiveSectionState extends State<ArchiveSection> with AdminForm {
           onChanged: (v) => setStateIfMounted(() => _archiveSemester = v ?? 1),
         ),
         const SizedBox(height: AppDesign.spacingSm + 4),
+        if (_nextTerm case final term?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+            child: Text(_effect(term)),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+            child: Text(
+              'Enter consecutive years, for example 2026-2027.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         AppButton(
-          label: 'Archive All Users',
+          label: 'Archive timetables',
           variant: AppButtonVariant.danger,
           icon: Icons.archive_rounded,
-          onTap: !_archiving ? _archiveTimetables : null,
+          onTap: !_archiving && _nextTerm != null ? _archiveTimetables : null,
           isLoading: _archiving,
           expand: true,
         ),
-        if (_archiveProgress != null)
-          buildProgressIndicator(_archiveProgress!),
+        if (_archiveProgress != null) buildProgressIndicator(_archiveProgress!),
         if (_archiveResult != null) buildResultBadge(_archiveResult!),
       ],
     );

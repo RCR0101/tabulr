@@ -1,4 +1,5 @@
 import '../../widgets/admin/admin_add_chip.dart';
+import '../../widgets/admin/admin_edits.dart';
 import '../../widgets/common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 import '../../services/data/admin_service.dart';
@@ -189,43 +190,44 @@ class _DuplicateCoursesManagementScreenState
             if (_dirty)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: AppButton(
-                  label: 'Save',
-                  icon: Icons.check_rounded,
-                  isLoading: _saving,
-                  onTap: _saving ? null : _save,
+                child: UnsavedIndicator(
+                  child: AppButton(
+                    label: 'Save',
+                    icon: Icons.check_rounded,
+                    isLoading: _saving,
+                    onTap: _saving ? null : _save,
+                  ),
                 ),
               ),
           ],
         ),
-        body:
-            _loading
-                ? const GenericListSkeleton()
-                : AdminWorkspace(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppDesign.spacingMd,
-                          AppDesign.spacingMd,
-                          AppDesign.spacingMd,
-                          AppDesign.spacingSm,
-                        ),
-                        child: AppSearchField(
-                          controller: _searchCtrl,
-                          hint: 'Search a course in the mappings',
-                          onChanged: (v) => setState(() => _search = v.trim()),
-                          onClear: () {
-                            _searchCtrl.clear();
-                            setState(() => _search = '');
-                          },
-                        ),
+        body: _loading
+            ? const GenericListSkeleton()
+            : AdminWorkspace(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppDesign.spacingMd,
+                        AppDesign.spacingMd,
+                        AppDesign.spacingMd,
+                        AppDesign.spacingSm,
                       ),
-                      Expanded(child: _groupList(scheme)),
-                    ],
-                  ),
+                      child: AppSearchField(
+                        controller: _searchCtrl,
+                        hint: 'Search a course in the mappings',
+                        onChanged: (v) => setState(() => _search = v.trim()),
+                        onClear: () {
+                          _searchCtrl.clear();
+                          setState(() => _search = '');
+                        },
+                      ),
+                    ),
+                    Expanded(child: _groupList(scheme)),
+                  ],
                 ),
+              ),
       ),
     );
   }

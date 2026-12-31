@@ -163,6 +163,14 @@ class _PrerequisitesManagementScreenState
                 onChanged: (v) => setState(() => _query = v.trim()),
               ),
             ),
+            if (_query.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppDesign.spacingMd),
+                child: Text(
+                  'Only courses with prerequisites are listed. Search to see any course in the catalogue.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             Expanded(child: _loading ? const GenericListSkeleton() : _list()),
           ],
         ),
@@ -357,13 +365,13 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
           ),
           if (_hasPrereqs) ...[
             const SizedBox(height: AppDesign.spacingSm),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    'Requirements (each must be met)',
-                    style: _labelStyle(scheme),
-                  ),
+                Text(
+                  'Requirements (each must be met)',
+                  style: _labelStyle(scheme),
                 ),
                 AppButton(
                   label: 'Add requirement',
@@ -433,25 +441,6 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
                 ),
               ),
               const Spacer(),
-              // Type applies to the whole requirement.
-              AppDropdown<String>(
-                    value: _types.contains(g.type) ? g.type : 'pre',
-                    textStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
-                    ),
-                    items:
-                        _types
-                            .map(
-                              (t) => DropdownMenuItem(
-                                value: t,
-                                child: Text(_typeLabels[t] ?? t),
-                              ),
-                            )
-                            .toList(),
-                    onChanged: (v) => setState(() => g.type = v ?? 'pre'),
-                  ),
               IconButton(
                 icon: Icon(
                   Icons.delete_outline_rounded,
@@ -462,6 +451,26 @@ class _PrereqEditorScreenState extends State<_PrereqEditorScreen> {
                 onPressed: () => setState(() => _groups.removeAt(index)),
               ),
             ],
+          ),
+          // Type applies to the whole requirement.
+          AppDropdown<String>(
+            isExpanded: true,
+            value: _types.contains(g.type) ? g.type : 'pre',
+            textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurface,
+            ),
+            items:
+                _types
+                    .map(
+                      (t) => DropdownMenuItem(
+                        value: t,
+                        child: Text(_typeLabels[t] ?? t),
+                      ),
+                    )
+                    .toList(),
+            onChanged: (v) => setState(() => g.type = v ?? 'pre'),
           ),
           if (isChoice) ...[
             const SizedBox(height: 2),

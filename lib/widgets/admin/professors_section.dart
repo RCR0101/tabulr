@@ -163,6 +163,10 @@ class _ProfessorsSectionState extends State<ProfessorsSection> with AdminForm {
           ),
         ),
         const SizedBox(height: AppDesign.spacingSm + 4),
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+          child: Text("Faculty schedules for ${CampusConstants.labels[widget.campus.value]}", style: Theme.of(context).textTheme.labelLarge),
+        ),
         AppButton(
           label: 'Rebuild Schedules',
           icon: Icons.sync_rounded,

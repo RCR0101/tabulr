@@ -57,6 +57,13 @@ void main() {
         // Open where a decision is needed (check, add by hand), closed elsewhere.
         expect(find.text('Hide the PDF'), findsNWidgets(2));
         await capturePreview(tester, 'timetable_changes_${device}_$name');
+        expect(find.text('Check · 1'), findsOneWidget);
+        await tester.tap(find.text('View source').first);
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        Navigator.of(tester.element(find.byType(InteractiveViewer))).pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Apply 3'), findsOneWidget);
       });
     }
   }

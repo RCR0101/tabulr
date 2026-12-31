@@ -143,7 +143,8 @@ class _ProfessorManagementScreenState extends CampusSearchState<ProfessorManagem
                                 : () async {
                                   final confirm = await AppDialog.confirm(
                                     context: ctx,
-                                    title: 'Delete Professor',
+                                    title: 'Delete professor?',
+                                    confirmLabel: 'Delete',
                                     message: 'Delete ${nameCtrl.text}?',
                                     isDangerous: true,
                                   );
@@ -245,7 +246,11 @@ class _ProfessorManagementScreenState extends CampusSearchState<ProfessorManagem
         final reviewer = AuthService().userEmail ?? 'admin';
         return Padding(
           padding: const EdgeInsets.fromLTRB(
-              AppDesign.spacingMd, 0, AppDesign.spacingMd, AppDesign.spacingSm),
+            AppDesign.spacingMd,
+            0,
+            AppDesign.spacingMd,
+            AppDesign.spacingSm,
+          ),
           child: AdminSection(
             title: 'Corrections from students',
             subtitle: countOf(docs.length, 'chamber to check', 'chambers to check'),
@@ -256,29 +261,38 @@ class _ProfessorManagementScreenState extends CampusSearchState<ProfessorManagem
               child: ListView(
                 shrinkWrap: true,
                 children: [
-                for (final d in docs)
-                  ListTile(
-                    title: Text('${d.data()['professorName']} → ${d.data()['chamber']}'),
-                    subtitle: Text('${d.data()['submittedBy']}'),
-                    trailing: Wrap(spacing: 4, children: [
-                      TextButton(
-                        onPressed: () => _crud.rejectChamberSuggestion(d.reference, reviewer: reviewer),
-                        child: const Text('Reject'),
+                  for (final d in docs)
+                    ListTile(
+                      title: Text('${d.data()['professorName']} → ${d.data()['chamber']}'),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${d.data()['submittedBy']}'),
+                          Wrap(
+                            spacing: 4,
+                            children: [
+                              TextButton(
+                                onPressed: () =>
+                                    _crud.rejectChamberSuggestion(d.reference, reviewer: reviewer),
+                                child: const Text('Reject'),
+                              ),
+                              FilledButton.tonal(
+                                onPressed: () async {
+                                  try {
+                                    await _crud.acceptChamberSuggestion(d, reviewer: reviewer);
+                                    ToastService.showSuccess('Chamber updated');
+                                    loadRows(force: true);
+                                  } catch (e) {
+                                    ToastService.showError('Could not apply: $e');
+                                  }
+                                },
+                                child: const Text('Accept'),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      FilledButton.tonal(
-                        onPressed: () async {
-                          try {
-                            await _crud.acceptChamberSuggestion(d, reviewer: reviewer);
-                            ToastService.showSuccess('Chamber updated');
-                            loadRows(force: true);
-                          } catch (e) {
-                            ToastService.showError('Could not apply: $e');
-                          }
-                        },
-                        child: const Text('Accept'),
-                      ),
-                    ]),
-                  ),
+                    ),
                 ],
               ),
             ),

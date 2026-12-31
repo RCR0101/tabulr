@@ -1,7 +1,9 @@
+import '../../widgets/common/academic_date_picker.dart';
 import '../../widgets/common/app_tappable.dart';
 import '../../widgets/common/app_action_row.dart';
 import '../../widgets/common/app_button_styles.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/admin/admin_field_pair.dart';
 import '../../services/ui/secure_logger.dart';
 import '../../utils/debouncer.dart';
 import '../../utils/course_utils.dart';
@@ -588,61 +590,73 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
             );
           }
 
-          Widget examPicker(
-            String label,
-            ExamSchedule? exam,
-            ValueChanged<ExamSchedule?> onChanged,
-            bool isMidSem,
-          ) {
-            final slots =
-                isMidSem
-                    ? [TimeSlot.MS1, TimeSlot.MS2, TimeSlot.MS3, TimeSlot.MS4]
-                    : [TimeSlot.FN, TimeSlot.AN];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+              Widget examPicker(
+                String label,
+                ExamSchedule? exam,
+                ValueChanged<ExamSchedule?> onChanged,
+                bool isMidSem,
+              ) {
+                final slots =
+                    isMidSem
+                        ? [
+                          TimeSlot.MS1,
+                          TimeSlot.MS2,
+                          TimeSlot.MS3,
+                          TimeSlot.MS4,
+                        ]
+                        : [TimeSlot.FN, TimeSlot.AN];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppDesign.spacingSm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurface,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (exam != null)
+                            IconButton(
+                              icon: Icon(
+                                Icons.clear_rounded,
+                                size: 16,
+                                color: scheme.error,
+                              ),
+                              onPressed:
+                                  () => setDialogState(() => onChanged(null)),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 24,
+                                minHeight: 24,
+                              ),
+                            ),
+                        ],
                       ),
-                      const Spacer(),
-                      if (exam != null)
-                        IconButton(
-                          icon: Icon(
-                            Icons.clear_rounded,
-                            size: 16,
-                            color: scheme.error,
-                          ),
-                          onPressed:
-                              () => setDialogState(() => onChanged(null)),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 24,
-                            minHeight: 24,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppTappable(
+                      const SizedBox(height: 4),
+                      AdminFieldPair(
+                        firstFlex: 2,
+                        secondFlex: 3,
+                        minWidth: 390,
+                        first: AppTappable(
                           borderRadius: AppDesign.inputBorderRadius(ctx),
                           onTap: () async {
+                            final date = exam?.date ?? DateTime.now();
                             final picked = await showDatePicker(
+                              builder: academicDatePicker,
                               context: ctx,
-                              initialDate: exam?.date ?? DateTime.now(),
-                              firstDate: DateTime(2024),
-                              lastDate: DateTime(2030),
+                              initialDate: date,
+                              firstDate: DateTime(
+                                date.year < 2024 ? date.year : 2024,
+                              ),
+                              lastDate: DateTime(
+                                date.year >= 2030 ? date.year + 1 : 2030,
+                              ),
                             );
                             if (picked != null) {
                               setDialogState(
@@ -685,137 +699,148 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      AppDropdown<TimeSlot>(
-                        value: exam?.timeSlot ?? slots.first,
-                        textStyle: TextStyle(fontSize: 13, color: scheme.onSurface),
-                        items:
-                            slots
-                                .map(
-                                  (s) => DropdownMenuItem(
-                                    value: s,
-                                    child: Text(
-                                      '${s.name} (${TimeSlotInfo.getTimeSlotName(s, campus: _campusId)})',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                        onChanged:
-                            exam == null
-                                ? null
-                                : (v) {
-                                  if (v != null) {
-                                    setDialogState(
-                                      () => onChanged(
-                                        ExamSchedule(
-                                          date: exam.date,
-                                          timeSlot: v,
-                                        ),
+                        second: AppDropdown<TimeSlot>(
+                          isExpanded: true,
+                          value: exam?.timeSlot ?? slots.first,
+                          textStyle: Theme.of(ctx).textTheme.bodyMedium
+                              ?.copyWith(fontSize: 13, color: scheme.onSurface),
+                          items:
+                              slots
+                                  .map(
+                                    (s) => DropdownMenuItem(
+                                      value: s,
+                                      child: Text(
+                                        '${s.name} (${TimeSlotInfo.getTimeSlotName(s, campus: _campusId)})',
+                                        style: const TextStyle(fontSize: 12),
                                       ),
-                                    );
-                                  }
-                                },
+                                    ),
+                                  )
+                                  .toList(),
+                          onChanged:
+                              exam == null
+                                  ? null
+                                  : (v) {
+                                    if (v != null) {
+                                      setDialogState(
+                                        () => onChanged(
+                                          ExamSchedule(
+                                            date: exam.date,
+                                            timeSlot: v,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                        ),
                       ),
                     ],
                   ),
-                ],
-              ),
-            );
-          }
+                );
+              }
 
-          Widget sectionCard(int idx) {
-            final s = sections[idx];
-            final idCtrl = TextEditingController(
-              text: s['sectionId']?.toString() ?? '',
-            );
-            final roomCtrl = TextEditingController(
-              text: s['room']?.toString() ?? '',
-            );
-            final typeStr = s['type']?.toString() ?? 'SectionType.L';
+              Widget sectionCard(int idx) {
+                final s = sections[idx];
+                final idCtrl = TextEditingController(
+                  text: s['sectionId']?.toString() ?? '',
+                );
+                final roomCtrl = TextEditingController(
+                  text: s['room']?.toString() ?? '',
+                );
+                final typeStr = s['type']?.toString() ?? 'SectionType.L';
 
-            return Container(
-              // Keyed to the section, so deleting one doesn't hand its
-              // Autocomplete state (the instructor text) to the next card.
-              key: ObjectKey(s),
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.2),
-                borderRadius: AppDesign.inputBorderRadius(ctx),
-                border: Border(
-                  left: BorderSide(
-                    color:
-                        typeStr.contains('.P')
-                            ? AppDesign.success(ctx)
-                            : typeStr.contains('.T')
-                            ? AppDesign.warning(ctx)
-                            : AppDesign.info(ctx),
-                    width: 3,
-                  ),
-                ),
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 60,
-                          child: TextField(
-                            controller: idCtrl,
-                            style: AppDesign.fieldText(
-                              context,
-                              weight: FontWeight.w600,
-                            ),
-                            decoration: const InputDecoration(
-                              hintText: 'L1',
-                              isDense: true,
-                              border: InputBorder.none,
-                            ),
-                            onChanged: (v) => s['sectionId'] = v,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        AppDropdown<String>(
-                          value: typeStr,
-                          textStyle: TextStyle(fontSize: 12, color: scheme.onSurface),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'SectionType.L',
-                              child: Text('Lecture'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'SectionType.P',
-                              child: Text('Practical'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'SectionType.T',
-                              child: Text('Tutorial'),
-                            ),
-                          ],
-                          onChanged: (v) => setDialogState(() => s['type'] = v),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            size: 18,
-                            color: scheme.error,
-                          ),
-                          onPressed:
-                              () => setDialogState(() => sections.removeAt(idx)),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 28,
-                            minHeight: 28,
-                          ),
-                        ),
-                      ],
+                return Container(
+                  // Keyed to the section, so deleting one doesn't hand its
+                  // Autocomplete state (the instructor text) to the next card.
+                  key: ObjectKey(s),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.2,
                     ),
-                    const SizedBox(height: 4),
+                    borderRadius: AppDesign.inputBorderRadius(ctx),
+                    border: Border(
+                      left: BorderSide(
+                        color:
+                            typeStr.contains('.P')
+                                ? AppDesign.success(ctx)
+                                : typeStr.contains('.T')
+                                ? AppDesign.warning(ctx)
+                                : AppDesign.info(ctx),
+                        width: 3,
+                      ),
+                    ),
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(
+                      children: [
+                        AdminFieldPair(
+                          minWidth: 260,
+                          first: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: idCtrl,
+                                  style: AppDesign.fieldText(
+                                    context,
+                                    weight: FontWeight.w600,
+                                  ),
+                                  decoration: const InputDecoration(
+                                    hintText: 'L1',
+                                    isDense: true,
+                                    border: InputBorder.none,
+                                  ),
+                                  onChanged: (v) => s['sectionId'] = v,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove section',
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                  color: scheme.error,
+                                ),
+                                onPressed:
+                                    () => setDialogState(
+                                      () => sections.removeAt(idx),
+                                    ),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                              ),
+                            ],
+                          ),
+                          second: AppDropdown<String>(
+                            isExpanded: true,
+                            value: typeStr,
+                            textStyle: Theme.of(
+                              ctx,
+                            ).textTheme.bodyMedium?.copyWith(
+                              fontSize: 12,
+                              color: scheme.onSurface,
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'SectionType.L',
+                                child: Text('Lecture'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'SectionType.P',
+                                child: Text('Practical'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'SectionType.T',
+                                child: Text('Tutorial'),
+                              ),
+                            ],
+                            onChanged:
+                                (v) => setDialogState(() => s['type'] = v),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
                     Autocomplete<String>(
                       initialValue: TextEditingValue(
                         text: s['instructor']?.toString() ?? '',
@@ -1137,6 +1162,15 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
             controller: _searchController,
             onSearch: _onSearchChanged,
             hint: 'Search courses',
+            searchReplacement: _batch != null && !_hasOwn && !_loading
+                ? TextButton(
+                    onPressed: _switchingOwn ? null : () {
+                      setState(() => _batch = null);
+                      _loadCourses();
+                    },
+                    child: const Text('View shared courses'),
+                  )
+                : null,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(

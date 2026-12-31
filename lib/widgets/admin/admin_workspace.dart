@@ -1,3 +1,4 @@
+import '../common/hover_nudge.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/app_constants.dart';
@@ -189,24 +190,72 @@ class _AdminSectionState extends State<AdminSection> {
 
 /// The name over a group of admin sections.
 class AdminGroupTitle extends StatelessWidget {
-  const AdminGroupTitle(this.text, {super.key});
+  const AdminGroupTitle(
+    this.text, {
+    super.key,
+    this.subtitle,
+    this.icon,
+  });
 
   final String text;
+  final String? subtitle;
+  final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, AppDesign.spacingMd, 4, AppDesign.spacingSm + 4),
-        child: Semantics(
-          header: true,
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        4,
+        AppDesign.spacingLg,
+        4,
+        AppDesign.spacingSm + 4,
+      ),
+      child: Semantics(
+        header: true,
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.1),
+                  borderRadius: AppDesign.borderRadiusSm,
+                ),
+                child: Icon(icon, size: 16, color: scheme.primary),
+              ),
+              const SizedBox(width: AppDesign.spacingSm + 2),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    text,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppDesign.muted(context),
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Which campus, and a search within it: the top of every per-campus page.
@@ -217,6 +266,7 @@ class AdminCampusBar extends StatelessWidget {
     required this.onCampus,
     required this.controller,
     required this.onSearch,
+    this.searchReplacement,
     required this.hint,
   });
 
@@ -224,38 +274,53 @@ class AdminCampusBar extends StatelessWidget {
   final ValueChanged<String> onCampus;
   final TextEditingController controller;
   final ValueChanged<String> onSearch;
+  final Widget? searchReplacement;
   final String hint;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppDesign.spacingMd,
-          AppDesign.spacingSm + 4,
-          AppDesign.spacingMd,
-          AppDesign.spacingSm,
-        ),
-        child: Row(
-          children: [
-            AppDropdown<String>(
-              value: campusId,
-              width: 150,
-              height: 48,
-              isExpanded: true,
-              items: [
-                for (final id in CampusConstants.ids)
-                  DropdownMenuItem(value: id, child: Text(CampusConstants.labels[id]!)),
-              ],
-              onChanged: (id) {
-                if (id != null && id != campusId) onCampus(id);
-              },
-            ),
-            const SizedBox(width: AppDesign.spacingSm + 4),
-            Expanded(
-              child: AppSearchField(controller: controller, hint: hint, onChanged: onSearch),
-            ),
+    padding: const EdgeInsets.fromLTRB(
+      AppDesign.spacingMd,
+      AppDesign.spacingSm + 4,
+      AppDesign.spacingMd,
+      AppDesign.spacingSm,
+    ),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked = constraints.maxWidth < 470 * MediaQuery.textScalerOf(context).scale(1);
+        final campus = AppDropdown<String>(
+          value: campusId,
+          width: 150,
+          height: 48,
+          isExpanded: true,
+          items: [
+            for (final id in CampusConstants.ids)
+              DropdownMenuItem(value: id, child: Text(CampusConstants.labels[id]!)),
           ],
-        ),
-      );
+          onChanged: (id) {
+            if (id != null && id != campusId) onCampus(id);
+          },
+        );
+        final search =
+            searchReplacement ??
+            AppSearchField(controller: controller, hint: hint, onChanged: onSearch);
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppDesign.spacingSm,
+            children: [campus, search],
+          );
+        }
+        return Row(
+          spacing: AppDesign.spacingSm + 4,
+          children: [
+            campus,
+            Expanded(child: search),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 /// One record in an admin list. Tapping it opens the editor.
@@ -305,7 +370,7 @@ class AdminListRow extends StatelessWidget {
               ),
             ),
             if (trailing != null) ...[const SizedBox(width: AppDesign.spacingSm), trailing!],
-            if (onTap != null) Icon(Icons.chevron_right_rounded, color: AppDesign.muted(context)),
+            if (onTap != null) HoverNudge(child: Icon(Icons.chevron_right_rounded, color: AppDesign.muted(context))),
           ],
         ),
       ),

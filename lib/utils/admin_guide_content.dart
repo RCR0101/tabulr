@@ -329,15 +329,15 @@ final List<GuideSection> adminGuideSections = [
         keywords: ['webcal', 'ics', 'subscribe', 'calendar link', 'kill switch'],
       ),
       GuideTopic(
-        title: 'Registration mode and Connect to ERP',
+        title: 'Registration and section availability',
         anchor: 'admin-registration',
         icon: Icons.fact_check_outlined,
         lead:
-            'Under Student features, choose what students see across campuses. Admins can always test both features on supported devices.',
+            'Under Student features, set Registration mode. Choose the campus and open Section availability to manage reports.',
         steps: [
-          'Registration mode starts on. Turn it off to hide the checklist and stop student ERP checks. Saved marks and backups stay intact.',
-          'Connect to ERP starts off. Enable it to offer the desktop browser reader inside Registration. Students still sign in and enroll in ERP.',
-          'If you hide Registration, the ERP setting is remembered for when you bring Registration back.',
+          'Registration mode starts on. Turn it off to hide student checklists. Saved marks and backups stay intact.',
+          'Select up to 40 courses, choose Assign courses and enter the updater’s email. Updaters reload Tabulr and open Account → Section availability.',
+          'Check coverage before showing shared results. Students refresh every 15 minutes without connecting to ERP.',
         ],
         keywords: ['erp', 'registration', 'reader', 'checklist', 'switch'],
       ),
