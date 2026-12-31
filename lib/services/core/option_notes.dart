@@ -40,6 +40,25 @@ WeekShape? weekOf(GeneratedTimetable option) =>
         ? null
         : WeekShape.of(option.sections.map((s) => s.section));
 
+/// Options whose courses all meet at the same hours, so only the section or
+/// teacher differs: one week to a student. Each group is places in [options],
+/// best first, in the order the groups first appear.
+List<List<int>> sameWeeks(List<GeneratedTimetable> options) {
+  final groups = <String, List<int>>{};
+  for (final (i, option) in options.indexed) {
+    final key =
+        weekOf(option) == null
+            ? 'unknown $i'
+            : ([
+              for (final s in option.sections)
+                for (final (day, hour) in WeekShape.slotsOf(s.section))
+                  '${s.courseCode}|${s.section.type.name}|${day.index}|$hour',
+            ]..sort()).join(',');
+    (groups[key] ??= []).add(i);
+  }
+  return groups.values.toList();
+}
+
 /// Drawbacks every option has: worth saying once, above the list.
 Set<String> sharedCons(List<GeneratedTimetable> options) =>
     options.length < 2

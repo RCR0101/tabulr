@@ -450,8 +450,8 @@ final List<GuideSection> guideSections = [
           "Add any limits: most hours in a day, times to avoid, instructors you want or don't want.",
           'Say what matters most: a free day, late starts or short days.',
           'Use Generator presets to save a combination of preferences on this device. Applying one preserves your course list.',
-          'Tap Generate and look through the results. Each one lists its days off, start, finish and gaps, and outlines the classes that differ from an earlier option. See sections shows the rest. Select the one you like.',
-          'Why this rank explains why a result is where it is. Protect strength keeps something you like about it while you change the rest.',
+          'Tap Generate and look through the results. Each one lists its days off, start, finish and gaps, and outlines the classes that differ from an earlier option. Details shows its sections, and any other sections that meet at the same hours. Tick Compare on up to four to see them side by side, then select the one you like.',
+          'Details also explains why a result is where it is. Keep holds on to something you like about it while you change the rest.',
           'If nothing matches, Tabulr suggests limits you could loosen. It never loosens one without asking.',
         ],
         visuals: [GuideVisual.generatorResult, GuideVisual.rankingImportance],
@@ -553,7 +553,7 @@ final List<GuideSection> guideSections = [
         anchor: 'comparing',
         icon: Icons.compare,
         lead:
-            'Pick two timetables to see what is different: sections, times, instructors, course load, gaps, latest finish and exam spacing. Check how many sections lack a direct backup before registration. On a computer, Both weeks shows them side by side and fades the classes that match.',
+            'Pick two timetables, or add a third and fourth, to see what is different: sections, times, instructors, course load, gaps, latest finish and exam spacing. Check how many sections lack a direct backup before registration. On a computer, you can also see the whole weeks side by side. That fades the classes that match.',
         pageInfo: PageInfoHelper.timetableComparison,
         keywords: [
           'compare',

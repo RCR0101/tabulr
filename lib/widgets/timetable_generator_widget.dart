@@ -36,6 +36,7 @@ import 'generator/quick_questions.dart';
 import 'generator/generator_results_views.dart';
 import 'generator/ranking_importance_panel.dart';
 
+import 'common/sideways_row.dart';
 import 'common/tabulr_surface.dart';
 
 part 'generator_results.dart';
@@ -322,7 +323,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
 
   Widget _buildResultsPanel() => _generatorPanel(
     icon: Icons.view_list,
-    title: 'Generated Timetables',
+    title: 'Results',
     trailing: _ctrl.rankedTimetables.isEmpty
         ? null
         : Container(
@@ -332,7 +333,10 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
               borderRadius: AppDesign.cardBorderRadius(context),
             ),
             child: Text(
-              '${_ctrl.rankedTimetables.length} found',
+              () {
+                final n = sameWeeks(_options).length;
+                return '$n ${n == 1 ? 'option' : 'options'}';
+              }(),
               style: TextStyle(
                 fontSize: 12,
                 color: Theme.of(context).colorScheme.primary,

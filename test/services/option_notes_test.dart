@@ -47,6 +47,16 @@ void main() {
     expect([for (final c in notes[2].changed) (c.now.sectionId, c.was?.sectionId)], [('L9', 'L1'), ('L3', 'L2')]);
   });
 
+  test('options that meet at the same hours are one week', () {
+    final options = [
+      _option([_pick('A F1', 'L1', [2]), _pick('B F1', 'L1', [5])]),
+      _option([_pick('A F1', 'L1', [3]), _pick('B F1', 'L1', [5])]), // another hour
+      _option([_pick('A F1', 'L2', [2]), _pick('B F1', 'L1', [5])]), // the first, another section
+      _option([_pick('A F1', 'L1', [5]), _pick('B F1', 'L1', [2])]), // the first with its courses swapped
+    ];
+    expect(sameWeeks(options), [[0, 2], [1], [3]]);
+  });
+
   test('a drawback every option has is said once', () {
     final options = [
       _option([_pick('A F1', 'L1', [2])], cons: ['Back-to-back compre days', 'Long gaps']),

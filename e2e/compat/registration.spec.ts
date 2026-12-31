@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, FAILED, go, labels, laterVisit, open, seen, tap, test } from './app';
+import { expect, FAILED, go, labels, middle, laterVisit, open, seen, tap, test } from './app';
 import { list, put, student } from './seed';
 
 /** Registration day: what a student does, and what can go wrong around them. */
@@ -147,8 +147,19 @@ test('generated weeks can be made and used', async ({ page, user, isMobile }) =>
   await tap(page, /^The 2 courses on my timetable/);
   await tap(page, /^Not before 9 AM$/);
   await tap(page, /^Doesn't matter$/);
-  await seen(page, /[1-9]\d* found/);
+  await seen(page, /[1-9]\d* options?/);
   await seen(page, /Option 1/);
+  // Two are put side by side, and one is picked from there.
+  for (const which of [0, 1]) {
+    await middle(page, /^Compare$/); // the results slide in
+    const boxes = await page.evaluate(() => [...document.querySelectorAll('flt-semantics-host *')]
+      .filter((e) => !e.childElementCount && (e.getAttribute('aria-label') || e.textContent) === 'Compare')
+      .map((e) => e.getBoundingClientRect()).map((r) => [r.x + r.width / 2, r.y + r.height / 2]));
+    await page.mouse.click(boxes[which][0], boxes[which][1], { delay: 40 });
+    await page.waitForTimeout(500);
+  }
+  await tap(page, /^Compare 2$/);
+  await seen(page, /^What differs$|class(es)? differs?$/);
   await tap(page, /^Select$/);
   await tap(page, /^Save as new$/);
   await expect.poll(async () => (await list(`users/${user}H/timetables`)).length).toBe(2);

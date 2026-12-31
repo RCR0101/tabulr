@@ -1,6 +1,5 @@
 import 'dart:math' show min;
 
-import 'common/app_tappable.dart';
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
@@ -14,8 +13,30 @@ import 'timetable/course_palette.dart';
 import 'week_print.dart';
 import 'common/app_dialog.dart';
 import 'common/app_button.dart';
+import 'common/app_button_styles.dart';
 
-class GeneratedTimetableCard extends StatefulWidget {
+/// Another option with the same hours as the card it is listed on.
+class OptionCopy {
+  const OptionCopy({
+    required this.title,
+    required this.notes,
+    required this.onSelect,
+    required this.onToggleCompare,
+    required this.isCompared,
+  });
+
+  final String title;
+
+  /// What it changes from the card's own option.
+  final OptionNotes notes;
+  final VoidCallback onSelect;
+  final VoidCallback onToggleCompare;
+
+  /// Asked each time: it changes while the pop-up listing this is open.
+  final bool Function() isCompared;
+}
+
+class GeneratedTimetableCard extends StatelessWidget {
   final RankedTimetable ranked;
   final VoidCallback onSelect;
 
@@ -33,6 +54,15 @@ class GeneratedTimetableCard extends StatefulWidget {
   /// How it differs from the other options it is listed with.
   final OptionNotes notes;
 
+  /// Options with this very week, listed here rather than as cards.
+  final List<OptionCopy> copies;
+
+  /// Fills the height it is given, so buttons line up across a row.
+  final bool fill;
+
+  /// For a phone, where the facts need the width more than the week does.
+  final bool narrow;
+
   const GeneratedTimetableCard({
     super.key,
     required this.ranked,
@@ -43,80 +73,67 @@ class GeneratedTimetableCard extends StatefulWidget {
     this.protectableAxes = const [],
     this.onProtectAxis,
     this.notes = const OptionNotes(),
+    this.copies = const [],
+    this.fill = false,
+    this.narrow = false,
   });
 
-  @override
-  State<GeneratedTimetableCard> createState() => _GeneratedTimetableCardState();
-}
-
-class _GeneratedTimetableCardState extends State<GeneratedTimetableCard> {
-  bool _open = false;
-
-  RankedTimetable get ranked => widget.ranked;
   GeneratedTimetable get timetable => ranked.timetable;
-  OptionNotes get notes => widget.notes;
-  List<RankAxis> get protectableAxes => widget.protectableAxes;
-  ValueChanged<RankAxis>? get onProtectAxis => widget.onProtectAxis;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final credits = timetable.totalCredits;
+    final print = WeekPrint(
+      sections: _selected,
+      outlined: [for (final c in notes.changed) c.now.section],
+      tile: Size(narrow ? 16 : 20, 12),
+      dayLetters: true,
+    );
     // No LayoutBuilder in here: cards side by side are measured to match.
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      margin: const EdgeInsets.all(6),
+      shape: selectedForCompare
+          ? RoundedRectangleBorder(
+              borderRadius: AppDesign.cardBorderRadius(context),
+              side: BorderSide(color: scheme.primary, width: 2),
+            )
+          : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        widget.title ?? timetable.id,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Tooltip(
-                        message: 'Why this rank?',
-                        child: AppTappable(
-                          onTap: () => _showTradeoff(context),
-                          borderRadius: AppDesign.chipBorderRadius(context),
-                          child: _tierBadge(context, info: true),
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    title ?? timetable.id,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: widget.onSelect,
+                FilledButton.tonal(
+                  style: AppButtonStyles.compact,
+                  onPressed: onSelect,
                   child: const Text('Select'),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 18,
-              children: [
-                WeekPrint(
-                  sections: _selected,
-                  outlined: [for (final c in notes.changed) c.now.section],
-                  tile: const Size(21, 13),
-                  dayLetters: true,
-                ),
-                Expanded(child: _facts(context)),
-              ],
-            ),
+            const SizedBox(height: 12),
+            // Large text leaves no room beside the week on a phone.
+            if (narrow && MediaQuery.textScalerOf(context).scale(1) > 1.2) ...[
+              print,
+              const SizedBox(height: 12),
+              _facts(context),
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: narrow ? 12 : 16,
+                children: [print, Expanded(child: _facts(context))],
+              ),
             if (notes.likeOption case final like? when notes.changed.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -135,77 +152,89 @@ class _GeneratedTimetableCardState extends State<GeneratedTimetableCard> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  'relaxes ${ranked.weakAxes.map((a) => a.shortLabel).join(', ')}',
+                  'Weaker on ${ranked.weakAxes.map((a) => a.shortLabel).join(', ')}',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: AppDesign.warning(context),
                   ),
                 ),
               ),
+            if (fill) const Spacer(),
             const SizedBox(height: 6),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (widget.onToggleCompare != null)
-                  Semantics(
-                    checked: widget.selectedForCompare,
-                    child: TextButton.icon(
-                      style: _quiet,
-                      onPressed: widget.onToggleCompare,
-                      icon: Icon(
-                        widget.selectedForCompare
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank,
-                        size: 18,
-                      ),
-                      label: const Text('Compare'),
+            Transform.translate(
+              // The buttons' own padding, so their words line up with the rest.
+              offset: const Offset(-8, 0),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (onToggleCompare case final toggle?)
+                    _compare(selectedForCompare, toggle),
+                  TextButton(
+                    style: _quiet,
+                    onPressed: () => _showDetails(context),
+                    child: Text(
+                      copies.isEmpty
+                          ? 'Details'
+                          : 'Details, ${copies.length} more like it',
                     ),
                   ),
-                TextButton.icon(
-                  style: _quiet,
-                  onPressed: () => setState(() => _open = !_open),
-                  iconAlignment: IconAlignment.end,
-                  icon: Icon(
-                    _open ? Icons.expand_less : Icons.expand_more,
-                    size: 18,
-                  ),
-                  label: Text(
-                    _open
-                        ? 'Hide sections'
-                        : timetable.sections.length == 1
-                        ? 'See 1 section'
-                        : 'See ${timetable.sections.length} sections',
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-            if (_open) ...[
-              const SizedBox(height: 4),
-              if (credits > 0)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    '${credits.toStringAsFixed(credits % 1 == 0 ? 0 : 1)}'
-                    ' ${timetable.creditBasis.label}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              _sections(context),
-              for (final pro in timetable.pros)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: _note(Icons.check, pro, AppDesign.success(context)),
-                ),
-              const SizedBox(height: 8),
-            ],
           ],
         ),
       ),
     );
   }
+
+  Widget _compare(bool selected, VoidCallback toggle) => Semantics(
+    checked: selected,
+    child: TextButton.icon(
+      style: _quiet,
+      onPressed: toggle,
+      icon: Icon(
+        selected ? Icons.check_box : Icons.check_box_outline_blank,
+        size: 18,
+      ),
+      label: const Text('Compare'),
+    ),
+  );
+
+  Widget _copy(BuildContext context, OptionCopy copy) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                copy.title,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            StatefulBuilder(
+              builder:
+                  (context, setState) => _compare(
+                    copy.isCompared(),
+                    () => setState(copy.onToggleCompare),
+                  ),
+            ),
+            const SizedBox(width: 4),
+            FilledButton.tonal(
+              style: AppButtonStyles.compact,
+              onPressed: () {
+                Navigator.of(context).pop();
+                copy.onSelect();
+              },
+              child: const Text('Select'),
+            ),
+          ],
+        ),
+        for (final change in copy.notes.changed) _changed(change),
+      ],
+    ),
+  );
 
   /// Close to the card's left edge, in line with the rest.
   static final _quiet = TextButton.styleFrom(
@@ -324,20 +353,7 @@ class _GeneratedTimetableCardState extends State<GeneratedTimetableCard> {
               : 'Outlined: different from Option ${like + 1}',
           style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
         ),
-        for (final (:now, :was) in shown)
-          Text.rich(
-            TextSpan(
-              text: '${now.courseCode} ${now.sectionId}  ',
-              style: const TextStyle(fontWeight: FontWeight.w700),
-              children: [
-                TextSpan(
-                  text: _change(now.section, was?.section),
-                  style: const TextStyle(fontWeight: FontWeight.w400),
-                ),
-              ],
-            ),
-            style: const TextStyle(fontSize: 13),
-          ),
+        for (final change in shown) _changed(change),
         if (all.length > shown.length)
           Text(
             'and ${all.length - shown.length} more',
@@ -346,6 +362,22 @@ class _GeneratedTimetableCardState extends State<GeneratedTimetableCard> {
       ],
     );
   }
+
+  static Widget _changed(
+    ({ConstraintSelectedSection now, ConstraintSelectedSection? was}) change,
+  ) => Text.rich(
+    TextSpan(
+      text: '${change.now.courseCode} ${change.now.sectionId}  ',
+      style: const TextStyle(fontWeight: FontWeight.w700),
+      children: [
+        TextSpan(
+          text: _change(change.now.section, change.was?.section),
+          style: const TextStyle(fontWeight: FontWeight.w400),
+        ),
+      ],
+    ),
+    style: const TextStyle(fontSize: 13),
+  );
 
   static String _change(Section now, Section? was) {
     final (time, before) = (_when(now), was == null ? null : _when(was));
@@ -374,58 +406,72 @@ class _GeneratedTimetableCardState extends State<GeneratedTimetableCard> {
       ),
   ];
 
-  /// Every section, its colour matching the week beside it.
+  /// Every section, its colour matching the week above.
   Widget _sections(BuildContext context) {
     final palette = CoursePalette.forSections(context, _selected);
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: timetable.sections.map((section) {
-        final isOptional = timetable.optionalCourseCodes.contains(section.courseCode);
-        final schedule = TimeSlotInfo.getFormattedSchedule(section.section.schedule);
-        final instructor = section.section.instructor;
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: isOptional
-                ? Theme.of(context).colorScheme.tertiaryContainer.withValues(alpha: AppDesign.opacityLow)
-                : Theme.of(context).colorScheme.primaryContainer.withValues(alpha: AppDesign.opacityLow),
-            borderRadius: AppDesign.innerBorderRadius(context),
-            border: Border.all(
-              color: isOptional
-                  ? Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.3)
-                  : Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-            ),
-          ),
-          child: Column(
+    final quiet = TextStyle(
+      fontSize: 13,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        for (final s in timetable.sections)
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
             children: [
-              Text(
-                '${section.courseCode} - ${section.sectionId}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.colorFor(section.courseCode),
+              Container(
+                width: 12,
+                height: 12,
+                margin: const EdgeInsets.only(top: 3),
+                decoration: BoxDecoration(
+                  color: palette.colorFor(s.courseCode),
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
-              if (instructor.isNotEmpty)
-                Text(instructor, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: AppDesign.opacityMedium))),
-              if (schedule.isNotEmpty)
-                Text(schedule, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        text: '${s.courseCode} ${s.sectionId}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        children: [
+                          if (timetable.optionalCourseCodes.contains(
+                            s.courseCode,
+                          ))
+                            TextSpan(text: '  Optional', style: quiet),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      [
+                        if (_when(s.section).isNotEmpty) _when(s.section),
+                        if (s.section.instructor.isNotEmpty)
+                          s.section.instructor,
+                      ].join(' · '),
+                      style: quiet,
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-        );
-      }).toList(),
+      ],
     );
   }
 
-  Widget _tierBadge(BuildContext context, {bool info = false}) {
+  Widget _tierBadge(BuildContext context) {
     final (label, color) = switch (ranked.tier) {
-      1 => ('Best trade-off', AppDesign.success(context)),
+      1 => ('Best match', AppDesign.success(context)),
       2 => ('Strong', Theme.of(context).colorScheme.primary),
-      _ => ('Tier ${ranked.tier}', AppDesign.muted(context)),
+      _ => ('Compromise', AppDesign.muted(context)),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -443,33 +489,51 @@ class _GeneratedTimetableCardState extends State<GeneratedTimetableCard> {
               style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
-          if (info) ...[
-            const SizedBox(width: 4),
-            Icon(Icons.info_outline, size: 13, color: Theme.of(context).colorScheme.onPrimary),
-          ],
         ],
       ),
     );
   }
 
-  /// Explains why this option ranks where it does.
-  void _showTradeoff(BuildContext context) {
+  /// What it holds, what else has the same hours, and why it ranks where it
+  /// does.
+  void _showDetails(BuildContext context) {
     final axes = ranked.axisSatisfaction.keys.toList();
+    final credits = timetable.totalCredits;
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 8),
+      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+    );
     AppDialog.adaptive(
       context: context,
-      title: 'Why this rank?',
-      icon: Icons.insights_outlined,
+      title: title ?? timetable.id,
+      subtitle:
+          credits > 0
+              ? '${credits.toStringAsFixed(credits % 1 == 0 ? 0 : 1)}'
+                  ' ${timetable.creditBasis.label}'
+              : null,
+      icon: Icons.calendar_view_week_outlined,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _sections(context),
+          for (final pro in timetable.pros)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _note(Icons.check, pro, AppDesign.success(context)),
+            ),
+          if (copies.isNotEmpty) ...[
+            heading('Same hours, other sections'),
+            for (final copy in copies) _copy(context, copy),
+          ],
+          heading('Why this rank?'),
           Row(children: [_tierBadge(context), const SizedBox(width: 8), Text('Fit ${(ranked.closeness * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w600))]),
           const SizedBox(height: 6),
           Text(
             ranked.tier == 1
                 ? 'No other option is better in every way.'
                 : 'Another option does better on everything below. This one is a compromise.',
-            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+            style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
           ),
           const SizedBox(height: 12),
           if (axes.isEmpty)
@@ -517,7 +581,18 @@ class _GeneratedTimetableCardState extends State<GeneratedTimetableCard> {
         ],
       ),
       actions: [
-        AppButton(label: 'Got it', onTap: () => Navigator.of(context).pop()),
+        AppButton(
+          label: 'Close',
+          variant: AppButtonVariant.ghost,
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        AppButton(
+          label: 'Select',
+          onTap: () {
+            Navigator.of(context).pop();
+            onSelect();
+          },
+        ),
       ],
     );
   }

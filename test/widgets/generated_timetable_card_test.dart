@@ -54,46 +54,41 @@ void main() {
     ),
   );
 
-  testWidgets('renders tier badge, week facts, and relaxed-axis hint', (
-    tester,
-  ) async {
+  testWidgets('shows the week, and its sections once asked', (tester) async {
     await tester.pumpWidget(
       host(_sampleRanked(tier: 1, closeness: 0.82, weak: [RankAxis.lightLoad])),
     );
 
-    expect(find.text('Best trade-off'), findsOneWidget);
     expect(find.text('8 AM, 1 day', findRichText: true), findsOneWidget);
-    // Sections wait to be asked for.
-    expect(find.textContaining('CS F111'), findsNothing);
-    await tester.tap(find.text('See 1 section'));
-    await tester.pump();
-    expect(find.text('CS F111 - L1'), findsOneWidget);
-    expect(find.textContaining('relaxes light days'), findsOneWidget);
+    expect(find.textContaining('Weaker on light days'), findsOneWidget);
     // Descriptive name, no ordering prefix.
     expect(find.text('3-day week, light days'), findsOneWidget);
+    expect(find.textContaining('CS F111'), findsNothing);
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    expect(find.text('CS F111 L1'), findsOneWidget);
   });
 
-  testWidgets('a lower tier reads as a compromise, not "best"', (tester) async {
-    await tester.pumpWidget(host(_sampleRanked(tier: 3, closeness: 0.2)));
-    expect(find.text('Best trade-off'), findsNothing);
-    expect(find.text('Tier 3'), findsOneWidget);
-  });
-
-  testWidgets('tapping the tier opens the trade-off explanation', (
-    tester,
-  ) async {
+  testWidgets('details explain the rank', (tester) async {
     await tester.pumpWidget(
       host(_sampleRanked(tier: 1, closeness: 0.82, weak: [RankAxis.lightLoad])),
     );
-
-    await tester.tap(find.byTooltip('Why this rank?'));
+    await tester.tap(find.text('Details'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Why this rank?'), findsWidgets);
+    expect(find.text('Best match'), findsOneWidget);
     expect(find.text('Fit 82%'), findsOneWidget);
     expect(find.text('Free days'), findsOneWidget);
     expect(find.text('Light, compact days'), findsOneWidget);
     expect(find.textContaining('better in every way'), findsOneWidget);
+  });
+
+  testWidgets('a lower tier reads as a compromise, not "best"', (tester) async {
+    await tester.pumpWidget(host(_sampleRanked(tier: 3, closeness: 0.2)));
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    expect(find.text('Best match'), findsNothing);
+    expect(find.text('Compromise'), findsOneWidget);
   });
 
   testWidgets('can protect a measurable strength from the explanation', (
@@ -108,10 +103,11 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byTooltip('Why this rank?'));
+    await tester.tap(find.text('Details'));
     await tester.pumpAndSettle();
     expect(find.text('Keep free days'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Keep free days'));
     await tester.tap(find.text('Keep free days'));
     await tester.pumpAndSettle();
     expect(protected, RankAxis.freeDays);

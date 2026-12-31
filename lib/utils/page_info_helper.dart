@@ -491,12 +491,12 @@ class PageInfoHelper {
       FeatureInfo(
         Icons.compare_arrows,
         'Compare results',
-        'shortlist options and put them side by side',
+        'tick up to four options and put them side by side',
       ),
       FeatureInfo(
         Icons.insights_outlined,
         'Why this rank',
-        'see why a result is where it is, and keep what you like about it',
+        'open Details to see why a result is where it is, and keep what you like about it',
       ),
       FeatureInfo(
         Icons.tune,
@@ -649,16 +649,16 @@ class PageInfoHelper {
   static final timetableComparison = PageInfo(
     title: 'Compare Timetables',
     purpose:
-        'Shows only what changes between two of your timetables.',
+        'Shows what changes between two, three or four of your timetables.',
     features: [
       FeatureInfo(
         Icons.compare,
         'What differs',
-        'sections, times and instructors that are not the same in both',
+        'sections, times and instructors that are not the same in all of them',
       ),
       FeatureInfo(
         Icons.view_week_outlined,
-        'Both weeks',
+        'Whole weeks',
         'side by side on a computer, with matching classes faded',
       ),
       FeatureInfo(
