@@ -1,0 +1,73 @@
+Original file,Original line,Original call,Area,Entry method,Interaction,Evidence relative to build/interaction-audit
+lib/screens/admin/academic_calendar_management_screen.dart,94,AppDialog.open,Campus and admin,Copy,edit event,ops-after/calendar_edit_large.png
+lib/screens/admin/academic_calendar_management_screen.dart,345,showDatePicker,Campus and admin,Copy,event date picker,ops-after/calendar_picker_large.png
+lib/screens/admin/branch_group_management_screen.dart,102,AppDialog.confirm,Campus and admin,Copy,group deletion,ops-after/branch_delete_large.png
+lib/screens/admin/branch_group_management_screen.dart,119,AppDialog.input,Campus and admin,Copy,new group name,ops-after/branch_input_large.png
+lib/screens/admin/branch_group_management_screen.dart,186,AppDialog.adaptive,Campus and admin,Copy,add branch,ops-after/branch_branch_large.png
+lib/screens/admin/course_management_screen.dart,137,AppDialog.confirm,Campus and admin,Direct,make a separate timetable,ops-after/semesterCourses_confirm_large.png
+lib/screens/admin/course_management_screen.dart,641,showDatePicker,Campus and admin,Direct,exam date,ops-after/course_date_large.png
+lib/screens/admin/drive_submissions_screen.dart,448,AppDialog.input,Campus and admin,Direct,approval name,ops-after/queue_name_large.png
+lib/screens/admin/duplicate_courses_management_screen.dart,71,AppDialog.confirmLeave,Campus and admin,"Copy, trigger",unsaved changes,ops-after/duplicates_discard_large.png
+lib/screens/admin/exam_seating_management_screen.dart,50,AppDialog.open,Campus and admin,Copy,new exam and two rooms,ops-after/seating_rooms_large.png
+lib/screens/admin/exam_seating_management_screen.dart,239,AppDialog.confirm,Campus and admin,"Copy, trigger",delete prompt,ops-after/removeSeating_delete_large.png
+lib/screens/admin/minor_management_screen.dart,300,AppDialog.confirm,Campus and admin,"Copy, trigger",published minor deletion,ops-after/removeMinor_delete_large.png
+lib/screens/admin/prerequisites_management_screen.dart,116,AppDialog.confirm,Campus and admin,"Copy, trigger",delete prerequisites,ops-after/removePrereq_delete_large.png
+lib/screens/admin/professor_management_screen.dart,59,AppDialog.open,Campus and admin,Copy,new professor,ops-after/professor_editor_large.png
+lib/screens/admin/professor_management_screen.dart,144,AppDialog.confirm,Campus and admin,"Copy, trigger",explicit Delete action,ops-after/removeProf_delete_large.png
+lib/screens/admin_screen.dart,172,AppDialog.adaptive,Campus and admin,Copy,dashboard action with 31 codes,ops-after/todo_codes_large.png
+lib/screens/calendar_screen.dart,133,AppDialog.adaptive,Campus and admin,"Copy, trigger",Monday clash,ops-after/week_clash_large.png
+lib/screens/calendar_screen.dart,202,AppDialog.input,Campus and admin,"Copy, trigger",student ID,ops-after/week_student_large.png
+lib/screens/calendar_screen.dart,618,AppDialog.adaptive,Campus and admin,"Copy, trigger",timetable picker,ops-after/week_picker_large.png
+lib/screens/calendar_screen.dart,1092,AppDialog.adaptive,Campus and admin,"Copy, trigger",day menu,ops-after/week_day_large.png
+lib/screens/calendar_screen.dart,1121,AppDialog.adaptive,Campus and admin,"Copy, trigger",slot cancellation actions,ops-after/week_slot_large.png
+lib/screens/calendar_screen.dart,1179,AppDialog.adaptive,Campus and admin,"Copy, trigger",class details,ops-after/week_detail_large.png
+lib/screens/cgpa_calculator_screen.dart,360,AppDialog.confirm,Academics,Screen,Delete CGPA profile,academic/cgpa_large_delete.png
+lib/screens/cgpa_calculator_screen.dart,382,AppDialog.confirmLeave,Academics,Screen,Leave unsaved grades,academic/cgpa_large_unsaved.png
+lib/screens/cgpa_calculator_screen.dart,499,AppDialog.open,Academics,Screen,Import from timetable,academic/importWeek_large_chosen.png
+lib/screens/cgpa_calculator_screen.dart,581,AppDialog.open,Academics,Direct,Review performance sheet,academic/sheet_large_expanded.png
+lib/screens/cgpa_calculator_screen.dart,629,AppDialog.open,Academics,Screen,Import compulsory courses,academic/cgpa_large_compulsory.png
+lib/screens/course_announcements_screen.dart,423,AppDialog.confirm,Campus and admin,Direct,delete announcement,ops-after/ownPost_confirm_large.png
+lib/screens/exam_seating_screen.dart,341,AppDialog.open,Campus and admin,"Copy, trigger",import course from a saved timetable,ops-after/exam_import_large.png
+lib/screens/faq_screen.dart,184,AppDialog.panel,Account and help,Screen,Filter academic rules by topic,detail/topics_large.png
+lib/screens/home_screen.dart,287,AppDialog.confirm,Timetables,Screen,guest sign-in request,timetables-after/tt_desktop_guest_shared.png
+lib/screens/home_screen.dart,525,AppDialog.confirm,Timetables,Screen,remove all by credit basis,timetables-after/tt_small_remove_basis.png
+lib/screens/home_screen.dart,1201,AppDialog.adaptive,Timetables,Screen,Build,timetables-after/tt_small_build_choices.png
+lib/screens/home_screen.dart,1301,AppDialog.confirmLeave,Timetables,Screen,sign out with unsaved changes,timetables-after/tt_small_leave_account.png
+lib/screens/minors_screen.dart,93,AppDialog.sheet,Academics,Direct,Minor section selection,academic/minorSection_large_added.png
+lib/screens/person_screen.dart,313,AppDialog.input,Academics,Direct,Chamber correction,academic/suggest_large_chamber.png
+lib/screens/sample_timetables_screen.dart,339,AppDialog.confirm,Timetables,Screen,final overwrite warning,timetables-after/tt_small_sample_overwrite.png
+lib/screens/semester_plan_screen.dart,169,AppDialog.confirm,Academics,Direct,Plan conflict,academic/planConflict_large_copy.png
+lib/screens/semester_plan_screen.dart,284,AppDialog.adaptive,Academics,Direct,Alternative core slot,academic/corePicker_large_options.png
+lib/screens/semester_scenario_screen.dart,675,AppDialog.adaptive,Academics,Screen,Place minor requirement,academic/projection_large_placement.png
+lib/screens/timetable_editor_screen.dart,230,AppDialog.confirmLeave,Timetables,Screen,back guard,timetables-after/tt_small_leave_editor.png
+lib/screens/timetables_screen.dart,261,AppDialog.adaptive,Timetables,Screen,guest migration,timetables-after/tt_small_library_migration.png
+lib/screens/timetables_screen.dart,357,AppDialog.open,Timetables,Screen,Import → Paste text,timetables-after/tt_small_library_import.png
+lib/widgets/acad_drives/drive_download.dart,43,AppDialog.open,Campus and admin,Copy,zip progress,ops-after/progress_progress_large.png
+lib/widgets/acad_tag_editor.dart,31,AppDialog.open,Campus and admin,Direct,long filename and stacked choices,ops-after/tag_long_large.png
+lib/widgets/academic_calendar_list.dart,23,AppDialog.open,Campus and admin,Direct from copied calendar,empty academic dates,ops-after/week_dates_large.png
+lib/widgets/admin/semester_dates_section.dart,100,showDatePicker,Campus and admin,"Copy, trigger",semester start picker,ops-after/semester_picker_large.png
+lib/widgets/admin/switch_section.dart,83,AppDialog.confirm,Campus and admin,Direct,registration pause confirmation,ops-after/switch_confirm_large.png
+lib/widgets/admin/timetable_changes_review.dart,270,AppDialog.panel,Campus and admin,Direct from copied notices,PDF snippet,ops-after/notices_source_large.png
+lib/widgets/admin/timetable_upload_section.dart,170,AppDialog.open,Campus and admin,"Copy, trigger",three-campus comparison,ops-after/upload_diff_large.png
+lib/widgets/admin/upstream_notices_panel.dart,36,AppDialog.confirm,Campus and admin,Copy,roster application prompt,ops-after/notices_confirm_large.png
+lib/widgets/admin/upstream_notices_panel.dart,56,AppDialog.adaptive,Campus and admin,Copy,synthetic spelling matches,ops-after/notices_spelling_large.png
+lib/widgets/admin/upstream_notices_panel.dart,99,AppDialog.panel,Campus and admin,Copy,review changes,ops-after/notices_changes_large.png
+lib/widgets/announcements/post_announcement_dialog.dart,87,showTimePicker,Campus and admin,Direct,start time,ops-after/updates_startTime_large.png
+lib/widgets/announcements/post_announcement_dialog.dart,102,showTimePicker,Campus and admin,Direct,end time,ops-after/updates_endTime_large.png
+lib/widgets/app_shell.dart,279,AppDialog.confirm,Account and help,Screen,Leave with unsaved changes,detail/unsaved_large.png
+lib/widgets/calendar/add_event_dialog.dart,252,showTimePicker,Campus and admin,Direct from copied calendar,start time,ops-after/agenda_startTime_large.png
+lib/widgets/calendar/add_event_dialog.dart,278,showTimePicker,Campus and admin,Direct from copied calendar,end time,ops-after/agenda_endTime_large.png
+lib/widgets/common/app_loading_overlay.dart,11,showDialog,Account and help,Direct,Block back during loading,detail/loading_large.png
+lib/widgets/generator/constraints_panel.dart,762,AppDialog.open,Timetables,Screen,lab exclusions,timetables-after/tt_small_avoid_labs.png
+lib/widgets/generator/constraints_panel.dart,852,AppDialog.open,Timetables,Screen,instructor exclusions,timetables-after/tt_small_avoid_instructors.png
+lib/widgets/generator_results.dart,250,AppDialog.adaptive,Timetables,Screen,blocking pair,timetables-after/tt_small_generator_clash.png
+lib/widgets/search_filter_widget.dart,115,showDatePicker,Timetables,Screen,Midsem,timetables-after/tt_small_midsem.png
+lib/widgets/shared_links.dart,35,AppDialog.confirm,Account and help,Screen,Revoke a shared link,detail/links_revoke_large.png
+lib/widgets/timetable/editor_exports.dart,62,AppDialog.adaptive,Timetables,Direct,long filename,timetables-after/tt_small_export_success.png
+lib/widgets/timetable/editor_exports.dart,107,AppDialog.adaptive,Timetables,Direct,calendar subscription,timetables-after/tt_small_calendar_link.png
+lib/widgets/timetable/editor_exports.dart,288,AppDialog.adaptive,Timetables,Direct,long filename,timetables-after/tt_small_export_success.png
+lib/widgets/timetable/editor_exports.dart,312,AppDialog.adaptive,Timetables,Direct,long filename,timetables-after/tt_small_export_success.png
+lib/widgets/timetable/week_tools.dart,275,AppDialog.input,Timetables,Screen,weekly event,timetables-after/tt_small_weekly_event.png
+lib/widgets/timetable_generator_widget.dart,490,AppDialog.confirm,Timetables,Screen,switch basis,timetables-after/tt_small_switch_basis.png
+lib/widgets/timetables/library_menus.dart,88,AppDialog.open,Timetables,Direct,offline plan picker,timetables-after/tt_small_offline_picker.png
+lib/widgets/workspace_frame.dart,157,AppDialog.adaptive,Account and help,Direct,Install on Apple device,detail/apple_install_large.png

@@ -1,0 +1,925 @@
+// This diagnostic runs under flutter test from build/, outside test/.
+// ignore_for_file: invalid_use_of_visible_for_testing_member
+import 'package:timetable_maker/widgets/admin/archive_section.dart';
+import 'package:timetable_maker/widgets/admin/professors_section.dart';
+import 'package:timetable_maker/widgets/admin/exam_upload_section.dart';
+import 'package:timetable_maker/widgets/admin/semester_dates_section.dart';
+import 'ops-src/academic_calendar.dart';
+import 'ops-src/branch_group.dart';
+import 'ops-src/duplicate_courses.dart';
+import 'ops-src/exam_seating.dart';
+import 'ops-src/fixtures.dart';
+import 'ops-src/minor.dart';
+import 'ops-src/prerequisites.dart';
+import 'ops-src/professor.dart';
+import 'ops-src/upload.dart';
+import 'package:timetable_maker/widgets/calendar/calendar_blocks.dart';
+import 'ops-src/progress.dart';
+import 'ops-src/dates.dart' as demo;
+import 'ops-src/notices.dart';
+import 'ops-src/todo.dart';
+import 'dart:io';
+import 'package:timetable_maker/widgets/acad_tag_editor.dart';
+import 'package:timetable_maker/widgets/admin/switch_section.dart';
+import 'package:timetable_maker/services/data/drive_zip.dart';
+import '../../test/helpers/fake_path_provider.dart';
+import '../../test/helpers/preview_harness.dart';
+import '../../test/helpers/test_data.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timetable_maker/models/acad_file.dart';
+import 'package:timetable_maker/models/academic_calendar_event.dart';
+import 'package:timetable_maker/models/announcement_source.dart';
+import 'package:timetable_maker/models/course.dart';
+import 'package:timetable_maker/models/course_announcement.dart';
+import 'package:timetable_maker/models/timetable.dart';
+import 'package:timetable_maker/models/user_reputation.dart';
+import 'package:timetable_maker/repositories/prerequisites_repository.dart';
+import 'package:timetable_maker/screens/admin/bug_tracker_screen.dart';
+import 'package:timetable_maker/screens/admin/course_guide_management_screen.dart';
+import 'package:timetable_maker/screens/admin/course_management_screen.dart';
+import 'package:timetable_maker/screens/admin/courses_master_management_screen.dart';
+import 'package:timetable_maker/screens/admin/drive_submissions_screen.dart';
+import 'package:timetable_maker/screens/bug_report_screen.dart';
+import 'ops-src/agenda.dart';
+import 'package:timetable_maker/screens/course_announcements_screen.dart';
+import 'ops-src/exam.dart';
+import 'package:timetable_maker/screens/service_status_screen.dart';
+import 'package:timetable_maker/services/core/calendar_controller.dart';
+import 'package:timetable_maker/services/data/acad_drives_service.dart';
+import 'package:timetable_maker/services/data/admin_data_service.dart';
+import 'package:timetable_maker/services/data/auth_service.dart';
+import 'package:timetable_maker/services/data/branch_structure_service.dart';
+import 'package:timetable_maker/services/data/bug_report_service.dart';
+import 'package:timetable_maker/services/data/campus_service.dart';
+import 'package:timetable_maker/services/data/courses_master_service.dart';
+import 'package:timetable_maker/services/data/data_freshness_service.dart';
+import 'package:timetable_maker/services/data/exam_seating_service.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/widgets/acad_drives/download_failures_dialog.dart';
+import 'package:timetable_maker/widgets/acad_drives/file_info_dialog.dart';
+import 'package:timetable_maker/widgets/acad_drives/report_file_dialog.dart';
+import 'package:timetable_maker/widgets/acad_drives/submit_drive_dialog.dart';
+import 'package:timetable_maker/widgets/common/app_dialog.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
+
+class _Source extends CalendarSource {
+  final loading = Completer<void>();
+  final today = DateTime.now();
+
+  @override
+  String? get uid => null;
+
+  @override
+  Future<CalendarData> fetch() async {
+    await loading.future;
+    return (
+      timetables: <Timetable>[
+        makeTimetable(courses: [makeCourse()]),
+      ],
+      studentId: '',
+      exams: const <ExamSeating>[],
+      courses: const <Course>[],
+      prefs: null,
+    );
+  }
+
+  @override
+  Future<Timetable?> starting(List<Timetable> all, Timetable? saved) async =>
+      all.first;
+
+  @override
+  Stream<List<CourseAnnouncement>> announcements(
+    List<String> codes,
+    String campus,
+  ) => Stream.value([
+    CourseAnnouncement(
+      id: 'quiz',
+      title: 'Quiz 2',
+      courseCode: 'CS F111',
+      campus: Campus.hyderabad.code,
+      eventDate: today,
+      startTime: const TimeOfDay(hour: 17, minute: 0),
+      authorUid: '',
+      authorName: '',
+      createdAt: today,
+    ),
+  ]);
+
+  @override
+  Future<List<AcademicCalendarEvent>> academicEvents(String campus) async => [
+    AcademicCalendarEvent(
+      date: today,
+      label: 'Founders Day',
+      category: AcademicEventCategory.holiday,
+    ),
+  ];
+}
+
+class _Auth extends Mock implements FirebaseAuth {}
+
+class _User extends Mock implements User {}
+
+CourseAnnouncement post(
+  String id,
+  String title, {
+  String description = '',
+  String state = 'unverified',
+  int confirms = 0,
+  int denies = 0,
+  int upvotes = 0,
+  String author = 'a',
+}) => CourseAnnouncement(
+  id: id,
+  courseCode: 'CS F211',
+  sectionId: 'L1',
+  campus: 'hyderabad',
+  title: title,
+  description: description,
+  eventDate: DateTime.now().add(const Duration(days: 6)),
+  startTime: const TimeOfDay(hour: 9, minute: 0),
+  endTime: const TimeOfDay(hour: 9, minute: 50),
+  authorUid: author,
+  authorName: 'Aarav Sharma',
+  createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+  verificationState: state,
+  confirmCount: confirms,
+  denyCount: denies,
+  upvotes: upvotes,
+  source: const AnnouncementSource(
+    type: SourceType.lmsLink,
+    url: 'https://example.com',
+  ),
+);
+
+Future<void> seed() async {
+  auditWeeks = [
+    makeTimetable(courses: [makeCourse(courseCode: 'CS F211')]),
+  ];
+  examplePreview = {
+    'summary': '1 to check',
+    'changes': [
+      {
+        'kind': 'instructor',
+        'key': 'test',
+        'course': 'CS F211',
+        'section': 'L1',
+        'status': 'check',
+        'before': 'Instructor A',
+        'after': 'Instructor B',
+        'reason': 'Verify',
+        'snippet': base64Encode(
+          File('test/fixtures/changes_snippet_check.png').readAsBytesSync(),
+        ),
+      },
+    ],
+  };
+  for (final kind in ['roster', 'timetable_changes']) {
+    await db.doc('upstream_notices/$kind').set({
+      'status': 'new',
+      'kind': kind,
+      'title':
+          kind == 'roster'
+              ? 'New professor roster'
+              : 'Hyderabad timetable changes',
+    });
+  }
+  AdminDataService()
+    ..firestoreForTest = db
+    ..invalidateAll();
+  AcadDrivesService().firestoreForTest = db;
+  BugReportService().firestoreForTest = db;
+  CourseGuideManagementScreen.adminForTest = true;
+  BranchStructureService().firestoreForTest = db;
+  PrerequisitesRepository().firestoreForTest = db;
+  CoursesMasterService().seedForTest([
+    for (var i = 211; i < 235; i++)
+      CourseMasterEntry(
+        courseCode: 'CS F$i',
+        title: 'Data Structures and Algorithms for Computer Science $i',
+        credits: 4,
+        type: 'Normal',
+      ),
+  ]);
+  await db.doc('reference/branches/data/_groups').set({
+    'groups': [
+      {
+        'id': 'g1',
+        'name': 'Engineering and Applied Sciences',
+        '1-1': ['CS F211', 'CS F212', 'CS F213'],
+        '1-2': ['CS F214'],
+        'branches': ['A7', 'A3', 'A4', 'AB', 'A1'],
+      },
+    ],
+  });
+  await db.doc('reference/duplicate_courses').set({
+    'codeMap': {
+      'CS F211': ['CS F212', 'CS F213', 'CS F214'],
+    },
+  });
+  for (final campus in ['hyderabad', 'goa', 'pilani']) {
+    await CampusService.metadataDocRef(db, campus).set({'version': 'v1'});
+    await CampusService.timetableRef(
+      db,
+      campus,
+    ).doc('CS_F211').set({'sections': <Object>[], 'total_credits': 3});
+    await db.doc('campuses/$campus/catalog/courses_master').set({
+      'count': 1,
+      'entriesJson': jsonEncode([
+        {
+          'course_code': 'CS F211',
+          'title': 'Data Structures and Algorithms',
+          'credits': 4,
+          'type': 'Normal',
+        },
+      ]),
+    });
+    await db.doc('campuses/$campus/academicCalendar/current').set({
+      'events': [
+        {
+          'date': '2027-01-06',
+          'endDate': '2027-01-09',
+          'category': 'deadline',
+          'label':
+              'Last day to register for the second semester and submit a change request',
+        },
+      ],
+    });
+  }
+  for (var i = 0; i < 6; i++) {
+    await db.doc('acad_drives_submissions/item$i').set({
+      'title':
+          'Computer Science reference books and tutorial solutions for all semesters $i',
+      'contributorName': 'Example Student',
+      'submittedBy': 'student@example.org',
+      'courseCode': 'CS F211',
+      'status': 'pending',
+      'submittedAt': Timestamp.now(),
+      'driveLink': 'https://example.org/very-long-folder-name-sample/$i',
+    });
+    await db.doc('acad_drives_reports/item$i').set({
+      'fileName': 'Lecture$i.pdf',
+      'status': 'open',
+      'note': 'The instructor does not match the course.',
+      'reportedAt': Timestamp.now(),
+    });
+    await db.doc('bug_reports/item$i').set({
+      'category': 'Timetables',
+      'subCategory': 'Course selection',
+      'createdAt': Timestamp.now(),
+      'description':
+          'A course with several conflicting sections cannot be selected when I have added a tutorial.',
+      'hidden': i == 0,
+      'authorEmail': 'student.user+example@example.org',
+    });
+  }
+}
+
+void main() {
+  setUpAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockStreamHandler(
+          const EventChannel('flutter_keyboard_visibility'),
+          MockStreamHandler.inline(onListen: (_, events) => events.success(0)),
+        );
+    installFakePathProvider('ops-audit');
+    SharedPreferences.setMockInitialValues({});
+    final auth = _Auth();
+    final u = _User();
+    when(() => auth.currentUser).thenReturn(u);
+    when(() => u.uid).thenReturn('test');
+    when(() => u.email).thenReturn('f20220001@hyderabad.bits-pilani.ac.in');
+    AuthService().authForTest = auth;
+    DataFreshnessService.firestoreForTest = db;
+    await loadPreviewFont();
+    await seed();
+    CourseAnnouncementsScreen.timetablesForTest =
+        () async => [
+          makeTimetable(
+            selectedSections: [
+              makeSelectedSection(courseCode: 'CS F211', sectionId: 'L1'),
+            ],
+          ),
+        ];
+    CourseAnnouncementsScreen.reputationStreamForTest =
+        () => Stream.value(UserReputation.empty('me'));
+    CourseAnnouncementsScreen.authorUidForTest = 'me';
+    CourseAnnouncementsScreen.announcementsStreamForTest =
+        (_, __) => Stream.value([
+          post(
+            '1',
+            'Quiz 1 moved to F101',
+            description: 'Carry your ID card and arrive 10 minutes early.',
+            state: 'community_verified',
+            confirms: 5,
+            upvotes: 3,
+          ),
+          post(
+            '2',
+            'No class on Friday',
+            state: 'contested',
+            confirms: 2,
+            denies: 2,
+          ),
+          post('3', 'Assignment 2 is out', author: 'me'),
+        ]);
+  });
+  for (final (device, size, scale) in [
+    ('phone', const Size(720, 1480), 1.0),
+    ('large', const Size(640, 1280), 1.35),
+    ('desktop', const Size(2060, 1420), 1.0),
+  ]) {
+    void flow(String key, Widget page, List<(Object, String)> steps) {
+      testWidgets('$device $key', (t) async {
+        usePreviewSurface(t, size);
+        final old = FlutterError.onError;
+        final failures = <String>[];
+        var step = 'start';
+        FlutterError.onError = (d) {
+          // Capture diagnostic findings while still visiting subsequent states.
+          // Other exceptions continue to fail the test normally.
+          if (key == 'status' &&
+              step == 'retry' &&
+              d.exceptionAsString().contains(
+                'setState() callback argument returned a Future',
+              )) {
+            failures.add(d.exceptionAsString());
+            debugPrint(
+              'ASSERTION $device $key $step ${d.exceptionAsString().split("\n").first}',
+            );
+            return;
+          }
+          if (d.exceptionAsString().contains('overflowed by')) {
+            failures.add(d.exceptionAsString());
+            debugPrint(
+              'OVERFLOW $device $key $step ${d.exceptionAsString()} ${d.toString().split("\n").where((l) => l.contains(".dart:")).take(1).join()}',
+            );
+            return;
+          }
+          old!(d);
+        };
+        try {
+          await t.pumpWidget(
+            RepaintBoundary(
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme:
+                    device == 'desktop'
+                        ? ThemeService().getDarkThemeData(AppTheme.tabulr)
+                        : ThemeService().getLightThemeData(AppTheme.tabulr),
+                builder:
+                    (context, child) => MediaQuery(
+                      data: MediaQuery.of(
+                        context,
+                      ).copyWith(textScaler: TextScaler.linear(scale)),
+                      child: child!,
+                    ),
+                home: page,
+              ),
+            ),
+          );
+          Future<void> snap() async {
+            for (var i = 0; i < 6; i++) {
+              if (i < 3 && step == 'start') {
+                await t.runAsync(
+                  () => Future.delayed(const Duration(milliseconds: 16)),
+                );
+              }
+              await t.pump(const Duration(milliseconds: 200));
+            }
+            if (step != 'skip' &&
+                !(['drive', 'filename'].contains(key) && step == 'start')) {
+              await capturePreview(
+                t,
+                '../../build/interaction-audit/ops-after/${key}_${step}_$device',
+              );
+            }
+          }
+
+          await snap();
+          for (final (target, label) in steps) {
+            step = label;
+            if (target is String && target.startsWith('=')) {
+              await t.enterText(
+                find.byType(TextField).last,
+                target.substring(1),
+              );
+            } else if (target == 'KEYBOARD') {
+              if (device == 'desktop') continue;
+              t.view.viewInsets = const FakeViewPadding(bottom: 522);
+              addTearDown(t.view.resetViewInsets);
+            } else if (target == 'SCROLLD') {
+              await t.drag(
+                find.byType(SingleChildScrollView).last,
+                const Offset(0, -280),
+              );
+            } else if (target == 'END') {
+              await t.dragUntilVisible(
+                find.text('Save'),
+                find.byType(ListView).last,
+                const Offset(0, -250),
+              );
+              await t.pumpAndSettle();
+              expect(find.text('Requirement 10'), findsOneWidget);
+              expect(find.text('CS F222'), findsOneWidget);
+            } else if (target == 'SCROLL') {
+              await t.drag(find.byType(ListView).last, const Offset(0, -400));
+            } else if (target == 'UPLOAD') {
+              (t.state(find.byType(TimetableUploadSection)) as dynamic)
+                  .showExample();
+            } else if (target is void Function(WidgetTester)) {
+              target(t);
+            } else if (target == 'BACK') {
+              Navigator.of(
+                t.element(find.byType(Scaffold).last),
+                rootNavigator: true,
+              ).pop();
+            } else {
+              final f =
+                  target is Finder
+                      ? target
+                      : target.toString().startsWith('@')
+                      ? find.byTooltip(target.toString().substring(1))
+                      : find.text(target.toString());
+              expect(f, findsWidgets, reason: '$device $key $label');
+              await t.ensureVisible(f.first);
+              await t.pump(const Duration(milliseconds: 200));
+              await t.tap(f.first);
+            }
+            await snap();
+            if (key == 'prereqsDense' && label == 'removed') {
+              expect(find.text('CS F222'), findsNothing);
+              expect(find.text('CS F221'), findsOneWidget);
+            }
+            if (key == 'prereqsDense' && label == 'last') {
+              expect(find.text('Requirement 10'), findsNothing);
+              expect(find.text('Requirement 9'), findsOneWidget);
+            }
+          }
+          await t.pumpWidget(const SizedBox());
+          await t.pump(const Duration(seconds: 6));
+        } finally {
+          FlutterError.onError = old;
+        }
+        expect(failures, isEmpty);
+      });
+    }
+
+    void Function(WidgetTester) exampleFor(Type page) => (t) {
+      (t.state(find.byType(page)) as dynamic).example();
+    };
+    dynamic week(WidgetTester t) => t.state(find.byType(CalendarScreen));
+    final example = AcadFile.fromJson({
+      'id': 'test',
+      'name':
+          'CS F211 Data Structures and Algorithms – Comprehensive examination answer key (revised) Semester II 2025-26.pdf',
+      'path': '2025-26/Past papers/Answers',
+      'driveName': 'Course Resources',
+      'size': 1024000,
+    });
+    final long = AcadFile.fromJson({
+      'id': 'long',
+      'name':
+          'CS F211 Data Structures and Algorithms – Comprehensive examination answer key (revised) Semester II 2025-26 (version for print, supplementary course handouts and tutorial assignments with worked solutions).pdf',
+      'path': 'Past papers/Answers',
+    });
+    flow(
+      'tag',
+      Scaffold(
+        body: Builder(
+          builder:
+              (ctx) => TextButton(
+                onPressed:
+                    () => showAcadTagEditor(ctx, long, course: 'CS F211'),
+                child: const Text('Tags'),
+              ),
+        ),
+      ),
+      [('Tags', 'long'), ('Add course', 'picker')],
+    );
+    flow(
+      'progress',
+      Scaffold(
+        body: Builder(
+          builder:
+              (ctx) => TextButton(
+                onPressed:
+                    () => DriveDownload(AcadDrivesService()).start(
+                      ctx,
+                      long.name,
+                      DriveZip([
+                        (
+                          path: 'a',
+                          file: AcadFile.fromJson({
+                            'name': 'a',
+                            'url': 'https://example.org/a',
+                          }),
+                        ),
+                      ]),
+                    ),
+                child: const Text('Zip'),
+              ),
+        ),
+      ),
+      [('Zip', 'progress'), ('Cancel', 'cancel')],
+    );
+    flow('todo', const TodoExample(), [('Review', 'codes')]);
+    flow(
+      'notices',
+      const Scaffold(
+        body: SingleChildScrollView(child: UpstreamNoticesPanel()),
+      ),
+      [
+        ('Review', 'changes'),
+        ('View source', 'source'),
+        ('BACK', 'skip'),
+        ('BACK', 'skip'),
+        ('Apply', 'confirm'),
+        (find.text('Apply').last, 'spelling'),
+      ],
+    );
+    flow(
+      'switch',
+      Scaffold(
+        body: SwitchSection(
+          title: 'Registration',
+          icon: Icons.calendar_today,
+          off: false,
+          onText: 'Shown',
+          offText: 'Hidden',
+          confirmTitle: 'Pause registration?',
+          confirmMessage: 'Students will lose access to registration.',
+          subject: 'Registration',
+          setOff: (_) async {},
+        ),
+      ),
+      [(find.byType(Switch), 'confirm')],
+    );
+    flow(
+      'semester',
+      Scaffold(
+        body: SingleChildScrollView(
+          child: demo.SemesterDatesSection(config: Future.value()),
+        ),
+      ),
+      [
+        if (device != 'desktop') ('Semester Dates', 'expanded'),
+        (exampleFor(demo.SemesterDatesSection), 'picker'),
+      ],
+    );
+    flow(
+      'semesterCourses',
+      const CourseManagementScreen(isAdminForTest: true),
+      [
+        (find.byType(AppDropdown<int?>), 'open'),
+        ('Joined 2026 onwards', 'shared'),
+        ('Make a separate timetable', 'confirm'),
+      ],
+    );
+    flow('removeMinor', const MinorManagementScreen(), [
+      (exampleFor(MinorManagementScreen), 'delete'),
+    ]);
+    flow('removePrereq', const PrerequisitesManagementScreen(), [
+      (exampleFor(PrerequisitesManagementScreen), 'delete'),
+    ]);
+    flow('removeProf', const ProfessorManagementScreen(), [
+      (exampleFor(ProfessorManagementScreen), 'edit'),
+      ('Delete', 'delete'),
+    ]);
+    flow('removeSeating', const ExamSeatingManagementScreen(), [
+      (exampleFor(ExamSeatingManagementScreen), 'edit'),
+      ('Delete', 'delete'),
+    ]);
+    flow('week', CalendarScreen(source: _Source()..loading.complete()), [
+      (
+        (WidgetTester t) {
+          week(t).dayDemo();
+        },
+        'day',
+      ),
+      ('BACK', 'skip'),
+      (
+        (WidgetTester t) {
+          week(t).slotDemo();
+        },
+        'slot',
+      ),
+      ('BACK', 'skip'),
+      (
+        (WidgetTester t) {
+          week(t).chooseDemo();
+        },
+        'picker',
+      ),
+      ('BACK', 'skip'),
+      (
+        (WidgetTester t) {
+          week(t).idDemo();
+        },
+        'student',
+      ),
+      ('BACK', 'skip'),
+      (
+        (WidgetTester t) {
+          week(t).datesDemo();
+        },
+        'dates',
+      ),
+      ('BACK', 'skip'),
+      (
+        (WidgetTester t) {
+          week(t).detailDemo();
+        },
+        'detail',
+      ),
+      ('BACK', 'skip'),
+      (
+        (WidgetTester t) {
+          week(t).clashDemo();
+        },
+        'clash',
+      ),
+    ]);
+    flow('ownPost', const CourseAnnouncementsScreen(), [
+      (find.byTooltip('More for this update').last, 'menu'),
+      ('Delete', 'confirm'),
+    ]);
+    flow(
+      'filename',
+      Scaffold(
+        body: Builder(
+          builder:
+              (ctx) => Center(
+                child: TextButton(
+                  onPressed: () => showAcadFileInfo(ctx, long),
+                  child: const Text('Info'),
+                ),
+              ),
+        ),
+      ),
+      [('Info', 'long')],
+    );
+    flow(
+      'drive',
+      Scaffold(
+        body: Builder(
+          builder:
+              (ctx) => Column(
+                children: [
+                  TextButton(
+                    onPressed: () => showAcadFileInfo(ctx, example),
+                    child: const Text('Info'),
+                  ),
+                  TextButton(
+                    onPressed: () => reportAcadFile(ctx, long),
+                    child: const Text('Flag'),
+                  ),
+                  TextButton(
+                    onPressed:
+                        () => showDownloadFailures(ctx, [
+                          for (var i = 0; i < 15; i++)
+                            (
+                              path: 'MATH F211/Endsem solutions $i.pdf',
+                              url: 'https://example.org',
+                              reason: 'Download timed out',
+                            ),
+                        ], retryCount: 15),
+                    child: const Text('Zip'),
+                  ),
+                  TextButton(
+                    onPressed:
+                        () => AppDialog.open<void>(
+                          context: ctx,
+                          builder:
+                              (_) => SubmitDriveDialog(
+                                link: TextEditingController(),
+                                title: TextEditingController(),
+                                contributor: TextEditingController(),
+                              ),
+                        ),
+                    child: const Text('Share'),
+                  ),
+                ],
+              ),
+        ),
+      ),
+      [
+        ('Info', 'info'),
+        ('BACK', 'skip'),
+        ('Flag', 'flag'),
+        ('BACK', 'skip'),
+        ('Zip', 'zip'),
+        ('BACK', 'skip'),
+        ('Share', 'submission'),
+        ('KEYBOARD', 'keyboard'),
+      ],
+    );
+    flow(
+      'upload',
+      const Scaffold(
+        body: SingleChildScrollView(child: TimetableUploadSection()),
+      ),
+      [
+        if (device != 'desktop') ('Timetable Upload', 'expanded'),
+        ('UPLOAD', 'diff'),
+        (find.textContaining('Added').first, 'expandedDiff'),
+      ],
+    );
+    for (final (name, title, widget, steps)
+        in <(String, String, Widget, List<(Object, String)>)>[
+          (
+            'archive',
+            'Archive Timetables',
+            ArchiveSection(config: Future.value()),
+            [
+              ('=2026-2026', 'year'),
+              ('=2026-2027', 'valid'),
+              ('Archive timetables', 'confirm'),
+            ],
+          ),
+          (
+            'dates',
+            'Semester Dates',
+            SemesterDatesSection(config: Future.value()),
+            [('Retry', 'retry')],
+          ),
+          (
+            'rebuild',
+            'Professor Schedules',
+            ProfessorsSection(campus: ValueNotifier('hyderabad')),
+            [],
+          ),
+          (
+            'pdf',
+            'Exam Seating Upload',
+            ExamUploadSection(campus: ValueNotifier('hyderabad')),
+            [],
+          ),
+        ]) {
+      flow(name, Scaffold(body: SingleChildScrollView(child: widget)), [
+        if (device != 'desktop') (title, 'expanded'),
+        ...steps,
+      ]);
+    }
+    flow('agenda', CalendarScreen(source: _Source()..loading.complete()), [
+      ('@Next week', 'next'),
+      (device == 'desktop' ? '@Week options' : '@Calendar options', 'menu'),
+      ('BACK', 'skip'),
+      (device == 'desktop' ? 'Add event' : '@Add event', 'add'),
+      (find.byType(TimeTile).first, 'startTime'),
+      ('BACK', 'skip'),
+      (find.byType(TimeTile).last, 'endTime'),
+      ('BACK', 'skip'),
+      ('Meet a professor', 'meet'),
+    ]);
+    flow('report', const BugReportScreen(), [
+      (find.byType(AppDropdown<String>), 'category'),
+      ('Timetable Builder', 'chosen'),
+      (find.byType(AppDropdown<String>).last, 'subcategory'),
+    ]);
+    flow('status', const ServiceStatusScreen(), [
+      if (device == 'large') ('SCROLL', 'scroll'),
+      ('Check again', 'retry'),
+      ('Report a problem', 'report'),
+    ]);
+    flow('updates', const CourseAnnouncementsScreen(), [
+      ('@More for this update', 'menu'),
+      ('Report a mistake', 'flag'),
+      ('Cancel', 'skip'),
+      ('@Post announcement', 'post'),
+      ('Pick event date *', 'date'),
+      ('BACK', 'skip'),
+      ('Start time', 'startTime'),
+      ('OK', 'skip'),
+      ('End time', 'endTime'),
+      ('BACK', 'skip'),
+      (find.text('Course *').last, 'course'),
+    ]);
+    flow('calendar', const AcademicCalendarManagementScreen(), [
+      ('@Edit', 'edit'),
+      ('Date', 'picker'),
+      (find.text('Cancel').last, 'skip'),
+      ('Update draft', 'draft'),
+      ('Goa', 'guard'),
+    ]);
+    flow('branch', const BranchGroupManagementScreen(), [
+      ('@New group', 'input'),
+      ('BACK', 'skip'),
+      (find.byIcon(Icons.more_vert_rounded), 'menu'),
+      ('Delete', 'delete'),
+      ('BACK', 'skip'),
+      ('Add branch', 'branch'),
+      ('BACK', 'skip'),
+      ('Add course', 'course'),
+      ('=CS F999', 'missing'),
+    ]);
+    flow('duplicates', const DuplicateCoursesManagementScreen(), [
+      ('@Add course to group 1', 'picker'),
+      ('=CS F215', 'filtered'),
+      (find.text('CS F215').last, 'added'),
+      (exampleFor(DuplicateCoursesManagementScreen), 'discard'),
+    ]);
+    flow('minors', const MinorManagementScreen(), [
+      ('New minor', 'editor'),
+      ('SCROLL', 'scrolled'),
+      ('Add group', 'group'),
+      ('Add courses', 'picker'),
+    ]);
+    flow('prereqsDense', const PrerequisitesManagementScreen(), [
+      (
+        (WidgetTester t) {
+          (t.state(find.byType(PrerequisitesManagementScreen)) as dynamic)
+              .denseExample();
+        },
+        'list',
+      ),
+      ('END', 'tenth'),
+      (find.byIcon(Icons.close).last, 'removed'),
+      (find.byIcon(Icons.close).last, 'last'),
+    ]);
+    flow('prereq', const PrerequisitesManagementScreen(), [
+      ('=CS F211', 'search'),
+      (find.textContaining('CS F211 ·'), 'editor'),
+      ('Has prerequisites', 'requirement'),
+      ('Add requirement', 'picker'),
+      ('=CS F212', 'results'),
+      (find.text('CS F212').last, 'group'),
+    ]);
+    flow('seating', const ExamSeatingManagementScreen(), [
+      ('Add course', 'editor'),
+      ('Add Room', 'room'),
+      ('Add Room', 'rooms'),
+      ('KEYBOARD', 'keyboard'),
+    ]);
+    flow('professor', const ProfessorManagementScreen(), [
+      ('Add professor', 'editor'),
+    ]);
+    flow('curriculum', const CourseGuideManagementScreen(), [
+      ('@Create dual-degree override', 'dual'),
+    ]);
+    flow('course', const CourseManagementScreen(isAdminForTest: true), [
+      ('CS F211', 'editor'),
+      ('Pick date', 'date'),
+      ('BACK', 'skip'),
+      ('Add', 'section'),
+      ('SCROLLD', 'fields'),
+      ('Delete', 'delete'),
+    ]);
+    flow('master', const CoursesMasterManagementScreen(), [
+      ('CS F211', 'editor'),
+      ('Apply to all three campuses', 'scope'),
+      ('Delete', 'delete'),
+    ]);
+    flow('queue', const DriveSubmissionsScreen(), [
+      ('Approve', 'name'),
+      ('BACK', 'skip'),
+      ('Select', 'select'),
+      ('Select all', 'all'),
+      ('Approve selected', 'confirm'),
+      (find.text('Cancel').last, 'skip'),
+      ('File Reports', 'reports'),
+    ]);
+    flow('bugs', const BugTrackerScreen(), [
+      ('Reply', 'thread'),
+      ('Close thread', 'skip'),
+      (find.textContaining('Needs a look'), 'attention'),
+      (find.textContaining('Hidden ('), 'hidden'),
+    ]);
+    final exams = [
+      for (var i = 211; i <= 217; i++)
+        ExamSeating(
+          courseCode: 'CS F$i',
+          courseTitle: 'Data Structures and Algorithms $i',
+          examDate: '09 March 27 - 09:30 AM to 11:00 AM',
+          rooms: [
+            ExamRoom(
+              roomNo: 'C-101',
+              idFrom: '2022A7PS0001H',
+              idTo: '2022A7PS0999H',
+            ),
+          ],
+        ),
+    ];
+    flow(
+      'exam',
+      ExamSeatingScreen(
+        initialExams: exams,
+        initialSelectedCourses: exams,
+        initialStudentId: '2022A7PS1500H',
+      ),
+      [
+        (exampleFor(ExamSeatingScreen), 'import'),
+        ('BACK', 'skip'),
+        ('Find rooms', 'missing'),
+        if (device != 'desktop') ('@More', 'more'),
+      ],
+    );
+  }
+}

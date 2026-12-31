@@ -1,0 +1,40 @@
+# Academic interaction fixes and follow-up
+
+31 December 2026 · Local Flutter fixtures · [Initial findings](interaction-academic.md) · [Driver](../tool/interaction_audit/academic_test.dart)
+
+## What changed
+
+- Faculty search and sorting use separate lines on small screens. Chamber, availability and teaching history can wrap below the [name](../build/interaction-audit/academic/faculty_large_more.png). The [long chamber](../build/interaction-audit/academic/chamber_large_long.png) fits. Catalog filters also stack.
+- Shared section controls keep class times readable after **Add** becomes **Remove**. Verified in both the [elective list](../build/interaction-audit/academic/elective_large_added.png) and the [minor sheet](../build/interaction-audit/academic/minorSection_large_added.png).
+- [CGPA analysis](../build/interaction-audit/academic/cgpa_large_units.png) preserves 1.5 and 7.5 graded units and counts pending courses. [Target validation](../build/interaction-audit/academic/grade_large_invalid.png) wraps and identifies the last valid target. Trends can wrap the change below the main figure. Retake rows give [titles](../build/interaction-audit/academic/retakes_large_limit.png) a full line.
+- [Elective recovery](../build/interaction-audit/academic/finder_large_blocked.png) distinguishes missing shortlist entries, clashes and failed loads. Search all, adjust the missing count or [retry](../build/interaction-audit/academic/findererror_large_recovered.png) as applicable. The action area shows complete codes for up to three electives. A larger selection opens [all codes](../build/interaction-audit/academic/fourElectives_large_expanded.png).
+- Course and target tabs scroll when labels need more room. [Nested requirements](../build/interaction-audit/academic/needs_large_before.png) put the expansion control below the course when needed. [Curriculum rows](../build/interaction-audit/academic/batch_large_revised.png) keep credits beside codes and titles below. [What if?](../build/interaction-audit/academic/scenario_large_dirty.png) stacks the two save actions. Remaining requirements and overlapping electives wrap by code.
+- Timetable imports previously offered an invented three-unit course when a selected section no longer had a catalog entry. The [picker](../build/interaction-audit/academic/importWeek_large_stale.png) identifies and skips these entries. Import requires a valid semester and a selected course. A separate [import result](../build/interaction-audit/academic/creditMismatch_large_skipped.png) identifies courses skipped for a units versus hours mismatch.
+
+## Previously unvisited interactions
+
+Original paths and lines below come from the pre-change inventory. **Screen** means the fixture reached the dialog from its parent screen. **Direct** means it called the same production dialog entry point with seeded data, bypassing retrieval, authentication or synchronization. None of these exercises required real account changes.
+
+| Original path and line | How it was exercised | Current implementation |
+| --- | --- | --- |
+| `lib/screens/cgpa_calculator_screen.dart:360,382` | Screen. Switch to a mock profile, cancel [delete](../build/interaction-audit/academic/cgpa_large_delete.png), change a grade locally, request a switch, choose [Stay](../build/interaction-audit/academic/cgpa_large_unsaved.png). | [Delete](../lib/screens/cgpa_calculator_screen.dart#L362) and [unsaved edits](../lib/screens/cgpa_calculator_screen.dart#L384) |
+| `lib/screens/cgpa_calculator_screen.dart:499` and `lib/widgets/cgpa/course_selection_dialog.dart:55,87` | Screen. Import a mixed timetable from a mock service and check one course added, one skipped. Direct. Pick timetable, semester, deselect a course and inspect stale entries. | [Import](../lib/screens/cgpa_calculator_screen.dart#L500) and [picker](../lib/widgets/cgpa/course_selection_dialog.dart#L17) |
+| `lib/screens/cgpa_calculator_screen.dart:581` and `lib/widgets/cgpa/performance_sheet_preview_dialog.dart:82` | Direct. Open a parsed picture fixture with mismatched CGPA, expand the [term](../build/interaction-audit/academic/sheet_large_expanded.png) and inspect an unknown course and pending grade. | [Preview](../lib/widgets/cgpa/performance_sheet_preview_dialog.dart#L16) |
+| `lib/screens/cgpa_calculator_screen.dart:629` | Screen. Open [compulsory import](../build/interaction-audit/academic/cgpa_large_compulsory.png), inspect initial fields and cancel. | [Dialog](../lib/screens/cgpa_calculator_screen.dart#L640) |
+| `lib/screens/minors_screen.dart:93` | Direct. Expand a course and add a lecture to a local selection link. | [Sections](../lib/screens/minors_screen.dart#L38) |
+| `lib/screens/person_screen.dart:313` | Direct. Check [prefilled chamber](../build/interaction-audit/academic/suggest_large_chamber.png) and cancel. | [Input](../lib/screens/person_screen.dart#L56) |
+| `lib/screens/semester_plan_screen.dart:169,284` | Direct. Cancel the [concurrent edit prompt](../build/interaction-audit/academic/planConflict_large_copy.png) and pick an alternative [core slot](../build/interaction-audit/academic/corePicker_large_options.png). | [Copy](../lib/screens/semester_plan_screen.dart#L44) and [chooser](../lib/screens/semester_plan_screen.dart#L57) |
+| `lib/screens/semester_scenario_screen.dart:483,588,624,675` | Screen. Expand remaining requirements, pick Data Science, open minor courses and inspect [semester placement](../build/interaction-audit/academic/projection_large_placement.png). | [Requirements](../lib/screens/semester_scenario_screen.dart#L497) and [placement](../lib/screens/semester_scenario_screen.dart#L718) |
+| `lib/widgets/course_guide_widget.dart:326` and `lib/widgets/semester_outlook.dart:26` | Open the [second branch](../build/interaction-audit/academic/batch_large_second.png) menu on a seeded curriculum screen and expand [graduation outlook](../build/interaction-audit/academic/outlook_large_expanded.png) on a fixture. | [Menu](../lib/widgets/course_guide_widget.dart#L327) and [outlook](../lib/widgets/semester_outlook.dart#L26) |
+
+The seven `lib/widgets/semester_destination.dart` dialogs at original lines 34, 49, 84, 139, 174, 200 and 224 had prior coverage. This academic driver exercises the first two. The [registration driver](../tool/interaction_audit/registration_test.dart) covers plan management separately.
+
+## Verification and limits
+
+The targeted run passed 171 tests, including 99 fixture journeys. The diagnostic logs contained no Flutter overflow reports. A final refinement moved semester figures and per-course grade controls below the [course details](../build/interaction-audit/academic/cgpa_large_ungraded.png) at narrow widths. All 14 affected tests passed again. Scoped static analysis reported no issues.
+
+The driver runs 33 journeys at 360 × 740, 320 × 640 with 135% text and 1120 × 740. The phones use Tabulr light and desktop uses Tabulr dark. [Local captures](../build/interaction-audit/academic/) use the original filenames for repeated states. Images were spot-checked, including every new dialog type. The 303 captures include intermediate and repeated states. No production writes, real PDF selection, OCR run, server-side plan conflicts or authenticated submissions were performed. The compulsory import was cancelled before loading branch choices. Full cloud-backed minor browsing, live faculty corrections, remote grade persistence and every individual button or gesture remain outside this fixture check.
+
+Candidate clipping diagnostics still flag long secondary text, including some app-bar subtitles, long branch names, degree-map labels and command-palette descriptions. Scrolling tabs can show part of an adjacent tab. Zero overflow exceptions alone cannot establish that every label is visible or that screen readers behave correctly.
+
+[CI coverage for unknown courses](../test/widgets/course_selection_dialog_test.dart), [fractional totals](../test/screens/cgpa_calculator_screen_test.dart), [shortlist recovery](../test/goldens/elective_finder_preview_test.dart) and [local coverage data](../build/interaction-audit/academic-after.info).
