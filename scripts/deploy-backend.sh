@@ -19,7 +19,7 @@ paths() {
       lib/services/core/timetable_generator.dart lib/services/core/timetable_ranker.dart \
       lib/services/core/timetable_repair_service.dart lib/services/core/week_options.dart \
       lib/services/core/schedule_clashes.dart \
-      lib/utils/datetime_utils.dart lib/utils/name_utils.dart ;;
+      lib/utils/course_code.dart lib/utils/datetime_utils.dart lib/utils/name_utils.dart ;;
     acad-drives) echo workers/acad-drives workers/student-features.mjs workers/publication.mjs ;;
     cgpa-encryption|test-logger) echo "workers/$1" ;;
     *) return 1 ;;
