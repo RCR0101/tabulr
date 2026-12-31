@@ -5,6 +5,7 @@ import 'package:timetable_maker/models/timetable.dart';
 import 'package:timetable_maker/screens/timetable_comparison_screen.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/utils/demo_data.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 import 'package:timetable_maker/widgets/week_print.dart';
 
 import '../helpers/preview_harness.dart';
@@ -46,10 +47,10 @@ void main() {
 
   test('only sections that are not the same count as differences', () {
     final a = DemoData.timetable;
-    expect(compareSections(a, a).every((d) => d.isSame), isTrue);
-    final rows = compareSections(a, _changed());
+    expect(compareSections([a, a]).every((d) => d.isSame), isTrue);
+    final rows = compareSections([a, _changed()]);
     expect(rows.first.isSame, isFalse);
-    expect(rows.where((d) => d.second == null), isNotEmpty);
+    expect(rows.where((d) => d.picks.last == null), isNotEmpty);
     expect(rows.where((d) => d.isSame), isNotEmpty);
   });
 
@@ -85,6 +86,41 @@ void main() {
         await tester.pumpAndSettle();
         await capturePreview(tester, 'compare_weeks_$name');
       }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (name, size) in [
+    ('desktop', const Size(2400, 1700)),
+    ('phone', const Size(780, 1688)),
+    ('small phone', const Size(640, 1136)),
+  ]) {
+    testWidgets('four at once on $name, and one of them is picked', (tester) async {
+      usePreviewSurface(tester, size);
+      if (name == 'small phone') {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
+      int? picked;
+      final a = DemoData.timetable, b = _changed();
+      Timetable named(Timetable t, String name) => t.copyWith(id: name, name: name);
+      await tester.pumpWidget(RepaintBoundary(child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeService().getLightThemeData(AppTheme.tabulr),
+        home: TimetableComparisonScreen(
+          presetTimetables: [for (final (i, t) in [a, b, a, b].indexed) named(t, 'Option ${i + 1}')],
+          onSelect: (i) => picked = i,
+        ),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeekPrint), findsNWidgets(4));
+      expect(find.byType(AppDropdown<Timetable>), findsNothing);
+      // Two hold each version of a class, so it is written twice, not four times.
+      expect(find.text('Option 1, Option 3'), findsWidgets);
+      expect(find.text('Option 2, Option 4'), findsWidgets);
+      await capturePreview(tester, 'compare_four_$name');
+      await tester.tap(find.text('Select').at(2));
+      expect(picked, 2);
       expect(tester.takeException(), isNull);
     });
   }

@@ -457,7 +457,8 @@ class _BlockCard extends StatelessWidget {
 
     final trailing = <String>[
       if (plan.showsMeta && _shows(TimetableField.sectionId)) slot.sectionId,
-      if ((!sharesCell || width >= 72) &&
+      // Too narrow for both, the room would only cut the section short.
+      if (width >= (sharesCell ? 72 : 52) &&
           plan.showsMeta &&
           _shows(TimetableField.room) &&
           slot.room.isNotEmpty)

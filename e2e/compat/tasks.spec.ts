@@ -415,10 +415,17 @@ test('exports: a picture, and the timetable itself', async ({ page, user, isMobi
 test('two timetables are compared', async ({ page, user }) => {
   await put(`users/${user}H/timetables/t2`, { timetableData: {
     ...(await mine(user, 'timetables'))[0].timetableData, id: 't2', name: 'Plan B', selectedSections: [] } });
+  await put(`users/${user}H/timetables/t3`, { timetableData: {
+    ...(await mine(user, 'timetables'))[0].timetableData, id: 't3', name: 'Plan C' } });
   await visit(page, '/compare', user);
-  await seen(page, /Plan B/);
+  await seen(page, /Plan C/); // Plan B is empty, so it waits to be asked for
   await tap(page, /^All week stats/);
   await seen(page, /Course load/);
+  await tap(page, /^Add another$/);
+  await seen(page, /Plan B/);
+  await seen(page, /^Same in all/);
+  await tap(page, /^Remove Plan B$/);
+  await seen(page, /^All week stats/);
 });
 
 test('free time is found, shared with a group and kept', async ({ page, browser, user }) => {

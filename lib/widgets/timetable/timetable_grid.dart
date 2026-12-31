@@ -388,8 +388,12 @@ class _TimetableGridState extends State<TimetableGrid>
     final columnCount = vertical ? days.length : hours.length;
     final rowCount = vertical ? hours.length : days.length;
 
-    // A phone shows all six days at once, so its hours take less room too.
-    final phone = _isTouch && widget.size == TimetableSize.fit && vertical;
+    // A phone shows all six days at once, so its hours take less room too. So
+    // does each of four weeks compared on a laptop.
+    final phone =
+        widget.size == TimetableSize.fit &&
+        vertical &&
+        (_isTouch || constraints.maxWidth < 72 * 6 + TimetableGrid._verticalLeadWidth);
     final leadWidth =
         (phone ? 42.0 : vertical ? TimetableGrid._verticalLeadWidth : 78.0) * scale;
     final headerHeight = (vertical ? 42.0 : 50.0) * scale;
