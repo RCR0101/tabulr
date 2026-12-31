@@ -59,7 +59,13 @@ void main() {
         await tester.pumpAndSettle();
         await pick(tester, 'CS F211', 0);
         await pick(tester, 'CS F212', 0);
-        await pick(tester, 'HSS F222', 1);
+        if (name == 'phone') {
+          await tester.ensureVisible(find.text('Optional'));
+          await tester.tap(find.text('Optional'));
+          await tester.pumpAndSettle();
+        }
+        await pick(tester, 'HSS F222', name == 'phone' ? 0 : 1);
+        if (name == 'phone') expect(find.text('Optional (1)'), findsOneWidget);
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
         await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 2000));

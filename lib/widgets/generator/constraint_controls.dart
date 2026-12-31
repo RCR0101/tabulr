@@ -177,13 +177,23 @@ class ConstraintRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Text(label, style: const TextStyle(fontSize: 13)),
-          const Spacer(),
-          child,
-        ],
-      ),
+      child: LayoutBuilder(builder: (context, box) {
+        final caption = Text(label, style: const TextStyle(fontSize: 13));
+        if (box.maxWidth < MediaQuery.textScalerOf(context).scale(344)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [caption, child],
+          );
+        }
+        return Row(
+          children: [
+            caption,
+            const SizedBox(width: 12),
+            Expanded(child: Align(alignment: Alignment.centerRight, child: child)),
+          ],
+        );
+      }),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/widgets/timetable_generator_widget.dart';
+import 'package:timetable_maker/widgets/common/app_dropdown.dart';
 import '../helpers/test_data.dart';
 
 final _courses = [
@@ -52,6 +53,22 @@ void main() {
   });
 
   group('course selection', () {
+    testWidgets('a phone has one search with an explicit destination', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpWidget(_host());
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.tap(find.text('Optional'));
+      await tester.pumpAndSettle();
+      await _searchAndPick(tester, 'CS F111');
+      expect(find.text('Optional (1)'), findsOneWidget);
+      expect(find.text('Must take (0)'), findsOneWidget);
+      await tester.tap(find.text('Results'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a required course'), findsOneWidget);
+      expect(find.textContaining('1 optional ·'), findsOneWidget);
+    });
+
     testWidgets('starts with both course lists empty', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
@@ -313,7 +330,10 @@ void main() {
 
       // Change max hours/day directly; the chip no longer set this value, so
       // it must stop claiming it did.
-      await tester.tap(maxHoursDropdown());
+      await tester.tap(find.ancestor(
+        of: maxHoursDropdown(),
+        matching: find.byType(AppDropdown<int>),
+      ));
       await tester.pumpAndSettle();
       await tester.tap(find.text('9').last);
       await tester.pumpAndSettle();

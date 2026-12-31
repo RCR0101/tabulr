@@ -91,6 +91,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
             ConstraintRow(
               label: 'Prefer classes in',
               child: AppDropdown<TimeOfDayPreference>(
+                isExpanded: true,
                 value: widget.controller.timeOfDayPreference,
                 items: const [
                   DropdownMenuItem(value: TimeOfDayPreference.none, child: Text('No preference')),
@@ -129,6 +130,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
             ConstraintRow(
               label: 'Preferred midsem',
               child: AppDropdown<TimeSlot?>(
+                isExpanded: true,
                 value: widget.controller.preferredMidsemSlot,
                 hint: const Text('Any', style: TextStyle(fontSize: 13)),
                 items: [
@@ -144,6 +146,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
             ConstraintRow(
               label: 'Preferred compre',
               child: AppDropdown<TimeSlot?>(
+                isExpanded: true,
                 value: widget.controller.preferredCompreSlot,
                 hint: const Text('Any', style: TextStyle(fontSize: 13)),
                 items: [
@@ -211,10 +214,11 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             const Text('Earliest and latest class', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-            const Spacer(),
             Text(
               isBounded
                   ? '${_slotClockLabel(start.round())} – ${_slotClockLabel(end.round())}'
@@ -286,10 +290,11 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Text('Days you want free', style: TextStyle(fontSize: 14)),
-                const Spacer(),
                 if (widget.controller.freeDayPreference.isNotEmpty)
                   TextButton(
                     onPressed: widget.controller.clearFreeDayPreference,

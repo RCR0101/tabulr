@@ -62,7 +62,12 @@ void main() {
     );
 
     expect(find.text('Best trade-off'), findsOneWidget);
-    expect(find.text('5 free days · 8 AM starts: 1'), findsOneWidget);
+    expect(find.text('8 AM, 1 day', findRichText: true), findsOneWidget);
+    // Sections wait to be asked for.
+    expect(find.textContaining('CS F111'), findsNothing);
+    await tester.tap(find.text('See 1 section'));
+    await tester.pump();
+    expect(find.text('CS F111 - L1'), findsOneWidget);
     expect(find.textContaining('relaxes light days'), findsOneWidget);
     // Descriptive name, no ordering prefix.
     expect(find.text('3-day week, light days'), findsOneWidget);
@@ -81,7 +86,7 @@ void main() {
       host(_sampleRanked(tier: 1, closeness: 0.82, weak: [RankAxis.lightLoad])),
     );
 
-    await tester.tap(find.text('5 free days · 8 AM starts: 1'));
+    await tester.tap(find.byTooltip('Why this rank?'));
     await tester.pumpAndSettle();
 
     expect(find.text('Why this rank?'), findsWidgets);
@@ -103,7 +108,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('5 free days · 8 AM starts: 1'));
+    await tester.tap(find.byTooltip('Why this rank?'));
     await tester.pumpAndSettle();
     expect(find.text('Keep free days'), findsOneWidget);
 

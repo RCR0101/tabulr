@@ -21,6 +21,7 @@ class WeekPrint extends StatelessWidget {
     this.candidates = const [],
     this.compareWith,
     this.comparisonPalette,
+    this.outlined = const [],
     this.tile = const Size(17, 11),
     this.dayLetters = false,
     this.semanticLabel,
@@ -35,6 +36,9 @@ class WeekPrint extends StatelessWidget {
   /// A second week on the same scale. Only changed sections keep their colour.
   final List<SelectedSection>? compareWith;
   final CoursePalette? comparisonPalette;
+
+  /// Drawn with a ring around them, to point out what changed.
+  final List<Section> outlined;
 
   /// One hour, with the gap around it.
   final Size tile;
@@ -159,6 +163,11 @@ class WeekPrint extends StatelessWidget {
             painter: _PrintPainter(
               tiles: tiles,
               freed: freed,
+              ringed: {
+                for (final s in outlined)
+                  for (final (day, h) in WeekShape.slotsOf(s)) (day.index, h),
+              },
+              ring: scheme.onSurface,
               ink: scheme.onSurfaceVariant,
               clash: scheme.error,
               onClash: scheme.onError,
@@ -214,6 +223,8 @@ class _PrintPainter extends CustomPainter {
     required this.tile,
     required this.free,
     required this.freed,
+    required this.ringed,
+    required this.ring,
     required this.ink,
     required this.clash,
     required this.onClash,
@@ -223,6 +234,8 @@ class _PrintPainter extends CustomPainter {
   final Size tile;
   final Color free;
   final Set<(int, int)> freed;
+  final Set<(int, int)> ringed;
+  final Color ring;
   final Color ink;
   final Color clash;
   final Color onClash;
@@ -240,6 +253,15 @@ class _PrintPainter extends CustomPainter {
         radius,
       );
       canvas.drawRRect(rect, Paint()..color = t.fill ?? free);
+      if (ringed.contains((t.day, t.start))) {
+        canvas.drawRRect(
+          rect.inflate(gap / 2),
+          Paint()
+            ..color = ring
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
+      }
       if (t.fill == null && freed.contains((t.day, t.start))) {
         canvas.save();
         canvas.clipRRect(rect);
@@ -273,6 +295,8 @@ class _PrintPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PrintPainter old) =>
       !setEquals(old.freed, freed) ||
+      !setEquals(old.ringed, ringed) ||
+      old.ring != ring ||
       old.ink != ink ||
       old.clash != clash ||
       old.onClash != onClash ||

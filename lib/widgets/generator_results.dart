@@ -43,15 +43,26 @@ extension _GeneratorResults on _TimetableGeneratorWidgetState {
               _buildRefineChips,
             ),
             _buildDiagnosis(),
+            _buildSharedCons(),
             Expanded(
-              child: ListView.builder(
-                itemCount: _ctrl.rankedTimetables.length,
-                itemBuilder: (context, index) {
-                  final ranked = _ctrl.rankedTimetables[index];
+              child: LayoutBuilder(builder: (context, box) {
+                final options = _ctrl.rankedTimetables;
+                final notes = describeOptions([
+                  for (final r in options) r.timetable,
+                ]);
+                // Side by side where there is room, so they can be compared.
+                final across =
+                    (box.maxWidth /
+                            (380 * MediaQuery.textScalerOf(context).scale(1)))
+                        .floor()
+                        .clamp(1, 3);
+                Widget card(int index) {
+                  final ranked = options[index];
                   return ValueListenableBuilder<Set<int>>(
                     valueListenable: _compareSelection,
                     builder: (context, selection, _) => GeneratedTimetableCard(
                       ranked: ranked,
+                      notes: notes[index],
                       title: 'Option ${index + 1}',
                       selectedForCompare: selection.contains(index),
                       onToggleCompare: () => _toggleCompare(index),
@@ -60,8 +71,28 @@ extension _GeneratorResults on _TimetableGeneratorWidgetState {
                       onProtectAxis: (axis) => _protectStrength(axis, ranked),
                     ),
                   );
-                },
-              ),
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  itemCount: (options.length / across).ceil(),
+                  itemBuilder: (context, row) => across == 1
+                      ? card(row)
+                      : IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < across; i++)
+                                Expanded(
+                                  child: row * across + i < options.length
+                                      ? card(row * across + i)
+                                      : const SizedBox.shrink(),
+                                ),
+                            ],
+                          ),
+                        ),
+                );
+              }),
             ),
           ],
         ),
@@ -97,6 +128,24 @@ extension _GeneratorResults on _TimetableGeneratorWidgetState {
               child: Text('• $n', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85))),
             )),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Said once here, so each card has only what sets it apart.
+  Widget _buildSharedCons() {
+    final cons = sharedCons([
+      for (final r in _ctrl.rankedTimetables) r.timetable,
+    ]);
+    if (cons.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          'In every option: ${cons.join('. ')}',
+          style: TextStyle(fontSize: 13, color: AppDesign.warning(context)),
         ),
       ),
     );

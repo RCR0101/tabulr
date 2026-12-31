@@ -44,6 +44,12 @@ class WeekShape {
   late final Set<DayOfWeek> noLunchDays =
       _where((h) => h.containsAll(ScheduleConstants.lunchHours)).toSet();
 
+  /// The first and last class hours of the week, on whichever day. Zero when
+  /// there are none.
+  late final int earliest = _all.isEmpty ? 0 : _all.reduce(min);
+  late final int latest = _all.isEmpty ? 0 : _all.reduce(max);
+  late final Set<int> _all = {for (final h in hours.values) ...h};
+
   /// Free hours between two classes, lunchtime included.
   Set<int> gapsOn(DayOfWeek day) {
     final h = hours[day]!;
@@ -104,11 +110,11 @@ class WeekShape {
   String spanOf(DayOfWeek day) {
     final h = hours[day]!;
     if (h.isEmpty) return 'free';
-    return '${_clock(h.reduce(min))} to ${_clock(h.reduce(max) + 1)}';
+    return '${clock(h.reduce(min))} to ${clock(h.reduce(max) + 1)}';
   }
 
   /// Slot 1 is 8 AM.
-  static String _clock(int slot) {
+  static String clock(int slot) {
     final hour = slot + 7;
     return '${(hour - 1) % 12 + 1} ${hour < 12 ? 'AM' : 'PM'}';
   }

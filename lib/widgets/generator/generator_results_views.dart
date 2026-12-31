@@ -29,7 +29,7 @@ class GenerateButton extends StatelessWidget {
       button: true,
       child: Container(
         width: double.infinity,
-        height: 56,
+        constraints: const BoxConstraints(minHeight: 56),
         decoration: BoxDecoration(
           borderRadius: AppDesign.cardBorderRadius(context),
           gradient: active
@@ -66,14 +66,15 @@ class GenerateButton extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(
+                    Flexible(child: Text(
                       'Generating…',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: theme.colorScheme.primary,
                       ),
-                    ),
+                    )),
                   ],
                 )
               : Row(
@@ -81,14 +82,15 @@ class GenerateButton extends StatelessWidget {
                   children: [
                     Icon(Icons.calendar_view_week_rounded, color: foreground, size: 20),
                     const SizedBox(width: 8),
-                    Text(
+                    Flexible(child: Text(
                       'Generate Timetables',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: foreground,
                       ),
-                    ),
+                    )),
                   ],
                 ),
         ),

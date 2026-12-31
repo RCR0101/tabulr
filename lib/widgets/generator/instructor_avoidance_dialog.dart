@@ -77,10 +77,26 @@ class _InstructorAvoidanceDialogState extends State<InstructorAvoidanceDialog> {
 
   Widget _chip(String key, String name) {
     final already = widget.currentlyAvoided.contains(name);
+    if (MediaQuery.sizeOf(context).width < 420) {
+      return CheckboxListTile(
+        value: already || _picked.contains(key),
+        onChanged: already ? null : (on) => setState(() {
+          if (on == true) {
+            _picked.add(key);
+          } else {
+            _picked.remove(key);
+          }
+        }),
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: EdgeInsets.zero,
+        title: Text(name),
+        subtitle: already ? const Text('Already avoided') : null,
+      );
+    }
     return FilterChip(
       label: Text(name),
       selected: already || _picked.contains(key),
-      tooltip: already ? 'Already avoided' : null,
+      tooltip: already ? '$name · Already avoided' : name,
       onSelected:
           already
               ? null

@@ -7,6 +7,7 @@ import '../utils/course_utils.dart';
 import '../models/timetable_constraints.dart';
 import '../services/core/timetable_generator.dart';
 import '../services/core/timetable_generator_controller.dart';
+import '../services/core/option_notes.dart';
 import '../services/core/timetable_ranker.dart';
 import '../services/core/clash_detector.dart';
 import '../services/ui/toast_service.dart';
@@ -93,6 +94,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       if (mounted) _generateTimetables();
     });
   }
+  bool _addToRequired = true;
   final _mandatorySearch = TextEditingController();
   final _optionalSearch = TextEditingController();
 
@@ -208,6 +210,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         children: [
           Expanded(
             child: SingleChildScrollView(
+              key: const PageStorageKey('generator-form'),
               padding: const EdgeInsets.only(bottom: 16),
               child: Column(
                 children: [
@@ -346,12 +349,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         child: _ctrl.rankedTimetables.isEmpty
             ? KeyedSubtree(
                 key: const ValueKey('results-empty'),
-                child: EmptyResults(
-                  isGenerating: _ctrl.isGenerating,
-                  result: _ctrl.rankingResult,
-                  relaxations: _ctrl.hardConstraintRelaxations,
-                  onRelax: _applyRelaxation,
-                ),
+                child: _watch(_ctrl.courses, _emptyResults),
               )
             : KeyedSubtree(
                 key: const ValueKey('results-list'),
@@ -360,6 +358,59 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       ),
     ),
   );
+
+  Widget _emptyResults() {
+    final c = _ctrl.buildConstraints();
+    if (_ctrl.isGenerating || _ctrl.rankingResult != null ||
+        (c.mandatoryCourses.isEmpty && c.optionalCourses.isEmpty)) {
+      return EmptyResults(
+                  isGenerating: _ctrl.isGenerating,
+                  result: _ctrl.rankingResult,
+                  relaxations: _ctrl.hardConstraintRelaxations,
+                  onRelax: _applyRelaxation,
+      );
+    }
+    return _watch(Listenable.merge([_ctrl.constraints, _ctrl.importance]), _readiness);
+  }
+
+  Widget _readiness() {
+    final c = _ctrl.buildConstraints();
+    final defaults = TimetableConstraints();
+    final preferences = [
+      if (c.maxHoursPerDay != defaults.maxHoursPerDay) 'Daily limit',
+      if (c.avoidTimes.isNotEmpty || c.avoidLabs.isNotEmpty) 'Avoided slots',
+      if (c.preferredInstructors.isNotEmpty || c.avoidedInstructors.isNotEmpty ||
+          c.instructorRankings.isNotEmpty) 'Instructors',
+      if (c.avoidBackToBackClasses) 'Breaks',
+      if (c.freeDayPreference.isNotEmpty) 'Free days',
+      if (c.minimizeGaps) 'Fewer gaps',
+      if (c.timeOfDayPreference != defaults.timeOfDayPreference ||
+          c.earliestStartSlot != null || c.latestEndSlot != null) 'Class times',
+      if (c.protectLunchBreak) 'Lunch',
+      if (c.preferredMidsemSlot != null || c.preferredCompreSlot != null) 'Exam times',
+      if (_ctrl.axisImportance.isNotEmpty) 'Custom ranking',
+    ];
+    final theme = Theme.of(context);
+    final unit = _ctrl.creditBasis.label;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.calendar_view_week_outlined, size: 38, color: theme.colorScheme.primary),
+          const SizedBox(height: 16),
+          Text(c.mandatoryCourses.isEmpty ? 'Choose a required course' : 'Ready to generate',
+            textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 12),
+          Text('${c.mandatoryCourses.length} required · ${_sumOn(c.mandatoryCourses).toStringAsFixed(1)} $unit'),
+          Text('${c.optionalCourses.length} optional · ${_sumOn(c.optionalCourses).toStringAsFixed(1)} $unit'),
+          const SizedBox(height: 12),
+          Text(preferences.isEmpty ? 'No extra preferences' : preferences.join(' · '),
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            textAlign: TextAlign.center),
+        ]),
+      ),
+    );
+  }
 
   /// Adds the student's CDCs to the mandatory list, moving any that were
   /// optional.
@@ -422,48 +473,51 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-      children: [
-        const Text('Count in:', style: TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(width: 10),
-        SegmentedButton<CreditBasis>(
-          segments: const [
-            ButtonSegment(value: CreditBasis.units, label: Text('Units')),
-            ButtonSegment(
-                value: CreditBasis.hours, label: Text('Credit hours')),
-          ],
-          selected: {_ctrl.creditBasis},
-          showSelectedIcon: false,
-          onSelectionChanged: (s) async {
-            final basis = s.first;
-            if (_ctrl.mandatoryCourses.isNotEmpty ||
-                _ctrl.optionalCourses.isNotEmpty) {
-              final ok = await AppDialog.confirm(
-                context: context,
-                title: 'Switch to ${basis.label}?',
-                message: 'The courses you have picked are counted in '
-                    '${_ctrl.creditBasis.label} and cannot be part of a '
-                    '${basis.label} timetable, so they will be cleared.',
-                confirmLabel: 'Switch',
-              );
-              if (!ok || !mounted) return;
-            }
-            setState(() => _ctrl.setCreditBasis(basis));
-          },
-          style: const ButtonStyle(visualDensity: VisualDensity.compact),
-        ),
-      ],
-    ));
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Text('Count in', style: TextStyle(fontWeight: FontWeight.bold)),
+          SegmentedButton<CreditBasis>(
+            segments: const [
+              ButtonSegment(value: CreditBasis.units, label: Text('Units')),
+              ButtonSegment(
+                  value: CreditBasis.hours, label: Text('Credit hours')),
+            ],
+            selected: {_ctrl.creditBasis},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) async {
+              final basis = s.first;
+              if (_ctrl.mandatoryCourses.isNotEmpty ||
+                  _ctrl.optionalCourses.isNotEmpty) {
+                final ok = await AppDialog.confirm(
+                  context: context,
+                  title: 'Switch to ${basis.label}?',
+                  message: 'Switching from ${_ctrl.creditBasis.label} clears your '
+                      'required and optional courses in the generator.',
+                  confirmLabel: 'Switch',
+                );
+                if (!ok || !mounted) return;
+              }
+              setState(() => _ctrl.setCreditBasis(basis));
+            },
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          ),
+        ],
+      ),
+    );
   }
 
-  Widget _buildCourseSelection() {
-    double sumOn(List<String> codes) => codes.fold(0.0, (sum, code) {
+  double _sumOn(List<String> codes) => codes.fold(0.0, (sum, code) {
       final c = widget.availableCourses.firstWhere((c) => c.courseCode == code,
         orElse: () => Course(courseCode: code, courseTitle: '', lectureCredits: 0, practicalCredits: 0, totalCredits: 0, sections: []));
       return sum + (c.variantOn(_ctrl.creditBasis)?.amount ?? 0);
     });
-    final mandatoryCredits = sumOn(_ctrl.mandatoryCourses);
-    final optionalCredits = sumOn(_ctrl.optionalCourses);
+  Widget _buildCourseSelection() {
+    final singleSearch = ResponsiveService.isMobile(context) || ResponsiveService.isTablet(context);
+    final mandatoryCredits = _sumOn(_ctrl.mandatoryCourses);
+    final optionalCredits = _sumOn(_ctrl.optionalCourses);
     final unit = _ctrl.creditBasis == CreditBasis.hours ? 'credit hours' : 'units';
 
     return Column(
@@ -480,9 +534,36 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           margin: const EdgeInsets.fromLTRB(0, 0, 0, 12),
         ),
         _buildBasisToggle(),
+        if (singleSearch) ...[
+          Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            const Text('Add to'),
+            for (final required in [true, false])
+              ChoiceChip(
+                label: Text(required ? 'Must take' : 'Optional'),
+                selected: required == _addToRequired,
+                onSelected: (_) => setState(() => _addToRequired = required),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          _buildCourseSearchField(
+            targetList: _addToRequired ? _ctrl.mandatoryCourses : _ctrl.optionalCourses,
+            otherList: _addToRequired ? _ctrl.optionalCourses : _ctrl.mandatoryCourses,
+            search: _mandatorySearch,
+            // TypeAhead keeps the selection listener until the field is
+            // disposed. Resolve the current destination when a result is tapped.
+            onPick: (code) {
+              if (_addToRequired) {
+                _ctrl.addMandatoryCourse(code);
+              } else {
+                _ctrl.addOptionalCourse(code);
+              }
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
         _courseListHeader(
           mandatory: true,
-          title: 'Must take',
+          title: singleSearch ? 'Must take (${_ctrl.mandatoryCourses.length})' : 'Must take',
           amount: '${mandatoryCredits.toStringAsFixed(1)} $unit',
           hint: 'In every timetable you get',
           actions: [
@@ -505,7 +586,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           ],
         ),
         const SizedBox(height: 8),
-        _buildCourseSearchField(
+        if (!singleSearch) _buildCourseSearchField(
           targetList: _ctrl.mandatoryCourses,
           otherList: _ctrl.optionalCourses,
           search: _mandatorySearch,
@@ -520,7 +601,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         const SizedBox(height: 16),
         _courseListHeader(
           mandatory: false,
-          title: 'Optional',
+          title: singleSearch ? 'Optional (${_ctrl.optionalCourses.length})' : 'Optional',
           amount: '${optionalCredits.toStringAsFixed(1)} $unit',
           hint: 'Added when they fit your week and unit limit',
           actions: [
@@ -533,7 +614,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           ],
         ),
         const SizedBox(height: 8),
-        _buildCourseSearchField(
+        if (!singleSearch) _buildCourseSearchField(
           targetList: _ctrl.optionalCourses,
           otherList: _ctrl.mandatoryCourses,
           search: _optionalSearch,
@@ -588,11 +669,10 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       children: [
         Row(
           children: [
-            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(amount, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
-            ),
+            Expanded(child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              Text(amount, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+            ])),
             _buildClearAllButton(mandatory: mandatory),
           ],
         ),
@@ -612,7 +692,24 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     return TextButton.icon(
       onPressed: list.isEmpty
           ? null
-          : () => setState(() => _ctrl.clearCourses(mandatory: mandatory)),
+          : () {
+              final basis = _ctrl.creditBasis;
+              _ctrl.clearCourses(mandatory: mandatory);
+              ToastService.showInfo(
+                mandatory ? 'Required courses cleared' : 'Optional courses cleared',
+                actionLabel: 'Undo',
+                onAction: () {
+                  if (!mounted || _ctrl.creditBasis != basis) return;
+                  for (final code in list) {
+                    if (mandatory && !_ctrl.optionalCourses.contains(code)) {
+                      _ctrl.addMandatoryCourse(code);
+                    } else if (!mandatory) {
+                      _ctrl.addOptionalCourse(code);
+                    }
+                  }
+                },
+              );
+            },
       icon: const Icon(Icons.clear_all, size: 18),
       label: const Text('Clear'),
       style: AppButtonStyles.compact,

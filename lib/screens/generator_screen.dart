@@ -240,6 +240,7 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: Theme.of(context).colorScheme.onSurface),
           onPressed: () => Navigator.pop(context),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         ),
         actions: [PageInfoHelper.infoButton(context, PageInfoHelper.generator)],
       ),
