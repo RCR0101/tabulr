@@ -325,7 +325,8 @@ void main() {
           .widget<WorkspaceNavigationScope>(
             find.byType(WorkspaceNavigationScope),
           )
-          .tabVisibility,
+          .tabVisibility
+          .value,
       lessThan(1),
     );
     expect(transitionHeight, lessThan(expandedHeight));
@@ -343,6 +344,63 @@ void main() {
       closeTo(expandedHeight, 0.1),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hiding the phone tabs does not build the page again', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final workspace = AppWorkspaces.of(AppWorkspace.degree);
+    var builds = 0;
+
+    Future<double> height({required double page}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceFrame(
+            key: ValueKey(page),
+            workspace: workspace,
+            workspaces: AppWorkspaces.all,
+            entries: workspace.entries,
+            selectedId: 'minors',
+            onWorkspaceSelected: (_) {},
+            onEntrySelected: (_) {},
+            onSearch: () {},
+            onTheme: () {},
+            collapsed: false,
+            onToggleCollapse: () {},
+            child: Builder(
+              builder: (context) {
+                builds++;
+                return Scaffold(
+                  appBar: AppDesign.appBar(context, title: 'Page'),
+                  body: ListView(
+                    key: const ValueKey('page'),
+                    children: [Container(height: page, color: Colors.white)],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      builds = 0;
+      await tester.drag(
+        find.byKey(const ValueKey('page')),
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      return tester.getSize(find.byType(AppBar)).height;
+    }
+
+    expect(await height(page: 3000), closeTo(56, 0.1));
+    expect(builds, 0);
+    // Barely taller than the screen: it would stop scrolling without the strip.
+    expect(await height(page: 760), greaterThan(90));
+    expect(builds, 0);
   });
 
   testWidgets('mobile workspace tabs yield their space to the keyboard', (

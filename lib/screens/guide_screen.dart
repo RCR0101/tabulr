@@ -120,6 +120,8 @@ class _GuideScreenState extends State<GuideScreen> {
 
   void _syncCurrent() {
     if (!mounted || _isNavigating) return;
+    // Only the list beside the page shows where you are.
+    if (MediaQuery.sizeOf(context).width < _railBreakpoint) return;
     String? top;
     double best = double.infinity;
     for (final entry in _keys.entries) {
@@ -331,31 +333,28 @@ class _GuideScreenState extends State<GuideScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: AppTappable(
-      borderRadius: radius,
-      onTap: () => _jumpTo(topic.anchor),
-      child: Container(
-        key: ValueKey('guide-rail-${topic.anchor}'),
-        padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-        decoration: BoxDecoration(
-          color:
-              selected
-                  ? scheme.primary
-                  : Colors.transparent,
-          borderRadius: radius,
-        ),
-        child: Text(
-          topic.title,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.3,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color:
-                selected
-                    ? scheme.onPrimary
-                    : scheme.onSurface.withValues(alpha: 0.75),
+        borderRadius: radius,
+        onTap: () => _jumpTo(topic.anchor),
+        child: Container(
+          key: ValueKey('guide-rail-${topic.anchor}'),
+          padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+          decoration: BoxDecoration(
+            color: selected ? scheme.primary : Colors.transparent,
+            borderRadius: radius,
+          ),
+          child: Text(
+            topic.title,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.3,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color:
+                  selected
+                      ? scheme.onPrimary
+                      : scheme.onSurface.withValues(alpha: 0.75),
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -392,10 +391,11 @@ class _GuideScreenState extends State<GuideScreen> {
                       child: ActionChip(
                         avatar: Icon(section.icon, size: 15),
                         label: Text(section.title),
-                        onPressed: () => _jumpTo(
-                          section.topics.first.anchor,
-                          section: section,
-                        ),
+                        onPressed:
+                            () => _jumpTo(
+                              section.topics.first.anchor,
+                              section: section,
+                            ),
                       ),
                     ),
                 ],
@@ -471,12 +471,23 @@ class _GuideScreenState extends State<GuideScreen> {
         valueListenable: _topicReady[topic.anchor]!,
         builder:
             (context, ready, _) =>
-                ready ? _topicContent(context, topic) : const SizedBox.shrink(),
+                ready
+                    // Drawn once, then only moved as the page scrolls.
+                    ? RepaintBoundary(child: _topicContent(context, topic))
+                    : const SizedBox.shrink(),
       ),
     );
   }
 
   Widget _topicContent(BuildContext context, GuideTopic topic) {
+    final phoneEditor =
+        topic.anchor == 'the-editor' &&
+        _query.isEmpty &&
+        MediaQuery.sizeOf(context).width < 600;
+    final reference = <Widget>[
+      for (final (i, step) in topic.steps.indexed) _step(context, i + 1, step),
+      if (topic.pageInfo != null) _features(context, topic.pageInfo!),
+    ];
     final scheme = Theme.of(context).colorScheme;
     return TabulrSurface(
       level: TabulrSurfaceLevel.panel,
@@ -515,21 +526,43 @@ class _GuideScreenState extends State<GuideScreen> {
             ],
           ),
           const SizedBox(height: AppDesign.spacingSm + 2),
-          Text(
-            topic.lead,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              height: 1.55,
-              color: scheme.onSurface.withValues(alpha: 0.85),
+          if (phoneEditor) ...[
+            _step(
+              context,
+              1,
+              'Open courses from the bottom bar. Search Catalog and add a course to My Plan.',
             ),
-          ),
-          if (topic.steps.isNotEmpty) ...[
+            _step(
+              context,
+              2,
+              'Tap a free hour to find sections that fit, or press a class to see alternatives.',
+            ),
+            _step(
+              context,
+              3,
+              'Save the week from the bottom bar. Use Register when you’re ready to track sections.',
+            ),
+            ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+              title: const Text('All controls and keyboard shortcuts'),
+              children: [
+                Text(topic.lead),
+                const SizedBox(height: 12),
+                ...reference,
+              ],
+            ),
+          ] else ...[
+            Text(
+              topic.lead,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                height: 1.55,
+                color: scheme.onSurface.withValues(alpha: 0.85),
+              ),
+            ),
             const SizedBox(height: AppDesign.spacingMd),
-            for (final (i, step) in topic.steps.indexed)
-              _step(context, i + 1, step),
+            ...reference,
           ],
-          if (topic.pageInfo != null) _features(context, topic.pageInfo!),
-          for (final visual in topic.visuals)
-            GuideVisualFrame(visual: visual),
+          for (final visual in topic.visuals) GuideVisualFrame(visual: visual),
         ],
       ),
     );
@@ -648,9 +681,10 @@ class _GuideScreenState extends State<GuideScreen> {
     return EmptyStateWidget(
       icon: Icons.search_off,
       title: 'Nothing matches "$_query"',
-      subtitle: widget.sections == null
-          ? 'Try a different word: "clash", "share", "minor", "seat".'
-          : 'Try a different word.',
+      subtitle:
+          widget.sections == null
+              ? 'Try a different word: "clash", "share", "minor", "seat".'
+              : 'Try a different word.',
       actionLabel: 'Clear search',
       actionIcon: Icons.close,
       onAction:

@@ -17,6 +17,32 @@ const double _pageInset = 20;
 /// Navigation chrome shared by every workspace, with feature bodies kept lazy
 /// by the shell. No nested Navigator: editor leave guards stay on the root.
 class WorkspaceFrame extends StatefulWidget {
+  /// iPhones and iPads have no install prompt a page can open.
+  static void showAppleInstall(BuildContext context) {
+    AppDialog.adaptive<void>(
+      context: context,
+      title: 'Install Tabulr',
+      icon: Icons.install_mobile_rounded,
+      content: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: Icon(Icons.ios_share_rounded),
+            title: Text("Tap Share in your browser's toolbar"),
+          ),
+          ListTile(
+            leading: Icon(Icons.add_box_outlined),
+            title: Text('Choose Add to Home Screen'),
+          ),
+          ListTile(
+            leading: Icon(Icons.login_rounded),
+            title: Text('Open it from there and sign in once more'),
+          ),
+        ],
+      ),
+    );
+  }
+
   const WorkspaceFrame({
     super.key,
     required this.workspace,
@@ -53,8 +79,12 @@ class WorkspaceFrame extends StatefulWidget {
 }
 
 class _WorkspaceFrameState extends State<WorkspaceFrame>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   bool _tabsVisible = true;
+
+  /// How much of the phone's tab strip shows. Only app bars listen to it, so
+  /// hiding the strip does not rebuild the pages.
+  late final AnimationController _tabs;
   final HeaderActions _headerActions = HeaderActions();
   late final AnimationController _switchController;
   late final Animation<double> _switchFade;
@@ -64,6 +94,11 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
   @override
   void initState() {
     super.initState();
+    _tabs = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+      value: 1,
+    );
     _switchController = AnimationController(
       vsync: this,
       duration: AppDesign.motionFast,
@@ -74,6 +109,22 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
       curve: AppDesign.curveStandard,
     );
     _switchFade = Tween<double>(begin: 0.84, end: 1.0).animate(_switchCurve);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _moveTabs(); // the keyboard takes the strip's space
+  }
+
+  void _moveTabs() {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final double target = keyboard || !_tabsVisible ? 0 : 1;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _tabs.value = target;
+    } else {
+      _tabs.animateTo(target, curve: Curves.easeOutCubic);
+    }
   }
 
   @override
@@ -115,22 +166,32 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
   @override
   void dispose() {
     _headerActions.dispose();
+    _tabs.dispose();
     _switchCurve.dispose();
     _switchController.dispose();
     super.dispose();
   }
 
   void _showTabs() {
-    if (!_tabsVisible && mounted) setState(() => _tabsVisible = true);
+    if (_tabsVisible || !mounted) return;
+    _tabsVisible = true;
+    _moveTabs();
   }
 
   void _hideTabs() {
-    if (_tabsVisible && mounted) setState(() => _tabsVisible = false);
+    if (!_tabsVisible || !mounted) return;
+    _tabsVisible = false;
+    _moveTabs();
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
-    if (notification.metrics.pixels <= 8) {
+    // A page that would stop scrolling once the strip gave up its space keeps
+    // it: hiding and showing it would chase each other.
+    if (notification.metrics.pixels <= 8 ||
+        (_tabsVisible &&
+            notification.metrics.maxScrollExtent <
+                WorkspaceTabs.preferredHeight * 2)) {
       _showTabs();
     } else if (notification is ScrollUpdateNotification &&
         notification.scrollDelta != null) {
@@ -150,32 +211,6 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
       }
     }
     return false;
-  }
-
-  /// iPhones and iPads have no install prompt a page can open.
-  void _showAppleInstall() {
-    AppDialog.adaptive<void>(
-      context: context,
-      title: 'Install Tabulr',
-      icon: Icons.install_mobile_rounded,
-      content: const Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: Icon(Icons.ios_share_rounded),
-            title: Text("Tap Share in your browser's toolbar"),
-          ),
-          ListTile(
-            leading: Icon(Icons.add_box_outlined),
-            title: Text('Choose Add to Home Screen'),
-          ),
-          ListTile(
-            leading: Icon(Icons.login_rounded),
-            title: Text('Open it from there and sign in once more'),
-          ),
-        ],
-      ),
-    );
   }
 
   WorkspaceInfo _shown(bool mobile) =>
@@ -223,7 +258,7 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
                         subtitle: const Text('Opens full screen, from your home screen'),
                         onTap: () {
                           Navigator.pop(ctx);
-                          how == 'prompt' ? installTabulr() : _showAppleInstall();
+                          how == 'prompt' ? installTabulr() : WorkspaceFrame.showAppleInstall(context);
                         },
                       ),
                     ListTile(
@@ -366,7 +401,6 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
         ),
       ],
     );
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final shell = Scaffold(
       body:
           mobile
@@ -411,27 +445,17 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
               )
               : null,
     );
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: keyboardVisible || !_tabsVisible ? 0 : 1),
-      duration:
-          MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
+    return WorkspaceNavigationScope(
+      mobile: mobile,
+      label: workspace.label,
+      entries: entries,
+      selectedId: widget.selectedId,
+      onEntrySelected: widget.onEntrySelected,
+      onSearch: widget.onSearch,
+      account: widget.account,
+      headerActions: mobile ? null : _headerActions,
+      tabVisibility: _tabs,
       child: shell,
-      builder:
-          (context, tabVisibility, child) => WorkspaceNavigationScope(
-            mobile: mobile,
-            label: workspace.label,
-            entries: entries,
-            selectedId: widget.selectedId,
-            onEntrySelected: widget.onEntrySelected,
-            onSearch: widget.onSearch,
-            account: widget.account,
-            headerActions: mobile ? null : _headerActions,
-            tabVisibility: tabVisibility,
-            child: child!,
-          ),
     );
   }
 }
@@ -472,7 +496,8 @@ class _WorkspaceDock extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: AppDesign.navBarHeight,
+            height: AppDesign.navBarHeight +
+                (MediaQuery.textScalerOf(context).scale(16) - 16).clamp(0.0, double.infinity),
             child: TileRow(
               selected: selectedIndex,
               color: items[selectedIndex].$3,

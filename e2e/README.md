@@ -122,6 +122,19 @@ waits between two pictures, in about a minute. 17 ms is perfect; over 34 ms can 
 npx playwright test -c playwright.profile.config.ts smooth
 ```
 
+`profile/scroll.spec.ts` scrolls every page, and what opens from them (pop-ups, side panels, admin
+tools, generator results), on a laptop and a phone with a processor slowed `SLOWER` times (4 unless
+set). It prints how many pictures came late and the longest wait.
+
+```sh
+npx playwright test -c playwright.profile.config.ts scroll.spec                      # everything, about 25 minutes
+npx playwright test -c playwright.profile.config.ts scroll.spec -g "past papers"     # one place
+```
+
+`PICTURES=1` saves what was scrolled in `test-results/scroll`: look, as a tap that missed measures the
+page behind. `CPU=<folder>` saves a CPU profile of each. If a page is slow only on the way down on a
+phone, look at what rebuilds as the tab strip hides.
+
 ### Firebase reads and writes
 
 `profile/firebase.spec.ts` opens every page twice, then edits and saves a

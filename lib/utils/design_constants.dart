@@ -1,5 +1,6 @@
 import 'dart:math' show min;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../services/ui/responsive_service.dart';
@@ -236,7 +237,7 @@ class AppDesign {
   /// Builds the app's standard [AppBar]. Pass [title] for a plain text title,
   /// or [titleWidget] for a custom title (e.g. [appLogo] or [iconTitle]).
   /// Both may be omitted for a title-less app bar.
-  static AppBar appBar(
+  static PreferredSizeWidget appBar(
     BuildContext context, {
     String? title,
     Widget? titleWidget,
@@ -262,7 +263,10 @@ class AppDesign {
       if (!workspace.mobile) {
         shownTitle = null;
       } else if (workspace.entries.length > 1) {
-        shownTitle = Text(workspace.label);
+        shownTitle = FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(workspace.label),
+        );
       }
     }
     final allActions = [
@@ -275,7 +279,7 @@ class AppDesign {
         shownTitle == null && allActions.isNotEmpty
             ? workspace?.headerActions
             : null;
-    return AppBar(
+    AppBar bar(PreferredSizeWidget? bottom) => AppBar(
       flexibleSpace:
           headerSlot == null
               ? null
@@ -295,7 +299,12 @@ class AppDesign {
       surfaceTintColor: Colors.transparent,
       leading: leading,
       actions: headerSlot == null ? allActions : null,
-      bottom: workspace?.combineAppBarBottom(bottom) ?? bottom,
+      bottom: bottom,
+    );
+    if (workspace == null || !workspace.hasTabs) return bar(bottom);
+    return _TabStripAppBar(
+      shown: workspace.tabVisibility,
+      barAt: (shown) => bar(workspace.combineAppBarBottom(bottom, shown)),
     );
   }
 
@@ -450,4 +459,28 @@ class _IconTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => child;
+}
+
+/// An app bar whose tab strip slides away. It takes its own height, so the page
+/// below only moves up and is not built again.
+class _TabStripAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const _TabStripAppBar({required this.shown, required this.barAt});
+
+  final ValueListenable<double> shown;
+  final AppBar Function(double shown) barAt;
+
+  @override
+  Size get preferredSize => barAt(1).preferredSize;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+    valueListenable: shown,
+    builder: (context, shown, _) {
+      final bar = barAt(shown);
+      return SizedBox(
+        height: bar.preferredSize.height + MediaQuery.paddingOf(context).top,
+        child: bar,
+      );
+    },
+  );
 }

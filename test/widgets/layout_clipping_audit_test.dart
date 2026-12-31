@@ -127,7 +127,7 @@ void main() {
           selectedId: calendar.entries.last.id,
           onEntrySelected: (_) {},
           onSearch: () {},
-          tabVisibility: 1,
+          tabVisibility: const AlwaysStoppedAnimation(1),
           child: const CourseAnnouncementsScreen(),
         ),
       ),

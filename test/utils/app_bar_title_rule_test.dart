@@ -24,7 +24,7 @@ void main() {
           selectedId: info.entries.first.id,
           onEntrySelected: (_) {},
           onSearch: () {},
-          tabVisibility: 1,
+          tabVisibility: const AlwaysStoppedAnimation(1),
           child: Builder(
             builder:
                 (context) => Scaffold(

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app_workspaces.dart';
@@ -38,41 +39,45 @@ class WorkspaceNavigationScope extends InheritedWidget {
   /// Where a desktop page puts app bar actions that have no title to sit
   /// beside, so they join the frame's header instead of taking a row.
   final HeaderActions? headerActions;
-  final double tabVisibility;
+
+  /// How much of the tab strip shows, 0 to 1. App bars listen to it themselves:
+  /// a page rebuilt for each frame of it stutters.
+  final ValueListenable<double> tabVisibility;
 
   static WorkspaceNavigationScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WorkspaceNavigationScope>();
 
-  PreferredSizeWidget? combineAppBarBottom(PreferredSizeWidget? pageBottom) {
-    final workspaceBottom =
-        mobile && entries.length > 1
-            ? PreferredSize(
-              preferredSize: Size.fromHeight(
-                WorkspaceTabs.preferredHeight * tabVisibility,
-              ),
-              child: ClipRect(
-                child: Align(
-                  heightFactor: tabVisibility,
-                  // Start, not centre: the strip lines up with the page title.
-                  alignment: AlignmentDirectional.bottomStart,
-                  child: WorkspaceTabs(
-                    entries: entries,
-                    selectedId: selectedId,
-                    onSelected: onEntrySelected,
-                  ),
-                ),
-              ),
-            )
-            : null;
-    if (workspaceBottom == null) return pageBottom;
-    if (pageBottom == null) return workspaceBottom;
+  /// Whether a phone app bar carries the tab strip.
+  bool get hasTabs => mobile && entries.length > 1;
+
+  /// The tab strip over the page's own [pageBottom], [shown] of the way out.
+  PreferredSizeWidget combineAppBarBottom(
+    PreferredSizeWidget? pageBottom,
+    double shown,
+  ) {
+    final tabs = PreferredSize(
+      preferredSize: Size.fromHeight(WorkspaceTabs.preferredHeight * shown),
+      child: ClipRect(
+        child: Align(
+          heightFactor: shown,
+          // Start, not centre: the strip lines up with the page title.
+          alignment: AlignmentDirectional.bottomStart,
+          child: WorkspaceTabs(
+            entries: entries,
+            selectedId: selectedId,
+            onSelected: onEntrySelected,
+          ),
+        ),
+      ),
+    );
+    if (pageBottom == null) return tabs;
     return PreferredSize(
       preferredSize: Size.fromHeight(
-        workspaceBottom.preferredSize.height + pageBottom.preferredSize.height,
+        tabs.preferredSize.height + pageBottom.preferredSize.height,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [workspaceBottom, pageBottom],
+        children: [tabs, pageBottom],
       ),
     );
   }
