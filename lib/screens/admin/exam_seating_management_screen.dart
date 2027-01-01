@@ -1,3 +1,4 @@
+import '../../utils/datetime_utils.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/admin/admin_field_pair.dart';
 import 'campus_search_state.dart';
@@ -50,6 +51,7 @@ class _ExamSeatingManagementScreenState
 
     await AppDialog.open<void>(
       context: context,
+      dismissible: false,
       builder:
           (_) => StatefulBuilder(
             builder: (ctx, setDialogState) {
@@ -271,6 +273,11 @@ class _ExamSeatingManagementScreenState
                                 ToastService.showError('Course code required');
                                 return;
                               }
+                              final date = dateCtrl.text.trim();
+                              if (date.isNotEmpty && parseExamDate(date) == null) {
+                                ToastService.showError('Exam date isn’t a date. Try 07/05/2026');
+                                return;
+                              }
                               setDialogState(() => saving = true);
                               try {
                                 final docId =
@@ -278,7 +285,7 @@ class _ExamSeatingManagementScreenState
                                         ? code.replaceAll(RegExp(r'\s+'), '_')
                                         : existing['docId'];
                                 await _crud.saveExamSeating(campusId, docId, {
-                                  'exam_date': dateCtrl.text.trim(),
+                                  'exam_date': date,
                                   'rooms': rooms,
                                 });
                                 ToastService.showSuccess('Saved');

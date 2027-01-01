@@ -58,6 +58,7 @@ class _ProfessorManagementScreenState extends CampusSearchState<ProfessorManagem
 
     await AppDialog.open<void>(
       context: context,
+      dismissible: false,
       builder: (_) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final scheme = Theme.of(ctx).colorScheme;
@@ -206,6 +207,10 @@ class _ProfessorManagementScreenState extends CampusSearchState<ProfessorManagem
                                     data['schedule'] = [];
                                   }
                                   final email = emailCtrl.text.trim();
+                                  if (email.isNotEmpty && !RegExp(r'^\S+@\S+\.\S+$').hasMatch(email)) {
+                                    ToastService.showError('That email address isn’t complete');
+                                    return;
+                                  }
                                   final contact = contactCtrl.text.trim();
                                   data['email'] = email.isEmpty ? null : email;
                                   data['contact'] =

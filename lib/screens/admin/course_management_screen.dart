@@ -528,6 +528,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
 
     await AppDialog.open<void>(
       context: context,
+      dismissible: false,
       builder: (_) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final scheme = Theme.of(ctx).colorScheme;

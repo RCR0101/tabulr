@@ -1,3 +1,4 @@
+import '../../utils/error_messages.dart';
 import '../common/hover_nudge.dart';
 import 'package:flutter/material.dart';
 
@@ -44,7 +45,7 @@ class _DataFreshnessPanelState extends State<DataFreshnessPanel> {
             : '${added.length} new. See Upstream changes',
       );
     } catch (e) {
-      ToastService.showError('Check failed: $e');
+      ToastService.showError('Check failed. ${getUserFriendlyError('$e')}');
     } finally {
       if (mounted) setState(() => _checking = false);
     }
