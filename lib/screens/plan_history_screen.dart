@@ -100,12 +100,13 @@ class _History extends State<PlanHistoryScreen> {
     }
   }
 
-  Future<void> copy(Timetable source) async {
+  Future<void> copy(PlanVersion row) async {
+    final source = row.week;
     if (busy) return;
     setState(()=>busy=true);
     try {
-      await TimetableService().duplicateTimetable(source,'${source.name} (Recovered)');
-      ToastService.showSuccess('Recovered as a separate timetable');
+      await TimetableService().duplicateTimetable(source,'${source.name} (${row.name})');
+      ToastService.showSuccess('Saved as “${source.name} (${row.name})”');
       if(mounted) Navigator.pop(context);
     } catch(e) {
       ToastService.showError('Could not recover a copy. Try again.');
@@ -120,7 +121,8 @@ class _History extends State<PlanHistoryScreen> {
     final tt = week!;
     if (tt.id != saved.id || tt.campus != saved.campus || tt.term != saved.term ||
         tt.projectCount != saved.projectCount) {
-      ToastService.showInfo('Recover as a copy to keep the original term and projects.');
+      ToastService.showInfo('This version is from another term or has other projects, so it can’t replace this week.',
+          actionLabel: 'Save as new', onAction: () => copy(row));
       return;
     }
     final selected = <SelectedSection>[];
@@ -128,7 +130,8 @@ class _History extends State<PlanHistoryScreen> {
       final c = tt.availableCourses.where((c)=>c.courseCode==item.courseCode).firstOrNull;
       final s = c?.sections.where((s)=>s.sectionId==item.sectionId).firstOrNull;
       if(s==null) {
-        ToastService.showInfo('${item.courseCode} ${item.sectionId} is unavailable. Recover a separate copy.');
+        ToastService.showInfo('${item.courseCode} ${item.sectionId} is no longer offered, so this version can’t be restored.',
+            actionLabel: 'Save as new', onAction: () => copy(row));
         return;
       }
       selected.add(SelectedSection(courseCode:item.courseCode, sectionId:item.sectionId, section:s, comCode:item.comCode));
@@ -218,7 +221,7 @@ class _History extends State<PlanHistoryScreen> {
       ),
     );
     if (take != true || !mounted) return;
-    now == null ? await copy(row.week) : await restore(row);
+    now == null ? await copy(row) : await restore(row);
   }
 
   @override
@@ -461,7 +464,7 @@ class _History extends State<PlanHistoryScreen> {
             child: const Text('View'),
           ),
           FilledButton.tonal(
-            onPressed: busy ? null : () => week == null ? copy(row.week) : restore(row),
+            onPressed: busy ? null : () => week == null ? copy(row) : restore(row),
             child: Text(week == null ? 'Recover' : 'Restore'),
           ),
           if (week != null) PopupMenuButton<VoidCallback>(
@@ -471,7 +474,7 @@ class _History extends State<PlanHistoryScreen> {
             onSelected: (act) => act(),
             itemBuilder: (_) => [
               AppMenuChoice(
-                value: () => copy(row.week),
+                value: () => copy(row),
                 label: 'Save as a new timetable',
                 icon: Icons.copy_rounded,
                 selected: false,

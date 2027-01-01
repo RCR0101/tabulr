@@ -73,9 +73,7 @@ class PlanVersion {
     Map<(String, SectionType), Set<String>> ids(Timetable timetable) {
       final grouped = <(String, SectionType), Set<String>>{};
       for (final s in timetable.selectedSections) {
-        (grouped[(s.courseCode, s.section.type)] ??= {}).add(
-          '${s.sectionId}${s.comCode == null ? "" : " · COM ${s.comCode}"}',
-        );
+        (grouped[(s.courseCode, s.section.type)] ??= {}).add(s.sectionId);
       }
       return grouped;
     }
