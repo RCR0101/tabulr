@@ -1,5 +1,6 @@
 import 'services/core/plan_journal.dart';
 import 'services/data/student_plan_sync.dart';
+import 'widgets/common/app_toast.dart';
 import 'widgets/common/on_screen_focus.dart';
 import 'widgets/timetable/course_colour_scope.dart';
 import 'dart:async';
@@ -350,6 +351,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
     if (mounted && epoch == _epoch && !PageLeaveWarningService().hasUnsavedChanges) {
       setState(() => _epoch++);
     }
+  }
+
+  /// Here rather than in the signed-in app, or guests are never told anything.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    AppToast.init(context);
   }
 
   @override

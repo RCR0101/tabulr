@@ -4,7 +4,6 @@ import '../services/data/auth_service.dart';
 import '../services/data/cgpa_service.dart';
 import '../services/data/profile_service.dart';
 import '../services/ui/toast_service.dart';
-import 'common/app_toast.dart';
 import 'tutorial_service.dart';
 import '../screens/timetables_screen.dart';
 import '../screens/calendar_screen.dart' deferred as calendar_screen;
@@ -315,14 +314,6 @@ class _AppShellState extends State<AppShell> {
           : null,
       onSignOut: _signOut,
     );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) AppToast.init(context);
-    });
   }
 
   Widget _screenFor(DrawerScreen screen) {
