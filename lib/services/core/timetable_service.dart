@@ -668,7 +668,24 @@ class TimetableService {
         SectionType.T => 'tutorial',
         SectionType.P => 'lab',
       }} picked',
+    for (final s in goneSections(selectedSections, availableCourses))
+      '${s.courseCode} ${s.sectionId} is no longer offered',
   ];
+
+  /// Sections picked from a course that still runs, but without them.
+  static Iterable<SelectedSection> goneSections(
+    List<SelectedSection> selected,
+    List<Course> courses,
+  ) {
+    final byCode = {for (final c in courses) c.courseCode: c};
+    return selected.where(
+      (s) =>
+          byCode[s.courseCode]?.sections.every(
+            (o) => o.sectionId != s.sectionId,
+          ) ??
+          false,
+    );
+  }
 
   /// The kinds of class each chosen course has and [selected] doesn't.
   static List<({Course course, SectionType type})> missingParts(

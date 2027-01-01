@@ -1035,7 +1035,9 @@ void main() {
           tester.getRect(find.byKey(const ValueKey('block-MATH F211-L1-2'))),
           tester.getRect(find.byKey(const ValueKey('block-CS F211-L1-3'))),
           for (var i = 2; i <= 11; i++)
-            tester.getRect(find.byKey(ValueKey('ghost-L$i-DayOfWeek.M-2'))),
+            if (find.byKey(ValueKey('ghost-L$i-DayOfWeek.M-2')) case final tile
+                when tile.evaluate().isNotEmpty)
+              tester.getRect(tile),
         ];
         for (var i = 0; i < rects.length; i++) {
           for (var j = i + 1; j < rects.length; j++) {

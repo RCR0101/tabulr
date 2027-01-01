@@ -7,8 +7,8 @@ import 'common/app_dialog.dart';
 import 'common/app_button.dart';
 
 /// Tells the student what a course-data upload changed in their timetable: a
-/// toast, with the full diff behind "Show details". When a course was taken off,
-/// the details open by themselves.
+/// toast, with the full diff behind "Show details". When a course or section is
+/// gone, the details open by themselves.
 class TimetableChangesNotice {
   const TimetableChangesNotice._();
 
@@ -20,7 +20,7 @@ class TimetableChangesNotice {
   ) {
     if (reconciliation == null || !reconciliation.hasChanges) return;
 
-    if (reconciliation.droppedCourses.isNotEmpty) {
+    if (reconciliation.removedCount > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) _show(context, reconciliation);
       });
@@ -28,18 +28,9 @@ class TimetableChangesNotice {
     }
 
     final updated = reconciliation.updatedCount;
-    final removed = reconciliation.removedCount;
-    final String message;
-    if (updated > 0 && removed > 0) {
-      message = 'Course data was updated: ${_sections(updated)} changed and '
-          '${_sections(removed)} no longer offered.';
-    } else if (removed > 0) {
-      message = '${_sections(removed)} in your timetable '
-          '${removed == 1 ? 'is' : 'are'} no longer offered.';
-    } else {
-      message = 'Course data was updated: ${_sections(updated)} in your '
-          'timetable changed.';
-    }
+    final message =
+        'Course data was updated: ${_sections(updated)} in your '
+        'timetable changed.';
 
     ToastService.showWarning(
       message,
@@ -58,6 +49,8 @@ class TimetableChangesNotice {
     AppDialog.adaptive(
       context: context,
       title: switch (dropped) {
+        0 when reconciliation.removedCount > 0 =>
+          '${_sections(reconciliation.removedCount)} no longer offered',
         0 => 'What changed',
         1 => '1 course removed',
         _ => '$dropped courses removed',

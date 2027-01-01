@@ -1042,6 +1042,7 @@ class _TimetableGridState extends State<TimetableGrid>
         endHour: end,
         slot: source.slot,
       )] = GhostTiles(
+        onMore: () => _press(source),
         children: [
           for (final section in sections)
             GhostCard(
@@ -1166,7 +1167,7 @@ class _TimetableGridState extends State<TimetableGrid>
     bool? isOpen,
   }) {
     final accent = widget.palette.colorFor(block.slot.courseCode);
-    final warning = _incompleteWarningFor(block.slot.courseCode);
+    final warning = _incompleteWarningFor(block.slot);
     final clashPulse = laneCount > 1 && !widget.isForExport ? _pulse : null;
 
     final faded = widget.fadedSections.contains(block.sectionKey);
@@ -1254,9 +1255,13 @@ class _TimetableGridState extends State<TimetableGrid>
     );
   }
 
-  String? _incompleteWarningFor(String courseCode) {
+  String? _incompleteWarningFor(TimetableSlot slot) {
     final matches = widget.incompleteSelectionWarnings
-        .where((warning) => warning.startsWith(courseCode))
+        .where(
+          (warning) =>
+              warning.startsWith('${slot.courseCode} has') ||
+              warning.startsWith('${slot.courseCode} ${slot.sectionId} '),
+        )
         .toList();
     return matches.isEmpty ? null : matches.join('\n');
   }

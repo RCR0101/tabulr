@@ -1089,7 +1089,10 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       setState(() => _inspectedBlock = null);
       return;
     }
-    if (!widget.readOnly && ResponsiveService.isDesktop(context)) {
+    // Beside the week only where that leaves the classes wide enough to read.
+    if (!widget.readOnly &&
+        ResponsiveService.isDesktop(context) &&
+        (context.size?.width ?? 0) >= 296 + 430) {
       setState(() => _inspectedBlock = _lastInspected = block);
       return;
     }

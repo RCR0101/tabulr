@@ -9,17 +9,52 @@ import 'timetable_blocks.dart';
 /// Splits one slot between the sections that meet in it: side by side, then in
 /// rows.
 class GhostTiles extends StatelessWidget {
-  const GhostTiles({super.key, required this.children});
+  const GhostTiles({super.key, required this.children, this.onMore});
 
   final List<Widget> children;
 
+  /// Shows them all as a list, for when the slot is too small.
+  final VoidCallback? onMore;
+
   /// Enough for a section id like "T10".
   static const double _minWidth = 36;
+  static const double _minHeight = 20;
+
+  Widget _more(BuildContext context, int n) => Semantics(
+        label: '$n more sections',
+        button: true,
+        excludeSemantics: true,
+        onTap: onMore,
+        child: AppTappable(
+          onTap: onMore,
+          borderRadius: AppDesign.innerBorderRadius(context),
+          child: Center(
+            child: FittedBox(
+              child: Text(
+                '+$n',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, box) {
-          final columns = (box.maxWidth ~/ _minWidth).clamp(1, children.length);
+          final all = this.children;
+          final columns = (box.maxWidth ~/ _minWidth).clamp(1, all.length);
+          final room = columns * (box.maxHeight ~/ _minHeight).clamp(1, all.length);
+          final children = onMore == null || all.length <= room
+              ? all
+              : [
+                  ...all.take(room - 1),
+                  _more(context, all.length - room + 1),
+                ];
           return Column(
             children: [
               for (var i = 0; i < children.length; i += columns)

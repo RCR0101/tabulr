@@ -102,6 +102,17 @@ class _BlockCard extends StatelessWidget {
         ? accent
         : tint(accent, isQuiet ? 0.05 : (isDark ? 0.16 : 0.10) + emphasis);
 
+    final warning = incompleteWarning == null
+        ? null
+        : Tooltip(
+            message: incompleteWarning!,
+            child: Icon(
+              Icons.warning_amber_rounded,
+              size: 14,
+              color: scheme.secondary,
+            ),
+          );
+
     // Hover never fires for a finger, so selection shows the button too. A thin
     // lane fits only one: close while other sections show, else remove.
     final oneButton = width < 46;
@@ -238,7 +249,9 @@ class _BlockCard extends StatelessWidget {
                         metrics: metrics,
                         accent: solid ? scheme.surface : readableAccent(accent, fill),
                         ink: solid ? scheme.surface : scheme.onSurface,
-                        buttons: actions.isEmpty ? 0 : actions.length * (buttonSize + 3),
+                        buttons:
+                            actions.length * (buttonSize + 3) +
+                            (warning == null ? 0 : 17),
                       )
                     : Padding(
                   padding: width < 36 ? const EdgeInsets.all(2) : EdgeInsets.fromLTRB(
@@ -274,20 +287,10 @@ class _BlockCard extends StatelessWidget {
               ),
             ],
           ),
-          // Its own corner, clear of the buttons and of the course code.
-          if (incompleteWarning != null && !(narrow && actions.isNotEmpty))
-            Positioned(
-              bottom: 2,
-              right: 2,
-              child: Tooltip(
-                message: incompleteWarning!,
-                child: Icon(
-                  Icons.warning_amber_rounded,
-                  size: 14,
-                  color: scheme.secondary,
-                ),
-              ),
-            ),
+          // Its own corner. The buttons come up beside it: under the mouse, a
+          // press on the warning removed the class.
+          if (warning != null && (!narrow || actions.isEmpty))
+            Positioned(bottom: 2, right: 2, child: warning),
           if (actions.isNotEmpty)
             Positioned(
               top: narrow ? null : 2,
@@ -296,8 +299,12 @@ class _BlockCard extends StatelessWidget {
               // One strip, so swap and remove each keep a place.
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
                 spacing: 3,
-                children: actions,
+                children: [
+                  ...actions,
+                  if (warning != null && narrow && width >= 46) warning,
+                ],
               ),
             ),
         ],
