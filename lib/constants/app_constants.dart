@@ -93,6 +93,8 @@ abstract final class AppUrls {
       'https://tabulr-mcp.dalmia-aryan.workers.dev/mcp';
   static const String githubRepo =
       'https://github.com/RCR0101/tabulr';
+  static const String creatorLinkedIn =
+      'https://linkedin.com/in/aryan-dalmia';
   /// Matches `version` in `extensions/erp-reader/manifest.json` and the
   /// `erp-reader-v<version>` tag produced by `release-erp-reader.yml`.
   static const String erpReaderVersion = '0.2.0';
@@ -405,7 +407,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '3.0.77';
+  static const String version = '3.0.78';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =

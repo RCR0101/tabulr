@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/export_options.dart';
 import 'package:timetable_maker/models/timetable.dart';
+import 'package:timetable_maker/widgets/common/tabulr_mark.dart';
 import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
 import 'package:timetable_maker/widgets/timetable_widget.dart';
 
@@ -115,6 +116,18 @@ void main() {
     // The table fills the grid's width, minus padding.
     expect(tableWidth, lessThanOrEqualTo(gridWidth));
     expect(tableWidth, greaterThan(gridWidth * 0.85));
+  });
+
+  testWidgets('the image is signed beside the logo, in no extra space', (tester) async {
+    await pumpExportSurface(tester);
+    final logo = tester.getRect(find.byType(TabulrWordmark));
+    final name = tester.getRect(find.text('Aryan'));
+    expect(name.left, greaterThan(logo.right));
+    expect(name.center.dy, moreOrLessEquals(logo.center.dy, epsilon: 4));
+    expect(name.bottom, lessThan(tester.getRect(find.byType(TimetableGrid)).top));
+    final address = tester.getRect(find.text('tabulr.net'));
+    expect(address.left, greaterThan(name.right));
+    expect(address.bottom, lessThan(tester.getRect(find.byType(TimetableGrid)).top));
   });
 
   testWidgets('exam slots show clock times, not FN/AN shorthand',

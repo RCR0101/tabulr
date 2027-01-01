@@ -41,8 +41,35 @@ extension _TimetableExport on _TimetableWidgetState {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: Row(
                     children: [
-                      const TabulrWordmark(height: 24),
-                      const Spacer(),
+                      // Shrinks for a week with one day in it.
+                      const Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(
+                            children: [
+                              TabulrWordmark(height: 24),
+                              SizedBox(width: 7),
+                              _Signature(),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      // A one-day week has no room for it.
+                      if (surfaceWidth > 400) ...[
+                        Text(
+                          'tabulr.net',
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(
+                            fontFamily: 'SpaceGrotesk',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
                       WeekPrint(
                         sections: sections,
                         comparisonPalette: palette,
@@ -302,6 +329,53 @@ extension _TimetableExport on _TimetableWidgetState {
             // gives narrow columns, so soften rather than overflow.
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "by Aryan" after the wordmark, the name in the logo's own blues.
+class _Signature extends StatelessWidget {
+  const _Signature();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const style = TextStyle(
+      fontFamily: 'SpaceGrotesk',
+      fontSize: 15,
+      height: 1.4, // room for the tail of the y, which the blue must cover
+      fontWeight: FontWeight.w500,
+    );
+    return Padding(
+      // Down onto the wordmark's baseline.
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'by ',
+            textScaler: TextScaler.noScaling,
+            style: style.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback:
+                (box) => LinearGradient(
+                  colors: [
+                    TabulrMark.tileColor(0, 3, dark: dark),
+                    TabulrMark.tileColor(4, 0, dark: dark),
+                  ],
+                ).createShader(box),
+            child: Text(
+              'Aryan',
+              textScaler: TextScaler.noScaling,
+              style: style.copyWith(fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
