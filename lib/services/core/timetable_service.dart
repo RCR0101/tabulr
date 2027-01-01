@@ -61,6 +61,11 @@ Timetable? defaultTimetable(List<Timetable> timetables) {
   return best;
 }
 
+/// A version newer than [edited], but still dated as it was: pages open on the
+/// timetable edited last, and a new name or course list isn't an edit.
+DateTime notAnEdit(DateTime edited) =>
+    edited.add(const Duration(milliseconds: 1));
+
 /// The timetable the student set as default, or null if they haven't. One from
 /// a past semester no longer counts.
 Timetable? chosenTimetable(List<Timetable> timetables, String chosenId) =>
@@ -493,7 +498,9 @@ class TimetableService {
       } else if (reconciliation?.hasChanges ?? false) {
         // Reconciliation is a new version too. An older tab must not write
         // the former catalogue over it.
-        final revised = timetable.copyWith(updatedAt: DateTime.now());
+        final revised = timetable.copyWith(
+          updatedAt: notAnEdit(timetable.updatedAt),
+        );
         try {
           if (await _firestoreService.saveTimetable(revised)) {
             timetable.replacedRevision = timetable.cloudRevision;
@@ -1103,7 +1110,10 @@ class TimetableService {
     final timetable = await _fetchTimetable(id, upload: false);
     if (timetable == null) throw Exception('Timetable not found');
     await saveTimetable(
-      timetable.copyWith(name: newName, updatedAt: DateTime.now()),
+      timetable.copyWith(
+        name: newName,
+        updatedAt: notAnEdit(timetable.updatedAt),
+      ),
     );
   }
 

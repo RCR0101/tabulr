@@ -498,10 +498,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         setState(() {
           final index = _timetables.indexWhere((t) => t.id == timetable.id);
           if (index != -1) {
-            _timetables[index] = timetable.copyWith(
-              name: newName,
-              updatedAt: DateTime.now(),
-            );
+            _timetables[index] = timetable.copyWith(name: newName);
           }
         });
         _applySorting();
