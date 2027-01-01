@@ -75,7 +75,11 @@ class TimetableConstraints {
   /// Whether anyone teaching [section] is on the avoid list. Names there are
   /// one person each, while a section may list several, in any capitals.
   bool avoids(Section section) =>
-      avoidedInstructors.isNotEmpty && avoidedIn(section).isNotEmpty;
+      avoidedInstructors.isNotEmpty &&
+      (_avoids[section] ??= avoidedIn(section).isNotEmpty);
+
+  /// Asked for every section of every candidate week.
+  final _avoids = Map<Section, bool>.identity();
 
   Iterable<String> avoidedIn(Section section) {
     final names = {

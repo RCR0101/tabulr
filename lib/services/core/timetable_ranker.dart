@@ -392,7 +392,7 @@ class TimetableRanker {
 
   static double _loadCost(GeneratedTimetable tt) {
     final busiest = tt.hoursPerDay.values.fold(0, max);
-    return busiest.toDouble() + _gapCount(_slotsPerDay(tt));
+    return busiest.toDouble() + _gapCount(tt);
   }
 
   static double _timeFitCost(GeneratedTimetable tt, TimetableConstraints c) {
@@ -548,24 +548,29 @@ class TimetableRanker {
 
   // ── Slot helpers ──────────────────────────────────────────────────────────
 
-  static Map<DayOfWeek, List<int>> _slotsPerDay(GeneratedTimetable tt) {
-    final slots = {for (final d in DayOfWeek.values) d: <int>{}};
+  /// Free hours between the first and last class of each day. Each day's hours
+  /// are bits of one number: this runs for every candidate.
+  static int _gapCount(GeneratedTimetable tt) {
+    final days = List.filled(DayOfWeek.values.length, 0);
     for (final s in tt.sections) {
       for (final entry in s.section.schedule) {
+        var hours = 0;
+        for (final h in entry.hours) {
+          hours |= 1 << h;
+        }
         for (final d in entry.days) {
-          slots[d]!.addAll(entry.hours);
+          days[d.index] |= hours;
         }
       }
     }
-    return slots.map((k, v) => MapEntry(k, v.toList()..sort()));
-  }
-
-  static double _gapCount(Map<DayOfWeek, List<int>> slotsPerDay) {
-    var gaps = 0.0;
-    for (final slots in slotsPerDay.values) {
-      for (var i = 1; i < slots.length; i++) {
-        final g = slots[i] - slots[i - 1] - 1;
-        if (g > 0) gaps += g;
+    var gaps = 0;
+    for (var left in days) {
+      if (left == 0) continue;
+      while (left & 1 == 0) {
+        left >>= 1;
+      }
+      for (; left > 0; left >>= 1) {
+        if (left & 1 == 0) gaps++;
       }
     }
     return gaps;

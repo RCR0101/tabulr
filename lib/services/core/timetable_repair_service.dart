@@ -319,6 +319,15 @@ abstract final class TimetableRepairService {
     required int maxPlans,
     void Function()? onLimit,
   }) {
+    // Only these can be on any week tried below, and each one looks them up.
+    final codes = {
+      for (final week in [original, ...seeds])
+        for (final s in week) s.courseCode,
+    };
+    availableCourses = [
+      for (final c in availableCourses)
+        if (codes.contains(c.courseCode)) c,
+    ];
     final plansByState = <String, TimetableRepairPlan>{};
     final visited = <String>{};
     final queue = <_RepairState>[

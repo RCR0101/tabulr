@@ -689,31 +689,34 @@ class TimetableGenerator {
       final choices = _courseChoices(course, twins);
       if (choices.isEmpty) return []; // course cannot be placed at all
 
-      final next = <_Placed>[];
+      // Counted first: hundreds of thousands can fit, and only these are made.
+      var fitting = 0;
       for (final partial in partials) {
         for (final choice in choices) {
-          // Dropped now, so clashing partials don't use up the cap below.
-          if (partial.overlaps(choice.mask)) continue;
-          next.add(partial.extend(choice.added, choice.mask));
+          if (!partial.overlaps(choice.mask)) fitting++;
         }
       }
-
-      if (next.isEmpty) return []; // nothing clash-free left to build on
-      partials = next.length > AppLimits.combinationCap
-          ? _thin(next, AppLimits.combinationCap)
-          : next;
+      if (fitting == 0) return []; // nothing clash-free left to build on
+      final kept = min(fitting, AppLimits.combinationCap);
+      // Spread evenly, so every course's choices stay represented.
+      // ponytail: even sampling, not search. A package needing one rare
+      // combination wants a real constraint solver, not a bigger cap.
+      final step = fitting / kept;
+      final next = <_Placed>[];
+      var at = -1;
+      for (final partial in partials) {
+        for (final choice in choices) {
+          if (partial.overlaps(choice.mask)) continue;
+          at++;
+          if (next.length < kept && at == (next.length * step).floor()) {
+            next.add(partial.extend(choice.added, choice.mask));
+          }
+        }
+      }
+      partials = next;
     }
 
     return [for (final p in partials) p.sections];
-  }
-
-  /// [limit] items spread evenly across [items], so every course's choices stay
-  /// represented.
-  /// ponytail: even sampling, not search. A package needing one rare
-  /// combination wants a real constraint solver, not a bigger cap.
-  static List<T> _thin<T>(List<T> items, int limit) {
-    final step = items.length / limit;
-    return [for (var i = 0; i < limit; i++) items[(i * step).floor()]];
   }
 
   /// The first pair of mandatory courses that can't share a week, or null.
