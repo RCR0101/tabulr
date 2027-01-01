@@ -1,3 +1,4 @@
+import '../models/admin_todo.dart' show countOf;
 import '../services/data/student_features.dart';
 import '../services/data/student_plan_sync.dart';
 import '../widgets/plan_sync_status.dart';

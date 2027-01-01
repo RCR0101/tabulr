@@ -109,7 +109,7 @@ extension _StudyGroups on _FreeSlotFinderScreenState {
             for (final raw in saved) Builder(builder: (_) {
               final group = jsonDecode(raw) as List;
               return ListTile(
-                title: Text(group.first), subtitle: Text('${group.length-1} schedules'),
+                title: Text(group.first), subtitle: Text(countOf(group.length - 1, 'schedule')),
                 onTap: () => Navigator.pop(ctx, group),
                 trailing: IconButton(tooltip: 'Forget group', icon: const Icon(Icons.delete_outline),
                   onPressed: () => forget(raw)),
