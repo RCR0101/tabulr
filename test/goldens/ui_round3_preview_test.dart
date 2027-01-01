@@ -21,7 +21,6 @@ import 'package:timetable_maker/widgets/admin/admin_workspace.dart';
 import 'package:timetable_maker/widgets/admin/data_freshness_panel.dart';
 import 'package:timetable_maker/widgets/admin/upstream_notices_panel.dart';
 import 'package:timetable_maker/widgets/common/tabulr_surface.dart';
-import 'package:timetable_maker/widgets/search_filter_widget.dart';
 import 'package:timetable_maker/widgets/timetable/course_palette.dart';
 import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
 
@@ -147,10 +146,6 @@ void main() {
         ),
       );
 
-  Widget filters() => SingleChildScrollView(
-        child: SearchFilterWidget(onSearchChanged: (_, _) {}, hasBranch: true),
-      );
-
   Widget tagEditor() => Center(
         child: Builder(
           builder: (context) => TextButton(
@@ -168,24 +163,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openFilters(WidgetTester tester) async {
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-    // Selecting is what used to overflow: "Clear" joins the presets.
-    for (final label in ['MWF', 'Morning']) {
-      await tester.ensureVisible(find.text(label));
-      await tester.tap(find.text(label));
-      await tester.pumpAndSettle();
-    }
-  }
-
   final screens = <(String, Widget Function(), Future<void> Function(WidgetTester)?, double?)>[
     ('audit', audit, null, null),
     ('admin', () => SingleChildScrollView(child: admin()), null, null),
     ('drive_queue', () => SingleChildScrollView(child: drives()), null, null),
     ('swap', grid, swap, 760),
     // The editor's side panel: narrow whatever the screen.
-    ('filters', filters, openFilters, 380),
     ('tag_editor', tagEditor, (t) async {
       await t.tap(find.text('open'));
       await t.pumpAndSettle();

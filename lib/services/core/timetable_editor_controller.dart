@@ -251,6 +251,12 @@ class TimetableEditorController extends ChangeNotifier {
     if (snapshot != null) _applySnapshot(snapshot);
   }
 
+  /// Undo for a message about the change that made [revision]. Once something
+  /// else has changed it does nothing: it would take that back instead.
+  void Function() undoFrom(int revision) => () {
+    if (!_disposed && selectionRevision.value == revision) undo();
+  };
+
   void redo() {
     final tt = currentTimetable;
     if (tt == null) return;
@@ -546,7 +552,11 @@ class TimetableEditorController extends ChangeNotifier {
         'Your compulsory courses are already on this timetable',
       );
     } else {
-      ToastService.showSuccess(done);
+      ToastService.showSuccess(
+        TimetableService.missingParts(tt.selectedSections, tt.availableCourses).isEmpty
+            ? done
+            : '$done. Now pick their labs and tutorials.',
+      );
     }
   }
 
@@ -563,8 +573,22 @@ class TimetableEditorController extends ChangeNotifier {
     }
   }
 
+  /// Every section of [courseCode], as one step to take back.
+  void removeCourse(String courseCode) {
+    final tt = currentTimetable;
+    if (tt == null) return;
+    pushUndo('Remove $courseCode');
+    for (final s in [...tt.selectedSections]) {
+      if (s.courseCode == courseCode) {
+        service.removeSectionWithoutSaving(courseCode, s.sectionId, tt);
+      }
+    }
+    _changed();
+  }
+
   /// Puts a replacement week on the timetable. False when it was refused.
-  bool sectionShuffle(List<SelectedSection> newSections) {
+  /// [done] says what changed, and offers to take it back.
+  bool sectionShuffle(List<SelectedSection> newSections, {String? done}) {
     final tt = currentTimetable;
     if (tt == null) return false;
 
@@ -584,7 +608,7 @@ class TimetableEditorController extends ChangeNotifier {
     }
 
     try {
-      pushUndo('Replace');
+      pushUndo(done ?? 'Replace');
       // Repair plans already contain catalogue-backed, clash-checked selections.
       // Assign them directly so their com codes survive the apply operation.
       tt.selectedSections
@@ -597,7 +621,11 @@ class TimetableEditorController extends ChangeNotifier {
         );
 
       _changed();
-      ToastService.showSuccess('Timetable updated');
+      if (done == null) {
+        ToastService.showSuccess('Timetable updated');
+      } else {
+        ToastService.showSuccess(done, actionLabel: 'Undo', onAction: undoFrom(selectionRevision.value));
+      }
       return true;
     } catch (e) {
       onError('Error applying the change: $e');

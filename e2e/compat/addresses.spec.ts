@@ -49,7 +49,7 @@ test('Registration opens again on a reload, and Back leads to its timetable', as
   await tap(page, EDITOR);
   await seen(page, /^Remaining \(2\)/);
   await at(page, '/timetables/t1/register');
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it on ERP$/);
   await seen(page, /1 \/ 2/);
   const later = await reload(page, browser, user);
   await seen(later, /^Remaining \(1\)/);

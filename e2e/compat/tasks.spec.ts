@@ -406,8 +406,7 @@ test('exports: a picture, and the timetable itself', async ({ page, user, isMobi
     const file = await download;
     expect(file.suggestedFilename()).toMatch(name);
     expect(readFileSync(await file.path(), 'latin1')).toMatch(holds);
-    await seen(page, /^Export successful$/);
-    await tap(page, /^Done$/);
+    await seen(page, /Downloaded /);
     await page.waitForTimeout(800);
   }
 });

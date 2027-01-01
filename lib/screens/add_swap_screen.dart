@@ -5,12 +5,15 @@ import 'package:flutter/services.dart';
 import '../models/academic_record.dart';
 import '../models/course.dart';
 import '../models/credit_mix.dart';
+import '../models/elective_pool.dart';
 import '../models/timetable.dart';
 import '../services/core/clash_detector.dart';
 import '../services/core/timetable_service.dart';
 import '../services/core/undo_redo_service.dart';
+import '../utils/course_filters.dart';
 import '../utils/course_utils.dart';
 import '../utils/design_constants.dart';
+import '../utils/missing_course.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/common/app_search_field.dart';
 import '../widgets/common/empty_state_widget.dart';
@@ -32,7 +35,7 @@ class AddSwapScreen extends StatefulWidget {
     this.initialRepair,
     this.registration,
     required this.timetable,
-    required this.courses,
+    this.onCount,
     required this.onSectionToggle,
     required this.undoRedo,
     required this.onUndo,
@@ -50,8 +53,8 @@ class AddSwapScreen extends StatefulWidget {
   /// The editor's own timetable, changed in place by [onSectionToggle].
   final Timetable timetable;
 
-  /// What it can hold: the courses offered on its units or credit hours.
-  final List<Course> courses;
+  /// Counts an empty timetable the other way, in units or credit hours.
+  final void Function(CreditBasis basis)? onCount;
   final void Function(String courseCode, String sectionId, bool isSelected)
   onSectionToggle;
   final UndoRedoService undoRedo;
@@ -95,6 +98,12 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
 
   Timetable get _tt => widget.timetable;
 
+  /// What it can hold: the courses offered on its units or credit hours.
+  List<Course> get _courses => [
+    for (final c in _tt.availableCourses)
+      if (c.offersBasis(_tt.creditBasis)) c,
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -121,7 +130,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
     final onGrid = {for (final s in sections) s.courseCode};
     final found = await ClashDetector.coursesThatFit(
       [
-        for (final c in widget.courses)
+        for (final c in _courses)
           if (!onGrid.contains(c.courseCode)) c,
       ],
       sections,
@@ -133,7 +142,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
 
   List<Course> get _visible {
     final q = _search.text.trim().toLowerCase();
-    return CourseUtils.filterOutSectionless(widget.courses).where((c) {
+    return CourseUtils.filterOutSectionless(_courses).where((c) {
       if (_onlyFitting && !(_fitting?.contains(c.courseCode) ?? false)) {
         return false;
       }
@@ -275,14 +284,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
               _onlyFitting && fits == null
                   ? const Center(child: TileLoader())
                   : visible.isEmpty
-                  ? EmptyStateWidget(
-                    icon: Icons.search_off,
-                    title: 'No courses found',
-                    subtitle:
-                        _onlyFitting
-                            ? 'Nothing matching fits around your current week.'
-                            : 'Try a different code or name.',
-                  )
+                  ? _noCourses()
                   : CourseListWidget(
                     courses: visible,
                     compactRail: true,
@@ -296,6 +298,31 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                   ),
         ),
       ],
+    );
+  }
+
+  Widget _noCourses() {
+    if (_onlyFitting) {
+      return const EmptyStateWidget(
+        icon: Icons.search_off,
+        title: 'No courses found',
+        subtitle: 'Nothing matching fits around your current week.',
+      );
+    }
+    final why = whenNoCourses(
+      query: _search.text,
+      filters: const CourseFilters(),
+      running: _tt.availableCourses,
+      basis: _tt.creditBasis,
+      pools: ElectivePools.empty,
+      count: _tt.selectedSections.isEmpty ? widget.onCount : null,
+    );
+    return EmptyStateWidget(
+      icon: Icons.search_off,
+      title: why.title,
+      subtitle: why.detail,
+      actionLabel: why.action,
+      onAction: why.onAction,
     );
   }
 

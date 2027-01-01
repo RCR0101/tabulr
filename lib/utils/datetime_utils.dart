@@ -56,7 +56,7 @@ DateTime? parseExamDate(String raw) {
   int fullYear(int y) => y < 100 ? y + 2000 : y;
 
   final timed = RegExp(
-    r'(\d{1,2})\s+(\w{3})\w*\s+(\d{2,4})\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)',
+    r'(\d{1,2})\s+(\w{3})\w*\s+(\d{2,4})(?:\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM))?',
     caseSensitive: false,
   ).firstMatch(raw);
   if (timed != null) {
@@ -66,13 +66,15 @@ DateTime? parseExamDate(String raw) {
     );
     if (month > 0) {
       final hour =
-          int.parse(timed[4]!) % 12 + (timed[6]!.toUpperCase() == 'PM' ? 12 : 0);
+          timed[4] == null
+              ? (raw.toUpperCase().endsWith('AN') ? 14 : 9)
+              : int.parse(timed[4]!) % 12 + (timed[6]!.toUpperCase() == 'PM' ? 12 : 0);
       return DateTime(
         fullYear(int.parse(timed[3]!)),
         month,
         int.parse(timed[1]!),
         hour,
-        int.parse(timed[5]!),
+        int.parse(timed[5] ?? '0'),
       );
     }
   }

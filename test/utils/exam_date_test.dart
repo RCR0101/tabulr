@@ -10,6 +10,9 @@ void main() {
     expect(fn.isBefore(an), isTrue);
     expect(parseExamDate('03/12/2026 (AN)'), an);
     expect(parseExamDate('3/12/2026'), fn);
+    // As an admin types it. Unread dates used to sort as text: 11, 12, 15, 8, 9.
+    expect(parseExamDate('3 December 2026'), fn);
+    expect(parseExamDate('3 December 2026 AN'), an);
   });
 
   test('reads a date with a month name and a start time', () {

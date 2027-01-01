@@ -1,276 +1,252 @@
 import 'dart:async';
+import 'dart:math' show max;
 import 'package:flutter/material.dart';
 import 'app_tappable.dart';
 import '../../services/ui/responsive_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/design_constants.dart';
 
+typedef _Toast = ({
+  String message,
+  ToastType type,
+  String? actionLabel,
+  VoidCallback? onAction,
+});
+
+/// Short messages over the page, one at a time. Each leaves by itself, when it
+/// is swiped or pressed, or when the next one comes.
 class AppToast {
   AppToast._();
 
-  static OverlayState? _overlayState;
-  static OverlayEntry? _currentEntry;
-  static Timer? _dismissTimer;
-  static _ToastOverlayState? _currentState;
+  static OverlayState? _overlay;
+  static OverlayEntry? _entry;
+  static Timer? _timer;
+  static final _showing = ValueNotifier<_Toast?>(null);
 
   static void init(BuildContext context) {
-    _overlayState = Overlay.of(context, rootOverlay: true);
+    final overlay = Overlay.of(context, rootOverlay: true);
+    if (_overlay != overlay) {
+      _entry?.remove();
+      _entry = null;
+      _overlay = overlay;
+    }
     ToastService.presenter = show;
     ToastService.dismisser = dismiss;
+  }
+
+  /// Long enough to read, and no longer: a moment to notice it, then about 17
+  /// characters a second. An error or a button needs time to act on, and a
+  /// warning with one most of all: at 5 s it left as people reached for it.
+  static Duration durationFor(String message, ToastType type, {bool hasAction = false}) {
+    final least = switch (type) {
+      ToastType.warning when hasAction => 10000,
+      _ when hasAction => 6000,
+      ToastType.error => 5000,
+      _ => 2500,
+    };
+    return Duration(
+      milliseconds: (1200 + message.length * 60).clamp(least, max(least, 7000)),
+    );
   }
 
   static void show({
     required String message,
     required ToastType type,
-    Duration? duration,
     String? actionLabel,
     VoidCallback? onAction,
   }) {
-    // Actionable toasts stay longer.
-    final Duration effectiveDuration = duration ??
-        (actionLabel != null
-            ? const Duration(seconds: 8)
-            : const Duration(seconds: 3));
-
-    _dismissTimer?.cancel();
-    _dismissTimer = null;
-
-    if (_currentState != null && _currentEntry != null) {
-      _currentState!.animateOut().then((_) {
-        _currentEntry?.remove();
-        _currentEntry = null;
-        _currentState = null;
-        _insert(message, type, effectiveDuration, actionLabel, onAction);
-      });
-    } else {
-      _currentEntry?.remove();
-      _currentEntry = null;
-      _currentState = null;
-      _insert(message, type, effectiveDuration, actionLabel, onAction);
+    final overlay = _overlay;
+    if (overlay == null || !overlay.mounted) return;
+    if (_entry == null) {
+      late final OverlayEntry entry;
+      entry = OverlayEntry(
+        builder: (_) => _ToastHost(
+          onGone: () {
+            if (identical(_entry, entry)) _entry = null;
+          },
+        ),
+      );
+      overlay.insert(_entry = entry);
     }
+    _showing.value = (
+      message: message,
+      type: type,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
+    _leaveAfter(durationFor(message, type, hasAction: onAction != null));
   }
 
-  static void _insert(
-    String message,
-    ToastType type,
-    Duration duration,
-    String? actionLabel,
-    VoidCallback? onAction,
-  ) {
-    final entry = OverlayEntry(
-      builder: (_) => _ToastOverlay(
-        message: message,
-        type: type,
-        onDismiss: dismiss,
-        onStateCreated: (state) => _currentState = state,
-        actionLabel: actionLabel,
-        // Dismiss first so the action never fires against a stale overlay.
-        onAction: onAction == null
-            ? null
-            : () {
-                dismiss();
-                onAction();
-              },
-      ),
-    );
+  static void _leaveAfter(Duration time) {
+    _timer?.cancel();
+    _timer = Timer(time, dismiss);
+  }
 
-    _currentEntry = entry;
-    _overlayState?.insert(entry);
-    _dismissTimer = Timer(duration, dismiss);
+  /// A mouse resting on it is someone reading.
+  static void _hold() => _timer?.cancel();
+  static void _release() {
+    if (_showing.value != null) _leaveAfter(const Duration(seconds: 2));
   }
 
   static void dismiss() {
-    _dismissTimer?.cancel();
-    _dismissTimer = null;
-
-    if (_currentState != null && _currentEntry != null) {
-      final entry = _currentEntry;
-      _currentEntry = null;
-      final state = _currentState;
-      _currentState = null;
-      state!.animateOut().then((_) {
-        entry?.remove();
-      });
-    } else {
-      _currentEntry?.remove();
-      _currentEntry = null;
-      _currentState = null;
-    }
+    _timer?.cancel();
+    _timer = null;
+    _showing.value = null;
   }
 }
 
-class _ToastOverlay extends StatefulWidget {
-  final String message;
-  final ToastType type;
-  final VoidCallback onDismiss;
-  final ValueChanged<_ToastOverlayState> onStateCreated;
-  final String? actionLabel;
-  final VoidCallback? onAction;
+class _ToastHost extends StatefulWidget {
+  const _ToastHost({required this.onGone});
 
-  const _ToastOverlay({
-    required this.message,
-    required this.type,
-    required this.onDismiss,
-    required this.onStateCreated,
-    this.actionLabel,
-    this.onAction,
-  });
+  /// The overlay it was in has closed: the next message needs another.
+  final VoidCallback onGone;
 
   @override
-  State<_ToastOverlay> createState() => _ToastOverlayState();
+  State<_ToastHost> createState() => _ToastHostState();
 }
 
-class _ToastOverlayState extends State<_ToastOverlay>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<Offset> _slideAnimation;
-  late final Animation<double> _fadeAnimation;
-  bool _dismissed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: AppDesign.animDurationNormal,
-    );
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 1),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: AppDesign.animCurve));
-    _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
-    _controller.forward();
-    widget.onStateCreated(this);
-  }
-
-  Future<void> animateOut() {
-    if (_dismissed) return Future.value();
-    _dismissed = true;
-    return _controller.reverse();
-  }
-
+class _ToastHostState extends State<_ToastHost> {
   @override
   void dispose() {
-    _controller.dispose();
+    widget.onGone();
+    AppToast._timer?.cancel();
     super.dispose();
   }
 
   @override
+  Widget build(BuildContext context) => Positioned(
+    // Clear of a phone's menu and the buttons above it, which are pressed next.
+    bottom: ResponsiveService.isMobile(context) ? 148 : 40,
+    left: 16,
+    right: 16,
+    child: ValueListenableBuilder(
+      valueListenable: AppToast._showing,
+      builder: (context, toast, _) => AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : AppDesign.motionStandard,
+        switchInCurve: AppDesign.curveStandard,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (current, leaving) => Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            // On its way out, it is neither read aloud again nor pressed.
+            for (final old in leaving)
+              ExcludeSemantics(key: old.key, child: IgnorePointer(child: old)),
+            if (current != null) current,
+          ],
+        ),
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, .4),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        ),
+        child: toast == null
+            ? const SizedBox.shrink()
+            : _ToastCard(key: ObjectKey(toast), toast: toast),
+      ),
+    ),
+  );
+}
+
+class _ToastCard extends StatelessWidget {
+  const _ToastCard({super.key, required this.toast});
+
+  final _Toast toast;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final (Color bg, Color fg, IconData icon) = switch (widget.type) {
-      ToastType.success => (
-        scheme.secondary,
-        scheme.onSecondary,
-        Icons.check_circle_outline,
-      ),
-      ToastType.error => (
-        scheme.error,
-        scheme.onError,
-        Icons.error_outline,
-      ),
-      ToastType.warning => (
-        scheme.tertiary,
-        scheme.onTertiary,
-        Icons.warning_amber_rounded,
-      ),
-      ToastType.info => (
-        scheme.primary,
-        scheme.onPrimary,
-        Icons.info_outline,
-      ),
+    final isError = toast.type == ToastType.error;
+    // One quiet surface for all. Only an error takes its colour: it is the one
+    // that must not be missed.
+    final surface = isError ? scheme.error : scheme.inverseSurface;
+    final ink = isError ? scheme.onError : scheme.onInverseSurface;
+    final (String kind, IconData icon) = switch (toast.type) {
+      ToastType.success => ('Success', Icons.check_circle_outline),
+      ToastType.error => ('Error', Icons.error_outline),
+      ToastType.warning => ('Warning', Icons.warning_amber_rounded),
+      ToastType.info => ('Info', Icons.info_outline),
     };
+    final radius = AppDesign.cardBorderRadius(context);
+    final action = toast.onAction;
+    final button = action == null
+        ? null
+        : TextButton(
+            onPressed: () {
+              // First, so the action's own message isn't dismissed.
+              AppToast.dismiss();
+              action();
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: ink,
+              textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                decoration: TextDecoration.underline,
+                decorationColor: ink,
+              ),
+            ),
+            child: Text(toast.actionLabel ?? 'Open'),
+          );
+    // A sentence keeps the whole width, with its button under it.
+    final below = button != null && toast.message.length > 42;
 
-    final bool hasAction =
-        widget.actionLabel != null && widget.onAction != null;
-
-    final String typeLabel = switch (widget.type) {
-      ToastType.success => 'Success',
-      ToastType.error => 'Error',
-      ToastType.info => 'Info',
-      ToastType.warning => 'Warning',
-    };
-
-    return Positioned(
-      // Clear of a phone's menu and the buttons above it, which are pressed next.
-      bottom: ResponsiveService.isMobile(context) ? 148 : 40,
-      left: 0,
-      right: 0,
-      child: Center(
-        child: Semantics(
-          liveRegion: true,
-          label: '$typeLabel: ${widget.message}',
-          child: SlideTransition(
-            position: _slideAnimation,
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: Material(
-                color: Colors.transparent,
-                child: AppTappable(
-      borderRadius: AppDesign.cardBorderRadius(context),
-                  onTap: widget.onDismiss,
-                  child: Container(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDesign.spacingMd,
-                    vertical: AppDesign.spacingSm + 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: AppDesign.cardBorderRadius(context),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, color: fg, size: 20),
-                      const SizedBox(width: AppDesign.spacingSm + 4),
-                      Flexible(
-                        child: Text(
-                          widget.message,
-                          style: TextStyle(color: fg, fontSize: 14),
-                        ),
-                      ),
-                      if (hasAction) ...[
-                        const SizedBox(width: AppDesign.spacingSm),
-                        // Sits inside the dismiss-on-tap GestureDetector; the
-                        // inner hit target wins, so tapping here does not dismiss.
-                        TextButton(
-                          onPressed: widget.onAction,
-                          style: TextButton.styleFrom(
-                            foregroundColor: fg,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppDesign.spacingSm,
-                            ),
-                            minimumSize: const Size(0, 36),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            side: BorderSide(color: fg.withValues(alpha: 0.5)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppDesign.innerBorderRadius(context),
+    return Semantics(
+      liveRegion: true,
+      label: '$kind: ${toast.message}',
+      child: MouseRegion(
+        onEnter: (_) => AppToast._hold(),
+        onExit: (_) => AppToast._release(),
+        child: GestureDetector(
+          onHorizontalDragEnd: (_) => AppToast.dismiss(),
+          onVerticalDragEnd: (_) => AppToast.dismiss(),
+          child: Material(
+            color: surface,
+            elevation: 6,
+            borderRadius: radius,
+            child: AppTappable(
+              borderRadius: radius,
+              onColor: ink,
+              onTap: AppToast.dismiss,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 420, minHeight: 48),
+                padding: EdgeInsets.fromLTRB(16, 6, action == null ? 16 : 6, 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: below ? 8 : 0),
+                      child: Row(
+                        mainAxisSize: below ? MainAxisSize.max : MainAxisSize.min,
+                        children: [
+                          Icon(icon, color: ink, size: 20),
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Text(
+                              toast.message,
+                              style: TextStyle(color: ink, fontSize: 14, height: 1.35),
                             ),
                           ),
-                          child: Text(
-                            widget.actionLabel!,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                          if (button != null && !below) ...[
+                            const SizedBox(width: 8),
+                            button,
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (button != null && below) button,
+                  ],
                 ),
               ),
             ),
           ),
-        ),
         ),
       ),
     );

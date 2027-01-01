@@ -62,28 +62,70 @@ void main() {
       }
       expect(find.text('Best matches (4)'), findsOneWidget);
       await capturePreview(tester, 'generator_results_$name');
-      await tester.scrollUntilVisible(find.textContaining('more like it'), 300, scrollable: find.byType(Scrollable).last);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.textContaining('more like it').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('more like it').first);
-      await tester.pumpAndSettle();
-      await capturePreview(tester, 'generator_details_$name');
-      expect(find.text('Same hours, other sections'), findsOneWidget);
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
+      Finder shown(String title) => find.descendant(of: find.byType(GeneratedTimetableCard), matching: find.text(title));
+      expect(shown('Option 1'), findsOneWidget);
+      Future<void> flip([String way = 'Next option']) async {
+        await tester.ensureVisible(find.byTooltip(way));
+        await tester.tap(find.byTooltip(way));
+        await tester.pumpAndSettle();
+      }
+
       // The fifth is refused.
-      for (var i = 1; i <= 9; i += 2) {
-        final card = find.ancestor(of: find.text('Option $i'), matching: find.byType(GeneratedTimetableCard));
-        await tester.scrollUntilVisible(card, i == 1 ? -400 : 200, scrollable: find.byType(Scrollable).last);
-        final tick = find.descendant(of: card, matching: find.text('Compare'));
-        await tester.ensureVisible(tick);
-        await tester.pumpAndSettle();
-        await tester.tap(tick);
-        await tester.pumpAndSettle();
+      for (var i = 1; i <= 9; i++) {
+        expect(shown('Option $i'), findsWidgets);
+        if (i.isOdd) {
+          await tester.ensureVisible(find.text('Compare'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Compare'));
+          await tester.pumpAndSettle();
+        }
+        if (i == 3) await capturePreview(tester, 'generator_option_$name');
+        await flip();
       }
       expect(find.text('Options 1, 3, 5, 7'), findsOneWidget);
       await capturePreview(tester, 'generator_picked_$name');
+      // Another with the same hours is a button away.
+      final like = find.textContaining('more like it').first;
+      await tester.ensureVisible(like);
+      await tester.pumpAndSettle();
+      await tester.tap(like);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(RegExp(r'^Option \d+A$')), findsWidgets);
+      final copy = find.textContaining(RegExp(r'^Option \d+B$')).first;
+      await tester.ensureVisible(copy);
+      await tester.pumpAndSettle();
+      await tester.tap(copy);
+      final tabs = find.byType(TabBarView);
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.widget<TabBarView>(tabs).controller!.offset, 0, reason: 'the tabs stay where they are');
+      }
+      await tester.pumpAndSettle();
+      expect(find.textContaining('other sections than'), findsOneWidget);
+      await capturePreview(tester, 'generator_copy_$name');
+      // Pinned, it is what the next is compared with, and one tap away from it.
+      final twin = (find.textContaining(RegExp(r'^Option \d+B$')).evaluate().first.widget as Text).data!;
+      final pin = find.byIcon(Icons.push_pin_outlined);
+      await tester.ensureVisible(pin);
+      await tester.pumpAndSettle();
+      await tester.tap(pin);
+      await tester.pumpAndSettle();
+      await flip();
+      await capturePreview(tester, 'generator_pinned_${size.width.toInt()}');
+      final back = find.widgetWithText(TextButton, twin);
+      await tester.ensureVisible(back);
+      await tester.pumpAndSettle();
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(shown(twin), findsWidgets);
+      await tester.ensureVisible(find.text('Details'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      await capturePreview(tester, 'generator_details_$name');
+      expect(find.text('Why this rank?'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
       await tester.tap(find.textContaining(RegExp(r'^Compare \d')));
       await tester.pumpAndSettle();
       await capturePreview(tester, 'generator_compare_$name');

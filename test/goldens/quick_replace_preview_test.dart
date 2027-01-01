@@ -99,7 +99,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Data Structures and Algorithms').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tutorial T1'));
+    await tester.tap(find.text('Tutorial T1').first);
     await tester.pumpAndSettle();
 
     // T2 moves nothing, so it leads; T3 needs Optics to move.
@@ -134,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Data Structures and Algorithms').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tutorial T1'));
+    await tester.tap(find.text('Tutorial T1').first);
     await tester.pumpAndSettle();
     expect(find.text('Nothing else moves'), findsOneWidget);
   });
@@ -231,7 +231,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Section'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Tutorial T1'));
+        await tester.tap(find.text('Tutorial T1').first);
         await tester.pumpAndSettle();
         await capturePreview(tester, 'quick_replace_section_${kind}_$name');
         await tester.tap(find.text('Course'));

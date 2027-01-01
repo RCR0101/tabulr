@@ -59,7 +59,7 @@ void main() {
       host(_sampleRanked(tier: 1, closeness: 0.82, weak: [RankAxis.lightLoad])),
     );
 
-    expect(find.text('8 AM, 1 day', findRichText: true), findsOneWidget);
+    expect(find.textContaining('8 AM, 1 day', findRichText: true), findsOneWidget);
     expect(find.textContaining('Weaker on light days'), findsOneWidget);
     // Descriptive name, no ordering prefix.
     expect(find.text('3-day week, light days'), findsOneWidget);
@@ -76,7 +76,7 @@ void main() {
     await tester.tap(find.text('Details'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Best match'), findsOneWidget);
+    expect(find.text('Best match'), findsNWidgets(2), reason: 'on the option, and in its details');
     expect(find.text('Fit 82%'), findsOneWidget);
     expect(find.text('Free days'), findsOneWidget);
     expect(find.text('Light, compact days'), findsOneWidget);

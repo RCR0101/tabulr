@@ -91,35 +91,60 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
       clipBehavior: Clip.antiAlias,
       child: AppActionRow(
         onTap: widget.onOpen,
-        padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
+        padding: ResponsiveService.isMobile(context)
+            ? const EdgeInsets.fromLTRB(14, 8, 4, 4)
+            : const EdgeInsets.fromLTRB(20, 18, 16, 16),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 620;
             final preview = WeekPrint(
               sections: widget.timetable.selectedSections,
-              tile: compact ? const Size(11, 6) : const Size(19, 11),
+              tile: compact ? const Size(12, 8) : const Size(19, 11),
+              // Read after the plan's name: see _buildDetails.
+              semanticLabel: compact ? '' : null,
               dayLetters: !compact,
             );
-            final details = _buildDetails(context, scheme, metadata);
+            final details = _buildDetails(context, scheme, metadata, compact: compact);
 
             if (compact) {
-              return Column(
+              // The week beside everything else, so more plans fit a phone.
+              return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildTitle(context, scheme, withMenu: true),
-                  // Beside the details, so the card stays short on a phone.
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: details),
-                      const SizedBox(width: 12),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6, right: 4),
-                        child: preview,
-                      ),
-                    ],
+                  if (widget.isCustomSort) _dragHandle(scheme),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 6,
+                      children: [
+                        preview,
+                        // Worth seeing before opening a plan. The other figures
+                        // are in Stats.
+                        if (widget.stats.hasExamClusters)
+                          SizedBox(
+                            width: 80,
+                            child: ExcludeSemantics(child: Text(
+                              widget.stats.tightestExams!.label
+                                  .replaceFirst(' in ', '\nin '),
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            )),
+                          ),
+                      ],
+                    ),
                   ),
-                  _buildStatsLink(context, scheme),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildTitle(context, scheme, withMenu: true),
+                        details,
+                        _buildActions(context),
+                      ],
+                    ),
+                  ),
                 ],
               );
             }
@@ -228,27 +253,19 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
   }) {
     return Row(
       children: [
-        if (widget.isCustomSort)
-          ReorderableDragStartListener(
-            index: widget.index,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Icon(
-                Icons.drag_indicator_rounded,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
+        // Beside the week on a phone, where it needs no dot to start from.
+        if (!withMenu) ...[
+          if (widget.isCustomSort) _dragHandle(scheme),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: widget.accent,
+              shape: BoxShape.circle,
             ),
           ),
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            color: widget.accent,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 11),
+          const SizedBox(width: 11),
+        ],
         Expanded(
           child: Wrap(
             spacing: 10,
@@ -278,10 +295,22 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             ],
           ),
         ),
-        if (withMenu) _buildMenu(scheme),
+        if (withMenu) SizedBox(height: 40, child: _buildMenu(scheme)),
       ],
     );
   }
+
+  Widget _dragHandle(ColorScheme scheme) => ReorderableDragStartListener(
+    index: widget.index,
+    child: Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Icon(
+        Icons.drag_indicator_rounded,
+        size: 20,
+        color: scheme.onSurfaceVariant,
+      ),
+    ),
+  );
 
   Widget _buildMenu(ColorScheme scheme) {
     return PopupMenuButton<String>(
@@ -329,15 +358,21 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
   Widget _buildDetails(
     BuildContext context,
     ColorScheme scheme,
-    String metadata,
-  ) {
+    String metadata, {
+    required bool compact,
+  }) {
     return Padding(
-      padding: EdgeInsets.only(left: _titleInset, top: 4),
+      padding: compact
+          ? const EdgeInsets.only(right: 10)
+          : EdgeInsets.only(left: _titleInset, top: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             metadata,
+            semanticsLabel: compact && widget.stats.hasExamClusters
+                ? '$metadata  ·  ${widget.stats.tightestExams!.label}'
+                : null,
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -356,19 +391,47 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
               ),
             ),
           if (widget.courseCodes.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            SizedBox(height: compact ? 6 : 12),
             Text(
               // A code never breaks in the middle.
               widget.courseCodes
                   .map((c) => c.replaceAll(' ', '\u00a0'))
                   .join('   '),
-              maxLines: 3,
+              maxLines: compact ? 2 : 3,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(
                 context,
               ).textTheme.labelMedium?.copyWith(height: 1.4),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// A phone's two buttons, in words.
+  Widget _buildActions(BuildContext context) {
+    final style = TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      textStyle: Theme.of(context).textTheme.labelLarge,
+    );
+    // Pulled left, so the words line up with the text above.
+    return Transform.translate(
+      offset: const Offset(-6, 0),
+      child: Wrap(
+        children: [
+          TextButton.icon(
+            onPressed: widget.onStats,
+            style: style,
+            icon: const Icon(Icons.insights_rounded, size: 16),
+            label: const Text('Stats'),
+          ),
+          if (!widget.isInUse && widget.onToggleDefault != null)
+            TextButton(
+              onPressed: widget.onToggleDefault,
+              style: style,
+              child: const Text('Use this one'),
+            ),
         ],
       ),
     );
@@ -408,7 +471,7 @@ class _TimetableLibraryCardState extends State<TimetableLibraryCard> {
             borderRadius: AppDesign.buttonBorderRadius(context),
             padding: EdgeInsets.symmetric(
               horizontal: 8,
-              vertical: ResponsiveService.isMobile(context) ? 14 : 6,
+              vertical: 6,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

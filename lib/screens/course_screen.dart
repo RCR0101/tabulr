@@ -209,7 +209,7 @@ class _CourseScreenState extends State<CourseScreen> {
       }),
       quietly(() async => _record = await AcademicRecordService().load()),
       quietly(() async {
-        final branch = ProfileService().cached.primaryBranch;
+        final branch = (await ProfileService().load()).primaryBranch;
         if (!branchCodeToName.containsKey(branch)) return;
         final pools = await BranchStructureService()
             .electivePoolsFor([branch!])

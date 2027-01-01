@@ -127,9 +127,11 @@ class CalendarController extends ChangeNotifier {
   static DateTime mondayOf(DateTime date) =>
       DateTime(date.year, date.month, date.day - (date.weekday - 1));
 
-  String get weekKey {
+  String get weekKey => _keyOf(weekStart);
+
+  static String _keyOf(DateTime monday) {
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${weekStart.year}-${two(weekStart.month)}-${two(weekStart.day)}';
+    return '${monday.year}-${two(monday.month)}-${two(monday.day)}';
   }
 
   @override
@@ -359,7 +361,10 @@ class CalendarController extends ChangeNotifier {
 
   // -- Cancelled this week --
 
-  bool isCancelled(String slot) => _cancelled.contains('$weekKey:$slot');
+  /// In the week of [on], or else the one showing.
+  bool isCancelled(String slot, {DateTime? on}) => _cancelled.contains(
+    '${on == null ? weekKey : _keyOf(mondayOf(on))}:$slot',
+  );
 
   void _cancel(Iterable<String> slots) =>
       _setCancelled([for (final s in slots) '$weekKey:$s'], true);

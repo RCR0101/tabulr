@@ -2,7 +2,9 @@ import 'swap_highlight.dart';
 import 'week_tools.dart';
 import 'dart:async';
 import 'dart:math' show max, min;
+import 'dart:ui' show PointMode;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,14 +19,17 @@ import '../common/app_tappable.dart';
 import '../common/right_click.dart';
 import 'course_palette.dart';
 import '../section_preview.dart';
+import 'schedule_rows.dart' show sectionLabel;
 import 'section_drag.dart';
 import 'timetable_blocks.dart';
 import 'timetable_ghosts.dart';
 import 'week_keys.dart';
 
 part 'grid_geometry.dart';
+part 'grid_headings.dart';
 part 'grid_block_card.dart';
 part 'grid_keys.dart';
+part 'grid_today.dart';
 
 /// Which cell fields a block should render. Enumerated rather than
 /// stringly-keyed so an unknown field is a compile error, not a silent no-op.
@@ -58,7 +63,35 @@ class TimetableGrid extends StatefulWidget {
     this.fadedSections = const {},
     this.keys,
     this.onBlockMenu,
+    this.opensDay = false,
+    this.hasClassOn,
+    this.openKey,
+    this.changed = const {},
+    this.formerly,
+    this.roomFor = const [],
   });
+
+  /// [CourseBlock.sectionKey] of the class whose details are showing. It stays
+  /// highlighted for as long as they do.
+  final String? openKey;
+
+  /// [CourseBlock.sectionKey]s with a ring round them: not what the week this is
+  /// compared with has.
+  final Set<String> changed;
+
+  /// Where that week has them instead, and what it is called. Drawn in hours
+  /// with nothing else in them.
+  final (String, List<TimetableSlot>)? formerly;
+
+  /// Classes of the other weeks shown in turn with this one. They have room
+  /// here too, so nothing jumps from one to the next.
+  final List<TimetableSlot> roomFor;
+
+  /// On a phone, widens one day at a time so its classes have room for words.
+  final bool opensDay;
+
+  /// Whether classes meet on a date. Lights today's next class; null never does.
+  final bool Function(DateTime date)? hasClassOn;
 
   /// The editor's keys. Null when the week is only being looked at.
   final WeekKeys? keys;
@@ -164,10 +197,49 @@ class _TimetableGridState extends State<TimetableGrid>
             now.month != _today.month ||
             now.year != _today.year) {
           setState(() => _today = now);
+        } else if (_upNextAt(now) != _upNext) {
+          setState(() {});
         }
       });
     }
   }
+
+  /// The day opened by hand, and whether it was then closed again.
+  DayOfWeek? _opened;
+  bool _closed = false;
+
+  /// [_GridKeys.idOf] today's current or next class, drawn solid.
+  String? _upNext;
+  String? _upNextAt(DateTime now) {
+    final today = _todayOfWeek(now);
+    if (today == null || !(widget.hasClassOn?.call(now) ?? false)) return null;
+    final next = CourseBlock.upNext(_blocks.blocksFor(today), now);
+    return next == null ? null : _GridKeys.idOf(next);
+  }
+
+  bool get _isPhone =>
+      widget.opensDay &&
+      _isTouch &&
+      widget.layout == TimetableLayout.vertical &&
+      widget.size == TimetableSize.fit;
+
+  /// The wide day. None while a course's sections are showing: those can be on
+  /// any day.
+  DayOfWeek? _openDay(List<DayOfWeek> days) {
+    if (!_isPhone || _closed || _ghostKey.value != null || _preview != null) {
+      return null;
+    }
+    final today = _todayOfWeek(_today);
+    return [
+      _opened,
+      today,
+      days.where((d) => _blocks.blocksFor(d).isNotEmpty).firstOrNull,
+    ].where(days.contains).firstOrNull;
+  }
+
+  Duration get _slide => MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : AppDesign.motionStandard;
 
   /// The section pointed at in the course list beside this grid, if any.
   ValueNotifier<SectionPreview?>? _previewScope;
@@ -187,6 +259,10 @@ class _TimetableGridState extends State<TimetableGrid>
   @override
   void didUpdateWidget(TimetableGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Closing them to see its other sections must not put those away.
+    if (oldWidget.openKey != widget.openKey && _ghostKey.value == null) {
+      _selectSection(widget.openKey);
+    }
     if (oldWidget.keys == widget.keys) return;
     oldWidget.keys?.removeListener(_onWeekKey);
     widget.keys?.addListener(_onWeekKey);
@@ -236,7 +312,7 @@ class _TimetableGridState extends State<TimetableGrid>
     }
   }
 
-  /// Highlights every block of a section, and stays after the dialog closes.
+  /// Highlights every block of a section.
   void _selectSection(String? sectionKey) {
     _focus.value = _focus.value.copyWith(
       selectedKey: sectionKey,
@@ -316,6 +392,7 @@ class _TimetableGridState extends State<TimetableGrid>
   Widget build(BuildContext context) {
     final blocks = _blocks = TimetableBlockMap.fromSlots(widget.slots);
     _syncPulse(blocks);
+    _upNext = _upNextAt(widget.now());
     final first = _inOrder.firstOrNull;
     _firstId = first == null ? null : _GridKeys.idOf(first);
     return LayoutBuilder(
@@ -366,17 +443,20 @@ class _TimetableGridState extends State<TimetableGrid>
     // resize again on the way down its list.
     final source = _ghostSource(blocks);
     final drawn = [
-      ...?_preview?.course.sections,
-      if (source != null) ..._alternativesFor(source),
+      for (final s in widget.roomFor) ([s.day], s.hours),
+      for (final s in [
+        ...?_preview?.course.sections,
+        if (source != null) ..._alternativesFor(source),
+      ])
+        for (final e in s.schedule) (e.days, e.hours),
     ];
     if (drawn.isNotEmpty) {
-      final entries = drawn.expand((s) => s.schedule);
-      final lastHour = entries
-          .expand((e) => e.hours)
+      final lastHour = drawn
+          .expand((e) => e.$2)
           .where((h) => h <= TimetableBlockMap.lastHour)
           .fold(hours.last, max);
-      final lastDay = entries
-          .expand((e) => e.days)
+      final lastDay = drawn
+          .expand((e) => e.$1)
           .fold(days.last.index, (last, d) => max(last, d.index));
       hours = [for (var h = hours.first; h <= lastHour; h++) h];
       days = DayOfWeek.values.sublist(0, lastDay + 1);
@@ -385,8 +465,19 @@ class _TimetableGridState extends State<TimetableGrid>
     // Larger text needs a wider gutter and taller rows.
     final scale = _textScaler.scale(1.0).clamp(1.0, 1.6);
 
-    final columnCount = vertical ? days.length : hours.length;
-    final rowCount = vertical ? hours.length : days.length;
+    // An hour with no class on any day is a strip, unless every hour was asked for.
+    final busy = {
+      ...blocks.occupiedHours,
+      for (final (_, hours) in drawn) ...hours,
+    };
+    final thin = {
+      if (!widget.showAllHours && blocks.occupiedHours.isNotEmpty)
+        for (final h in hours) if (!busy.contains(h)) h,
+    };
+    // Wide enough for its name, and for a finger.
+    final thinExtent = (vertical ? (_isTouch ? 24.0 : 20.0) : 32.0) * scale;
+    final strips = thin.length * thinExtent;
+    final fullHours = hours.length - thin.length;
 
     // A phone shows all six days at once, so its hours take less room too. So
     // does each of four weeks compared on a laptop.
@@ -395,21 +486,22 @@ class _TimetableGridState extends State<TimetableGrid>
         vertical &&
         (_isTouch || constraints.maxWidth < 72 * 6 + TimetableGrid._verticalLeadWidth);
     final leadWidth =
-        (phone ? 42.0 : vertical ? TimetableGrid._verticalLeadWidth : 78.0) * scale;
-    final headerHeight = (vertical ? 42.0 : 50.0) * scale;
+        (phone ? 42.0 : vertical ? TimetableGrid._verticalLeadWidth : 92.0) * scale;
+    final headerHeight = (vertical ? 46.0 : 42.0) * scale;
 
     final maxRow = vertical ? 132.0 : 168.0;
     double row;
     if (widget.size == TimetableSize.fit &&
         !widget.isForExport &&
-        constraints.maxHeight.isFinite &&
-        rowCount > 0) {
-      row = (constraints.maxHeight - headerHeight) / rowCount;
+        constraints.maxHeight.isFinite) {
+      final room = constraints.maxHeight - headerHeight;
+      row = vertical ? (room - strips) / fullHours : room / days.length;
     } else {
       row = (widget.size.fixedRowHeight ?? 84.0) * scale;
       if (!vertical) row *= 1.2; // A day row holds a whole day's worth of blocks.
     }
-    row = row.clamp(34.0, maxRow);
+    // A phone scrolls a long day rather than lose the rooms.
+    row = row.clamp(_isPhone ? 42.0 * scale : 34.0, maxRow);
 
     // Sized for the widest clash, so split cards stay readable. Only the cross
     // axis is split: the day column when vertical, the day row when horizontal.
@@ -425,9 +517,13 @@ class _TimetableGridState extends State<TimetableGrid>
         days: days,
         leadWidth: leadWidth,
         headerHeight: headerHeight,
-        columnExtent:
-            TimetableGrid.exportColumnExtent(row) * (vertical ? lanes : 1),
-        rowExtent: row,
+        thin: thin,
+        thinExtent: thinExtent,
+        fullHour: vertical ? row : TimetableGrid.exportColumnExtent(row),
+        dayExtents: [
+          for (final _ in days)
+            vertical ? TimetableGrid.exportColumnExtent(row) * lanes : row,
+        ],
         needsHorizontalScroll: false,
       );
     }
@@ -441,11 +537,27 @@ class _TimetableGridState extends State<TimetableGrid>
         : _isTouch ? 84.0 * lanes : max(96.0, 56.0 * lanes);
     final minColumn = phone ? 0.0 : vertical ? minDay : 62.0 * scale;
 
-    var column = columnCount == 0 ? minColumn : available / columnCount;
+    var column = vertical ? available / days.length : (available - strips) / fullHours;
     var needsHorizontalScroll = false;
     if (column < minColumn) {
       column = minColumn;
       needsHorizontalScroll = true;
+    }
+
+    List<double>? dayWidths;
+    if (_isPhone) {
+      final open = _openDay(days);
+      final rest = days.length - 1;
+      // Three times the others, as long as those can still hold "MATH".
+      final wide = open == null || rest == 0
+          ? column
+          : max(column, min(available * 3 / (rest + 3), available - rest * (available < 300 ? 36 : 40)));
+      dayWidths = [
+        for (final day in days)
+          open == null || rest == 0
+              ? column
+              : day == open ? wide : (available - wide) / rest,
+      ];
     }
 
     return _GridGeometry(
@@ -454,33 +566,49 @@ class _TimetableGridState extends State<TimetableGrid>
       days: days,
       leadWidth: leadWidth,
       headerHeight: headerHeight,
-      columnExtent: column,
-      rowExtent: row,
+      thin: thin,
+      thinExtent: thinExtent,
+      fullHour: vertical ? row : column,
+      dayExtents: dayWidths ?? [for (final _ in days) vertical ? column : row],
       needsHorizontalScroll: needsHorizontalScroll,
+      opensDays: dayWidths != null,
     );
   }
 
   // ── Chrome ────────────────────────────────────────────────────────────────
 
   Widget _buildHeaderRow(BuildContext context, _GridGeometry geo) {
-    final scheme = Theme.of(context).colorScheme;
-    final labels = geo.vertical
-        ? [for (final day in geo.days) _dayHeader(context, day, geo)]
-        : [for (final hour in geo.hours) _hourHeader(context, hour, geo)];
+    final cells = !geo.opensDays
+        ? Row(
+            children: [
+              if (geo.vertical)
+                for (final (i, day) in geo.days.indexed)
+                  SizedBox(
+                    width: geo.dayExtent(i),
+                    height: geo.headerHeight,
+                    child: _dayHeading(day, geo.dayExtent(i)),
+                  )
+              else
+                for (final (i, hour) in geo.hours.indexed)
+                  SizedBox(
+                    width: geo.hourExtent(i),
+                    child: _hourName(hour, geo, showsNumber: true),
+                  ),
+            ],
+          )
+        : SizedBox(
+            width: geo.bodyWidth,
+            height: geo.headerHeight,
+            child: Stack(
+              children: [
+                for (final (i, day) in geo.days.indexed)
+                  _inColumn(geo, i, height: geo.headerHeight, child: _dayButton(context, day, geo)),
+              ],
+            ),
+          );
 
-    final cells = Row(
-      children: [
-        for (final label in labels) SizedBox(width: geo.columnExtent, child: label),
-      ],
-    );
-
-    return Container(
+    return SizedBox(
       height: geo.headerHeight,
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: scheme.outline.withValues(alpha: 0.25)),
-        ),
-      ),
       child: Row(
         mainAxisSize: widget.isForExport ? MainAxisSize.min : MainAxisSize.max,
         children: [
@@ -502,119 +630,78 @@ class _TimetableGridState extends State<TimetableGrid>
     );
   }
 
-  Widget _dayHeader(BuildContext context, DayOfWeek day, _GridGeometry geo) {
-    final scheme = Theme.of(context).colorScheme;
-    final isToday = !widget.isForExport && day == _todayOfWeek(_today);
-    // Full day names need roughly 80 px; below that they truncate to noise.
-    final abbreviated = geo.columnExtent < 104;
-    return Center(
-      child: Text(
-        getDayName(day, abbreviated: abbreviated),
-        textScaler: TextScaler.noScaling,
-        style: TextStyle(
-          fontSize: _textScaler.scale(geo.columnExtent < 92 ? 12.0 : 13.5),
-          fontWeight: isToday ? FontWeight.w700 : FontWeight.w600,
-          color: isToday ? scheme.primary : scheme.onSurface.withValues(alpha: 0.75),
-          letterSpacing: 0.2,
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-  }
-
-  Widget _hourHeader(BuildContext context, int hour, _GridGeometry geo) {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            ScheduleConstants.hourLabels[hour] ?? '',
-            textScaler: TextScaler.noScaling,
-            style: AppDesign.tabular(TextStyle(
-              fontSize: _textScaler.scale(12.0),
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface.withValues(alpha: 0.75),
-            )),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            'H$hour',
-            textScaler: TextScaler.noScaling,
-            style: TextStyle(
-              fontSize: _textScaler.scale(9.5),
-              color: scheme.onSurfaceVariant,
+  /// [child] across day [i], moving as days open and close.
+  Widget _inColumn(_GridGeometry geo, int i, {required double height, required Widget child}) =>
+      Positioned(
+        key: ValueKey(geo.days[i]),
+        left: geo.dayAt(i),
+        width: geo.dayExtent(i),
+        top: 0,
+        height: height,
+        // Laid out once, then slid. Resizing every card in every frame was far
+        // too slow on a cheap phone.
+        child: TweenAnimationBuilder<Offset>(
+          tween: Tween(end: Offset(geo.dayAt(i), geo.dayExtent(i))),
+          duration: _slide,
+          curve: AppDesign.curveStandard,
+          builder: (_, at, child) => Transform.translate(
+            offset: Offset(at.dx - geo.dayAt(i), 0),
+            child: ClipRect(
+              clipper: _Unrolled(at.dy < geo.dayExtent(i) - .5 ? at.dy : null),
+              child: child,
             ),
-            maxLines: 1,
           ),
-        ],
-      ),
-    );
-  }
+          child: RepaintBoundary(child: child),
+        ),
+      );
 
-  Widget _buildLeadColumn(BuildContext context, _GridGeometry geo) {
+  /// A phone's day name, which opens that day, or closes it again.
+  Widget _dayButton(BuildContext context, DayOfWeek day, _GridGeometry geo) {
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: geo.leadWidth,
-      child: Column(
-        children: [
-          for (final index in List.generate(geo.rowCount, (i) => i))
-            SizedBox(
-              height: geo.rowExtent,
-              child: Center(
-                child: geo.vertical
-                    ? _hourLabel(context, geo.hours[index], geo, scheme)
-                    : Text(
-                        getDayName(geo.days[index], abbreviated: true),
-                        textScaler: TextScaler.noScaling,
-                        style: TextStyle(
-                          fontSize: _textScaler.scale(12.5),
-                          fontWeight: FontWeight.w600,
-                          color: geo.days[index] == _todayOfWeek(_today) && !widget.isForExport
-                              ? scheme.primary
-                              : scheme.onSurface.withValues(alpha: 0.7),
-                        ),
-                      ),
+    final open = day == _openDay(geo.days);
+    final isToday = day == _todayOfWeek(_today);
+    final ink = isToday
+        ? scheme.onPrimary
+        : open ? scheme.onPrimaryContainer : scheme.onSurface;
+    final summary = _daySummary(day);
+    final quiet = _summaryStyle(ink.withValues(alpha: .8));
+    void press() => setState(() {
+      _opened = day;
+      _closed = open;
+    });
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: '${getDayName(day)}${isToday ? ' (today)' : ''} · ${summary.first}',
+      excludeSemantics: true,
+      onTap: press,
+      child: AppTappable(
+        onTap: press,
+        behavior: HitTestBehavior.opaque,
+        borderRadius: AppDesign.chipBorderRadius(context),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(1.5, 2, 1.5, 4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isToday
+                ? scheme.primary
+                : scheme.primaryContainer.withValues(alpha: open ? 1 : 0),
+            borderRadius: AppDesign.chipBorderRadius(context),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _line(
+                open && isToday
+                    ? 'Today, ${getDayName(day, abbreviated: true)}'
+                    : getDayName(day, abbreviated: !open),
+                _headingStyle(ink, isToday: open || isToday, small: true),
               ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _hourLabel(
-    BuildContext context,
-    int hour,
-    _GridGeometry geo,
-    ColorScheme scheme,
-  ) {
-    final showHourNumber = geo.rowExtent >= 52;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          ScheduleConstants.hourLabels[hour] ?? '',
-          textScaler: TextScaler.noScaling,
-          style: AppDesign.tabular(TextStyle(
-            fontSize: _textScaler.scale(11.5),
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface.withValues(alpha: 0.7),
-          )),
-          maxLines: 1,
-        ),
-        if (showHourNumber)
-          Text(
-            'H$hour',
-            textScaler: TextScaler.noScaling,
-            style: TextStyle(
-              fontSize: _textScaler.scale(9.5),
-              color: scheme.onSurfaceVariant,
-            ),
-            maxLines: 1,
+              _line(open ? _fitting(summary, quiet, geo.dayExtent(geo.days.indexOf(day)) - 8) : summary.last, quiet),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 
@@ -631,7 +718,7 @@ class _TimetableGridState extends State<TimetableGrid>
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: widget.isForExport ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        _buildLeadColumn(context, geo),
+        _buildLeadColumn(geo),
         if (widget.isForExport)
           grid
         else
@@ -663,30 +750,14 @@ class _TimetableGridState extends State<TimetableGrid>
     _GridGeometry geo,
   ) {
     final scheme = Theme.of(context).colorScheme;
-    final todayIndex = _todayColumnIndex(geo);
 
     return SizedBox(
       width: geo.bodyWidth,
       height: geo.bodyHeight,
       child: Stack(
         children: [
-          if (todayIndex != null)
-            Positioned(
-              left: geo.vertical ? todayIndex * geo.columnExtent : 0,
-              top: geo.vertical ? 0 : todayIndex * geo.rowExtent,
-              width: geo.vertical ? geo.columnExtent : geo.bodyWidth,
-              height: geo.vertical ? geo.bodyHeight : geo.rowExtent,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.045),
-                ),
-              ),
-            ),
-          Positioned.fill(child: RepaintBoundary(child:CustomPaint(
-            painter:_GridLinesPainter(columnExtent:geo.columnExtent,rowExtent:geo.rowExtent,
-              columnCount:geo.columnCount,rowCount:geo.rowCount,color:scheme.outline.withValues(alpha:.14))))),
-          if (!widget.isForExport && WeekTools.of(context)!=null && _ghostKey.value==null)
-            ...emptyCells(context,geo.days,geo.hours,geo.vertical,geo.columnExtent,geo.rowExtent),
+          if (!widget.isForExport && WeekTools.of(context) != null && _ghostKey.value == null)
+            ...emptyCells(context, geo.days, geo.hours, geo.cell),
           // Under the classes, or it strikes through their names.
           if (!widget.isForExport)
             _NowIndicator(
@@ -694,12 +765,20 @@ class _TimetableGridState extends State<TimetableGrid>
               geo: geo,
               color: scheme.error.withValues(alpha: 0.7),
             ),
-          if (geo.vertical)
+          if (geo.opensDays)
+            for (final (i, day) in geo.days.indexed)
+              _inColumn(
+                geo,
+                i,
+                height: geo.bodyHeight,
+                child: _dayBlocks(context, blocks, geo, day),
+              )
+          else if (geo.vertical)
             Row(
               children: [
-                for (final day in geo.days)
+                for (final (i, day) in geo.days.indexed)
                   SizedBox(
-                    width: geo.columnExtent,
+                    width: geo.dayExtent(i),
                     child: _dayBlocks(context, blocks, geo, day),
                   ),
               ],
@@ -707,9 +786,9 @@ class _TimetableGridState extends State<TimetableGrid>
           else
             Column(
               children: [
-                for (final day in geo.days)
+                for (final (i, day) in geo.days.indexed)
                   SizedBox(
-                    height: geo.rowExtent,
+                    height: geo.dayExtent(i),
                     child: _dayBlocks(context, blocks, geo, day),
                   ),
               ],
@@ -730,41 +809,91 @@ class _TimetableGridState extends State<TimetableGrid>
     if (_preview case final preview?) {
       return _layWithPreview(context, blocks, geo, day, preview);
     }
-    if (!_canGhost) return _layBlocks(context, blocks.laidOutFor(day), geo);
+    if (!_canGhost) return _layBlocks(context, day, blocks.laidOutFor(day), geo);
     return ValueListenableBuilder<String?>(
       valueListenable: _ghostKey,
       builder: (context, key, _) => key == null
-          ? _layBlocks(context, blocks.laidOutFor(day), geo)
+          ? _layBlocks(context, day, blocks.laidOutFor(day), geo)
           : _layWithGhosts(context, blocks, geo, day),
     );
   }
 
   Widget _layBlocks(
     BuildContext context,
+    DayOfWeek day,
     List<LaidOutBlock> laidOut,
     _GridGeometry geo, {
     Map<CourseBlock, Widget> instead = const {},
   }) {
     final firstHour = geo.hours.first;
     final lastHour = geo.hours.last;
-    final children = <Widget>[];
+    final children = <Widget>[_tiles(context, day, laidOut, geo)];
+    if (widget.formerly case (final week, final slots)?) {
+      for (final slot in slots) {
+        if (slot.day != day || slot.hours.isEmpty) continue;
+        for (final (start, end) in _runs(slot.hours)) {
+          if (start < firstHour || laidOut.any((l) => l.block.startHour <= end && l.block.endHour >= start)) continue;
+          final block = CourseBlock(day: day, startHour: start, endHour: end, slot: slot);
+          children.add(Positioned.fromRect(
+            key: ValueKey('was-${block.sectionKey}-$start'),
+            rect: _rectOf(LaidOutBlock(block: block, lane: 0, laneCount: 1), geo),
+            child: FormerTile(slot: slot, week: week, accent: widget.palette.colorFor(slot.courseCode)),
+          ));
+        }
+      }
+    }
 
     for (final laid in laidOut) {
       final block = laid.block;
       if (block.startHour < firstHour || block.startHour > lastHour) continue;
       final rect = _rectOf(laid, geo);
-      children.add(Positioned.fromRect(
-        // A class being dragged keeps its place when other sections appear.
-        key: ValueKey(
-          '${instead.containsKey(block) ? 'instead' : 'at'}-${block.sectionKey}-${block.startHour}-${block.endHour}',
-        ),
-        rect: rect,
-        child: instead[block] ??
-            _slideIn(block, _buildBlock(context, block, rect.width, rect.height, laid.laneCount)),
-      ));
+      // A class being dragged keeps its place when other sections appear.
+      final key = ValueKey(
+        '${instead.containsKey(block) ? 'instead' : 'at'}-${block.sectionKey}-${block.startHour}-${block.endHour}',
+      );
+      final child = instead[block] ??
+          _slideIn(block, _buildBlock(context, block, rect.width, rect.height, laid.laneCount,
+              isOpen: !geo.opensDays ? null : block.day == _openDay(geo.days)));
+      children.add(Positioned.fromRect(key: key, rect: rect, child: child));
     }
     // A class arriving from another day crosses this one's edge.
     return Stack(clipBehavior: Clip.none, children: children);
+  }
+
+  /// A tile for every hour of [day] with nothing in it. Today's are tinted.
+  Widget _tiles(
+    BuildContext context,
+    DayOfWeek day,
+    List<LaidOutBlock> laidOut,
+    _GridGeometry geo,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final isToday = !widget.isForExport && day == _todayOfWeek(_today);
+    final at = geo.days.indexOf(day);
+    final origin = geo.cell(at, 0).topLeft;
+    final tiles = <RRect>[];
+    for (final (i, hour) in geo.hours.indexed) {
+      final here = laidOut.where((l) => l.block.startHour <= hour && l.block.endHour >= hour);
+      // Beside a class with a clash in its other hour, there is still room.
+      if (here.isNotEmpty && here.length >= here.first.laneCount) continue;
+      final cell = geo.cell(at, i).shift(-origin);
+      tiles.add(AppDesign.blockBorderRadius(context, height: cell.height, width: cell.width)
+          // As far from its neighbours as a class is.
+          .toRRect(cell.deflate(geo.opensDays || cell.height < 44 ? 1.5 : 2.5)));
+    }
+    return Positioned.fill(
+      key: const ValueKey('tiles'),
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _TilesPainter(
+            tiles: tiles,
+            color: isToday
+                ? scheme.primary.withValues(alpha: .1)
+                : scheme.onSurface.withValues(alpha: .05),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Only a class that has just appeared starts anywhere but its own place.
@@ -886,7 +1015,7 @@ class _TimetableGridState extends State<TimetableGrid>
     final placed = blocks.blocksFor(day);
     final source = _ghostSource(blocks);
     if (source == null) {
-      return _layBlocks(context, blocks.laidOutFor(day), geo);
+      return _layBlocks(context, day, blocks.laidOutFor(day), geo);
     }
     final byTime = <(int, int), List<Section>>{};
     for (final section in _alternativesFor(source)) {
@@ -898,7 +1027,7 @@ class _TimetableGridState extends State<TimetableGrid>
         }
       }
     }
-    if (byTime.isEmpty) return _layBlocks(context, blocks.laidOutFor(day), geo);
+    if (byTime.isEmpty) return _layBlocks(context, day, blocks.laidOutFor(day), geo);
 
     final accent = widget.palette.colorFor(source.slot.courseCode);
     final tiles = <CourseBlock, Widget>{};
@@ -937,6 +1066,7 @@ class _TimetableGridState extends State<TimetableGrid>
     }
     return _layBlocks(
       context,
+      day,
       TimetableBlockMap.layOut([...placed, ...tiles.keys]),
       geo,
       instead: tiles,
@@ -999,6 +1129,7 @@ class _TimetableGridState extends State<TimetableGrid>
     }
     return _layBlocks(
       context,
+      day,
       tiles.isEmpty
           ? blocks.laidOutFor(day)
           : TimetableBlockMap.layOut([...placed, ...tiles.keys]),
@@ -1031,8 +1162,9 @@ class _TimetableGridState extends State<TimetableGrid>
     CourseBlock block,
     double width,
     double height,
-    int laneCount,
-  ) {
+    int laneCount, {
+    bool? isOpen,
+  }) {
     final accent = widget.palette.colorFor(block.slot.courseCode);
     final warning = _incompleteWarningFor(block.slot.courseCode);
     final clashPulse = laneCount > 1 && !widget.isForExport ? _pulse : null;
@@ -1047,7 +1179,7 @@ class _TimetableGridState extends State<TimetableGrid>
       valueListenable: _focus,
       builder: (context, focus, _) {
         final isHovered = focus.hoveredKey == block.sectionKey;
-        final isSelected = focus.selectedKey == block.sectionKey || SwapHighlight.tagOf(context, block) != null;
+        final isSelected = focus.selectedKey == block.sectionKey || widget.changed.contains(block.sectionKey) || SwapHighlight.tagOf(context, block) != null;
         return SwapHighlight.anchor(context, block, _BlockCard(
           key: ValueKey('block-${block.sectionKey}-${block.startHour}'),
           block: block,
@@ -1063,6 +1195,8 @@ class _TimetableGridState extends State<TimetableGrid>
           incompleteWarning: warning,
           clashPulse: clashPulse,
           sharesCell: laneCount > 1,
+          isOpen: isOpen,
+          isUpNext: id == _upNext,
           isGhostSource: focus.ghostKey == block.sectionKey,
           isQuiet:
               focus.ghostKey != null && focus.ghostKey != block.sectionKey,
@@ -1126,16 +1260,6 @@ class _TimetableGridState extends State<TimetableGrid>
         .toList();
     return matches.isEmpty ? null : matches.join('\n');
   }
-
-  // ── Today / now ───────────────────────────────────────────────────────────
-
-  int? _todayColumnIndex(_GridGeometry geo) {
-    if (widget.isForExport) return null;
-    final today = _todayOfWeek(_today);
-    if (today == null) return null;
-    final index = geo.days.indexOf(today);
-    return index < 0 ? null : index;
-  }
 }
 
 DayOfWeek? _todayOfWeek(DateTime now) => switch (now.weekday) {
@@ -1147,107 +1271,6 @@ DayOfWeek? _todayOfWeek(DateTime now) => switch (now.weekday) {
   DateTime.saturday => DayOfWeek.S,
   _ => null,
 };
-
-/// The current-time rule. Owns its own ticker so advancing it repaints only
-/// this line, not the grid of course blocks behind it.
-class _NowIndicator extends StatefulWidget {
-  const _NowIndicator({required this.geo, required this.color, required this.now});
-
-  final DateTime Function() now;
-
-  final _GridGeometry geo;
-  final Color color;
-
-  @override
-  State<_NowIndicator> createState() => _NowIndicatorState();
-}
-
-class _NowIndicatorState extends State<_NowIndicator> {
-  late Timer _ticker;
-  late DateTime _now;
-
-  @override
-  void initState() {
-    super.initState();
-    _now = widget.now();
-    _ticker = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() => _now = widget.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker.cancel();
-    super.dispose();
-  }
-
-  /// Distance along the hour axis for the current time, or null when outside
-  /// teaching hours. Hour 1 starts at 08:00.
-  double? _offset() {
-    final geo = widget.geo;
-    final today = _todayOfWeek(_now);
-    if (today == null || !geo.days.contains(today)) return null;
-
-    final minutesSinceFirstHour = (_now.hour * 60 + _now.minute) - 8 * 60;
-    if (minutesSinceFirstHour < 0) return null;
-
-    final hoursElapsed = minutesSinceFirstHour / 60.0;
-    if (hoursElapsed > geo.hours.length) return null;
-
-    return hoursElapsed * (geo.vertical ? geo.rowExtent : geo.columnExtent);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final offset = _offset();
-    if (offset == null) return const SizedBox.shrink();
-    final geo = widget.geo;
-    final today = _todayOfWeek(_now);
-    final todayIdx = today == null ? -1 : geo.days.indexOf(today);
-    const dotSize = 7.0;
-    return Positioned(
-      top: geo.vertical ? offset - dotSize / 2 : 0,
-      left: geo.vertical ? 0 : offset - dotSize / 2,
-      width: geo.vertical ? geo.bodyWidth : dotSize,
-      height: geo.vertical ? dotSize : geo.bodyHeight,
-      child: IgnorePointer(
-        child: RepaintBoundary(
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                top: geo.vertical ? (dotSize - 1.5) / 2 : 0,
-                left: geo.vertical ? 0 : (dotSize - 1.5) / 2,
-                width: geo.vertical ? geo.bodyWidth : 1.5,
-                height: geo.vertical ? 1.5 : geo.bodyHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: widget.color),
-                ),
-              ),
-              if (todayIdx >= 0)
-                Positioned(
-                  left: geo.vertical
-                      ? todayIdx * geo.columnExtent - dotSize / 2 + 1
-                      : 0,
-                  top: geo.vertical
-                      ? 0
-                      : todayIdx * geo.rowExtent - dotSize / 2 + 1,
-                  width: dotSize,
-                  height: dotSize,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: widget.color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 // ── Supporting types ────────────────────────────────────────────────────────
 

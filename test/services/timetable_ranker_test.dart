@@ -223,6 +223,30 @@ void main() {
     });
   });
 
+  test('hours that cannot be met say how close it gets, and what is in the way', () {
+    Course course(String code, List<Section> sections) => makeCourse(courseCode: code, sections: sections);
+    final physics = course('PHY U101', [
+      makeSection(sectionId: 'T1', type: SectionType.T, days: [DayOfWeek.W], hours: [1]),
+      makeSection(sectionId: 'T2', type: SectionType.T, days: [DayOfWeek.F], hours: [1]),
+    ]);
+    final biology = course('BIO U101', [
+      makeSection(sectionId: 'L1', days: [DayOfWeek.T, DayOfWeek.Th], hours: [1]),
+      makeSection(sectionId: 'L2', days: [DayOfWeek.T, DayOfWeek.Th], hours: [4]),
+    ]);
+    GeneratedTimetable week(int p, int b) {
+      final picks = [(physics, p), (biology, b)];
+      return GeneratedTimetable(
+        id: '$p$b',
+        sections: [for (final (c, i) in picks) ConstraintSelectedSection(courseCode: c.courseCode, sectionId: c.sections[i].sectionId, section: c.sections[i])],
+        pros: const [], cons: const [],
+        hoursPerDay: {for (final d in DayOfWeek.values) d: 0},
+      );
+    }
+    final notes = TimetableRanker.rank([week(0, 0), week(1, 1)], TimetableConstraints(earliestStartSlot: 2), [physics, biology]).unmetIntents;
+    expect(notes.single, 'The closest options still have a class before 9 AM on 1 day. '
+        'Every PHY U101 tutorial is that early, so some can’t be avoided.');
+  });
+
   group('hard constraints', () {
     GeneratedTimetable ttWith(List<Section> sections) {
       final secs = [

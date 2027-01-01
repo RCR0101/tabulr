@@ -461,6 +461,12 @@ class TimeSlotInfo {
   }
 }
 
+/// A day and one of its hours. Hour 1 is 8 AM.
+typedef WeekHour = (DayOfWeek, int);
+
+/// The room, or '' when the booklet gives none.
+String roomOf(String room) => room.trim() == 'TBA' ? '' : room.trim();
+
 /// A room, or that the booklet gives none.
 String roomLabel(String room) => switch (room.trim()) {
   '' || 'TBA' => 'No room listed',

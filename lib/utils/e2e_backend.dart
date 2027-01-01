@@ -16,6 +16,7 @@ const String e2eProjectId = 'demo-tabulr';
 /// Points Firebase at the emulators and signs in as `?e2e_user=<email>`.
 Future<void> connectE2eBackend() async {
   const host = '127.0.0.1';
+  _late = Uri.base.queryParameters['e2e_late'];
   // As web/index.html does for Safari.
   FirebaseFirestore.instance.settings =
       const Settings(webExperimentalForceLongPolling: true);
@@ -40,6 +41,22 @@ Future<void> connectE2eBackend() async {
       }),
     ),
   );
+}
+
+/// Read once: the app changes its own address.
+String? _late;
+
+/// Holds back what was read from a path containing `?e2e_late=`, so a test can
+/// see what a page does when one thing arrives after the rest. Nothing in the
+/// real build.
+Future<void> e2eLate(String? path) async {
+  if (!kE2e || path == null) return;
+  // The test reads these to know what there is to hold back.
+  // ignore: avoid_print
+  print('READ $path');
+  if (_late case final late? when path.contains(late)) {
+    await Future<void>.delayed(const Duration(seconds: 6));
+  }
 }
 
 /// Lets a test follow a crash from here to the report (e2e/compat/crash.spec.ts).

@@ -16,9 +16,13 @@ class AddEventDialog extends StatefulWidget {
   final List<CalendarEvent> existingEvents;
   final DayOfWeek initialDay;
 
+  /// Hour 1 is 8 AM. Null starts at the day's first free hour from 9.
+  final int? initialHour;
+
   const AddEventDialog({super.key,
     required this.professorService,
     required this.initialDay,
+    this.initialHour,
     this.selectedTimetable,
     required this.existingEvents,
   });
@@ -34,8 +38,21 @@ class _AddEventDialogState extends State<AddEventDialog> {
   final _profSearchController = TextEditingController();
 
   late DayOfWeek _selectedDay = widget.initialDay;
-  TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 0);
-  TimeOfDay _endTime = const TimeOfDay(hour: 10, minute: 0);
+  late TimeOfDay _startTime =
+      TimeOfDay(hour: (widget.initialHour ?? _firstFreeHour()) + 7, minute: 0);
+  late TimeOfDay _endTime =
+      TimeOfDay(hour: _startTime.hour + 1, minute: 0);
+
+  int _firstFreeHour() {
+    final taken = {
+      for (final s in widget.selectedTimetable?.selectedSections ?? const <SelectedSection>[])
+        for (final e in s.section.schedule)
+          if (e.days.contains(widget.initialDay)) ...e.hours,
+      for (final e in widget.existingEvents)
+        if (e.day == widget.initialDay) ...e.occupiedHours,
+    };
+    return [for (var h = 2; h <= 12; h++) h].where((h) => !taken.contains(h)).firstOrNull ?? 2;
+  }
 
   Professor? _selectedProfessor;
   List<Professor> _profResults = [];

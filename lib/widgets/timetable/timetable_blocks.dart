@@ -21,6 +21,23 @@ class CourseBlock {
 
   int get span => endHour - startHour + 1;
 
+  /// Since midnight. Hour 1 is 8:00 AM, and each runs 50 minutes.
+  int get startMinute => (7 + startHour) * 60;
+  int get endMinute => (7 + endHour) * 60 + 50;
+
+  /// The class of [today] to be in now, or else the next one. Null once the
+  /// day's classes are over.
+  static CourseBlock? upNext(List<CourseBlock> today, DateTime now) {
+    final minute = now.hour * 60 + now.minute;
+    return today
+        .where((b) => b.endMinute > minute)
+        .fold<CourseBlock?>(
+          null,
+          (first, b) =>
+              first == null || b.startHour < first.startHour ? b : first,
+        );
+  }
+
   /// Identifies the *section*, so every block of the same section highlights
   /// together.
   String get sectionKey => '${slot.courseCode}-${slot.sectionId}';

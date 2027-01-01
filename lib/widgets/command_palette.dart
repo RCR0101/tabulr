@@ -69,6 +69,9 @@ class CommandPalette extends StatefulWidget {
   final TimetableSelectionLink? selectionLink;
   final Timetable? activePlan;
   final void Function(RepairTarget, String query)? onRepair;
+
+  /// Opens what fits a free hour of [activePlan].
+  final ValueChanged<WeekHour>? onFreeHour;
   final String initialQuery;
 
   const CommandPalette({
@@ -82,6 +85,7 @@ class CommandPalette extends StatefulWidget {
     this.selectionLink,
     this.activePlan,
     this.onRepair,
+    this.onFreeHour,
     this.initialQuery = '',
   });
 
@@ -96,6 +100,7 @@ class CommandPalette extends StatefulWidget {
     TimetableSelectionLink? selectionLink,
     Timetable? activePlan,
     void Function(RepairTarget, String query)? onRepair,
+    ValueChanged<WeekHour>? onFreeHour,
     String initialQuery = '',
   }) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -119,6 +124,7 @@ class CommandPalette extends StatefulWidget {
               selectionLink: selectionLink,
               activePlan: activePlan,
               onRepair: onRepair,
+              onFreeHour: onFreeHour,
               initialQuery: initialQuery,
             ),
           ),
@@ -730,6 +736,14 @@ class _CommandPaletteState extends State<CommandPalette> {
       }
     }
     _applyFilter(query);
+    // A teacher's name, perhaps: nothing else has it.
+    if (_filtered.isEmpty &&
+        isSignedIn() &&
+        _effectiveScope == PaletteScope.all &&
+        RegExp(r'^[a-z. ]{4,}$').hasMatch(text) &&
+        AppDestinations.of(DrawerScreen.profChambers).isVisible) {
+      _loadIndex('faculty');
+    }
   }
 
   PaletteScope get _effectiveScope {

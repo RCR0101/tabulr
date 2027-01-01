@@ -1,5 +1,6 @@
 import 'services/core/plan_journal.dart';
 import 'services/data/student_plan_sync.dart';
+import 'widgets/common/on_screen_focus.dart';
 import 'widgets/timetable/course_colour_scope.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -202,6 +203,7 @@ class TimetableMakerApp extends StatefulWidget {
 class _TimetableMakerAppState extends State<TimetableMakerApp> {
   /// Built once and handed to the router delegate, which outlives the theme
   /// rebuilds this widget goes through.
+  final _focusOrder = OnScreenFocus();
   late final Widget _home = const MaintenanceGate(child: AuthWrapper());
 
   late final _accounts = AuthService().authStateChanges;
@@ -248,7 +250,7 @@ class _TimetableMakerAppState extends State<TimetableMakerApp> {
               stream: CampusService.campusChangeStream,
               builder: (_, _) => CourseColourScope(
                 store: StudentStore.current(),
-                child: child!,
+                child: FocusTraversalGroup(policy: _focusOrder, child: child!),
               ),
             ),
           ),

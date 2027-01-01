@@ -453,6 +453,7 @@ void main() {
         ],
       );
       RepairTarget? selected;
+      WeekHour? hour;
       await t.pumpWidget(
         MaterialApp(
           home: Builder(
@@ -465,6 +466,7 @@ void main() {
                         currentScreen: null,
                         activePlan: plan,
                         onRepair: (target, _) => selected = target,
+                        onFreeHour: (at) => hour = at,
                       ),
                   child: const Text('Search'),
                 ),
@@ -475,7 +477,8 @@ void main() {
       await t.pumpAndSettle();
       for (final (q, label) in [
         ('free thu 2pm', 'CS F212 P1 · Thursday 2PM'),
-        ('free tue 2', 'No listed class · Tuesday 2PM'),
+        ('free tue 2', 'Free · Tuesday 2PM'),
+        ('thu at 2pm', 'CS F212 P1 · Thursday 2PM'),
         ('my 8ams', '0 weekly 8 AM starts · Test'),
         ('next exam', 'No upcoming exam listed'),
         ('dbms p1 full', 'Replace CS F212 P1'),
@@ -489,6 +492,18 @@ void main() {
       await t.pumpAndSettle();
       expect(selected, (code: 'CS F212', id: 'P1'));
       expect(plan.selectedSections.single.sectionId, 'P1');
+
+      // A free hour opens what fits it, not the week's figures.
+      for (final (q, at) in [('free tue 3pm', (DayOfWeek.T, 8)), ('free wed', (DayOfWeek.W, 1))]) {
+        await t.tap(find.text('Search'));
+        await t.pumpAndSettle();
+        await t.enterText(find.byType(TextField), q);
+        await t.pumpAndSettle();
+        expect(find.textContaining('See classes that fit'), findsOneWidget);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(hour, at);
+      }
     });
   }
 

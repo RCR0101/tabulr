@@ -28,16 +28,16 @@ class ExamDatesWidget extends StatefulWidget {
   State<ExamDatesWidget> createState() => _ExamDatesWidgetState();
 }
 
+/// Booklet slots arrive as "2:00PM-3:30PM". Short enough for a narrow column:
+/// "2:00 – 3:30 PM".
+String shortExamTime(String raw) => raw
+    .replaceAllMapped(RegExp(r'(AM|PM)-(.*)\1$'), (m) => '-${m[2]}${m[1]}')
+    .replaceAllMapped(RegExp(r'(\d)(AM|PM)'), (m) => '${m[1]}\u00A0${m[2]}')
+    .replaceAll('-', ' – ');
+
 class _ExamDatesWidgetState extends State<ExamDatesWidget> {
   SortColumn _sortColumn = SortColumn.course;
   SortDirection _sortDirection = SortDirection.ascending;
-
-  /// Booklet slots arrive as "2:00PM-3:30PM". Short enough for a narrow column:
-  /// "2:00 – 3:30 PM".
-  static String _formatSlot(String raw) => raw
-      .replaceAllMapped(RegExp(r'(AM|PM)-(.*)\1$'), (m) => '-${m[2]}${m[1]}')
-      .replaceAllMapped(RegExp(r'(\d)(AM|PM)'), (m) => '${m[1]}\u00A0${m[2]}')
-      .replaceAll('-', ' – ');
 
   static String _dayKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
 
@@ -309,7 +309,7 @@ class _ExamDatesWidgetState extends State<ExamDatesWidget> {
         ),
         if (time.isNotEmpty)
           Text(
-            _formatSlot(time),
+            shortExamTime(time),
             style: TextStyle(
                 fontSize: 12,
                 color: scheme.onSurface.withValues(alpha: 0.6)),

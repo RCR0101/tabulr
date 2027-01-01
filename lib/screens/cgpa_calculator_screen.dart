@@ -1279,7 +1279,6 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
             ? _controller.supersededBy(semesterName, course.courseCode)
             : null;
     final n = course.credits;
-    final credits = wholeOrDecimal(n);
     final unit = course.isInCreditHours ? 'credit hour' : 'unit';
     final isMobile = ResponsiveService.isMobile(context);
     final details = Column(
@@ -1294,7 +1293,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
           ),
         ),
         Text(
-          '${course.courseCode}  ·  $credits $unit${n == 1 ? '' : 's'}',
+          '${course.courseCode}  ·  ${n == 0 && normal ? 'units not known, so its grade is not counted' : '${wholeOrDecimal(n)} $unit${n == 1 ? '' : 's'}'}',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: scheme.onSurfaceVariant,
           ),

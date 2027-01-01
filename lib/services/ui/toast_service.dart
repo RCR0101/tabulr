@@ -26,8 +26,8 @@ abstract final class ToastService {
     }
   }
 
-  static void showSuccess(String message) =>
-      presenter?.call(message: message, type: ToastType.success);
+  static void showSuccess(String message, {String? actionLabel, VoidCallback? onAction}) =>
+      presenter?.call(message: message, type: ToastType.success, actionLabel: actionLabel, onAction: onAction);
 
   /// Pass [actionLabel] + [onAction] to attach a button (e.g. "Override").
   /// Actionable toasts stay on screen longer so there is time to press it.

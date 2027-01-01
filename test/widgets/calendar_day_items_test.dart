@@ -105,11 +105,15 @@ void main() {
   // Saved cancellations are stored under these keys, so they must not change.
   test('a class day joins hours in a row, and marks what was cancelled', () async {
     final day = await open();
+    day.calendar.weekStart = monday;
     day.calendar.cancelSlot('class-M-3');
     final items = day.forDay(DayOfWeek.M, date: monday);
     expect(keys(items), ['class-M-2', 'class-M-5', 'event-gym-9']);
     expect([for (final i in items) i.spanHours], [2, 1, 1]);
     expect([for (final i in items) i.scrapped], [true, false, false]);
+    // That week only: the Monday after, it is back.
+    final after = day.forDay(DayOfWeek.M, date: DateUtils.addDaysToDate(monday, 7));
+    expect([for (final i in after) i.scrapped], everyElement(isFalse));
   });
 
   test('a holiday keeps only the student\'s events, under its own banner', () async {

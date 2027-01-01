@@ -5,7 +5,6 @@ import '../screens/acad_drives_screen.dart';
 import '../screens/exam_seating_screen.dart' deferred as seating;
 import '../services/data/campus_service.dart';
 import '../services/ui/toast_service.dart';
-import '../utils/datetime_utils.dart';
 import 'app_destinations.dart';
 
 typedef UpcomingExam = ({DateTime start, String kind, String time, String code});
@@ -47,34 +46,5 @@ Future<void> openExamRoom(BuildContext context, String code, String campus) asyn
       builder: (_) => seating.ExamSeatingScreen(focusCourse: code)));
   } catch (_) {
     ToastService.showError('Couldn’t open Exam Seating. Check your connection.');
-  }
-}
-
-class CourseExamActions extends StatelessWidget {
-  const CourseExamActions({super.key, required this.course, required this.campus});
-  final Course course;
-  final String campus;
-
-  @override
-  Widget build(BuildContext context) {
-    final next = nextExam(course, campus);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (next != null) ...[
-        const SizedBox(height: 14),
-        Text('${next.kind} · ${formatDayMonth(next.start)} · ${next.time}',
-            style: Theme.of(context).textTheme.bodyMedium),
-      ],
-      Wrap(children: [
-        if (next != null && campus == CampusService.campusId)
-          ListenableBuilder(listenable: StudentFeatures.instance,
-            builder: (_, _) => !canLookUpExamRoom(course, campus) ? const SizedBox.shrink() : TextButton.icon(
-          icon: const Icon(Icons.event_seat_outlined, size: 16),
-          label: const Text('Exam room'),
-          onPressed: () => openExamRoom(context, course.courseCode, campus))),
-        if (AppDestinations.of(DrawerScreen.acadDrives).isVisible)
-          TextButton.icon(icon: const Icon(Icons.article_outlined, size: 16),
-            label: const Text('Past papers'), onPressed: () => openPapers(context, course.courseCode)),
-      ]),
-    ]);
   }
 }

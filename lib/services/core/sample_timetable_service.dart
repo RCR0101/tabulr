@@ -194,6 +194,7 @@ abstract final class SampleTimetableService {
       service.addSectionWithoutSaving(
           section.courseCode, section.sectionId, tt);
     }
+    _keepColours(sections, tt);
     await service.saveTimetable(tt);
     return tt;
   }
@@ -221,6 +222,16 @@ abstract final class SampleTimetableService {
       service.addSectionWithoutSaving(
           section.courseCode, section.sectionId, target);
     }
+    _keepColours(sections, target);
     await service.saveTimetable(target);
+  }
+
+  /// Saves the week in the colours it was shown in.
+  static void _keepColours(List<SelectedSection> shown, Timetable saved) {
+    final swatches = {for (final s in shown) s.courseCode: s.swatch};
+    for (final (i, s) in saved.selectedSections.indexed) {
+      final swatch = swatches[s.courseCode];
+      if (swatch != null) saved.selectedSections[i] = s.withSwatch(swatch);
+    }
   }
 }

@@ -68,7 +68,7 @@ void main() {
       final repaired = await data.fetchCourses();
       expect(repaired.single.courseTitle, title);
       expect(repaired.single.sections, same(early.single.sections));
-      expect((await data.fetchNamedCourses()).single, same(repaired.single));
+      expect((await data.fetchCourses()).single, same(repaired.single));
     },
   );
 
@@ -92,7 +92,7 @@ void main() {
         }),
       ];
       final startup = master.loadForCampus();
-      final result = data.fetchNamedCourses(linked: linked);
+      final result = data.fetchCourses(linked: linked);
       await t.pump();
       gate.complete();
       await startup;
@@ -119,6 +119,21 @@ void main() {
     },
   );
 
+  test('courses wait for names that are still loading', () async {
+    await LocalCacheService().invalidateAll();
+    final db = FakeFirebaseFirestore();
+    data.firestoreForTest = db;
+    data.isAdminForTest = false;
+    final campus = CampusService.campusId;
+    await CampusService.metadataDocRef(db, campus).set({'version': 'v1', 'lastUpdated': '2026-01-01T00:00:00Z'});
+    await CampusService.timetableRef(db, campus).doc('CS_F320').set({'sections': [makeSection().toJson()]});
+    master.loaderForTest = (_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      master.seedForTest([entry]);
+    };
+    expect((await data.fetchCourses()).single.courseTitle, title);
+  });
+
   test('offline and saved title fallbacks survive a missing master', () async {
     master.loaderForTest = (_) async => throw StateError('offline');
     final linked = [
@@ -132,7 +147,7 @@ void main() {
       }, resolvedTitle: ' '),
       Course.fromJson({'courseCode': 'CS F400'}),
     ];
-    final offline = await data.fetchNamedCourses(linked: linked);
+    final offline = await data.fetchCourses(linked: linked);
     expect(offline.map((c) => c.courseTitle), [title, 'Past name', 'CS F400']);
     master.seedForTest([
       CourseMasterEntry(
@@ -143,7 +158,7 @@ void main() {
       ),
     ]);
     expect(
-      (await data.fetchNamedCourses(linked: linked)).first.courseTitle,
+      (await data.fetchCourses(linked: linked)).first.courseTitle,
       title,
     );
   });

@@ -11,9 +11,11 @@ class CourseGuideService {
   final BranchStructureService _branchService = BranchStructureService();
   final CoursesMasterService _masterService = CoursesMasterService();
 
-  Map<String, List<CourseGuideSlot>> _buildSlots(
+  /// Waits for the names: these units are added to the student's record.
+  Future<Map<String, List<CourseGuideSlot>>> _buildSlots(
     Map<String, List<String>> semesters,
-  ) {
+  ) async {
+    await _masterService.loadForCampus().catchError((_) {});
     final result = <String, List<CourseGuideSlot>>{};
 
     final sortedKeys = semesters.keys.toList()..sort();

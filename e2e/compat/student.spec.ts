@@ -12,7 +12,7 @@ const OUTSIDE = ['acad-drives', 'credits', 'guide', 'faq'];
 /** What each page shows only once the student's own or the campus's data is in. */
 const SAVED: Record<string, RegExp> = {
   timetables: /^Plan A/, catalog: /^CS F212/, 'free-slots': /^Plan A$/,
-  calendar: /Plan A/, announcements: /Plan A/, 'exam-seating': /3 May 2027/, minors: /Data Science/, compare: /two timetables/,
+  calendar: /Plan A/, announcements: /Plan A/, 'exam-seating': /in \d+ days/, minors: /Data Science/, compare: /two timetables/,
 };
 
 for (const path of PAGES) {
@@ -59,7 +59,6 @@ test('dragging a class onto another section switches to it', async ({ page, user
   await page.mouse.move(x + 15, y + 5, { steps: 4 });
   await page.mouse.move(...await middle(page, /^Switch to L2/), { steps: 8 });
   await page.mouse.up();
-  await tap(page, /^Use this week$/); // it shows the new week first
   await seen(page, /^CS F211 L2, /);
   expect((await labels(page)).filter((l) => /^(CS F211 L1, |Switch to )/.test(l))).toEqual([]);
 });

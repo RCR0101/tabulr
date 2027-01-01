@@ -53,3 +53,12 @@ CreditBasis studentBasis(Iterable<Course> courses) =>
             (courses.isEmpty || courses.any((c) => c.offersBasis(CreditBasis.hours)))
         ? CreditBasis.hours
         : CreditBasis.units;
+
+/// The semester a student of [batch] is in during [term], such as "1-2" for the
+/// 2026 batch in "2026-2027_sem2". Null when either isn't known.
+String? likelySemester(int? batch, String term) {
+  final match = RegExp(r'^(\d{4})-\d{4}_sem([12])$').firstMatch(term);
+  if (batch == null || match == null) return null;
+  final year = int.parse(match[1]!) - batch + 1;
+  return year < 1 || year > 5 ? null : '$year-${match[2]}';
+}

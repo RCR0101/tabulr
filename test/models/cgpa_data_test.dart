@@ -16,6 +16,20 @@ CourseEntry _entry(String code, double credits, String grade, {CourseType type =
 }
 
 void main() {
+  test('a course saved before its name and units loaded counts again', () {
+    final saved = CGPAData(semesters: {
+      '2-1': SemesterData(semesterName: '2-1', courses: [
+        CourseEntry(courseCode: 'CS F213', courseTitle: 'Object Oriented Prog', credits: 4, courseType: CourseType.normal, grade: 'A'),
+        CourseEntry(courseCode: 'CS F215', courseTitle: 'CS F215', credits: 0, courseType: CourseType.normal, grade: 'B'),
+      ]),
+    });
+    expect(saved.cgpa, 10);
+    final named = saved.named((code) => (title: 'DIGITAL DESIGN', credits: 4, inHours: false));
+    expect(named.cgpa, 9);
+    expect(named.semesters['2-1']!.courses.last.courseTitle, 'Digital Design');
+    expect(identical(named.named((_) => null), named), isTrue);
+  });
+
   group('restatedInHours', () {
     const hours = {'MATH U101': 10.0, 'PHY U110': 3.0};
     double hoursOf(String code) => hours[code] ?? 0;

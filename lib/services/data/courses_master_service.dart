@@ -117,6 +117,17 @@ class CoursesMasterService {
     return _inflight = load;
   }
 
+  /// [loadForCampus] for a page that can do without names: never throws. It
+  /// waits well past a slow answer, since a page that opens first keeps the
+  /// codes, but not for ever: a stuck request must not hide the timetable.
+  Future<void> ready() => loadForCampus()
+      .timeout(const Duration(seconds: 12))
+      .catchError((Object error) {
+        SecureLogger.warning('COURSES', 'Course names unavailable', {
+          'error': error.toString(),
+        });
+      });
+
   Future<void> _doLoad(bool forceRefresh) async {
     final sw = Stopwatch()..start();
     var cacheHit = false;

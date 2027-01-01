@@ -279,6 +279,8 @@ class _CourseCatalogScreenState extends State<CourseCatalogScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadPools();
     });
+    // An idle page draws no frame by itself, so the line above never ran.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _reloadRecord() async {

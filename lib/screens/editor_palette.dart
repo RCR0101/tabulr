@@ -7,6 +7,38 @@ extension _EditorPalette on HomeScreenState {
     final picks = shared?.scope == editor.journal.store.scope
         ? shared?.colors : weekTools.currentState?.colors;
     CoursePalette.preserveOnEdit(context, before, after, choices: picks);
+    // Registration does its own locking, and says so itself.
+    if (!_registering) weekTools.currentState?.tellLocks(before, after);
+  }
+
+  /// Goes on to what the page was opened for, if not just the week. True when
+  /// that is a repair or an hour, which the tour and old drafts shouldn't cover.
+  bool _openWhatWasAsked() {
+    final HomeScreen(:initialRepair, :initialHour, :openRegistration) = widget;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (openRegistration && currentTimetable!.selectedSections.isNotEmpty) _register();
+      if (initialRepair != null) openAddSwap(replacing: true, repair: initialRepair);
+      if (initialHour case (final day, final hour)) weekTools.currentState?.slot(day, hour);
+    });
+    return initialRepair != null || initialHour != null;
+  }
+
+  Future<void> _pickMissing(List<MissingPart> parts) async {
+    final tt = currentTimetable!;
+    final revision = editor.selectionRevision.value;
+    final picked = await pickMissingParts(context, chosen: tt.selectedSections, parts: parts);
+    if (picked == null || !mounted || tt != currentTimetable ||
+        revision != editor.selectionRevision.value) {
+      return;
+    }
+    editor.sectionShuffle(
+      [...tt.selectedSections, ...picked],
+      done: 'Added ${countParts([
+        for (final p in parts)
+          if (picked.any((s) => s.courseCode == p.course.courseCode && s.section.type == p.type)) p,
+      ])}',
+    );
   }
 
   Future<void> shareTimetable() async {
@@ -77,11 +109,15 @@ extension _EditorPalette on HomeScreenState {
     // A cold deep link can arrive before the first config snapshot. The
     // route itself waits for access before creating a checklist.
     if (!_canRegister && !RegistrationAccess.instance.loading) return;
+    _registering = true;
     Navigator.push(context, MaterialPageRoute<void>(
       builder: (_) => RegistrationScreen(editor:editor),
       settings: RouteSettings(name: AppRoutes.registrationPath(currentTimetable!.id)),
     ))
-        .then((_) => weekTools.currentState?.reload());
+        .then((_) {
+          _registering = false;
+          weekTools.currentState?.reload();
+        });
   }
 
   Future<void> _offerRecovery() async {
@@ -107,7 +143,7 @@ extension _EditorPalette on HomeScreenState {
         CommandPaletteEntry(label:'Keyboard shortcuts',subtitle:'Move between classes, remove one or change the view',
           icon:Icons.keyboard_outlined,category:CommandCategory.context,shortcut:'?',onSelect:_showShortcuts),
         if (_canRegister)
-          CommandPaletteEntry(label:'Registration mode',subtitle:'Lock selected sections, mark full sections and test backups',
+          CommandPaletteEntry(label:'Registration mode',subtitle:'Mark what you got on ERP or what is full, and test backups',
             icon:Icons.fact_check_outlined,category:CommandCategory.context,onSelect:_register),
         CommandPaletteEntry(label:'Versions & changes',subtitle:'Recover a draft, checkpoint or review changes',
           icon:Icons.history,category:CommandCategory.context,onSelect:_history),
@@ -227,6 +263,7 @@ extension _EditorPalette on HomeScreenState {
       onRepair:
           (target, query) =>
               openAddSwap(replacing: true, repair: target, query: query),
+      onFreeHour: (at) => weekTools.currentState?.slot(at.$1, at.$2),
       onNavigate: navigateToShellScreen,
       selectionLink: selectionLink,
       onToggleTheme: () => ThemeSelectorDialog.show(context),

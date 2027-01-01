@@ -31,9 +31,9 @@ async function registration(page: Page, user: string) {
 
 /** Marks the section in row [n], counted from the top. At once: a student in a hurry waits for nothing. */
 async function select(page: Page, n: number) {
-  await seen(page, /^Selected$/);
+  await seen(page, /^Got it on ERP$/);
   const [x, y] = await page.evaluate((i) => [...document.querySelectorAll('flt-semantics-host *')]
-    .filter((e) => (e.getAttribute('aria-label') || (e.childElementCount ? '' : e.textContent) || '').trim() === 'Selected')
+    .filter((e) => (e.getAttribute('aria-label') || (e.childElementCount ? '' : e.textContent) || '').trim() === 'Got it on ERP')
     .map((e) => e.getBoundingClientRect()).map((b) => [b.x + b.width / 2, b.y + b.height / 2])
     .sort((a, b) => a[1] - b[1])[i], n);
   await page.mouse.click(x, y, { delay: 40 });
@@ -58,7 +58,7 @@ test('a normal visit stays off the services with a daily limit', async ({ page, 
   await account(user);
   const { asked, logs } = await count(page.context());
   await registration(page, user);
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it on ERP$/);
   await expect.poll(async () => (await marks(user)).length).toBe(1);
   await page.waitForTimeout(65_000);
   console.log('one visit:', JSON.stringify(asked));
@@ -75,7 +75,7 @@ test('an outage does not make every open tab flood the log', async ({ page, brow
   await registration(page, user);
   const before = asked.firestore;
   await page.context().route(SERVER, (r) => r.abort());
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it on ERP$/);
   await page.waitForTimeout(2 * 60_000);
   console.log('two minutes of outage:', JSON.stringify({ ...asked, firestore: asked.firestore - before }), JSON.stringify(logs.map((l) => `${l.category}: ${l.message}`)));
   expect(asked.workers).toBeLessThanOrEqual(4);
@@ -177,6 +177,6 @@ test('forty timetables on a slow device', async ({ page, user, browserName }) =>
   const took = Math.round((Date.now() - began) / 1000);
   console.log(`Registration open after ${took} s with the processor slowed six times`);
   expect(took).toBeLessThan(60);
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it on ERP$/);
   await expect.poll(async () => (await marks(user)).length).toBe(1);
 });

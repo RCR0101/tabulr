@@ -25,6 +25,7 @@ import '../widgets/common/shimmer_loading.dart';
 import '../widgets/error_dialog.dart';
 import '../widgets/sample_timetable_card.dart';
 import '../utils/page_info_helper.dart';
+import '../widgets/timetable/course_palette.dart';
 
 /// Ready-made timetables for a branch's core courses in one semester.
 class SampleTimetablesScreen extends StatefulWidget {
@@ -182,14 +183,15 @@ class _SampleTimetablesScreenState extends State<SampleTimetablesScreen> {
     }
   }
 
-  List<tt.SelectedSection> _sectionsOf(RankedTimetable ranked) => [
-    for (final s in ranked.timetable.sections)
-      tt.SelectedSection(
-        courseCode: s.courseCode,
-        sectionId: s.sectionId,
-        section: s.section,
-      ),
-  ];
+  List<tt.SelectedSection> _sectionsOf(RankedTimetable ranked) =>
+      CoursePalette.coloured(context, [
+        for (final s in ranked.timetable.sections)
+          tt.SelectedSection(
+            courseCode: s.courseCode,
+            sectionId: s.sectionId,
+            section: s.section,
+          ),
+      ]);
 
   String _nameFor(RankedTimetable ranked) {
     final pick = _picked;

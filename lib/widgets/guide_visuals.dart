@@ -94,9 +94,13 @@ class GuideVisualFrame extends StatelessWidget {
           ),
         ),
       GuideVisual.clashes => ClashWarningsWidget(warnings: DemoData.clashes),
-      GuideVisual.generatorResult => GeneratedTimetableCard(
-          ranked: DemoData.rankedTimetable,
-          onSelect: () {},
+      GuideVisual.generatorResult => Padding(
+          padding: const EdgeInsets.all(AppDesign.spacingMd),
+          child: GeneratedTimetableCard(
+            ranked: DemoData.rankedTimetable,
+            narrow: true,
+            onSelect: () {},
+          ),
         ),
       GuideVisual.rankingImportance => RankingImportancePanel(
           importance: DemoData.axisImportance,

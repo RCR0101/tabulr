@@ -38,6 +38,9 @@ class CoursesTabWidget extends StatefulWidget {
   /// timetable.
   final void Function(CreditBasis basis)? onRemoveBasis;
 
+  /// Takes every course off. Null where it is offered elsewhere.
+  final VoidCallback? onClear;
+
   /// Optional shortcut offered when the timetable exceeds its semester cap.
   final VoidCallback? onTrimToFit;
 
@@ -54,6 +57,7 @@ class CoursesTabWidget extends StatefulWidget {
     this.avoid = const {},
     this.creditBasis = CreditBasis.units,
     this.onRemoveBasis,
+    this.onClear,
     this.onTrimToFit,
     this.whenEmpty,
   }) : allCourses = allCourses ?? courses;
@@ -326,6 +330,17 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
                   ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
+              if (widget.onClear != null && selectedCount > 0 && !_showExamSchedule)
+                TextButton.icon(
+                  onPressed: widget.onClear,
+                  icon: const Icon(Icons.clear_all_rounded, size: 17),
+                  label: const Text('Clear all', style: TextStyle(fontSize: 12)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: scheme.error,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                ),
               TextButton.icon(
                 onPressed:
                     selectedCount == 0

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:timetable_maker/utils/course_filters.dart';
 import 'package:timetable_maker/widgets/command_palette.dart';
 import 'package:timetable_maker/widgets/courses_tab_widget.dart';
 import 'package:timetable_maker/widgets/quick_replace_view.dart';
@@ -368,13 +369,32 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
     });
 
+    testWidgets('a class is unselected by pressing it again, or closing its details', (tester) async {
+      await week(tester);
+      double ring() => ((tester.widget<AnimatedContainer>(find.ancestor(of: tile, matching: find.byType(AnimatedContainer)).first)
+          .decoration! as BoxDecoration).border! as Border).top.width;
+      Future<void> click(Finder what) async {
+        await tester.tap(what, kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+      }
+
+      final plain = ring();
+      await click(tile);
+      expect(ring(), greaterThan(plain));
+      await click(tile);
+      expect(ring(), plain);
+      expect(find.byTooltip('Close details').hitTestable(), findsNothing);
+
+      await click(tile);
+      await click(find.byTooltip('Close details'));
+      expect(ring(), plain);
+    });
+
     testWidgets('open details follow a class to its new section', (tester) async {
       final (editor: _, :tt) = await week(tester);
       await tester.tap(tile, kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('L2  ·  '));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Use this week'));
       await tester.pumpAndSettle();
       expect(on(tt), contains('A F111 L2'));
       expect(find.byTooltip('Close details'), findsOneWidget);
@@ -401,18 +421,18 @@ void main() {
       return tt;
     }
 
-    testWidgets('a class lists its other sections, and switches after a look', (tester) async {
+    testWidgets('a class lists its other sections, and switches to one at once', (tester) async {
       final tt = await phone(tester);
-      await tester.tap(find.text('A F111 L1'));
+      await tester.tap(find.bySemanticsLabel(RegExp('A F111 L1, ')));
       await tester.pumpAndSettle();
       expect(find.text('Other sections'), findsOneWidget);
       expect(find.textContaining('Fits'), findsOneWidget);
       await tester.tap(find.textContaining('L2  ·  '));
       await tester.pumpAndSettle();
-      expect(on(tt), ['A F111 L1'], reason: 'nothing changes before the preview is accepted');
-      await tester.tap(find.text('Use this week'));
+      expect(on(tt), ['A F111 L2'], reason: 'at once: nothing else has to move');
+      tester.state<HomeScreenState>(find.byType(HomeScreen)).undo();
       await tester.pumpAndSettle();
-      expect(on(tt), ['A F111 L2']);
+      expect(on(tt), ['A F111 L1']);
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -429,7 +449,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mon'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('A F111 L2'));
+      await tester.tap(find.bySemanticsLabel(RegExp('A F111 L2, ')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Clashes with B F111'), findsOneWidget);
     });
@@ -508,7 +528,7 @@ void main() {
     });
   });
 
-  testWidgets('a phone on its side shows three classes, not one', (tester) async {
+  testWidgets('a phone on its side shows four classes at once', (tester) async {
     final offered = [
       for (final (i, code) in ['A F111', 'B F111', 'C F111', 'D F111'].indexed)
         makeCourse(courseCode: code, sections: [
@@ -530,11 +550,11 @@ void main() {
     final dock = tester.getTopLeft(find.text('Courses')).dy;
     final whole = [
       for (final c in offered)
-        if (tester.getRect(find.text('${c.courseCode} L1')) case final r
-            when r.top > 0 && r.bottom + 34 < dock)
+        if (tester.getRect(find.bySemanticsLabel(RegExp('${c.courseCode} L1, '))) case final r
+            when r.top > 0 && r.bottom < dock)
           c.courseCode,
     ];
-    expect(whole, ['A F111', 'B F111', 'C F111']);
+    expect(whole, ['A F111', 'B F111', 'C F111', 'D F111']);
     // Everything that was there still is.
     for (final (day, n) in [('Mon', 1), ('Fri', 5), ('Sat', 6)]) {
       expect(find.text(DateTime.now().weekday == n ? 'Today' : day), findsOneWidget);
@@ -625,11 +645,31 @@ void main() {
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Advanced Filters'), findsOneWidget);
-      final list = tester.getSize(find.byType(CoursesTabWidget));
-      expect(list.height, greaterThan(80), reason: 'courses stay in view');
+      final done = find.textContaining(RegExp(r'^Show \d+ courses?$'));
+      expect(done.hitTestable(), findsOneWidget, reason: 'the way back is always in view');
+      expect(tester.getSize(find.byType(SingleChildScrollView).last).height, greaterThan(60));
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoursesTabWidget), findsOneWidget);
     });
   }
+
+  testWidgets('Fits my week follows the week as it changes', (tester) async {
+    final e = await open(tester);
+    List<String> shown() => [for (final c in e.editor.coursesInBasis) c.courseCode];
+    final all = shown();
+    e.editor.onSearchChanged('', const CourseFilters(fitsWeek: true));
+    await tester.pump();
+    expect(shown(), all, reason: 'an empty week has room for everything');
+    e.editor.addSection('A F111', 'L1');
+    await tester.pump();
+    expect(shown(), contains('A F111'), reason: 'what is on it stays listed');
+    expect(shown().length, lessThan(all.length));
+    e.editor.undo();
+    await tester.pump();
+    expect(shown(), all);
+    await tester.pump(const Duration(seconds: 10));
+  });
 
   testWidgets('adding, switching and removing a section, undone and redone in single steps', (tester) async {
     final e = await open(tester);
@@ -768,16 +808,15 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('clearing asks first, and can be undone', (tester) async {
+  testWidgets('clearing can be undone from its message', (tester) async {
     final e = await open(tester);
+    VoidCallback? undo;
+    ToastService.presenter = ({required message, required type, actionLabel, onAction}) => undo = onAction;
+    addTearDown(() => ToastService.presenter = null);
     e.editor.addSection('A F111', 'L1');
-    final cleared = e.editor.clearTimetable();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Clear All'));
-    await tester.pumpAndSettle();
-    await cleared;
+    e.editor.clearTimetable();
     expect(on(e.tt), isEmpty);
-    e.editor.undo();
+    undo!();
     expect(on(e.tt), ['A F111 L1']);
     await tester.pump();
   });
@@ -800,16 +839,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Week preferences'), findsOneWidget);
       expect(find.text('Versions & changes'), findsOneWidget);
-      await tester.ensureVisible(find.text('Clear timetable'));
-      await tester.tap(find.text('Clear timetable'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Clear All'));
+      // Clear is out in the open on a computer, and by the courses on a phone.
+      final desktop = size.width >= 1200;
+      if (desktop) {
+        expect(find.text('Clear timetable'), findsNothing);
+        await tester.tapAt(const Offset(2, 400));
+        await tester.pumpAndSettle();
+        if (find.text('Clear').evaluate().isEmpty) {
+          await tester.tap(find.byTooltip('Timetable actions'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Clear timetable'));
+        } else {
+          await tester.ensureVisible(find.text('Clear')); // the test font is wide
+          await tester.tap(find.text('Clear'));
+        }
+      } else {
+        await tester.ensureVisible(find.text('Clear timetable'));
+        await tester.tap(find.text('Clear timetable'));
+      }
       await tester.pumpAndSettle();
       expect(on(e.tt), isEmpty);
-
-      await tester.tap(find.byTooltip('Editor menu'));
-      await tester.pumpAndSettle();
-      expect(find.text('Clear timetable'), findsNothing, reason: 'nothing left to clear');
+      expect(find.text('Clear'), findsNothing, reason: 'nothing left to clear');
     });
   }
 

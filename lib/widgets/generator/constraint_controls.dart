@@ -1,92 +1,9 @@
-import '../common/app_button_styles.dart';
 import 'package:flutter/material.dart';
 import '../../utils/design_constants.dart';
 
 /// Shared pieces of the generator's constraints panel.
 
-/// Section heading with an "Add" action, above a list of chips.
-class ChipListSection extends StatelessWidget {
-  const ChipListSection({
-    super.key,
-    required this.title,
-    required this.actionLabel,
-    required this.onAction,
-    required this.chips,
-    this.emptyHint,
-    this.maxHeight = 80,
-  });
-
-  final String title;
-  final String actionLabel;
-
-  /// Null disables the action — the instructor lists use this to require a
-  /// course selection first.
-  final VoidCallback? onAction;
-
-  final List<Widget> chips;
-
-  /// Shown in place of the chip box when there is nothing yet AND the action is
-  /// unavailable, explaining why.
-  final String? emptyHint;
-
-  final double maxHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(title,
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-            const Spacer(),
-            TextButton.icon(
-              onPressed: onAction,
-              icon: Icon(
-                  actionLabel == 'Rank' ? Icons.sort : Icons.add,
-                  size: 16),
-              label: Text(actionLabel, style: const TextStyle(fontSize: 12)),
-              style: AppButtonStyles.inline,
-            ),
-          ],
-        ),
-        if (chips.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Container(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLow.withValues(alpha: 0.5),
-              borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.4)),
-            ),
-            padding: const EdgeInsets.all(8),
-            child: SingleChildScrollView(
-              child: Wrap(spacing: 6, runSpacing: 4, children: chips),
-            ),
-          ),
-        ] else if (emptyHint != null)
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLow.withValues(alpha: 0.5),
-              borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.4)),
-            ),
-            child: Text(
-              emptyHint!,
-              style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 12),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// One removable entry in a [ChipListSection].
+/// One removable entry in a list of things to avoid.
 class RemovableChip extends StatelessWidget {
   const RemovableChip({
     super.key,
@@ -166,85 +83,124 @@ class RequireToggle extends StatelessWidget {
   }
 }
 
-/// A labelled row with a control on the right.
+/// One preference: what it is on the left, its control on the right, or under it
+/// where there is no room. Every preference on the page has this shape.
 class ConstraintRow extends StatelessWidget {
-  const ConstraintRow({super.key, required this.label, required this.child});
-
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: LayoutBuilder(builder: (context, box) {
-        final caption = Text(label, style: const TextStyle(fontSize: 13));
-        if (box.maxWidth < MediaQuery.textScalerOf(context).scale(344)) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 6,
-            children: [caption, child],
-          );
-        }
-        return Row(
-          children: [
-            caption,
-            const SizedBox(width: 12),
-            Expanded(child: Align(alignment: Alignment.centerRight, child: child)),
-          ],
-        );
-      }),
-    );
-  }
-}
-
-/// A titled group of constraints, separated by a rule.
-class ConstraintGroup extends StatelessWidget {
-  const ConstraintGroup({
+  const ConstraintRow({
     super.key,
-    required this.icon,
-    required this.title,
-    required this.children,
+    required this.label,
+    required this.child,
+    this.hint,
+    this.below,
+    this.isSmall = false,
   });
 
-  final IconData icon;
-  final String title;
-  final List<Widget> children;
+  final String label;
+  final String? hint;
+  final Widget child;
+
+  /// Fits beside the label even on a phone, short of very large text.
+  final bool isSmall;
+
+  /// Across the whole row, such as [RequireToggle].
+  final Widget? below;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Column(
+    final caption = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(icon, size: 16, color: scheme.onSurface.withValues(alpha: 0.5)),
-            const SizedBox(width: 8),
-            Text(title,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface.withValues(alpha: 0.7))),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Divider(
-                  height: 1,
-                  color: scheme.outlineVariant.withValues(alpha: 0.4)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: children,
-          ),
-        ),
+        Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+        if (hint case final hint?)
+          Text(hint, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
       ],
     );
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: .5))),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: LayoutBuilder(builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          if (isSmall && box.maxWidth >= MediaQuery.textScalerOf(context).scale(260))
+            Row(
+              spacing: 12,
+              children: [Expanded(child: caption), child],
+            )
+          else if (box.maxWidth < MediaQuery.textScalerOf(context).scale(400)) ...[
+            caption,
+            child,
+          ] else
+            Row(
+              spacing: 16,
+              children: [
+                Expanded(flex: 2, child: caption),
+                Expanded(flex: 3, child: Align(alignment: Alignment.centerRight, child: child)),
+              ],
+            ),
+          if (below case final below?) below,
+        ],
+      )),
+    );
   }
+}
+
+/// What the rows under it are about.
+class ConstraintHeading extends StatelessWidget {
+  const ConstraintHeading(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    ),
+  );
+}
+
+/// A number with a button either side. A null callback is the end of its range.
+class NumberStepper extends StatelessWidget {
+  const NumberStepper({super.key, required this.label, required this.onLess, required this.onMore});
+
+  final String label;
+  final VoidCallback? onLess;
+  final VoidCallback? onMore;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: 'Fewer',
+        onPressed: onLess,
+        icon: const Icon(Icons.remove_circle_outline, size: 22),
+      ),
+      ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 28),
+        child: Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      ),
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: 'More',
+        onPressed: onMore,
+        icon: const Icon(Icons.add_circle_outline, size: 22),
+      ),
+    ],
+  );
 }
 
 /// A group of settings folded to one line that says what is set inside.
@@ -272,6 +228,8 @@ class FoldGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ExpansionTile(
+      // Or it reads the scroll position of the form it is in as open or closed.
+      key: PageStorageKey('fold $title'),
       leading: Icon(icon, size: 20, color: isSet ? scheme.primary : scheme.onSurfaceVariant),
       title: Text(title,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),

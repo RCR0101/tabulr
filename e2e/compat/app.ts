@@ -53,8 +53,9 @@ export async function write(page: Page, text: string) {
   }).toPass({ timeout: 40_000 });
 }
 
-export async function open(page: Page, path: string, user?: string) {
-  await page.goto(path + (user ? `?e2e_user=${user}@hyderabad.bits-pilani.ac.in` : ''), { waitUntil: 'commit' });
+/** [late] is part of a Firestore path whose answers are held back six seconds. */
+export async function open(page: Page, path: string, user?: string, late?: string) {
+  await page.goto(path + (user ? `?e2e_user=${user}@hyderabad.bits-pilani.ac.in` : '') + (late ? `&e2e_late=${encodeURIComponent(late)}` : ''), { waitUntil: 'commit' });
   await page.locator('#loading').waitFor({ state: 'detached', timeout: 60_000 });
   // The emulator's banner covers the bottom buttons on phones.
   await page.addStyleTag({ content: '.firebase-emulator-warning { display: none !important }' });
@@ -129,7 +130,7 @@ async function watch(context: BrowserContext, android: boolean) {
   context.on('weberror', (e) => note(e.error()?.message ? String(e.error()) : String(e.error()?.stack ?? e.error())));
   context.on('console', (m) => {
     // The Wasm build prints an uncaught error as a plain message.
-    if (/^(error|log)$/.test(m.type()) && /Error: |LateInit|has not been init|Null check|RangeError|TypeError|Assertion|Bad state|Concurrent mod|overflowed|exception was thrown/i.test(m.text())) note(m.text());
+    if (/^(error|log)$/.test(m.type()) && /Error: |LateInit|has not been init|Null check|RangeError|TypeError|Assertion|Bad state|Concurrent mod|overflowed|exception was thrown|Shader compilation|CONTEXT_LOST|not a subtype/i.test(m.text())) note(m.text());
   });
   // The app's own reports name the Dart line.
   context.on('request', (r) => {

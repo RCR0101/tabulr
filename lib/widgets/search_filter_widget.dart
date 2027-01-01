@@ -1,36 +1,34 @@
-import 'common/app_action_row.dart';
-import 'common/app_button_styles.dart';
-import '../services/ui/toast_service.dart';
 import 'package:flutter/material.dart';
-import '../utils/course_utils.dart';
+
+import '../services/ui/responsive_service.dart';
+import '../services/ui/toast_service.dart';
+import '../utils/course_filters.dart';
+import '../utils/course_utils.dart' show wholeOrDecimal;
 import '../utils/datetime_utils.dart';
 import '../utils/debouncer.dart';
+import 'common/app_button_styles.dart';
 import 'common/app_search_field.dart';
-import '../models/course.dart';
-import '../models/elective_pool.dart';
-import '../services/data/config_service.dart';
-import '../services/ui/responsive_service.dart';
-import '../utils/design_constants.dart';
-import 'common/app_tappable.dart';
+import 'common/sideways_row.dart';
+import 'course_filters_panel.dart';
 
+/// The course browser's search, the button for its filters, and the ones that
+/// are on, each with a way off.
 class SearchFilterWidget extends StatefulWidget {
-  final void Function(String query, CourseFilters filters) onSearchChanged;
-
-  /// Whether the elective-type chips can filter, which needs the student's
-  /// branch.
-  final bool hasBranch;
-  final String initialQuery;
-  final CourseFilters initialFilters;
-
   const SearchFilterWidget({
     super.key,
     required this.onSearchChanged,
-    this.hasBranch = false,
+    this.filters = const CourseFilters(),
+    this.onToggleFilters,
+    this.filtersOpen = false,
     this.initialQuery = '',
-    this.initialFilters = const CourseFilters(),
     this.searchFocus,
   });
 
+  final void Function(String query, CourseFilters filters) onSearchChanged;
+  final CourseFilters filters;
+  final VoidCallback? onToggleFilters;
+  final bool filtersOpen;
+  final String initialQuery;
   final FocusNode? searchFocus;
 
   @override
@@ -38,899 +36,103 @@ class SearchFilterWidget extends StatefulWidget {
 }
 
 class _SearchFilterWidgetState extends State<SearchFilterWidget> {
-  final TextEditingController _searchController = TextEditingController();
-  final TextEditingController _instructorController = TextEditingController();
-  final TextEditingController _courseCodeController = TextEditingController();
-  final TextEditingController _minCreditsController = TextEditingController();
-  final TextEditingController _maxCreditsController = TextEditingController();
-  DateTime? _selectedMidSemDate;
-  DateTime? _selectedEndSemDate;
-  int? _minCredits;
-  int? _maxCredits;
-  final List<DayOfWeek> _selectedDays = [];
-  final List<int> _selectedHours = [];
-
-  /// Elective pools to narrow to. Empty means no pool filter; several means
-  /// their union, like the day and hour chips above.
-  final Set<ElectivePool> _selectedPools = {};
-  bool _showAdvancedFilters = false;
-
-  /// Whether to include courses with no sections. Off by default; most are
-  /// listed under the wrong semester (see dedupe_by_doc_id in
-  /// functions-python/main.py).
-  bool _includeSectionless = false;
+  late final _search = TextEditingController(text: widget.initialQuery);
   final _debounce = Debouncer(duration: const Duration(milliseconds: 250));
 
-  void _updateSearchDebounced() {
-    setState(() {});
-    _debounce.run(_updateSearch);
-  }
-
   @override
-  void initState() {
-    super.initState();
-    _apply(widget.initialQuery, widget.initialFilters);
+  void dispose() {
+    _search.dispose();
+    _debounce.dispose();
+    super.dispose();
   }
 
-  void _apply(String query, CourseFilters filters) {
-    _searchController.text = query;
-    _instructorController.text = filters.instructor;
-    _courseCodeController.text = filters.courseCode;
-    _minCreditsController.text = filters.minCredits?.toString() ?? '';
-    _maxCreditsController.text = filters.maxCredits?.toString() ?? '';
-    _minCredits = filters.minCredits;
-    _maxCredits = filters.maxCredits;
-    _selectedMidSemDate = filters.midSemDate;
-    _selectedEndSemDate = filters.endSemDate;
-    _selectedDays..clear()..addAll(filters.days);
-    _selectedHours..clear()..addAll(filters.hours);
-    _selectedPools..clear()..addAll(filters.electivePools);
-    _includeSectionless = filters.includeSectionless;
-  }
+  void _send([CourseFilters? filters]) =>
+      widget.onSearchChanged(_search.text, filters ?? widget.filters);
 
-  CourseFilters get _filters => CourseFilters(
-      instructor: _instructorController.text,
-      courseCode: _courseCodeController.text,
-      midSemDate: _selectedMidSemDate,
-      endSemDate: _selectedEndSemDate,
-      minCredits: _minCredits,
-      maxCredits: _maxCredits,
-      days: [..._selectedDays],
-      hours: [..._selectedHours],
-      includeSectionless: _includeSectionless,
-      electivePools: {..._selectedPools},
-    );
-
-  void _updateSearch() {
-    widget.onSearchChanged(_searchController.text, _filters);
-  }
-
-  /// Cancelling preserves the active filter. Each pill has its own clear button.
-  Future<void> _pickExamDate({required bool midSem}) async {
-    final config = ConfigService();
-    final first = midSem ? config.midsemStart : config.endsemStart;
-    final last = midSem ? config.midsemEnd : config.endsemEnd;
-    final current = midSem ? _selectedMidSemDate : _selectedEndSemDate;
-    final date = await showDatePicker(
-      context: context,
-      helpText: midSem ? 'Midsem date' : 'Compre date',
-      builder: (context, child) {
-        final theme = Theme.of(context);
-        return Theme(
-          data: theme.copyWith(
-            datePickerTheme: theme.datePickerTheme.copyWith(
-              headerHeadlineStyle: theme.textTheme.titleLarge,
-            ),
-          ),
-          child: child!,
-        );
-      },
-      // A previously picked date can fall outside the window if the admin has
-      // moved it since; showDatePicker asserts on that, so fall back.
-      initialDate: (current != null &&
-              !current.isBefore(first) &&
-              !current.isAfter(last))
-          ? current
-          : first,
-      firstDate: first,
-      lastDate: last,
-    );
-    if (!mounted || date == null) return;
-    setState(() {
-      if (midSem) {
-        _selectedMidSemDate = date;
-      } else {
-        _selectedEndSemDate = date;
-      }
-    });
-    _updateSearch();
-  }
-
-  int get _activeFilterCount {
-    var n = 0;
-    if (_instructorController.text.isNotEmpty) n++;
-    if (_courseCodeController.text.isNotEmpty) n++;
-    if (_selectedMidSemDate != null) n++;
-    if (_selectedEndSemDate != null) n++;
-    if (_minCredits != null) n++;
-    if (_maxCredits != null) n++;
-    if (_selectedDays.isNotEmpty) n++;
-    if (_selectedHours.isNotEmpty) n++;
-    if (_selectedPools.isNotEmpty) n++;
-    if (_includeSectionless) n++;
-    return n;
-  }
-
-  /// Toggles a preset set of days on or off as one click.
-  void _toggleDayPreset(List<DayOfWeek> preset) {
-    final allSelected = preset.every(_selectedDays.contains);
-    setState(() {
-      if (allSelected) {
-        _selectedDays.removeWhere(preset.contains);
-      } else {
-        for (final d in preset) {
-          if (!_selectedDays.contains(d)) _selectedDays.add(d);
-        }
-      }
-    });
-    _updateSearch();
-  }
-
-  /// Toggles a preset range of hour slots on or off as one click.
-  void _toggleHourPreset(List<int> preset) {
-    final allSelected = preset.every(_selectedHours.contains);
-    setState(() {
-      if (allSelected) {
-        _selectedHours.removeWhere(preset.contains);
-      } else {
-        for (final h in preset) {
-          if (!_selectedHours.contains(h)) _selectedHours.add(h);
-        }
-      }
-    });
-    _updateSearch();
-  }
-
-  Widget _presetLink(String label, {required bool active, required VoidCallback onTap}) =>
-      AppChoiceButton(label: label, selected: active, onTap: onTap);
-
-  String _shortHourLabel(int hour, String range) {
-    final start = range.split('-').first.trim();
-    final period = range.toUpperCase().contains('PM') ? 'PM' : 'AM';
-    final displayStart = start.endsWith(':00')
-        ? start.substring(0, start.length - 3)
-        : start;
-    // Handle slots that cross noon/AM-PM boundary explicitly (all 1..4 are AM, 5..12 are PM).
-    final suffix = hour <= 4 ? 'AM' : period;
-    return '$hour · $displayStart $suffix';
-  }
-
-  Widget _inlineClearButton({
-    required TextEditingController controller,
-    required String tooltip,
-    VoidCallback? onCleared,
-  }) {
-    if (controller.text.isEmpty) return const SizedBox.shrink();
-    return IconButton(
-      tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
-      iconSize: 16,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-      icon: const Icon(Icons.close_rounded),
-      onPressed: () {
-        setState(() {
-          controller.clear();
-          onCleared?.call();
-        });
-        _updateSearch();
-      },
-    );
-  }
-
-  Widget _activeBadge(int count) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        color: scheme.primary,
-        borderRadius: AppDesign.pillBorderRadius,
-      ),
-      child: Text(
-        '$count',
-        style: AppDesign.tabular(
-          TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: scheme.onPrimary,
-            height: 1.3,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionLabel(String text, {Widget? trailing}) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Text(
-            text.toUpperCase(),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                ),
-          ),
-          // Expanded, so the presets wrap when "Clear" joins them instead of
-          // running past the panel's edge.
-          if (trailing != null)
-            Expanded(
-              child: Align(alignment: Alignment.centerRight, child: trailing),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _examDatePill({
-    required bool midSem,
-    required String label,
-    required DateTime? value,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final active = value != null;
-    final text = active ? '$label: ${formatDayMonth(value)}' : label;
-    return OutlinedButton.icon(
-      onPressed: () => _pickExamDate(midSem: midSem),
-      style: AppButtonStyles.filter(context, active: active),
-      icon: Icon(
-        Icons.calendar_today_rounded,
-        size: 14,
-        color: active ? scheme.primary : scheme.onSurfaceVariant,
-      ),
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppDesign.tabular(const TextStyle(fontSize: 12.5)),
-            ),
-          ),
-          if (active) ...[
-            const SizedBox(width: 4),
-            Tooltip(
-              message: 'Clear $label',
-              child: AppTappable(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  setState(() {
-                    if (midSem) {
-                      _selectedMidSemDate = null;
-                    } else {
-                      _selectedEndSemDate = null;
-                    }
-                  });
-                  _updateSearch();
-                },
-                child: const Padding(
-                  padding: EdgeInsets.all(2),
-                  child: Icon(Icons.close_rounded, size: 14),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// Whether anything is set that Clear would actually undo.
-  bool get _hasActiveFilters =>
-      _searchController.text.isNotEmpty || _activeFilterCount > 0;
-
-  void _clearFilters() {
-    if (!_hasActiveFilters) return;
-    final query = _searchController.text;
-    final filters = _filters;
-    setState(() => _apply('', const CourseFilters()));
-    _updateSearch();
+  void _clear() {
+    final query = _search.text, filters = widget.filters;
+    setState(_search.clear);
+    _send(const CourseFilters());
     ToastService.showInfo('Filters cleared', actionLabel: 'Undo', onAction: () {
-      if (!mounted || _hasActiveFilters) return;
-      setState(() => _apply(query, filters));
-      _updateSearch();
+      if (!mounted || _search.text.isNotEmpty || widget.filters.count > 0) return;
+      setState(() => _search.text = query);
+      _send(filters);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = ResponsiveService.isMobile(context);
-    final scheme = Theme.of(context).colorScheme;
-    final activeCount = _activeFilterCount;
-
-    const morningHours = [1, 2, 3, 4];
-    const afternoonHours = [5, 6, 7, 8];
-    const eveningHours = [9, 10, 11, 12];
-    const no8AmHours = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-    const mwfDays = [DayOfWeek.M, DayOfWeek.W, DayOfWeek.F];
-    const tthDays = [DayOfWeek.T, DayOfWeek.Th];
-
-    final searchField = Semantics(
-      label: 'Search courses',
-      textField: true,
-      child: AppSearchField(
-        controller: _searchController,
-        focusNode: widget.searchFocus,
-        hint: 'Search courses, instructors…',
-        onChanged: (_) => _updateSearchDebounced(),
-        onClear: () {
-          _searchController.clear();
-          _updateSearch();
-        },
-      ),
-    );
-    void toggleFilters() => setState(() => _showAdvancedFilters = !_showAdvancedFilters);
-
-    final courseCodeField = TextField(
-      controller: _courseCodeController,
-      style: AppDesign.fieldText(context, size: 13),
-      decoration: AppDesign.inputDecoration(
-        context,
-        label: 'Course code',
-        hint: 'e.g. CS F211',
-        dense: true,
-        suffixIcon: _inlineClearButton(
-          controller: _courseCodeController,
-          tooltip: 'Clear course code',
+    final f = widget.filters;
+    final on = <(String, CourseFilters)>[
+      if (f.fitsWeek) ('Fits my week', f.copyWith(fitsWeek: false)),
+      if (f.closedHours.isNotEmpty)
+        (CourseFiltersPanel.describe(f.closedHours), f.copyWith(closedHours: const {})),
+      for (final pool in f.electivePools)
+        (pool.short, f.copyWith(electivePools: f.electivePools.difference({pool}))),
+      if (f.units.isNotEmpty)
+        (
+          '${[for (final u in f.units.toList()..sort()) wholeOrDecimal(u)].join(', ')} units',
+          f.copyWith(units: const {}),
         ),
-      ),
-      onChanged: (_) {
-        setState(() {});
-        _updateSearchDebounced();
-      },
-    );
-
-    final instructorField = TextField(
-      controller: _instructorController,
-      style: AppDesign.fieldText(context, size: 13),
-      decoration: AppDesign.inputDecoration(
-        context,
-        label: 'Instructor',
-        hint: 'Any part of a name',
-        dense: true,
-        suffixIcon: _inlineClearButton(
-          controller: _instructorController,
-          tooltip: 'Clear instructor',
-        ),
-      ),
-      onChanged: (_) {
-        setState(() {});
-        _updateSearchDebounced();
-      },
-    );
-
-    final minUnitsField = TextField(
-      controller: _minCreditsController,
-      style: AppDesign.tabular(AppDesign.fieldText(context, size: 13)),
-      decoration: AppDesign.inputDecoration(
-        context,
-        label: 'Min units',
-        hint: '0',
-        dense: true,
-        suffixIcon: _inlineClearButton(
-          controller: _minCreditsController,
-          tooltip: 'Clear min units',
-          onCleared: () => _minCredits = null,
-        ),
-      ),
-      keyboardType: TextInputType.number,
-      onChanged: (value) {
-        setState(() => _minCredits = int.tryParse(value.trim()));
-        _updateSearch();
-      },
-    );
-
-    final maxUnitsField = TextField(
-      controller: _maxCreditsController,
-      style: AppDesign.tabular(AppDesign.fieldText(context, size: 13)),
-      decoration: AppDesign.inputDecoration(
-        context,
-        label: 'Max units',
-        hint: '5',
-        dense: true,
-        suffixIcon: _inlineClearButton(
-          controller: _maxCreditsController,
-          tooltip: 'Clear max units',
-          onCleared: () => _maxCredits = null,
-        ),
-      ),
-      keyboardType: TextInputType.number,
-      onChanged: (value) {
-        setState(() => _maxCredits = int.tryParse(value.trim()));
-        _updateSearch();
-      },
-    );
-
-    return Container(
+      if (f.midSemDate case final day?) ('Midsem ${formatDayMonth(day)}', f.copyWith(midSemDate: () => null)),
+      if (f.endSemDate case final day?) ('Compre ${formatDayMonth(day)}', f.copyWith(endSemDate: () => null)),
+      if (!f.includeSectionless) ('With sections', f.copyWith(includeSectionless: true)),
+    ];
+    return Padding(
       // A phone's caller already pads it.
-      padding:
-          isMobile
-              ? EdgeInsets.zero
-              : const EdgeInsets.fromLTRB(12, 12, 12, 8),
-      // ListTiles paint ink/background on the nearest Material; provide a
-      // transparent one above the decorated box so they stay visible.
-      child: Material(
-        color: Colors.transparent,
-        child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: ResponsiveService.isMobile(context)
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
         children: [
-            ResponsiveService.buildResponsive(
-              context,
-              mobile: Column(
-                children: [
-                  searchField,
-                  SizedBox(height: ResponsiveService.getAdaptiveSpacing(context, 8)),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: toggleFilters,
-                        icon: Icon(
-                          _showAdvancedFilters ? Icons.expand_less : Icons.tune_rounded,
-                          size: 18,
-                        ),
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _showAdvancedFilters ? 'Hide filters' : 'Filters',
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            if (activeCount > 0) ...[
-                              const SizedBox(width: 6),
-                              _activeBadge(activeCount),
-                            ],
-                          ],
-                        ),
-                        style: AppButtonStyles.compact,
-                      ),
-                      const Spacer(),
-                      if (_hasActiveFilters)
-                        TextButton.icon(
-                          onPressed: _clearFilters,
-                          icon: const Icon(Icons.clear_all_rounded, size: 16),
-                          label: const Text('Clear',
-                              style: TextStyle(fontSize: 13)),
-                          style: AppButtonStyles.compact,
-                        ),
-                    ],
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: Semantics(
+                  label: 'Search courses',
+                  textField: true,
+                  child: AppSearchField(
+                    controller: _search,
+                    focusNode: widget.searchFocus,
+                    hint: 'Course, code or instructor',
+                    onChanged: (_) => _debounce.run(_send),
+                    onClear: () {
+                      _search.clear();
+                      _send();
+                    },
                   ),
-                ],
-              ),
-              desktop: Row(
-              children: [
-                Expanded(
-                  child: searchField,
                 ),
-                const SizedBox(width: 8),
+              ),
+              if (widget.onToggleFilters case final toggle?)
                 OutlinedButton.icon(
-                  onPressed: toggleFilters,
-                  style: AppButtonStyles.filter(
-                    context, active: _showAdvancedFilters || activeCount > 0,
-                  ),
-                  icon: Icon(
-                    _showAdvancedFilters ? Icons.expand_less : Icons.tune_rounded,
-                    size: 16,
-                  ),
-                  label: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Filters', style: TextStyle(fontSize: 13)),
-                      if (activeCount > 0) ...[
-                        const SizedBox(width: 6),
-                        _activeBadge(activeCount),
-                      ],
-                    ],
-                  ),
+                  onPressed: toggle,
+                  style: AppButtonStyles.filter(context, active: widget.filtersOpen || on.isNotEmpty),
+                  icon: Icon(widget.filtersOpen ? Icons.expand_less : Icons.tune_rounded, size: 16),
+                  label: const Text('Filters', style: TextStyle(fontSize: 13)),
                 ),
-                if (_hasActiveFilters) ...[
-                  const SizedBox(width: 4),
-                  IconButton(
-                    icon: const Icon(Icons.clear_all_rounded, size: 20),
-                    onPressed: _clearFilters,
-                    tooltip: 'Clear filters',
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ],
-              ],
-            ),
-            ),
-            AnimatedCrossFade(
-              duration:
-                  MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : AppDesign.animDurationNormal,
-              crossFadeState: _showAdvancedFilters
-                  ? CrossFadeState.showSecond
-                  : CrossFadeState.showFirst,
-              firstChild: const SizedBox.shrink(),
-              sizeCurve: AppDesign.animCurve,
-              secondChild: Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLowest.withValues(alpha: 0.65),
-                    borderRadius: AppDesign.cardBorderRadius(context),
-                    border: Border.all(
-                      color: scheme.outline.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    // By the panel's own width: the editor's side panel is
-                    // narrow on a desktop.
-                    child: LayoutBuilder(builder: (context, box) {
-                    final narrow = box.maxWidth < 520;
-                    return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.tune_rounded, size: 15, color: scheme.primary),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Advanced Filters',
-                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          if (activeCount > 0) ...[
-                            const SizedBox(width: 8),
-                            _activeBadge(activeCount),
-                          ],
-                          const Spacer(),
-                          if (activeCount > 0)
-                            TextButton(
-                              onPressed: _clearFilters,
-                              style: AppButtonStyles.inline,
-                              child: const Text('Clear all', style: TextStyle(fontSize: 12)),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      const Divider(height: 1),
-                      const SizedBox(height: 12),
-
-                      _sectionLabel('Course & Instructor'),
-                      if (narrow) ...[
-                        courseCodeField,
-                        const SizedBox(height: 8),
-                        instructorField,
-                      ] else
-                        Row(
-                          children: [
-                            Expanded(child: courseCodeField),
-                            const SizedBox(width: 8),
-                            Expanded(child: instructorField),
-                          ],
-                        ),
-                      const SizedBox(height: 12),
-
-                      // Units & Exam Dates
-                      if (narrow) ...[
-                        _sectionLabel('Units'),
-                        Row(
-                          children: [
-                            Expanded(child: minUnitsField),
-                            const SizedBox(width: 8),
-                            Expanded(child: maxUnitsField),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        _sectionLabel('Exam Dates'),
-                        Flex(
-                          direction: box.maxWidth < 360 * MediaQuery.textScalerOf(context).scale(1)
-                              ? Axis.vertical : Axis.horizontal,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final midSem in [true, false]) ...[
-                              if (!midSem) const SizedBox(width: 8, height: 6),
-                              Flexible(
-                                child: _examDatePill(
-                                  midSem: midSem,
-                                  label: midSem ? 'Midsem' : 'Compre',
-                                  value: midSem ? _selectedMidSemDate : _selectedEndSemDate,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ] else
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _sectionLabel('Units'),
-                                  Row(
-                                    children: [
-                                      Expanded(child: minUnitsField),
-                                      const SizedBox(width: 8),
-                                      Expanded(child: maxUnitsField),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _sectionLabel('Exam Dates'),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: _examDatePill(
-                                          midSem: true,
-                                          label: 'Midsem',
-                                          value: _selectedMidSemDate,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: _examDatePill(
-                                          midSem: false,
-                                          label: 'Compre',
-                                          value: _selectedEndSemDate,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      const SizedBox(height: 14),
-
-                      // Elective pool filter. Hidden when the profile names no branch.
-                      if (widget.hasBranch) ...[
-                        _sectionLabel(
-                          'Elective Type',
-                          trailing: _selectedPools.isEmpty
-                              ? null
-                              : _presetLink(
-                                  'Clear',
-                                  active: true,
-                                  onTap: () {
-                                    setState(() => _selectedPools.clear());
-                                    _updateSearch();
-                                  },
-                                ),
-                        ),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: ElectivePool.values.map((pool) {
-                            return FilterChip(
-                              showCheckmark: false,
-                              visualDensity: VisualDensity.compact,
-                              avatar: Icon(
-                                pool.icon,
-                                size: 14,
-                                color:
-                                    _selectedPools.contains(pool)
-                                        ? Theme.of(context).colorScheme.onPrimary
-                                        : null,
-                              ),
-                              label: Text(
-                                '${pool.short} · ${pool.label}',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              selected: _selectedPools.contains(pool),
-                              onSelected: (selected) {
-                                setState(() {
-                                  if (selected) {
-                                    _selectedPools.add(pool);
-                                  } else {
-                                    _selectedPools.remove(pool);
-                                  }
-                                });
-                                _updateSearch();
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // Days filter with quick MWF / TTh presets
-                      _sectionLabel(
-                        'Days',
-                        trailing: Wrap(
-                          spacing: 2,
-                          alignment: WrapAlignment.end,
-                          children: [
-                            _presetLink(
-                              'MWF',
-                              active: mwfDays.every(_selectedDays.contains),
-                              onTap: () => _toggleDayPreset(mwfDays),
-                            ),
-                            _presetLink(
-                              'TTh',
-                              active: tthDays.every(_selectedDays.contains),
-                              onTap: () => _toggleDayPreset(tthDays),
-                            ),
-                            if (_selectedDays.isNotEmpty)
-                              _presetLink(
-                                'Clear',
-                                active: true,
-                                onTap: () {
-                                  setState(() => _selectedDays.clear());
-                                  _updateSearch();
-                                },
-                              ),
-                          ],
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: DayOfWeek.values.map((day) {
-                          return FilterChip(
-                            showCheckmark: false,
-                            visualDensity: VisualDensity.compact,
-                            label: Text(
-                              day.name,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            selected: _selectedDays.contains(day),
-                            onSelected: (selected) {
-                              setState(() {
-                                if (selected) {
-                                  _selectedDays.add(day);
-                                } else {
-                                  _selectedDays.remove(day);
-                                }
-                              });
-                              _updateSearch();
-                            },
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Hours filter with quick Morning / Afternoon / Evening / No 8 AM presets
-                      _sectionLabel(
-                        'Hours',
-                        trailing: Wrap(
-                          spacing: 2,
-                          alignment: WrapAlignment.end,
-                          children: [
-                            _presetLink(
-                              'Morning',
-                              active: morningHours.every(_selectedHours.contains),
-                              onTap: () => _toggleHourPreset(morningHours),
-                            ),
-                            _presetLink(
-                              'Afternoon',
-                              active: afternoonHours.every(_selectedHours.contains),
-                              onTap: () => _toggleHourPreset(afternoonHours),
-                            ),
-                            _presetLink(
-                              'Evening',
-                              active: eveningHours.every(_selectedHours.contains),
-                              onTap: () => _toggleHourPreset(eveningHours),
-                            ),
-                            _presetLink(
-                              'No 8 AM',
-                              active: no8AmHours.every(_selectedHours.contains) &&
-                                  !_selectedHours.contains(1),
-                              onTap: () {
-                                setState(() {
-                                  if (no8AmHours.every(_selectedHours.contains) &&
-                                      !_selectedHours.contains(1)) {
-                                    _selectedHours.clear();
-                                  } else {
-                                    _selectedHours
-                                      ..clear()
-                                      ..addAll(no8AmHours);
-                                  }
-                                });
-                                _updateSearch();
-                              },
-                            ),
-                            if (_selectedHours.isNotEmpty)
-                              _presetLink(
-                                'Clear',
-                                active: true,
-                                onTap: () {
-                                  setState(() => _selectedHours.clear());
-                                  _updateSearch();
-                                },
-                              ),
-                          ],
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: TimeSlotInfo.hourSlotNames.entries.map((entry) {
-                          final hour = entry.key;
-                          return FilterChip(
-                            showCheckmark: false,
-                            visualDensity: VisualDensity.compact,
-                            label: Text(
-                              _shortHourLabel(hour, entry.value),
-                              style: AppDesign.tabular(const TextStyle(fontSize: 11.5)),
-                            ),
-                            selected: _selectedHours.contains(hour),
-                            onSelected: (selected) {
-                              setState(() {
-                                if (selected) {
-                                  _selectedHours.add(hour);
-                                } else {
-                                  _selectedHours.remove(hour);
-                                }
-                              });
-                              _updateSearch();
-                            },
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 10),
-                      const Divider(height: 1),
-                      SwitchListTile(
-                        value: _includeSectionless,
-                        onChanged: (v) {
-                          setState(() => _includeSectionless = v);
-                          _updateSearch();
-                        },
-                        dense: true,
-                        visualDensity: VisualDensity.compact,
-                        contentPadding: const EdgeInsets.only(left: 2, right: 0),
-                        title: const Text(
-                          'Show courses with no sections',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
-                        subtitle: Text(
-                          'Most aren\'t running this term. Projects always show.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                  }),
-                  ),
+            ],
+          ),
+          // In the panel they are in full.
+          if (on.isNotEmpty && !widget.filtersOpen)
+            SidewaysRow.of(spacing: 6, [
+              for (final (name, without) in on)
+                InputChip(
+                  label: Text(name),
+                  visualDensity: VisualDensity.compact,
+                  onDeleted: () => _send(without),
+                  deleteButtonTooltipMessage: 'Remove $name',
                 ),
+              TextButton(
+                style: AppButtonStyles.compact,
+                onPressed: _clear,
+                child: const Text('Clear'),
               ),
-            ),
+            ]),
         ],
       ),
-      ),
     );
-  }
-
-  @override
-  void dispose() {
-    _debounce.dispose();
-    _searchController.dispose();
-    _instructorController.dispose();
-    _courseCodeController.dispose();
-    _minCreditsController.dispose();
-    _maxCreditsController.dispose();
-    super.dispose();
   }
 }

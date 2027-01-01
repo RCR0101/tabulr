@@ -157,7 +157,7 @@ extension _RegistrationChecklist on _RegistrationState {
                       else
                         Text(
                           '$count/${items.length}',
-                          semanticsLabel: '$count of ${items.length} selected',
+                          semanticsLabel: '$count of ${items.length} on ERP',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -234,7 +234,7 @@ extension _RegistrationChecklist on _RegistrationState {
             : switch (item.section.type) {
               SectionType.L => 'Lecture',
               SectionType.T => 'Tutorial',
-              SectionType.P => 'Practical',
+              SectionType.P => 'Lab',
             };
     final chain = session.chain(item);
     final secondary = theme.textTheme.bodySmall?.copyWith(
@@ -242,7 +242,7 @@ extension _RegistrationChecklist on _RegistrationState {
     );
     final status =
         locked
-            ? 'Locked'
+            ? 'Tabulr won’t move this'
             : full
             ? 'Marked full'
             : practice
@@ -372,7 +372,7 @@ extension _RegistrationChecklist on _RegistrationState {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _mark(
-              _availability.enabled && !locked ? 'Mark selected' : 'Selected',
+              'Got it on ERP',
               locked,
               AppDesign.success(context),
               locked
@@ -419,7 +419,11 @@ extension _RegistrationChecklist on _RegistrationState {
                             ? Wrap(
                               spacing: 8,
                               crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [number, Text(kind, style: secondary)],
+                              children: [
+                                number,
+                                // Its course is often scrolled away by now.
+                                Text('$kind · ${item.courseCode}', style: secondary),
+                              ],
                             )
                             : info,
                   ),

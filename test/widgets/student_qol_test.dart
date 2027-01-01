@@ -10,7 +10,7 @@ import 'package:timetable_maker/services/core/timetable_generator_controller.dar
 import 'package:timetable_maker/services/core/timetable_ranker.dart';
 import 'package:timetable_maker/services/core/week_comparison.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
-import 'package:timetable_maker/utils/course_utils.dart';
+import 'package:timetable_maker/utils/course_filters.dart';
 import 'package:timetable_maker/widgets/command_palette.dart';
 import 'package:timetable_maker/widgets/common/section_actions.dart';
 import 'package:timetable_maker/widgets/search_filter_widget.dart';
@@ -147,34 +147,35 @@ void main() {
     ToastService.presenter =
         ({required message, required type, actionLabel, onAction}) =>
             undo = onAction;
-    String? query;
-    CourseFilters? filters;
+    String query = 'thermo';
+    final before = CourseFilters(closedHours: {(DayOfWeek.F, 3)}, units: {4});
+    var filters = before;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: SearchFilterWidget(
-            initialQuery: 'thermo',
-            initialFilters: const CourseFilters(
-              days: [DayOfWeek.F],
-              hours: [3, 4],
+          body: StatefulBuilder(
+            builder: (context, update) => SearchFilterWidget(
+              initialQuery: query,
+              filters: filters,
+              onSearchChanged: (q, f) => update(() => (query, filters) = (q, f)),
             ),
-            onSearchChanged: (q, f) {
-              query = q;
-              filters = f;
-            },
           ),
         ),
       ),
     );
-    await tester.tap(find.byIcon(Icons.clear_all_rounded).first);
+    await tester.tap(find.text('Clear'));
     await tester.pump();
     expect(query, '');
-    expect(filters!.days, isEmpty);
+    expect(filters.count, 0);
     undo!();
     await tester.pump();
     expect(query, 'thermo');
-    expect(filters!.days, [DayOfWeek.F]);
-    expect(filters!.hours, [3, 4]);
+    expect(filters, same(before));
+    // One at a time too.
+    await tester.tap(find.byTooltip('Remove 4 units'));
+    await tester.pump();
+    expect(filters.units, isEmpty);
+    expect(filters.closedHours, before.closedHours);
   });
 
   testWidgets('swap emphasis survives rebuilds then expires', (t) async {

@@ -94,7 +94,6 @@ void main() {
           theme: theme,
           home: AddSwapScreen(
             timetable: timetable,
-            courses: timetable.availableCourses,
             onSectionToggle: (_, __, ___) {},
             undoRedo: UndoRedoService(),
             onUndo: () {},
@@ -115,6 +114,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('MATH F211'), findsOneWidget);
     expect(find.text('BIO F111'), findsNothing);
+  });
+
+  testWidgets('a course counted in credit hours is offered, not called missing', (tester) async {
+    usePreviewSurface(tester, const Size(820, 1700));
+    final first = makeCourse(courseCode: 'CS U141', courseTitle: 'Discrete Structures', totalCredits: 0, totalCreditHours: 8);
+    final tt = makeTimetable(courses: [first, ...courses], selectedSections: []);
+    final revision = ValueNotifier(0);
+    await tester.pumpWidget(MaterialApp(home: AddSwapScreen(
+      timetable: tt,
+      onCount: (basis) { tt.creditBasis = basis; revision.value++; },
+      onSectionToggle: (_, __, ___) {},
+      undoRedo: UndoRedoService(),
+      onUndo: () {},
+      revision: revision,
+      allowSectionClash: () => false,
+      onReplace: (_) => true,
+    )));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'CS U141');
+    await tester.pumpAndSettle();
+    expect(find.text('No courses found'), findsNothing);
+    await tester.tap(find.text('Count in credit hours'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discrete Structures'), findsOneWidget);
   });
 
   testWidgets('Replace starts from the week as it is now', (tester) async {

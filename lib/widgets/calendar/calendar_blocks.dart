@@ -10,18 +10,14 @@ class SlotBlock extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
-  /// Larger text, for a list with the width to spare.
-  final bool roomy;
-
-  /// Its height on the week, which decides what fits. Null in a list.
-  final double? height;
+  /// Its height, which decides what fits.
+  final double height;
 
   const SlotBlock({super.key,
     required this.item,
     required this.onTap,
     required this.onLongPress,
-    this.roomy = false,
-    this.height,
+    required this.height,
   });
 
   @override
@@ -29,14 +25,9 @@ class SlotBlock extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isScrapped = item.scrapped;
-    final height = this.height ?? double.infinity;
-    final tall = roomy || item.spanHours > 1 && height >= 90;
-    // Classes are solid tiles, as on the timetable. Exams and events stay
-    // tinted, so they don't pass for one.
-    final solid =
-        roomy && !isScrapped && item.type == CalendarItemType.classSlot;
-    final ink = solid ? scheme.surface : scheme.onSurface;
-    final quiet = solid ? scheme.surface : scheme.onSurfaceVariant;
+    final tall = item.spanHours > 1 && height >= 90;
+    final ink = scheme.onSurface;
+    final quiet = scheme.onSurfaceVariant;
 
     return AppTappable(
       onTap: onTap,
@@ -47,18 +38,14 @@ class SlotBlock extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
           decoration: BoxDecoration(
-            color:
-                solid
-                    ? item.color
-                    : Color.alphaBlend(
-                      item.color.withValues(alpha: isScrapped ? .06 : .16),
-                      AppDesign.cardColor(context),
-                    ),
+            color: Color.alphaBlend(
+              item.color.withValues(alpha: isScrapped ? .06 : .16),
+              AppDesign.cardColor(context),
+            ),
             borderRadius: AppDesign.innerBorderRadius(context),
           ),
           clipBehavior: Clip.antiAlias,
-          // The phone's day list gives no height to stretch to.
-          child: IntrinsicHeight(child: Row(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
@@ -110,7 +97,7 @@ class SlotBlock extends StatelessWidget {
                         Text(
                           item.subtitle,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: roomy ? 12 : tall ? 10 : 9,
+                            fontSize: tall ? 10 : 9,
                             color: quiet,
                           ),
                           maxLines: tall ? 2 : 1,
@@ -124,7 +111,7 @@ class SlotBlock extends StatelessWidget {
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontSize: ResponsiveService.clampedFontSize(
                               context,
-                              roomy ? 12 : 9,
+                              9,
                             ),
                             color: quiet,
                           ),
@@ -137,7 +124,7 @@ class SlotBlock extends StatelessWidget {
                 ),
               ),
             ],
-          )),
+          ),
         ),
       ),
     );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../constants/app_constants.dart';
@@ -5,9 +7,26 @@ import '../../services/data/user_settings_service.dart';
 import '../../services/ui/responsive_service.dart';
 import '../../utils/design_constants.dart';
 
-/// The two things a week can do that nothing on it shows. Until dismissed.
-class WeekTip extends StatelessWidget {
+/// The two things a week can do that nothing on it shows. Shown once, and gone
+/// by itself: it covers part of the week.
+class WeekTip extends StatefulWidget {
   const WeekTip({super.key});
+
+  @override
+  State<WeekTip> createState() => _WeekTipState();
+}
+
+class _WeekTipState extends State<WeekTip> {
+  Timer? _leave;
+
+  @override
+  void dispose() {
+    _leave?.cancel();
+    super.dispose();
+  }
+
+  void _done() =>
+      UserSettingsService().markTutorialCompleted(TutorialSections.weekTip);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -19,6 +38,7 @@ class WeekTip extends StatelessWidget {
           settings.isTutorialCompleted(TutorialSections.weekTip)) {
         return const SizedBox.shrink();
       }
+      _leave ??= Timer(const Duration(seconds: 10), _done);
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;
       // Over the week and not above it: a shorter week loses its buttons.
@@ -44,7 +64,7 @@ class WeekTip extends StatelessWidget {
                   IconButton(
                     tooltip: 'Hide tip',
                     color: scheme.onInverseSurface,
-                    onPressed: () => settings.markTutorialCompleted(TutorialSections.weekTip),
+                    onPressed: _done,
                     icon: const Icon(Icons.close_rounded, size: 18),
                   ),
                 ],

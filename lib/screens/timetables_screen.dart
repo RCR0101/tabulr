@@ -52,6 +52,7 @@ import '../widgets/app_tools.dart';
 import '../widgets/connect_ai_dialog.dart';
 import '../widgets/timetables/timetable_library_card.dart';
 import '../widgets/common/sideways_row.dart';
+import '../widgets/timetable/course_palette.dart';
 
 /// [name], numbered if a timetable is already called that.
 @visibleForTesting
@@ -253,6 +254,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
             onRepair: (nav, target) => nav.push(
               TimetableEditorScreen.route(tt.id, initialRepair: target),
             ).then((_) => _loadTimetables()),
+            onFreeHour: (nav, at) => nav.push(
+              TimetableEditorScreen.route(tt.id, initialHour: at),
+            ).then((_) => _loadTimetables()),
             name: tt.name.isNotEmpty ? tt.name : 'Untitled timetable',
             subtitle:
                 '${tt.campus.displayName} · ${tt.selectedSections.map((s) => s.courseCode).toSet().length} courses',
@@ -446,6 +450,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         if (!check.isAllowed) {
           skipped.add('${section.courseCode}-${section.sectionId}');
         }
+      }
+      if (mounted) {
+        CoursePalette.preserveOnEdit(context, const [], newTimetable.selectedSections);
       }
       await _timetableService.saveTimetable(newTimetable);
       if (!mounted) return;

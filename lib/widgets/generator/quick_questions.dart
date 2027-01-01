@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../constants/app_constants.dart';
 import '../../models/course.dart';
+import '../../models/timetable_constraints.dart' show TimeAvoidance;
 import '../../services/core/timetable_generator_controller.dart';
 import '../../utils/datetime_utils.dart';
 import '../common/app_button.dart';
@@ -168,11 +171,29 @@ class _QuickQuestionsState extends State<QuickQuestions> {
       ),
   ]);
 
-  Widget _dayOff() => _question('Want a day off?', 'Weeks with that day free rank higher.', [
+  /// From 1 PM. Answering again takes the last answer back.
+  void _fridayAfternoon(bool free) {
+    final c = widget.controller;
+    final hours = ScheduleConstants.classHours.where((h) => h >= 6).toList();
+    final at = c.avoidTimes.indexWhere((a) => a.day == DayOfWeek.F && listEquals(a.hours, hours));
+    if (at >= 0 && !free) c.removeTimeAvoidance(at);
+    if (at < 0 && free) c.addTimeAvoidance(TimeAvoidance(day: DayOfWeek.F, hours: hours));
+  }
+
+  Widget _dayOff() => _question('Want time off?', 'Weeks with that time free rank higher.', [
     ChoiceCard(
       title: "Doesn't matter",
       onTap: () {
+        _fridayAfternoon(false);
         widget.controller.clearFreeDayPreference();
+        _next();
+      },
+    ),
+    ChoiceCard(
+      title: 'Friday afternoon',
+      onTap: () {
+        widget.controller.clearFreeDayPreference();
+        _fridayAfternoon(true);
         _next();
       },
     ),
@@ -180,6 +201,7 @@ class _QuickQuestionsState extends State<QuickQuestions> {
       ChoiceCard(
         title: getDayName(day),
         onTap: () {
+          _fridayAfternoon(false);
           widget.controller
             ..clearFreeDayPreference()
             ..toggleFreeDayPreference(day);

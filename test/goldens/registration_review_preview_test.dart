@@ -86,7 +86,7 @@ void main() {
       t,
     ) async {
       await _open(t, _example(), size, dark: dark);
-      expect(find.text('5 of 9 sections selected'), findsOneWidget);
+      expect(find.text('You have 5 of 9 sections on ERP'), findsOneWidget);
       expect(find.text('CS F303'), findsOneWidget);
       expect(find.text('CS F364'), findsOneWidget);
       expect(find.text('T4'), findsOneWidget);
@@ -137,7 +137,7 @@ void main() {
         'Full',
         'Swapped',
         'L1 → L2',
-        'Selected outside plan',
+        'Not on this timetable',
         'Removed',
         'As planned',
       ]) {
@@ -152,7 +152,7 @@ void main() {
       await t.tap(find.text('Copy review'));
       await t.pumpAndSettle();
       expect(copied, contains('CS F364 · L1 → L2'));
-      expect(copied, contains('Selected outside current plan · EEE F211 P1'));
+      expect(copied, contains('On ERP, not on this timetable · EEE F211 P1'));
     },
   );
 }

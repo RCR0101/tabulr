@@ -309,5 +309,5 @@ class ExamCluster {
     return 'warning';
   }
 
-  String get label => '${exams.length} exams in $spanDays day${spanDays > 1 ? 's' : ''}';
+  String get label => '${exams.length} exams over $spanDays day${spanDays > 1 ? 's' : ''}';
 }

@@ -12,7 +12,7 @@ Future<void> reviewRegistration(BuildContext context, Registration session) {
   final groups = session.comparison;
   final report = [
     session.week.name,
-    '$selected / $total selected',
+    '$selected / $total on ERP',
     ...session.swaps,
     for (final e in groups.entries)
       if (e.value.isNotEmpty) '${e.key} · ${e.value.join(", ")}',
@@ -23,11 +23,11 @@ Future<void> reviewRegistration(BuildContext context, Registration session) {
     maxWidth: 480,
     builder:
         (ctx) => AppDialogFrame(
-          title: 'Review selection',
+          title: 'Review against ERP',
           subtitle:
               total == 0
                   ? 'No sections in the current plan'
-                  : '$selected of $total sections selected',
+                  : 'You have $selected of $total sections on ERP',
           content: SelectionArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -105,8 +105,8 @@ Map<String, _Sections> _byCourse(
   for (final status in const [
     'Marked full',
     'Still pending',
-    'Selected outside current plan',
-    'Selected instead',
+    'On ERP, not on this timetable',
+    'Got instead',
     'Removed from plan',
     'As planned',
   ]) {
@@ -224,10 +224,10 @@ class _Status extends StatelessWidget {
         AppDesign.success(context),
         status,
       ),
-      'Selected outside current plan' => (
+      'On ERP, not on this timetable' => (
         Icons.info_outline_rounded,
         scheme.error,
-        'Selected outside plan',
+        'Not on this timetable',
       ),
       'Removed from plan' => (
         Icons.remove_circle_outline_rounded,

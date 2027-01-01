@@ -23,6 +23,8 @@ import '../services/data/discipline_electives_service.dart';
 import '../services/data/humanities_electives_service.dart';
 import '../services/data/open_electives_service.dart';
 import '../services/data/profile_service.dart';
+import '../services/data/config_service.dart';
+import '../widgets/auto_load_cdc_dialog.dart';
 import '../services/data/student_batch.dart';
 import '../services/data/user_settings_service.dart';
 import '../services/ui/responsive_service.dart';
@@ -318,7 +320,7 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       );
       // Linked to a timetable: browse that timetable's embedded catalog, so
       // everything offered here is something it can actually accept.
-      final catalog = await _courseData.fetchNamedCourses(
+      final catalog = await _courseData.fetchCourses(
         linked: widget.selectionLink?.availableCourses,
       );
       await ProfileService().loadOrThrow();
@@ -356,13 +358,18 @@ class _ElectivesScreenState extends State<ElectivesScreen>
       return null;
     }
 
-    _primary ??= byCode(profile.primaryBranch);
-    final secondary = byCode(profile.secondaryBranch);
+    // Or what they said when adding compulsory courses: not asked twice.
+    final told = AutoLoadCDCSelector.lastAnswer;
+    _primary ??= byCode(profile.primaryBranch) ?? byCode(told?.primaryBranch);
+    final secondary = byCode(profile.secondaryBranch ?? told?.secondaryBranch);
     if (_secondary == null && secondary != _primary) _secondary = secondary;
-    _semester ??=
-        SemesterConstants.electives.contains(profile.currentSemester)
-            ? profile.currentSemester
-            : SemesterConstants.electives.first;
+    _semester ??= [
+      profile.currentSemester,
+      likelySemester(currentStudentBatch(), ConfigService().currentTerm),
+    ].firstWhere(
+      SemesterConstants.electives.contains,
+      orElse: () => SemesterConstants.electives.first,
+    );
   }
 
   /// Selection changed: every pool's results are now stale.

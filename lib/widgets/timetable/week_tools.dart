@@ -30,7 +30,7 @@ import 'course_palette.dart';
 export 'course_colour_scope.dart' show WeekStyle;
 
 Iterable<Widget> emptyCells(BuildContext context,List<DayOfWeek> days,List<int> hours,
-    bool vertical,double width,double height) sync* {
+    Rect Function(int day,int hour) place) sync* {
   final tools=WeekTools.of(context)!;
   final busy=WeekShape.of(tools.week.selectedSections.map((s)=>s.section));
   final avoid=WeekStyle.of(context)?.avoid;
@@ -38,10 +38,12 @@ Iterable<Widget> emptyCells(BuildContext context,List<DayOfWeek> days,List<int> 
     for(final (j,h) in hours.indexed) {
       if(busy.hours[d]!.contains(h))continue;
       final blocked=avoid?.contains('${d.name} $h')??false;
-      yield Positioned(left:(vertical?i:j)*width,top:(vertical?j:i)*height,width:width,height:height,
+      final tile=place(i,j);
+      yield Positioned.fromRect(rect:tile,
         child:Semantics(label:'${getDayName(d)} ${TimeSlotInfo.getHourRangeName([h])} · ${blocked?"Avoid":"Free"}',
           button:true,child:InkWell(onTap:()=>tools.slot(d,h),
-            child:blocked?const Icon(Icons.block_rounded,size:16):null)));
+            borderRadius:AppDesign.blockBorderRadius(context,height:tile.height,width:tile.width),
+            child:blocked?Icon(Icons.block_rounded,size:tile.shortestSide<32?12:16):null)));
     }
   }
 }
@@ -93,7 +95,6 @@ class WeekToolsState extends State<WeekTools> {
     }
     return _assessed.putIfAbsent('$code $from $to', () {
       final key = '$code $from';
-      if (reg.registered.contains(key)) return 'Locked';
       if (reg.closed.contains('$code $to')) return 'Full';
       final plan = reg.targetedRepair(key, to);
       if (plan == null) return 'No fit';
@@ -183,43 +184,97 @@ class WeekToolsState extends State<WeekTools> {
     );
   }
 
-  Future<void> swap(String code,String from,String to) async {
-    final tt=week;
-    final reg=Registration(tt);
+  /// Switches at once: Undo takes it back. Only asks when other courses would
+  /// have to move too, which the student hasn't seen.
+  Future<void> swap(String code, String from, String to) async {
+    final tt = week;
+    final reg = Registration(tt);
     await reg.load();
-    if(!mounted||tt!=week)return;
-    final rev=widget.editor.selectionRevision.value;
-    final key='$code $from';
-    if(reg.registered.contains(key)||reg.closed.contains('$code $to')){
-      ToastService.showInfo('Review the lock or closure in Registration mode first.');
+    if (!mounted || tt != week) return;
+    final revision = widget.editor.selectionRevision.value;
+    final plan = reg.targetedRepair('$code $from', to);
+    if (plan == null) {
+      final target = tt.availableCourses
+          .where((c) => c.courseCode == code)
+          .expand((c) => c.sections)
+          .where((s) => s.sectionId == to)
+          .firstOrNull;
+      final inTheWay = [
+        for (final s in tt.selectedSections)
+          if (target != null &&
+              !(s.courseCode == code && s.sectionId == from) &&
+              WeekShape.slotsOf(s.section).toSet().intersection(WeekShape.slotsOf(target).toSet()).isNotEmpty)
+            '${s.courseCode} ${s.sectionId}',
+      ];
+      ToastService.showWarning(
+        inTheWay.isEmpty
+            ? 'There is no way to take $code $to without a clash.'
+            : '$to clashes with ${inTheWay.join(' and ')}, and nothing else can move to fit it.',
+      );
       return;
     }
-    final plan = reg.targetedRepair(key, to);
-    if(plan==null) {
-      ToastService.showInfo('No clash-free move found. Check locks, full sections and exams.');
-      return;
-    }
-    final ok=await AppDialog.adaptive<bool>(context:context,title:'Switch to $code $to?',
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        WeekPrint(sections:plan.newSections,compareWith:tt.selectedSections,dayLetters:true),
-        for(final change in plan.changes) Text(change.summary),
-        if(plan.lostFreeDays.isNotEmpty) Text('Loses ${plan.lostFreeDays.map((d)=>getDayName(d)).join(", ")} off'),
-      ]),actions:[
-        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancel')),
-        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Use this week')),
-      ]);
-    // Once the question has gone, or the class slides over behind it.
-    if (ok == true && mounted && !MediaQuery.disableAnimationsOf(context)) {
-      await Future<void>.delayed(AppDesign.motionStandard);
-    }
-    if(ok==true&&mounted&&tt==week&&rev==widget.editor.selectionRevision.value) {
-      final latest = registration;
-      if (latest != null && latest.week == tt && !latest.allows(plan.newSections)) {
-        ToastService.showInfo('Registration marks changed. Review the move again.');
+    if (!plan.isDirect) {
+      final ok = await AppDialog.adaptive<bool>(
+        context: context,
+        title: 'Move ${plan.collateralChanges.length == 1 ? 'another class' : '${plan.collateralChanges.length} more classes'} too?',
+        subtitle: 'To fit $code $to',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            WeekPrint(sections: plan.newSections, compareWith: tt.selectedSections, dayLetters: true),
+            for (final change in plan.collateralChanges) Text(change.summary),
+            if (plan.lostFreeDays.isNotEmpty)
+              Text('Loses ${plan.lostFreeDays.map((d) => getDayName(d)).join(', ')} off'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Switch')),
+        ],
+      );
+      // Once the question has gone, or the class slides over behind it.
+      if (ok == true && mounted && !MediaQuery.disableAnimationsOf(context)) {
+        await Future<void>.delayed(AppDesign.motionStandard);
+      }
+      if (ok != true || !mounted || tt != week ||
+          revision != widget.editor.selectionRevision.value) {
         return;
       }
-      widget.editor.sectionShuffle(plan.newSections);
     }
+    final full = reg.closed.contains('$code $to');
+    widget.editor.sectionShuffle(
+      plan.newSections,
+      done: full ? 'Switched to $code $to, which you marked full' : 'Switched to $code $to',
+    );
+  }
+
+  /// A change is never refused because of a lock: the student is told. The mark
+  /// stays with its section, so Undo brings the lock back with it.
+  void tellLocks(List<SelectedSection> before, List<SelectedSection> after) {
+    final marks = registration?.registered ?? const <String>{};
+    final now = after.map(Registration.id).toSet();
+    final lost = [
+      for (final s in before)
+        if (marks.contains(Registration.id(s)) && !now.contains(Registration.id(s))) s,
+    ];
+    if (lost.isEmpty) return;
+    final first = lost.first;
+    final instead = after
+        .where((s) => s.courseCode == first.courseCode && s.section.type == first.section.type)
+        .firstOrNull;
+    final message = lost.length > 1
+        ? 'You had marked ${lost.length} of those as got on ERP. They are off this timetable now.'
+        : 'You had marked ${Registration.id(first)} as got on ERP. '
+            '${instead == null ? 'It is off this timetable now.' : '${instead.sectionId} isn’t marked yet.'}';
+    // After the edit's own message, which this one stands in for.
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      ToastService.showWarning(
+        message,
+        actionLabel: 'Undo',
+        onAction: widget.editor.undoFrom(widget.editor.selectionRevision.value),
+      );
+    });
   }
 
   Future<void> slot(DayOfWeek day,int hour) async {

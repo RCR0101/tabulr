@@ -66,6 +66,7 @@ class SavedTimetablePaletteItem {
   final void Function(NavigatorState navigator) onOpen;
   final Timetable? timetable;
   final void Function(NavigatorState, RepairTarget)? onRepair;
+  final void Function(NavigatorState, WeekHour)? onFreeHour;
 
   const SavedTimetablePaletteItem({
     required this.id,
@@ -74,6 +75,7 @@ class SavedTimetablePaletteItem {
     required this.onOpen,
     this.timetable,
     this.onRepair,
+    this.onFreeHour,
   });
 }
 

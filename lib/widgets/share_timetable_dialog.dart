@@ -342,7 +342,7 @@ class _ImportTimetableDialogState extends State<ImportTimetableDialog> with Watc
     final preview = _preview;
     return AppDialogFrame(
       title: 'Add a shared timetable',
-      subtitle: 'Paste the link a friend sent you',
+      subtitle: 'Paste the link a friend sent you. They make it in Tabulr: open the timetable, then Share timetable.',
       icon: Icons.download_rounded,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

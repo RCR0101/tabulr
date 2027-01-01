@@ -271,7 +271,15 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
     final palette = CoursePalette.comparison(context, [
       for (final t in _picked) ...t.selectedSections,
     ]);
-    Widget week(Timetable t) => Expanded(
+    final slots = [
+      for (final t in _picked)
+        _timetableService.generateTimetableSlots(
+          t.selectedSections,
+          t.availableCourses,
+          campus: t.campus,
+        ),
+    ];
+    Widget week(int i, Timetable t) => Expanded(
       child: Column(
         children: [
           Padding(
@@ -285,11 +293,9 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
           ),
           Expanded(
             child: TimetableWidget(
-              timetableSlots: _timetableService.generateTimetableSlots(
-                t.selectedSections,
-                t.availableCourses,
-                campus: t.campus,
-              ),
+              timetableSlots: slots[i],
+              // The same hours in every week, so they line up.
+              roomFor: slots.expand((s) => s).toList(),
               size: TimetableSize.fit,
               readOnly: true,
               comparisonPalette: palette,
@@ -312,7 +318,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
             children: [
               for (final (i, t) in _picked.indexed) ...[
                 if (i > 0) const VerticalDivider(width: 1),
-                week(t),
+                week(i, t),
               ],
             ],
           ),

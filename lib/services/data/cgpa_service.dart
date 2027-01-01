@@ -275,12 +275,16 @@ class CGPAService {
 
   /// [data] with a 2026-batch record's units turned into credit hours. Done on
   /// every load rather than saved back, so it can't half-apply to a record.
+  /// Courses saved before the catalogue had loaded get their name and units.
   Future<CGPAData> _inCreditHours(CGPAData data) async {
-    if (!data.needsCreditHours) return data;
+    if (!data.needsCreditHours && !data.hasUnnamed) return data;
     try {
       final master = CoursesMasterService();
       await master.loadForCampus();
-      return data.restatedInHours((code) => master.get(code)?.creditHours ?? 0);
+      return data.named((code) {
+        final c = master.get(code);
+        return c == null ? null : (title: c.title, credits: c.effectiveCredits, inHours: c.isInCreditHours);
+      }).restatedInHours((code) => master.get(code)?.creditHours ?? 0);
     } catch (e) {
       SecureLogger.warning('CGPA', 'Could not restate record in credit hours', {
         'error': e.toString(),

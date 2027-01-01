@@ -1,10 +1,11 @@
 part of 'free_slot_finder_screen.dart';
 
 extension _StudyGroups on _FreeSlotFinderScreenState {
-  Future<String?> _ask(String label) {
+  Future<String?> _ask(String label, {String? help}) {
     var value = '';
     return AppDialog.open<String>(context: context, builder: (ctx) => AppDialogFrame(
       title: label,
+      subtitle: help,
       content: TextField(autofocus: true, onChanged: (s) => value = s.trim(),
           onSubmitted: (s) => Navigator.pop(ctx, s.trim()),
           decoration: InputDecoration(labelText: label)),
@@ -16,7 +17,10 @@ extension _StudyGroups on _FreeSlotFinderScreenState {
   }
 
   Future<void> _pasteAvailability() async {
-    final raw = await _ask('Paste availability link');
+    final raw = await _ask(
+      'Paste availability link',
+      help: 'Your friend makes it in Tabulr: open the timetable, Share timetable, then Availability only.',
+    );
     if (mounted && raw != null) await _addAvailability(raw);
   }
 

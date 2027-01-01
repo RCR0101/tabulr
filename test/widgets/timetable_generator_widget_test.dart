@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/widgets/timetable_generator_widget.dart';
-import 'package:timetable_maker/widgets/common/app_dropdown.dart';
+import 'package:timetable_maker/widgets/generator/constraint_controls.dart';
 import '../helpers/test_data.dart';
 
 final _courses = [
@@ -26,12 +26,17 @@ Widget _host({List<Course>? courses}) => MaterialApp(
 
 /// Types into the first course search field and taps the suggestion.
 Future<void> _searchAndPick(WidgetTester tester, String query,
-    {int fieldIndex = 0}) async {
-  final field = find.byType(TextField).at(fieldIndex);
+    {bool optional = false}) async {
+  final kind = find.widgetWithText(ChoiceChip, optional ? 'Optional' : 'Must take');
+  await tester.ensureVisible(kind);
+  await tester.tap(kind);
+  await tester.pumpAndSettle();
+  final field = find.byType(TextField);
   await tester.enterText(field, query);
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(query).last);
+  // In the list under the field, not the course's own row behind it.
+  await tester.tap(find.widgetWithText(ListTile, query).first);
   await tester.pumpAndSettle();
 }
 
@@ -53,17 +58,15 @@ void main() {
   });
 
   group('course selection', () {
-    testWidgets('a phone has one search with an explicit destination', (tester) async {
+    testWidgets('one search, with an explicit destination', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsOneWidget);
-      await tester.tap(find.text('Optional'));
-      await tester.pumpAndSettle();
-      await _searchAndPick(tester, 'CS F111');
+      await _searchAndPick(tester, 'CS F111', optional: true);
       expect(find.text('Optional (1)'), findsOneWidget);
       expect(find.text('Must take (0)'), findsOneWidget);
-      await tester.tap(find.text('Results'));
+      await tester.tap(find.text('Options'));
       await tester.pumpAndSettle();
       expect(find.text('Choose a required course'), findsOneWidget);
       expect(find.textContaining('1 optional ·'), findsOneWidget);
@@ -92,7 +95,7 @@ void main() {
         'choices', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
-      expect(find.text('Choose courses first'), findsOneWidget);
+      expect(find.text('Choose courses first'), findsNWidgets(2));
 
       await _searchAndPick(tester, 'CS F111');
 
@@ -131,19 +134,20 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('the chip delete button removes the course', (tester) async {
+    testWidgets('a course can change lists, and be removed', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
       await _searchAndPick(tester, 'CS F111');
-      expect(find.byType(Chip), findsOneWidget);
-
-      await tester.tap(find.descendant(
-        of: find.byType(Chip),
-        matching: find.byIcon(Icons.close),
-      ));
+      await tester.tap(find.text('Make optional'));
       await tester.pumpAndSettle();
+      expect(find.text('Optional (1)'), findsOneWidget);
+      expect(find.text('Must take (0)'), findsOneWidget);
+      await tester.tap(find.text('Make must take'));
+      await tester.pumpAndSettle();
+      expect(find.text('Must take (1)'), findsOneWidget);
 
-      expect(find.byType(Chip), findsNothing);
+      await tester.tap(find.byTooltip('Remove CS F111'));
+      await tester.pumpAndSettle();
       expect(find.text('No courses yet'), findsOneWidget);
     });
 
@@ -153,68 +157,84 @@ void main() {
       await tester.pumpAndSettle();
 
       await _searchAndPick(tester, 'CS F111');
-      // Second field is the optional-course search.
-      await _searchAndPick(tester, 'CS F111', fieldIndex: 1);
+      await _searchAndPick(tester, 'CS F111', optional: true);
 
       expect(find.text('No optional courses yet'), findsOneWidget);
     });
   });
 
   group('constraints', () {
-    testWidgets('back-to-back checkbox toggles', (tester) async {
+    bool isOn(WidgetTester tester, String label) =>
+        tester.widget<FilterChip>(find.widgetWithText(FilterChip, label)).selected;
+
+    testWidgets('a wish is switched on and off', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
-
-      final tile = find.ancestor(
-        of: find.text('Avoid back-to-back classes'),
-        matching: find.byType(CheckboxListTile),
-      );
-      expect(tester.widget<CheckboxListTile>(tile).value, isFalse);
-
-      await tester.tap(tile);
+      const label = 'No back-to-back classes';
+      expect(isOn(tester, label), isFalse);
+      await tester.tap(find.text(label));
       await tester.pumpAndSettle();
-
-      expect(tester.widget<CheckboxListTile>(tile).value, isTrue);
+      expect(isOn(tester, label), isTrue);
     });
 
-    testWidgets('protecting lunch reveals its require toggle', (tester) async {
+    testWidgets('asking for lunch offers to require it', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
-
       expect(find.text('Must have this'), findsNothing);
-
-      await tester.tap(find.ancestor(
-        of: find.text('Protect lunch break (12–2 PM)'),
-        matching: find.byType(CheckboxListTile),
-      ));
+      await tester.tap(find.text('Lunch free, 12 to 2 PM'));
       await tester.pumpAndSettle();
-
       expect(find.text('Must have this'), findsOneWidget);
-    });
-
-    testWidgets('unprotecting lunch hides the require toggle again',
-        (tester) async {
-      await tester.pumpWidget(_host());
+      await tester.tap(find.text('Lunch free, 12 to 2 PM'));
       await tester.pumpAndSettle();
-      final tile = find.ancestor(
-        of: find.text('Protect lunch break (12–2 PM)'),
-        matching: find.byType(CheckboxListTile),
-      );
-
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
-
       expect(find.text('Must have this'), findsNothing);
     });
 
-    testWidgets('the class-hours window starts unbounded', (tester) async {
+    testWidgets('free days are numbered in the order they are wanted', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
-
-      expect(find.text('Any time'), findsOneWidget);
+      await tester.tap(find.text('Fri'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mon'));
+      await tester.pumpAndSettle();
+      expect(find.text('1. Fri'), findsOneWidget);
+      expect(find.text('2. Mon'), findsOneWidget);
+      await tester.tap(find.text('1. Fri'));
+      await tester.pumpAndSettle();
+      expect(isOn(tester, 'Mon'), isTrue);
+      expect(isOn(tester, 'Fri'), isFalse);
     });
+
+    testWidgets('the class hours start with no bound, and can be required', (tester) async {
+      await tester.pumpWidget(_host());
+      await tester.pumpAndSettle();
+      await _searchAndPick(tester, 'CS F111');
+      expect(find.text('Must have this'), findsNothing);
+      await tester.tap(find.text('8 AM'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('10 AM').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Must have this'), findsOneWidget);
+      expect(find.textContaining('Class times'), findsOneWidget, reason: 'said beside the button too');
+    });
+  });
+
+  testWidgets('Set up is as it was left after a look at Options', (tester) async {
+    tester.view.physicalSize = const Size(1200, 700);
+    await tester.pumpWidget(_host());
+    await tester.pumpAndSettle();
+    final form = find.byKey(const PageStorageKey('generator-form'));
+    await tester.drag(form, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('What matters most'));
+    await tester.pumpAndSettle();
+    await tester.drag(form, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    for (final tab in ['Options', 'Set up']) {
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.text('Normal'), findsWidgets, reason: 'still unfolded');
   });
 
   group('optional target selector', () {
@@ -223,20 +243,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Include:'), findsNothing);
 
-      await _searchAndPick(tester, 'CS F111', fieldIndex: 1);
+      await _searchAndPick(tester, 'CS F111', optional: true);
       expect(find.textContaining('Include:'), findsNothing);
 
-      await _searchAndPick(tester, 'MATH F111', fieldIndex: 1);
+      await _searchAndPick(tester, 'MATH F111', optional: true);
       expect(find.text('Include: as many as fit'), findsOneWidget);
     });
 
     testWidgets('stepping down narrows the target', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
-      await _searchAndPick(tester, 'CS F111', fieldIndex: 1);
-      await _searchAndPick(tester, 'MATH F111', fieldIndex: 1);
+      await _searchAndPick(tester, 'CS F111', optional: true);
+      await _searchAndPick(tester, 'MATH F111', optional: true);
 
-      await tester.tap(find.byIcon(Icons.remove_circle_outline));
+      await tester.tap(find.byIcon(Icons.remove_circle_outline).first);
       await tester.pumpAndSettle();
 
       expect(find.text('Include: any 1 of 2'), findsOneWidget);
@@ -245,12 +265,12 @@ void main() {
     testWidgets('stepping back up returns to as-many-as-fit', (tester) async {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
-      await _searchAndPick(tester, 'CS F111', fieldIndex: 1);
-      await _searchAndPick(tester, 'MATH F111', fieldIndex: 1);
+      await _searchAndPick(tester, 'CS F111', optional: true);
+      await _searchAndPick(tester, 'MATH F111', optional: true);
 
-      await tester.tap(find.byIcon(Icons.remove_circle_outline));
+      await tester.tap(find.byIcon(Icons.remove_circle_outline).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.add_circle_outline));
+      await tester.tap(find.byIcon(Icons.add_circle_outline).first);
       await tester.pumpAndSettle();
 
       expect(find.text('Include: as many as fit'), findsOneWidget);
@@ -267,15 +287,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Generate Timetables'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Class times'));
+    }
+
+    Future<void> to(WidgetTester tester, String tab) async {
+      await tester.tap(find.textContaining(RegExp('^$tab')).first);
       await tester.pumpAndSettle();
     }
 
-    Finder maxHoursDropdown() => find.byWidgetPredicate(
-        (w) => w is DropdownButton<int> && w.value != null);
-
-    int currentMaxHours(WidgetTester tester) =>
-        tester.widget<DropdownButton<int>>(maxHoursDropdown()).value!;
+    /// Read on the other tab, then back.
+    Future<int> currentMaxHours(WidgetTester tester) async {
+      await to(tester, 'Set up');
+      final row = find.ancestor(of: find.text('Most hours in a day'), matching: find.byType(ConstraintRow));
+      final hours = int.parse(tester.widget<NumberStepper>(find.descendant(of: row, matching: find.byType(NumberStepper))).label);
+      await to(tester, 'Options');
+      return hours;
+    }
 
     testWidgets('a chip reads as off until it is tapped', (tester) async {
       await tester.pumpWidget(_host());
@@ -291,13 +317,13 @@ void main() {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
       await generate(tester);
-      final before = currentMaxHours(tester);
+      final before = await currentMaxHours(tester);
 
       await tester.tap(find.text('Less packed'));
       await tester.pumpAndSettle();
 
       expect(find.text('Less packed, on'), findsOneWidget);
-      expect(currentMaxHours(tester), before - 1);
+      expect(await currentMaxHours(tester), before - 1);
     });
 
     testWidgets('tapping again reverses the change and clears the chip',
@@ -305,14 +331,14 @@ void main() {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
       await generate(tester);
-      final before = currentMaxHours(tester);
+      final before = await currentMaxHours(tester);
 
       await tester.tap(find.text('Less packed'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Less packed, on'));
       await tester.pumpAndSettle();
 
-      expect(currentMaxHours(tester), before,
+      expect(await currentMaxHours(tester), before,
           reason: 'the second tap must restore the original value');
       expect(find.text('Less packed'), findsOneWidget);
       expect(find.text('Less packed, on'), findsNothing);
@@ -330,13 +356,10 @@ void main() {
 
       // Change max hours/day directly; the chip no longer set this value, so
       // it must stop claiming it did.
-      await tester.tap(find.ancestor(
-        of: maxHoursDropdown(),
-        matching: find.byType(AppDropdown<int>),
-      ));
+      await to(tester, 'Set up');
+      await tester.tap(find.byTooltip('More').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('9').last);
-      await tester.pumpAndSettle();
+      await to(tester, 'Options');
 
       expect(find.text('Less packed, on'), findsNothing);
       expect(find.text('Less packed'), findsOneWidget);
@@ -348,6 +371,8 @@ void main() {
       await tester.pumpWidget(_host());
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Options'));
+      await tester.pumpAndSettle();
       expect(find.text('No timetables generated yet'), findsOneWidget);
       expect(
         find.text('Select courses and click Generate to see results'),

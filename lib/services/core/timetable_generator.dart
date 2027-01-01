@@ -854,24 +854,25 @@ class TimetableGenerator {
       pros.add('$preferredCount preferred instructor(s)');
     }
 
-    bool hasConflicts = false;
+    final inTheWay = <String>{};
     for (final avoidTime in constraints.avoidTimes) {
       for (final section in sections) {
         for (final scheduleEntry in section.section.schedule) {
           if (scheduleEntry.days.contains(avoidTime.day) &&
               scheduleEntry.hours.any((hour) => avoidTime.hours.contains(hour))) {
-            hasConflicts = true;
-            break;
+            inTheWay.add('${section.courseCode} ${switch (section.section.type) {
+              SectionType.L => 'lecture',
+              SectionType.P => 'lab',
+              SectionType.T => 'tutorial',
+            }}');
           }
         }
-        if (hasConflicts) break;
       }
-      if (hasConflicts) break;
     }
-    if (!hasConflicts && constraints.avoidTimes.isNotEmpty) {
+    if (inTheWay.isEmpty && constraints.avoidTimes.isNotEmpty) {
       pros.add('Avoids all blocked time slots');
-    } else if (hasConflicts) {
-      cons.add('Conflicts with blocked time slots');
+    } else if (inTheWay.isNotEmpty) {
+      cons.add('In the hours you wanted free: ${inTheWay.join(', ')}');
     }
 
     bool hasLabConflicts = false;

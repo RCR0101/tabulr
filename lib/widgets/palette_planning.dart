@@ -3,7 +3,7 @@ part of 'command_palette.dart';
 final _closedSection = RegExp(r'\b(?:full|closed|replace|swap)\b');
 final _sectionId = RegExp(r'\b[ltpri]\d{1,2}[a-z]*\b');
 final _freeTime = RegExp(
-  r'^free\s+(m|mon(?:day)?|t|tue(?:sday)?|w|wed(?:nesday)?|th|thu(?:rsday)?|f|fri(?:day)?|s|sat(?:urday)?)\s+(\d{1,2})(?::00)?\s*(am|pm)?$',
+  r'^(?:free\s+|(?=\w{3}))(m|mon(?:day)?|t|tue(?:sday)?|w|wed(?:nesday)?|th|thu(?:rsday)?|f|fri(?:day)?|s|sat(?:urday)?)\s+(?:at\s+)?(\d{1,2})(?::00)?\s*(am|pm)?$',
 );
 
 Iterable<CommandPaletteEntry> _planningEntries(
@@ -98,7 +98,17 @@ Iterable<CommandPaletteEntry> _planningEntries(
     }
     return;
   }
-  yield* _scheduleAnswers(q, nav, active == null ? plans : [active]);
+  /// Shows what fits a free hour. Null when that week can't be edited from here.
+  VoidCallback? openHour(Timetable tt, WeekHour at) {
+    if (active != null) {
+      final open = palette.onFreeHour;
+      return open == null ? null : () => open(at);
+    }
+    final open = saved.where((i) => i.id == tt.id).firstOrNull?.onFreeHour;
+    return open == null ? null : () => open(nav, at);
+  }
+
+  yield* _scheduleAnswers(q, nav, active == null ? plans : [active], openHour);
   final full = _closedSection.hasMatch(q);
   final section = _sectionId.firstMatch(q)?.group(0)?.toUpperCase();
   final course = q
@@ -116,6 +126,10 @@ Iterable<CommandPaletteEntry> _planningEntries(
     final byCode = {for (final c in tt.availableCourses) c.courseCode: c};
     void stats() =>
         showTimetableStats(nav.context, timetable: () => tt, canSwitch: false);
+    VoidCallback? openCourse(String code) =>
+        tt.campus == CampusService.currentCampus
+            ? () => nav.push(CourseScreen.route(code))
+            : null;
     if (full) {
       final savedRepair =
           saved.where((item) => item.id == tt.id).firstOrNull?.onRepair;
@@ -176,24 +190,33 @@ Iterable<CommandPaletteEntry> _planningEntries(
       if (hour < 8 || hour > 19) return;
       final when =
           '${getDayName(day)} ${ScheduleConstants.hourLabels[hour - 7]}';
+      final taken = [
+        for (final s in sections)
+          if (WeekShape.slotsOf(s.section).contains((day, hour - 7))) s.courseCode,
+      ];
       final busy = [
         for (final s in sections)
           if (WeekShape.slotsOf(s.section).contains((day, hour - 7)))
             '${s.courseCode} ${s.sectionId}',
       ];
       final unknown = sections.any((s) => s.section.isUnscheduled);
+      final open =
+          busy.isEmpty ? openHour(tt, (day, hour - 7)) : openCourse(taken.first);
       yield CommandPaletteEntry(
         label:
             busy.isEmpty
-                ? 'No listed class · $when'
+                ? '${unknown ? 'No listed class' : 'Free'} · $when'
                 : '${busy.join(', ')} · $when',
-        subtitle:
-            '$name · ${unknown ? "Some times unknown" : "Weekly classes only"}',
+        subtitle: [
+          name,
+          if (unknown) 'Some times unknown',
+          if (busy.isEmpty && open != null) 'See classes that fit',
+        ].join(' · '),
         icon: Icons.schedule,
         category: CommandCategory.context,
         score: 130,
         preview: sections,
-        onSelect: stats,
+        onSelect: open ?? stats,
       );
     } else if (early) {
       final starts = [
@@ -230,7 +253,7 @@ Iterable<CommandPaletteEntry> _planningEntries(
         icon: Icons.event_note,
         category: CommandCategory.context,
         score: 130,
-        onSelect: stats,
+        onSelect: (next == null ? null : openCourse(next.code)) ?? stats,
       );
       if (next != null && tt.campus == CampusService.currentCampus &&
           AppDestinations.of(DrawerScreen.acadDrives).isVisible) {

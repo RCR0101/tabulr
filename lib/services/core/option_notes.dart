@@ -4,7 +4,17 @@ import '../../models/timetable_constraints.dart';
 import 'week_options.dart';
 
 /// What a week is compared on, in the order every option lists them.
-enum WeekFact { freeDays, start, finish, gaps }
+enum WeekFact {
+  freeDays('most'),
+  start('latest'),
+  finish('earliest'),
+  gaps('fewest');
+
+  const WeekFact(this.best);
+
+  /// What an option no other beats on this is called.
+  final String best;
+}
 
 /// How one generated option differs from the rest of the list.
 class OptionNotes {

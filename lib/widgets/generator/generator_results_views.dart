@@ -18,82 +18,23 @@ class GenerateButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final active = enabled && !isGenerating;
-    final foreground = enabled
-        ? theme.scaffoldBackgroundColor
-        : theme.colorScheme.onSurface.withValues(alpha: 0.7);
-
-    return Semantics(
-      label: 'Generate timetables',
-      button: true,
-      child: Container(
-        width: double.infinity,
-        constraints: const BoxConstraints(minHeight: 56),
-        decoration: BoxDecoration(
-          borderRadius: AppDesign.cardBorderRadius(context),
-          gradient: active
-              ? LinearGradient(
-                  colors: [
-                    theme.colorScheme.primary,
-                    theme.colorScheme.primary.withValues(alpha: 0.8),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : null,
-          color: active ? null : theme.colorScheme.surface,
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: enabled && !isGenerating ? onGenerate : null,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          textStyle: Theme.of(context).textTheme.titleMedium,
         ),
-        child: FilledButton(
-          onPressed: active ? onGenerate : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.transparent,
-            shadowColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppDesign.cardBorderRadius(context),
-            ),
-          ),
-          child: isGenerating
-              ? Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Flexible(child: Text(
-                      'Generating…',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.primary,
-                      ),
-                    )),
-                  ],
+        icon:
+            isGenerating
+                ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.calendar_view_week_rounded, color: foreground, size: 20),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(
-                      'Generate Timetables',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: foreground,
-                      ),
-                    )),
-                  ],
-                ),
-        ),
+                : const Icon(Icons.calendar_view_week_rounded, size: 20),
+        label: Text(isGenerating ? 'Generating…' : 'Generate Timetables'),
       ),
     );
   }

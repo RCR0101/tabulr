@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../models/course.dart' show WeekHour;
 import '../models/timetable.dart';
 import '../services/core/timetable_service.dart';
 import '../services/ui/toast_service.dart';
@@ -30,6 +31,7 @@ class TimetableEditorScreen extends StatefulWidget {
   final Timetable? initialTimetable;
 
   final ({String code, String id})? initialRepair;
+  final WeekHour? initialHour;
 
   /// Goes on to Registration once the timetable is here.
   final bool openRegistration;
@@ -38,12 +40,14 @@ class TimetableEditorScreen extends StatefulWidget {
     String id, {
     Timetable? initialTimetable,
     ({String code, String id})? initialRepair,
+    WeekHour? initialHour,
     bool openRegistration = false,
   }) {
     final page = TimetableEditorScreen(
       timetableId: id,
       initialTimetable: initialTimetable,
       initialRepair: initialRepair,
+      initialHour: initialHour,
       openRegistration: openRegistration,
     );
     final settings = RouteSettings(name: AppRoutes.timetablePath(id));
@@ -57,6 +61,7 @@ class TimetableEditorScreen extends StatefulWidget {
     super.key,
     this.openRegistration = false,
     this.initialRepair,
+    this.initialHour,
     required this.timetableId,
     this.initialTimetable,
   });
@@ -275,6 +280,7 @@ class _TimetableEditorScreenState extends State<TimetableEditorScreen> {
         key: _editorKey,
         timetable: _timetable!,
         initialRepair: widget.initialRepair,
+        initialHour: widget.initialHour,
         openRegistration: widget.openRegistration,
         onUnsavedChangesChanged: _onUnsavedChangesChanged,
       ),

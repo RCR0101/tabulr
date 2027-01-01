@@ -9,6 +9,7 @@ extension _PaletteResults on _CommandPaletteState {
           'faculty',
         _ when _effectiveScope == PaletteScope.plansAndCourses =>
           _loading.firstOrNull ?? _failed.firstOrNull ?? 'courses',
+        _ when _loading.contains('faculty') => 'faculty',
         _ => 'courses',
       };
       return SingleChildScrollView(

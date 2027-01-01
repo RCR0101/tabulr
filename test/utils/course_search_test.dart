@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/elective_pool.dart';
+import 'package:timetable_maker/utils/course_filters.dart';
 import 'package:timetable_maker/utils/course_search.dart';
 import 'package:timetable_maker/utils/course_utils.dart';
 import 'package:timetable_maker/utils/missing_course.dart';
@@ -62,7 +63,7 @@ void main() {
         everyCourse: [...running, course('CS F241', 'Microproc & Interfacing', running: false)],
       ).title;
       expect(why('microprocessors'), 'Not running this semester');
-      expect(why('database', filters: const CourseFilters(minCredits: 5)), 'Hidden by your filters');
+      expect(why('database', filters: CourseFilters(units: {5.0})), 'Hidden by your filters');
       expect(why('chemistry'), 'Counted in credit hours');
       expect(why('reading'), 'No sections listed yet');
       expect(why('xyzzy'), 'No courses found');

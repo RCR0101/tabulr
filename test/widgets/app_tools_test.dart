@@ -47,6 +47,8 @@ void main() {
         AppTool.electives,
         AppTool.minors,
         AppTool.profChambers,
+        // The branch there decides what the elective filters can tell.
+        AppTool.profile,
       ]);
     });
 

@@ -32,6 +32,7 @@ Iterable<CommandPaletteEntry> _scheduleAnswers(
   String query,
   NavigatorState nav,
   List<Timetable> plans,
+  VoidCallback? Function(Timetable, WeekHour) openHour,
 ) sync* {
   final q = query
       .replaceAll(RegExp(r'\s+'), ' ')
@@ -131,10 +132,17 @@ Iterable<CommandPaletteEntry> _scheduleAnswers(
         );
       }
       for (final block in blocks) {
+        final open = openHour(tt, (day, block.first));
         yield answer(
           'free/${block.first}',
           '$dayName · ${_blockTime(block)}',
-          '${unknown ? "No listed class · Some times unknown" : "Free in weekly timetable"} · $name',
+          [
+            unknown ? 'No listed class · Some times unknown' : 'Free in weekly timetable',
+            name,
+            if (open != null)
+              'See classes that fit${block.length > 1 ? ' at ${ScheduleConstants.hourLabels[block.first]}' : ''}',
+          ].join(' · '),
+          open: open,
           Icons.event_available_outlined,
           order: block.first,
         );

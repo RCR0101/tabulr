@@ -22,6 +22,9 @@ class UndoRedoService extends ChangeNotifier {
   final List<TimetableSnapshot> _redoStack = [];
 
   bool get canUndo => _undoStack.isNotEmpty;
+
+  /// How many steps can be taken back.
+  int get undoDepth => _undoStack.length;
   bool get canRedo => _redoStack.isNotEmpty;
   String? get undoDescription => _undoStack.isNotEmpty ? _undoStack.last.description : null;
   String? get redoDescription => _redoStack.isNotEmpty ? _redoStack.last.description : null;

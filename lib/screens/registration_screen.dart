@@ -183,7 +183,10 @@ class _RegistrationState extends State<_RegistrationSession> {
   late final _catalogue = DataFreshnessService.timetable(tt.campus.code);
   bool _showing = false, _popup = false, _writing = false, _failed = false;
   String? _hint;
-  final _history = <({String id, String before, String after})>[];
+  final _history = <({String id, String before, String after, int edits})>[];
+
+  /// Steps the editor could take back when this page opened. Those are its own.
+  late final int _editsBefore;
   final _rows = <String, GlobalKey>{};
   String? _cursor;
   late final _availability =
@@ -205,10 +208,38 @@ class _RegistrationState extends State<_RegistrationSession> {
         : null;
   }
 
+  /// A swap made after the last mark, so it is what Undo takes back first.
+  bool get _editIsLast =>
+      widget.editor.undoRedo.undoDepth >
+      (_undoId == null ? _editsBefore : _history.last.edits);
+
+  VoidCallback? get _undo =>
+      _writing || _saving
+          ? null
+          : _editIsLast
+          ? _undoEdit
+          : _undoId == null
+          ? null
+          : _undoMark;
+
+  void _undoEdit() {
+    final before = {for (final s in tt.selectedSections) Registration.id(s)};
+    widget.editor.undo();
+    refresh();
+    final back = [
+      for (final s in tt.selectedSections)
+        if (!before.contains(Registration.id(s))) Registration.id(s),
+    ];
+    ToastService.showInfo(
+      back.isEmpty ? 'Last change undone' : '${back.join(', ')} ${back.length == 1 ? 'is' : 'are'} back in your week',
+    );
+  }
+
   void _undoMark() {
     if (_writing || _undoId == null) return;
     final last = _history.removeLast();
     update(last.id, last.before, record: false);
+    ToastService.showInfo('Mark undone for ${last.id}');
   }
 
   void _move(List<SelectedSection> items, int delta) {
@@ -376,6 +407,7 @@ class _RegistrationState extends State<_RegistrationSession> {
   @override
   void initState() {
     super.initState();
+    _editsBefore = widget.editor.undoRedo.undoDepth;
     _availability.addListener(_availabilityChanged);
     _noCourses = tt.availableCourses.isEmpty;
     widget.editor.addListener(_coursesArrived);
@@ -517,7 +549,7 @@ class _RegistrationState extends State<_RegistrationSession> {
       final before = session.status(id);
       if (before == state) return;
       if (record && session.active.contains(id)) {
-        _history.add((id: id, before: before, after: state));
+        _history.add((id: id, before: before, after: state, edits: widget.editor.undoRedo.undoDepth));
       }
       if (state == 'full') session.simulate.clear();
       session.mark(id, state);
@@ -648,20 +680,6 @@ class _RegistrationState extends State<_RegistrationSession> {
 
     Widget actions() => Row(
       children: [
-        if (editor.undoRedo.canUndo) ...[
-          IconButton.outlined(
-            tooltip: 'Undo last edit',
-            onPressed:
-                _saving
-                    ? null
-                    : () {
-                      editor.undo();
-                      refresh();
-                    },
-            icon: const Icon(Icons.undo_rounded),
-          ),
-          const SizedBox(width: 10),
-        ],
         Expanded(
           child: FilledButton.icon(
             style:
@@ -692,13 +710,14 @@ class _RegistrationState extends State<_RegistrationSession> {
                       final saved = await editor.saveTimetable();
                       if (!context.mounted) return;
                       setState(() => _saving = false);
-                      if (saved) Navigator.pop(context);
+                      // Halfway through, there is more to mark here.
+                      if (saved && done) Navigator.pop(context);
                     },
             label: Text(
               _saving
                   ? 'Saving…'
                   : done
-                  ? 'Save selected timetable'
+                  ? 'Save this timetable'
                   : 'Save current plan',
             ),
           ),
@@ -724,7 +743,7 @@ class _RegistrationState extends State<_RegistrationSession> {
           ),
         for (final id in stale)
           ListTile(
-            title: Text('$id was selected but is missing here'),
+            title: Text('You got $id on ERP, but it is missing here'),
             trailing: TextButton(
               onPressed: () => update(id, 'open'),
               child: const Text('Unlock'),
@@ -762,14 +781,14 @@ class _RegistrationState extends State<_RegistrationSession> {
                 Text('Sections', style: Theme.of(context).textTheme.titleLarge),
               // Always there: appearing after a mark, it pushed the list down.
               TextButton.icon(
-                onPressed: _writing || _undoId == null ? null : _undoMark,
+                onPressed: _undo,
                 icon: const Icon(Icons.undo_rounded, size: 17),
-                label: const Text('Undo mark'),
+                label: const Text('Undo'),
               ),
               if (MediaQuery.sizeOf(context).width >= 640)
                 Tooltip(
                   message:
-                      '↑ ↓ Move · S Selected · F Full · R Reopen · Ctrl/⌘ Z Undo mark',
+                      '↑ ↓ Move · S Got it · F Full · R Reopen · Ctrl/⌘ Z Undo',
                   triggerMode: TooltipTriggerMode.tap,
                   child: Icon(
                     Icons.keyboard_outlined,
@@ -803,7 +822,7 @@ class _RegistrationState extends State<_RegistrationSession> {
           if (visible.isEmpty)
             const Padding(
               padding: EdgeInsets.all(22),
-              child: Text('All sections selected.'),
+              child: Text('You have every section on ERP.'),
             ),
           // Build as one column so keyboard navigation can reveal any row.
           Column(
@@ -849,13 +868,13 @@ class _RegistrationState extends State<_RegistrationSession> {
                 control: true,
                 includeRepeats: false,
               ):
-              _undoMark,
+              () => _undo?.call(),
           const SingleActivator(
                 LogicalKeyboardKey.keyZ,
                 meta: true,
                 includeRepeats: false,
               ):
-              _undoMark,
+              () => _undo?.call(),
         },
       },
       child: Focus(
@@ -869,8 +888,8 @@ class _RegistrationState extends State<_RegistrationSession> {
             actions: [
               if (!wide) ...[
                 IconButton(
-                  tooltip: 'Undo mark',
-                  onPressed: _writing || _undoId == null ? null : _undoMark,
+                  tooltip: 'Undo',
+                  onPressed: _undo,
                   icon: const Icon(Icons.undo_rounded),
                 ),
                 PopupMenuButton<String>(
@@ -1045,7 +1064,7 @@ class _RegistrationState extends State<_RegistrationSession> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const Text('selected'),
+                  const Text('on ERP'),
                   FilterChip(
                     visualDensity: VisualDensity.compact,
                     showCheckmark: false,
@@ -1094,7 +1113,7 @@ class _RegistrationState extends State<_RegistrationSession> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Text('selected'),
+                  const Text('on ERP'),
                   const SizedBox(width: 10),
                   const Spacer(),
                   if (done) Icon(Icons.verified_rounded, color: accent),

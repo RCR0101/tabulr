@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/elective_pool.dart';
-import 'package:timetable_maker/utils/course_utils.dart';
+import 'package:timetable_maker/utils/course_filters.dart';
 
 import '../helpers/test_data.dart';
 
@@ -33,16 +33,18 @@ void main() {
 
   test('no filter keeps every course, those without sections included', () {
     expect(found(const CourseFilters()), ['CS F211', 'ECON F211', 'CS F320']);
+    expect(const CourseFilters().includeSectionless, isTrue);
   });
 
   test('each filter narrows on its own', () {
     expect(found(const CourseFilters(), query: 'data'), unorderedEquals(['CS F211', 'CS F320']));
-    expect(found(const CourseFilters(courseCode: 'econ')), ['ECON F211']);
-    expect(found(const CourseFilters(instructor: 'asha')), ['CS F211']);
-    expect(found(const CourseFilters(maxCredits: 2)), ['ECON F211']);
-    expect(found(const CourseFilters(minCredits: 3)), ['CS F211', 'CS F320']);
-    expect(found(const CourseFilters(days: [DayOfWeek.T])), ['ECON F211']);
-    expect(found(const CourseFilters(hours: [2])), ['CS F211']);
+    // The search covers code, name and teacher.
+    expect(found(const CourseFilters(), query: 'econ'), ['ECON F211']);
+    expect(found(const CourseFilters(), query: 'asha'), ['CS F211']);
+    expect(found(CourseFilters(units: {2.0})), ['ECON F211']);
+    expect(found(CourseFilters(units: {2.0, 4.0})), hasLength(3));
+    expect(found(const CourseFilters(closedHours: {(DayOfWeek.M, 2)})), ['ECON F211']);
+    expect(found(const CourseFilters(fitsWeek: true)), hasLength(3), reason: 'nothing to fit yet');
     expect(found(CourseFilters(midSemDate: DateTime(2027, 3, 10))), ['ECON F211']);
     expect(found(CourseFilters(endSemDate: DateTime(2027, 5, 9))), ['CS F211']);
     expect(found(const CourseFilters(electivePools: {ElectivePool.open})), ['ECON F211']);
@@ -50,8 +52,23 @@ void main() {
   });
 
   test('filters add up', () {
-    expect(found(const CourseFilters(instructor: 'asha', days: [DayOfWeek.M]), query: 'data'), ['CS F211']);
-    expect(found(const CourseFilters(instructor: 'asha', days: [DayOfWeek.T])), isEmpty);
+    expect(found(CourseFilters(units: {4.0}, closedHours: {(DayOfWeek.T, 5)}), query: 'data'), ['CS F211']);
+    expect(found(CourseFilters(units: {2.0}, closedHours: {(DayOfWeek.T, 5)})), isEmpty);
+  });
+
+  test('a closed hour is never in what is shown', () {
+    List<String> open(List<Section> sections, Set<(DayOfWeek, int)> closed) => [
+      for (final c in CourseFilters(closedHours: closed).apply([makeCourse(sections: sections)], '', ElectivePools.empty))
+        c.courseCode,
+    ];
+    final eight = {for (final d in DayOfWeek.values) (d, 1)};
+    final early = makeSection(sectionId: 'L1', days: [DayOfWeek.M, DayOfWeek.W], hours: [1]);
+    final tutorial = makeSection(sectionId: 'T1', type: SectionType.T, days: [DayOfWeek.T], hours: [3]);
+    // It used to pass for its tutorial at ten.
+    expect(open([early, tutorial], eight), isEmpty);
+    expect(open([early, makeSection(sectionId: 'L2', days: [DayOfWeek.Th], hours: [4]), tutorial], eight), hasLength(1));
+    // Ten on a Monday is not ten on the Tuesday it meets.
+    expect(open([tutorial], {(DayOfWeek.M, 3)}), hasLength(1));
   });
 
   test('elective types that never loaded hide nothing', () {

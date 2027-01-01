@@ -24,6 +24,8 @@ class _BlockCard extends StatelessWidget {
     this.clashPulse,
     this.isGhostSource = false,
     this.isQuiet = false,
+    this.isOpen,
+    this.isUpNext = false,
     this.onAlternatives,
     this.showsFocus = false,
     required this.focus,
@@ -68,6 +70,12 @@ class _BlockCard extends StatelessWidget {
   /// Long-press, a drag or the hover chip to show the course's other sections.
   final VoidCallback? onAlternatives;
 
+  /// On a phone, whether the class is in the wide day. Null elsewhere.
+  final bool? isOpen;
+
+  /// Today's current or next class: the one solid card of the week.
+  final bool isUpNext;
+
   bool _shows(TimetableField field) => visibleFields.contains(field);
 
   @override
@@ -76,26 +84,29 @@ class _BlockCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final slot = block.slot;
+    // A phone's week, and a lane too thin to lay out, keep their own content.
+    final roomy = isOpen == null && width >= 62 && height >= 30;
     final accent =
         isQuiet ? scheme.onSurface.withValues(alpha: 0.75) : this.accent;
 
-    final inset = height < 44 ? 1.5 : 2.5;
+    final inset = height < 44 || isOpen != null ? 1.5 : 2.5;
     final metrics = _CardMetrics.forHeight(height, textScaler);
 
     final emphasis = isSelected ? 0.10 : (isHovered ? 0.06 : 0.0);
     // Solid, so the current-time line behind stays behind.
     Color tint(Color color, double alpha) => Color.alphaBlend(
         color.withValues(alpha: alpha), theme.scaffoldBackgroundColor);
-    final fill = tint(
-      accent,
-      isQuiet ? 0.05 : (isDark ? 0.16 : 0.10) + emphasis,
-    );
+    // A clash breathes between two pale colours, so it is never solid.
+    final solid = isUpNext && !isQuiet && clashPulse == null;
+    final fill = solid
+        ? accent
+        : tint(accent, isQuiet ? 0.05 : (isDark ? 0.16 : 0.10) + emphasis);
 
     // Hover never fires for a finger, so selection shows the button too. A thin
     // lane fits only one: close while other sections show, else remove.
     final oneButton = width < 46;
     // Too small to press: a phone's tile opens its details, which has both.
-    final tiny = isTouch && width < 66;
+    final tiny = isTouch && (width < 66 || isOpen != null);
     final showsRemove = onRemove != null &&
         !isForExport &&
         !tiny &&
@@ -124,7 +135,8 @@ class _BlockCard extends StatelessWidget {
     Widget shell(Widget child) {
       final pulse = clashPulse;
       if (pulse == null) {
-        if (isForExport || reduceMotion) {
+        // A phone has no hover to ease, and redraws the week to open a day.
+        if (isForExport || reduceMotion || isOpen != null) {
           return Container(
             margin: EdgeInsets.all(inset),
             clipBehavior: Clip.antiAlias,
@@ -193,7 +205,7 @@ class _BlockCard extends StatelessWidget {
     ];
     // On a card sharing its slot the code stacks ("MATH" over "F211") and the
     // buttons go along the bottom, so neither squeezes the other.
-    final narrow = width < 100 && height >= 60;
+    final narrow = roomy || width < 100 && height >= 60;
     // The text makes room for the buttons rather than running underneath.
     final reserved = actions.isEmpty
         ? 0.0
@@ -201,17 +213,34 @@ class _BlockCard extends StatelessWidget {
             ? buttonSize + 2
             : actions.length * (buttonSize + 3) - 3;
 
+    final kind = slot.sectionId.isEmpty ? '' : slot.sectionId[0];
     final card = shell(
       Stack(
         children: [
+          if (kind == 'P' || kind == 'T')
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _KindPattern(kind == 'T', solid ? scheme.surface : scheme.onSurface),
+              ),
+            ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // One accent rule per *block*, not per hour — the visible payoff
               // of merging contiguous hours.
-              Container(width: 3, color: accent),
+              if (isOpen == null && !roomy) Container(width: 3, color: accent),
               Expanded(
-                child: Padding(
+                child: isOpen != null && !sharesCell && height >= 40
+                    ? _phoneContent(scheme, solid ? scheme.surface : null,
+                        readableAccent(accent, fill))
+                    : roomy
+                    ? _roomyContent(
+                        metrics: metrics,
+                        accent: solid ? scheme.surface : readableAccent(accent, fill),
+                        ink: solid ? scheme.surface : scheme.onSurface,
+                        buttons: actions.isEmpty ? 0 : actions.length * (buttonSize + 3),
+                      )
+                    : Padding(
                   padding: width < 36 ? const EdgeInsets.all(2) : EdgeInsets.fromLTRB(
                     metrics.padding,
                     metrics.padding * 0.7,
@@ -235,7 +264,8 @@ class _BlockCard extends StatelessWidget {
                       ),
                       // Keep the course hue while maintaining legibility on
                       // its tinted background, including hover and selection.
-                      accent: readableAccent(accent, fill),
+                      accent: solid ? scheme.surface : readableAccent(accent, fill),
+                      ink: solid ? scheme.surface : scheme.onSurface,
                       stackCode: narrow,
                       codeInset: narrow ? 0 : reserved,
                     ),
@@ -358,12 +388,229 @@ class _BlockCard extends StatelessWidget {
     return _PopBadge(child: child);
   }
 
+  /// Everything in the same place on every card: the course at the top, the
+  /// room at the bottom, who teaches it above the room. Short cards put the
+  /// teacher beside the room and drop the name before either.
+  Widget _roomyContent({
+    required _CardMetrics metrics,
+    required Color accent,
+    required Color ink,
+    required double buttons,
+  }) {
+    final slot = block.slot;
+    final title = _shows(TimetableField.courseTitle)
+        ? Course.usableTitle(slot.courseCode, slot.courseTitle) ?? ''
+        : '';
+    final code = _shows(TimetableField.courseCode) ? slot.courseCode : '';
+    final teacher = _shows(TimetableField.instructor) ? slot.instructor.trim() : '';
+    final room = _shows(TimetableField.room) ? slot.room.trim() : '';
+    // "Lab P1" and "Tutorial T1" where there is room for the word.
+    final section = !_shows(TimetableField.sectionId)
+        ? ''
+        : width >= 150 && !slot.sectionId.startsWith('L')
+        ? sectionLabel(slot.sectionId)
+        : slot.sectionId;
+
+    TextStyle style(double size, FontWeight weight, [double alpha = 1, Color? color]) => TextStyle(
+      fontSize: size,
+      height: 1.18,
+      fontWeight: weight,
+      color: (color ?? ink).withValues(alpha: alpha),
+    );
+    final pad = metrics.padding.clamp(4.0, 9.0);
+    Widget text(String words, TextStyle look, {int most = 1}) => Text(
+      words,
+      textScaler: TextScaler.noScaling,
+      maxLines: most,
+      overflow: TextOverflow.ellipsis,
+      // Small enough for its longest word: a name broken inside is hard to read.
+      style: most == 1 ? look : look.copyWith(fontSize: look.fontSize! * _wordFit(words, look, width - 8 - pad * 2)),
+    );
+    Widget fitted(String words, TextStyle look) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: text(words, look),
+    );
+    Widget spread(Widget left, String right, TextStyle look) => Row(
+      children: [
+        Expanded(child: left),
+        if (right.isNotEmpty) ...[const SizedBox(width: 4), text(right, look)],
+      ],
+    );
+
+    final small = style(metrics.metaSize, FontWeight.w500, .74);
+    final strong = style(metrics.codeSize, FontWeight.w700);
+    // Painted lines are slightly taller than the font's own height.
+    final line = metrics.metaLine + 1, head = metrics.codeSize * 1.18 + 1;
+    // Less borders, margins and padding.
+    var left = height - 9 - pad * 1.5 - head * 2;
+    // No height for a second line: the room joins the first.
+    final single = left < 0;
+    bool take() {
+      if (left < line) return false;
+      left -= line;
+      return true;
+    }
+
+    // Who teaches it comes before a name its code already stands for.
+    final teaches = teacher.isNotEmpty && take();
+    var names = title.isNotEmpty && take() ? 1 : 0;
+    var teachers = 1;
+    // What is left goes to whichever is still cut short, a line at a time.
+    final wraps = width < 190 && title.contains(' ');
+    if (teaches && take()) teachers++;
+    if (names > 0 && wraps && take()) names++;
+    if (teaches && width < 150 && take()) teachers++;
+    if (names > 0 && wraps && width < 150 && take()) names++;
+    // No line of its own: beside the room instead.
+    final beside = teacher.isNotEmpty && !teaches && width >= 110;
+
+    final naming = style(metrics.metaSize, FontWeight.w600, .95);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: pad, vertical: pad * .75),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          spread(
+            fitted(code.isEmpty ? title : code, strong.copyWith(color: accent)),
+            single
+                ? [if (width >= 120) section, room].where((s) => s.isNotEmpty).join(' · ')
+                : width < 74
+                ? ''
+                : section,
+            small,
+          ),
+          // One long word is made smaller rather than broken in two.
+          if (names > 0)
+            title.contains(' ') ? text(title, naming, most: names) : fitted(title, naming),
+          const Spacer(),
+          if (teaches) text(teacher, small, most: teachers),
+          if (!single)
+            Padding(
+              padding: EdgeInsets.only(right: buttons),
+              child: beside
+                  ? Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: room, style: strong),
+                        TextSpan(text: '  $teacher', style: small),
+                      ]),
+                      textScaler: TextScaler.noScaling,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : fitted(room.isEmpty ? section : room, strong),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// How much smaller [words] must be for the longest to fit in [room], at most
+  /// a quarter.
+  static double _wordFit(String words, TextStyle look, double room) {
+    final longest = words.split(' ').reduce((a, b) => a.length >= b.length ? a : b);
+    final painter = TextPainter(
+      text: TextSpan(text: longest, style: look),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final fit = (room / (painter.width + 1)).clamp(.75, 1.0);
+    painter.dispose();
+    return fit;
+  }
+
+  /// A phone's card. Closed, the code over the room; open, the room is largest
+  /// and the course has its name. Lines are added while there is height.
+  Widget _phoneContent(ColorScheme scheme, Color? ink, Color accent) {
+    final slot = block.slot;
+    final open = isOpen!;
+    final room = roomOf(slot.room);
+    final text = ink ?? scheme.onSurface;
+    // A long day on a short screen: smaller words, so the room still fits.
+    final tight = (open && width < 90) ||
+        height < (open ? 74 : 56) * textScaler.scale(1);
+    final edge = height >= 64 ? 4.0 : 1.0;
+    var left = height - 3 - 2 - edge * 2; // margins, border and padding
+    final top = <Widget>[], foot = <Widget>[];
+
+    // Asked for in order of use; [low] ones go above what is already at the foot.
+    void add(String words, double size, FontWeight weight, Color color,
+        {int most = 1, bool shrinks = true, bool low = false}) {
+      final font = textScaler.scale(tight ? size * .9 : size);
+      // Painted lines are slightly taller than the font's own height.
+      final each = (font * (tight ? 1.08 : 1.18)).ceilToDouble();
+      final fits = (left / each).floor().clamp(0, most);
+      if (words.isEmpty || fits == 0) return;
+      final line = Text(
+        words,
+        textScaler: TextScaler.noScaling,
+        maxLines: fits,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: font, height: tight ? 1.05 : 1.16, fontWeight: weight, color: color),
+      );
+      left -= each * (shrinks ? 1 : _linesOf(line, fits));
+      // Held to the height counted: fonts round up by different amounts.
+      final held = ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: each * fits),
+        child: shrinks
+            ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: line)
+            : line,
+      );
+      low ? foot.insert(0, held) : top.add(held);
+    }
+
+    if (open) {
+      final name = '${slot.courseCode} ${slot.sectionId}';
+      // Too short for three lines: the room moves up, so the teacher still fits.
+      if (left < textScaler.scale(40) && slot.instructor.isNotEmpty) {
+        add([width < 90 ? slot.courseCode : name, if (room.isNotEmpty) room].join(' · '), 12.5, FontWeight.w700, ink ?? accent);
+      } else {
+        add(name, 12, FontWeight.w700, ink ?? accent);
+        add(room, 16, FontWeight.w700, text, low: true);
+      }
+      // Who teaches it before its title, which the code already stands for.
+      add(slot.instructor, 11, FontWeight.w500, text, most: block.span > 1 ? 4 : 2, shrinks: false, low: true);
+      if (slot.courseTitle != slot.courseCode) {
+        add(slot.courseTitle, 11, FontWeight.w400, text, most: width < 90 ? 1 : 3, shrinks: false);
+      }
+    } else {
+      final [department, ...number] = slot.courseCode.split(' ');
+      add(department, number.isEmpty ? 12 : 10.5, FontWeight.w600, ink ?? accent);
+      add(number.join(' '), 12, FontWeight.w700, ink ?? accent);
+      add(room, 11, FontWeight.w600, text, low: true);
+      if (!tight) add(slot.sectionId, 11, FontWeight.w500, text);
+    }
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: open ? 7 : 3, vertical: edge),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: top),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: foot),
+        ],
+      ),
+    );
+  }
+
+  /// How many lines [line] takes in an open day's card.
+  int _linesOf(Text line, int most) {
+    final painter = TextPainter(
+      text: TextSpan(text: line.data, style: line.style),
+      textDirection: TextDirection.ltr,
+      maxLines: most,
+    )..layout(maxWidth: max(0, width - 3 - 2 - 14));
+    final lines = painter.computeLineMetrics().length;
+    painter.dispose();
+    return lines;
+  }
+
   Widget _content(
     BuildContext context,
     ColorScheme scheme,
     _CardMetrics metrics,
     _ContentPlan plan, {
     required Color accent,
+    required Color ink,
     required double codeInset,
     required bool stackCode,
   }) {
@@ -419,7 +666,7 @@ class _BlockCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: metrics.metaSize,
                         fontWeight: FontWeight.w500,
-                        color: scheme.onSurface.withValues(alpha: 0.72),
+                        color: ink.withValues(alpha: 0.72),
                       ),
                     ),
                 ],
@@ -446,7 +693,7 @@ class _BlockCard extends StatelessWidget {
           textScaler: TextScaler.noScaling,
           style: TextStyle(
             fontSize: metrics.metaSize,
-            color: scheme.onSurface.withValues(alpha: 0.9),
+            color: ink.withValues(alpha: 0.9),
             height: 1.18,
           ),
           maxLines: plan.titleMaxLines,
@@ -472,7 +719,7 @@ class _BlockCard extends StatelessWidget {
           style: TextStyle(
             fontSize: metrics.metaSize,
             fontWeight: FontWeight.w500,
-            color: scheme.onSurface.withValues(alpha: 0.72),
+            color: ink.withValues(alpha: 0.72),
             height: 1.15,
           ),
           maxLines: 1,
@@ -490,7 +737,7 @@ class _BlockCard extends StatelessWidget {
           textScaler: TextScaler.noScaling,
           style: TextStyle(
             fontSize: metrics.metaSize,
-            color: scheme.onSurface.withValues(alpha: 0.6),
+            color: ink.withValues(alpha: 0.6),
             height: 1.15,
           ),
           maxLines: 1,
@@ -511,6 +758,38 @@ class _BlockCard extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What kind of class it is, without colour: a lab is striped, a tutorial
+/// dotted, a lecture plain.
+class _KindPattern extends CustomPainter {
+  const _KindPattern(this.dots, this.ink);
+  final bool dots;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (dots) {
+      final paint = Paint()
+        ..color = ink.withValues(alpha: .11)
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPoints(PointMode.points, [
+        for (var (y, row) = (4.0, 0); y < size.height; y += 8, row++)
+          for (var x = row.isEven ? 4.0 : 9.0; x < size.width; x += 10) Offset(x, y),
+      ], paint);
+      return;
+    }
+    final paint = Paint()
+      ..color = ink.withValues(alpha: .045)
+      ..strokeWidth = 3;
+    for (var x = -size.height; x < size.width; x += 11) {
+      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_KindPattern old) => old.dots != dots || old.ink != ink;
 }
 
 class _PopBadge extends StatefulWidget {

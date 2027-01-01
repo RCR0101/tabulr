@@ -134,7 +134,7 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
       final huels = await HumanitiesElectivesService().getAllHumanitiesElectives(
         widget.availableCourses,
       );
-      final profile = ProfileService().cached;
+      final profile = await ProfileService().load();
       final mine = [
         for (final b in [profile.primaryBranch, profile.secondaryBranch])
           if (b != null && b.isNotEmpty) b,
@@ -420,6 +420,11 @@ class _QuickReplaceViewState extends State<QuickReplaceView> {
               widget.availableCourses,
             ),
             comparisonPalette: CoursePalette.comparison(context, [..._before, ...?_plan?.newSections]),
+            // Before and After have their hours in the same places.
+            roomFor: TimetableService().generateTimetableSlots(
+              [..._before, ...?_plan?.newSections],
+              widget.availableCourses,
+            ),
             selectedSections: sections,
             availableCourses: widget.availableCourses,
             readOnly: true,

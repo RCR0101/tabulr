@@ -42,14 +42,14 @@ test('registration merges offline phone edits and keeps accounts separate', asyn
     await phone.setOffline(true);
     await mobile.keyboard.press('ArrowDown');
     await mobile.keyboard.press('s');
-    await seen(mobile, /Locked/);
+    await seen(mobile, /won.t move this/);
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('f');
     await seen(page, /Marked full/);
     await expect.poll(() => marks(user)).toEqual(['-CS F212 L1']);
     await phone.setOffline(false);
     await expect.poll(() => marks(user), { timeout: 35000 }).toEqual(['+CS F211 L1', '-CS F212 L1']);
-    await Promise.all([seen(page, /Locked/), seen(mobile, /Marked full/)]);
+    await Promise.all([seen(page, /won.t move this/), seen(mobile, /Marked full/)]);
     // Use the same phone profile and Tabulr storage for all three sign-ins.
     await signOut(mobile);
     await mobile.close();
@@ -61,7 +61,7 @@ test('registration merges offline phone edits and keeps accounts separate', asyn
     await switched.close();
     const restored = await phone.newPage();
     await registration(restored, user);
-    await seen(restored, /Locked/);
+    await seen(restored, /won.t move this/);
     await seen(restored, /Marked full/);
     // Reopen the two rows concurrently on different devices. Neither
     // transaction may bring the other device's cleared mark back.

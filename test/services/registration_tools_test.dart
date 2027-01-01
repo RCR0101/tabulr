@@ -159,9 +159,11 @@ void main() {
     }
   });
 
-  test('targeted swaps respect full sections without changing marks', () {
-    final reg = example()..mark('CS F111 L3', 'full');
-    expect(reg.targetedRepair('CS F111 L1', 'L3'), isNull);
+  test('a switch the student asks for ignores marks on its own two sections', () {
+    final reg = example()
+      ..mark('CS F111 L1', 'registered')
+      ..mark('CS F111 L3', 'full');
+    expect(reg.targetedRepair('CS F111 L1', 'L3')!.newSections.first.sectionId, 'L3');
     final plan = reg.targetedRepair('CS F111 L1', 'L2');
     expect(plan!.newSections.first.sectionId, 'L2');
     expect(reg.simulate, isEmpty);
@@ -225,7 +227,7 @@ void main() {
         ..addAll(repaired);
       p.mark('CS F111 L3', 'registered');
       expect(p.swaps, ['CS F111 · L1 → L3']);
-      expect(p.comparison['Selected instead'], {'CS F111 L3'});
+      expect(p.comparison['Got instead'], {'CS F111 L3'});
       expect(p.comparison['Removed from plan'], {'CS F111 L1'});
       expect(p.comparison['Still pending'], {'MATH F111 L1'});
       expect(original.closed, isEmpty);
@@ -263,7 +265,7 @@ void main() {
     await tester.tap(find.text('Take L3 · your backup'));
     await tester.pumpAndSettle();
     expect(find.text('CS F111 L3'), findsOneWidget);
-    await tester.tap(find.text('Selected'));
+    await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
     // Nothing can replace this one, so it goes.
     await tester.tap(find.text('Full'));

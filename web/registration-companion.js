@@ -489,7 +489,7 @@
               mark(r, r.state === 'registered' ? 'open' : 'registered');
             },
             'mini-btn' + (r.state === 'registered' ? '' : ' ok'),
-            r.state === 'registered' ? 'Reopen ' + r.id : 'Mark ' + r.id + ' selected',
+            r.state === 'registered' ? 'Reopen ' + r.id : 'Got ' + r.id + ' on ERP',
           );
           quick.disabled = busy;
           item.append(quick);
@@ -516,7 +516,7 @@
         return card;
       };
       kpis.append(
-        kpi(selectedRows.length, 'Selected', 'ok'),
+        kpi(selectedRows.length, 'Got it', 'ok'),
         kpi(fullRows.length, 'Full', fullRows.length ? 'full' : ''),
         kpi(openRows.length, 'Pending'),
       );
@@ -526,15 +526,15 @@
       const comText = selectedRows.filter(r => r.code).map(r => r.code).join('\n');
       if (comText) {
         const copyComs = button(
-          'Copy selected COMs',
-          () => writeClipboard(comText, copyComs, 'Copy selected COMs', 'Copied COMs ✓'),
+          'Copy COMs I got',
+          () => writeClipboard(comText, copyComs, 'Copy COMs I got', 'Copied COMs ✓'),
         );
         tools.append(copyComs);
       }
       const reviewText = [
-        data.name + ' · ' + selectedRows.length + '/' + rows.length + ' selected',
+        data.name + ' · ' + selectedRows.length + '/' + rows.length + ' on ERP',
         ...rows.map(r => {
-          const tag = r.state === 'registered' ? '[Selected]' : r.state === 'full' ? '[Full]' : '[Pending]';
+          const tag = r.state === 'registered' ? '[Got it]' : r.state === 'full' ? '[Full]' : '[Pending]';
           const code = r.code ? ' (COM ' + r.code + ')' : '';
           const note = r.swap ? ' → Swap: ' + r.swap.label : r.recovery ? ' → ' + r.recovery : '';
           return tag + ' ' + r.id + code + note;
@@ -569,7 +569,7 @@
       };
       addSection('Needs attention (Full)', fullRows);
       addSection('Still pending', openRows);
-      addSection('Selected', selectedRows);
+      addSection('Got it on ERP', selectedRows);
 
       const openTabulr = button(
         'Open full editor in Tabulr ↗',
@@ -607,7 +607,7 @@
       const head = el('header');
       const brandGroup = el('div', '', 'brand-group');
       const brand = button('Tabulr ↗', () => window.focus(), 'link', 'Return to Tabulr · ' + name);
-      brandGroup.append(brand, el('span', selected + ' / ' + rows.length + ' selected'));
+      brandGroup.append(brand, el('span', selected + ' / ' + rows.length + ' on ERP'));
       const metaGroup = el('div', '', 'meta-group');
       metaGroup.append(el('span', sync, 'pill'));
       if (data.undo) {
@@ -666,7 +666,7 @@
       );
       const info = el('article');
       const details = el('div');
-      const statusText = row.state === 'registered' ? 'Selected ✓' : row.state === 'full' ? 'Marked full' : 'Pending';
+      const statusText = row.state === 'registered' ? 'Got it ✓' : row.state === 'full' ? 'Marked full' : 'Pending';
       const statusCls = row.state === 'registered' ? 'ok' : row.state === 'full' ? 'full' : '';
       const heading = el('div', '', 'row');
       heading.append(
@@ -703,15 +703,15 @@
       info.append(copies);
 
       const actions = el('footer');
-      actions.title = '← → Move · S Selected · F Full · R Reopen · Ctrl/⌘ Z Undo mark';
+      actions.title = '← → Move · S Got it · F Full · R Reopen · Ctrl/⌘ Z Undo mark';
       if (pending(row)) {
         actions.append(
-          button('✓ Selected', () => mark(row, 'registered'), 'primary'),
+          button('✓ Got it', () => mark(row, 'registered'), 'primary'),
           button('Full', () => mark(row, 'full'), 'full'),
         );
       } else {
         actions.append(
-          button(row.state === 'full' ? 'Reopen' : 'Undo selected', () => mark(row, 'open'), 'undo'),
+          button(row.state === 'full' ? 'Reopen' : 'Undo', () => mark(row, 'open'), 'undo'),
         );
         if (row.swap) {
           actions.append(button('Swap to ' + row.swap.label, () => swap(row), 'primary'));
@@ -745,7 +745,7 @@
       } else {
         nodes.push(card, buildChecklist(rows, current, busy));
       }
-      if (view !== 'summary') nodes.push(el('div', '← → Move · S Selected · F Full · R Reopen · Ctrl/⌘ Z Undo', 'hints'));
+      if (view !== 'summary') nodes.push(el('div', '← → Move · S Got it · F Full · R Reopen · Ctrl/⌘ Z Undo', 'hints'));
       const oldTop = doc.querySelector('.scroll')?.scrollTop || 0;
       doc.body.replaceChildren(...nodes);
       const list = doc.querySelector('.scroll');

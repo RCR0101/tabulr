@@ -176,7 +176,10 @@ class _PracticeState extends State<RegistrationPractice> {
             case final change?
             when !own.any((s) => s.section == change.toSectionId))
           (
-            title: 'Take ${change.toSectionId}',
+            title: [
+              'Take ${change.toSectionId}',
+              for (final c in plan.collateralChanges) '${c.courseCode} ${c.toSectionId}',
+            ].join(' and '),
             detail: [
               if (plan.newSections
                       .where(
@@ -206,7 +209,7 @@ class _PracticeState extends State<RegistrationPractice> {
     return GuidedSteps(
       progress: _progress(context, item),
       progressLabel:
-          '${_trial.locked.length} of ${_rows.length + _left.length} selected',
+          '${_trial.locked.length} of ${_rows.length + _left.length} got',
       step: (item == null ? '' : Registration.id(item), full),
       actions:
           item == null
@@ -266,7 +269,7 @@ class _PracticeState extends State<RegistrationPractice> {
                       onTap: () => _answer(item, false),
                     ),
                     AppButton(
-                      label: 'Selected',
+                      label: 'Got it',
                       icon: Icons.check_rounded,
                       expand: true,
                       onTap: () => _answer(item, true),
@@ -410,7 +413,7 @@ class _PracticeState extends State<RegistrationPractice> {
         const SizedBox(height: 20),
         Row(
           children: [
-            figure(_trial.locked.length, 'selected'),
+            figure(_trial.locked.length, 'got'),
             figure(_swapped, 'swapped'),
             figure(
               {for (final id in _left) id.split(' ').take(2).join(' ')}.length,

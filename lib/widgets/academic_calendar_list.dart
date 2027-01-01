@@ -156,7 +156,7 @@ class _AcademicCalendarAgendaState extends State<AcademicCalendarAgenda> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppDesign.spacingXl),
             child: Text(
-              'Nothing matches those filters.',
+              _categories.isEmpty ? 'No more dates this semester.' : 'Nothing matches those filters.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurface

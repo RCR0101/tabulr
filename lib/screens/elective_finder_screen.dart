@@ -1,4 +1,5 @@
 import '../utils/page_info_helper.dart';
+import 'dart:math' show min;
 import 'package:flutter/material.dart';
 
 import '../models/course.dart';
@@ -539,12 +540,14 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
                                       case final title?)
                                     Text(title, style: theme.textTheme.titleSmall),
                                   Text(
-                                    '${course.courseCode} · ${pool.short} · '
-                                    '${_times(week, course)}',
+                                    '${course.courseCode} · ${pool.short}',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: scheme.onSurfaceVariant,
                                     ),
                                   ),
+                                  for (final s in week.sections)
+                                    if (s.courseCode == course.courseCode)
+                                      _buildSection(s),
                                 ],
                               ),
                             ),
@@ -569,12 +572,45 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
     );
   }
 
-  static String _times(ElectiveWeek week, Course course) {
-    final times = TimeSlotInfo.compactSchedule([
-      for (final s in week.sections)
-        if (s.courseCode == course.courseCode) ...s.section.schedule,
-    ], longDays: true);
-    return times.isEmpty ? 'No fixed time' : times;
+  /// When it meets and who teaches it: often what decides between two weeks.
+  Widget _buildSection(SelectedSection s) {
+    final theme = Theme.of(context);
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final who = s.section.instructor.trim();
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (s.section.type != SectionType.L)
+            TextSpan(
+              text: s.section.type == SectionType.P ? 'Lab ' : 'Tutorial ',
+            ),
+          TextSpan(
+            text: _times(s),
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+          if (who.isNotEmpty) TextSpan(text: ' · $who'),
+        ],
+      ),
+      style: quiet,
+    );
+  }
+
+  /// "Tue Thu 12 PM". A time never breaks in the middle.
+  static String _times(SelectedSection s) {
+    final times = [
+      for (final e in s.section.schedule)
+        if (e.hours.isNotEmpty)
+          '${[for (final d in e.days) getDayName(d, abbreviated: true)].join(' ')}'
+              ' ${WeekShape.clock(e.hours.reduce(min))}'
+              '${e.hours.length > 1 ? ' for ${e.hours.length} h' : ''}'
+                  .replaceAll(' ', '\u00a0'),
+    ];
+    return times.isEmpty ? 'No fixed time' : times.join(', ');
   }
 
   /// What the week is like, without calling it good or bad.
@@ -589,7 +625,7 @@ class _ElectiveFinderScreenState extends State<ElectiveFinderScreen> {
       free.isEmpty ? 'Classes every weekday' : '${free.join(', ')} free',
       gaps == 0 ? 'no gaps' : '$gaps ${gaps == 1 ? 'hour' : 'hours'} of gaps',
       if (week.earlyDays.length case final n when n > 0)
-        '8 AM on $n ${n == 1 ? 'day' : 'days'}'
+        '8\u00a0AM on $n ${n == 1 ? 'day' : 'days'}'
       else
         'no 8 AM classes',
     ].join(' · ');

@@ -123,7 +123,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Next day'), findsOneWidget);
     expect(find.text('2 days free'), findsOneWidget);
-    expect(find.text('2 exams in 2 days, from 10 Mar'), findsOneWidget);
+    expect(find.text('2 exams over 2 days, from 10 Mar'), findsOneWidget);
   });
 
   testWidgets('nothing overflows on a small phone with large text', (

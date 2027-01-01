@@ -40,6 +40,7 @@ void main() {
             onRemoveSection: (_, __) {},
             onAutoLoadCDCs: () {},
             onShowStats: () {},
+            onClear: () {},
             onUndo: () {},
             onRedo: () {},
             canUndo: true,
@@ -133,6 +134,18 @@ void main() {
       });
     }
 
+    testWidgets('a 13-inch laptop has every action in words, with nothing to scroll', (tester) async {
+      await tester.runAsync(loadPreviewFont);
+      // 1280 px less the course browser.
+      await pumpAt(tester, window: const Size(1280, 800), panelWidth: 907, showBasisToggle: true,
+          theme: ThemeService().getLightThemeData(AppTheme.githubDark));
+      for (final words in ['Add compulsory courses', 'Stats', 'Clear']) {
+        expect(find.text(words).hitTestable(), findsOneWidget);
+      }
+      final strip = tester.state<ScrollableState>(find.ancestor(of: find.text('Stats'), matching: find.byType(Scrollable)).first);
+      expect(strip.position.maxScrollExtent, 0);
+    });
+
     testWidgets('wide strips use their available space', (tester) async {
       await pumpAt(tester, window: const Size(1440, 900), panelWidth: 1200);
 
@@ -146,7 +159,7 @@ void main() {
     testWidgets(
       'keeps primary controls visible and secondary actions grouped',
       (tester) async {
-        await pumpAt(tester, window: const Size(1440, 900), panelWidth: 760);
+        await pumpAt(tester, window: const Size(1440, 900), panelWidth: 600);
 
         expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
         expect(find.byIcon(Icons.redo_rounded), findsOneWidget);
@@ -159,7 +172,7 @@ void main() {
     testWidgets('secondary actions stay reachable from one menu', (
       tester,
     ) async {
-      await pumpAt(tester, window: const Size(1440, 900), panelWidth: 760);
+      await pumpAt(tester, window: const Size(1440, 900), panelWidth: 600);
 
       await tester.tap(find.byIcon(Icons.more_horiz_rounded));
       await tester.pumpAndSettle();
@@ -190,7 +203,7 @@ void main() {
       await tester.tap(find.text('CS F111').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Remove section'), findsOneWidget);
+      expect(find.text('Remove'), findsOneWidget);
       expect(find.byType(Dialog), findsNothing);
       expect(find.byTooltip('Close details'), findsOneWidget);
     });
@@ -200,11 +213,11 @@ void main() {
     ) async {
       await pumpAt(tester, window: const Size(390, 780), panelWidth: 390);
 
-      await tester.tap(find.text('CS F111').first);
+      await tester.tap(find.bySemanticsLabel(RegExp('CS F111 ')).first);
       await tester.pumpAndSettle();
 
       expect(find.byType(BottomSheet), findsOneWidget);
-      expect(find.text('Remove section'), findsOneWidget);
+      expect(find.text('Remove'), findsOneWidget);
     });
   });
 

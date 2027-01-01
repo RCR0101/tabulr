@@ -23,13 +23,15 @@ final _courses = [
 void main() {
   setUpAll(loadPreviewFont);
 
-  Future<void> pick(WidgetTester tester, String code, int field) async {
-    final f = find.byType(TextField).at(field);
-    await tester.ensureVisible(f);
-    await tester.enterText(f, code);
+  Future<void> pick(WidgetTester tester, String code, {bool optional = false}) async {
+    final kind = find.widgetWithText(ChoiceChip, optional ? 'Optional' : 'Must take');
+    await tester.ensureVisible(kind);
+    await tester.tap(kind);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), code);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(code).last);
+    await tester.tap(find.widgetWithText(ListTile, code).first);
     await tester.pumpAndSettle();
   }
 
@@ -57,21 +59,21 @@ void main() {
           ),
         ));
         await tester.pumpAndSettle();
-        await pick(tester, 'CS F211', 0);
-        await pick(tester, 'CS F212', 0);
-        if (name == 'phone') {
-          await tester.ensureVisible(find.text('Optional'));
-          await tester.tap(find.text('Optional'));
+        await pick(tester, 'CS F211');
+        await pick(tester, 'CS F212');
+        await pick(tester, 'HSS F222', optional: true);
+        expect(find.text('Optional (1)'), findsOneWidget);
+        for (final wish in ['Fewer gaps', 'Fri', 'Sat']) {
+          await tester.ensureVisible(find.text(wish));
+          await tester.tap(find.text(wish));
           await tester.pumpAndSettle();
         }
-        await pick(tester, 'HSS F222', name == 'phone' ? 0 : 1);
-        if (name == 'phone') expect(find.text('Optional (1)'), findsOneWidget);
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
         await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 2000));
         await tester.pumpAndSettle();
         await capturePreview(tester, 'generator_${name}_${b.name}');
-        await tester.ensureVisible(find.text('Exam slots'));
+        await tester.ensureVisible(find.text('Compre time'));
         await tester.pumpAndSettle();
         await capturePreview(tester, 'generator_wants_${name}_${b.name}');
       });

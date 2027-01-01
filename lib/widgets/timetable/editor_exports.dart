@@ -20,20 +20,14 @@ import '../error_dialog.dart';
 import '../export_options_dialog.dart';
 import '../timetable_widget.dart';
 
-Future<bool> _exportIncomplete(BuildContext context) async {
-  return await AppDialog.confirm(
-    context: context,
-    title: 'Incomplete course selections',
-    message:
-        'Some courses have incomplete selections (missing lab/tutorial/lecture sections). Do you want to continue exporting anyway?',
-    confirmLabel: 'Continue',
-    icon: Icons.warning_amber_rounded,
-  );
-}
-
 Future<void> showExportComplete(BuildContext context, String filePath) async {
   final path = filePath.replaceAll('\\', '/');
   final name = path.split('/').last;
+  // A browser says where it went itself.
+  if (name == path) {
+    ToastService.showSuccess('Downloaded $name');
+    return;
+  }
   await AppDialog.adaptive<void>(
     context: context,
     title: 'Export successful',
@@ -43,8 +37,7 @@ Future<void> showExportComplete(BuildContext context, String filePath) async {
       mainAxisSize: MainAxisSize.min,
       children: [
         SelectableText(name, style: Theme.of(context).textTheme.titleSmall),
-        if (name != path)
-          ExpansionTile(
+        ExpansionTile(
             tilePadding: const EdgeInsets.symmetric(horizontal: 10),
             title: const Text('File location'),
             children: [SelectableText(filePath)],
@@ -83,7 +76,19 @@ Future<void> exportTimetableToIcs(BuildContext context, Timetable? tt) async {
 
     if (!context.mounted) return;
 
-    await showExportComplete(context, filePath);
+    if (!kIsWeb) return await showExportComplete(context, filePath);
+    // The file alone does nothing, and nobody knew to open it.
+    await AppDialog.adaptive<void>(
+      context: context,
+      title: 'One more step',
+      subtitle: 'Your classes aren’t in your calendar yet',
+      icon: Icons.event_available_outlined,
+      content: const Text(
+        'Open the file you just downloaded, then choose your calendar app and press Save or Add all. '
+        'You will find it in your downloads.',
+      ),
+      actions: [AppButton(label: 'Got it', onTap: () => Navigator.pop(context))],
+    );
   } catch (e) {
     if (context.mounted) ErrorDialog.show(context, 'Export failed: $e');
   }
@@ -244,13 +249,10 @@ Future<void> exportTimetableToPng(
     tt.availableCourses,
   );
   if (warnings.isNotEmpty) {
-    final shouldContinue = await _exportIncomplete(context);
-    if (!shouldContinue) {
-      return;
-    }
+    ToastService.showWarning(
+      '${warnings.first}${warnings.length > 1 ? ', and ${warnings.length - 1} more' : ''}. The image shows what you have so far.',
+    );
   }
-
-  if (!context.mounted) return;
 
   final slots = timetableService.generateTimetableSlots(tt.selectedSections, tt.availableCourses);
   final ExportOptions? exportOptions = await ExportOptionsDialog.show(

@@ -47,12 +47,12 @@ void main() {
       await step('1_ask');
       await step('2_full', 'Full');
       await step('3_next', 'Take L3');
-      await t.tap(find.text('Selected'));
+      await t.tap(find.text('Got it'));
       await t.pumpAndSettle();
       await step('4_stuck', 'Full');
       await t.tap(find.text('Drop course'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Selected'));
+      await t.tap(find.text('Got it'));
       await t.pumpAndSettle();
       await step('5_done');
       await t.tap(find.text('Choose backups'));

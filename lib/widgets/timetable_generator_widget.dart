@@ -1,5 +1,6 @@
 import 'common/app_button_styles.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_typeahead/flutter_typeahead.dart';
 import '../services/ui/secure_logger.dart';
 import '../models/course.dart';
@@ -11,7 +12,6 @@ import '../services/core/option_notes.dart';
 import '../services/core/timetable_ranker.dart';
 import '../services/core/clash_detector.dart';
 import '../services/ui/toast_service.dart';
-import '../services/ui/responsive_service.dart';
 import '../constants/app_constants.dart';
 import '../services/data/campus_service.dart';
 import '../services/data/user_settings_service.dart';
@@ -23,7 +23,8 @@ import '../models/prerequisite.dart';
 import '../models/prerequisite_status.dart';
 import 'auto_load_cdc_dialog.dart';
 import 'credit_basis_notice.dart';
-import '../models/timetable.dart' as tt_model;
+import '../models/timetable.dart' show SelectedSection, Timetable;
+import '../services/core/timetable_service.dart';
 import '../screens/timetable_comparison_screen.dart';
 import '../utils/page_transitions.dart';
 import '../utils/design_constants.dart';
@@ -32,12 +33,17 @@ import 'common/app_dialog.dart';
 import 'common/app_button.dart';
 import 'generated_timetable_card.dart';
 import 'generator/constraints_panel.dart';
+import 'generator/presets.dart';
 import 'generator/quick_questions.dart';
 import 'generator/generator_results_views.dart';
 import 'generator/ranking_importance_panel.dart';
 
 import 'common/sideways_row.dart';
 import 'common/tabulr_surface.dart';
+import 'generator/constraint_controls.dart';
+import 'timetable/course_palette.dart';
+import 'timetable_widget.dart';
+import 'week_print.dart';
 
 part 'generator_results.dart';
 
@@ -76,9 +82,15 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   final ValueNotifier<bool> _isAutoLoadingCDCs = ValueNotifier(false);
 
   final ValueNotifier<Set<int>> _compareSelection = ValueNotifier(const {});
+
+  /// The option drawn in full, and the one it is compared with. Places in
+  /// [_options]; null compares with the first.
+  final _shown = ValueNotifier(0);
+  final _against = ValueNotifier<int?>(null);
+  final _tileKeys = <int, GlobalKey>{};
   /// What each applied refinement set, and what it replaced. Keyed by label.
   final Map<String, ({Object? before, Object? applied})> _appliedRefinements = {};
-  TabController? _tabController;
+  late final _tabs = TabController(length: 2, vsync: this);
   late bool _asking =
       widget.askFirst &&
       UserSettingsService().isReady &&
@@ -96,8 +108,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     });
   }
   bool _addToRequired = true;
-  final _mandatorySearch = TextEditingController();
-  final _optionalSearch = TextEditingController();
+  final _search = TextEditingController();
 
   AcademicRecord _record = AcademicRecord.empty;
   final Map<String, CoursePrerequisites> _prereqByCode = {};
@@ -105,7 +116,6 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     if (widget.creditBasis != _ctrl.creditBasis) {
       _ctrl.setCreditBasis(widget.creditBasis);
     }
@@ -135,9 +145,10 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
 
   @override
   void dispose() {
-    _tabController?.dispose();
-    _mandatorySearch.dispose();
-    _optionalSearch.dispose();
+    _tabs.dispose();
+    _search.dispose();
+    _shown.dispose();
+    _against.dispose();
     _compareSelection.dispose();
     _isAutoLoadingCDCs.dispose();
     _ctrl.dispose();
@@ -150,8 +161,6 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = ResponsiveService.isMobile(context) || ResponsiveService.isTablet(context);
-
     if (_asking) {
       return QuickQuestions(
         controller: _ctrl,
@@ -162,80 +171,109 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       );
     }
 
-    if (isMobile) {
-      return Column(
-          children: [
-            AppTabBar(
-              controller: _tabController,
-              tabs: const [Tab(text: 'Choices'), Tab(text: 'Results')],
-            ),
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  // Configuration Tab
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: _form(),
-                  ),
-                  // Results Tab
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: _watch(_ctrl.results, _buildResultsPanel),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-    }
-
-    // Desktop layout
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          flex: 1,
-          child: _form(),
+        _watch(
+          _ctrl.results,
+          () {
+            final n = sameWeeks(_options).length;
+            return AppTabBar(
+              controller: _tabs,
+              padding: const EdgeInsets.only(bottom: 10),
+              tabs: [
+                const Tab(text: 'Set up'),
+                Tab(text: n == 0 ? 'Options' : 'Options · $n'),
+              ],
+            );
+          },
         ),
-        const SizedBox(width: 16),
         Expanded(
-          flex: 2,
-          child: _watch(_ctrl.results, _buildResultsPanel),
+          child: TabBarView(
+            controller: _tabs,
+            children: [_form(), _watch(_ctrl.results, _buildOptionsTab)],
+          ),
         ),
       ],
     );
   }
 
-  Widget _form() => Column(
+  Widget _form() => LayoutBuilder(
+    builder: (context, box) {
+      final courses = _watch(_ctrl.courses, _buildConfigurationPanel);
+      // Courses too: the instructor lists come from them.
+      final wishes = _watch(
+        Listenable.merge([_ctrl.courses, _ctrl.constraints]),
+        _buildConstraintsPanel,
+      );
+      final wide = box.maxWidth >= MediaQuery.textScalerOf(context).scale(860);
+      final generate = _watch(
+        Listenable.merge([_ctrl.courses, _ctrl.results]),
+        () => GenerateButton(
+          enabled: _ctrl.mandatoryCourses.isNotEmpty,
+          isGenerating: _ctrl.isGenerating,
+          onGenerate: _generateTimetables,
+        ),
+      );
+      final summary = _watch(
+        Listenable.merge([_ctrl.courses, _ctrl.constraints, _ctrl.importance]),
+        _summary,
+      );
+      return Column(
         children: [
           Expanded(
             child: SingleChildScrollView(
               key: const PageStorageKey('generator-form'),
               padding: const EdgeInsets.only(bottom: 16),
-              child: Column(
-                children: [
-                  _watch(_ctrl.courses, _buildConfigurationPanel),
-                  const SizedBox(height: 16),
-                  // Courses too: the instructor lists come from them.
-                  _watch(
-                    Listenable.merge([_ctrl.courses, _ctrl.constraints]),
-                    _buildConstraintsPanel,
-                  ),
-                ],
-              ),
+              child:
+                  wide
+                      ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 16,
+                        children: [Expanded(child: courses), Expanded(child: wishes)],
+                      )
+                      : Column(spacing: 16, children: [courses, wishes]),
             ),
           ),
-          _watch(
-            Listenable.merge([_ctrl.courses, _ctrl.results]),
-            () => GenerateButton(
-              enabled: _ctrl.mandatoryCourses.isNotEmpty,
-              isGenerating: _ctrl.isGenerating,
-              onGenerate: _generateTimetables,
-            ),
-          ),
+          const SizedBox(height: 8),
+          if (wide)
+            Row(
+              spacing: 16,
+              children: [
+                Expanded(child: summary),
+                SizedBox(width: 320, child: generate),
+              ],
+            )
+          else ...[
+            summary,
+            const SizedBox(height: 6),
+            generate,
+          ],
         ],
       );
+    },
+  );
+
+  /// What a run would use, beside the button that starts it.
+  Widget _summary() {
+    final c = _ctrl.buildConstraints();
+    final wishes = _wishes(c);
+    return Text(
+      c.mandatoryCourses.isEmpty
+          ? 'Add a course you must take to start'
+          : [
+            '${c.mandatoryCourses.length} must take',
+            if (c.optionalCourses.isNotEmpty) '${c.optionalCourses.length} optional',
+            ...wishes,
+          ].join(' · '),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 13,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
 
   Widget _generatorPanel({
     required IconData icon,
@@ -288,7 +326,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           )
         : null,
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [_buildCourseSelection(), _buildPrereqWarning()],
@@ -299,8 +337,9 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   Widget _buildConstraintsPanel() => _generatorPanel(
     icon: Icons.tune,
     title: 'What you want from the week',
+    trailing: GeneratorPresets(_ctrl),
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         children: [
           ConstraintsPanel(
@@ -321,46 +360,21 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     ),
   );
 
-  Widget _buildResultsPanel() => _generatorPanel(
-    icon: Icons.view_list,
-    title: 'Results',
-    trailing: _ctrl.rankedTimetables.isEmpty
-        ? null
-        : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-              borderRadius: AppDesign.cardBorderRadius(context),
-            ),
-            child: Text(
-              () {
-                final n = sameWeeks(_options).length;
-                return '$n ${n == 1 ? 'option' : 'options'}';
-              }(),
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-    // Distinct keys keep the switch between empty and populated results animated.
-    child: Expanded(
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeIn,
-        child: _ctrl.rankedTimetables.isEmpty
+  /// Distinct keys keep the switch between empty and populated animated.
+  Widget _buildOptionsTab() => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 260),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeIn,
+    child:
+        _ctrl.rankedTimetables.isEmpty
             ? KeyedSubtree(
-                key: const ValueKey('results-empty'),
-                child: _watch(_ctrl.courses, _emptyResults),
-              )
+              key: const ValueKey('results-empty'),
+              child: _watch(_ctrl.courses, _emptyResults),
+            )
             : KeyedSubtree(
-                key: const ValueKey('results-list'),
-                child: _buildGeneratedTimetables(),
-              ),
-      ),
-    ),
+              key: const ValueKey('results-list'),
+              child: _buildGeneratedTimetables(),
+            ),
   );
 
   Widget _emptyResults() {
@@ -377,10 +391,10 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     return _watch(Listenable.merge([_ctrl.constraints, _ctrl.importance]), _readiness);
   }
 
-  Widget _readiness() {
-    final c = _ctrl.buildConstraints();
+  /// Every preference that has been set, in a word or two each.
+  static List<String> _wishes(TimetableConstraints c) {
     final defaults = TimetableConstraints();
-    final preferences = [
+    return [
       if (c.maxHoursPerDay != defaults.maxHoursPerDay) 'Daily limit',
       if (c.avoidTimes.isNotEmpty || c.avoidLabs.isNotEmpty) 'Avoided slots',
       if (c.preferredInstructors.isNotEmpty || c.avoidedInstructors.isNotEmpty ||
@@ -392,6 +406,13 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           c.earliestStartSlot != null || c.latestEndSlot != null) 'Class times',
       if (c.protectLunchBreak) 'Lunch',
       if (c.preferredMidsemSlot != null || c.preferredCompreSlot != null) 'Exam times',
+    ];
+  }
+
+  Widget _readiness() {
+    final c = _ctrl.buildConstraints();
+    final preferences = [
+      ..._wishes(c),
       if (_ctrl.axisImportance.isNotEmpty) 'Custom ranking',
     ];
     final theme = Theme.of(context);
@@ -519,10 +540,9 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
       return sum + (c.variantOn(_ctrl.creditBasis)?.amount ?? 0);
     });
   Widget _buildCourseSelection() {
-    final singleSearch = ResponsiveService.isMobile(context) || ResponsiveService.isTablet(context);
-    final mandatoryCredits = _sumOn(_ctrl.mandatoryCourses);
-    final optionalCredits = _sumOn(_ctrl.optionalCourses);
     final unit = _ctrl.creditBasis == CreditBasis.hours ? 'credit hours' : 'units';
+    String amount(List<String> codes) => '${_sumOn(codes).toStringAsFixed(1)} $unit';
+    final required = _ctrl.mandatoryCourses, optional = _ctrl.optionalCourses;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -538,98 +558,71 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           margin: const EdgeInsets.fromLTRB(0, 0, 0, 12),
         ),
         _buildBasisToggle(),
-        if (singleSearch) ...[
-          Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            const Text('Add to'),
-            for (final required in [true, false])
-              ChoiceChip(
-                label: Text(required ? 'Must take' : 'Optional'),
-                selected: required == _addToRequired,
-                onSelected: (_) => setState(() => _addToRequired = required),
-              ),
-          ]),
-          const SizedBox(height: 8),
-          _buildCourseSearchField(
-            targetList: _addToRequired ? _ctrl.mandatoryCourses : _ctrl.optionalCourses,
-            otherList: _addToRequired ? _ctrl.optionalCourses : _ctrl.mandatoryCourses,
-            search: _mandatorySearch,
-            // TypeAhead keeps the selection listener until the field is
-            // disposed. Resolve the current destination when a result is tapped.
-            onPick: (code) {
-              if (_addToRequired) {
-                _ctrl.addMandatoryCourse(code);
-              } else {
-                _ctrl.addOptionalCourse(code);
-              }
-            },
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (_fromTimetable.isNotEmpty)
+            ActionChip(
+              avatar: const Icon(Icons.event_note_outlined, size: 18),
+              label: Text('Use my timetable\'s courses (${_fromTimetable.length})'),
+              onPressed: () => _ctrl.addMandatoryCourses(_fromTimetable),
+            ),
+          ValueListenableBuilder<bool>(
+            valueListenable: _isAutoLoadingCDCs,
+            builder: (context, loading, _) => ActionChip(
+              avatar: loading
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.playlist_add_check, size: 18),
+              label: const Text('Add my core courses'),
+              onPressed: loading ? null : _autoAddCDCs,
+            ),
           ),
-          const SizedBox(height: 16),
-        ],
+          if (_shortlisted.isNotEmpty)
+            ActionChip(
+              avatar: const Icon(Icons.star_outline_rounded, size: 18),
+              label: const Text('Add shortlist as optional'),
+              onPressed: () => _shortlisted.forEach(_ctrl.addOptionalCourse),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        _buildCourseSearchField(),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text('Add as', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          for (final must in [true, false])
+            ChoiceChip(
+              label: Text(must ? 'Must take' : 'Optional'),
+              selected: must == _addToRequired,
+              onSelected: (_) => setState(() => _addToRequired = must),
+            ),
+        ]),
+        const SizedBox(height: 18),
         _courseListHeader(
           mandatory: true,
-          title: singleSearch ? 'Must take (${_ctrl.mandatoryCourses.length})' : 'Must take',
-          amount: '${mandatoryCredits.toStringAsFixed(1)} $unit',
-          hint: 'In every timetable you get',
-          actions: [
-            if (_fromTimetable.isNotEmpty)
-              ActionChip(
-                avatar: const Icon(Icons.event_note_outlined, size: 18),
-                label: Text('Use my timetable\'s courses (${_fromTimetable.length})'),
-                onPressed: () => _ctrl.addMandatoryCourses(_fromTimetable),
-              ),
-            ValueListenableBuilder<bool>(
-              valueListenable: _isAutoLoadingCDCs,
-              builder: (context, loading, _) => ActionChip(
-                avatar: loading
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.playlist_add_check, size: 18),
-                label: const Text('Add my core courses'),
-                onPressed: loading ? null : _autoAddCDCs,
-              ),
-            ),
-          ],
+          title: 'Must take (${required.length})',
+          amount: amount(required),
         ),
-        const SizedBox(height: 8),
-        if (!singleSearch) _buildCourseSearchField(
-          targetList: _ctrl.mandatoryCourses,
-          otherList: _ctrl.optionalCourses,
-          search: _mandatorySearch,
-          onPick: _ctrl.addMandatoryCourse,
-        ),
-        const SizedBox(height: 8),
-        _buildCourseBadges(
-          _ctrl.mandatoryCourses,
-          isMandatory: true,
-          onRemove: _ctrl.removeMandatoryCourse,
-        ),
-        const SizedBox(height: 16),
+        if (required.isEmpty)
+          _noCourses('No courses yet')
+        else
+          for (final code in required) _courseRow(code, mandatory: true),
+        const SizedBox(height: 18),
         _courseListHeader(
           mandatory: false,
-          title: singleSearch ? 'Optional (${_ctrl.optionalCourses.length})' : 'Optional',
-          amount: '${optionalCredits.toStringAsFixed(1)} $unit',
-          hint: 'Added when they fit your week and unit limit',
-          actions: [
-            if (_shortlisted.isNotEmpty)
-              ActionChip(
-                avatar: const Icon(Icons.star_outline_rounded, size: 18),
-                label: const Text('Add shortlist'),
-                onPressed: () => _shortlisted.forEach(_ctrl.addOptionalCourse),
-              ),
-          ],
+          title: 'Optional (${optional.length})',
+          amount: amount(optional),
         ),
-        const SizedBox(height: 8),
-        if (!singleSearch) _buildCourseSearchField(
-          targetList: _ctrl.optionalCourses,
-          otherList: _ctrl.mandatoryCourses,
-          search: _optionalSearch,
-          onPick: _ctrl.addOptionalCourse,
-        ),
+        if (optional.isEmpty)
+          _noCourses('No optional courses yet')
+        else
+          for (final cluster in _buildClashClusters(optional)) _clashCluster(cluster),
         _buildOptionalTargetSelector(),
-        const SizedBox(height: 8),
-        _buildOptionalCoursesRanking(),
       ],
     );
   }
+
+  Widget _noCourses(String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Text(text, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+  );
 
   /// What one course is worth on the basis this run counts in, e.g. "10 credit
   /// hours" or "3 units". Whole numbers stay whole.
@@ -664,8 +657,6 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     required bool mandatory,
     required String title,
     required String amount,
-    required String hint,
-    required List<Widget> actions,
   }) {
     final scheme = Theme.of(context).colorScheme;
     return Column(
@@ -680,11 +671,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
             _buildClearAllButton(mandatory: mandatory),
           ],
         ),
-        Text(hint, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-        if (actions.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: actions),
-        ],
+        const SizedBox(height: 4),
       ],
     );
   }
@@ -730,42 +717,20 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     // no longer writes to it mid-build.
     final target = _ctrl.optionalTarget;
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              target == null ? 'Include: as many as fit' : 'Include: any $target of $m',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-            ),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'Fewer',
-            onPressed: () {
-              // as-many (null) → one below M, then down to 1, no lower.
-              final current = _ctrl.optionalTarget ?? m;
-              _ctrl.optionalTarget = (current - 1).clamp(1, m);
-            },
-            icon: const Icon(Icons.remove_circle_outline, size: 20),
-          ),
-          Text(
-            target?.toString() ?? 'All',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'More',
-            onPressed: () {
-              // Stepping up past M-1 means "all", represented as null.
-              final current = _ctrl.optionalTarget ?? m;
-              final next = current + 1;
-              _ctrl.optionalTarget = next >= m ? null : next;
-            },
-            icon: const Icon(Icons.add_circle_outline, size: 20),
-          ),
-        ],
+    return ConstraintRow(
+      label: target == null ? 'Include: as many as fit' : 'Include: any $target of $m',
+      isSmall: true,
+      child: NumberStepper(
+        label: target?.toString() ?? 'All',
+        onLess: target == 1 ? null : () {
+          // as-many (null) → one below M, then down to 1, no lower.
+          _ctrl.optionalTarget = ((_ctrl.optionalTarget ?? m) - 1).clamp(1, m);
+        },
+        onMore: target == null ? null : () {
+          // Stepping up past M-1 means "all", represented as null.
+          final next = target + 1;
+          _ctrl.optionalTarget = next >= m ? null : next;
+        },
       ),
     );
   }
@@ -836,14 +801,9 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     );
   }
 
-  Widget _buildCourseSearchField({
-    required List<String> targetList,
-    required List<String> otherList,
-    required TextEditingController search,
-    required ValueChanged<String> onPick,
-  }) {
+  Widget _buildCourseSearchField() {
     return TypeAheadField<Course>(
-      controller: search,
+      controller: _search,
       builder: (context, controller, focusNode) {
         return TextField(
           controller: controller,
@@ -873,12 +833,12 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
             .toList();
       },
       itemBuilder: (context, course) {
-        final inTarget = targetList.contains(course.courseCode);
-        final inOther = otherList.contains(course.courseCode);
+        final added = _ctrl.mandatoryCourses.contains(course.courseCode) ||
+            _ctrl.optionalCourses.contains(course.courseCode);
         return ListTile(
           leading: Icon(
-            inTarget || inOther ? Icons.check_circle : Icons.add_circle_outline,
-            color: inTarget || inOther ? AppDesign.success(context) : AppDesign.info(context),
+            added ? Icons.check_circle : Icons.add_circle_outline,
+            color: added ? AppDesign.success(context) : AppDesign.info(context),
           ),
           title: Text(course.courseCode),
           subtitle: Text(
@@ -891,8 +851,13 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         );
       },
       onSelected: (course) {
-        onPick(course.courseCode);
-        search.clear();
+        // TypeAhead keeps the first of these for good, so it asks where to add.
+        if (_addToRequired) {
+          _ctrl.addMandatoryCourse(course.courseCode);
+        } else {
+          _ctrl.addOptionalCourse(course.courseCode);
+        }
+        _search.clear();
       },
       emptyBuilder: (context) => const Padding(
         padding: EdgeInsets.all(16),
@@ -901,75 +866,74 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     );
   }
 
-  Widget _buildCourseBadges(
-    List<String> courseList, {
-    required bool isMandatory,
-    required ValueChanged<String> onRemove,
-  }) {
-    if (courseList.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.3),
-          borderRadius: AppDesign.buttonBorderRadius(context),
-          border: Border.all(color: Theme.of(context).colorScheme.outline),
-        ),
-        child: Center(
-          child: Text(
-            isMandatory ? 'No courses yet' : 'No optional courses yet',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-              fontSize: 13,
+  static String _sectionsOf(Course course) {
+    final kinds = <String, int>{};
+    for (final s in course.sections) {
+      final kind = switch (s.type) {
+        SectionType.P => 'lab',
+        SectionType.T => 'tutorial',
+        _ => 'lecture',
+      };
+      kinds[kind] = (kinds[kind] ?? 0) + 1;
+    }
+    return [
+      for (final MapEntry(:key, :value) in kinds.entries) '$value $key${value == 1 ? '' : 's'}',
+    ].join(', ');
+  }
+
+  /// One chosen course. [dragIndex] is its place among the ones it clashes with.
+  Widget _courseRow(String code, {required bool mandatory, int? dragIndex}) {
+    final scheme = Theme.of(context).colorScheme;
+    final course = widget.availableCourses.where((c) => c.courseCode == code).firstOrNull;
+    final quiet = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+    return Container(
+      key: ValueKey(code),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: .5))),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          if (dragIndex != null)
+            ReorderableDragStartListener(
+              index: dragIndex,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+                child: Icon(Icons.drag_handle, size: 18, color: scheme.onSurfaceVariant),
+              ),
+            ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(code, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: scheme.primary)),
+                Text(course?.courseTitle ?? 'Not running now',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                if (course != null)
+                  Text([_amountLabel(course), _sectionsOf(course)].where((s) => s.isNotEmpty).join(' · '), style: quiet),
+              ],
             ),
           ),
-        ),
-      );
-    }
-
-    final badgeColor = isMandatory
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.tertiary;
-
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(maxHeight: 220),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.3),
-        borderRadius: AppDesign.buttonBorderRadius(context),
-        border: Border.all(color: Theme.of(context).colorScheme.outline),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: SingleChildScrollView(
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: courseList.map((courseCode) {
-            final course = widget.availableCourses.firstWhere(
-              (c) => c.courseCode == courseCode,
-              orElse: () => Course(courseCode: courseCode, courseTitle: 'Unknown', lectureCredits: 0, practicalCredits: 0, totalCredits: 0, sections: []),
-            );
-            return Chip(
-              label: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(course.courseCode, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: badgeColor)),
-                  Text(
-                    course.courseTitle,
-                    style: TextStyle(fontSize: ResponsiveService.clampedFontSize(context, 12), color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-              deleteIcon: const Icon(Icons.close, size: 14),
-              onDeleted: () => onRemove(courseCode),
-              backgroundColor: badgeColor.withValues(alpha: 0.1),
-              deleteIconColor: Theme.of(context).colorScheme.error,
-              side: BorderSide(color: badgeColor.withValues(alpha: 0.3), width: 1),
-            );
-          }).toList(),
-        ),
+          TextButton(
+            style: AppButtonStyles.compact,
+            onPressed: () {
+              if (mandatory) {
+                _ctrl
+                  ..removeMandatoryCourse(code)
+                  ..addOptionalCourse(code);
+              } else {
+                _ctrl.addMandatoryCourse(code);
+              }
+            },
+            child: Text(mandatory ? 'Make optional' : 'Make must take'),
+          ),
+          IconButton(
+            tooltip: 'Remove $code',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => mandatory ? _ctrl.removeMandatoryCourse(code) : _ctrl.removeOptionalCourse(code),
+            icon: const Icon(Icons.close, size: 18),
+          ),
+        ],
       ),
     );
   }
@@ -1030,170 +994,49 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
     return false;
   }
 
-  Widget _buildOptionalCoursesRanking() {
-    if (_ctrl.optionalCourses.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.3),
-          borderRadius: AppDesign.buttonBorderRadius(context),
-          border: Border.all(color: Theme.of(context).colorScheme.outline),
-        ),
-        child: Center(
-          child: Text(
-            'No optional courses yet',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-              fontSize: 13,
-            ),
-          ),
-        ),
-      );
-    }
-
-    final clusters = _buildClashClusters(_ctrl.optionalCourses);
-    final accentColor = Theme.of(context).colorScheme.tertiary;
-    final scheme = Theme.of(context).colorScheme;
-
+  /// Optional courses that can't all be taken. The first has priority.
+  Widget _clashCluster(List<String> codes) {
+    if (codes.length == 1) return _courseRow(codes.single, mandatory: false);
+    final warning = AppDesign.warning(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (int ci = 0; ci < clusters.length; ci++) ...[
-          if (ci > 0) const SizedBox(height: 8),
-          _buildClashCluster(clusters[ci], accentColor, scheme),
-        ],
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            spacing: 6,
+            children: [
+              Icon(Icons.warning_amber_rounded, size: 15, color: warning),
+              Expanded(
+                child: Text(
+                  'These can clash. Drag the one you want most to the top',
+                  style: TextStyle(fontSize: 12, color: warning),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          itemCount: codes.length,
+          onReorderItem: (oldIndex, newIndex) => _ctrl.moveOptionalCourse(
+            codes[oldIndex],
+            beforeCode: codes[newIndex],
+          ),
+          itemBuilder: (context, i) => _courseRow(codes[i], mandatory: false, dragIndex: i),
+        ),
       ],
     );
   }
 
-  Widget _buildClashCluster(List<String> clusterCodes, Color accentColor, ColorScheme scheme) {
-    final isClashGroup = clusterCodes.length > 1;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: 0.3),
-        borderRadius: AppDesign.buttonBorderRadius(context),
-        border: Border.all(
-          color: isClashGroup
-              ? scheme.error.withValues(alpha: 0.3)
-              : scheme.outline,
-        ),
-      ),
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (isClashGroup) ...[
-            Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, size: 13, color: scheme.error.withValues(alpha: 0.7)),
-                const SizedBox(width: 4),
-                Text(
-                  'Timing conflict. Drag to set priority',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: scheme.error.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              buildDefaultDragHandles: false,
-              itemCount: clusterCodes.length,
-              onReorderItem: (oldIndex, newIndex) => _ctrl.moveOptionalCourse(
-                clusterCodes[oldIndex],
-                beforeCode: clusterCodes[newIndex],
-              ),
-              itemBuilder: (context, index) {
-                return _buildOptionalCourseRow(
-                  key: ValueKey(clusterCodes[index]),
-                  courseCode: clusterCodes[index],
-                  accentColor: accentColor,
-                  draggable: true,
-                  dragIndex: index,
-                );
-              },
-            ),
-          ] else
-            _buildOptionalCourseRow(
-              key: ValueKey(clusterCodes[0]),
-              courseCode: clusterCodes[0],
-              accentColor: accentColor,
-              draggable: false,
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOptionalCourseRow({
-    required Key key,
-    required String courseCode,
-    required Color accentColor,
-    required bool draggable,
-    int? dragIndex,
-  }) {
-    final course = widget.availableCourses.firstWhere(
-      (c) => c.courseCode == courseCode,
-      orElse: () => Course(courseCode: courseCode, courseTitle: 'Unknown', lectureCredits: 0, practicalCredits: 0, totalCredits: 0, sections: []),
-    );
-    return Container(
-      key: key,
-      margin: const EdgeInsets.only(bottom: 4),
-      decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: 0.1),
-        borderRadius: AppDesign.innerBorderRadius(context),
-        border: Border.all(color: accentColor.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          if (draggable)
-            ReorderableDragStartListener(
-              index: dragIndex!,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                child: Icon(Icons.drag_handle, size: 16, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5)),
-              ),
-            )
-          else
-            const SizedBox(width: 10),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(course.courseCode, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: accentColor)),
-                  Text(
-                    course.courseTitle,
-                    style: TextStyle(fontSize: ResponsiveService.clampedFontSize(context, 12), color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: () => _ctrl.removeOptionalCourse(courseCode),
-            icon: Icon(Icons.close, size: 16, color: Theme.of(context).colorScheme.error),
-            tooltip: 'Remove $courseCode',
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _generateTimetables() async {
-    final isMobile = ResponsiveService.isMobile(context) || ResponsiveService.isTablet(context);
-    if (isMobile && _tabController != null) {
-      _tabController!.animateTo(1);
-    }
+    _tabs.animateTo(1);
     _compareSelection.value = const {};
+    _shown.value = 0;
+    _against.value = null;
+    _tileKeys.clear();
 
     try {
       final result = await _ctrl.generate(widget.availableCourses);

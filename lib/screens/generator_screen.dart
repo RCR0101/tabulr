@@ -18,6 +18,7 @@ import '../widgets/common/app_button.dart';
 import '../widgets/common/empty_state_widget.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/common/tabulr_mark.dart';
+import '../widgets/timetable/course_palette.dart';
 
 /// How the editor should consume a chosen generated timetable.
 enum GeneratorApplyMode { applyToCurrent, saveAsNew }
@@ -124,18 +125,26 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
     ErrorDialog.show(context, message);
   }
 
-  /// Drops the "A. " option-letter prefix so the descriptor reads as a clean
-  /// timetable name (e.g. "A. 3-day week" → "3-day week").
-  String _nameFromOption(String id) =>
-      id.replaceFirst(RegExp(r'^[A-Z]\.\s*'), '').trim();
+  int _savedHere = 0;
+
+  /// What the week is like ("Afternoons free"), without the section codes an
+  /// option can also be described by. Those are on its card.
+  String _nameFromOption(String id) {
+    final like = id.split(', ').where((part) => !RegExp(r'^[A-Z]+ [A-Z]\d').hasMatch(part));
+    final name = like.isEmpty ? 'Generated week' : like.join(', ');
+    return _savedHere == 0 ? name : '$name ${_savedHere + 1}';
+  }
 
   void _onTimetableSelected(GeneratedTimetable generated) {
     // Convert SelectedSection from timetable_constraints to timetable models
-    final timetableSections = generated.sections.map((s) => timetable.SelectedSection(
-      courseCode: s.courseCode,
-      sectionId: s.sectionId,
-      section: s.section,
-    )).toList();
+    final timetableSections = CoursePalette.coloured(
+      context,
+      generated.sections.map((s) => timetable.SelectedSection(
+        courseCode: s.courseCode,
+        sectionId: s.sectionId,
+        section: s.section,
+      )),
+    );
 
     final semester = widget.semester;
     final suggestedName = semester == null ? _nameFromOption(generated.id) :
@@ -219,7 +228,8 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
       final tt = await SampleTimetableService.saveAsNew(sections, suggestedName,
           basis: basis);
       if (!mounted) return;
-      ToastService.showSuccess('Saved as new timetable "${tt.name}"');
+      _savedHere++;
+      ToastService.showSuccess('Saved “${tt.name}” in My timetables');
     } catch (e) {
       if (mounted) ErrorDialog.show(context, 'Error saving new timetable: $e');
     }

@@ -256,14 +256,8 @@ void main() {
     await settle(tester);
     said.clear();
     await export('Export image (.png)');
-    expect(find.text('Incomplete course selections'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await settle(tester);
-    expect(find.byType(Dialog), findsNothing);
-
-    await export('Export image (.png)');
-    await tester.tap(find.text('Continue'));
-    await settle(tester);
+    // Said, not asked.
+    expect(said.removeLast(), contains('The image shows what you have so far'));
     expect(find.byType(ExportOptionsDialog), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await settle(tester);
@@ -387,11 +381,11 @@ void main() {
       await tester.tap(action);
       await settle(tester);
       expect(find.byType(RegistrationScreen), findsOneWidget);
-      expect(find.text('Selected'), findsWidgets);
+      expect(find.text('Got it on ERP'), findsWidgets);
       access.setAdmin(false);
       await settle(tester);
       expect(find.text('Registration mode is temporarily off.'), findsOneWidget);
-      expect(find.text('Selected'), findsNothing);
+      expect(find.text('Got it on ERP'), findsNothing);
       await tester.pageBack();
       await settle(tester);
       expect(action, findsNothing);
@@ -440,7 +434,7 @@ void main() {
     await tester.tap(find.byType(CheckedPopupMenuItem<String>));
     await tester.pumpAndSettle();
     expect(find.text('Manual'),findsOneWidget);
-    await tester.tap(find.text('Mark selected').at(1));
+    await tester.tap(find.text('Got it on ERP').at(1));
     await tester.pumpAndSettle();
     expect(report,findsOneWidget);
     expect(find.text('1 / 7'),findsOneWidget);
@@ -482,7 +476,9 @@ void main() {
     // It is applied once the student is back and has saved.
     await tester.tap(find.text('Save current plan'));
     await settle(tester);
-    expect(find.byType(RegistrationScreen), findsNothing);
+    expect(find.byType(RegistrationScreen), findsOneWidget, reason: 'there is more to mark');
+    Navigator.pop(tester.element(find.byType(RegistrationScreen)));
+    await settle(tester);
     expect(home.currentTimetable, isNot(same(opened)));
     expect(home.currentTimetable!.selectedSections.single.sectionId, 'L2');
   });
@@ -550,9 +546,20 @@ void main() {
     await settle(tester);
     expect(home.currentTimetable!.selectedSections.single.courseCode, 'HSS F222');
     expect(UserSettingsService().electiveBackups['HSS F222'], ['HSS F235'], reason: 'the next one stands in now');
-    await tester.tap(find.byTooltip('Undo last edit'));
+    await tester.tap(find.text('Undo').first);
     await settle(tester);
     expect(home.currentTimetable!.selectedSections.single.courseCode, 'CS F211');
+
+    // Undo takes back the latest thing, swap or mark.
+    await tester.tap(find.bySemanticsLabel('Swap to HSS F222'));
+    await settle(tester);
+    await tester.tap(find.text('Got it on ERP'));
+    await settle(tester);
+    expect(find.text('Tabulr won’t move this'), findsOneWidget);
+    await tester.tap(find.text('Undo').first);
+    await settle(tester);
+    expect(find.text('Tabulr won’t move this'), findsNothing);
+    expect(home.currentTimetable!.selectedSections.single.courseCode, 'HSS F222', reason: 'the swap stays');
   });
 
   for (final narrow in [false, true]) {
@@ -583,11 +590,11 @@ void main() {
       List<Offset> places(String label) => [
         for (var i = 0; i < 3; i++) tester.getCenter(find.text(label).at(i)),
       ];
-      final [selected, full] = [places('Selected'), places('Full')];
+      final [selected, full] = [places('Got it on ERP'), places('Full')];
       Future<void> holdsStill() async {
         for (var i = 0; i < 60; i++) {
           await tester.pump(const Duration(milliseconds: 5));
-          expect(places('Selected'), selected, reason: 'frame $i');
+          expect(places('Got it on ERP'), selected, reason: 'frame $i');
           expect(places('Full'), full, reason: 'frame $i');
         }
       }
@@ -598,12 +605,12 @@ void main() {
 
       // A mark works the backups out again. The last row, so the first two
       // still have both buttons.
-      await tester.tap(find.text('Selected').last);
+      await tester.tap(find.text('Got it on ERP').last);
       for (var i = 0; i < 60; i++) {
         await tester.pump(const Duration(milliseconds: 5));
-        expect(places('Selected').take(2), selected.take(2), reason: 'frame $i');
+        expect(places('Got it on ERP').take(2), selected.take(2), reason: 'frame $i');
       }
-      expect(find.text('Locked'), findsOneWidget);
+      expect(find.text('Tabulr won’t move this'), findsOneWidget);
       await settle(tester);
     });
   }
@@ -667,7 +674,6 @@ void main() {
     await settle(tester);
     final dialog = editor(tester).autoLoadCDCs();
     await tester.pumpAndSettle();
-    expect(find.text('Odd semesters for this timetable'), findsOneWidget);
     expectSemesters(['1-1', '2-1']);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -682,7 +688,6 @@ void main() {
     await tester.ensureVisible(add);
     await tester.tap(add);
     await tester.pumpAndSettle();
-    expect(find.text('Even semesters for this timetable'), findsOneWidget);
     expectSemesters(['1-2', '2-2']);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -781,19 +786,19 @@ void main() {
       final firstCourse = find.byKey(const ValueKey('registration-course-CS F211'));
       expect(firstCourse, findsOneWidget);
       expect(find.descendant(of: firstCourse, matching: find.text('CS F211')), findsOneWidget);
-      expect(find.descendant(of: firstCourse, matching: find.text('Lecture')), findsOneWidget);
-      expect(find.descendant(of: firstCourse, matching: find.text('Practical')), findsOneWidget);
-      expect(find.text('selected'), findsOneWidget);
+      expect(find.descendant(of: firstCourse, matching: find.textContaining('Lecture')), findsOneWidget);
+      expect(find.descendant(of: firstCourse, matching: find.textContaining('Lab')), findsOneWidget);
+      expect(find.text('on ERP'), findsOneWidget);
       expect(find.textContaining(RegExp('registered', caseSensitive: false)), findsNothing);
-      await tester.tap(find.text('Selected').first);
+      await tester.tap(find.text('Got it on ERP').first);
       await tester.pumpAndSettle();
       expect(find.text('1 / ${week.selectedSections.length}'), findsOneWidget);
       await capturePreview(tester, name, boundaryFinder: find.byKey(key));
       await tester.tap(find.textContaining('Remaining ('));
       await tester.pumpAndSettle();
-      expect(find.descendant(of: firstCourse, matching: find.text('Lecture')), findsNothing);
-      expect(find.descendant(of: firstCourse, matching: find.text('Practical')), findsOneWidget);
-      expect(find.text('Locked'), findsNothing);
+      expect(find.descendant(of: firstCourse, matching: find.textContaining('Lecture')), findsNothing);
+      expect(find.descendant(of: firstCourse, matching: find.textContaining('Lab')), findsOneWidget);
+      expect(find.text('Tabulr won’t move this'), findsNothing);
       final backup = find.descendant(of: firstCourse,matching:find.text('Find backup'));
       expect(backup,findsOneWidget);
       await tester.ensureVisible(backup);

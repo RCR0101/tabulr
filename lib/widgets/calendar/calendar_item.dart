@@ -16,6 +16,11 @@ class CalendarItem {
   final double? fractionalSpan;
   final Color color;
   final String? instructor;
+
+  /// Set on classes, whose title is the course code.
+  final String? courseTitle;
+  final String? sectionId;
+  final String? room;
   final String? examDate;
   final String? examRoom;
 
@@ -36,6 +41,9 @@ class CalendarItem {
     this.fractionalSpan,
     required this.color,
     this.instructor,
+    this.courseTitle,
+    this.sectionId,
+    this.room,
     this.examDate,
     this.examRoom,
     this.courseCode,

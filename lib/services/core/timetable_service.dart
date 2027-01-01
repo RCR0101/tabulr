@@ -654,42 +654,32 @@ class TimetableService {
   }
 
   // Check for incomplete course selections (missing L, P, or T sections)
-  List<String> getIncompleteSelectionWarnings(List<SelectedSection> selectedSections, List<Course> availableCourses) {
-    if (selectedSections.isEmpty) return const [];
-    final courseIndex = {
-      for (final c in availableCourses) c.courseCode: c,
-    };
-    final List<String> warnings = [];
+  List<String> getIncompleteSelectionWarnings(List<SelectedSection> selectedSections, List<Course> availableCourses) => [
+    for (final (:course, :type) in missingParts(selectedSections, availableCourses))
+      '${course.courseCode} has no ${switch (type) {
+        SectionType.L => 'lecture',
+        SectionType.T => 'tutorial',
+        SectionType.P => 'lab',
+      }} picked',
+  ];
 
-    final Map<String, List<SelectedSection>> courseSelections = {};
-    for (var selection in selectedSections) {
-      (courseSelections[selection.courseCode] ??= []).add(selection);
+  /// The kinds of class each chosen course has and [selected] doesn't.
+  static List<({Course course, SectionType type})> missingParts(
+    List<SelectedSection> selected,
+    List<Course> courses,
+  ) {
+    if (selected.isEmpty) return const [];
+    final byCode = {for (final c in courses) c.courseCode: c};
+    final have = <String, Set<SectionType>>{};
+    for (final s in selected) {
+      (have[s.courseCode] ??= {}).add(s.section.type);
     }
-
-    for (var entry in courseSelections.entries) {
-      final courseCode = entry.key;
-      final selections = entry.value;
-
-      final course = courseIndex[courseCode];
-      if (course == null || course.sections.isEmpty) continue;
-
-      final availableSectionTypes = course.sections.map((s) => s.type).toSet();
-
-      final selectedSectionTypes = selections.map((s) => s.section.type).toSet();
-
-      final missingSectionTypes = availableSectionTypes.difference(selectedSectionTypes);
-
-      for (var missingType in missingSectionTypes) {
-        final part = switch (missingType) {
-          SectionType.L => 'lecture',
-          SectionType.T => 'tutorial',
-          SectionType.P => 'lab',
-        };
-        warnings.add('$courseCode has no $part picked');
-      }
-    }
-
-    return warnings;
+    return [
+      for (final MapEntry(key: code, value: types) in have.entries)
+        if (byCode[code] case final course?)
+          for (final type in {for (final s in course.sections) s.type}.difference(types))
+            (course: course, type: type),
+    ];
   }
 
   // Multiple timetables functionality

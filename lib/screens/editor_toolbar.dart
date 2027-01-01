@@ -54,14 +54,19 @@ extension _EditorToolbar on HomeScreenState {
   /// A stray tap on a class's cross is easy on a phone, so it says what went.
   void _removeWithUndo(String courseCode, String sectionId) {
     removeSection(courseCode, sectionId);
-    final revision = editor.selectionRevision.value;
+    _removed('$courseCode $sectionId');
+  }
+
+  void _removeCourse(String courseCode) {
+    editor.removeCourse(courseCode);
+    _removed(courseCode);
+  }
+
+  void _removed(String what) {
     ToastService.showInfo(
-      'Removed $courseCode $sectionId',
+      'Removed $what',
       actionLabel: 'Undo',
-      onAction: () {
-        // Something else has changed since: Undo would take that back instead.
-        if (mounted && editor.selectionRevision.value == revision) undo();
-      },
+      onAction: editor.undoFrom(editor.selectionRevision.value),
     );
   }
 
@@ -366,11 +371,6 @@ extension _EditorToolbar on HomeScreenState {
                 const PopupMenuDivider(),
                 _menuRow('appearance', Icons.palette_outlined, 'Appearance'),
                 _menuRow('sign_in', Icons.login_rounded, 'Sign in'),
-              ],
-              if (currentTimetable?.selectedSections.isNotEmpty ?? false) ...[
-                const PopupMenuDivider(),
-                _menuRow('clear', Icons.clear_all_rounded, 'Clear timetable',
-                    color: Theme.of(context).colorScheme.error),
               ],
             ],
       ),

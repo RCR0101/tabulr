@@ -861,6 +861,9 @@ class _CourseCardState extends State<_CourseCard> {
             Icons.event_available_outlined,
             'Compre ${examLabel(course.endSemExam!)}',
           ),
+        // Projects never have any.
+        if (course.sections.isEmpty && !course.isProject)
+          _fact(context, Icons.event_busy_outlined, 'No sections listed'),
         // Last because it is the widest.
         if (ic.isNotEmpty)
           _fact(context, Icons.person_outline, 'In-Charge: $ic', wide: true),

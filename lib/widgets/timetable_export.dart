@@ -90,7 +90,7 @@ extension _TimetableExport on _TimetableWidgetState {
                   size: effectiveSize,
                   palette: palette,
                   isForExport: true,
-                  // "Show full week" is a viewing preference and doesn't affect
+                  // Showing every day and hour is a viewing preference and doesn't affect
                   // the export.
                   showAllHours: false,
                   visibleFields: _visibleFields,

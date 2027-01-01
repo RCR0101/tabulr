@@ -268,6 +268,7 @@ abstract final class AppTools {
       label: 'Profile',
       description: 'Your ID, branch and semester',
       segment: 'profile',
+      inEditorMenu: true,
       build:
           (_) => DeferredScreen(
             load: profile_screen.loadLibrary,

@@ -4,7 +4,9 @@ import '../constants/app_constants.dart';
 import '../models/cdc_slot.dart';
 import '../models/course.dart';
 import '../services/core/sample_timetable_service.dart';
+import '../services/data/auth_service.dart';
 import '../services/data/branch_structure_service.dart';
+import '../services/data/config_service.dart';
 import '../services/data/courses_master_service.dart';
 import '../services/data/profile_service.dart';
 import '../services/data/student_batch.dart';
@@ -69,6 +71,12 @@ class AutoLoadCDCResult {
 
 /// Reusable branch and semester picker used inline and inside a dialog.
 class AutoLoadCDCSelector extends StatefulWidget {
+  /// What this student last answered here, or null.
+  static AutoLoadCDCResult? get lastAnswer {
+    final last = _AutoLoadCDCSelectorState._last;
+    return last?.$1 != null && last?.$1 == _AutoLoadCDCSelectorState._user ? last?.$2 : null;
+  }
+
   const AutoLoadCDCSelector({
     super.key,
     required this.onSelected,
@@ -112,8 +120,6 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
   bool _fromProfile = false;
 
   String get _semesterHint {
-    if (_semesters.every((s) => s.endsWith('-1'))) return 'Odd semesters for this timetable';
-    if (_semesters.every((s) => s.endsWith('-2'))) return 'Even semesters for this timetable';
     return 'The ones for your degree and semester';
   }
 
@@ -155,6 +161,28 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
     } catch (_) {
       // Empty fields are valid when no profile service is available.
     }
+    // Answered here before, on another page: not asked again.
+    if (AutoLoadCDCSelector.lastAnswer case final last?) {
+      _selectedBranch ??= last.primaryBranch;
+      if (_semesters.contains(last.semester)) _selectedSemester ??= last.semester;
+    }
+    final likely = likelySemester(currentStudentBatch(), ConfigService().currentTerm);
+    if (_semesters.contains(likely)) _selectedSemester ??= likely;
+  }
+
+  /// The latest answer and whose it was, for as long as the app is open.
+  static (String?, AutoLoadCDCResult)? _last;
+  static String? get _user {
+    try {
+      return AuthService().userDocId;
+    } catch (_) {
+      return null; // Firebase isn't up: previews and tests
+    }
+  }
+
+  void _finish() {
+    _last = (_user, _result);
+    widget.onSelected(_result);
   }
 
   AutoLoadCDCResult get _result => AutoLoadCDCResult(
@@ -184,6 +212,8 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       });
       slots = const [];
     }
+    // The choices are listed by name.
+    await CoursesMasterService().ready();
     if (!mounted) return;
 
     final choices = [
@@ -192,7 +222,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
     ];
     if (choices.isEmpty) {
       setState(() => _resolving = false);
-      widget.onSelected(_result);
+      _finish();
       return;
     }
 
@@ -216,7 +246,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
     if (_choices == null) {
       _submit();
     } else {
-      widget.onSelected(_result);
+      _finish();
     }
   }
 

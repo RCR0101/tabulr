@@ -84,6 +84,7 @@ void main() {
         tester.state<HomeScreenState>(find.byType(HomeScreen));
     expect(editor.coursesInBasis.map((c) => c.courseCode), [
       course.courseCode,
+      'AN F311',
       'CS F266',
     ]);
 

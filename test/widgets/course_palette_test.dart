@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -7,6 +9,7 @@ import 'package:timetable_maker/services/core/timetable_editor_controller.dart';
 import 'package:timetable_maker/services/core/timetable_service.dart';
 import 'package:timetable_maker/services/core/plan_journal.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/utils/colour_distance.dart';
 import 'package:timetable_maker/utils/demo_data.dart';
 import 'package:timetable_maker/widgets/timetable/course_palette.dart';
 import 'package:timetable_maker/widgets/timetable/course_colour_scope.dart';
@@ -377,6 +380,34 @@ void main() {
     for (final s in sections) {
       if (s.section.schedule.isEmpty) continue;
       expect(elsewhere.colorFor(s.courseCode), week.colorFor(s.courseCode));
+    }
+  });
+
+  testWidgets('a new week never gives two courses colours that pass for one another', (tester) async {
+    final codes = ['CS F211', 'CS F212', 'CS F241', 'ECON F211', 'MATH F243'];
+    final service = ThemeService();
+    for (final theme in AppTheme.values) {
+      for (final data in [service.getLightThemeData(theme), service.getDarkThemeData(theme)]) {
+        await tester.pumpWidget(Theme(data: data, child: Builder(builder: (context) {
+          double closest(CoursePalette week) => [
+            for (final (i, a) in codes.indexed)
+              for (final b in codes.skip(i + 1)) coloursApart(week.colorFor(a), week.colorFor(b)),
+          ].reduce(min);
+          final sections = [for (final code in codes) makeSelectedSection(courseCode: code)];
+          final saved = CoursePalette.forSections(context, sections);
+          final fresh = CoursePalette.forSections(context, CoursePalette.coloured(context, sections));
+          expect(closest(fresh), greaterThan(7.5), reason: '${theme.name} ${data.brightness.name}');
+          expect(closest(fresh), greaterThanOrEqualTo(closest(saved)));
+          // A week saved before this keeps the colours its owner knows, and so
+          // do its courses when one is added.
+          final more = [...sections, makeSelectedSection(courseCode: 'PHY F110')];
+          CoursePalette.preserveOnEdit(context, sections, more);
+          final edited = CoursePalette.forSections(context, more);
+          expect(codes.map(edited.colorFor), codes.map(saved.colorFor));
+          expect(edited.colorFor('PHY F110'), saved.previewColorFor('PHY F110'));
+          return const SizedBox();
+        })));
+      }
     }
   });
 }

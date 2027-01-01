@@ -10,32 +10,11 @@ import '../services/core/week_options.dart';
 import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import 'timetable/course_palette.dart';
-import 'week_print.dart';
 import 'common/app_dialog.dart';
 import 'common/app_button.dart';
-import 'common/app_button_styles.dart';
 
-/// Another option with the same hours as the card it is listed on.
-class OptionCopy {
-  const OptionCopy({
-    required this.title,
-    required this.notes,
-    required this.onSelect,
-    required this.onToggleCompare,
-    required this.isCompared,
-  });
-
-  final String title;
-
-  /// What it changes from the card's own option.
-  final OptionNotes notes;
-  final VoidCallback onSelect;
-  final VoidCallback onToggleCompare;
-
-  /// Asked each time: it changes while the pop-up listing this is open.
-  final bool Function() isCompared;
-}
-
+/// One option's name, what its week is like and how it differs from another. The
+/// week itself is drawn below it.
 class GeneratedTimetableCard extends StatelessWidget {
   final RankedTimetable ranked;
   final VoidCallback onSelect;
@@ -51,16 +30,22 @@ class GeneratedTimetableCard extends StatelessWidget {
   final List<RankAxis> protectableAxes;
   final ValueChanged<RankAxis>? onProtectAxis;
 
-  /// How it differs from the other options it is listed with.
+  /// How it stands out among all the options.
   final OptionNotes notes;
 
-  /// Options with this very week, listed here rather than as cards.
-  final List<OptionCopy> copies;
+  /// What it changes from the option called [against], and how to show that one.
+  /// Null for the one the others are compared with.
+  final OptionNotes? changes;
+  final String against;
+  final VoidCallback? onAgainst;
 
-  /// Fills the height it is given, so buttons line up across a row.
-  final bool fill;
+  /// Options with this very week, one button each.
+  final List<Widget> copies;
 
-  /// For a phone, where the facts need the width more than the week does.
+  /// Before the other buttons.
+  final List<Widget> leading;
+
+  /// For a phone, where choosing it is a button at the foot of the page.
   final bool narrow;
 
   const GeneratedTimetableCard({
@@ -73,8 +58,11 @@ class GeneratedTimetableCard extends StatelessWidget {
     this.protectableAxes = const [],
     this.onProtectAxis,
     this.notes = const OptionNotes(),
+    this.changes,
+    this.against = '',
+    this.onAgainst,
     this.copies = const [],
-    this.fill = false,
+    this.leading = const [],
     this.narrow = false,
   });
 
@@ -83,107 +71,117 @@ class GeneratedTimetableCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final print = WeekPrint(
-      sections: _selected,
-      outlined: [for (final c in notes.changed) c.now.section],
-      tile: Size(narrow ? 16 : 20, 12),
-      dayLetters: true,
+    final warning = AppDesign.warning(context);
+    final quiet = TextStyle(fontSize: 13, color: scheme.onSurfaceVariant);
+    // Read out as it changes.
+    final name = Semantics(
+      container: true,
+      header: true,
+      liveRegion: true,
+      child: Text(
+        title ?? timetable.id,
+        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+      ),
     );
-    // No LayoutBuilder in here: cards side by side are measured to match.
-    return Card(
-      margin: const EdgeInsets.all(6),
-      shape: selectedForCompare
-          ? RoundedRectangleBorder(
-              borderRadius: AppDesign.cardBorderRadius(context),
-              side: BorderSide(color: scheme.primary, width: 2),
-            )
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final standing = Text(
+      ranked.tier == 1 ? 'Best match' : 'Also worth a look',
+      style: quiet,
+    );
+    final buttons = [
+      ...leading,
+      if (onToggleCompare case final toggle?)
+        _compare(selectedForCompare, toggle),
+      TextButton(
+        style: _quiet,
+        onPressed: () => _showDetails(context),
+        child: const Text('Details'),
+      ),
+      if (!narrow)
+        FilledButton(
+          onPressed: onSelect,
+          child: Text('Use ${title ?? 'this'}'),
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        if (narrow) ...[
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [name, ...buttons],
+          ),
+          standing,
+        ] else
+          Row(
+            spacing: 4,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [name, standing],
+                ),
+              ),
+              ...buttons,
+            ],
+          ),
+        _facts(context),
+        if (copies.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [Text('Same hours:', style: quiet), ...copies],
+          ),
+        // All in one line where it fits, so the week below keeps its place from
+        // one option to the next.
+        Wrap(
+          spacing: 18,
+          runSpacing: 3,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title ?? timetable.id,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.tonal(
-                  style: AppButtonStyles.compact,
-                  onPressed: onSelect,
-                  child: const Text('Select'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // Large text leaves no room beside the week on a phone.
-            if (narrow && MediaQuery.textScalerOf(context).scale(1) > 1.2) ...[
-              print,
-              const SizedBox(height: 12),
-              _facts(context),
-            ] else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: narrow ? 12 : 16,
-                children: [print, Expanded(child: _facts(context))],
-              ),
-            if (notes.likeOption case final like? when notes.changed.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: _changes(context, like),
-              ),
-            for (final con in notes.cons)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: _note(
-                  Icons.warning_amber_rounded,
-                  con,
-                  AppDesign.warning(context),
-                ),
-              ),
-            if (ranked.weakAxes.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Weaker on ${ranked.weakAxes.map((a) => a.shortLabel).join(', ')}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppDesign.warning(context),
-                  ),
-                ),
-              ),
-            if (fill) const Spacer(),
-            const SizedBox(height: 6),
-            Transform.translate(
-              // The buttons' own padding, so their words line up with the rest.
-              offset: const Offset(-8, 0),
-              child: Wrap(
+            if (changes case final changes?) ...[
+              Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (onToggleCompare case final toggle?)
-                    _compare(selectedForCompare, toggle),
+                  Text(
+                    changes.changed.isEmpty
+                        ? 'The same as '
+                        : changes.sameHours
+                        ? 'Same hours, other sections than '
+                        : 'Outlined: different from ',
+                    style: quiet,
+                  ),
                   TextButton(
-                    style: _quiet,
-                    onPressed: () => _showDetails(context),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      minimumSize: const Size(0, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: onAgainst,
                     child: Text(
-                      copies.isEmpty
-                          ? 'Details'
-                          : 'Details, ${copies.length} more like it',
+                      against,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
               ),
-            ),
+              for (final change in changes.changed.take(6)) _changed(change),
+              if (changes.changed.length > 6)
+                Text('and ${changes.changed.length - 6} more', style: quiet),
+            ] else if (!narrow)
+              Text('', style: quiet), // the line the other options have
+            for (final con in notes.cons)
+              Text(con, style: TextStyle(fontSize: 13, color: warning)),
+            if (ranked.weakAxes.isNotEmpty)
+              Text(
+                'Weaker on ${ranked.weakAxes.map((a) => a.shortLabel).join(', ')}',
+                style: TextStyle(fontSize: 13, color: warning),
+              ),
           ],
         ),
-      ),
+      ],
     );
   }
 
@@ -197,42 +195,6 @@ class GeneratedTimetableCard extends StatelessWidget {
         size: 18,
       ),
       label: const Text('Compare'),
-    ),
-  );
-
-  Widget _copy(BuildContext context, OptionCopy copy) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                copy.title,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-            StatefulBuilder(
-              builder:
-                  (context, setState) => _compare(
-                    copy.isCompared(),
-                    () => setState(copy.onToggleCompare),
-                  ),
-            ),
-            const SizedBox(width: 4),
-            FilledButton.tonal(
-              style: AppButtonStyles.compact,
-              onPressed: () {
-                Navigator.of(context).pop();
-                copy.onSelect();
-              },
-              child: const Text('Select'),
-            ),
-          ],
-        ),
-        for (final change in copy.notes.changed) _changed(change),
-      ],
     ),
   );
 
@@ -250,8 +212,8 @@ class GeneratedTimetableCard extends StatelessWidget {
     ],
   );
 
-  /// The same four lines on every card, so the eye can run across them. What
-  /// this option does best is named, in bold.
+  /// The same facts for every option, in the same places, so the eye can stay
+  /// put while flipping. What this one does best is named, in bold.
   Widget _facts(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final week = weekOf(timetable);
@@ -263,105 +225,75 @@ class GeneratedTimetableCard extends StatelessWidget {
     }
     final free = week.freeDays;
     final early = week.earlyDays.length;
-    final gaps = week.gapHours;
-    final facts = <WeekFact, (String, String, String)>{
-      WeekFact.freeDays: (
+    final busiest = DayOfWeek.values.reduce(
+      (a, b) => week.hours[b]!.length > week.hours[a]!.length ? b : a,
+    );
+    final facts = <(WeekFact?, String, String)>[
+      (
+        WeekFact.freeDays,
         'Days off',
         free.isEmpty
             ? 'None'
             : [for (final d in free) getDayName(d, abbreviated: true)].join(', '),
-        'most',
       ),
-      WeekFact.start: (
+      (
+        WeekFact.start,
         'Starts',
         early > 0
             ? '8 AM, $early ${early == 1 ? 'day' : 'days'}'
             : WeekShape.clock(week.earliest),
-        'latest',
       ),
-      WeekFact.finish: (
-        'Ends by',
-        WeekShape.clock(week.latest + 1),
-        'earliest',
+      (WeekFact.finish, 'Ends by', WeekShape.clock(week.latest + 1)),
+      (WeekFact.gaps, 'Gaps', gapsIn(week)),
+      (
+        null,
+        'Busiest',
+        '${getDayName(busiest, abbreviated: true)}, ${week.hours[busiest]!.length} h',
       ),
-      WeekFact.gaps: (
-        'Gaps',
-        gaps == 0 ? 'None' : '$gaps ${gaps == 1 ? 'hour' : 'hours'}',
-        'fewest',
-      ),
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 7,
+    ];
+    final width = MediaQuery.textScalerOf(context).scale(narrow ? 104 : 132);
+    return Wrap(
+      spacing: 10,
+      runSpacing: 6,
       children: [
-        for (final MapEntry(key: fact, value: (label, value, word))
-            in facts.entries)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: MediaQuery.textScalerOf(context).scale(62),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Text.rich(
+        for (final (fact, label, value) in facts)
+          SizedBox(
+            width: width,
+            child: Text.rich(
+              TextSpan(
+                text: '$label\n',
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                children: [
                   TextSpan(
                     text: value,
-                    children: [
-                      if (notes.best.contains(fact))
-                        TextSpan(
-                          text: ' · $word',
-                          style: TextStyle(color: AppDesign.success(context)),
-                        ),
-                    ],
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
                   ),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight:
-                        notes.best.contains(fact)
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                  ),
-                ),
+                  if (notes.best.contains(fact))
+                    TextSpan(
+                      text: ' · ${fact!.best}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppDesign.success(context),
+                      ),
+                    ),
+                ],
               ),
-            ],
+            ),
           ),
       ],
     );
   }
 
-  /// What sets it apart from the earlier option it could be mistaken for: the
-  /// classes ringed in the week above, and where they were.
-  Widget _changes(BuildContext context, int like) {
-    final scheme = Theme.of(context).colorScheme;
-    final all = notes.changed;
-    // One more line would take the room "and 1 more" does.
-    final shown = all.length > 4 ? all.take(3) : all;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 3,
-      children: [
-        Text(
-          notes.sameHours
-              ? 'Same hours as Option ${like + 1}. Only this changes:'
-              : 'Outlined: different from Option ${like + 1}',
-          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-        ),
-        for (final change in shown) _changed(change),
-        if (all.length > shown.length)
-          Text(
-            'and ${all.length - shown.length} more',
-            style: const TextStyle(fontSize: 13),
-          ),
-      ],
-    );
-  }
+  static String gapsIn(WeekShape week) => switch (week.gapHours) {
+    0 => 'None',
+    1 => '1 hour',
+    final n => '$n hours',
+  };
 
   static Widget _changed(
     ({ConstraintSelectedSection now, ConstraintSelectedSection? was}) change,
@@ -397,18 +329,19 @@ class GeneratedTimetableCard extends StatelessWidget {
             ' ${WeekShape.clock(entry.hours.reduce(min))}',
   ].join(', ');
 
-  List<SelectedSection> get _selected => [
-    for (final s in timetable.sections)
-      SelectedSection(
-        courseCode: s.courseCode,
-        sectionId: s.sectionId,
-        section: s.section,
-      ),
-  ];
+  List<SelectedSection> _selected(BuildContext context) =>
+      CoursePalette.coloured(context, [
+        for (final s in timetable.sections)
+          SelectedSection(
+            courseCode: s.courseCode,
+            sectionId: s.sectionId,
+            section: s.section,
+          ),
+      ]);
 
   /// Every section, its colour matching the week above.
   Widget _sections(BuildContext context) {
-    final palette = CoursePalette.forSections(context, _selected);
+    final palette = CoursePalette.forSections(context, _selected(context));
     final quiet = TextStyle(
       fontSize: 13,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -522,10 +455,6 @@ class GeneratedTimetableCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 6),
               child: _note(Icons.check, pro, AppDesign.success(context)),
             ),
-          if (copies.isNotEmpty) ...[
-            heading('Same hours, other sections'),
-            for (final copy in copies) _copy(context, copy),
-          ],
           heading('Why this rank?'),
           Row(children: [_tierBadge(context), const SizedBox(width: 8), Text('Fit ${(ranked.closeness * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w600))]),
           const SizedBox(height: 6),
@@ -587,7 +516,7 @@ class GeneratedTimetableCard extends StatelessWidget {
           onTap: () => Navigator.of(context).pop(),
         ),
         AppButton(
-          label: 'Select',
+          label: 'Use ${title ?? 'this'}',
           onTap: () {
             Navigator.of(context).pop();
             onSelect();

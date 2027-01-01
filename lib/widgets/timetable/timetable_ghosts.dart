@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/course.dart';
+import '../../models/timetable.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_tappable.dart';
 import 'timetable_blocks.dart';
@@ -150,6 +151,57 @@ class GhostCard extends StatelessWidget {
         ),
     );
   }
+}
+
+/// Where the week this one is compared with has a class.
+class FormerTile extends StatelessWidget {
+  const FormerTile({super.key, required this.slot, required this.week, required this.accent});
+
+  final TimetableSlot slot;
+  final String week;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Padding(
+      padding: const EdgeInsets.all(3),
+      child: CustomPaint(
+        painter: _DashedBorderPainter(
+          color: accent.withValues(alpha: .8),
+          // Hides the edges of the empty hours under it.
+          fill: Color.alphaBlend(accent.withValues(alpha: .05), Theme.of(context).scaffoldBackgroundColor),
+          radius: AppDesign.blockBorderRadius(context, height: box.maxHeight, width: box.maxWidth).topLeft.x,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(
+              TextSpan(
+                // A phone's closed day has room for one word a line.
+                text: box.maxWidth < 70
+                    ? '${slot.courseCode} ${slot.sectionId}'.replaceAll(' ', '\n')
+                    : '${slot.courseCode} ${slot.sectionId}',
+                style: TextStyle(fontWeight: FontWeight.w700, color: accent),
+                children: [
+                  if (box.maxWidth >= 70)
+                  TextSpan(
+                    text: '\nhere in $week',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w400,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11.5, height: 1.3),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Brings a preview into view when it first appears outside the visible part of

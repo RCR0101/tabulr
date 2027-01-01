@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/app_theme.dart';
 import '../../models/timetable.dart';
+import '../../utils/colour_distance.dart';
 import '../../utils/course_code.dart';
 import '../../utils/design_constants.dart';
 import 'course_colour_scope.dart';
@@ -22,11 +23,14 @@ class CoursePalette {
   factory CoursePalette.of(BuildContext context) =>
       CoursePalette.forCourses(context, const []);
 
+  /// [distinct] keeps new courses off colours that look like another's. Leave
+  /// it off for a saved week, which would change colour under its owner.
   factory CoursePalette.forCourses(
     BuildContext context,
     Iterable<String> courseCodes, {
     Map<String, int>? choices,
     Map<String, CourseSwatch> retained = const {},
+    bool distinct = false,
   }) {
     final theme = Theme.of(context);
     final surface = theme.colorScheme.surface;
@@ -62,7 +66,11 @@ class CoursePalette {
     }
     // Give every default a chance before a displaced course takes its slot.
     for (final key in keys) {
-      palette._reserve(key, _slot(key));
+      if (distinct) {
+        palette._reserveDistinct(key);
+      } else {
+        palette._reserve(key, _slot(key));
+      }
     }
     for (final key in keys) {
       if (!palette._slots.containsKey(key)) palette._assignFree(key);
@@ -76,10 +84,12 @@ class CoursePalette {
     Iterable<String> extraCodes = const [],
     Map<String, int>? choices,
     Map<String, CourseSwatch> previous = const {},
+    bool distinct = false,
   }) => CoursePalette.forCourses(
     context,
     [...sections.map((s) => s.courseCode), ...extraCodes],
     choices: choices,
+    distinct: distinct,
     retained: {
       ...previous,
       for (final s in sections)
@@ -109,10 +119,21 @@ class CoursePalette {
       context, after.map((s) => s.courseCode),
       retained: previous.assignments,
       choices: choices,
+      distinct: true,
     ).assignments;
     for (final (i, section) in after.indexed) {
       after[i] = section.withSwatch(next[normalizeCourseCode(section.courseCode)]!);
     }
+  }
+
+  /// [sections] with colours of their own, for a week not saved before.
+  static List<SelectedSection> coloured(
+    BuildContext context,
+    Iterable<SelectedSection> sections,
+  ) {
+    final week = [...sections];
+    preserveOnEdit(context, const [], week);
+    return week;
   }
 
   /// The preferred swatch before resolving conflicts in a particular week.
@@ -135,6 +156,26 @@ class CoursePalette {
     if (!_usedColors.add(_colors[slot].toARGB32())) return false;
     _slots[key] = slot;
     return true;
+  }
+
+  /// How far swatch [i] is from the closest one in use.
+  double _nearest(int i) => _slots.values.fold(
+    100.0,
+    (nearest, taken) => min(nearest, coloursApart(_colors[i], _colors[taken])),
+  );
+
+  /// The course's usual colour, or the least like the others if that one would
+  /// pass for another course's.
+  void _reserveDistinct(String key) {
+    if (_slots.containsKey(key)) return;
+    final usual = _slot(key);
+    if (_nearest(usual) >= 10 && _reserve(key, usual)) return;
+    final free = [
+      for (final (i, color) in _colors.indexed)
+        if (!_usedColors.contains(color.toARGB32())) (i, _nearest(i)),
+    ];
+    if (free.isEmpty) return;
+    _reserve(key, free.reduce((a, b) => b.$2 > a.$2 ? b : a).$1);
   }
 
   void _assignFree(String key) {
@@ -202,6 +243,11 @@ class CoursePalette {
     final preview = CoursePalette._(_colors.toList(), _hues.toList(), _surface, _choices)
       .._slots.addAll(_slots)
       .._usedColors.addAll(_usedColors);
+    // As adding it would: see [preserveOnEdit].
+    final key = normalizeCourseCode(courseCode);
+    preview
+      .._reserve(key, _choices[key])
+      .._reserveDistinct(key);
     return preview.colorFor(courseCode);
   }
 }

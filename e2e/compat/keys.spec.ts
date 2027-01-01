@@ -44,6 +44,25 @@ test.describe('on a computer', () => {
     await seen(page, /^CS F212 L1, /);
   });
 
+  test('the course filters open and close, and clicking a class twice unselects it', async ({ page, user }) => {
+    await editor(page, user);
+    await tap(page, /^Filters$/);
+    await seen(page, /^Show \d+ courses$/);
+    // Held down across two days at 9 AM: CS F211 can't be taken without one.
+    const [x1, y] = await middle(page, /^Monday 9 AM$/), [x2] = await middle(page, /^Saturday 9 AM$/);
+    await page.mouse.move(x1, y); await page.mouse.down(); await page.mouse.move(x2, y, { steps: 8 }); await page.mouse.up();
+    await seen(page, /^Show \d+ courses?$/);
+    await tap(page, /^Show \d+ courses?$/);
+    await seen(page, /^6 hours off$/);
+    await tap(page, /^Remove 6 hours off$/);
+    await gone(page, /^6 hours off$/);
+    await tap(page, /^CS F212 L1, /);
+    await seen(page, /^Close details/);
+    await page.waitForTimeout(600);
+    await tap(page, /^CS F212 L1, /);
+    await gone(page, /^Close details/);
+  });
+
   test('? lists the keys, and 3 shows the agenda', async ({ page, user }) => {
     await editor(page, user);
     await page.keyboard.press('Shift+?');

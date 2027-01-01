@@ -120,7 +120,9 @@ extension _GridKeys on _TimetableGridState {
   }
 
   void _press(CourseBlock block) {
-    _selectSection(block.sectionKey);
+    final again = _focus.value.selectedKey == block.sectionKey;
+    // With nothing to open, a second press is the only way to take it off.
+    _selectSection(again && widget.onSlotTap == null ? null : block.sectionKey);
     widget.onSlotTap?.call(block);
   }
 
@@ -136,11 +138,7 @@ extension _GridKeys on _TimetableGridState {
         final id = block.slot.sectionId;
         if (id.isEmpty || !geo.hours.contains(block.startHour)) continue;
         final role = '${block.slot.courseCode} ${id[0]}';
-        final at =
-            _rectOf(laid, geo).topLeft +
-            (geo.vertical
-                ? Offset(column * geo.columnExtent, 0)
-                : Offset(0, column * geo.rowExtent));
+        final at = _rectOf(laid, geo).topLeft + geo.cell(column, 0).topLeft;
         final (_, places) = now[role] ??= (block.sectionKey, []);
         final was = _places[role];
         if (was != null && was.$1 != block.sectionKey) {
@@ -157,20 +155,14 @@ extension _GridKeys on _TimetableGridState {
   Rect _rectOf(LaidOutBlock laid, _GridGeometry geo) {
     final block = laid.block;
     // Clamp against the visible tail so a cropped grid cannot overflow.
-    final span =
-        block.endHour.clamp(block.startHour, geo.hours.last) -
-        block.startHour +
-        1;
-    final along = (block.startHour - geo.hours.first).toDouble();
-    final share = 1.0 / laid.laneCount;
-    final width = geo.columnExtent * (geo.vertical ? share : span);
-    final height = geo.rowExtent * (geo.vertical ? span : share);
-    return Rect.fromLTWH(
-      geo.vertical ? laid.lane * width : along * geo.columnExtent,
-      geo.vertical ? along * geo.rowExtent : laid.lane * height,
-      width,
-      height,
-    );
+    final first = block.startHour - geo.hours.first;
+    final last = block.endHour.clamp(block.startHour, geo.hours.last) - geo.hours.first;
+    final along = geo.hourAt(first);
+    final span = geo.hourAt(last) + geo.hourExtent(last) - along;
+    final lane = geo.dayExtent(geo.days.indexOf(block.day)) / laid.laneCount;
+    return geo.vertical
+        ? Rect.fromLTWH(laid.lane * lane, along, lane, span)
+        : Rect.fromLTWH(along, laid.lane * lane, span, lane);
   }
 }
 

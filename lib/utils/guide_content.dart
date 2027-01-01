@@ -236,6 +236,7 @@ final List<GuideSection> guideSections = [
         pageInfo: PageInfoHelper.timetableCreator,
         visuals: [GuideVisual.weekGrid],
         steps: [
+          'The top of each day says how many hours it has and when it starts and ends. Hours with no class all week are thin strips; show them in full from the row height menu.',
           'Catalog lets you search for courses. My Plan shows the ones you picked, with their exam dates.',
           'Add compulsory courses uses the same semesters as Sample Timetables. For an odd term choose 1-1, 2-1 and so on. For an even term choose 1-2, 2-2 and so on.',
           'Use Undo and Redo to step through edits. On a phone, Save and Register are in the bottom bar.',
@@ -252,14 +253,14 @@ final List<GuideSection> guideSections = [
         pageInfo: PageInfoHelper.registration,
         icon: Icons.checklist_rounded,
         lead:
-            'Open a timetable with sections and choose Registration, or Register on the phone toolbar. Tap Selected once you have a section on ERP, and Tabulr keeps it in place. Use beside ERP opens a compact web checklist. Press the arrow keys to move, S to mark Selected, F for Full and R to reopen. Undo mark or Ctrl/⌘ Z reverses the last mark, even after the companion advances. The catalogue date shows the latest upload. Check seats and complete registration on the official portal.',
+            'Open a timetable with sections and choose Registration, or Register on the phone toolbar. Tap Got it on ERP once you have a section there, and Tabulr stops moving it. Use beside ERP opens a compact web checklist. Press the arrow keys to move, S for Got it, F for Full and R to reopen. Undo or Ctrl/⌘ Z takes back the last mark or swap. The catalogue date shows the latest upload. Check seats and complete registration on the official portal.',
         steps: [
           'If shared reports are available, open Auto to see the next refresh or switch to manual updates. Reports expire after 15 minutes. Only your own marks change the checklist.',
           'Before registration day, choose Backups. Tabulr asks what you would take if each section filled up, riskiest first. The ranking icon beside a section changes its backups later, and can add other courses to take instead.',
           'If a section fills up, tap Mark full or Full. Your backups appear in order, and Swap puts one on your week in one tap, here or in the window beside ERP. Then get it on ERP.',
           'Choose Practise for a one-minute run through your own timetable: say which sections you got and which were full, and see what Tabulr offers instead. Nothing is saved.',
           'Use Find backup to rehearse a closure. After Full, Tabulr still lists other weeks that fit. Review any other moves before you use one.',
-          'Open Review to compare your Selected marks with the starting timetable. Confirm the result in ERP.',
+          'Open Review to compare what you got with the starting timetable. Confirm the result in ERP.',
         ],
         keywords: ['practise', 'rehearsal', 'fallback', 'swap', 'hot swap', 'closed course', 'reconciliation', 'register', 'remaining', 'closed', 'full', 'marks', 'backup', 'portal', 'ERP', 'floating', 'companion', 'split screen'],
       ),
@@ -300,11 +301,11 @@ final List<GuideSection> guideSections = [
         anchor: 'views',
         icon: Icons.view_week_outlined,
         lead:
-            'You can see the same classes in a few ways. Week looks like the printed timetable, with days across the top. Day rows turns that on its side. Agenda is a simple list in order. On a phone, Day opens on today and you swipe to change days.',
+            'You can see the same classes in a few ways. Week looks like the printed timetable, with days across the top. Day rows turns that on its side. Agenda is a simple list in order. On a phone, Day opens on today, and on class days it starts with your current or next class and its room. Swipe to change days.',
         visuals: [GuideVisual.agenda],
         steps: [
           'Choose Week, Day rows or Agenda. Phones also have Day. Your choice on a phone does not change your computer.',
-          'On a computer, change the size from compact to extra large, or choose Fit to see the whole week at once. A phone has Day, Week and Agenda: Week always shows all six days.',
+          'On a computer, change the size from compact to extra large, or choose Fit to see the whole week at once. A phone has Day, Week and Agenda: Week always shows all six days, with one of them wider. Tap a day name to open that one instead.',
           'If the blocks look crowded, hide the room or the instructor.',
         ],
         keywords: [
@@ -450,7 +451,9 @@ final List<GuideSection> guideSections = [
           "Add any limits: most hours in a day, times to avoid, instructors you want or don't want.",
           'Say what matters most: a free day, late starts or short days.',
           'Use Generator presets to save a combination of preferences on this device. Applying one preserves your course list.',
-          'Tap Generate and look through the results. Each one lists its days off, start, finish and gaps, and outlines the classes that differ from an earlier option. Details shows its sections, and any other sections that meet at the same hours. Tick Compare on up to four to see them side by side, then select the one you like.',
+          'Tap Generate. The Options tab lists every week as a small picture and shows one in full, with its days off, start, finish and gaps.',
+          'Tap another, use the arrows or press the arrow keys to flip through them. Classes that differ from Option 1 are outlined, and a dashed box marks where they were. Pin another option to mark changes from that one instead.',
+          'Tick Compare on up to four to see them side by side, then use the one you like.',
           'Details also explains why a result is where it is. Keep holds on to something you like about it while you change the rest.',
           'If nothing matches, Tabulr suggests limits you could loosen. It never loosens one without asking.',
         ],

@@ -1,6 +1,5 @@
 import '../services/data/student_features.dart';
 import '../services/data/exam_seating_service.dart';
-import 'dart:math' show max, min;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
@@ -35,6 +34,7 @@ import '../widgets/app_shell.dart';
 import 'course_screen.dart';
 import '../widgets/common/app_dropdown.dart';
 import '../widgets/calendar/calendar_day_items.dart';
+import '../widgets/calendar/calendar_day_list.dart';
 import '../widgets/calendar/calendar_item.dart';
 import '../widgets/calendar/calendar_blocks.dart';
 import '../widgets/calendar/add_event_dialog.dart';
@@ -216,7 +216,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
 
   // --- Custom event management ---
 
-  Future<void> _addEvent() async {
+  Future<void> _addEvent({int? hour}) async {
     // Search actions offers this even while the page has nothing to add to.
     if (!_calendar.canEdit) {
       ToastService.showInfo(
@@ -232,12 +232,19 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
           (_) => AddEventDialog(
             professorService: _professorService,
             initialDay: _bitsDayFor(_mobileDayIndex) ?? DayOfWeek.M,
+            initialHour: hour,
             selectedTimetable: _calendar.selected,
             existingEvents: _calendar.events,
           ),
     );
 
-    if (result != null) _calendar.addEvent(result);
+    if (result == null) return;
+    _calendar.addEvent(result);
+    ToastService.showSuccess(
+      'Added “${result.title}”, every ${getDayName(result.day)}',
+      actionLabel: 'Undo',
+      onAction: () => _calendar.deleteEvent(result),
+    );
   }
 
   void _deleteEvent(CalendarEvent event) {
@@ -348,7 +355,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     final view = KeyedSubtree(
       key: viewKey,
       child: RepaintBoundary(
-        child: compact ? _buildSingleDayView(theme) : _buildWeekView(theme),
+        child: compact ? _buildSingleDayView() : _buildWeekView(theme),
       ),
     );
 
@@ -935,23 +942,12 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     );
   }
 
-  static const double _hourTall = 58;
-
   Widget _buildMobileDaySelector(ThemeData theme) => CalendarDayTabs(
     weekStart: _calendar.weekStart,
     selected: _mobileDayIndex.clamp(0, 6),
     onSelect: (index) => setState(() => _mobileDayIndex = index),
     itemsOn: (index, date) => _dayItems.forDay(_bitsDayFor(index), date: date),
   );
-
-  /// Hours with nothing on before item [i], from the latest thing to end so far.
-  static double _freeBefore(List<CalendarItem> items, int i) {
-    if (i == 0) return 0;
-    final ended = [
-      for (final e in items.take(i)) e.effectiveHour + e.effectiveSpan,
-    ].reduce(max);
-    return max(0, items[i].effectiveHour - ended);
-  }
 
   /// Hour 1 starts at 8:00, and exams can start on the half hour.
   static String _startLabel(CalendarItem item) {
@@ -962,21 +958,10 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     );
   }
 
-  Widget _buildSingleDayView(ThemeData theme) {
+  Widget _buildSingleDayView() {
     final dayIndex = _mobileDayIndex.clamp(0, 6);
     final day = _bitsDayFor(dayIndex);
-    final fullDayNames = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
     final date = _calendar.weekStart.add(Duration(days: dayIndex));
-    final items = _dayItems.forDay(day, date: date)
-      ..sort((a, b) => a.effectiveHour.compareTo(b.effectiveHour));
     final banners = _dayItems.bannersFor(date);
 
     return GestureDetector(
@@ -988,134 +973,20 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
           setState(() => _mobileDayIndex = dayIndex - 1);
         }
       },
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: 1 + (items.isEmpty ? 1 : items.length),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            final monthDay = formatDayMonth(date);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12, left: 4),
-                  child: Row(
-                    children: [
-                      Text(
-                        fullDayNames[dayIndex],
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(width: AppDesign.spacingSm),
-                      Text(
-                        monthDay,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const Spacer(),
-                    ],
-                  ),
-                ),
-                ...banners.map(
-                  (b) => Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: AppTappable(
-                      onTap: () => _showItemDetail(context, b),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: b.color.withValues(alpha: 0.15),
-                          borderRadius: AppDesign.borderRadiusSm,
-                        ),
-                        child: Text(
-                          b.title,
-                          style: theme.textTheme.labelMedium
-                              ?.copyWith(
-                                color: b.color,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }
-          if (items.isEmpty) {
-            return EmptyStateWidget(
-              icon: Icons.event_available_outlined,
-              title: _emptyDay(date, hasBanners: banners.isNotEmpty),
-              actionLabel: _calendar.canEdit && day != null ? 'Add event' : null,
-              actionIcon: Icons.add_rounded,
-              onAction: _addEvent,
-            );
-          }
-          final item = items[index - 1];
-          final free = _freeBefore(items, index - 1);
-          final hours = free.floor();
-          final row = Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 72,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 6, left: 4),
-                    child: Text(
-                      _startLabel(item),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  // As tall as it is long.
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: (item.effectiveSpan * _hourTall).clamp(44, 400),
-                    ),
-                    child: SlotBlock(
-                      roomy: true,
-                      item: item,
-                      onTap: () => _showItemDetail(context, item),
-                      onLongPress: () => _showItemDetail(context, item),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-          if (hours < 1) return row;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // A gap looks as long as it is.
-              Container(
-                height: min(free, 4) * _hourTall * .7,
-                padding: const EdgeInsets.only(left: 72),
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  '$hours ${hours == 1 ? 'hour' : 'hours'} free',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              row,
-            ],
-          );
-        },
+      child: CalendarDayList(
+        key: ValueKey(date),
+        date: date,
+        itemsOn: (on) => _dayItems.forDay(_bitsDayFor(on.weekday - 1), date: on),
+        banners: banners,
+        onItem: (item) => _showItemDetail(context, item),
+        onFreeHour: _calendar.canEdit ? (hour) => _addEvent(hour: hour) : null,
+        empty: EmptyStateWidget(
+          icon: Icons.event_available_outlined,
+          title: _emptyDay(date, hasBanners: banners.isNotEmpty),
+          actionLabel: _calendar.canEdit && day != null ? 'Add event' : null,
+          actionIcon: Icons.add_rounded,
+          onAction: _addEvent,
+        ),
       ),
     );
   }

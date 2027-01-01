@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, labels, middle, open, seen, tap, test, visitor } from './app';
-import { list, student } from './seed';
+import { list, put, student } from './seed';
 
 /** The timetable editor under a thumb: at a phone's own size, nothing stretched. */
 
@@ -11,7 +11,7 @@ const picks = async (user: string) => (await list(`users/${user}H/timetables`))
 async function editor(page: Page, user: string) {
   await open(page, '/timetables/t1', user);
   await seen(page, /^Register$/);
-  await page.waitForTimeout(6500); // "Course data was updated" has come and gone
+  await page.waitForTimeout(11_000); // "Course data was updated" has come and gone
 }
 
 test.beforeEach(async ({ user, isMobile }, info) => {
@@ -29,7 +29,20 @@ test('the whole week is on the screen at once', async ({ page, user }) => {
     .map((e) => e.getBoundingClientRect()).filter((r) => r.left >= 0 && r.right <= w + 1 && r.width > 20).length, width)).toBe(6);
   await tap(page, /^CS F212 L1, /);
   await seen(page, /^Other sections$/);
-  await seen(page, /^Remove section$/);
+  await seen(page, /^Remove$/);
+});
+
+test('a day opens in the week, and today says which class is on', async ({ page, user }) => {
+  // A Friday in the semester, during CS F212. Without this, the holidays have nothing on.
+  await page.clock.setFixedTime(new Date('2027-01-15T10:18:00+05:30'));
+  await editor(page, user);
+  await seen(page, /^Now, ends in 32 min: CS F212 L1, /);
+  await tap(page, /^Week$/);
+  const width = (day: RegExp) => page.evaluate((d) => [...document.querySelectorAll('flt-semantics-host [role=button]')]
+    .filter((e) => new RegExp(d).test(e.getAttribute('aria-label') || e.textContent || '')).at(-1)?.getBoundingClientRect().width ?? 0, day.source);
+  await expect.poll(async () => await width(/^Friday \(today\) ·/) > 2 * await width(/^Monday ·/)).toBe(true);
+  await tap(page, /^Monday ·/);
+  await expect.poll(async () => await width(/^Monday ·/) > 2 * await width(/^Friday \(today\) ·/)).toBe(true);
 });
 
 test('a class moves to another section from its own details', async ({ page, user }) => {
@@ -39,9 +52,17 @@ test('a class moves to another section from its own details', async ({ page, use
   await tap(page, /^CS F212 L1, |: CS F212 L1, /);
   await seen(page, /^Other sections$/);
   await tap(page, /^L2 · /);
-  await tap(page, /^Use this week$/);
   await tap(page, /^Save timetable$/);
   await expect.poll(() => picks(user)).toEqual(['CS F211 L1', 'CS F212 L2']);
+});
+
+test('the tip over the week leaves by itself, for good', async ({ page, user }) => {
+  await put(`users/${user}H/settings/preferences`, { userId: `${user}H`, completedTutorials: ['onboarding_skipped'], lastUpdated: '2026-12-24T00:00:00.000Z' });
+  await open(page, '/timetables/t1', user);
+  const tip = /^Tap a free hour to see what fits/;
+  await seen(page, tip);
+  await expect.poll(async () => (await labels(page)).some((l) => tip.test(l)), { timeout: 15_000 }).toBe(false);
+  await expect.poll(async () => JSON.stringify((await list(`users/${user}H/settings`)).map((d) => d.fields.completedTutorials))).toContain('week_tip');
 });
 
 test('free time opens what can be done with it, and a removed class can come back', async ({ page, user }) => {

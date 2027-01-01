@@ -236,7 +236,9 @@ class _AcadDrivesScreenState extends State<AcadDrivesScreen> with WatchStudentFe
   Future<void> _loadCourses({bool refresh = false}) async {
     if (_courses.isEmpty) setState(() => _isLoading = true);
     try {
+      final names = CoursesMasterService().ready();
       final data = await _drivesService.fetchAllCoursesData(refresh: refresh);
+      await names;
       if (!mounted) return;
       setState(() {
         _courses = _withTitles(data);

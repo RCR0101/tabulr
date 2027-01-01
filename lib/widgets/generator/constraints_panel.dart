@@ -1,16 +1,13 @@
 import '../common/app_button_styles.dart';
-import 'presets.dart';
 import '../../utils/name_utils.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/course.dart';
 import '../../models/timetable_constraints.dart';
 import '../../services/core/timetable_generator_controller.dart';
+import '../../services/core/week_options.dart';
 import '../../services/data/campus_service.dart';
 import '../../utils/datetime_utils.dart';
-import '../../services/ui/responsive_service.dart';
-import '../../utils/design_constants.dart';
-import '../common/app_tappable.dart';
 import '../common/app_dropdown.dart';
 import 'constraint_controls.dart';
 import 'instructor_avoidance_dialog.dart';
@@ -42,671 +39,226 @@ class ConstraintsPanel extends StatefulWidget {
 }
 
 class _ConstraintsPanelState extends State<ConstraintsPanel> {
+  TimetableGeneratorController get _c => widget.controller;
+
+  /// Always every preference, in the open: what is set is where it is set.
   @override
   Widget build(BuildContext context) {
+    final noCourses = _c.mandatoryCourses.isEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.title case final title?) ...[
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-          const SizedBox(height: 10),
+        if (widget.title case final title?)
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        const ConstraintHeading('Days and times'),
+        _freeDays(),
+        ConstraintRow(
+          label: 'I’d like',
+          below: _c.protectLunchBreak
+              ? RequireToggle(
+                  value: _c.requireLunchFree,
+                  onChanged: (v) => _c.requireLunchFree = v,
+                )
+              : null,
+          child: _wrap([
+            _chip('Fewer gaps', _c.minimizeGaps, (v) => _c.minimizeGaps = v),
+            // Clearing it also drops requireLunchFree; that is in the
+            // controller's setter.
+            _chip('Lunch free, 12 to 2 PM', _c.protectLunchBreak, (v) => _c.protectLunchBreak = v),
+            _chip('No back-to-back classes', _c.avoidBackToBack, (v) => _c.avoidBackToBack = v),
+          ]),
+        ),
+        _hoursWindow(),
+        ConstraintRow(
+          label: 'Prefer classes in the',
+          child: _wrap([
+            for (final (label, value) in const [
+              ('Morning', TimeOfDayPreference.morning),
+              ('Afternoon', TimeOfDayPreference.afternoon),
+            ])
+              _chip(label, _c.timeOfDayPreference == value,
+                  (v) => _c.timeOfDayPreference = v ? value : TimeOfDayPreference.none),
+          ]),
+        ),
+        ConstraintRow(
+          label: 'Most hours in a day',
+          isSmall: true,
+          child: NumberStepper(
+            label: '${_c.maxHoursPerDay}',
+            onLess: _c.maxHoursPerDay <= 1 ? null : () => _c.maxHoursPerDay--,
+            onMore: _c.maxHoursPerDay >= 12 ? null : () => _c.maxHoursPerDay++,
+          ),
+        ),
+        _list('Times to avoid', _addTimeAvoidance, [
+          for (final (index, a) in _c.avoidTimes.indexed)
+            RemovableChip(
+              label: '${getDayName(a.day, abbreviated: true)} ${_formatAvoidTimeHours(a.hours)}',
+              onRemove: () => _c.removeTimeAvoidance(index),
+            ),
+        ]),
+        _list('Times to avoid labs', _addLabAvoidance, [
+          for (final (index, a) in _c.avoidLabs.indexed)
+            RemovableChip(
+              label: '${getDayName(a.day, abbreviated: true)} ${_formatAvoidTimeHours(a.hours)}',
+              onRemove: () => _c.removeLabAvoidance(index),
+            ),
+        ]),
+        if (widget.showInstructors) ...[
+          const ConstraintHeading('Instructors'),
+          _list('Avoid', noCourses ? null : _addInstructorAvoidance, [
+            for (final (index, name) in _c.avoidedInstructors.indexed)
+              RemovableChip(
+                label: name,
+                onRemove: () => _c.removeAvoidedInstructor(index),
+              ),
+          ], hint: noCourses ? 'Choose courses first' : null),
+          _list('Prefer', noCourses ? null : _showInstructorRankingDialog, [
+            for (final MapEntry(key: code, value: ranked) in _c.instructorRankings.entries)
+              RemovableChip(
+                label: '$code · ${_topOf(ranked)}',
+                onRemove: () => _c.setInstructorRankings({..._c.instructorRankings}..remove(code)),
+              ),
+          ], action: _c.instructorRankings.isEmpty ? 'Rank' : 'Change', hint: noCourses ? 'Choose courses first' : null),
         ],
-        if (widget.showInstructors) GeneratorPresets(widget.controller),
-        _buildFreeDayRanking(),
-        const SizedBox(height: 8),
-            _buildCheckConstraint('Avoid back-to-back classes', widget.controller.avoidBackToBack, (v) => widget.controller.avoidBackToBack = v ?? false),
-            _buildCheckConstraint('Minimize gaps between classes', widget.controller.minimizeGaps, (v) => widget.controller.minimizeGaps = v ?? false),
-            // Clearing lunch protection also drops requireLunchFree; that
-            // cascade lives in the controller's setter.
-            _buildCheckConstraint('Protect lunch break (12–2 PM)', widget.controller.protectLunchBreak, (v) => widget.controller.protectLunchBreak = v ?? false),
-            if (widget.controller.protectLunchBreak)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: RequireToggle(
-                  value: widget.controller.requireLunchFree,
-                  onChanged: (v) => widget.controller.requireLunchFree = v,
-                ),
-              ),
-        const SizedBox(height: 8),
-        FoldGroup(
-          icon: Icons.schedule,
-          title: 'Class times',
-          summary: _classTimesSummary,
-          isSet: _classTimesSummary != _anyTime,
-          children: [
-            ConstraintRow(
-              label: 'Most hours in a day',
-              child: AppDropdown<int>(
-                width: 80,
-                value: widget.controller.maxHoursPerDay,
-                items: List.generate(12, (i) => DropdownMenuItem(
-                  value: i + 1,
-                  child: Text('${i + 1}'),
-                )),
-                onChanged: (value) {
-                  if (value != null) widget.controller.maxHoursPerDay = value;
-                },
-              ),
-            ),
-            ConstraintRow(
-              label: 'Prefer classes in',
-              child: AppDropdown<TimeOfDayPreference>(
-                isExpanded: true,
-                value: widget.controller.timeOfDayPreference,
-                items: const [
-                  DropdownMenuItem(value: TimeOfDayPreference.none, child: Text('No preference')),
-                  DropdownMenuItem(value: TimeOfDayPreference.morning, child: Text('Morning (before 12 PM)')),
-                  DropdownMenuItem(value: TimeOfDayPreference.afternoon, child: Text('Afternoon (after 12 PM)')),
-                ],
-                onChanged: (value) => widget.controller.timeOfDayPreference = value ?? TimeOfDayPreference.none,
-              ),
-            ),
-            const SizedBox(height: 8),
-            _buildClassHoursWindow(),
-            const SizedBox(height: 12),
-            _buildTimeAvoidance(),
-            const SizedBox(height: 12),
-            _buildLabAvoidance(),
-          ],
-        ),
-        if (widget.showInstructors)
-          FoldGroup(
-            icon: Icons.person_outline,
-            title: 'Instructors',
-            summary: _instructorSummary,
-            isSet: _instructorsSet > 0,
-            children: [
-              _buildInstructorAvoidance(),
-              const SizedBox(height: 12),
-              _buildInstructorRanking(),
-            ],
-          ),
-        FoldGroup(
-          icon: Icons.event_outlined,
-          title: 'Exam slots',
-          summary: _examsSet == 0 ? 'Any slot' : '$_examsSet set',
-          isSet: _examsSet > 0,
-          children: [
-            ConstraintRow(
-              label: 'Preferred midsem',
-              child: AppDropdown<TimeSlot?>(
-                isExpanded: true,
-                value: widget.controller.preferredMidsemSlot,
-                hint: const Text('Any', style: TextStyle(fontSize: 13)),
-                items: [
-                  const DropdownMenuItem<TimeSlot?>(value: null, child: Text('Any')),
-                  ...TimeSlotInfo.getMidSemSlots().map((slot) => DropdownMenuItem(
-                    value: slot,
-                    child: Text(TimeSlotInfo.getTimeSlotName(slot, campus: CampusService.campusId)),
-                  )),
-                ],
-                onChanged: (value) => widget.controller.preferredMidsemSlot = value,
-              ),
-            ),
-            ConstraintRow(
-              label: 'Preferred compre',
-              child: AppDropdown<TimeSlot?>(
-                isExpanded: true,
-                value: widget.controller.preferredCompreSlot,
-                hint: const Text('Any', style: TextStyle(fontSize: 13)),
-                items: [
-                  const DropdownMenuItem<TimeSlot?>(value: null, child: Text('Any')),
-                  ...TimeSlotInfo.getEndSemSlots().map((slot) => DropdownMenuItem(
-                    value: slot,
-                    child: Text(TimeSlotInfo.getTimeSlotName(slot, campus: CampusService.campusId)),
-                  )),
-                ],
-                onChanged: (value) => widget.controller.preferredCompreSlot = value,
-              ),
-            ),
-          ],
-        ),
+        const ConstraintHeading('Exams'),
+        _exam('Midsem time', _c.preferredMidsemSlot, TimeSlotInfo.getMidSemSlots(),
+            (slot) => _c.preferredMidsemSlot = slot),
+        _exam('Compre time', _c.preferredCompreSlot, TimeSlotInfo.getEndSemSlots(),
+            (slot) => _c.preferredCompreSlot = slot),
       ],
     );
   }
 
-  static const _anyTime = 'Any time';
+  Widget _wrap(List<Widget> children) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    alignment: WrapAlignment.end,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: children,
+  );
 
-  String get _classTimesSummary {
-    final c = widget.controller;
-    final avoided = c.avoidTimes.length + c.avoidLabs.length;
-    final parts = [
-      if (c.earliestStartSlot != null || c.latestEndSlot != null)
-        '${_slotClockLabel(c.earliestStartSlot ?? 1)} to ${_slotClockLabel(c.latestEndSlot ?? 12)}',
-      if (c.maxHoursPerDay != 8) 'up to ${c.maxHoursPerDay} hours a day',
-      if (c.timeOfDayPreference != TimeOfDayPreference.none)
-        '${c.timeOfDayPreference.name}s',
-      if (avoided > 0) '$avoided avoided',
-    ];
-    return parts.isEmpty ? _anyTime : parts.join(' · ');
-  }
+  Widget _chip(String label, bool value, ValueChanged<bool> onChanged) => FilterChip(
+    label: Text(label),
+    labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+    selected: value,
+    onSelected: onChanged,
+  );
 
-  int get _instructorsSet =>
-      widget.controller.avoidedInstructors.length +
-      widget.controller.instructorRankings.length;
+  /// Things added one at a time, and the button that adds them.
+  Widget _list(
+    String label,
+    VoidCallback? onAdd,
+    List<Widget> chips, {
+    String action = 'Add',
+    String? hint,
+  }) => ConstraintRow(
+    label: label,
+    hint: hint,
+    isSmall: chips.isEmpty,
+    child: _wrap([
+      ...chips,
+      TextButton.icon(
+        onPressed: onAdd,
+        icon: Icon(action == 'Add' ? Icons.add : Icons.sort, size: 18),
+        label: Text(action),
+        style: AppButtonStyles.compact,
+      ),
+    ]),
+  );
 
-  String get _instructorSummary {
-    if (_instructorsSet > 0) return '$_instructorsSet set';
-    return widget.controller.mandatoryCourses.isEmpty
-        ? 'Choose courses first'
-        : 'Anyone';
-  }
-
-  int get _examsSet =>
-      (widget.controller.preferredMidsemSlot == null ? 0 : 1) +
-      (widget.controller.preferredCompreSlot == null ? 0 : 1);
-
-  /// Short clock label for an hour slot (1 = 8 AM … 12 = 7 PM).
-  String _slotClockLabel(int slot) {
-    final hour24 = slot + 7; // slot 1 → 08:00
-    final period = hour24 >= 12 ? 'PM' : 'AM';
-    final hour12 = hour24 > 12 ? hour24 - 12 : hour24;
-    return '$hour12 $period';
-  }
-
-  /// Soft "no classes before X / after Y" window. A full 1–12 range means no
-  /// bound (nulls on the controller); narrowing either end sets that bound.
-  Widget _buildClassHoursWindow() {
-    final start = (widget.controller.earliestStartSlot ?? 1).toDouble();
-    final end = (widget.controller.latestEndSlot ?? 12).toDouble();
-    final isBounded = widget.controller.earliestStartSlot != null || widget.controller.latestEndSlot != null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text('Earliest and latest class', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-            Text(
-              isBounded
-                  ? '${_slotClockLabel(start.round())} – ${_slotClockLabel(end.round())}'
-                  : 'Any time',
-              style: TextStyle(
-                fontSize: 12,
-                color: isBounded ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (isBounded)
-              IconButton(
-                tooltip: 'Clear class hours',
-                visualDensity: VisualDensity.compact,
-                onPressed: widget.controller.clearHoursWindow,
-                icon: const Icon(Icons.close, size: 16),
-              ),
-          ],
-        ),
-        RangeSlider(
-          min: 1,
-          max: 12,
-          divisions: 11,
-          values: RangeValues(start, end),
-          labels: RangeLabels(_slotClockLabel(start.round()), _slotClockLabel(end.round())),
-          onChanged: (values) => widget.controller.setHoursWindow(
-            startSlot: values.start.round(),
-            endSlot: values.end.round(),
-          ),
-        ),
-        Text(
-          'Classes outside these hours can still appear, but rank lower.',
-          style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-        if (isBounded)
-          RequireToggle(
-            value: widget.controller.requireHoursWindow,
-            onChanged: (v) => widget.controller.requireHoursWindow = v,
-          ),
-      ],
-    );
-  }
-
-  Widget _buildCheckConstraint(String label, bool value, ValueChanged<bool?> onChanged) {
-    return CheckboxListTile(
-      title: Text(label, style: const TextStyle(fontSize: 13)),
+  Widget _exam(
+    String label,
+    TimeSlot? value,
+    List<TimeSlot> slots,
+    ValueChanged<TimeSlot?> onChanged,
+  ) {
+    // Too wide for a phone once the text is large, so it takes a line and fills it.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.2;
+    return ConstraintRow(
+    label: label,
+    isSmall: !large,
+    child: AppDropdown<TimeSlot?>(
+      isExpanded: large,
       value: value,
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      visualDensity: VisualDensity.compact,
+      items: [
+        const DropdownMenuItem<TimeSlot?>(value: null, child: Text('Any')),
+        for (final slot in slots)
+          DropdownMenuItem(
+            value: slot,
+            child: Text(TimeSlotInfo.getTimeSlotName(slot, campus: CampusService.campusId)),
+          ),
+      ],
       onChanged: onChanged,
+    ),
     );
   }
 
-  Widget _buildFreeDayRanking() {
-    final unranked = DayOfWeek.values
-        .where((d) => !widget.controller.freeDayPreference.contains(d))
-        .toList();
+  /// Numbered in the order they were tapped, which is how much each is wanted.
+  Widget _freeDays() {
+    final wanted = _c.freeDayPreference;
+    return ConstraintRow(
+      label: 'Days you want free',
+      hint: 'Tap the one you want most first',
+      below: wanted.isEmpty
+          ? null
+          : RequireToggle(
+              value: _c.requireFreeDays,
+              onChanged: (v) => _c.requireFreeDays = v,
+            ),
+      child: _wrap([
+        for (final day in DayOfWeek.values)
+          FilterChip(
+            label: Text([
+              if (wanted.length > 1 && wanted.contains(day)) '${wanted.indexOf(day) + 1}.',
+              getDayName(day, abbreviated: true),
+            ].join(' ')),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+            showCheckmark: false,
+            selected: wanted.contains(day),
+            onSelected: (_) => _c.toggleFreeDayPreference(day),
+          ),
+      ]),
+    );
+  }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow.withValues(alpha: 0.5),
-        borderRadius: AppDesign.cardBorderRadius(context),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4)),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text('Days you want free', style: TextStyle(fontSize: 14)),
-                if (widget.controller.freeDayPreference.isNotEmpty)
-                  TextButton(
-                    onPressed: widget.controller.clearFreeDayPreference,
-                    style: AppButtonStyles.inline,
-                    child: const Text('Clear', style: TextStyle(fontSize: 12)),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Tap the one you want most first',
-              style: TextStyle(
-                fontSize: 11,
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (widget.controller.freeDayPreference.isNotEmpty) ...[
-              ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                itemCount: widget.controller.freeDayPreference.length,
-                onReorderItem: widget.controller.reorderFreeDayPreference,
-                itemBuilder: (context, index) {
-                  final day = widget.controller.freeDayPreference[index];
-                  return Container(
-                    key: ValueKey(day),
-                    margin: const EdgeInsets.only(bottom: 4),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                      borderRadius: AppDesign.innerBorderRadius(context),
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ReorderableDragStartListener(
-                          index: index,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                            child: Icon(
-                              Icons.drag_handle,
-                              size: 16,
-                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
-                            ),
-                          ),
-                        ),
-                        Container(
-                          width: 20,
-                          height: 20,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            '${index + 1}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          getDayName(day, abbreviated: true),
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          onPressed: () => widget.controller.removeFreeDayPreference(day),
-                          icon: const Icon(Icons.close, size: 14),
-                          tooltip: 'Remove ${getDayName(day, abbreviated: true)}',
-                          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                          padding: EdgeInsets.zero,
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 6),
-            ],
-            if (unranked.isNotEmpty)
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: unranked.map((day) {
-                  return ActionChip(
-                    label: Text(getDayName(day, abbreviated: true), style: const TextStyle(fontSize: 12)),
-                    onPressed: () => widget.controller.toggleFreeDayPreference(day),
-                    visualDensity: VisualDensity.compact,
-                  );
-                }).toList(),
-              ),
-            if (widget.controller.freeDayPreference.isNotEmpty)
-              RequireToggle(
-                value: widget.controller.requireFreeDays,
-                onChanged: (v) => widget.controller.requireFreeDays = v,
-              ),
+  /// Soft "no classes before X / after Y" window. The first and last hour are
+  /// no bound at all.
+  Widget _hoursWindow() {
+    final start = _c.earliestStartSlot ?? 1, end = _c.latestEndSlot ?? 12;
+    Widget pick(int value, int from, int to, String Function(int) label, ValueChanged<int> onChanged) =>
+        AppDropdown<int>(
+          value: value,
+          items: [
+            for (var h = from; h <= to; h++) DropdownMenuItem(value: h, child: Text(label(h))),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTimeAvoidance() {
-    return ChipListSection(
-      title: 'Avoid time slots:',
-      actionLabel: 'Add',
-      onAction: _addTimeAvoidance,
-      chips: [
-        for (final (index, a) in widget.controller.avoidTimes.indexed)
-          RemovableChip(
-            label: '${a.day.name}: ${_formatAvoidTimeHours(a.hours)}',
-            onRemove: () => widget.controller.removeTimeAvoidance(index),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildLabAvoidance() {
-    return ChipListSection(
-      title: 'Avoid labs on:',
-      actionLabel: 'Add',
-      onAction: _addLabAvoidance,
-      chips: [
-        for (final (index, a) in widget.controller.avoidLabs.indexed)
-          RemovableChip(
-            label: '${a.day.name}: ${_formatAvoidTimeHours(a.hours)} (Labs)',
-            onRemove: () => widget.controller.removeLabAvoidance(index),
-            tint: Theme.of(context).colorScheme.error,
-          ),
-      ],
-    );
-  }
-
-  Widget _buildInstructorAvoidance() {
-    return ChipListSection(
-      title: 'Avoid instructors:',
-      actionLabel: 'Add',
-      onAction: widget.controller.mandatoryCourses.isNotEmpty ? _addInstructorAvoidance : null,
-      emptyHint: widget.controller.mandatoryCourses.isEmpty
-          ? 'Select courses first to see available instructors'
+          onChanged: (h) => onChanged(h ?? value),
+        );
+    return ConstraintRow(
+      label: 'Classes between',
+      hint: _c.requireHoursWindow ? null : 'Others can still appear, but rank lower',
+      below: _c.hasHoursWindow
+          ? RequireToggle(
+              value: _c.requireHoursWindow,
+              onChanged: (v) => _c.requireHoursWindow = v,
+            )
           : null,
-      chips: [
-        for (final (index, name) in widget.controller.avoidedInstructors.indexed)
-          RemovableChip(
-            label: name,
-            onRemove: () => widget.controller.removeAvoidedInstructor(index),
-            tint: Theme.of(context).colorScheme.error,
-          ),
-      ],
+      child: _wrap([
+        pick(start, 1, end, WeekShape.clock, (h) => _c.setHoursWindow(startSlot: h, endSlot: end)),
+        const Text('to'),
+        // An hour ends where the next begins.
+        pick(end, start, 12, (h) => WeekShape.clock(h + 1), (h) => _c.setHoursWindow(startSlot: start, endSlot: h)),
+      ]),
     );
   }
 
-  Widget _buildInstructorRanking() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Text('Rank instructors:', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-            const Spacer(),
-            TextButton.icon(
-              onPressed: widget.controller.mandatoryCourses.isNotEmpty ? _showInstructorRankingDialog : null,
-              icon: const Icon(Icons.sort, size: 16),
-              label: const Text('Rank', style: TextStyle(fontSize: 12)),
-              style: AppButtonStyles.inline,
-            ),
-          ],
-        ),
-        if (widget.controller.instructorRankings.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Container(
-            constraints: const BoxConstraints(maxHeight: 160),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLow.withValues(alpha: 0.5),
-              borderRadius: AppDesign.cardBorderRadius(context),
-              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4)),
-            ),
-            padding: const EdgeInsets.all(12),
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.star,
-                        size: 16,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Current Rankings',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primaryContainer,
-                          borderRadius: AppDesign.cardBorderRadius(context),
-                        ),
-                        child: Text(
-                          '${widget.controller.instructorRankings.length} course${widget.controller.instructorRankings.length == 1 ? '' : 's'}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: Theme.of(context).colorScheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      AppTappable(
-                        borderRadius: AppDesign.innerBorderRadius(context),
-                        onTap: () => widget.controller.setInstructorRankings(const {}),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.errorContainer,
-                            borderRadius: AppDesign.innerBorderRadius(context),
-                          ),
-                          child: Icon(
-                            Icons.clear_all,
-                            size: 14,
-                            color: Theme.of(context).colorScheme.onErrorContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: widget.controller.instructorRankings.entries.map((entry) {
-                          final courseCode = entry.key;
-                          final rankings = entry.value;
-                          final totalRanked = rankings.lectureInstructors.length +
-                                            rankings.practicalInstructors.length +
-                                            rankings.tutorialInstructors.length;
-  
-                          return AppTappable(
-                            borderRadius: AppDesign.cardBorderRadius(context),
-                            onTap: () => _showInstructorRankingDialog(),
-                            child: Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.7),
-                                    Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3),
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                borderRadius: AppDesign.cardBorderRadius(context),
-                                border: Border.all(
-                                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        courseCode,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: Theme.of(context).colorScheme.onPrimaryContainer,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(context).colorScheme.primary,
-                                          borderRadius: AppDesign.buttonBorderRadius(context),
-                                        ),
-                                        child: Text(
-                                          totalRanked.toString(),
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: Theme.of(context).colorScheme.onPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (rankings.lectureInstructors.isNotEmpty)
-                                        _buildSectionTypeBadge(context, 'L', rankings.lectureInstructors.length),
-                                      if (rankings.practicalInstructors.isNotEmpty) ...[
-                                        const SizedBox(width: 3),
-                                        _buildSectionTypeBadge(context, 'P', rankings.practicalInstructors.length),
-                                      ],
-                                      if (rankings.tutorialInstructors.isNotEmpty) ...[
-                                        const SizedBox(width: 3),
-                                        _buildSectionTypeBadge(context, 'T', rankings.tutorialInstructors.length),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _getTopInstructorSummary(rankings),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Theme.of(context).colorScheme.onPrimaryContainer.withValues(alpha: 0.8),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ] else if (widget.controller.mandatoryCourses.isEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.3),
-              borderRadius: AppDesign.buttonBorderRadius(context),
-              border: Border.all(color: Theme.of(context).colorScheme.outline),
-            ),
-            child: Text(
-              'Select courses first to rank instructors',
-              style: TextStyle(fontStyle: FontStyle.italic, fontSize: 12),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildSectionTypeBadge(BuildContext context, String sectionType, int count) {
-    final scheme = Theme.of(context).colorScheme;
-    Color badgeColor;
-    switch (sectionType) {
-      case 'L':
-        badgeColor = scheme.primary;
-        break;
-      case 'P':
-        badgeColor = AppDesign.success(context);
-        break;
-      case 'T':
-        badgeColor = AppDesign.warning(context);
-        break;
-      default:
-        badgeColor = AppDesign.muted(context);
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      decoration: BoxDecoration(
-        color: badgeColor.withValues(alpha: 0.8),
-        borderRadius: AppDesign.innerBorderRadius(context),
-      ),
-      child: Text(
-        '$sectionType:$count',
-        style: TextStyle(
-          fontSize: ResponsiveService.clampedFontSize(context, 9),
-          fontWeight: FontWeight.bold,
-          color: scheme.onPrimary,
-        ),
-      ),
-    );
-  }
-
-  String _getTopInstructorSummary(InstructorRankings rankings) {
-    final topInstructors = <String>[];
-
-    if (rankings.lectureInstructors.isNotEmpty) {
-      topInstructors.add('L: ${rankings.lectureInstructors.first}');
-    }
-    if (rankings.practicalInstructors.isNotEmpty) {
-      topInstructors.add('P: ${rankings.practicalInstructors.first}');
-    }
-    if (rankings.tutorialInstructors.isNotEmpty) {
-      topInstructors.add('T: ${rankings.tutorialInstructors.first}');
-    }
-
-    if (topInstructors.isEmpty) return 'No rankings set';
-    return topInstructors.join(' • ');
-  }
+  static String _topOf(InstructorRankings r) => [
+    for (final (kind, names) in [
+      ('L', r.lectureInstructors),
+      ('P', r.practicalInstructors),
+      ('T', r.tutorialInstructors),
+    ])
+      if (names.isNotEmpty) '$kind: ${names.first}${names.length > 1 ? ' +${names.length - 1}' : ''}',
+  ].join(', ');
 
   String _formatAvoidTimeHours(List<int> hours) {
     if (hours.isEmpty) return '';

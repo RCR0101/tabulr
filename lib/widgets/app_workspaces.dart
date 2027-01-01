@@ -83,8 +83,8 @@ abstract final class AppWorkspaces {
       'Week & Exams',
       Icons.calendar_today_outlined,
       [
-        WorkspaceEntry.screen(DrawerScreen.examSeating),
         WorkspaceEntry.screen(DrawerScreen.calendar),
+        WorkspaceEntry.screen(DrawerScreen.examSeating),
         WorkspaceEntry.screen(DrawerScreen.freeSlotFinder),
         WorkspaceEntry.screen(DrawerScreen.announcements),
       ],

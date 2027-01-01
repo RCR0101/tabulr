@@ -10,6 +10,40 @@ import 'package:timetable_maker/widgets/timetable/timetable_agenda.dart';
 import 'package:timetable_maker/widgets/timetable/timetable_grid.dart';
 
 void main() {
+  group('an hour nobody has a class in', () {
+    TimetableSlot at(int hour) => TimetableSlot(
+      day: DayOfWeek.M, hours: [hour], courseCode: 'CS F111', courseTitle: 'CP',
+      sectionId: 'L$hour', instructor: '', room: '',
+    );
+    Future<double> gap(WidgetTester tester, TimetableLayout layout,
+        {bool all = false, List<TimetableSlot> roomFor = const []}) async {
+      tester.view
+        ..physicalSize = const Size(1440, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+        builder: (context) => TimetableGrid(
+          slots: [at(2), at(4)], layout: layout, size: TimetableSize.medium,
+          showAllHours: all, roomFor: roomFor, now: () => DateTime(2027, 1, 3),
+          palette: CoursePalette.forCourses(context, const ['CS F111']),
+        ),
+      ))));
+      await tester.pumpAndSettle();
+      final first = tester.getRect(find.byKey(const ValueKey('block-CS F111-L2-2')));
+      final next = tester.getRect(find.byKey(const ValueKey('block-CS F111-L4-4')));
+      return layout == TimetableLayout.vertical ? next.top - first.bottom : next.left - first.right;
+    }
+
+    for (final layout in [TimetableLayout.vertical, TimetableLayout.horizontal]) {
+      testWidgets('is a strip, unless asked for or needed by another week: ${layout.name}', (tester) async {
+        expect(await gap(tester, layout), lessThan(40));
+        final asked = await gap(tester, layout, all: true);
+        expect(asked, greaterThan(60));
+        expect(await gap(tester, layout, roomFor: [at(3)]), greaterThan(60));
+      });
+    }
+  });
+
   group('a class that changes section', () {
     TimetableSlot at(DayOfWeek day, int hour, String section) => TimetableSlot(
       day: day, hours: [hour], courseCode: 'CS F111', courseTitle: 'CP',
@@ -53,7 +87,7 @@ void main() {
       await tester.pumpAndSettle();
       final to = place(tester, 'L2');
       expect(to.dx, greaterThan(from.dx + 200));
-      expect(to.dy, greaterThan(from.dy + 200));
+      expect(to.dy, greaterThan(from.dy + 60)); // over hours that are strips
 
       await show(tester, [at(DayOfWeek.Th, 6, 'L2')], width: 1000);
       final wide = place(tester, 'L2');
@@ -309,6 +343,88 @@ void main() {
       });
     }
 
+    group('a phone opens one day', () {
+      final week = [
+        for (final (i, day) in DayOfWeek.values.indexed)
+          for (final hour in [1, 4, 9])
+            TimetableSlot(
+              day: day, hours: [hour], courseCode: 'MATH F$hour$i', courseTitle: 'Discrete Structures',
+              sectionId: 'L1', instructor: 'Dr. A', room: 'R$hour$i',
+            ),
+      ];
+      Future<void> show(WidgetTester tester, {bool classes = true, double height = 430}) async {
+        tester.view.physicalSize = const Size(390, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        addTearDown(() => tester.pumpWidget(const SizedBox()));
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(
+          width: 374, height: height,
+          child: Builder(builder: (context) => TimetableGrid(
+            slots: week,
+            layout: TimetableLayout.vertical,
+            size: TimetableSize.fit,
+            palette: CoursePalette.forCourses(context, week.map((s) => s.courseCode)),
+            opensDay: true,
+            now: () => DateTime(2026, 12, 22, 9, 20), // a Tuesday
+            hasClassOn: (_) => classes,
+          )),
+        ))));
+        await tester.pumpAndSettle();
+      }
+
+      double width(WidgetTester tester, String code) =>
+          tester.getSize(find.byKey(ValueKey('block-MATH F$code-L1-${code[0]}'))).width;
+
+      testWidgets('today first, then the one pressed, then none', (tester) async {
+        await show(tester);
+        expect(width(tester, '11'), greaterThan(2 * width(tester, '10')));
+        await tester.tap(find.text('Mon'));
+        await tester.pumpAndSettle();
+        expect(width(tester, '10'), greaterThan(2 * width(tester, '11')));
+        await tester.tap(find.text('Monday'));
+        await tester.pumpAndSettle();
+        expect(width(tester, '10'), closeTo(width(tester, '11'), .5));
+      });
+
+      testWidgets('and every class still says its room', (tester) async {
+        for (final height in [430.0, 520.0, 640.0]) {
+          await show(tester, height: height);
+          for (final slot in week) {
+            expect(find.textContaining(slot.room), findsOneWidget, reason: '$height');
+            final card = tester.getRect(find.byKey(ValueKey('block-${slot.courseCode}-L1-${slot.hours.first}')));
+            final room = tester.getRect(find.textContaining(slot.room));
+            expect(card.top <= room.top && room.bottom <= card.bottom, isTrue, reason: '${slot.room} at $height');
+          }
+          expect(tester.takeException(), isNull);
+        }
+      });
+
+      testWidgets('the open day says who teaches each class', (tester) async {
+        for (final height in [430.0, 640.0]) {
+          await show(tester, height: height);
+          expect(find.text('Dr. A'), findsNWidgets(3), reason: '$height');
+        }
+      });
+
+      testWidgets('only the next class is solid, and only on a day with classes', (tester) async {
+        Iterable<Color> fills() => tester
+            .widgetList<Container>(find.descendant(
+              of: find.byWidgetPredicate((w) => '${w.key}'.contains('block-')),
+              matching: find.byType(Container),
+            ))
+            .map((c) => c.decoration)
+            .whereType<BoxDecoration>()
+            .map((d) => d.color!);
+        late CoursePalette palette;
+        await show(tester);
+        palette = tester.widget<TimetableGrid>(find.byType(TimetableGrid)).palette;
+        final solid = {for (final s in week) palette.colorFor(s.courseCode)};
+        expect(fills().where(solid.contains), [palette.colorFor('MATH F41')]);
+        await show(tester, classes: false);
+        expect(fills().where(solid.contains), isEmpty);
+      });
+    });
+
     testWidgets('one clash does not push Friday off a laptop screen', (tester) async {
       await pumpDesktop(tester, harness([
         ...fullWeek(), slot(code: 'HSS F235', day: DayOfWeek.M, hours: const [2]),
@@ -380,7 +496,7 @@ void main() {
       expect(find.text('Computer Programming'), findsWidgets);
     });
 
-    testWidgets('a compact one-hour block drops the instructor first',
+    testWidgets('a compact one-hour block keeps its teacher and drops the name',
         (tester) async {
       await pumpDesktop(
         tester,
@@ -388,8 +504,8 @@ void main() {
       );
 
       expect(find.text('CS F110'), findsOneWidget);
-      // The title survives; who teaches it is the first thing to go.
-      expect(find.text('Dr. A'), findsNothing);
+      // The code already stands for the name; nothing else says who teaches it.
+      expect(find.text('Dr. A'), findsWidgets);
     });
 
     testWidgets('nothing overflows at any density', (tester) async {
@@ -601,15 +717,20 @@ void main() {
                   context,
                   const ['CS F111', 'MATH F112'],
                 ),
+                now: () => DateTime(2026, 12, 22),
               ),
             ),
           ),
         ),
       );
 
-      expect(find.text('Monday'), findsOneWidget);
-      expect(find.text('Wednesday'), findsOneWidget);
-      expect(find.text('CS F111'), findsOneWidget);
+      // On a Tuesday, so the week goes on from there.
+      expect(find.text('Tomorrow, Wednesday'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Monday')).dy,
+        greaterThan(tester.getTopLeft(find.text('Tomorrow, Wednesday')).dy),
+      );
+      expect(find.textContaining('CS F111', findRichText: true), findsOneWidget);
       expect(find.text('1 class'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     });

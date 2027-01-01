@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../../constants/app_constants.dart';
 import '../../models/course.dart';
+import 'week_options.dart';
 import '../../models/timetable_constraints.dart';
 import '../../utils/datetime_utils.dart';
 
@@ -129,7 +130,7 @@ class TimetableRanker {
         ],
         activeAxes: const [],
         axisWeights: const {},
-        unmetIntents: _unmetIntents(candidates, c, raw, active),
+        unmetIntents: _unmetIntents(candidates, c, allCourses, raw, active),
       );
     }
 
@@ -197,7 +198,7 @@ class TimetableRanker {
       ranked: ranked,
       activeAxes: active,
       axisWeights: weights,
-      unmetIntents: _unmetIntents(candidates, c, raw, active),
+      unmetIntents: _unmetIntents(candidates, c, allCourses, raw, active),
     );
   }
 
@@ -455,9 +456,50 @@ class TimetableRanker {
 
   // ── Diagnosis ─────────────────────────────────────────────────────────────
 
+  /// How close the best options come to the hours asked for, and any course
+  /// that makes it impossible because every section of one kind is outside them.
+  static String? _hoursNote(List<GeneratedTimetable> candidates, TimetableConstraints c, List<Course> courses) {
+    final earliest = c.earliestStartSlot, latest = c.latestEndSlot;
+    for (final (limit, outside, words) in [
+      (earliest, (int h) => h < (earliest ?? 0), 'before'),
+      (latest, (int h) => h > (latest ?? 99), 'after'),
+    ]) {
+      if (limit == null) continue;
+      int days(GeneratedTimetable tt) => {
+        for (final s in tt.sections)
+          for (final (day, hour) in WeekShape.slotsOf(s.section))
+            if (outside(hour)) day,
+      }.length;
+      final fewest = candidates.map(days).reduce(min);
+      if (fewest == 0) continue;
+      final at = WeekShape.clock(words == 'before' ? limit : limit + 1);
+      final codes = {for (final tt in candidates) for (final s in tt.sections) s.courseCode};
+      final causes = [
+        for (final course in courses)
+          if (codes.contains(course.courseCode))
+            for (final type in SectionType.values)
+              if (course.sections.where((s) => s.type == type && !s.isUnscheduled).toList() case final all
+                  when all.isNotEmpty && all.every((s) => WeekShape.slotsOf(s).any((t) => outside(t.$2))))
+                'every ${course.courseCode} ${switch (type) {
+                  SectionType.L => 'lecture',
+                  SectionType.T => 'tutorial',
+                  SectionType.P => 'lab',
+                }}',
+      ];
+      final closest = 'The closest options still have a class $words $at on '
+          '$fewest ${fewest == 1 ? 'day' : 'days'}.';
+      if (causes.isEmpty) return closest;
+      final all = causes.join(' and ');
+      return '$closest ${all[0].toUpperCase()}${all.substring(1)} ${causes.length == 1 ? 'is' : 'are'} '
+          'that ${words == 'before' ? 'early' : 'late'}, so some can’t be avoided.';
+    }
+    return null;
+  }
+
   static List<String> _unmetIntents(
     List<GeneratedTimetable> candidates,
     TimetableConstraints c,
+    List<Course> courses,
     Map<RankAxis, List<double>> raw,
     List<RankAxis> active,
   ) {
@@ -467,7 +509,8 @@ class TimetableRanker {
     if ((c.earliestStartSlot != null || c.latestEndSlot != null ||
             c.timeOfDayPreference != TimeOfDayPreference.none || c.protectLunchBreak) &&
         raw[RankAxis.timeFit]!.reduce(min) > 0) {
-      notes.add('No option fully fits your preferred hours. The closest ones still schedule some classes outside it.');
+      final why = _hoursNote(candidates, c, courses);
+      notes.add(why ?? 'No option fully fits your preferred hours. The closest ones still schedule some classes outside it.');
     }
 
     // A specific day the user wanted free that no option can keep free.

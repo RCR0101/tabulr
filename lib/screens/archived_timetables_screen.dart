@@ -227,7 +227,10 @@ class _ArchivedTimetableDetailScreen extends StatelessWidget {
                 ),
               ),
             )
-          : TimetableWidget(timetableSlots: slots),
+          : TimetableWidget(
+              timetableSlots: slots,
+              selectedSections: timetable.selectedSections,
+            ),
     );
   }
 }

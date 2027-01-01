@@ -22,6 +22,7 @@ void main() {
         instructor: 'APURBA DAS',
         room: 'F102',
       );
+  final opened = <int>[];
   final slots = [
     slot(DayOfWeek.T, [2], 'CS F211', 'Data Structures and Algorithms'),
     slot(DayOfWeek.T, [5], 'MATH F211', 'Mathematics III'),
@@ -29,19 +30,21 @@ void main() {
     slot(DayOfWeek.W, [3], 'ECON F211', 'Principles of Economics'),
   ];
 
-  Widget view(DateTime now, {ThemeData? theme}) => RepaintBoundary(
+  Widget view(DateTime now, {ThemeData? theme, bool Function(DateTime)? classes, List<TimetableSlot>? week}) => RepaintBoundary(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: theme,
           home: Scaffold(
             body: Builder(
               builder: (context) => TimetableDayView(
-                slots: slots,
+                slots: week ?? slots,
                 palette: CoursePalette.forCourses(
                   context,
                   slots.map((s) => s.courseCode),
                 ),
                 now: () => now,
+                hasClassOn: classes ?? (_) => true,
+                onFreeHour: (_, hour) => opened.add(hour),
               ),
             ),
           ),
@@ -53,15 +56,20 @@ void main() {
     usePreviewSurface(tester, const Size(820, 1700));
     await tester.pumpWidget(view(DateTime(2026, 12, 22, 9, 20)));
     expect(find.text('Tuesday · 3 classes'), findsOneWidget);
-    expect(find.text('Now'), findsOneWidget);
-    expect(find.text('Next'), findsOneWidget);
-    expect(find.text('2 hours free'), findsOneWidget);
-    expect(find.text('1 hour free'), findsOneWidget);
+    expect(find.text('Now, ends in 30 min'), findsOneWidget);
+    expect(find.textContaining('Next'), findsNothing); // one answer at a time
+    expect(find.text('Tomorrow starts at 10AM in F102, ECON F211', findRichText: true), findsOneWidget);
+    // Two free hours before maths, one before the lab, each its own button.
+    opened.clear();
+    for (final hour in ['10AM', '11AM', '1PM']) {
+      await tester.tap(find.text(hour));
+    }
+    expect(opened, [3, 4, 6]);
 
     await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
     await tester.pumpAndSettle();
     expect(find.text('Wednesday · 1 class'), findsOneWidget);
-    expect(find.text('Next'), findsNothing); // only today has a next
+    expect(find.textContaining('ends in'), findsNothing); // only today is followed
 
     await tester.tap(find.text('Sat'));
     await tester.pumpAndSettle();
@@ -71,8 +79,54 @@ void main() {
 
   testWidgets('the ten minutes between classes are not "Now"', (tester) async {
     await tester.pumpWidget(view(DateTime(2026, 12, 22, 9, 55)));
-    expect(find.text('Now'), findsNothing);
-    expect(find.text('Next'), findsOneWidget);
+    expect(find.textContaining('Now'), findsNothing);
+    expect(find.text('Next, in 2 h 5 min'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a holiday has no current or next class, and is not skipped over', (tester) async {
+    final tuesday = DateTime(2026, 12, 22, 9, 20);
+    await tester.pumpWidget(view(tuesday, classes: (_) => false));
+    expect(find.textContaining(RegExp('Now|Next|Tomorrow')), findsNothing);
+    expect(find.text('Data Structures and Algorithms'), findsOneWidget);
+    // Wednesday is the holiday: next is the Tuesday after.
+    await tester.pumpWidget(view(tuesday, classes: (d) => d.weekday != DateTime.wednesday));
+    await tester.scrollUntilVisible(find.textContaining('Tuesday starts', findRichText: true), 200,
+        scrollable: find.byType(Scrollable).last);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('once the last class is over, nothing is next', (tester) async {
+    await tester.pumpWidget(view(DateTime(2026, 12, 22, 16)));
+    expect(find.textContaining(RegExp('Now|Next')), findsNothing);
+    expect(find.text('10AM'), findsNothing); // nor is a past hour free
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('every class says who teaches it, however many they are', (tester) async {
+    usePreviewSurface(tester, const Size(780, 1700));
+    const many = 'Aruna Malapati, Chittaranjan Hota, Jabez Christopher, Manik Gupta';
+    await tester.pumpWidget(view(DateTime(2026, 12, 22, 7), week: [
+      ...slots,
+      TimetableSlot(day: DayOfWeek.T, hours: [10], courseCode: 'CS F301', courseTitle: 'Principles of Programming Languages',
+          sectionId: 'L1', instructor: many, room: 'F102'),
+    ]));
+    expect(find.textContaining('APURBA DAS'), findsNWidgets(3));
+    final names = tester.widget<Text>(find.text(many));
+    expect(names.maxLines, isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('two classes at one hour both show, and say they clash', (tester) async {
+    usePreviewSurface(tester, const Size(820, 1700));
+    await tester.pumpWidget(view(DateTime(2026, 12, 22, 9, 20), week: [
+      ...slots, slot(DayOfWeek.T, [5], 'HSS F235', 'Introductory Philosophy'),
+    ]));
+    for (final title in ['Mathematics III', 'Introductory Philosophy']) {
+      expect(find.text(title), findsOneWidget);
+    }
+    expect(find.textContaining('Clashes', findRichText: true), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox());
   });
 

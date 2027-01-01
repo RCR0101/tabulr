@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/models/timetable_stats.dart';
+import 'package:timetable_maker/services/ui/theme_service.dart';
 import 'package:timetable_maker/widgets/timetables/timetable_library_card.dart';
 
 import '../helpers/preview_harness.dart';
 import '../helpers/test_data.dart';
 
 void main() {
+  setUpAll(loadPreviewFont);
+
   testWidgets('the plan in use says so, and the others offer to be', (t) async {
     usePreviewSurface(t, const Size(780, 1688));
     var asked = 0;
@@ -36,11 +39,15 @@ void main() {
     }
 
     Future<void> show(Widget a, Widget b) => t.pumpWidget(
-      MaterialApp(home: Scaffold(body: ListView(children: [a, b]))),
+      MaterialApp(theme: ThemeService().getLightThemeData(AppTheme.tabulr), home: Scaffold(body: ListView(children: [a, b]))),
     );
 
     await show(card('Main', inUse: true), card('Other'));
     expect(find.text('In use'), findsOneWidget);
+    // Four to a phone's screen.
+    for (final c in find.byType(TimetableLibraryCard).evaluate()) {
+      expect(c.size!.height, lessThan(175));
+    }
     expect(find.text('Shown in Exam Seating and Updates'), findsOneWidget);
     await t.tap(find.text('Use this one'));
     expect(asked, 1);

@@ -85,15 +85,15 @@ class GeneratorPresets extends StatelessWidget {
                             tooltip: 'Delete preset',
                             icon: const Icon(Icons.delete_outline),
                             onPressed: () async {
-                              if (await AppDialog.confirm(
-                                context: context,
-                                title: 'Delete preset?',
-                                message: preset.name,
-                                confirmLabel: 'Delete',
-                                isDangerous: true,
-                              )) {
-                                await save([...items]..remove(preset));
-                              }
+                              final before = [...items];
+                              await save([...items]..remove(preset));
+                              ToastService.showInfo(
+                                'Deleted ${preset.name}',
+                                actionLabel: 'Undo',
+                                onAction: () {
+                                  if (context.mounted) save(before);
+                                },
+                              );
                             },
                           )
                           : null,

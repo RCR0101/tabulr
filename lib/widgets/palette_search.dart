@@ -225,7 +225,7 @@ extension _PaletteSearch on _CommandPaletteState {
     }
 
     // Don't match scattered letters across a whole help article.
-    if (query.length >= 4 && queryWords.length == 1) {
+    if (query.length >= 4 && queryWords.length == 1 && entry.category != CommandCategory.guide) {
       var qi = 0;
       for (var i = 0; i < label.length && qi < query.length; i++) {
         if (label[i] == query[qi]) qi++;

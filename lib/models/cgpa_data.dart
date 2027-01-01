@@ -1,6 +1,7 @@
 import '../utils/name_utils.dart';
 import '../constants/app_constants.dart';
 import '../utils/course_code.dart';
+import 'course.dart' show Course;
 import 'course_type.dart';
 
 class CourseEntry {
@@ -233,6 +234,33 @@ class CGPAData {
   bool get needsCreditHours =>
       _allEntries.any((c) => isRevisedCode(c.courseCode)) &&
       _allEntries.any((c) => !c.isInCreditHours);
+
+  static bool _unnamed(CourseEntry c) =>
+      c.credits == 0 && Course.usableTitle(c.courseCode, c.courseTitle) == null;
+
+  /// Whether a course was saved as its bare code with no units.
+  bool get hasUnnamed => _allEntries.any(_unnamed);
+
+  /// The record with those courses filled in from the catalogue. Until then
+  /// their grades count for nothing.
+  CGPAData named(({String title, double credits, bool inHours})? Function(String code) find) {
+    CourseEntry fill(CourseEntry c) => switch (_unnamed(c) ? find(c.courseCode) : null) {
+      final found? => c.copyWith(
+        courseTitle: readableTitle(found.title),
+        credits: found.credits,
+        isInCreditHours: found.inHours,
+      ),
+      null => c,
+    };
+    if (!hasUnnamed) return this;
+    return CGPAData(
+      unreadable: unreadable,
+      semesters: {
+        for (final MapEntry(:key, :value) in semesters.entries)
+          key: SemesterData(semesterName: value.semesterName, courses: [for (final c in value.courses) fill(c)]),
+      },
+    );
+  }
 
   /// [inCreditHours] where [needsCreditHours] and it can be done, else this. An
   /// earlier batch's record has courses with no hours, so it stays in units.

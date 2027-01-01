@@ -38,7 +38,7 @@ test('a full section is repaired, saved, and still there on the next visit', asy
   await student(user, TWO);
   await registration(page, user);
   await fullThenRepair(page);
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it on ERP$/);
   await expect.poll(() => marks(user)).toEqual(['+CS F212 L2', '-CS F212 L1']);
   await tap(page, /^Save (current plan|selected timetable)$/);
   await expect.poll(() => picks(user)).toEqual(['CS F211 L1', 'CS F212 L2']);
@@ -46,7 +46,7 @@ test('a full section is repaired, saved, and still there on the next visit', asy
   await registration(later, user);
   await seen(later, /CS F212 L1 full/);
   await seen(later, ROW_L2);
-  await seen(later, /Locked/);
+  await seen(later, /won.t move this/);
 });
 
 test('the server goes down in the middle: marks and the plan are kept, and sync later', async ({ page, browser, user }) => {
@@ -56,8 +56,8 @@ test('the server goes down in the middle: marks and the plan are kept, and sync 
   await seen(page, /Progress · Synced/);
   await page.context().route(SERVER, (r) => r.abort());
   await fullThenRepair(page);
-  await tap(page, /^Selected$/);
-  await seen(page, /Locked/);
+  await tap(page, /^Got it on ERP$/);
+  await seen(page, /won.t move this/);
   await tap(page, /^Save (current plan|selected timetable)$/);
   await seen(page, /Saved on this device/);
   await page.waitForTimeout(1000);
@@ -66,7 +66,7 @@ test('the server goes down in the middle: marks and the plan are kept, and sync 
   await down.context().route(SERVER, (r) => r.abort());
   await registration(down, user);
   await seen(down, ROW_L2);
-  await seen(down, /Locked/);
+  await seen(down, /won.t move this/);
   expect(await marks(user)).toEqual([]);
   await down.context().unroute(SERVER);
   await expect.poll(() => marks(user), { timeout: 60_000 }).toEqual(['+CS F212 L2', '-CS F212 L1']);
@@ -81,7 +81,7 @@ test('the server goes down in the middle: marks and the plan are kept, and sync 
 test('the server refuses everyone: a returning student still has their week', async ({ page, browser, user }) => {
   await student(user, TWO);
   await registration(page, user);
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it on ERP$/);
   await expect.poll(() => marks(user)).toEqual(['+CS F212 L1']);
   const later = await laterVisit(page, browser);
   // What Firestore answers once a quota is used up.
@@ -91,7 +91,7 @@ test('the server refuses everyone: a returning student still has their week', as
   }));
   await registration(later, user);
   await seen(later, /CS F212 L1 Database/);
-  await seen(later, /Locked/);
+  await seen(later, /won.t move this/);
 });
 
 test('a slow network: the refresh lands with Registration open, and nothing stops working', async ({ page, user }) => {
@@ -108,8 +108,8 @@ test('a slow network: the refresh lands with Registration open, and nothing stop
   await seen(page, /^Remaining \(/);
   await page.waitForTimeout(6000);
   await fullThenRepair(page);
-  await tap(page, /^Selected$/);
-  await seen(page, /Locked/);
+  await tap(page, /^Got it on ERP$/);
+  await seen(page, /won.t move this/);
   await expect.poll(() => marks(user), { timeout: 40_000 }).toEqual(['+CS F212 L2', '-CS F212 L1']);
 });
 
@@ -131,7 +131,7 @@ test('a new student: from the first sign-in to a registered course', async ({ pa
   await tap(page, /^Save( timetable)?$/);
   await expect.poll(() => picks(user)).toEqual(['CS F211 L2']);
   await tap(page, /^(Register|Registration)$/);
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it on ERP$/);
   await seen(page, /1 \/ 1/);
   await expect.poll(() => marks(user)).toEqual(['+CS F211 L2']);
 });
@@ -147,17 +147,26 @@ test('generated weeks can be made and used', async ({ page, user, isMobile }) =>
   await tap(page, /^The 2 courses on my timetable/);
   await tap(page, /^Not before 9 AM$/);
   await tap(page, /^Doesn't matter$/);
-  await seen(page, /[1-9]\d* options?/);
-  await seen(page, /Option 1/);
-  // Two are put side by side, and one is picked from there.
-  for (const which of [0, 1]) {
-    await middle(page, /^Compare$/); // the results slide in
-    const boxes = await page.evaluate(() => [...document.querySelectorAll('flt-semantics-host *')]
-      .filter((e) => !e.childElementCount && (e.getAttribute('aria-label') || e.textContent) === 'Compare')
-      .map((e) => e.getBoundingClientRect()).map((r) => [r.x + r.width / 2, r.y + r.height / 2]));
-    await page.mouse.click(boxes[which][0], boxes[which][1], { delay: 40 });
-    await page.waitForTimeout(500);
+  await seen(page, /^Options · [1-9]/);
+  await seen(page, /^Option 1$/);
+  // There and back: what Set up was showing is put back as it was.
+  await tap(page, /^Set up$/);
+  await seen(page, /^Most hours in a day/);
+  if (!isMobile) { // phones in Playwright have no wheel
+    await page.mouse.move(300, 500);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(600);
   }
+  await tap(page, /^Options · /);
+  await seen(page, /^Option 1$/);
+  await tap(page, /^Set up$/);
+  await seen(page, /^Most hours in a day/);
+  await tap(page, /^Options · /);
+  // Two are put side by side, and one is picked from there.
+  await tap(page, /^Compare$/);
+  await tap(page, /^Next option$/);
+  await seen(page, /^Option 2$/);
+  await tap(page, /^Compare$/);
   await tap(page, /^Compare 2$/);
   await seen(page, /^What differs$|class(es)? differs?$/);
   await tap(page, /^Select$/);
@@ -170,9 +179,9 @@ test('backups are chosen one section at a time, and are there when one fills up'
   await registration(page, user);
   await tap(page, /^Practise$/);
   await seen(page, /^Did you get it\?$/);
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it$/);
   await page.waitForTimeout(500);
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it$/);
   await tap(page, /^Choose backups$/);
   await seen(page, /^If this fills up, what next\?$/);
   await tap(page, /^L2 /);
@@ -213,7 +222,7 @@ test('the window beside ERP marks sections in the real app', async ({ page, user
   await tap(page, /^Use this week$/);
   await expect(erp.getByRole('combobox')).toContainText('L2');
   await erp.getByRole('combobox').selectOption('CS F212 L2');
-  await erp.getByRole('button', { name: '✓ Selected' }).click();
+  await erp.getByRole('button', { name: '✓ Got it' }).click();
   await expect.poll(() => marks(user)).toEqual(['+CS F212 L2', '-CS F212 L1']);
 });
 
@@ -236,13 +245,13 @@ test('a closed course is swapped for the backup chosen earlier, in one tap', asy
   await tap(page, /^Swap to HSS F222$/);
   await seen(page, /HSS F222 L1 Linguistics/);
   await expect.poll(() => marks(user)).toEqual(['-CS F212 L1']);
-  await tap(page, /^Selected$/);
+  await tap(page, /^Got it on ERP$/);
   await tap(page, /^Save (current plan|selected timetable)$/);
   await expect.poll(() => picks(user)).toEqual(['CS F211 L1', 'HSS F222 L1']);
   const later = await laterVisit(page, browser);
   await registration(later, user);
   await seen(later, /HSS F222 L1 Linguistics/);
-  await seen(later, /Locked/);
+  await seen(later, /won.t move this/);
 });
 
 test('the window beside ERP swaps a full section for its backup', async ({ page, user, isMobile }, info) => {
@@ -258,7 +267,7 @@ test('the window beside ERP swaps a full section for its backup', async ({ page,
   await erp.getByRole('button', { name: /^Full/ }).click();
   await erp.getByRole('button', { name: 'Swap to L2' }).click();
   await expect(erp.getByRole('combobox')).toHaveValue('CS F212 L2');
-  await erp.getByRole('button', { name: '✓ Selected' }).click();
+  await erp.getByRole('button', { name: '✓ Got it' }).click();
   await expect.poll(() => marks(user)).toEqual(['+CS F212 L2', '-CS F212 L1']);
 });
 

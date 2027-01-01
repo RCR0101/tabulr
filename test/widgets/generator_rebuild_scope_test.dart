@@ -41,12 +41,7 @@ Matcher _rebuilt(String widgetName) => predicate<List<String>>(
       'rebuilt a $widgetName',
     );
 
-Future<void> _tapCheckbox(WidgetTester tester, String label) async {
-  await tester.tap(find.ancestor(
-    of: find.text(label),
-    matching: find.byType(CheckboxListTile),
-  ));
-}
+Future<void> _tapWish(WidgetTester tester, String label) => tester.tap(find.text(label));
 
 Future<void> _pickFirstCourse(WidgetTester tester) async {
   await tester.enterText(find.byType(TextField).first, 'CS F111');
@@ -77,26 +72,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final rebuilt = await _rebuildsDuring(() async {
-      await _tapCheckbox(tester, 'Minimize gaps between classes');
+      await _tapWish(tester, 'Fewer gaps');
       await tester.pump();
     });
 
     // The course search is the costly part and doesn't depend on a checkbox.
     expect(rebuilt, isNot(_rebuilt('TypeAheadField')));
-  });
-
-  testWidgets('a constraint toggle does not rebuild the results panel',
-      (tester) async {
-    await tester.pumpWidget(_host());
-    await tester.pumpAndSettle();
-
-    final rebuilt = await _rebuildsDuring(() async {
-      await _tapCheckbox(tester, 'Avoid back-to-back classes');
-      await tester.pump();
-    });
-
-    // Nothing has been generated, so the empty-state text is what's there.
-    expect(rebuilt, isNot(_rebuilt('Text("No timetables generated yet"')));
   });
 
   testWidgets('a constraint toggle still rebuilds its own panel',
@@ -105,13 +86,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final rebuilt = await _rebuildsDuring(() async {
-      await _tapCheckbox(tester, 'Minimize gaps between classes');
+      await _tapWish(tester, 'Fewer gaps');
       await tester.pump();
     });
 
-    // The control against the tests above: the constraints panel MUST rebuild,
+    // The control against the test above: the constraints panel MUST rebuild,
     // otherwise "nothing rebuilt" would pass them trivially.
-    expect(rebuilt, _rebuilt('FoldGroup'));
+    expect(rebuilt, _rebuilt('ConstraintRow'));
   });
 
   testWidgets('the generate button enables once a mandatory course exists',

@@ -21,7 +21,8 @@ import 'package:timetable_maker/screens/timetable_editor_screen.dart';
 import 'package:timetable_maker/services/core/timetable_generator.dart';
 import 'package:timetable_maker/services/core/timetable_ranker.dart';
 import 'package:timetable_maker/utils/app_routes.dart';
-import 'package:timetable_maker/widgets/search_filter_widget.dart';
+import 'package:timetable_maker/utils/course_filters.dart';
+import 'package:timetable_maker/widgets/course_filters_panel.dart';
 import 'package:timetable_maker/widgets/timetable/editor_exports.dart';
 import 'package:timetable_maker/widgets/timetable/week_tools.dart';
 import 'package:timetable_maker/widgets/timetables/library_menus.dart';
@@ -58,7 +59,7 @@ import 'package:timetable_maker/widgets/auto_load_cdc_dialog.dart';
 import 'package:timetable_maker/widgets/availability_dialog.dart';
 import 'package:timetable_maker/widgets/common/app_dialog.dart';
 import 'package:timetable_maker/widgets/common/app_dropdown.dart';
-import 'package:timetable_maker/widgets/timetable/timetable_day_view.dart';
+import 'package:timetable_maker/widgets/timetable/schedule_rows.dart';
 import 'package:timetable_maker/widgets/export_options_dialog.dart';
 import 'package:timetable_maker/widgets/read_week_dialog.dart';
 import 'package:timetable_maker/widgets/share_timetable_dialog.dart';
@@ -328,7 +329,7 @@ void main() {
       test('more_grid', () async {
         await editorPage();
         await hit(find.bySemanticsLabel(RegExp(r'Monday|Mon')).first);
-        await hit(find.byType(DayClassTile).hitTestable());
+        await hit(find.byType(ScheduleRow).hitTestable().first);
         await shot('block_detail');
       });
     }
@@ -418,33 +419,39 @@ void main() {
       expect(find.text('Launch'), findsOneWidget);
     });
     test('more_filters', () async {
+      var filters = const CourseFilters();
       await open(
         Scaffold(
-          body: SingleChildScrollView(
-            child: SearchFilterWidget(onSearchChanged: (_, _) {}),
+          body: StatefulBuilder(
+            builder: (context, update) => CourseFiltersPanel(
+              filters: filters,
+              onChanged: (next) => update(() => filters = next),
+              count: 12,
+              onDone: () {},
+              amounts: const [1, 2, 3, 4, 5],
+              amountLabel: 'Units',
+              hasBranch: true,
+            ),
           ),
         ),
       );
-      await hit('Filters');
       await hit('Midsem');
       await shot('midsem');
       await hit('OK');
-      await hit(find.textContaining('Midsem:'));
+      await hit(find.textContaining(RegExp(r'^Midsem \d')));
       await hit('Cancel');
-      expect(find.textContaining('Midsem:'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^Midsem \d')), findsOneWidget);
       await shot('picked_date');
       await hit('Compre');
       await shot('compre');
     });
     test('more_remove', () async {
       await editorPage();
-      unawaited(
-        t
-            .state<HomeScreenState>(find.byType(HomeScreen))
-            .removeAllInBasis(CreditBasis.units),
-      );
+      // At once, with an Undo.
+      t
+          .state<HomeScreenState>(find.byType(HomeScreen))
+          .removeAllInBasis(CreditBasis.units);
       await settle();
-      expect(find.text('Remove'), findsOneWidget);
       await shot('remove_basis');
     });
     test('more_editor', () async {
@@ -1037,7 +1044,6 @@ void main() {
       await open(
         AddSwapScreen(
           timetable: tt,
-          courses: tt.availableCourses,
           onSectionToggle: (_, _, _) {},
           undoRedo: UndoRedoService(),
           onUndo: () {},

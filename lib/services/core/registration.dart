@@ -306,11 +306,11 @@ class Registration {
 
   Map<String, Set<String>> get comparison => {
     'As planned': original.intersection(locked),
-    'Selected instead': locked.difference(original),
+    'Got instead': locked.difference(original),
     'Removed from plan': original.difference(active),
     'Still pending': active.difference(locked).difference(blocked),
     'Marked full': blocked,
-    'Selected outside current plan': registered.difference(active),
+    'On ERP, not on this timetable': registered.difference(active),
   };
 
   final Timetable week;
@@ -468,24 +468,30 @@ class Registration {
     if (state == 'full') closed.add(k);
   }
 
-  TimetableRepairPreferences get prefs => _preferences();
+  TimetableRepairPreferences get prefs => TimetableRepairPreferences(
+    registered: locked,
+    closed: {...closed, ...simulate},
+    fallbacks: fallbacks,
+  );
 
-  TimetableRepairPreferences _preferences({String? replacing}) =>
+  /// [key] moved to section [to], whatever is marked on those two: the student
+  /// asked for exactly that. Every other locked section stays where it is.
+  TimetableRepairPlan? targetedRepair(String key, String to) {
+    final target = '${key.substring(0, key.lastIndexOf(' '))} $to';
+    return TimetableRepairService.planClosures(
+      week,
       TimetableRepairPreferences(
-        registered: locked,
-        closed: {...closed, ...simulate, if (replacing != null) replacing},
+        registered: locked.difference({key}),
+        closed: {
+          ...{...closed, ...simulate}.difference({...active, target}),
+          key,
+        },
         fallbacks: fallbacks,
-      );
-
-  /// Preview and confirmation must use the same constraints without
-  /// turning a proposed swap into a simulated closure.
-  TimetableRepairPlan? targetedRepair(String key, String to) =>
-      TimetableRepairService.planClosures(
-        week,
-        _preferences(replacing: key),
-        targets: {key: to},
-        maxPlans: 1,
-      ).firstOrNull;
+      ),
+      targets: {key: to},
+      maxPlans: 1,
+    ).firstOrNull;
+  }
 
   List<TimetableRepairPlan> options({void Function()? limited}) =>
       TimetableRepairService.planClosures(week, prefs, onLimit: limited);

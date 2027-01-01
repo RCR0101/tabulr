@@ -36,7 +36,7 @@ class CalendarDayItems {
   List<CalendarItem> forDay(DayOfWeek? day, {DateTime? date}) {
     final items = <CalendarItem>[];
     if (calendar.selected == null) {
-      _addCustomEvents(items, day);
+      _addCustomEvents(items, day, date);
       return items;
     }
 
@@ -48,7 +48,7 @@ class CalendarDayItems {
         items.addAll(_examItemsForDate(date, period));
       }
       // Still show custom events during exam weeks
-      _addCustomEvents(items, day);
+      _addCustomEvents(items, day, date);
       return items;
     }
 
@@ -64,7 +64,7 @@ class CalendarDayItems {
           semesterStart: config.semesterStart,
           semesterEnd: config.semesterEnd,
         )) {
-      _addCustomEvents(items, day);
+      _addCustomEvents(items, day, date);
       return items;
     }
 
@@ -101,15 +101,15 @@ class CalendarDayItems {
         if (sorted[i] == spanEnd + 1) {
           spanEnd = sorted[i];
         } else {
-          items.add(_makeClassItem(group, day, spanStart, spanEnd));
+          items.add(_makeClassItem(group, day, date, spanStart, spanEnd));
           spanStart = sorted[i];
           spanEnd = spanStart;
         }
       }
-      items.add(_makeClassItem(group, day, spanStart, spanEnd));
+      items.add(_makeClassItem(group, day, date, spanStart, spanEnd));
     }
 
-    _addCustomEvents(items, day);
+    _addCustomEvents(items, day, date);
 
     return items;
   }
@@ -154,13 +154,13 @@ class CalendarDayItems {
     return items;
   }
 
-  void _addCustomEvents(List<CalendarItem> items, DayOfWeek? day) {
+  void _addCustomEvents(List<CalendarItem> items, DayOfWeek? day, DateTime? date) {
     if (day == null) return; // Custom events are Mon–Sat only.
     for (final event in calendar.events) {
       if (event.day == day) {
         final key = 'event-${event.id}-${event.hour}';
         final anyScrapped = event.occupiedHours.any(
-          (h) => calendar.isCancelled('event-${event.id}-$h'),
+          (h) => calendar.isCancelled('event-${event.id}-$h', on: date),
         );
         items.add(
           CalendarItem(
@@ -263,6 +263,7 @@ class CalendarDayItems {
   CalendarItem _makeClassItem(
     RawSlotGroup group,
     DayOfWeek day,
+    DateTime? date,
     int startHour,
     int endHour,
   ) {
@@ -271,7 +272,7 @@ class CalendarDayItems {
     final anyScrapped = List.generate(
       span,
       (i) => startHour + i,
-    ).any((h) => calendar.isCancelled('class-${day.name}-$h'));
+    ).any((h) => calendar.isCancelled('class-${day.name}-$h', on: date));
 
     return CalendarItem(
       type: CalendarItemType.classSlot,
@@ -282,6 +283,12 @@ class CalendarDayItems {
       spanHours: span,
       color: group.color,
       instructor: group.instructor,
+      courseTitle: Course.usableTitle(
+        group.courseCode,
+        calendar.courses[group.courseCode]?.courseTitle ?? '',
+      ),
+      sectionId: group.sectionId,
+      room: group.room,
       slotKey: key,
       scrapped: anyScrapped,
     );

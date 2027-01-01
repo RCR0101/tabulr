@@ -4,19 +4,24 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../constants/app_constants.dart';
+import '../../utils/e2e_backend.dart';
 import '../ui/secure_logger.dart';
 
 /// Reads that ride out a short connection drop. Plain `get()` gives up on the
 /// first failure, and for a query it answers "nothing" instead of failing.
 extension ServerQuery<T> on Query<T> {
-  Future<QuerySnapshot<T>> read() => retryRead(() async {
-    final snap = await get();
-    if (snap.docs.isEmpty && snap.metadata.isFromCache) {
-      throw const Unreachable();
-    }
-    if (snap.metadata.isFromCache) OfflineAnswers.last = DateTime.now();
-    return snap;
-  });
+  Future<QuerySnapshot<T>> read() async {
+    final found = await retryRead(() async {
+      final snap = await get();
+      if (snap.docs.isEmpty && snap.metadata.isFromCache) {
+        throw const Unreachable();
+      }
+      if (snap.metadata.isFromCache) OfflineAnswers.last = DateTime.now();
+      return snap;
+    });
+    if (kE2e) await e2eLate(found.docs.firstOrNull?.reference.parent.path);
+    return found;
+  }
 
   /// [snapshots], which answers "nothing" too while the server is out of reach.
   /// Metadata changes are asked for, or "nothing" once it is back goes untold.
@@ -27,11 +32,15 @@ extension ServerQuery<T> on Query<T> {
 }
 
 extension ServerDocument<T> on DocumentReference<T> {
-  Future<DocumentSnapshot<T>> read() => retryRead(() async {
-    final snap = await get();
-    if (snap.metadata.isFromCache) OfflineAnswers.last = DateTime.now();
-    return snap;
-  });
+  Future<DocumentSnapshot<T>> read() async {
+    final found = await retryRead(() async {
+      final snap = await get();
+      if (snap.metadata.isFromCache) OfflineAnswers.last = DateTime.now();
+      return snap;
+    });
+    if (kE2e) await e2eLate(path);
+    return found;
+  }
 }
 
 /// When a read last fell back to the copy Firestore keeps in the browser.

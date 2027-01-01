@@ -1,17 +1,26 @@
 import 'common/app_dialog.dart';
 import 'timetable/swap_highlight.dart';
 import 'common/section_actions.dart';
+import 'app_destinations.dart';
+import 'exam_dates_widget.dart' show shortExamTime;
+import '../services/data/student_features.dart';
+import '../services/ui/toast_service.dart';
+import '../screens/person_screen.dart';
 import '../services/core/timetable_editor_controller.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import '../models/course.dart';
 import '../models/credit_mix.dart';
 import '../services/core/clash_detector.dart';
+import '../services/data/academic_calendar_service.dart';
 import '../services/data/campus_service.dart';
+import '../services/data/config_service.dart';
 import '../models/timetable.dart';
+import '../models/academic_calendar_event.dart';
 import '../models/export_options.dart';
 import '../models/timetable_display.dart';
 import '../services/ui/responsive_service.dart';
+import '../utils/calendar_period.dart';
 import '../utils/datetime_utils.dart';
 import 'timetable/course_palette.dart';
 import 'common/tabulr_mark.dart';
@@ -19,6 +28,8 @@ import 'common/app_menu_choice.dart';
 import 'common/app_notice.dart';
 import 'week_print.dart';
 import 'course_exam_actions.dart';
+import 'common/tabulr_surface.dart';
+import 'timetable/schedule_rows.dart' show sectionLabel;
 import 'timetable/timetable_agenda.dart';
 import 'timetable/timetable_day_view.dart';
 import 'timetable/timetable_blocks.dart';
@@ -33,11 +44,16 @@ import '../utils/design_constants.dart';
 import '../models/app_theme.dart';
 
 part 'timetable_export.dart';
+part 'class_details.dart';
+part 'timetable_toolbar.dart';
 
 class TimetableWidget extends StatefulWidget {
   final List<TimetableSlot> timetableSlots;
   final List<String> incompleteSelectionWarnings;
   final Function(String courseCode, String sectionId)? onRemoveSection;
+
+  /// Takes off the lecture, lab and tutorial together.
+  final void Function(String courseCode)? onRemoveCourse;
   final TimetableSize size;
   final Function(TimetableSize)? onSizeChanged;
 
@@ -54,6 +70,9 @@ class TimetableWidget extends StatefulWidget {
   final bool readOnly;
   final GlobalKey? tableKey;
   final VoidCallback? onAutoLoadCDCs;
+
+  /// Takes every course off the week.
+  final VoidCallback? onClear;
   final ExportOptions? exportOptions;
   final List<Course>? availableCourses;
   final String? campusCode;
@@ -85,6 +104,7 @@ class TimetableWidget extends StatefulWidget {
     required this.timetableSlots,
     this.incompleteSelectionWarnings = const [],
     this.onRemoveSection,
+    this.onRemoveCourse,
     this.size = TimetableSize.medium,
     this.onSizeChanged,
     this.creditBasis,
@@ -95,6 +115,7 @@ class TimetableWidget extends StatefulWidget {
     this.readOnly = false,
     this.tableKey,
     this.onAutoLoadCDCs,
+    this.onClear,
     this.exportOptions,
     this.availableCourses,
     this.campusCode,
@@ -111,7 +132,11 @@ class TimetableWidget extends StatefulWidget {
     this.currentCredits,
     this.onBypassChanged,
     this.fadedSections = const {},
+    this.changed = const {},
+    this.formerly,
+    this.roomFor = const [],
     this.comparisonPalette,
+    this.followsToday = false,
     this.clashSpot,
     this.keys,
   });
@@ -122,8 +147,18 @@ class TimetableWidget extends StatefulWidget {
   /// The clash to show; each new value scrolls to it.
   final ValueListenable<ClashSpot?>? clashSpot;
 
+  /// Shows today's current and next class. Only for a timetable of this
+  /// semester, being used.
+  final bool followsToday;
+
   /// "code-section" keys drawn faintly on the grid.
   final Set<String> fadedSections;
+
+  /// See [TimetableGrid.changed], [TimetableGrid.formerly] and
+  /// [TimetableGrid.roomFor].
+  final Set<String> changed;
+  final (String, List<TimetableSlot>)? formerly;
+  final List<TimetableSlot> roomFor;
   final CoursePalette? comparisonPalette;
 
   /// In the order they are listed. Days as rows need twelve columns, which no
@@ -163,6 +198,40 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     super.initState();
     if (widget.size != TimetableSize.fit) _lastFixedSize = widget.size;
     widget.keys?.addListener(_onKey);
+    _loadCalendar();
+  }
+
+  /// Null until read: until then, nothing is said to be on now.
+  List<AcademicCalendarEvent>? _calendar;
+  bool _askedCalendar = false;
+
+  Future<void> _loadCalendar() async {
+    if (!widget.followsToday || _askedCalendar) return;
+    _askedCalendar = true;
+    final events = await AcademicCalendarService().load();
+    if (mounted) setState(() => _calendar = events);
+  }
+
+  /// By the same rule as the calendar page.
+  bool _hasClassOn(DateTime day) {
+    final events = _calendar;
+    final config = ConfigService();
+    if (!widget.followsToday || events == null || !config.hasSavedDates) return false;
+    final date = DateUtils.dateOnly(day);
+    return calendarPeriodForDate(
+              date,
+              midsemStart: config.midsemStart,
+              midsemEnd: config.midsemEnd,
+              endsemStart: config.endsemStart,
+              endsemEnd: config.endsemEnd,
+            ) ==
+            CalendarPeriod.classes &&
+        hasClassOn(
+          events,
+          date,
+          semesterStart: config.semesterStart,
+          semesterEnd: config.semesterEnd,
+        );
   }
 
   @override
@@ -191,7 +260,8 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     ];
     if (sameKind.any((b) => b.sectionKey == open.sectionKey)) return;
     _inspectedBlock = sameKind.firstOrNull;
-    if (_inspectedBlock != null) _lastInspected = _inspectedBlock;
+    // Null for a sheet, which has its own copy.
+    if (_inspectedBlock != null && _lastInspected != null) _lastInspected = _inspectedBlock;
   }
 
   @override
@@ -202,6 +272,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       widget.keys?.addListener(_onKey);
     }
     _followInspected();
+    _loadCalendar();
     if (widget.size != TimetableSize.fit) _lastFixedSize = widget.size;
   }
 
@@ -270,13 +341,16 @@ class _TimetableWidgetState extends State<TimetableWidget> {
         widget.onCreditBasisChanged?.call(s.first);
       },
       style: ButtonStyle(
-        visualDensity: VisualDensity.compact,
+        // As tall as the controls beside it.
+        minimumSize: WidgetStatePropertyAll(
+          Size(0, ResponsiveService.getTouchTargetSize(context)),
+        ),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: WidgetStateProperty.all(
           EdgeInsets.symmetric(horizontal: compact ? 6 : 10),
         ),
-        textStyle: WidgetStateProperty.all(
-          const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
+        textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.labelLarge),
         side: WidgetStateProperty.all(
           BorderSide(color: scheme.outline.withValues(alpha: 0.5)),
         ),
@@ -289,13 +363,19 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   /// Density, plus the "show all hours" escape hatch. Fit is listed first
   /// because seeing the whole week at once is the common request.
   Widget _buildDensityMenu(BuildContext context, {required bool compact}) {
-    const sizes = TimetableSize.values;
+    const sizes = [
+      TimetableSize.fit,
+      TimetableSize.compact,
+      TimetableSize.medium,
+      TimetableSize.large,
+      TimetableSize.extraLarge,
+    ];
 
     return PopupMenuButton<String>(
       clipBehavior: Clip.antiAlias,
       borderRadius: AppDesign.buttonBorderRadius(context),
       enabled: widget.onSizeChanged != null,
-      tooltip: 'Row density',
+      tooltip: 'Row height',
       menuPadding: const EdgeInsets.symmetric(vertical: 4),
       onSelected: (value) {
         if (value == '_all_hours') {
@@ -329,7 +409,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                     size: 16,
                   ),
                   const SizedBox(width: 10),
-                  const Text('Show full week'),
+                  const Text('Every day and hour, full size'),
                 ],
               ),
             ),
@@ -553,7 +633,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             const SizedBox(width: 7),
             Text(
               label,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
           ],
           if (trailing != null) ...[
@@ -628,53 +708,6 @@ class _TimetableWidgetState extends State<TimetableWidget> {
     TimetableLayout.day => Icons.today_outlined,
   };
 
-  Widget _buildOverflowMenu() {
-    if (widget.isForExport) return const SizedBox.shrink();
-    final hasAutoLoad = widget.onAutoLoadCDCs != null;
-    final hasStats =
-        widget.onShowStats != null && widget.timetableSlots.isNotEmpty;
-    if (!hasAutoLoad && !hasStats) {
-      return const SizedBox.shrink();
-    }
-    return PopupMenuButton<String>(
-      clipBehavior: Clip.antiAlias,
-      icon: const Icon(Icons.more_horiz_rounded),
-      tooltip: 'Timetable actions',
-      onSelected: (value) {
-        switch (value) {
-          case 'auto_load':
-            ResponsiveService.triggerLightFeedback(context);
-            widget.onAutoLoadCDCs?.call();
-            break;
-          case 'stats':
-            widget.onShowStats?.call();
-            break;
-        }
-      },
-      itemBuilder:
-          (context) => [
-            if (hasAutoLoad)
-              const PopupMenuItem(
-                value: 'auto_load',
-                child: ListTile(
-                  leading: Icon(Icons.school_outlined),
-                  title: Text('Add compulsory courses'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-            if (hasStats)
-              const PopupMenuItem(
-                value: 'stats',
-                child: ListTile(
-                  leading: Icon(Icons.insights_outlined),
-                  title: Text('Timetable stats'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-          ],
-    );
-  }
-
   List<Widget> _buildPrimaryControls({
     required bool compact,
     bool worded = true,
@@ -701,59 +734,12 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       ),
     ],
     if (!_isAgenda) _buildFitButton(context, worded: worded),
-    const SizedBox(width: 6),
     _buildLayoutMenu(context, compact: compact),
-    if (!_isAgenda) ...[
-      const SizedBox(width: 6),
-      _buildDensityMenu(context, compact: compact),
-    ],
-    if (widget.onCreditBasisChanged != null) ...[
-      const SizedBox(width: 6),
+    if (!_isAgenda) _buildDensityMenu(context, compact: compact),
+    if (widget.onCreditBasisChanged != null)
       _buildBasisToggle(context, compact: compact),
-    ],
     if (widget.onBypassChanged != null) _buildBypassMenu(context),
   ];
-
-  List<Widget> _buildDirectActions({bool iconOnly = false}) {
-    if (iconOnly) {
-      return [
-        if (widget.onAutoLoadCDCs != null)
-          IconButton(
-            onPressed: () {
-              ResponsiveService.triggerLightFeedback(context);
-              widget.onAutoLoadCDCs!();
-            },
-            icon: const Icon(Icons.school_outlined, size: 19),
-            tooltip: 'Add compulsory courses',
-            visualDensity: VisualDensity.compact,
-          ),
-        if (widget.onShowStats != null && widget.timetableSlots.isNotEmpty)
-          IconButton(
-            onPressed: widget.onShowStats,
-            icon: const Icon(Icons.insights_outlined, size: 19),
-            tooltip: 'Timetable stats',
-            visualDensity: VisualDensity.compact,
-          ),
-      ];
-    }
-    return [
-      if (widget.onAutoLoadCDCs != null)
-        TextButton.icon(
-          onPressed: () {
-            ResponsiveService.triggerLightFeedback(context);
-            widget.onAutoLoadCDCs!();
-          },
-          icon: const Icon(Icons.school_outlined, size: 17),
-          label: const Text('Add compulsory courses'),
-        ),
-      if (widget.onShowStats != null && widget.timetableSlots.isNotEmpty)
-        TextButton.icon(
-          onPressed: widget.onShowStats,
-          icon: const Icon(Icons.insights_outlined, size: 17),
-          label: const Text('Stats'),
-        ),
-    ];
-  }
 
   /// Undo, redo and the view, in words. Everything else is in the editor menu.
   Widget _buildPhoneBar(BuildContext context) => Row(
@@ -793,13 +779,13 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                       ResponsiveService.triggerSelectionFeedback(context);
                       widget.onLayoutChanged!(picked.first);
                     },
-            style: const ButtonStyle(
+            style: ButtonStyle(
               visualDensity: VisualDensity.compact,
-              padding: WidgetStatePropertyAll(
+              padding: const WidgetStatePropertyAll(
                 EdgeInsets.symmetric(horizontal: 14),
               ),
               textStyle: WidgetStatePropertyAll(
-                TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                Theme.of(context).textTheme.labelLarge,
               ),
             ),
           ),
@@ -833,8 +819,12 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             final scale = MediaQuery.textScalerOf(context).scale(1);
             final fullBreakpoint =
                 widget.onCreditBasisChanged == null ? 1160.0 : 1520.0;
+            // Measured: the actions in words fit from here, and the fit button's
+            // words too from a little wider. A 13-inch laptop has both.
             final mediumBreakpoint =
-                widget.onCreditBasisChanged == null ? 780.0 : 880.0;
+                widget.onCreditBasisChanged == null ? 670.0 : 790.0;
+            final worded = constraints.maxWidth >=
+                (mediumBreakpoint + 135) * scale.clamp(1, 1.25);
             final full =
                 !_isMobile &&
                 constraints.maxWidth >= fullBreakpoint * scale.clamp(1, 1.5);
@@ -842,32 +832,30 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                 !_isMobile &&
                 constraints.maxWidth >= mediumBreakpoint * scale.clamp(1, 1.25);
   
-            if (full) {
-              return Row(
-                children: [
-                  ..._buildPrimaryControls(compact: false),
-                  const Spacer(),
-                  ..._buildDirectActions(),
-                ],
+            if (full || medium) {
+              // Scrolls only where large text leaves it no room.
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      ..._buildPrimaryControls(compact: !full, worded: full || worded),
+                      ..._buildDirectActions(),
+                    ],
+                  ),
+                ),
               );
             }
-  
-            if (medium) {
-              return Row(
-                children: [
-                  ..._buildPrimaryControls(compact: true),
-                  const Spacer(),
-                  ..._buildDirectActions(iconOnly: true),
-                ],
-              );
-            }
-  
+
             return Row(
               children: [
                 Flexible(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
+                      spacing: 8,
                       children: _buildPrimaryControls(
                         compact: true,
                         worded: false,
@@ -896,6 +884,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       sections ?? const [],
       extraCodes: widget.timetableSlots.map((slot) => slot.courseCode),
       previous: sections == null ? _previousSwatches : const {},
+      distinct: sections == null,
     );
     if (sections == null) _previousSwatches = palette.assignments;
     return palette;
@@ -923,7 +912,6 @@ class _TimetableWidgetState extends State<TimetableWidget> {
   }
 
   Widget _buildScreenSurface(BuildContext context, CoursePalette palette) {
-    final scheme = Theme.of(context).colorScheme;
     final showInspector =
         !widget.readOnly &&
         ResponsiveService.isDesktop(context) &&
@@ -956,26 +944,22 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             AnimatedContainer(
               duration: duration,
               curve: Curves.easeOutCubic,
-              width: showInspector ? 280 : 0,
+              width: showInspector ? 296 : 0,
               onEnd: () {
                 if (_inspectedBlock == null) setState(() => _lastInspected = null);
               },
               clipBehavior: Clip.hardEdge,
-              decoration: BoxDecoration(
-                border:
-                    showInspector
-                        ? Border(
-                          left: BorderSide(
-                            color: scheme.outline.withValues(alpha: 0.14),
-                          ),
-                        )
-                        : null,
-              ),
+              decoration: const BoxDecoration(),
               child: OverflowBox(
-                alignment: Alignment.centerLeft,
-                minWidth: 280,
-                maxWidth: 280,
-                child: IgnorePointer(
+                // Beside the first hours, in line with the week.
+                alignment: Alignment.topLeft,
+                minWidth: 296,
+                maxWidth: 296,
+                // Nor by keyboard: its buttons go in the middle of a frame, and
+                // focus looking for a place then finds one already gone.
+                child: ExcludeFocus(
+                  excluding: !showInspector,
+                  child: IgnorePointer(
                   ignoring: !showInspector,
                   child: AnimatedOpacity(
                     opacity: showInspector ? 1 : 0,
@@ -983,12 +967,16 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                     child:
                         _lastInspected == null
                             ? const SizedBox.shrink()
-                            : _buildBlockDetails(
-                              _lastInspected!,
-                              onClose:
-                                  () => setState(() => _inspectedBlock = null),
+                            : Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: _buildBlockDetails(
+                                _lastInspected!,
+                                onClose:
+                                    () => setState(() => _inspectedBlock = null),
+                              ),
                             ),
                   ),
+                ),
                 ),
               ),
             ),
@@ -1013,6 +1001,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
       return TimetableDayView(
         slots: widget.timetableSlots,
         palette: palette,
+        hasClassOn: _hasClassOn,
         incompleteSelectionWarnings: widget.incompleteSelectionWarnings,
         onSlotTap: _showBlockDetail,
         onRemoveSection: widget.onRemoveSection,
@@ -1045,7 +1034,15 @@ class _TimetableWidgetState extends State<TimetableWidget> {
                 ? TimetableSize.fit
                 : widget.size,
         palette: palette,
-        showAllHours: widget.comparisonPalette != null || _showAllHours,
+        hasClassOn: _hasClassOn,
+        // Side by side, two weeks need their days in the same places.
+        opensDay:
+            ResponsiveService.isMobile(context) && widget.comparisonPalette == null,
+        showAllHours: _showAllHours,
+        openKey: _inspectedBlock?.sectionKey,
+        changed: widget.changed,
+        formerly: widget.formerly,
+        roomFor: widget.roomFor,
         visibleFields: _visibleFields,
         incompleteSelectionWarnings: widget.incompleteSelectionWarnings,
         onSlotTap: _showBlockDetail,
@@ -1082,13 +1079,23 @@ class _TimetableWidgetState extends State<TimetableWidget> {
 
   // ── Detail sheet ──────────────────────────────────────────────────────────
 
-  void _showBlockDetail(CourseBlock block) {
+  /// Asked again for the class they are showing, the details close.
+  Future<void> _showBlockDetail(CourseBlock block) async {
+    final open = _inspectedBlock;
+    if (open != null &&
+        open.sectionKey == block.sectionKey &&
+        open.day == block.day &&
+        open.startHour == block.startHour) {
+      setState(() => _inspectedBlock = null);
+      return;
+    }
     if (!widget.readOnly && ResponsiveService.isDesktop(context)) {
       setState(() => _inspectedBlock = _lastInspected = block);
       return;
     }
 
-    AppDialog.sheet<void>(
+    setState(() => _inspectedBlock = block);
+    await AppDialog.sheet<void>(
       context: context,
       // As tall as it needs, for a course with many sections.
       constraints: BoxConstraints(
@@ -1101,242 +1108,6 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             sheet: true,
           ),
     );
-  }
-
-  List<String> _meetingsFor(CourseBlock block) {
-    final meetings = <String>[];
-    for (final slot in widget.timetableSlots) {
-      if (slot.courseCode != block.slot.courseCode ||
-          slot.sectionId != block.slot.sectionId) {
-        continue;
-      }
-      final label =
-          '${getDayName(slot.day, abbreviated: true)} ${TimeSlotInfo.getHourRangeName([...slot.hours])}';
-      if (!meetings.contains(label)) meetings.add(label);
-    }
-    return meetings;
-  }
-
-  Widget _buildBlockDetails(
-    CourseBlock block, {
-    required VoidCallback onClose,
-    bool sheet = false,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final palette = _palette(context);
-    final courseColor = palette.colorFor(block.slot.courseCode);
-    final meetings = _meetingsFor(block);
-    final course = widget.availableCourses?.where((c) => c.courseCode == block.slot.courseCode).firstOrNull;
-
-    return Material(
-      color: scheme.surface,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, sheet ? 4 : 18, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: courseColor,
-                    borderRadius: AppDesign.borderRadiusXxs,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        block.slot.courseCode,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: courseColor,
-                        ),
-                      ),
-                      Text(
-                        block.slot.sectionId,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SectionPinButton(block.slot.courseCode, block.slot.sectionId),
-                IconButton(
-                  onPressed: onClose,
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  tooltip: 'Close details',
-                  visualDensity: VisualDensity.compact,
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text(
-              block.slot.courseTitle,
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 16),
-            for (final name in block.slot.instructor.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty))
-              _detailRow(Icons.person_outline, name, scheme, copy: 'Instructor'),
-            const SizedBox(height: 10),
-            _detailRow(Icons.room_outlined, roomLabel(block.slot.room), scheme,
-                copy: block.slot.room.trim().isEmpty ? null : 'Room'),
-            const SizedBox(height: 10),
-            _detailRow(Icons.schedule_outlined, meetings.join(', '), scheme),
-            for (final missing in widget.incompleteSelectionWarnings.where(
-              (w) => w.startsWith('${block.slot.courseCode} '),
-            )) ...[
-              const SizedBox(height: 12),
-              AppNotice.inline(
-                '$missing. Choose one in Courses.',
-                tone: NoticeTone.warning,
-              ),
-            ],
-            if (course != null) ..._otherSections(block, course, onClose, sheet),
-            if (course != null && widget.campusCode != null)
-              CourseExamActions(course: course, campus: widget.campusCode!),
-            if (widget.onRemoveSection != null) ...[
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    widget.onRemoveSection!(
-                      block.slot.courseCode,
-                      block.slot.sectionId,
-                    );
-                    if (mounted) setState(() => _inspectedBlock = null);
-                    if (sheet) onClose();
-                  },
-                  icon: const Icon(Icons.remove_circle_outline, size: 18),
-                  label: const Text('Remove section'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: scheme.error,
-                    side: BorderSide(
-                      color: scheme.error.withValues(alpha: 0.35),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// The course's other sections of this kind, each saying whether it fits.
-  /// Pressing one shows the new week before anything changes.
-  List<Widget> _otherSections(
-    CourseBlock block,
-    Course course,
-    VoidCallback onClose,
-    bool sheet,
-  ) {
-    final onSwitch = widget.onSwitchSection;
-    final chosen = widget.selectedSections;
-    final own =
-        course.sections
-            .where((s) => s.sectionId == block.slot.sectionId)
-            .firstOrNull;
-    if (onSwitch == null || chosen == null || own == null || widget.readOnly) {
-      return const [];
-    }
-    final others = [
-      for (final s in course.sections)
-        // Without times there is no telling whether it fits.
-        if (s.type == own.type &&
-            s.sectionId != own.sectionId &&
-            !s.isUnscheduled)
-          s,
-    ];
-    if (others.isEmpty) return const [];
-    final rest = [
-      for (final s in chosen)
-        if (s.courseCode != course.courseCode || s.section.type != own.type) s,
-    ];
-    final scheme = Theme.of(context).colorScheme;
-    final rows = [
-      for (final s in others)
-        (
-          section: s,
-          clash: {
-            for (final other in rest)
-              if (other.section.schedule.any(
-                (a) => s.schedule.any(
-                  (b) =>
-                      a.days.any(b.days.contains) &&
-                      a.hours.any(b.hours.contains),
-                ),
-              ))
-                other.courseCode,
-          },
-        ),
-    ]..sort((a, b) => a.clash.length.compareTo(b.clash.length));
-    return [
-      const SizedBox(height: 18),
-      Text('Other sections', style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 4),
-      for (final (:section, :clash) in rows)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: Text(
-            '${section.sectionId}  ·  ${TimeSlotInfo.getFormattedSchedule(section.schedule)}',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text.rich(
-            TextSpan(
-              text: section.instructor.isEmpty ? '' : '${section.instructor}  ·  ',
-              children: [
-                clash.isEmpty
-                    ? const TextSpan(text: 'Fits')
-                    : TextSpan(
-                      text: 'Clashes with ${clash.join(', ')}',
-                      style: TextStyle(color: AppDesign.danger(context)),
-                    ),
-              ],
-            ),
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-          trailing: const Icon(Icons.swap_horiz_rounded, size: 20),
-          onTap: () {
-            if (sheet) onClose();
-            onSwitch(course.courseCode, section.sectionId);
-          },
-        ),
-    ];
-  }
-
-  Widget _detailRow(IconData icon, String text, ColorScheme scheme, {String? copy}) {
-    if (text.isEmpty) return const SizedBox.shrink();
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 17, color: scheme.onSurfaceVariant),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.35,
-              color: scheme.onSurface.withValues(alpha: 0.82),
-            ),
-          ),
-        ),
-        if (copy != null) CopyFactButton(copy, text),
-      ],
-    );
+    if (mounted) setState(() => _inspectedBlock = null);
   }
 }

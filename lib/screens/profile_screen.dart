@@ -169,14 +169,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ).copyWith(helperText: 'e.g. 2023XXPSYYYYH', helperMaxLines: 2),
           ),
           const SizedBox(height: AppDesign.spacingMd),
-          AppDropdown<String>(
+          AppDropdown<String?>(
             value: _primaryBranch,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
               context,
               label: 'Primary branch',
-            ),
-            items: _branchItems(),
+            ).copyWith(floatingLabelBehavior: FloatingLabelBehavior.always),
+            items: [_none, ..._branchItems()],
             onChanged: (v) => setState(() => _primaryBranch = v),
           ),
           const SizedBox(height: AppDesign.spacingMd),
@@ -188,28 +188,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label: 'Dual degree',
             ).copyWith(floatingLabelBehavior: FloatingLabelBehavior.always),
             items: [
-              const DropdownMenuItem<String?>(value: null, child: Text('None')),
+              _none,
               ..._branchItems(),
             ],
             onChanged: (v) => setState(() => _secondaryBranch = v),
           ),
           const SizedBox(height: AppDesign.spacingMd),
-          AppDropdown<String>(
+          AppDropdown<String?>(
             value: _semester,
             isExpanded: true,
             decoration: AppDesign.inputDecoration(
               context,
               label: 'Current semester',
-            ),
-            items:
-                _semesters
-                    .map(
-                      (s) => DropdownMenuItem(
-                        value: s,
-                        child: Text('Semester $s'),
-                      ),
-                    )
-                    .toList(),
+            ).copyWith(floatingLabelBehavior: FloatingLabelBehavior.always),
+            items: [
+              _none,
+              for (final s in _semesters)
+                DropdownMenuItem(value: s, child: Text('Semester $s')),
+            ],
             onChanged: (v) => setState(() => _semester = v),
           ),
           const SizedBox(height: AppDesign.spacingMd),
@@ -241,10 +237,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  List<DropdownMenuItem<String>> _branchItems() {
+  static const _none = DropdownMenuItem<String?>(value: null, child: Text('None'));
+
+  List<DropdownMenuItem<String?>> _branchItems() {
     return _branches.map((code) {
       final name = branch_constants.branchCodeToName[code] ?? code;
-      return DropdownMenuItem<String>(
+      return DropdownMenuItem<String?>(
         value: code,
         child: Text('$code · $name', overflow: TextOverflow.ellipsis),
       );

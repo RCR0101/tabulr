@@ -1,7 +1,5 @@
-import '../widgets/timetable/course_tags.dart';
 import '../services/data/student_features.dart';
 import '../widgets/common/app_button_styles.dart';
-import '../widgets/common/app_button.dart';
 import '../widgets/availability_dialog.dart';
 import '../widgets/timetable/week_tip.dart';
 import '../utils/missing_course.dart';
@@ -48,6 +46,10 @@ import '../services/ui/responsive_service.dart';
 import '../services/ui/secure_logger.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/app_routes.dart';
+import '../services/core/elective_fit.dart';
+import '../services/core/week_options.dart';
+import '../utils/course_filters.dart';
+import '../widgets/course_filters_panel.dart';
 import '../utils/course_utils.dart';
 import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
@@ -60,6 +62,7 @@ import '../widgets/app_tools.dart';
 import '../widgets/auto_load_cdc_dialog.dart';
 import '../widgets/campus_selector_widget.dart';
 import '../widgets/clash_warnings_widget.dart';
+import '../widgets/missing_parts.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/common/app_dialog.dart';
 import '../widgets/common/scroll_cue.dart';
@@ -81,6 +84,7 @@ import '../widgets/timetable_stats_panel.dart';
 import '../widgets/timetable_widget.dart';
 import '../widgets/tutorial_service.dart';
 
+part 'editor_courses.dart';
 part 'editor_keys.dart';
 part 'editor_palette.dart';
 part 'editor_toolbar.dart';
@@ -94,12 +98,16 @@ class HomeScreen extends StatefulWidget {
   final TimetableService? timetableService;
 
   final ({String code, String id})? initialRepair;
+
+  /// A free hour to open on, showing what fits it.
+  final WeekHour? initialHour;
   final bool openRegistration;
 
   const HomeScreen({
     super.key,
     this.openRegistration = false,
     this.initialRepair,
+    this.initialHour,
     this.timetable,
     this.onUnsavedChangesChanged,
     this.timetableService,
@@ -129,6 +137,9 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
   bool get _isStandalone => widget.timetable == null;
   bool _leaving = false;
 
+  /// Registration is open over the editor.
+  bool _registering = false;
+
   final _weekKeys = WeekKeys();
   final _editorFocus = FocusNode();
   final _searchFocus = FocusNode();
@@ -149,6 +160,7 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
     HardwareKeyboard.instance.addHandler(_handleGlobalCommandPaletteKey);
     _loadAcademicRecord();
     loadElectivePools();
+    ProfileService().addListener(_onProfile);
     if (_isStandalone) {
       _loadTimetable();
       _offerSignInForSharedLink();
@@ -157,23 +169,28 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
       filteredCourses = currentTimetable!.availableCourses;
       _isLoading = false;
     }
+    _nameCourses();
     if (!_isStandalone) AppRoutes.openRegistration = _openRegistration;
-    if (widget.openRegistration && currentTimetable!.selectedSections.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _register();
-      });
-    }
-    if (!_isStandalone && widget.initialRepair == null) _offerRecovery();
-    final repair = widget.initialRepair;
-    if (repair != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) openAddSwap(replacing: true, repair: repair);
-      });
-    }
+    final asked = _openWhatWasAsked();
+    if (!_isStandalone && !asked) _offerRecovery();
     initializeUserSettings();
     // Robust auto-start (survives the cold-start auth/layout race); recovers the
     // Tools menu spotlight for users who skipped the full editor tour.
-    if (repair == null) TutorialService().autoStartEditor(context, isMounted: () => mounted);
+    if (!asked) TutorialService().autoStartEditor(context, isMounted: () => mounted);
+  }
+
+  /// For names that came after the timetable did, on a slow connection.
+  Future<void> _nameCourses() async {
+    final master = CoursesMasterService();
+    await master.loadForCampus().catchError((_) {});
+    final tt = currentTimetable;
+    if (!mounted || tt == null) return;
+    final named = master.fillMissingTitles(tt.availableCourses);
+    if (identical(named, tt.availableCourses)) return;
+    setState(() {
+      tt.availableCourses.setAll(0, named);
+      _applyFilters();
+    });
   }
 
   @override
@@ -186,10 +203,9 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
         if (widget.timetable!.id != oldWidget.timetable?.id) {
           _lastSearch = '';
           _lastFilters = const CourseFilters();
-          _includeSectionless = false;
         }
         editor.currentTimetable = widget.timetable;
-        filteredCourses = _lastFilters.apply(currentTimetable!.availableCourses, _lastSearch, _electivePools);
+        _applyFilters();
       });
     }
   }
@@ -207,6 +223,7 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
     _weekKeys.dispose();
     _editorFocus.dispose();
     _searchFocus.dispose();
+    ProfileService().removeListener(_onProfile);
     super.dispose();
   }
 
@@ -265,7 +282,7 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
             term: term.isEmpty ? null : term,
           )..cloudRevision = currentTimetable!.cloudRevision;
           weekTools.currentState?.reload();
-          filteredCourses = _lastFilters.apply(newCourses, _lastSearch, _electivePools);
+          _applyFilters();
         });
         markUnsaved(true);
         ToastService.showInfo(
@@ -440,33 +457,18 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
   // -- Shared methods --
 
   /// The student's elective pools, resolved up front because the search filter
-  /// can't await.
+  /// can't await, and the degree they are for.
   ElectivePools _electivePools = ElectivePools.empty;
+  String? _poolsFor;
+  bool _filtersOpen = false;
 
-  /// Whether to offer the elective-type chips. Reads the profile, so they
-  /// appear before the branch data.
-  bool get hasBranchForPools =>
-      (ProfileService().cached.primaryBranch ?? '').isNotEmpty;
+  /// One closure, so it can be taken off again.
+  late final VoidCallback _onProfile = loadElectivePools;
 
-  /// Loads the pools in the background. On failure they stay empty, which
-  /// filters nothing.
-  Future<void> loadElectivePools() async {
-    final profile = ProfileService().cached;
-    if (!hasBranchForPools || !_electivePools.isEmpty) return;
-    try {
-      final pools = await BranchStructureService().electivePoolsFor([
-        profile.primaryBranch,
-        profile.secondaryBranch,
-      ]);
-      if (mounted) setState(() => _electivePools = pools);
-    } catch (e) {
-      SecureLogger.warning(
-        'EDITOR',
-        'Could not resolve elective pools (filter stays open)',
-        {'error': e.toString()},
-      );
-    }
-  }
+  /// Which courses the timetable has room for, until its sections change.
+  ElectiveFit? _fit;
+  String? _fitFor;
+  final _fitting = <String, bool>{};
 
   void onSearchChanged(String query, CourseFilters filters) {
     final tt = currentTimetable;
@@ -474,30 +476,26 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
     setState(() {
       _lastSearch = query;
       _lastFilters = filters;
-      _includeSectionless = filters.includeSectionless;
-      filteredCourses = filters.apply(
-        tt.availableCourses,
-        query,
-        _electivePools,
-      );
+      _applyFilters();
     });
   }
 
-  bool _includeSectionless = false;
-
-  /// Only the courses that can be taken on this timetable's basis. Most courses
-  /// with no sections aren't running this term, so they are left out unless
-  /// asked for in the advanced filters. Projects stay.
+  /// Only the courses that can be taken on this timetable's basis. Ones with no
+  /// sections can be left out in the advanced filters. Projects stay.
   List<Course> get coursesInBasis {
-    final courses =
-        filteredCourses.where((c) => c.offersBasis(creditBasis)).toList();
-    return _includeSectionless
+    final courses = [
+      for (final c in filteredCourses)
+        if (c.offersBasis(creditBasis) && (!_lastFilters.fitsWeek || _fitsWeek(c))) c,
+    ];
+    return _lastFilters.includeSectionless
         ? courses
         : CourseUtils.filterOutSectionless(courses);
   }
 
-  /// Bumped to rebuild the filters after they are cleared from outside.
-  int _filtersReset = 0;
+  /// For a course list with nothing in it. Courses already chosen settle how
+  /// the week is counted, so only an empty one can change.
+  void Function(CreditBasis)? get _recount =>
+      currentTimetable?.selectedSections.isEmpty ?? false ? setCreditBasis : null;
 
   WhenNoCourses? _whyNoCourses(VoidCallback? onPanelChanged) {
     final tt = currentTimetable;
@@ -508,41 +506,23 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
       running: tt.availableCourses,
       basis: creditBasis,
       pools: _electivePools,
+      fits: _fitsWeek,
       show: (filters) {
-        _filtersReset++;
         onSearchChanged(_lastSearch, filters);
         onPanelChanged?.call();
       },
+      count: _recount == null ? null : (basis) { _recount!(basis); onPanelChanged?.call(); },
     );
   }
 
   /// Drops every course counted in [basis] — the escape hatch from a timetable
   /// holding both units and credit hours.
-  Future<void> removeAllInBasis(CreditBasis basis) async {
-    final tt = currentTimetable;
-    if (tt == null) return;
+  void removeAllInBasis(CreditBasis basis) {
     final codes = creditMix.coursesFor(basis).toSet();
     if (codes.isEmpty) return;
-
-    final navigator = Navigator.of(context);
-    final confirmed = await AppDialog.adaptive<bool>(
-      context: context,
-      title: 'Remove ${codes.length == 1 ? 'course' : 'courses'}?',
-      subtitle: 'This clears every section counted in ${basis.label} from this timetable.',
-      content: CourseTags(codes, label: 'Courses'),
-      actions: [
-        AppButton(label: 'Cancel', variant: AppButtonVariant.ghost, onTap: () => navigator.pop(false)),
-        AppButton(label: 'Remove', variant: AppButtonVariant.danger, onTap: () => navigator.pop(true)),
-      ],
-    );
-    if (!mounted || confirmed != true) return;
-
-    editor.edit('Remove all ${basis.label} courses', (tt) {
-      tt.selectedSections.removeWhere((s) => codes.contains(s.courseCode));
-      tt.clashWarnings.clear();
-    });
-    ToastService.showSuccess(
+    _clear(
       'Removed ${codes.length} ${basis.label} course${codes.length == 1 ? '' : 's'}',
+      (tt) => tt.selectedSections.removeWhere((s) => codes.contains(s.courseCode)),
     );
   }
 
@@ -583,33 +563,18 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
     }
   }
 
-  Future<void> clearTimetable() async {
-    final tt = currentTimetable;
-    if (tt == null) return;
+  /// At once: Undo brings it all back.
+  void clearTimetable() => _clear('Timetable cleared', (tt) => tt.selectedSections.clear());
 
-    final confirmed = await AppDialog.confirm(
-      context: context,
-      title: 'Clear timetable',
-      message:
-          'Are you sure you want to remove all selected courses from your timetable?',
-      confirmLabel: 'Clear All',
-      isDangerous: true,
-    );
-
-    if (!mounted) return;
-
-    if (confirmed) {
-      try {
-        editor.edit('Clear timetable', (tt) {
-          tt.selectedSections.clear();
-          tt.clashWarnings.clear();
-        });
-
-        ToastService.showSuccess('Timetable cleared');
-      } catch (e) {
-        showErrorDialog('Error clearing timetable: $e');
-      }
-    }
+  void _clear(String done, void Function(Timetable tt) change) {
+    editor.edit(done, (tt) {
+      change(tt);
+      tt.clashWarnings
+        ..clear()
+        ..addAll(ClashDetector.detectClashes(tt.selectedSections, tt.availableCourses));
+    });
+    ToastService.showSuccess(done,
+        actionLabel: 'Undo', onAction: editor.undoFrom(editor.selectionRevision.value));
   }
 
   void showErrorDialog(String message) {
@@ -706,22 +671,13 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
           initialRepair: repair,
           registration: registration,
           timetable: tt,
-          // Not coursesInBasis: a filter left on in the editor would hide
-          // courses here with nothing on screen saying so.
-          courses: [
-            for (final c in tt.availableCourses)
-              if (c.offersBasis(creditBasis)) c,
-          ],
+          onCount: setCreditBasis,
           record: _academicRecord,
           allowSectionClash: () => allowSectionClash,
           avoid: editor.avoidHours.value,
           onReplace: (sections) {
             if (!identical(tt, currentTimetable)) {
               ToastService.showError('The timetable changed. Reopen Replace to review it.');
-              return false;
-            }
-            if (!registration.allows(sections)) {
-              ToastService.showInfo('Review locked or full sections in Registration mode.');
               return false;
             }
             return sectionShuffle(sections);
@@ -818,95 +774,6 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
     );
   }
 
-  /// The credit-vs-credit-hours notice for this timetable. Same widget the
-  /// generator shows, so the two places the choice is made explain it once.
-  Widget _buildCreditBasisNotice() {
-    final tt = currentTimetable!;
-    return CreditBasisNotice(
-      noticeId: tt.id,
-      courses: tt.availableCourses,
-      toggleHint:
-          ResponsiveService.isDesktop(context)
-              ? 'Set it with the Units / Credit hours toggle above the timetable'
-              : 'Set it under Rules in the editor menu',
-    );
-  }
-
-  Widget buildCoursesPanel({VoidCallback? onPanelChanged}) {
-    final tt = currentTimetable!;
-    final scheme = Theme.of(context).colorScheme;
-    return PageStorage(bucket: _courseScroll, child: KeyedSubtree(
-      key: PageStorageKey('course-panel-${tt.campus.code}-${tt.id}'),
-      child: Material(
-      color: scheme.surface,
-      child: LayoutBuilder(builder: (context, panel) => Column(
-        children: [
-          // Open filters are taller than the panel, so they scroll and leave room for the courses.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: panel.maxHeight * 0.5),
-            child: ScrollCue(
-              storageKey: const PageStorageKey('course-filters'),
-              child: Column(children: [
-                _buildCreditBasisNotice(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                  child: KeyedSubtree(key: TutorialKeys.courseSearch, child: SearchFilterWidget(
-                    key: ValueKey(_filtersReset),
-                    searchFocus: _searchFocus,
-                    initialQuery: _lastSearch,
-                    initialFilters: _lastFilters,
-                    onSearchChanged: (query, filters) {
-                      onSearchChanged(query, filters);
-                      onPanelChanged?.call();
-                    },
-                    hasBranch: hasBranchForPools,
-                  )),
-                ),
-              ]),
-            ),
-          ),
-          Expanded(
-            child: ValueListenableBuilder(
-              valueListenable: editor.avoidHours,
-              builder: (context, avoid, _) => CoursesTabWidget(
-              avoid: avoid,
-              courses: coursesInBasis,
-              whenEmpty: _whyNoCourses(onPanelChanged),
-              allCourses: tt.availableCourses,
-              selectedSections: tt.selectedSections,
-              record: _academicRecord,
-              projectCount: tt.projectCount,
-              allowSectionClash: allowSectionClash,
-              creditBasis: creditBasis,
-              onRemoveBasis: (basis) async {
-                await removeAllInBasis(basis);
-                onPanelChanged?.call();
-              },
-              onTrimToFit:
-                  AppTools.of(AppTool.trimTimetable).isReachable
-                      ? () => openTool(AppTool.trimTimetable)
-                      : null,
-              onProjectCountChanged: (count) {
-                tt.projectCount = count;
-                markUnsaved(true);
-                onPanelChanged?.call();
-              },
-              onSectionToggle: (courseCode, sectionId, isSelected) {
-                if (isSelected) {
-                  removeSection(courseCode, sectionId);
-                } else {
-                  addSection(courseCode, sectionId);
-                }
-                onPanelChanged?.call();
-              },
-            )),
-          ),
-          if (ResponsiveService.isDesktop(context)) BuildActionsBar(onAddSwap: openAddSwap, onGenerate: openGenerator),
-        ],
-      )),
-    )));
-  }
-
   final weekTools = GlobalKey<WeekToolsState>();
   Widget buildTimetablePanel() {
     final tt = currentTimetable!;
@@ -931,6 +798,12 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
                 onShow: _showClash,
               ),
             ),
+          if (TimetableService.missingParts(tt.selectedSections, tt.availableCourses)
+              case final parts when parts.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.fromLTRB(isMobile ? 8 : 12, 8, isMobile ? 8 : 12, 0),
+              child: MissingPartsBar(parts: parts, onPick: () => _pickMissing(parts)),
+            ),
           Expanded(
             child: Stack(
               children: [
@@ -947,8 +820,10 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
                       tt.availableCourses,
                     ),
                 onRemoveSection: _removeWithUndo,
+                onRemoveCourse: _removeCourse,
                 size: userSettingsService.getTimetableSize(tt.id),
                 onAutoLoadCDCs: autoLoadCDCs,
+                onClear: clearTimetable,
                 onSizeChanged: (newSize) {
                   userSettingsService.updateTimetableSettings(
                     tt.id,
@@ -977,6 +852,7 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
                 onRedo: isMobile ? redo : null,
                 canUndo: isMobile && undoRedoService.canUndo,
                 canRedo: isMobile && undoRedoService.canRedo,
+                followsToday: !ConfigService().isPastTerm(tt.term),
                 clashSpot: _clashSpot,
                 keys: _weekKeys,
                 onShowStats: () => _showStatsSheet(context),
@@ -1242,15 +1118,14 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
     if (importedTimetable == null || !mounted) return;
     try {
 
-      final shouldReplace = await AppDialog.confirm(
+      // As another timetable, with nothing unsaved here, nothing is at stake.
+      final shouldReplace = !_isStandalone && !hasUnsavedChanges || await AppDialog.confirm(
         context: context,
         title: 'Import timetable',
         message: [
           _isStandalone
               ? 'Open "${importedTimetable.name}"? It replaces the one you are editing.'
-              : hasUnsavedChanges
-              ? 'Open "${importedTimetable.name}" as another timetable? Changes you have not saved here are lost.'
-              : 'Open "${importedTimetable.name}" as another timetable? This one stays as it is.',
+              : 'Open "${importedTimetable.name}" as another timetable? Changes you have not saved here are lost.',
           'Campus: ${importedTimetable.campus.displayName}\n'
               'Sections: ${importedTimetable.selectedSections.length}',
         ].join('\n\n'),
@@ -1280,8 +1155,8 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
           ToastService.showSuccess('Timetable "${importedTimetable.name}" imported');
           return;
         }
-        filteredCourses = _lastFilters.apply(updatedImportedTimetable.availableCourses, _lastSearch, _electivePools);
         editor.currentTimetable = updatedImportedTimetable;
+        _applyFilters();
         // Those steps belong to the timetable this one replaced.
         undoRedoService.clear();
         markUnsaved(false);
