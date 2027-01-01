@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/app_constants.dart';
+import '../services/ui/secure_logger.dart';
 import '../services/data/admin_service.dart';
 import '../services/data/auth_service.dart';
 import '../services/data/config_service.dart';
@@ -148,7 +149,11 @@ abstract final class ConnectAi {
       )) {
         return;
       }
-    } catch (_) {}
+    } catch (e) {
+      SecureLogger.warning('ASSISTANT', 'Could not open the link', {
+        'error': e.toString(),
+      });
+    }
     ToastService.showError(
       web
           ? 'Could not open ${url.host}'

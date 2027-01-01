@@ -183,7 +183,11 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
   /// For names that came after the timetable did, on a slow connection.
   Future<void> _nameCourses() async {
     final master = CoursesMasterService();
-    await master.loadForCampus().catchError((_) {});
+    await master.loadForCampus().catchError((Object e) {
+      SecureLogger.warning('EDITOR', 'Course names unavailable', {
+        'error': e.toString(),
+      });
+    });
     final tt = currentTimetable;
     if (!mounted || tt == null) return;
     final named = master.fillMissingTitles(tt.availableCourses);

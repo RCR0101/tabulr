@@ -15,7 +15,7 @@ class CourseGuideService {
   Future<Map<String, List<CourseGuideSlot>>> _buildSlots(
     Map<String, List<String>> semesters,
   ) async {
-    await _masterService.loadForCampus().catchError((_) {});
+    await _masterService.ready();
     final result = <String, List<CourseGuideSlot>>{};
 
     final sortedKeys = semesters.keys.toList()..sort();

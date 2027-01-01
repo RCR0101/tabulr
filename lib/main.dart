@@ -339,7 +339,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
     await Future.wait([
       // It counts as loaded even when only the saved copy could be read.
       ConfigService().loadSemesterDates(force: true),
-      CoursesMasterService().loadForCampus().catchError((_) {}),
+      CoursesMasterService().ready(),
       _syncThemeFromFirestore(),
       ProfileService().load(),
     ]);

@@ -283,7 +283,11 @@ class CalendarController extends ChangeNotifier {
       if (_disposed || selected?.campus.code != campus) return;
       academicEvents = found;
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      SecureLogger.warning('CALENDAR', 'Academic dates unavailable', {
+        'error': e.toString(),
+      });
+    }
   }
 
   // -- Changing it --

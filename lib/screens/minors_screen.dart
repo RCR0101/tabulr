@@ -5,6 +5,7 @@ import '../models/course.dart';
 import '../models/minor_progress.dart';
 import '../models/minor_programme.dart';
 import '../models/timetable_selection_link.dart';
+import '../services/ui/secure_logger.dart';
 import '../services/data/academic_record_service.dart';
 import '../services/data/cgpa_service.dart';
 import '../services/data/minor_service.dart';
@@ -158,7 +159,12 @@ class _MinorsScreenState extends State<MinorsScreen> {
         profile.secondaryBranch,
       ]);
       codes = found.isEmpty ? null : found;
-    } catch (_) {} // The page says the limit is unchecked.
+    } catch (e) {
+      // The page says the limit is unchecked.
+      SecureLogger.warning('MINORS', 'Compulsory courses unavailable', {
+        'error': e.toString(),
+      });
+    }
     _land(() => _degreeCodes = codes);
   }
 
@@ -177,7 +183,12 @@ class _MinorsScreenState extends State<MinorsScreen> {
             AcademicRecord.normalizeCode(c.courseCode),
         },
       );
-    } catch (_) {} // Only a label on each course.
+    } catch (e) {
+      // Only a label on each course.
+      SecureLogger.warning('MINORS', 'Running courses unavailable', {
+        'error': e.toString(),
+      });
+    }
   }
 
   @override

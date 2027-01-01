@@ -219,7 +219,7 @@ class _ExamSeatingScreenState extends State<ExamSeatingScreen> with WatchStudent
       return;
     }
     // Titles resolve from the catalogue on read; make sure it's there.
-    await CoursesMasterService().loadForCampus().catchError((_) {});
+    await CoursesMasterService().ready();
 
     final profile = await ProfileService().load();
 

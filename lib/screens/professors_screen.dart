@@ -192,7 +192,7 @@ class _ProfessorsScreenState extends State<ProfessorsScreen> {
       _directory.loadProfessors(),
       _history.load(),
       // Course names; without them people are still listed, by code.
-      CoursesMasterService().loadForCampus().catchError((_) {}),
+      CoursesMasterService().ready(),
     ]);
     _onData();
   }
