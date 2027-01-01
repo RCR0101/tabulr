@@ -19,10 +19,14 @@ class AddEventDialog extends StatefulWidget {
   /// Hour 1 is 8 AM. Null starts at the day's first free hour from 9.
   final int? initialHour;
 
+  /// The event to change, or null to add one.
+  final CalendarEvent? editing;
+
   const AddEventDialog({super.key,
     required this.professorService,
     required this.initialDay,
     this.initialHour,
+    this.editing,
     this.selectedTimetable,
     required this.existingEvents,
   });
@@ -32,16 +36,17 @@ class AddEventDialog extends StatefulWidget {
 }
 
 class _AddEventDialogState extends State<AddEventDialog> {
-  String _eventType = 'custom'; // 'custom' or 'prof_meeting'
-  final _titleController = TextEditingController();
-  final _descController = TextEditingController();
-  final _profSearchController = TextEditingController();
+  // 'custom' or 'prof_meeting'
+  late String _eventType = widget.editing?.type ?? 'custom';
+  late final _titleController = TextEditingController(text: widget.editing?.title);
+  late final _descController = TextEditingController(text: widget.editing?.description);
+  late final _profSearchController = TextEditingController(text: widget.editing?.professorName);
 
   late DayOfWeek _selectedDay = widget.initialDay;
-  late TimeOfDay _startTime =
-      TimeOfDay(hour: (widget.initialHour ?? _firstFreeHour()) + 7, minute: 0);
-  late TimeOfDay _endTime =
-      TimeOfDay(hour: _startTime.hour + 1, minute: 0);
+  late TimeOfDay _startTime = widget.editing?.startTime ??
+      TimeOfDay(hour: (widget.editing?.hour ?? widget.initialHour ?? _firstFreeHour()) + 7, minute: 0);
+  late TimeOfDay _endTime = widget.editing?.endTime ??
+      TimeOfDay(hour: _startTime.hour + (widget.editing?.durationHours ?? 1), minute: 0);
 
   int _firstFreeHour() {
     final taken = {
@@ -54,7 +59,11 @@ class _AddEventDialogState extends State<AddEventDialog> {
     return [for (var h = 2; h <= 12; h++) h].where((h) => !taken.contains(h)).firstOrNull ?? 2;
   }
 
-  Professor? _selectedProfessor;
+  late Professor? _selectedProfessor = widget.editing?.professorId == null
+      ? null
+      : widget.professorService.cachedProfessors
+          .where((p) => p.id == widget.editing!.professorId)
+          .firstOrNull;
   List<Professor> _profResults = [];
 
   @override
@@ -138,7 +147,7 @@ class _AddEventDialogState extends State<AddEventDialog> {
     final clashMsg = _clashReason();
 
     return AppDialogFrame(
-      title: 'Add an event',
+      title: widget.editing == null ? 'Add an event' : 'Edit this event',
       subtitle: 'Repeats every week on your calendar',
       icon: Icons.event_available_outlined,
       content: Column(
@@ -358,7 +367,7 @@ class _AddEventDialogState extends State<AddEventDialog> {
           onTap: () => Navigator.pop(context),
         ),
         AppButton(
-          label: 'Add',
+          label: widget.editing == null ? 'Add' : 'Save',
           onTap:
               _titleController.text.trim().isEmpty ||
                       (_endTime.hour * 60 + _endTime.minute <=
@@ -368,15 +377,15 @@ class _AddEventDialogState extends State<AddEventDialog> {
                     final startSlot = timeToSlotHour(_startTime);
                     final span = slotSpanFromTimes(_startTime, _endTime);
                     final event = CalendarEvent(
-                      id: DateTime.now().millisecondsSinceEpoch.toString(),
+                      id: widget.editing?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
                       title: _titleController.text.trim(),
                       description:
                           _descController.text.trim().isNotEmpty
                               ? _descController.text.trim()
                               : null,
                       type: _eventType,
-                      professorId: _selectedProfessor?.id,
-                      professorName: _selectedProfessor?.name,
+                      professorId: _selectedProfessor?.id ?? widget.editing?.professorId,
+                      professorName: _selectedProfessor?.name ?? widget.editing?.professorName,
                       day: _selectedDay,
                       hour: startSlot.clamp(1, 12),
                       durationHours: span,

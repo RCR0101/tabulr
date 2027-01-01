@@ -216,6 +216,26 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
 
   // --- Custom event management ---
 
+  Future<void> _editEvent(CalendarEvent event) async {
+    final changed = await AppDialog.open<CalendarEvent>(
+      context: context,
+      builder: (_) => AddEventDialog(
+        professorService: _professorService,
+        initialDay: event.day,
+        editing: event,
+        selectedTimetable: _calendar.selected,
+        existingEvents: [
+          for (final e in _calendar.events)
+            if (e.id != event.id) e,
+        ],
+      ),
+    );
+    if (changed == null) return;
+    _calendar
+      ..deleteEvent(event)
+      ..addEvent(changed);
+  }
+
   Future<void> _addEvent({int? hour}) async {
     // Search actions offers this even while the page has nothing to add to.
     if (!_calendar.canEdit) {
@@ -249,7 +269,11 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
 
   void _deleteEvent(CalendarEvent event) {
     _calendar.deleteEvent(event);
-    ToastService.showSuccess('Event removed');
+    ToastService.showSuccess(
+      'Event removed',
+      actionLabel: 'Undo',
+      onAction: () => _calendar.addEvent(event),
+    );
   }
 
   void _cancelAllWeek(CalendarItem item) => switch (item) {
@@ -1029,7 +1053,13 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     );
   }
 
-  List<Widget> _slotActions(CalendarItem item) => [
+  List<Widget> _slotActions(CalendarItem item) => switch (item.type) {
+    // On one date: there is nothing to cancel.
+    CalendarItemType.announcement || CalendarItemType.academic => const [],
+    _ => _weeklyActions(item),
+  };
+
+  List<Widget> _weeklyActions(CalendarItem item) => [
     if (item.scrapped)
       AppDialogOption(
         icon: Icons.restore_rounded,
@@ -1048,7 +1078,8 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
           _calendar.cancelSlot(item.slotKey);
         },
       ),
-      AppDialogOption(
+      // An event is on one day a week, so this would do the same.
+      if (item.type == CalendarItemType.classSlot) AppDialogOption(
         icon: Icons.event_busy_rounded,
         title: 'Cancel for the week',
         onTap: () {
@@ -1057,7 +1088,15 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
         },
       ),
     ],
-    if (item.type == CalendarItemType.customEvent && item.event != null)
+    if (item.type == CalendarItemType.customEvent && item.event != null) ...[
+      AppDialogOption(
+        icon: Icons.edit_outlined,
+        title: 'Edit this event',
+        onTap: () {
+          Navigator.pop(context);
+          _editEvent(item.event!);
+        },
+      ),
       AppDialogOption(
         icon: Icons.delete_outline_rounded,
         color: Theme.of(context).colorScheme.error,
@@ -1067,6 +1106,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
           _deleteEvent(item.event!);
         },
       ),
+    ],
   ];
 
   void _showItemDetail(BuildContext context, CalendarItem item) {

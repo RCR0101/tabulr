@@ -1,3 +1,4 @@
+import '../../models/calendar_event.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/app_constants.dart';
@@ -141,7 +142,14 @@ class CalendarDayItems {
           CalendarItem(
             type: CalendarItemType.announcement,
             title: ann.title,
-            subtitle: ann.courseCode,
+            subtitle: [
+              ann.courseCode,
+              if (ann.startTime case final from?)
+                [
+                  CalendarEvent.formatTime(from),
+                  if (ann.endTime case final to?) CalendarEvent.formatTime(to),
+                ].join(' – '),
+            ].join(' · '),
             hour: ann.startTime?.hour ?? 0,
             color: announcementColor,
             announcement: ann,

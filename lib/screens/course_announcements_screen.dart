@@ -1181,7 +1181,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
       _ => (
         Icons.help_outline,
         theme.colorScheme.onSurfaceVariant,
-        a.isStale
+        a.isStale && a.eventDate.isAfter(DateTime.now())
             ? 'Nobody has confirmed this, and it is coming up soon'
             : a.confirmCount + a.denyCount > 0
             ? 'Not settled yet: $split'

@@ -132,8 +132,21 @@ class _CalendarDayListState extends State<CalendarDayList> {
     final minute = isToday ? now.hour * 60 + now.minute : -1;
     final items = _sorted(widget.date);
     final on = [for (final i in items) if (!i.scrapped) i];
-    final next =
+    final first =
         isToday ? on.where((i) => _end(i) > minute).firstOrNull : null;
+    // An exam is what to be at, whatever else was put over it.
+    final next =
+        first == null
+            ? null
+            : on
+                    .where(
+                      (i) =>
+                          i.type == CalendarItemType.exam &&
+                          _end(i) > minute &&
+                          _start(i) < _end(first),
+                    )
+                    .firstOrNull ??
+                first;
     final day = calendarDayForIndex(widget.date.weekday - 1);
 
     final rows = <Widget>[];
