@@ -2,6 +2,7 @@ import 'dart:async' show scheduleMicrotask;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture, kIsWeb;
+import 'package:flutter/services.dart' show SystemNavigator;
 
 import '../widgets/app_destinations.dart';
 import '../widgets/app_shell.dart';
@@ -234,12 +235,32 @@ abstract final class AppRoutes {
     scheduleMicrotask(() {
       _refreshScheduled = false;
       _delegate?.refresh();
+      _guardFirstPage();
     });
+  }
+
+  static Uri? _openedOn;
+  static bool _guarded = false;
+
+  /// On the page the site was opened on, Back has nowhere to go but away. So
+  /// anything opened over it gets a step of its own for Back to close.
+  static void _guardFirstPage() {
+    if (!kIsWeb) return;
+    final uri = currentUri;
+    _openedOn ??= uri;
+    if (_guarded ||
+        uri != _openedOn ||
+        navigatorKey.currentState?.canPop() != true) {
+      return;
+    }
+    _guarded = true;
+    SystemNavigator.routeInformationUpdated(uri: uri);
   }
 
   /// Makes the app match [uri] after a back or forward press. Must not write
   /// the URL back.
   static Future<void> applyUrl(Uri uri) async {
+    if (uri == _openedOn) _guarded = false;
     final navigator = navigatorKey.currentState;
     final page = pageIn(uri);
     final deep = AppShell.isMounted ? _deepPathIn(uri) : null;
@@ -270,9 +291,10 @@ abstract final class AppRoutes {
       // alone.
       if (history.isShowingPage) {
         navigator.pop();
-      } else if (!await navigator.maybePop()) {
-        // maybePop, so the unsaved-changes prompt can refuse. If it does, put
-        // the address bar back.
+      } else {
+        // maybePop, so the unsaved-changes prompt can refuse, or a page can
+        // step back within itself. Either way the address bar is put back.
+        await navigator.maybePop();
         refresh();
       }
       return;

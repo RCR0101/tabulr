@@ -241,10 +241,16 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
               ],
             ));
           }
-          return IndexedStack(
-            index: _preview ? 1 : 0,
-            sizing: StackFit.expand,
-            children: [_buildCourses(), if (_preview) _buildWeek()],
+          return PopScope(
+            canPop: !_preview,
+            onPopInvokedWithResult: (left, _) {
+              if (!left) setState(() => _preview = false);
+            },
+            child: IndexedStack(
+              index: _preview ? 1 : 0,
+              sizing: StackFit.expand,
+              children: [_buildCourses(), if (_preview) _buildWeek()],
+            ),
           );
         },
       );
