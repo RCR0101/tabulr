@@ -34,8 +34,19 @@ void main() {
       expect(labels.toSet().length, labels.length);
     });
 
-    test('the editor menu holds only timetable-bound tools', () {
+    test('a guest is only offered what opens without an account', () {
       expect(AppTools.editorMenu.map((i) => i.tool), [
+        AppTool.sampleTimetables,
+        AppTool.trimTimetable,
+        AppTool.electives,
+      ]);
+    });
+
+    test('the editor menu holds only timetable-bound tools', () {
+      expect([
+        for (final i in AppTools.all)
+          if (i.inEditorMenu) i.tool,
+      ], [
         // First: a student with nothing on the grid yet gets a whole
         // timetable from it in one tap.
         AppTool.sampleTimetables,

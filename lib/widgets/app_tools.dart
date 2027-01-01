@@ -120,6 +120,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.calendar_view_week,
       label: 'Sample Timetables',
+      signedInOnly: false,
       description: 'Ready-made timetables for your branch and semester',
       inEditorMenu: true,
       segment: 'sample-timetables',
@@ -138,6 +139,7 @@ abstract final class AppTools {
       tool: tool,
       icon: Icons.content_cut,
       label: 'Trim to Fit',
+      signedInOnly: false,
       description: 'Picked too many courses? See which to drop',
       inEditorMenu: true,
       build:
@@ -283,7 +285,7 @@ abstract final class AppTools {
 
   static List<AppToolInfo> get editorMenu => [
     for (final info in all)
-      if (info.inEditorMenu) info,
+      if (info.inEditorMenu && info.isReachable) info,
   ];
 
   /// Pages that became part of another. Shared links must keep working.
