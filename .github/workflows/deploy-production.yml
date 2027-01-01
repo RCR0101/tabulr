@@ -92,9 +92,11 @@ jobs:
       # On a second try that is the build itself, so the older copy is kept.
       - name: Keep the current version
         if: steps.live.outputs.same != 'true'
+        # The channel expires after a week and then refuses releases, so it is made afresh.
         run: |
-          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" \
-            firebase hosting:clone timetable-maker-3c8e0:live timetable-maker-3c8e0:previous --project timetable-maker-3c8e0
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json"
+          firebase hosting:channel:delete previous --force --project timetable-maker-3c8e0 || true
+          firebase hosting:clone timetable-maker-3c8e0:live timetable-maker-3c8e0:previous --project timetable-maker-3c8e0
 
       - name: Deploy
         id: deploy
