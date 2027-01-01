@@ -3,6 +3,7 @@ import '../../models/academic_record.dart';
 import '../../models/cgpa_data.dart';
 import '../../utils/course_code.dart';
 import 'degree_auditor.dart';
+import '../../models/audit_group.dart';
 
 /// One semester row. An unfilled core has no transcript entry, and a
 /// non-core or earlier attempt has no requirement to plan.
@@ -24,11 +25,17 @@ class AuditCourse {
             course.grade != GradeConstants.failingGrade);
   }
 
-  bool matches(CoreStatus? filter) => switch (filter) {
-    null => true,
-    CoreStatus.cleared => cleared,
-    CoreStatus.failed || CoreStatus.pending => core?.status == filter,
-  };
+  /// The one filter it is under, so that the filters add up to all of them.
+  AuditGroup get group => cleared
+      ? AuditGroup.cleared
+      : switch (core?.status) {
+          CoreStatus.failed => AuditGroup.retake,
+          CoreStatus.pending => AuditGroup.todo,
+          _ =>
+            (entry?.grade ?? '').isEmpty
+                ? AuditGroup.todo
+                : AuditGroup.notPassed,
+        };
 }
 
 /// Place courses in the semesters in which they were actually taken. Only

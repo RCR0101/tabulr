@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timetable_maker/models/audit_group.dart';
 import 'package:timetable_maker/models/academic_record.dart';
 import 'package:timetable_maker/models/cdc_slot.dart';
 import 'package:timetable_maker/models/cgpa_data.dart';
@@ -95,6 +96,24 @@ void main() {
     expect(courses.where((course) => course.category != null), isEmpty);
   });
 
+  test('an NC earns no units, in a core course or an elective', () {
+    final failed = AcademicRecord.fromData(CGPAData(semesters: {
+      '2-1': SemesterData(semesterName: '2-1', courses: [
+        for (final code in ['CS F211', 'CS F320', 'HSS F222', 'ECON F311'])
+          course(code, '', 'NC'),
+      ]),
+    }));
+    final none = DegreeAuditor.audit(
+      cdcsBySemester: {'2-1': CdcSlot.parseAll(['CS F211'])},
+      record: failed,
+      dels: ['CS F320'],
+      huels: ['HSS F222'],
+    );
+    expect(none.cleared, 0);
+    expect(none.delUnitsCleared + none.huelUnitsCleared + none.opelUnitsCleared, 0);
+    expect(failed.semesters['2-1']!.totalCredits, 0);
+  });
+
   test('a pending core already on the transcript is listed once', () {
     final pending = DegreeAuditor.audit(
       cdcsBySemester: {
@@ -105,10 +124,19 @@ void main() {
     final terms = auditSemesters(pending, record);
     expect(terms.containsKey('3-2'), isFalse);
     final row = terms['3-1']!.singleWhere(
-      (row) => row.matches(CoreStatus.pending),
+      (row) => row.group == AuditGroup.todo,
     );
     expect(row.entry?.courseCode, 'BIO F313');
     expect(row.cleared, isFalse);
+  });
+
+  test('every course is under one filter, a failed elective too', () {
+    AuditCourse taken(String? grade) => AuditCourse(
+      entry: CourseEntry(courseCode: 'CHE F421', courseTitle: '', credits: 3, courseType: CourseType.normal, grade: grade),
+    );
+    expect(taken('A').group, AuditGroup.cleared);
+    expect(taken('NC').group, AuditGroup.notPassed);
+    expect(taken(null).group, AuditGroup.todo);
   });
 
   for (final (device, width, scale) in [
@@ -195,8 +223,11 @@ void main() {
       await press('Retake · 1');
       expect(find.byTooltip('Plan CS F303'), findsOneWidget);
       expect(find.text('ST 1'), findsNothing);
-      await press('To do · 1');
+      // With a course taken and not graded yet.
+      await press('To do · 2');
       expect(find.byTooltip('Plan CS F363'), findsOneWidget);
+      await press('Not passed · 1');
+      expect(find.byType(AuditCourseRow), findsOneWidget);
       await press('All · 11');
       expect(find.byType(AuditCourseRow), findsNWidgets(11));
       expect(t.takeException(), isNull);

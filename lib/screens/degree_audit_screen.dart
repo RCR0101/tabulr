@@ -30,6 +30,8 @@ import '../widgets/degree_wall.dart';
 import '../widgets/semester_destination.dart';
 import '../services/core/timetable_service.dart';
 import '../services/data/config_service.dart';
+import '../models/audit_group.dart';
+import '../models/admin_todo.dart' show countOf;
 
 /// The student's transcript against their degree's core courses, plus electives
 /// cleared. See [DegreeAuditor].
@@ -56,7 +58,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> with WatchStudent
   bool _loading = true;
   bool _failed = false;
   String? _branch; // resolved primary branch, for the "set your branch" prompt
-  CoreStatus? _statusFilter;
+  AuditGroup? _statusFilter;
 
   /// The 2026 batch's charts stop at first year until departments publish more.
   bool _laterYearsPending = false;
@@ -93,7 +95,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> with WatchStudent
         icon: Icons.replay_rounded,
         category: CommandCategory.context,
         onSelect: () {
-          if (mounted) setState(() => _statusFilter = CoreStatus.failed);
+          if (mounted) setState(() => _statusFilter = AuditGroup.retake);
         },
       ),
       CommandPaletteEntry(
@@ -102,7 +104,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> with WatchStudent
         icon: Icons.hourglass_empty_rounded,
         category: CommandCategory.context,
         onSelect: () {
-          if (mounted) setState(() => _statusFilter = CoreStatus.pending);
+          if (mounted) setState(() => _statusFilter = AuditGroup.todo);
         },
       ),
       CommandPaletteEntry(
@@ -111,7 +113,7 @@ class _DegreeAuditScreenState extends State<DegreeAuditScreen> with WatchStudent
         icon: Icons.check_circle_outline_rounded,
         category: CommandCategory.context,
         onSelect: () {
-          if (mounted) setState(() => _statusFilter = CoreStatus.cleared);
+          if (mounted) setState(() => _statusFilter = AuditGroup.cleared);
         },
       ),
       CommandPaletteEntry(
@@ -411,8 +413,8 @@ class DegreeAuditView extends StatefulWidget {
   final BottleneckReport? report;
   final ElectiveRequirement? electiveReq;
   final bool laterYearsPending;
-  final CoreStatus? statusFilter;
-  final ValueChanged<CoreStatus?>? onStatusFilterChanged;
+  final AuditGroup? statusFilter;
+  final ValueChanged<AuditGroup?>? onStatusFilterChanged;
 
   @override
   State<DegreeAuditView> createState() => _DegreeAuditViewState();
@@ -420,8 +422,8 @@ class DegreeAuditView extends StatefulWidget {
 
 class _DegreeAuditViewState extends State<DegreeAuditView> {
   /// Local fallback when the caller doesn't control the status filter.
-  CoreStatus? _localOnly;
-  CoreStatus? get _only =>
+  AuditGroup? _localOnly;
+  AuditGroup? get _only =>
       widget.onStatusFilterChanged != null ? widget.statusFilter : _localOnly;
 
   static const double _gap = AppDesign.spacingMd;
@@ -433,7 +435,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
     final courses = bySemester.values.expand((rows) => rows);
     final semesters = [
       for (final e in bySemester.entries)
-        if (e.value.any((row) => row.matches(_only)))
+        if (e.value.any((row) => _shows(row)))
           _semesterCard(e.key, e.value),
     ];
     final showReport = report != null &&
@@ -517,6 +519,9 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final left = audit.total - audit.cleared;
+    final retaking = audit.failedRequirements
+        .where((r) => r.slot.options.map(normalizeCourseCode).any(widget.current.contains))
+        .length;
 
     final progress = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -553,13 +558,17 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
           if (audit.failed > 0)
             TextButton.icon(
               onPressed: () => _filter(
-                _only == CoreStatus.failed ? null : CoreStatus.failed,
+                _only == AuditGroup.retake ? null : AuditGroup.retake,
               ),
               icon: Icon(Icons.replay, color: scheme.error),
               label: Text(
-                _only == CoreStatus.failed
+                _only == AuditGroup.retake
                     ? 'Show all courses'
-                    : '${audit.failed} core course${audit.failed == 1 ? "" : "s"} to retake',
+                    : [
+                        '${countOf(audit.failed, 'core course')} to retake',
+                        // Blue on the wall, like the rest of the timetable.
+                        if (retaking > 0) '$retaking on your timetable',
+                      ].join(', '),
                 style: TextStyle(color: scheme.error),
               ),
             ),
@@ -568,7 +577,9 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
     );
   }
 
-  void _filter(CoreStatus? status) {
+  bool _shows(AuditCourse row) => _only == null || row.group == _only;
+
+  void _filter(AuditGroup? status) {
     if (widget.onStatusFilterChanged != null) {
       widget.onStatusFilterChanged!(status);
     } else {
@@ -681,8 +692,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
   }
 
   Widget _filters(Iterable<AuditCourse> courses) {
-    final audit = widget.audit;
-    Widget chip(String label, int count, CoreStatus? status) => ChoiceChip(
+    Widget chip(String label, int count, AuditGroup? status) => ChoiceChip(
       showCheckmark: false,
       labelPadding: const EdgeInsets.symmetric(horizontal: 4),
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -695,12 +705,10 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
       runSpacing: AppDesign.spacingSm,
       children: [
         chip('All', courses.length, null),
-        for (final (status, label, count) in [
-          (CoreStatus.failed, 'Retake', audit.failed),
-          (CoreStatus.pending, 'To do', audit.pending),
-          (CoreStatus.cleared, 'Cleared', courses.where((c) => c.cleared).length),
-        ])
-          if (count > 0 || _only == status) chip(label, count, status),
+        for (final group in AuditGroup.values)
+          if (courses.where((c) => c.group == group).length case final count
+              when count > 0 || _only == group)
+            chip(group.label, count, group),
       ],
     );
   }
@@ -779,7 +787,7 @@ class _DegreeAuditViewState extends State<DegreeAuditView> {
   Widget _semesterCard(String semester, List<AuditCourse> rows) {
     final text = Theme.of(context).textTheme;
     final cleared = rows.where((row) => row.cleared).length;
-    final visible = rows.where((row) => row.matches(_only)).toList();
+    final visible = rows.where((row) => _shows(row)).toList();
     final done = AuditCourseRow.clearedColor(Theme.of(context));
     return TabulrSurface(
       padding: const EdgeInsets.symmetric(
