@@ -172,6 +172,23 @@ class WorkspaceTabs extends StatefulWidget {
   /// Page margin the strip lines up on. Defaults to the mobile content margin.
   final double inset;
 
+  /// How wide the tabs are side by side, without [inset].
+  static double widthOf(BuildContext context, List<WorkspaceEntry> entries) {
+    final style = Theme.of(
+      context,
+    ).textTheme.labelLarge!.copyWith(fontWeight: FontWeight.w700);
+    return entries.fold(0, (sum, entry) {
+      final text = TextPainter(
+        text: TextSpan(text: entry.label, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final width = text.width;
+      text.dispose();
+      return sum + width.ceil() + _WorkspaceTab.sides;
+    });
+  }
+
   @override
   State<WorkspaceTabs> createState() => _WorkspaceTabsState();
 }
@@ -270,6 +287,9 @@ class _WorkspaceTab extends StatelessWidget {
   final bool selected;
   final bool reduceMotion;
   final VoidCallback onTap;
+
+  /// Space around the name: the gap to the next tab and the padding.
+  static const double sides = 2 * (2 + 12);
 
   @override
   Widget build(BuildContext context) {

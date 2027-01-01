@@ -8,6 +8,7 @@ import '../utils/web_utils.dart';
 import 'app_sidebar.dart';
 import 'app_workspaces.dart';
 import 'common/app_dialog.dart';
+import 'common/creator_credit.dart';
 import 'common/tile_row.dart';
 import 'page_selection_area.dart';
 import 'workspace_navigation_scope.dart';
@@ -269,6 +270,8 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
                         widget.onTheme();
                       },
                     ),
+                    const Center(child: CreatorCredit()),
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
@@ -277,11 +280,134 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
     );
   }
 
+  /// Room kept for the page's buttons and the account when the tabs sit
+  /// beside the title.
+  static const double _headerActionsWidth = 200;
+
+  /// The area's name, its pages and the account. One row when they fit, else
+  /// the pages go under the name.
+  Widget _desktopHeader(BuildContext context, Color area, double width) {
+    final scheme = Theme.of(context).colorScheme;
+    final titleStyle = Theme.of(context).textTheme.headlineMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+      letterSpacing: -.6,
+    );
+    final hasTabs = widget.entries.length > 1;
+    final name = TextPainter(
+      text: TextSpan(text: widget.workspace.label, style: titleStyle),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    // 38 for the icon's tile, 12 after it, then 2 x 16 + 1 around the line.
+    final oneRow =
+        !hasTabs ||
+        _pageInset * 2 + 38 + 12 + name.width + 33 +
+                WorkspaceTabs.widthOf(context, widget.entries) +
+                _headerActionsWidth <=
+            width;
+    name.dispose();
+    final title = AnimatedSwitcher(
+      duration:
+          MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : AppDesign.motionFast,
+      switchInCurve: AppDesign.curveStandard,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder:
+          (currentChild, previousChildren) => Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [
+              // Out of the way, so a longer old name can't push the tabs.
+              for (final old in previousChildren)
+                Positioned(left: 0, child: old),
+              if (currentChild != null) currentChild,
+            ],
+          ),
+      child: Row(
+        key: ValueKey(widget.workspace.workspace),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: area.withValues(alpha: 0.14),
+              borderRadius: AppDesign.buttonBorderRadius(context),
+            ),
+            child: Icon(widget.workspace.icon, size: 22, color: area),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              widget.workspace.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: titleStyle,
+            ),
+          ),
+        ],
+      ),
+    );
+    final tabs = WorkspaceTabs(
+      entries: widget.entries,
+      selectedId: widget.selectedId,
+      onSelected: widget.onEntrySelected,
+      inset: oneRow ? 0 : _pageInset,
+    );
+    return Container(
+      // Only the title takes the page inset; a tab strip of its own runs edge
+      // to edge, so its scroll doesn't dead-end in a padded box.
+      padding: EdgeInsets.only(top: oneRow ? 8 : 20),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(
+          bottom: BorderSide(color: scheme.outline.withValues(alpha: .14)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _pageInset),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: oneRow ? WorkspaceTabs.preferredHeight : 0,
+              ),
+              child: Row(
+                children: [
+                  if (oneRow && hasTabs) ...[
+                    title,
+                    Container(
+                      width: 1,
+                      height: 24,
+                      margin: const EdgeInsets.symmetric(horizontal: 16),
+                      color: scheme.outlineVariant,
+                    ),
+                    Expanded(child: tabs),
+                  ] else
+                    Expanded(child: title),
+                  ListenableBuilder(
+                    listenable: _headerActions,
+                    builder:
+                        (context, _) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: _headerActions.all,
+                        ),
+                  ),
+                  if (widget.account != null) widget.account!,
+                ],
+              ),
+            ),
+          ),
+          if (oneRow) const SizedBox(height: 8) else tabs,
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final mobile = ResponsiveService.isMobile(context);
     final tablet = ResponsiveService.isTablet(context);
-    final scheme = Theme.of(context).colorScheme;
     final area = AreaAccent.colorFor(context, widget.workspace.workspace);
     final primary =
         _areas(mobile)
@@ -295,98 +421,8 @@ class _WorkspaceFrameState extends State<WorkspaceFrame>
     );
     final desktopContent = Column(
       children: [
-        Container(
-          // Only the title takes the page inset; the tab strip runs edge to edge
-          // and insets itself, so its scroll doesn't dead-end in a padded box.
-          padding: const EdgeInsets.only(top: 20),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            border: Border(
-              bottom: BorderSide(color: scheme.outline.withValues(alpha: .14)),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: _pageInset),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: AnimatedSwitcher(
-                        duration:
-                            MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : AppDesign.motionFast,
-                        switchInCurve: AppDesign.curveStandard,
-                        switchOutCurve: Curves.easeInCubic,
-                        layoutBuilder:
-                            (currentChild, previousChildren) => Stack(
-                              alignment: AlignmentDirectional.centerStart,
-                              children: [
-                                ...previousChildren,
-                                if (currentChild != null) currentChild,
-                              ],
-                            ),
-                        child: Row(
-                          key: ValueKey(widget.workspace.workspace),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: area.withValues(alpha: 0.14),
-                                borderRadius: AppDesign.buttonBorderRadius(
-                                  context,
-                                ),
-                              ),
-                              child: Icon(
-                                widget.workspace.icon,
-                                size: 22,
-                                color: area,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Flexible(
-                              child: Text(
-                                widget.workspace.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.headlineMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -.6,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    ListenableBuilder(
-                      listenable: _headerActions,
-                      builder:
-                          (context, _) => Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: _headerActions.all,
-                          ),
-                    ),
-                    if (widget.account != null) widget.account!,
-                  ],
-                ),
-              ),
-              if (widget.entries.length > 1)
-                WorkspaceTabs(
-                  entries: widget.entries,
-                  selectedId: widget.selectedId,
-                  onSelected: widget.onEntrySelected,
-                  inset: _pageInset,
-                )
-              else
-                const SizedBox(height: 14),
-            ],
-          ),
+        LayoutBuilder(
+          builder: (context, box) => _desktopHeader(context, area, box.maxWidth),
         ),
         Expanded(
           child: PageSelectionArea(

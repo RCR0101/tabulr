@@ -88,7 +88,7 @@ void main() {
             // Lent to the frame's header, not left in a row under the tabs.
             expect(
               tester.getCenter(find.byTooltip('Page info')).dy,
-              lessThan(tester.getTopLeft(find.byType(WorkspaceTabs)).dy),
+              lessThan(tester.getBottomLeft(find.byType(WorkspaceTabs)).dy),
             );
           }
           await capturePreview(

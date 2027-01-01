@@ -5,6 +5,7 @@ import 'tutorial_service.dart';
 import '../utils/area_accent.dart';
 import '../utils/design_constants.dart';
 import 'app_workspaces.dart';
+import 'common/creator_credit.dart';
 import 'common/tabulr_mark.dart';
 
 /// Shared desktop/tablet rail. It deliberately knows nothing about Firebase.
@@ -197,6 +198,32 @@ class AppSidebar extends StatelessWidget {
                               onToggleCollapse!,
                             ),
                         ],
+                      ),
+                    ),
+                    // No room for it on the narrow bar. Laid out at full width
+                    // and cut off by the bar, as the labels above are.
+                    ExcludeFocus(
+                      excluding: collapsed,
+                      child: ExcludeSemantics(
+                        excluding: collapsed,
+                        child: ClipRect(
+                          child: AnimatedAlign(
+                            duration: motion,
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.topLeft,
+                            heightFactor: collapsed ? 0 : 1,
+                            child: const OverflowBox(
+                              fit: OverflowBoxFit.deferToChild,
+                              alignment: Alignment.topLeft,
+                              minWidth: AppDesign.sidebarWidth - 1,
+                              maxWidth: AppDesign.sidebarWidth - 1,
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(27, 0, 12, 10),
+                                child: CreatorCredit(),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
