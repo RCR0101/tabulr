@@ -302,7 +302,7 @@ void main() {
       (w) => w is IconButton && w.tooltip == 'MATH F211 colour 5',
     );
     expect(tester.widget<IconButton>(adjusted).isSelected, isTrue);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     await dialog;
     expect(await store.list('colors'), rows);
@@ -349,7 +349,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(target);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       await dialog;
       expect(grid, accents[reset ? 3 : 8]);

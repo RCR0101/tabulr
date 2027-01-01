@@ -289,7 +289,7 @@ final List<GuideSection> guideSections = [
         lead:
             'In the editor menu, open Week preferences to mark hours you want to keep free. The generator tries to avoid those times when it can.',
         steps: [
-          'Tap or drag across hours to mark them. Use Clear hours to start again.',
+          'Tap an hour, or hold the mouse and drag across several, to turn them off. Press a day or an hour’s name for the whole line. Use Turn all on to start again.',
           'Courses at those hours get a warning in the course browser. You can still add them.',
           'Adding a course keeps the colours already on your timetable. If its preferred colour is taken, Tabulr picks a free one for this week. You can reset a custom colour to free it up.',
           'Light and dark modes keep the same hues. Sign in to sync your colour choices and hours to avoid across devices.',

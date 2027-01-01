@@ -211,14 +211,30 @@ class _WeekHoursPickerState extends State<WeekHoursPicker> {
                       },
                       onPointerUp: (_) => _from == null ? null : _release(),
                       onPointerCancel: (_) => setState(() => _from = _draft = null),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapUp: (e) {
-                          if (e.kind == PointerDeviceKind.mouse) return;
-                          final (d, h) = _cellAt(e.localPosition, box.biggest);
-                          _toggle([(_days[d], h + 1)]);
+                      child: RawGestureDetector(
+                        // Lists scroll under a dragged mouse, this one included.
+                        gestures: {
+                          EagerGestureRecognizer:
+                              GestureRecognizerFactoryWithHandlers<
+                                EagerGestureRecognizer
+                              >(
+                                () => EagerGestureRecognizer(
+                                  supportedDevices: const {
+                                    PointerDeviceKind.mouse,
+                                  },
+                                ),
+                                (_) {},
+                              ),
                         },
-                        child: cells,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapUp: (e) {
+                            if (e.kind == PointerDeviceKind.mouse) return;
+                            final (d, h) = _cellAt(e.localPosition, box.biggest);
+                            _toggle([(_days[d], h + 1)]);
+                          },
+                          child: cells,
+                        ),
                       ),
                     ),
                   ),

@@ -1,7 +1,7 @@
 import 'dart:async';
 import '../plan_sync_status.dart';
 import '../../services/core/plan_journal.dart';
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import '../../models/calendar_event.dart';
 import '../../models/course.dart';
@@ -18,10 +18,12 @@ import '../../services/data/branch_structure_service.dart';
 import '../../services/data/profile_service.dart';
 import 'free_hour_picker.dart';
 import 'weekly_event_dialog.dart';
+import '../../services/ui/responsive_service.dart';
 import '../../services/ui/toast_service.dart';
 import '../../utils/datetime_utils.dart';
 import '../../utils/design_constants.dart';
 import '../common/app_dialog.dart';
+import '../week_hours_picker.dart';
 import '../week_print.dart';
 import '../../utils/course_code.dart';
 import 'course_colour_scope.dart';
@@ -41,7 +43,7 @@ Iterable<Widget> emptyCells(BuildContext context,List<DayOfWeek> days,List<int> 
       final tile=place(i,j);
       yield Positioned.fromRect(rect:tile,
         child:Semantics(label:'${getDayName(d)} ${TimeSlotInfo.getHourRangeName([h])} · ${blocked?"Avoid":"Free"}',
-          button:true,child:InkWell(onTap:()=>tools.slot(d,h),
+          button:true,child:InkWell(canRequestFocus:false,onTap:()=>tools.slot(d,h),
             borderRadius:AppDesign.blockBorderRadius(context,height:tile.height,width:tile.width),
             child:blocked?Icon(Icons.block_rounded,size:tile.shortestSide<32?12:16):null)));
     }
@@ -382,8 +384,7 @@ class WeekToolsState extends State<WeekTools> {
     final codes = {
       for (final s in week.selectedSections) normalizeCourseCode(s.courseCode): s.courseCode,
     }.values;
-    bool erase=false;
-    final ok=await AppDialog.open<bool>(context:context,maxWidth:580,builder:(ctx)=>StatefulBuilder(builder:(ctx,update){
+    await AppDialog.open<void>(context:context,maxWidth:580,builder:(ctx)=>StatefulBuilder(builder:(ctx,update){
       final palette = AppDesign.timetableColors(ctx);
       final resolved = CoursePalette.forSections(ctx, week.selectedSections, choices: picks);
       final owners = <int, String>{
@@ -408,7 +409,7 @@ class WeekToolsState extends State<WeekTools> {
       return SizedBox(height:610,child:Column(children:[
         Padding(padding:const EdgeInsets.all(12),child:Row(children:[
           Expanded(child:Text('Week preferences',style:Theme.of(ctx).textTheme.titleLarge)),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Done')),
         ])),
         Expanded(child:ListView(padding:const EdgeInsets.all(16),children:[
           if (prefs.sync != null) ...[
@@ -416,33 +417,28 @@ class WeekToolsState extends State<WeekTools> {
             PlanSyncStatus(prefs.synced('colors'), label: 'Colours'),
             const SizedBox(height: 10),
           ],
-          const Text('Tap or drag across hours to avoid in the generator. These are preferences, not hard limits.'),
+          Text('Hours for classes',style:Theme.of(ctx).textTheme.titleMedium),
+          const Text('Turn off the ones to keep free. The generator plans around them where it can.'),
           const SizedBox(height:10),
-          Row(children:[const SizedBox(width:48),for(final d in DayOfWeek.values) Expanded(child:Center(child:Text(d.name)))]),
-          Row(children:[
-            Column(children:[for(int h=1;h<=12;h++)SizedBox(width:48,height:32,child:Center(child:Text('${(h+6)%12+1} ${h<5?"am":"pm"}')))]),
-            Expanded(child:LayoutBuilder(builder:(_,box){
-              void mark(Offset p,bool start){
-                final x=(p.dx/box.maxWidth*6).floor(), y=p.dy~/32;
-                if(x<0||x>=6||p.dy<0||y>=12)return;
-                final k='${DayOfWeek.values[x].name} ${y+1}';
-                if(start)erase=next.contains(k);
-                update((){if(erase){next.remove(k);}else{next.add(k);}});
-              }
-              return GestureDetector(onPanStart:(d)=>mark(d.localPosition,true),onPanUpdate:(d)=>mark(d.localPosition,false),
-                child:Column(children:[
-                  for(int h=1;h<=12;h++)
-                    Row(children:[for(final d in DayOfWeek.values)Expanded(child:Semantics(
-                      label:'${getDayName(d)} ${TimeSlotInfo.getHourRangeName([h])}',selected:next.contains('${d.name} $h'),
-                      child:InkWell(onTap:()=>mark(Offset((d.index+.5)*box.maxWidth/6,(h-.5)*32),true),
-                        child:Container(height:32,alignment:Alignment.center,decoration:BoxDecoration(border:Border.all(color:Theme.of(ctx).dividerColor),
-                          color:next.contains('${d.name} $h')?Theme.of(ctx).colorScheme.primaryContainer:null),
-                          child:next.contains('${d.name} $h')?const Icon(Icons.block,size:17):null))))]),
-                ]));
-            })),
-          ]),
+          WeekHoursPicker(
+            touch: !ResponsiveService.isDesktop(ctx),
+            closed: {
+              for (final d in DayOfWeek.values)
+                for (var h = 1; h <= 12; h++)
+                  if (next.contains('${d.name} $h')) (d, h),
+            },
+            busy: {
+              for (final s in week.selectedSections)
+                for (final e in s.section.schedule)
+                  for (final d in e.days)
+                    for (final h in e.hours) (d, h): resolved.colorFor(s.courseCode),
+            },
+            onChanged: (closed) => update(() => next
+              ..clear()
+              ..addAll([for (final (d, h) in closed) '${d.name} $h'])),
+          ),
           Wrap(children:[
-            TextButton(onPressed:()=>update(next.clear),child:const Text('Clear hours')),
+            TextButton(onPressed:next.isEmpty?null:()=>update(next.clear),child:const Text('Turn all on')),
           ]),
           Text('Course colours',style:Theme.of(ctx).textTheme.titleMedium),
           const Text('Each course gets its own colour. Reset a custom colour to free it up.'),
@@ -476,18 +472,17 @@ class WeekToolsState extends State<WeekTools> {
         ])),
       ]));
     }));
-    if(ok==true) {
-      Iterable<String> encode(Map<String,int> map) =>
-          map.entries.map((e) => '${e.key}|${e.value}');
-      final results = await Future.wait([
-        prefs.patch('avoid', originalHours, next),
-        prefs.patch('colors', encode(originalColors), encode(picks)),
-      ]);
-      if (results.contains(false)) ToastService.showWarning('Some preferences could not be saved.');
-      if (mounted && prefs.sync == null) {
-        await shared?.refresh?.call();
-        if (mounted) await reload();
-      }
+    if (setEquals(next, originalHours) && mapEquals(picks, originalColors)) return;
+    Iterable<String> encode(Map<String,int> map) =>
+        map.entries.map((e) => '${e.key}|${e.value}');
+    final results = await Future.wait([
+      prefs.patch('avoid', originalHours, next),
+      prefs.patch('colors', encode(originalColors), encode(picks)),
+    ]);
+    if (results.contains(false)) ToastService.showWarning('Some preferences could not be saved.');
+    if (mounted && prefs.sync == null) {
+      await shared?.refresh?.call();
+      if (mounted) await reload();
     }
   }
 }
