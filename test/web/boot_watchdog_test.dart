@@ -105,4 +105,9 @@ const storage = new Proxy(stored, { get: (t, k) => ({
       expect(keys, contains("'$key'"));
     }
   });
+
+  test('the page is stamped with the version it ships in', () {
+    final version = jsonDecode(File('web/version.json').readAsStringSync())['version'];
+    expect(html, contains('<meta name="app-version" content="$version">'));
+  });
 }

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
 # Bumps the app version by one patch + one build number and writes it to the
-# three places that must stay in lockstep:
+# four places that must stay in lockstep:
 #   - pubspec.yaml              version: MAJOR.MINOR.PATCH+BUILD
 #   - app_constants.dart        AppMeta.version = 'MAJOR.MINOR.PATCH'
 #   - web/version.json          {"version": "MAJOR.MINOR.PATCH+BUILD"}
+#   - web/index.html            <meta name="app-version" content="…+BUILD">
 #
 # Invoked by .githooks/pre-commit, but safe to run by hand too. Pass --stage to
 # also `git add` the changed files (the hook does this so the bump lands in the
@@ -17,8 +18,9 @@ cd "$REPO_ROOT"
 PUBSPEC="pubspec.yaml"
 CONFIG="lib/constants/app_constants.dart"
 WEB_JSON="web/version.json"
+WEB_PAGE="web/index.html"
 
-for f in "$PUBSPEC" "$CONFIG" "$WEB_JSON"; do
+for f in "$PUBSPEC" "$CONFIG" "$WEB_JSON" "$WEB_PAGE"; do
   if [ ! -f "$f" ]; then
     echo "bump-version: missing $f" >&2
     exit 1
@@ -52,7 +54,7 @@ committed="$(git show HEAD:"$PUBSPEC" 2>/dev/null | parse_version || true)"
 if [ -n "$committed" ] && [ "$current" != "$committed" ]; then
   echo "bump-version: $current already pending since $committed; not bumping again"
   if [ "${1:-}" = "--stage" ]; then
-    git add "$PUBSPEC" "$CONFIG" "$WEB_JSON"
+    git add "$PUBSPEC" "$CONFIG" "$WEB_JSON" "$WEB_PAGE"
   fi
   exit 0
 fi
@@ -81,8 +83,11 @@ perl -0pi -e "s/(static const String version = ')[^']*(')/\${1}$new_semver\${2}/
 # Replace the JSON "version" value.
 perl -0pi -e "s/(\"version\"\s*:\s*\")[^\"]*(\")/\${1}$new_full\${2}/" "$WEB_JSON"
 
+# The page knows its own version, to tell whether it is the current one.
+perl -0pi -e "s/(<meta name=\"app-version\" content=\")[^\"]*(\")/\${1}$new_full\${2}/" "$WEB_PAGE"
+
 echo "bump-version: $current -> $new_full"
 
 if [ "${1:-}" = "--stage" ]; then
-  git add "$PUBSPEC" "$CONFIG" "$WEB_JSON"
+  git add "$PUBSPEC" "$CONFIG" "$WEB_JSON" "$WEB_PAGE"
 fi

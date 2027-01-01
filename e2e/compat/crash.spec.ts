@@ -38,3 +38,24 @@ base('a start that fails is reported by the next one that works', async ({ page,
   await page.goto('/faq');
   await expect.poll(() => sent.some((e) => e.category === 'BOOT' && /flutter_bootstrap/.test(JSON.stringify(e.context))), { timeout: 60_000 }).toBe(true);
 });
+
+for (const [what, old, loads] of [['the new page opens in one go', false, 1], ['an old page brought back is loaded again', true, 2]] as const)
+  base(`after a release, ${what}`, async ({ page, context }) => {
+    await fence(context);
+    await context.addInitScript(() => { if (!localStorage.getItem('app_version')) localStorage.setItem('app_version', '1.0.0+1'); });
+    let pages = 0;
+    const order: string[] = [];
+    await context.route(/googletagmanager/, (r) => { order.push('analytics'); return r.abort(); });
+    await page.route(/\/faq$/, async (r) => {
+      pages++;
+      const reply = await r.fetch();
+      const body = await reply.text();
+      await r.fulfill({ response: reply, body: old && pages === 1 ? body.replace(/(name="app-version" content=")[^"]*/, '$11.0.0+1') : body });
+    });
+    await page.goto('/faq', { waitUntil: 'commit' });
+    await expect.poll(() => page.evaluate(() => !!document.querySelector('flutter-view') && !document.getElementById('loading')).catch(() => false), { timeout: 60_000 }).toBe(true);
+    expect(pages).toBe(loads);
+    const { version } = JSON.parse(readFileSync('../build/web-e2e/version.json', 'utf8'));
+    expect(await page.evaluate(() => localStorage.getItem('app_version'))).toBe(version);
+    await expect.poll(() => order.length, { message: 'analytics still loads' }).toBe(1);
+  });

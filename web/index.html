@@ -20,6 +20,8 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Free timetable maker for BITS Pilani, Goa and Hyderabad. Generate clash-free schedules from the course booklet, calculate your CGPA, and browse past papers and notes in the academic drives.">
   <meta name="author" content="Tabulr">
+  <!-- Written by .githooks/bump-version.sh, the same as version.json. -->
+  <meta name="app-version" content="3.0.101+397">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="canonical" href="https://tabulr.net/">
 
@@ -235,7 +237,11 @@
       var ga = document.createElement('script');
       ga.async = true;
       ga.src = 'https://www.googletagmanager.com/gtag/js?id=' + window.GA_MEASUREMENT_ID;
-      document.head.appendChild(ga);
+      // After the app shows: it is 185 KB, and competed with the app's own
+      // download. What is queued below waits for it.
+      window.addEventListener('flutter-first-frame', function () {
+        document.head.appendChild(ga);
+      }, { once: true });
       window.dataLayer = window.dataLayer || [];
       window.gtag = function () { window.dataLayer.push(arguments); };
       gtag('js', new Date());
@@ -567,11 +573,16 @@
           var keys = await caches.keys();
           for (var k of keys) await caches.delete(k);
           localStorage.setItem('app_version', version);
-          // Intentional reload — don't let the watchdog blame it as a stuck boot.
-          bootFails = 0;
-          try { localStorage.setItem(BOOT_FAIL_KEY, '0'); } catch (e) {}
-          window.location.reload();
-          return;
+          // This page usually came with the new release already. A reopened tab
+          // can bring an old one back, and only that has to be loaded again.
+          var page = document.querySelector('meta[name=app-version]');
+          if (!page || page.content !== version) {
+            // Intentional reload — don't let the watchdog blame it as a stuck boot.
+            bootFails = 0;
+            try { localStorage.setItem(BOOT_FAIL_KEY, '0'); } catch (e) {}
+            window.location.reload();
+            return;
+          }
         }
         localStorage.setItem('app_version', version);
       } catch(e) {
