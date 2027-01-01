@@ -4,6 +4,7 @@ import 'package:timetable_maker/models/timetable_constraints.dart';
 import 'package:timetable_maker/services/core/option_notes.dart';
 
 import '../helpers/test_data.dart';
+import 'package:timetable_maker/models/week_fact.dart';
 
 ConstraintSelectedSection _pick(String code, String id, List<int> hours, [List<DayOfWeek> days = const [DayOfWeek.M]]) =>
     ConstraintSelectedSection(

@@ -1,6 +1,7 @@
 import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
+import '../models/week_fact.dart';
 import '../models/course.dart';
 import '../models/timetable.dart';
 import '../models/timetable_constraints.dart';

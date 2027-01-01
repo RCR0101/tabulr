@@ -44,6 +44,7 @@ import 'generator/constraint_controls.dart';
 import 'timetable/course_palette.dart';
 import 'timetable_widget.dart';
 import 'week_print.dart';
+import '../models/week_fact.dart';
 
 part 'generator_results.dart';
 
