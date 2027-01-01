@@ -41,6 +41,9 @@ class CourseDataService {
     return _offeringCodes ??= Set.unmodifiable(_cachedCourses!.map((c) => c.courseCode));
   }
   DateTime? _lastFetchTime;
+
+  /// When the server last said the list was current.
+  DateTime? _checkedAt;
   Campus? _cachedCampus;
 
   /// Signing in can change this, and with it the timetable to show.
@@ -148,7 +151,7 @@ class CourseDataService {
         if (stillCurrent()) {
           _offeringCodes = null;
           _cachedCourses = courses;
-          _lastFetchTime = DateTime.now();
+          _lastFetchTime = _checkedAt = DateTime.now();
           _cachedCampus = currentCampus;
           _cachedBatch = batch;
           _cachedVersion = version;
@@ -415,14 +418,20 @@ class CourseDataService {
       if (age > AppDurations.cacheTimeout) return false;
 
       // Skip Firestore version check if cache is very fresh
-      if (age < AppDurations.versionCheckInterval) return true;
+      final checked = _checkedAt;
+      if (checked != null &&
+          DateTime.now().difference(checked) < AppDurations.versionCheckInterval) {
+        return true;
+      }
 
       final metadata = await _getCurrentMetadata(currentCampus);
       final currentVersion = _versionFor(metadata, batch);
 
       if (currentVersion == null) return true;
 
-      return _cachedVersion != null && _cachedVersion == currentVersion;
+      if (_cachedVersion == null || _cachedVersion != currentVersion) return false;
+      _checkedAt = DateTime.now();
+      return true;
     } catch (e) {
       return _lastFetchTime != null &&
              DateTime.now().difference(_lastFetchTime!) < AppDurations.cacheTimeout;

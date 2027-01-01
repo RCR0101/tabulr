@@ -110,7 +110,7 @@ void main() {
     final file = File('${tempDir.path}/firestore_cache/$key.json');
     await file.parent.create(recursive: true);
     await file.writeAsString(jsonEncode({
-      'cachedAt': DateTime.now().subtract(const Duration(hours: 73)).toIso8601String(),
+      'cachedAt': DateTime.now().subtract(const Duration(days: 61)).toIso8601String(),
       'data': rows,
     }));
     expect(await reasonFor(FakeFirebaseFirestore()), 'expired');

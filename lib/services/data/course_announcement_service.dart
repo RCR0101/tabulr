@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:flutter/material.dart' show TimeOfDay;
+import 'package:flutter/material.dart' show DateUtils, TimeOfDay;
 import '../../models/announcement_flag.dart';
 import '../../models/announcement_source.dart';
 import '../../models/announcement_user_state.dart';
@@ -62,7 +62,8 @@ class CourseAnnouncementService {
     // Firestore caps `whereIn` at 30 values. Dedupe and cap so a large course
     // list never throws a runtime query error.
     final queryCodes = courseCodes.toSet().take(30).toList();
-    final cutoff = DateTime.now().subtract(announcementRetention);
+    // From midnight, so that two pages ask the same and share the answer.
+    final cutoff = DateUtils.dateOnly(DateTime.now().subtract(announcementRetention));
 
     // The range filter is on the same field as the orderBy, so this is served
     // by the (campus ASC, courseCode ASC, eventDate DESC) composite index.

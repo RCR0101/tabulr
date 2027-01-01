@@ -135,7 +135,8 @@ class LocalCacheService {
   /// Stamps are matched, not compared as times: a wrong clock, or an upload
   /// landing during a load, once kept old data looking new.
   ///
-  /// Raise [maxAgeHours] only where every write also moves [metadataRef].
+  /// The stamp is what says a copy is current, so every write must move
+  /// [metadataRef]. Lower [maxAgeHours] for one that doesn't.
   /// [onMetadata] hands back that document. [onMiss] gets the reason: `empty`,
   /// `expired`, `stale`, `timeout` or `error`.
   ///
@@ -145,7 +146,7 @@ class LocalCacheService {
     String cacheKey, {
     required DocumentReference<Map<String, dynamic>> metadataRef,
     String metadataField = 'lastUpdated',
-    int maxAgeHours = _maxAgeHours,
+    int maxAgeHours = lastResortHours,
     void Function(Map<String, dynamic>? metadata)? onMetadata,
     void Function(String reason)? onMiss,
     void Function()? onUnverified,

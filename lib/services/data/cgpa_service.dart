@@ -254,7 +254,10 @@ class CGPAService {
   final AccountScopedCache<CGPAData> _cachedData =
       AccountScopedCache<CGPAData>();
 
-  void invalidateCache() => _cachedData.clear();
+  void invalidateCache() {
+    _loading = null;
+    _cachedData.clear();
+  }
 
   /// Goes up whenever a record changes, so pages kept open know to reload.
   static int revision = 0;
@@ -296,7 +299,25 @@ class CGPAService {
   /// Loads the main record, or [profileId]'s; only the main one is cached.
   /// Throws when it can't be read, so a failure is never saved over as empty.
   /// Semesters that fail are in [CGPAData.unreadable].
-  Future<CGPAData> loadAllCGPAData({String? profileId}) async {
+  Future<CGPAData> loadAllCGPAData({String? profileId}) {
+    if (profileId != null) return _loadAll(profileId);
+    final uid = _authService.userDocId;
+    final running = _loading;
+    if (running != null && running.uid == uid) return running.data;
+    final data = _loadAll(null);
+    final mine = _loading = (uid: uid, data: data);
+    void done() {
+      if (_loading == mine) _loading = null;
+    }
+
+    data.then((_) => done(), onError: (_) => done());
+    return data;
+  }
+
+  /// Shared by pages that ask at once. A change lets go of it.
+  ({String? uid, Future<CGPAData> data})? _loading;
+
+  Future<CGPAData> _loadAll(String? profileId) async {
     final uid = _authService.userDocId;
     if (uid == null) {
       SecureLogger.warning(

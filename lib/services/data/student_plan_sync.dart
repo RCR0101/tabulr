@@ -289,7 +289,8 @@ class PlanRecord {
     _migrating = false;
     _changes.add(_rows);
     _schedule(key.startsWith('draft.') && rows.isNotEmpty
-        ? const Duration(milliseconds: 650) : Duration.zero);
+        // The device has it already; each upload is a read and a write.
+        ? const Duration(seconds: 2) : Duration.zero);
     return _persist();
   }
 
