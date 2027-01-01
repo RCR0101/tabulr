@@ -40,6 +40,37 @@ void main() {
       }
     });
 
+    test('moves a class only where that saves a course', () async {
+      Section lecture(String id, DayOfWeek day, int hour) =>
+          makeSection(sectionId: id, days: [day], hours: [hour]);
+      final courses = [
+        for (final code in ['AAA F111', 'BBB F111'])
+          makeCourse(courseCode: code, practicalCredits: 0, sections: [
+            for (var n = 1; n <= 6; n++) lecture('L$n', DayOfWeek.values[n - 1], 1),
+          ]),
+      ];
+      Future<Set<String>> kept(List<String> picks) async {
+        final result = await TimetableTrimmer.trim(
+          makeTimetable(courses: courses, selectedSections: [
+            for (final (i, id) in picks.indexed)
+              makeSelectedSection(
+                courseCode: courses[i].courseCode,
+                sectionId: id,
+                section: courses[i].sections.firstWhere((s) => s.sectionId == id),
+              ),
+          ]),
+          keepSections: true,
+        );
+        return {for (final s in result.options.single.timetable.sections) s.sectionId};
+      }
+
+      expect(await kept(['L5', 'L6']), {'L5', 'L6'});
+      // These clash, so one of the two moves.
+      final moved = await kept(['L3', 'L3']);
+      expect(moved, hasLength(2));
+      expect(moved, contains('L3'));
+    });
+
     test('leaves a project with no sections out of the choice', () async {
       final courses = [
         at('AAA F111', DayOfWeek.M, 1),

@@ -51,13 +51,15 @@ class TrimResult {
 abstract final class TimetableTrimmer {
   /// [pinned] courses are in every option, and [keepAtMost] caps how many of
   /// the rest come along. [preferences] is the student's tuning; its course
-  /// lists are ignored.
+  /// lists are ignored. [keepSections] moves a class only where that saves a
+  /// course: without a wish of theirs, which courses go is all that was asked.
   static Future<TrimResult> trim(
     Timetable source, {
     Set<String> pinned = const {},
     int? keepAtMost,
     TimetableConstraints? preferences,
     Map<RankAxis, AxisImportance>? importance,
+    bool keepSections = false,
     int limit = 20,
   }) async {
     final byCode = {for (final c in source.availableCourses) c.courseCode: c};
@@ -120,6 +122,30 @@ abstract final class TimetableTrimmer {
       constraints,
       maxTimetables: limit * 3,
     );
+    final now = {
+      for (final s in source.selectedSections) '${s.courseCode} ${s.sectionId}',
+    };
+    if (keepSections) {
+      // Weeks close to this one may not be among those, so they are tried by
+      // themselves: as it is, then with one course free to move.
+      for (final free in [null, ...codes]) {
+        final near = await TimetableGenerator.generateTimetables(
+          [
+            for (final code in codes)
+              if (byCode[code] case final course?)
+                code == free
+                    ? course
+                    : course.withSections([
+                        for (final s in course.sections)
+                          if (now.contains('$code ${s.sectionId}')) s,
+                      ]),
+          ],
+          constraints,
+          maxTimetables: limit,
+        );
+        generated = [...near, ...generated];
+      }
+    }
 
     // Required preferences exclude a week outright, as on the generator screen.
     if (TimetableRanker.hasHardConstraints(constraints)) {
@@ -155,16 +181,22 @@ abstract final class TimetableTrimmer {
       importance: importance,
     ).ranked;
 
-    final candidates = <(RankedTimetable, Set<String>)>[];
-    final seen = <String>{};
+    int stays(RankedTimetable r) => r.timetable.sections
+        .where((s) => now.contains('${s.courseCode} ${s.sectionId}'))
+        .length;
+    // Two options that keep the same courses differ only in section choice,
+    // which is not the decision this screen is for. Keep the better-ranked, or
+    // the one that moves least.
+    final byKept = <String, (RankedTimetable, Set<String>)>{};
     for (final r in ranked) {
       final kept = r.timetable.sections.map((s) => s.courseCode).toSet();
-      // Two options that keep the same courses differ only in section choice,
-      // which is not the decision this screen is for. Keep the better-ranked.
       final key = (kept.toList()..sort()).join('|');
-      if (!seen.add(key)) continue;
-      candidates.add((r, kept));
+      final best = byKept[key];
+      if (best == null || keepSections && stays(r) > stays(best.$1)) {
+        byKept[key] = (r, kept);
+      }
     }
+    final candidates = byKept.values.toList();
 
     // Drop any option that keeps a strict subset of another's courses.
     final options = <TrimOption>[];

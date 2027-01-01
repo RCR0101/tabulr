@@ -17,6 +17,7 @@ import '../widgets/generator/constraints_panel.dart';
 import '../widgets/generator/ranking_importance_panel.dart';
 import '../widgets/sample_timetable_card.dart';
 import '../utils/page_info_helper.dart';
+import '../models/admin_todo.dart' show countOf;
 
 /// Cuts an overloaded timetable down to ones that work, by running the
 /// generator over the student's own selection.
@@ -100,6 +101,7 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
         pinned: _pinned,
         keepAtMost: _keepAtMost,
         preferences: _prefs.buildConstraints(),
+        keepSections: _tunedCount == 0,
         importance: _prefs.axisImportance,
       );
       if (!mounted) return;
@@ -448,6 +450,7 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
           for (final (label, codes) in [
             ('Dropping', option.dropped),
             ('Keeping', option.kept),
+            if (link != null) ('Changing section', _moves(link, sections)),
           ])
             if (codes.isNotEmpty) ...[
               Text(label, style: Theme.of(context).textTheme.titleSmall),
@@ -478,31 +481,45 @@ class _TrimTimetableScreenState extends State<TrimTimetableScreen> {
     );
   }
 
-  /// Writes the option back through the editor's own toggle. Removals go first,
-  /// so changing a course's section isn't treated as a switch.
+  /// Classes that change section, as "CS F211 T3 to T1".
+  List<String> _moves(TimetableSelectionLink link, List<tt.SelectedSection> sections) {
+    String kind(tt.SelectedSection s) => '${s.courseCode} ${s.section.type.name}';
+    final now = {for (final s in link.selectedSections) kind(s): s.sectionId};
+    return [
+      for (final s in sections)
+        if (now[kind(s)] case final from? when from != s.sectionId)
+          '${s.courseCode} $from to ${s.sectionId}',
+    ];
+  }
+
   void _apply(
     TimetableSelectionLink link,
     TrimOption option,
     List<tt.SelectedSection> sections,
   ) {
-    final wanted = {for (final s in sections) '${s.courseCode}|${s.sectionId}'};
+    String id(tt.SelectedSection s) => '${s.courseCode}|${s.sectionId}';
+    final now = {for (final s in link.selectedSections) id(s): s};
     final decided = {...option.kept, ...option.dropped};
-    for (final existing in List.of(link.selectedSections)) {
+    final week = [
       // Not part of the trim: a course with no class times stays.
-      if (!decided.contains(existing.courseCode)) continue;
-      if (wanted.contains('${existing.courseCode}|${existing.sectionId}')) continue;
-      link.onSectionToggle(existing.courseCode, existing.sectionId, true);
+      for (final s in link.selectedSections)
+        if (!decided.contains(s.courseCode)) s,
+      for (final s in sections) now[id(s)] ?? s,
+    ];
+    if (week.length == now.length && week.every((s) => now.containsKey(id(s)))) {
+      ToastService.showInfo('It already fits. Nothing was changed.');
+    } else {
+      final moved = _moves(link, sections).length;
+      final done = [
+        if (option.dropped.isNotEmpty) 'Dropped ${option.dropped.join(', ')}',
+        if (moved > 0) '${countOf(moved, 'class', 'classes')} moved to another section',
+      ].join('. ');
+      final said = link.onReplace?.call(
+        week,
+        done: done.isEmpty ? 'Timetable trimmed' : done,
+      );
+      if (said != true) return;
     }
-    final present = {
-      for (final s in link.selectedSections) '${s.courseCode}|${s.sectionId}',
-    };
-    for (final section in sections) {
-      if (present.contains('${section.courseCode}|${section.sectionId}')) continue;
-      link.onSectionToggle(section.courseCode, section.sectionId, false);
-    }
-    ToastService.showSuccess(option.dropped.isEmpty
-        ? 'Applied. Nothing had to be dropped'
-        : 'Kept ${option.kept.length}, dropped ${option.dropped.join(', ')}');
     if (mounted) Navigator.pop(context);
   }
 

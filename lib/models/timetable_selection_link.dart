@@ -16,8 +16,9 @@ class TimetableSelectionLink {
   final void Function(String courseCode, String sectionId, bool isSelected)
       onSectionToggle;
 
-  /// Puts a whole new week on the timetable. False when the editor refused it.
-  final bool Function(List<SelectedSection> sections)? onReplace;
+  /// Puts a whole new week on the timetable, as one step to undo. [done] says
+  /// what it did. False when the editor refused it.
+  final bool Function(List<SelectedSection> sections, {String? done})? onReplace;
 
   final Listenable revision;
 

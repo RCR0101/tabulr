@@ -388,8 +388,8 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
       editor.addSection(courseCode, sectionId, comCode: comCode);
   void removeSection(String courseCode, String sectionId) =>
       editor.removeSection(courseCode, sectionId);
-  bool sectionShuffle(List<SelectedSection> newSections) =>
-      editor.sectionShuffle(newSections);
+  bool sectionShuffle(List<SelectedSection> newSections, {String? done}) =>
+      editor.sectionShuffle(newSections, done: done);
   Future<bool> saveTimetable({String? success}) =>
       editor.saveTimetable(success: success);
 
