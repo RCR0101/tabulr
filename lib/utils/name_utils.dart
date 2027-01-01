@@ -1,10 +1,33 @@
-/// Capitalises each word. Instructor names are stored upper-cased as their key,
-/// so use this for display only.
-String titleCaseName(String name) => name
-    .split(RegExp(r'\s+'))
-    .where((word) => word.isNotEmpty)
-    .map((word) => word[0].toUpperCase() + word.substring(1).toLowerCase())
-    .join(' ');
+/// A name as people write it, for display only: "ABHIJITH VJ" as "Abhijith VJ".
+/// One already in mixed case only has its initials put right.
+String titleCaseName(String name) {
+  final clean = name.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (clean != clean.toUpperCase() && clean != clean.toLowerCase()) {
+    // "Cj Kiran" is C J Kiran.
+    return clean.replaceAllMapped(
+      RegExp(r'\b[A-Z][b-df-hj-np-tv-xz]\b'),
+      (m) => _honorifics.contains(m[0]!.toUpperCase()) ? m[0]! : m[0]!.toUpperCase(),
+    );
+  }
+  return clean.replaceAllMapped(RegExp('[A-Za-z]+'), (m) {
+    final word = m[0]!.toUpperCase();
+    // Initials run together, and the (RS) tag.
+    if (word.length < 4 &&
+        !word.contains(RegExp('[AEIOUY]')) &&
+        !_honorifics.contains(word)) {
+      return word;
+    }
+    return word[0] + word.substring(1).toLowerCase();
+  });
+}
+
+const _honorifics = {'DR', 'MR', 'MS', 'MRS'};
+
+/// A section's instructors, each as in [titleCaseName] and named once.
+String readableNames(String field) => {
+  for (final name in field.split(','))
+    if (name.trim().isNotEmpty) titleCaseName(name).toLowerCase(): titleCaseName(name),
+}.values.join(', ');
 
 /// One person's name as different lists write it: "Dr. Chittaranjan Hota" and
 /// "HOTA CHITTARANJAN" match.

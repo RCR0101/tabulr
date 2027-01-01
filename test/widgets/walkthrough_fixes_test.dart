@@ -9,6 +9,8 @@ import 'package:timetable_maker/services/core/timetable_service.dart';
 import 'package:timetable_maker/utils/app_routes.dart';
 import 'package:timetable_maker/utils/app_scroll_behavior.dart';
 import 'package:timetable_maker/utils/course_filters.dart';
+import 'package:timetable_maker/utils/course_utils.dart';
+import 'package:timetable_maker/utils/name_utils.dart';
 import 'package:timetable_maker/widgets/timetable/timetable_ghosts.dart';
 import 'package:timetable_maker/widgets/tutorial_service.dart';
 import 'package:timetable_maker/widgets/week_hours_picker.dart';
@@ -123,5 +125,17 @@ void main() {
     final project = makeCourse(sections: [makeSection(days: const [], hours: const [])]);
     expect(saturday.isClearOfClosed(project), isTrue);
     expect(saturday.isClearOfClosed(makeCourse(sections: [makeSection(days: const [DayOfWeek.S], hours: const [12])])), isFalse);
+  });
+
+  test('a name is written one way, and capitals still say who runs the course', () {
+    final section = makeSection(instructor: 'RAGHUNATH REDDY MADIREDDY, Molli Tulasi Mohan, Raghunath Reddy Madireddy');
+    expect(section.instructor, 'Raghunath Reddy Madireddy, Molli Tulasi Mohan');
+    expect(Section.fromJson(section.toJson()).instructor, section.instructor);
+    final course = makeCourse(sections: [makeSection(instructor: 'Molli Tulasi Mohan'), section]);
+    expect(CourseUtils.getInstructorInCharge(course), 'Raghunath Reddy Madireddy');
+    expect(titleCaseName('ABHIJITH VJ'), 'Abhijith VJ');
+    expect(titleCaseName("DR. R D'SOUZA (RS)"), "Dr. R D'Souza (RS)");
+    expect(titleCaseName('Rahul McDonald'), 'Rahul McDonald');
+    expect(titleCaseName('Dr. Cj Kiran'), 'Dr. CJ Kiran');
   });
 }

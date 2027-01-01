@@ -79,6 +79,10 @@ class GeneratorPreset {
     try {
       final data = jsonDecode(row) as Map<String, dynamic>;
       List<String> names(dynamic list) => List<String>.from(list as List);
+      // Saved before names were all written one way.
+      List<String> people(dynamic list) => [
+        for (final who in list as List) readableNames(who as String),
+      ];
       int slot(dynamic n) {
         if (n is! int || n < 1 || n > 12) throw const FormatException();
         return n;
@@ -123,14 +127,14 @@ class GeneratorPreset {
               hours: hours(t[1]),
             ),
         ],
-        preferredInstructors: names(data['preferred']),
-        avoidedInstructors: names(data['excluded']),
+        preferredInstructors: people(data['preferred']),
+        avoidedInstructors: people(data['excluded']),
         instructorRankings: {
           for (final e in (data['instructors'] as Map).entries)
             e.key as String: InstructorRankings(
-              lectureInstructors: names(e.value[0]),
-              practicalInstructors: names(e.value[1]),
-              tutorialInstructors: names(e.value[2]),
+              lectureInstructors: people(e.value[0]),
+              practicalInstructors: people(e.value[1]),
+              tutorialInstructors: people(e.value[2]),
             ),
         },
       );

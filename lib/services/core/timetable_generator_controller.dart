@@ -6,6 +6,7 @@ import '../../models/timetable_constraints.dart';
 import '../ui/secure_logger.dart';
 import 'timetable_generator.dart';
 import 'timetable_ranker.dart';
+import '../../utils/name_utils.dart';
 
 part 'generator_preset.dart';
 

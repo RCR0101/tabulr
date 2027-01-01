@@ -456,7 +456,7 @@ class _CourseScreenState extends State<CourseScreen> {
           context,
           Icons.person_outline_rounded,
           'In charge',
-          titleCaseName(inCharge),
+          inCharge,
           onTap: _signedIn ? () => _openPerson(inCharge) : null,
         ),
       for (final (label, exam) in [

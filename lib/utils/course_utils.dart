@@ -14,12 +14,14 @@ class CourseUtils {
   static String getInstructorInCharge(Course course) {
     final names = [
       for (final section in course.sections)
-        for (final name in section.instructor.split(',').map((n) => n.trim()))
+        for (final name in section.listedInstructor.split(',').map((n) => n.trim()))
           if (name.isNotEmpty && !isPlaceholderName(name)) name,
     ];
-    return names.where((n) => n == n.toUpperCase()).firstOrNull ??
-        names.firstOrNull ??
-        '';
+    return titleCaseName(
+      names.where((n) => n == n.toUpperCase()).firstOrNull ??
+          names.firstOrNull ??
+          '',
+    );
   }
 
   /// As [courseMatches], instructors included, or the nearest spellings when

@@ -101,7 +101,7 @@ class Professor {
   factory Professor.fromJson(Map<String, dynamic> json) {
     return Professor(
       id: json['id'] ?? '',
-      name: json['name'] ?? '',
+      name: titleCaseName(json['name'] ?? ''),
       chamber: json['chamber'] ?? 'Unavailable',
       email: json['email'] as String?,
       contact: json['contact'] as String?,

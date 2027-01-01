@@ -45,7 +45,7 @@ void main() {
   group('getInstructorInCharge', () {
     test('returns all-caps instructor name', () {
       final ic = CourseUtils.getInstructorInCharge(courses[0]);
-      expect(ic, 'SAYAN DAS');
+      expect(ic, 'Sayan Das');
     });
 
     test('names nobody for course with no sections', () {

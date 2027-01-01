@@ -232,17 +232,22 @@ class Section {
   /// E.g. "L1", "P2", "T1".
   final String sectionId;
   final SectionType type;
-  final String instructor;
+
+  /// As the booklet has it, where a name in capitals runs the course.
+  final String listedInstructor;
+
+  /// For people to read: every name written the same way.
+  late final String instructor = readableNames(listedInstructor);
   final String room;
   final List<ScheduleEntry> schedule;
 
   Section({
     required String sectionId,
     required this.type,
-    required this.instructor,
+    required String instructor,
     required this.room,
     required this.schedule,
-  }) : sectionId = idFromStore(sectionId);
+  }) : sectionId = idFromStore(sectionId), listedInstructor = instructor;
 
   /// Stands in for the section of a course listed with none.
   static const unlistedId = 'NA';
@@ -272,7 +277,7 @@ class Section {
     return {
       'sectionId': idToStore(sectionId),
       'type': type.toString(),
-      'instructor': instructor,
+      'instructor': listedInstructor,
       'room': room,
       'schedule': schedule.map((entry) => entry.toJson()).toList(),
     };
