@@ -1,7 +1,9 @@
 /// Canonical form for comparing course codes: sources write "CS F320", "CSF320"
 /// and "CS  F320".
 String normalizeCourseCode(String code) =>
-    code.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    code.replaceAll(_spaces, '').toUpperCase();
+
+final _spaces = RegExp(r'\s+');
 
 /// Firestore document id for a course code: `"CS F211"` -> `"CS_F211"`.
 /// Reversed by [docIdToCourseCode].

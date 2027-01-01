@@ -6,23 +6,35 @@ import 'name_utils.dart';
 /// it: "cs f211", "data struct" and "dsa" all find the same one. Words can come
 /// in any order. [also] is searched too, for the instructors.
 bool courseMatches(String code, String title, String query, {String Function()? also}) {
-  final terms = searchTerms(query);
+  final asked = _asked?.query == query ? _asked! : _asked = (
+    query: query,
+    terms: [
+      for (final t in searchTerms(query)) (t, readableTitle(t.toUpperCase()).toLowerCase()),
+    ],
+    nicknamed: courseNicknames[query.trim().toLowerCase()],
+  );
+  final terms = asked.terms;
   if (terms.isEmpty) return true;
-  if (courseNicknames[query.trim().toLowerCase()]?.containsKey(code) ?? false) return true;
+  if (asked.nicknamed?.containsKey(code) ?? false) return true;
   final text = _searchable[(code, title)] ??= _spellOut(code, title);
-  bool has(String text, String term) =>
-      text.contains(term) || text.contains(readableTitle(term.toUpperCase()).toLowerCase());
+  bool has(String text, (String, String) term) =>
+      text.contains(term.$1) || text.contains(term.$2);
   if (terms.every((t) => has(text, t))) return true;
   if (also == null) return false;
   final full = '$text ${_plain(also())}';
   return terms.every((t) => has(full, t));
 }
 
+/// The last query taken apart: a list asks about the same one for every course.
+({String query, List<(String, String)> terms, Map<String, List<String>>? nicknamed})? _asked;
+
 final _searchable = <(String, String), String>{};
+final _apostrophes = RegExp(r"[’']");
+final _punctuation = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 
 /// "MATH-F113" and "Probability & Statistics" as plain words with spaces.
 String _plain(String text) =>
-    text.toLowerCase().replaceAll(RegExp(r"[’']"), '').replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+    text.toLowerCase().replaceAll(_apostrophes, '').replaceAll(_punctuation, ' ').trim();
 
 /// The words of [query] that must all be found. "And" and its like only count
 /// when nothing else was typed, as titles have "&".

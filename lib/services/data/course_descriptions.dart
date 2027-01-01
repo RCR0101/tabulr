@@ -58,7 +58,7 @@ class CourseDescriptions {
   /// not find "start".
   String? mention(String code, String query) {
     final text = this[code];
-    final words = query.toLowerCase().split(RegExp(r'[^a-z0-9+#]+'))
+    final words = query.toLowerCase().split(_betweenWords)
       ..removeWhere((w) => w.isEmpty);
     // One or two letters are the start of a code, not a topic.
     if (text == null || words.every((w) => w.length < 3)) return null;
@@ -77,13 +77,16 @@ class CourseDescriptions {
     return '${from > 0 ? '…' : ''}${text.substring(from).trim()}';
   }
 
+  static final _betweenWords = RegExp(r'[^a-z0-9+#]+');
+  static final _wordPart = RegExp('[a-z0-9]');
+
   static int _wordStart(String text, String word) {
     for (
       var i = text.indexOf(word);
       i >= 0;
       i = text.indexOf(word, i + 1)
     ) {
-      if (i == 0 || !RegExp('[a-z0-9]').hasMatch(text[i - 1])) return i;
+      if (i == 0 || !_wordPart.hasMatch(text[i - 1])) return i;
     }
     return -1;
   }
