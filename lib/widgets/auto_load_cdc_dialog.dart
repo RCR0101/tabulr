@@ -81,6 +81,7 @@ class AutoLoadCDCSelector extends StatefulWidget {
     super.key,
     required this.onSelected,
     this.semesters,
+    this.semester,
     this.initialValue,
     this.onCancel,
     this.actionLabel = 'Add courses',
@@ -88,6 +89,9 @@ class AutoLoadCDCSelector extends StatefulWidget {
   });
 
   final List<String>? semesters;
+
+  /// The one it opens on, when the page is already showing one.
+  final String? semester;
   final AutoLoadCDCResult? initialValue;
   final ValueChanged<AutoLoadCDCResult> onSelected;
   final VoidCallback? onCancel;
@@ -143,6 +147,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
       return;
     }
     _selectedBatch = _detectedBatch;
+    if (_semesters.contains(widget.semester)) _selectedSemester = widget.semester;
 
     // Profile access is best-effort because previews and tests may not boot Firebase.
     try {
@@ -156,7 +161,7 @@ class _AutoLoadCDCSelectorState extends State<AutoLoadCDCSelector> {
         _selectedSecondaryBranch = profile.secondaryBranch;
       }
       if (_semesters.contains(profile.currentSemester)) {
-        _selectedSemester = profile.currentSemester;
+        _selectedSemester ??= profile.currentSemester;
       }
     } catch (_) {
       // Empty fields are valid when no profile service is available.
@@ -671,12 +676,14 @@ class AutoLoadCDCDialog extends StatelessWidget {
     this.title = 'Add compulsory courses',
     this.actionLabel = 'Add courses',
     this.semesters,
+    this.semester,
     this.initialValue,
   });
 
   final String title;
   final String actionLabel;
   final List<String>? semesters;
+  final String? semester;
   final AutoLoadCDCResult? initialValue;
 
   @override
@@ -684,6 +691,7 @@ class AutoLoadCDCDialog extends StatelessWidget {
     dialogTitle: title,
     actionLabel: actionLabel,
     semesters: semesters,
+    semester: semester,
     initialValue: initialValue,
     onCancel: () => Navigator.pop(context),
     onSelected: (result) => Navigator.pop(context, result),

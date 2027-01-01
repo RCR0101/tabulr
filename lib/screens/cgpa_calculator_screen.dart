@@ -637,14 +637,14 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen>
 
   Future<void> _loadCDCs() async {
     try {
+      final semesterName = _controller.semesters[_tabController.index];
       final result = await AppDialog.open<AutoLoadCDCResult>(
         context: context,
-        builder: (_) => const AutoLoadCDCDialog(),
+        builder: (_) => AutoLoadCDCDialog(semester: semesterName),
       );
 
       if (result == null || !mounted) return;
 
-      final semesterName = _controller.semesters[_tabController.index];
       final (added: importedCount, :leftOut) = await _controller.loadCDCs(
         primaryBranch: result.primaryBranch,
         secondaryBranch: result.secondaryBranch,
