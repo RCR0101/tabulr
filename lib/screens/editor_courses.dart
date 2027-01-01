@@ -76,7 +76,8 @@ extension _EditorCourses on HomeScreenState {
         onPanelChanged?.call();
       },
       onDone: () {
-        setState(() => _filtersOpen = false);
+        _filtersOpen = false;
+        _coursePanel.value++;
         onPanelChanged?.call();
       },
     );
@@ -96,48 +97,15 @@ extension _EditorCourses on HomeScreenState {
     );
   }
 
-  Widget buildCoursesPanel({VoidCallback? onPanelChanged}) {
+  Widget buildCoursesPanel({VoidCallback? onPanelChanged}) => ValueListenableBuilder(
+    valueListenable: _coursePanel,
+    builder: (_, _, _) => _courses(onPanelChanged),
+  );
+
+  Widget _courses(VoidCallback? onPanelChanged) {
+    if (!_filtersOpen) _coveredCourses = null;
     final tt = currentTimetable!;
-    final scheme = Theme.of(context).colorScheme;
-    return PageStorage(bucket: _courseScroll, child: KeyedSubtree(
-      key: PageStorageKey('course-panel-${tt.campus.code}-${tt.id}'),
-      child: Material(
-      color: scheme.surface,
-      child: LayoutBuilder(builder: (context, panel) => Column(
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: panel.maxHeight * 0.5),
-            child: ScrollCue(
-              storageKey: const PageStorageKey('course-filters'),
-              child: Column(children: [
-                if (!_filtersOpen) _buildCreditBasisNotice(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                  child: KeyedSubtree(key: TutorialKeys.courseSearch, child: SearchFilterWidget(
-                    searchFocus: _searchFocus,
-                    initialQuery: _lastSearch,
-                    filters: _lastFilters,
-                    filtersOpen: _filtersOpen,
-                    onToggleFilters: () {
-                      setState(() => _filtersOpen = !_filtersOpen);
-                      onPanelChanged?.call();
-                    },
-                    onSearchChanged: (query, filters) {
-                      onSearchChanged(query, filters);
-                      onPanelChanged?.call();
-                    },
-                  )),
-                ),
-              ]),
-            ),
-          ),
-          Expanded(
-            child: Stack(fit: StackFit.expand, children: [
-            // Kept while hidden: made again, its page and its tab disagreed.
-            Visibility(
-              visible: !_filtersOpen,
-              maintainState: true,
-              child: ValueListenableBuilder(
+    Widget list() => ValueListenableBuilder(
               valueListenable: editor.avoidHours,
               builder: (context, avoid, _) => CoursesTabWidget(
               avoid: avoid,
@@ -177,7 +145,48 @@ extension _EditorCourses on HomeScreenState {
                 }
                 onPanelChanged?.call();
               },
-            ))),
+            ));
+    final scheme = Theme.of(context).colorScheme;
+    return PageStorage(bucket: _courseScroll, child: KeyedSubtree(
+      key: PageStorageKey('course-panel-${tt.campus.code}-${tt.id}'),
+      child: Material(
+      color: scheme.surface,
+      child: LayoutBuilder(builder: (context, panel) => Column(
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: panel.maxHeight * 0.5),
+            child: ScrollCue(
+              storageKey: const PageStorageKey('course-filters'),
+              child: Column(children: [
+                if (!_filtersOpen) _buildCreditBasisNotice(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                  child: KeyedSubtree(key: TutorialKeys.courseSearch, child: SearchFilterWidget(
+                    searchFocus: _searchFocus,
+                    initialQuery: _lastSearch,
+                    filters: _lastFilters,
+                    filtersOpen: _filtersOpen,
+                    onToggleFilters: () {
+                      _filtersOpen = !_filtersOpen;
+                      _coursePanel.value++;
+                      onPanelChanged?.call();
+                    },
+                    onSearchChanged: (query, filters) {
+                      onSearchChanged(query, filters);
+                      onPanelChanged?.call();
+                    },
+                  )),
+                ),
+              ]),
+            ),
+          ),
+          Expanded(
+            child: Stack(fit: StackFit.expand, children: [
+            // Kept while hidden: made again, its page and its tab disagreed.
+            Visibility(
+              visible: !_filtersOpen,
+              maintainState: true,
+              child: _filtersOpen ? _coveredCourses ??= list() : list()),
             if (_filtersOpen) _buildFilters(onPanelChanged),
             ]),
           ),

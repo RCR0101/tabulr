@@ -307,7 +307,10 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
     calendar: _calendar,
     config: _config,
     showExams: _examsMatchTimetable,
-    courseColor: _courseColor,
+    courseColor: CoursePalette.forSections(
+      context,
+      _calendar.selected?.selectedSections ?? const [],
+    ).colorFor,
     categoryColor: (category) => academicCategoryColor(context, category),
     announcementColor: AppDesign.warning(context),
     scheme: Theme.of(context).colorScheme,
@@ -315,11 +318,6 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
 
   bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
-
-  Color _courseColor(String code) => CoursePalette.forSections(
-    context,
-    _calendar.selected?.selectedSections ?? const [],
-  ).colorFor(code);
 
   String _dayLabel(DayOfWeek d) => getDayName(d, abbreviated: true);
 

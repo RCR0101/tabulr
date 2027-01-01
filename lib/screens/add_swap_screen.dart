@@ -23,6 +23,7 @@ import '../widgets/section_preview.dart';
 import '../widgets/timetable_widget.dart';
 import '../widgets/common/tabulr_mark.dart';
 import '../utils/course_search.dart';
+import '../utils/debouncer.dart';
 
 /// Every way to change which courses are on a timetable: add from the catalogue
 /// beside the week it has to fit into, or replace one that no longer works.
@@ -89,6 +90,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
   final _search = TextEditingController();
   bool _onlyFitting = false;
   bool _preview = false;
+  final _typed = Debouncer(duration: const Duration(milliseconds: 150));
   late bool _replacing = widget.replacing;
 
   /// Codes that fit the week as it stands, or null while they are worked out.
@@ -114,6 +116,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
   @override
   void dispose() {
     widget.revision.removeListener(_onSelectionChanged);
+    _typed.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -269,7 +272,9 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
             final search = AppSearchField(
               controller: _search,
               hint: 'Course code or name',
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => _typed.run(() {
+                if (mounted) setState(() {});
+              }),
             );
             final filter = FilterChip(
               label: Text(fits == null ? 'Fits my week…' : 'Fits my week · $fits'),

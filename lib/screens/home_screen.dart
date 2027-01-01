@@ -227,6 +227,7 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
     _clashSpot.dispose();
     _weekKeys.dispose();
     _editorFocus.dispose();
+    _coursePanel.dispose();
     _searchFocus.dispose();
     ProfileService().removeListener(_onProfile);
     super.dispose();
@@ -478,12 +479,18 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
   void onSearchChanged(String query, CourseFilters filters) {
     final tt = currentTimetable;
     if (tt == null) return;
-    setState(() {
-      _lastSearch = query;
-      _lastFilters = filters;
-      _applyFilters();
-    });
+    _lastSearch = query;
+    _lastFilters = filters;
+    _applyFilters();
+    _coursePanel.value++;
   }
+
+  /// Goes up when only the course browser has to be drawn again. A search has
+  /// nothing to do with the week beside it.
+  final _coursePanel = ValueNotifier(0);
+
+  /// The course list as it was when the filters opened over it.
+  Widget? _coveredCourses;
 
   /// Only the courses that can be taken on this timetable's basis. Ones with no
   /// sections can be left out in the advanced filters. Projects stay.
