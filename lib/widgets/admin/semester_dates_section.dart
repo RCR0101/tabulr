@@ -7,6 +7,7 @@ import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_tappable.dart';
 import 'admin_form.dart';
 import '../common/app_notice.dart';
+import '../../services/ui/secure_logger.dart';
 
 /// The dates calendars and exports run on.
 class SemesterDatesSection extends StatefulWidget {
@@ -36,7 +37,9 @@ class _SemesterDatesSectionState extends State<SemesterDatesSection> with AdminF
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      await widget.config.catchError((_) {});
+      await widget.config.catchError(
+        SecureLogger.ignored('ADMIN', 'Settings unavailable'),
+      );
       if (!mounted) return;
       final dates = await ConfigService().datesForEditing();
       setStateIfMounted(() {

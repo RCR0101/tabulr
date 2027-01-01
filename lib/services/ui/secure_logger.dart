@@ -218,6 +218,10 @@ class SecureLogger {
     _log(LogLevel.info, category, message, context);
   }
   
+  /// For a failure the page can do without: `.catchError(SecureLogger.ignored(…))`.
+  static void Function(Object) ignored(String category, String message) =>
+      (e) => warning(category, message, {'error': e.toString()});
+
   static void warning(String category, String message, [Map<String, dynamic>? context]) {
     _log(LogLevel.warning, category, message, context);
   }

@@ -41,6 +41,7 @@ import '../widgets/admin/archive_section.dart';
 import '../widgets/admin/semester_dates_section.dart';
 import '../widgets/admin/switch_section.dart';
 import '../widgets/admin/student_feature_switches.dart';
+import '../services/ui/secure_logger.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
@@ -60,7 +61,7 @@ class _AdminScreenState extends State<AdminScreen> {
     );
     _config.then((_) {
       if (mounted) setState(() {}); // the state pills
-    }).catchError((_) {});
+    }).catchError(SecureLogger.ignored('ADMIN', 'Settings unavailable'));
   }
 
   late final Future<List<FreshnessRow>> _freshness = DataFreshnessService.load();

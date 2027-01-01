@@ -233,7 +233,10 @@ class _MinorsScreenState extends State<MinorsScreen> {
     _loadRecord();
     try {
       await _future;
-    } catch (_) {} // The page says so.
+    } catch (e) {
+      // The page says so.
+      SecureLogger.ignored('MINORS', 'Minors unavailable')(e);
+    }
   }
 
   void _pick(BuildContext row, MinorProgramme minor) {

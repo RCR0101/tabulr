@@ -25,6 +25,7 @@ import '../widgets/common/app_tappable.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/details_panel.dart';
 import 'course_screen.dart';
+import '../services/ui/secure_logger.dart';
 
 /// A course's name on this campus, for telling cross-listed codes apart.
 String? courseTitleOf(String code) => CoursesMasterService().get(code)?.title;
@@ -95,7 +96,7 @@ class _PersonScreenState extends State<PersonScreen> {
           .then((_) {
             if (mounted) setState(() {});
           })
-          .catchError((_) {}); // names are then left out
+          .catchError(SecureLogger.ignored('PERSON', 'Course names unavailable'));
     });
   }
 

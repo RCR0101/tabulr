@@ -7,6 +7,7 @@ import '../../widgets/common/app_button.dart';
 import '../../widgets/common/app_dialog.dart';
 import '../../widgets/common/app_dropdown.dart';
 import 'admin_form.dart';
+import '../../services/ui/secure_logger.dart';
 
 /// Moves a finished semester into every student's archive.
 class ArchiveSection extends StatefulWidget {
@@ -38,7 +39,8 @@ class _ArchiveSectionState extends State<ArchiveSection> with AdminForm {
     _fillNextArchive();
     widget.config
         .then((_) => setStateIfMounted(_fillNextArchive))
-        .catchError((_) {}); // the box can still be filled in by hand
+        // The box can still be filled in by hand.
+        .catchError(SecureLogger.ignored('ADMIN', 'Settings unavailable'));
   }
 
   @override

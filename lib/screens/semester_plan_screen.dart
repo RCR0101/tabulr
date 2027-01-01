@@ -36,6 +36,7 @@ import 'generator_screen.dart';
 import 'semester_scenario_screen.dart';
 import '../services/core/semester_balance.dart';
 import '../services/data/minor_service.dart';
+import '../services/ui/secure_logger.dart';
 
 class SemesterPlanScreen extends StatelessWidget {
   const SemesterPlanScreen({super.key});
@@ -249,7 +250,7 @@ class _SemesterPlanState extends State<_CampusPlan> with WatchStudentFeatures {
               courses[normalizeCourseCode(c.courseCode)] = c;
             }
           })
-          .catchError((_) {}),
+          .catchError(SecureLogger.ignored('PLANNER', 'Course names unavailable')),
       CourseHistoryService()
           .load()
           .then((_) {
@@ -262,7 +263,7 @@ class _SemesterPlanState extends State<_CampusPlan> with WatchStudentFeatures {
               }
             }
           })
-          .catchError((_) {}),
+          .catchError(SecureLogger.ignored('PLANNER', 'Course history unavailable')),
       () async {
         try {
           _loadedAudit = await loadDegreeAudit();

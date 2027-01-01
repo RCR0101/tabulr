@@ -1,3 +1,5 @@
+import 'dart:developer' show log;
+
 import '../constants/app_constants.dart';
 import '../models/course.dart';
 
@@ -18,11 +20,11 @@ DateTime parseDateTime(dynamic value) {
     // server's compiled copy.
     try {
       return (value as dynamic).toDate() as DateTime;
-    } catch (_) {}
-    try {
-      return DateTime.parse(value.toString());
     } catch (e) {
-      return DateTime.now();
+      final parsed = DateTime.tryParse(value.toString());
+      // Not SecureLogger, which needs Flutter.
+      if (parsed == null) log('Unreadable date', name: 'DATES', error: e);
+      return parsed ?? DateTime.now();
     }
   }
 }

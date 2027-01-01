@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 import 'package:web/web.dart' as web;
+import '../services/ui/secure_logger.dart';
 
 void openUrl(String url) {
   final uri = Uri.tryParse(url);
@@ -19,7 +20,9 @@ external JSPromise<JSAny?> _reloadIfUpdated();
 void reloadIfUpdated() {
   try {
     _reloadIfUpdated();
-  } catch (_) {}
+  } catch (e) {
+    SecureLogger.ignored('WEB', 'Could not check for a newer version')(e);
+  }
 }
 
 @JS('installOffer')
@@ -69,7 +72,9 @@ void setThemeColor(String hex) => web.document
 void setLocalStorageItem(String key, String value) {
   try {
     web.window.localStorage.setItem(key, value);
-  } catch (_) {}
+  } catch (e) {
+    SecureLogger.ignored('WEB', 'Browser storage refused')(e);
+  }
 }
 
 /// Reads and removes an item.

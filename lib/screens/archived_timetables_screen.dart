@@ -10,6 +10,7 @@ import '../widgets/common/shimmer_loading.dart';
 import '../widgets/common/tabulr_surface.dart';
 import '../widgets/timetable_widget.dart';
 import '../utils/page_info_helper.dart';
+import '../services/ui/secure_logger.dart';
 
 class ArchivedTimetablesScreen extends StatefulWidget {
   final ArchivedSemester semester;
@@ -34,7 +35,10 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
     List<Timetable>? timetables;
     try {
       timetables = await TimetableStorageService().getArchivedTimetables(widget.semester.id);
-    } catch (_) {} // The page says so.
+    } catch (e) {
+      // The page says so.
+      SecureLogger.ignored('TIMETABLES', 'Past semester unavailable')(e);
+    }
     if (mounted) {
       setState(() {
         _timetables = timetables;
