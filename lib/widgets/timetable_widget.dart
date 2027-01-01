@@ -633,7 +633,7 @@ class _TimetableWidgetState extends State<TimetableWidget> {
             const SizedBox(width: 7),
             Text(
               label,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.titleSmall,
             ),
           ],
           if (trailing != null) ...[

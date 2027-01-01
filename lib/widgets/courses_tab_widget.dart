@@ -348,8 +348,9 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
                 TextButton.icon(
                   onPressed: widget.onClear,
                   icon: const Icon(Icons.clear_all_rounded, size: 17),
-                  label: const Text('Clear all', style: TextStyle(fontSize: 12)),
+                  label: const Text('Clear all'),
                   style: TextButton.styleFrom(
+                    textStyle: Theme.of(context).textTheme.labelMedium,
                     foregroundColor: scheme.error,
                     minimumSize: const Size(0, 36),
                     padding: const EdgeInsets.symmetric(horizontal: 10),

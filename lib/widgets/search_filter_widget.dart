@@ -109,7 +109,7 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
                   onPressed: toggle,
                   style: AppButtonStyles.filter(context, active: widget.filtersOpen || on.isNotEmpty),
                   icon: Icon(widget.filtersOpen ? Icons.expand_less : Icons.tune_rounded, size: 16),
-                  label: const Text('Filters', style: TextStyle(fontSize: 13)),
+                  label: const Text('Filters'),
                 ),
             ],
           ),

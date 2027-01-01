@@ -32,11 +32,7 @@ class GhostTiles extends StatelessWidget {
             child: FittedBox(
               child: Text(
                 '+$n',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary),
               ),
             ),
           ),
@@ -230,7 +226,7 @@ class FormerTile extends StatelessWidget {
                 ],
               ),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11.5, height: 1.3),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
             ),
           ),
         ),

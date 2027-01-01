@@ -244,7 +244,7 @@ class _ToastCard extends StatelessWidget {
                           Flexible(
                             child: Text(
                               toast.message,
-                              style: TextStyle(color: ink, fontSize: 14, height: 1.35),
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: ink, height: 1.35),
                             ),
                           ),
                           if (button != null && !below) ...[

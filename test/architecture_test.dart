@@ -14,6 +14,9 @@ const _utilsUsingUi = {
 
 const _maxLines = 1400;
 
+/// Older widgets still set their own. Lower it as they move to the theme.
+const _fixedFontSizes = 293;
+
 const _ui = ['lib/screens', 'lib/widgets'];
 
 final _usesUi = RegExp(
@@ -125,6 +128,17 @@ void main() {
       reason:
           'Keep files within $_maxLines lines. Extract a dialog, a section '
           'or its logic into a separate file.',
+    );
+  });
+
+  test('text uses the theme, with no new fixed sizes', () {
+    final fixed = uses(['lib'], RegExp(r'fontSize: ?\d')).where(
+      (use) => !use.startsWith('lib/services/ui/theme_service.dart'),
+    );
+    expect(
+      fixed.length,
+      lessThanOrEqualTo(_fixedFontSizes),
+      reason: 'Use Theme.of(context).textTheme, with copyWith for the rest.',
     );
   });
 

@@ -466,13 +466,13 @@ extension _GeneratorResults on _TimetableGeneratorWidgetState {
               children: [
                 Icon(Icons.info_outline, size: 16, color: AppDesign.warning(context)),
                 const SizedBox(width: 6),
-                Text("What wasn’t possible", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppDesign.warning(context))),
+                Text("What wasn’t possible", style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700, color: AppDesign.warning(context))),
               ],
             ),
             const SizedBox(height: 4),
             ...notes.map((n) => Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(n, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85))),
+              child: Text(n, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85))),
             )),
           ],
         ),
@@ -778,13 +778,7 @@ class _OptionTile extends StatelessWidget {
         for (final (line, isBest) in lines)
           Text(
             line,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.3,
-              fontWeight: isBest ? FontWeight.w600 : FontWeight.w400,
-              color:
-                  isBest ? AppDesign.success(context) : scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(height: 1.3, fontWeight: isBest ? FontWeight.w600 : FontWeight.w400, color: isBest ? AppDesign.success(context) : scheme.onSurfaceVariant),
           ),
       ],
     );
@@ -797,7 +791,7 @@ class _OptionTile extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.titleSmall,
           ),
         ),
         if (isPinned) Icon(Icons.push_pin_rounded, size: 14, color: scheme.primary),

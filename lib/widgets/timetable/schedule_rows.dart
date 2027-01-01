@@ -133,11 +133,7 @@ class ScheduleRow extends StatelessWidget {
                     alignment: Alignment.centerRight,
                     child: Text(
                       time,
-                      style: AppDesign.tabular(TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: isOver ? FontWeight.w500 : FontWeight.w600,
-                        color: quiet,
-                      )),
+                      style: AppDesign.tabular(Theme.of(context).textTheme.labelMedium!.copyWith(fontWeight: isOver ? FontWeight.w500 : FontWeight.w600, color: quiet)),
                     ),
                   ),
                 ),
@@ -174,12 +170,7 @@ class ScheduleRow extends StatelessWidget {
                       if (isCancelled)
                         Text(
                           'Cancelled',
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.35,
-                            fontWeight: FontWeight.w600,
-                            color: quiet,
-                          ),
+                          style: Theme.of(context).textTheme.labelMedium?.copyWith(height: 1.35, fontWeight: FontWeight.w600, color: quiet),
                         )
                       else if (!isOver) ...[
                         Text.rich(
@@ -222,14 +213,14 @@ class ScheduleRow extends StatelessWidget {
                               ),
                             ),
                           ]),
-                          style: TextStyle(fontSize: 12, height: 1.35, color: quiet),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.35, color: quiet),
                         ),
                         // Never cut short: a student may pick a section by who
                         // teaches it.
                         if (box.maxWidth <= 560 && instructor.isNotEmpty)
                           Text(
                             instructor,
-                            style: TextStyle(fontSize: 12, height: 1.35, color: quiet),
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.35, color: quiet),
                           ),
                       ],
                     ],
@@ -337,7 +328,7 @@ class UpNextCard extends StatelessWidget {
               borderRadius: AppDesign.cardBorderRadius(context),
             ),
             child: DefaultTextStyle.merge(
-              style: TextStyle(fontSize: 13.5, height: 1.3, color: ink),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.3, color: ink),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -375,7 +366,7 @@ class UpNextCard extends StatelessWidget {
                     ),
                   Text(
                     title,
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                   if (details.isNotEmpty || clashes)
                     Text([...details, if (clashes) 'Clashes'].join('  ·  ')),
@@ -439,7 +430,7 @@ class FreeHours extends StatelessWidget {
           children: [
             Text(
               ScheduleConstants.hourLabels[h] ?? '',
-              style: TextStyle(fontSize: 12, color: muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
             ),
             if (isKept)
               Icon(Icons.block_rounded, size: 13, color: muted, semanticLabel: 'Kept free')
@@ -473,7 +464,7 @@ class FreeHours extends StatelessWidget {
         child: Text(
           'Free',
           textAlign: TextAlign.end,
-          style: TextStyle(fontSize: 12.5, color: AppDesign.muted(context)),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppDesign.muted(context)),
         ),
       ),
       const SizedBox(width: 8),

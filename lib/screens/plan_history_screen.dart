@@ -426,13 +426,13 @@ class _History extends State<PlanHistoryScreen> {
       for (final setting in row.settingsChangesFrom(week!)) (Icons.tune_rounded, setting),
     ];
     if (lines.isEmpty) {
-      return Text('Same as the open week', style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant));
+      return Text('Same as the open week', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant));
     }
     return Wrap(spacing: 14, runSpacing: 3, children: [
       for (final (icon, line) in lines)
         Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
           Icon(icon, size: 15, color: scheme.primary),
-          Flexible(child: Text(line, style: const TextStyle(fontSize: 13))),
+          Flexible(child: Text(line, style: Theme.of(context).textTheme.bodyMedium)),
         ]),
     ]);
   }
@@ -440,7 +440,7 @@ class _History extends State<PlanHistoryScreen> {
   /// One version: its week, when it is from and what it changes.
   Widget _version(PlanVersion row, bool draft) {
     final theme = Theme.of(context);
-    final quiet = TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant);
+    final quiet = Theme.of(context).textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final picks = row.week.selectedSections;
     final when = formatWhen(row.at);
     final stamp = when[0].toUpperCase() + when.substring(1);

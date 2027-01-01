@@ -133,11 +133,7 @@ class _DaySection extends StatelessWidget {
                 child: Text(
                   relative == null ? getDayName(day) : '$relative, ${getDayName(day)}',
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: relative == 'Today' ? scheme.primary : scheme.onSurface,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: relative == 'Today' ? scheme.primary : scheme.onSurface),
                 ),
               ),
               const SizedBox(width: 8),

@@ -73,7 +73,7 @@ class GeneratedTimetableCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final warning = AppDesign.warning(context);
-    final quiet = TextStyle(fontSize: 13, color: scheme.onSurfaceVariant);
+    final quiet = Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     // Read out as it changes.
     final name = Semantics(
       container: true,
@@ -81,7 +81,7 @@ class GeneratedTimetableCard extends StatelessWidget {
       liveRegion: true,
       child: Text(
         title ?? timetable.id,
-        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+        style: Theme.of(context).textTheme.titleLarge,
       ),
     );
     final standing = Text(
@@ -163,7 +163,7 @@ class GeneratedTimetableCard extends StatelessWidget {
                     onPressed: onAgainst,
                     child: Text(
                       against,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
                 ],
@@ -174,11 +174,11 @@ class GeneratedTimetableCard extends StatelessWidget {
             ] else if (!narrow)
               Text('', style: quiet), // the line the other options have
             for (final con in notes.cons)
-              Text(con, style: TextStyle(fontSize: 13, color: warning)),
+              Text(con, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: warning)),
             if (ranked.weakAxes.isNotEmpty)
               Text(
                 'Weaker on ${ranked.weakAxes.map((a) => a.shortLabel).join(', ')}',
-                style: TextStyle(fontSize: 13, color: warning),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: warning),
               ),
           ],
         ),
@@ -263,24 +263,16 @@ class GeneratedTimetableCard extends StatelessWidget {
             child: Text.rich(
               TextSpan(
                 text: '$label\n',
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 children: [
                   TextSpan(
                     text: value,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
-                    ),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.onSurface),
                   ),
                   if (notes.best.contains(fact))
                     TextSpan(
                       text: ' · ${fact!.best}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppDesign.success(context),
-                      ),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700, color: AppDesign.success(context)),
                     ),
                 ],
               ),

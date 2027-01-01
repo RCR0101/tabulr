@@ -111,9 +111,9 @@ class ConstraintRow extends StatelessWidget {
     final caption = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+        Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
         if (hint case final hint?)
-          Text(hint, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          Text(hint, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
       ],
     );
     return Container(
@@ -161,11 +161,7 @@ class ConstraintHeading extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
       ),
     ),
   );
@@ -191,7 +187,7 @@ class NumberStepper extends StatelessWidget {
       ),
       ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 28),
-        child: Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        child: Text(label, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
       ),
       IconButton(
         visualDensity: VisualDensity.compact,

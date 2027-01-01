@@ -378,7 +378,7 @@ class _TimetableComparisonScreenState extends State<TimetableComparisonScreen> {
           context,
           icon: Icons.compare_arrows_rounded,
           title: 'Compare Timetables',
-          subtitle: 'See what changes between your plans',
+          subtitle: 'What changes between plans',
         ),
         actions: [
           PageInfoHelper.infoButton(context, PageInfoHelper.timetableComparison),

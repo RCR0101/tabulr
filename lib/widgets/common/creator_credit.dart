@@ -11,7 +11,7 @@ class CreatorCredit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final style = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -30,7 +30,7 @@ class CreatorCredit extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: Text(
                   'Aryan',
-                  style: style.copyWith(
+                  style: style?.copyWith(
                     color: scheme.primary,
                     fontWeight: FontWeight.w600,
                   ),

@@ -88,7 +88,7 @@ class CourseFiltersPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final quiet = TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant);
+    final quiet = Theme.of(context).textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final closed = filters.closedHours;
 
     Widget heading(String text, {Widget? trailing}) => Padding(
@@ -98,7 +98,7 @@ class CourseFiltersPanel extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(text, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              child: Text(text, style: Theme.of(context).textTheme.titleSmall),
             ),
           ),
           if (trailing != null) trailing,
@@ -132,7 +132,7 @@ class CourseFiltersPanel extends StatelessWidget {
     Widget option(String title, String? detail, bool value, ValueChanged<bool> onChanged) => SwitchListTile(
       contentPadding: EdgeInsets.zero,
       dense: true,
-      title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+      title: Text(title, style: Theme.of(context).textTheme.titleSmall),
       subtitle: detail == null ? null : Text(detail, style: quiet),
       value: value,
       onChanged: onChanged,

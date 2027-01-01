@@ -86,7 +86,7 @@ class _WeekHoursPickerState extends State<WeekHoursPicker> {
     final scaler = MediaQuery.textScalerOf(context);
     final lead = scaler.scale(46);
     final row = max(widget.touch ? 32.0 : 21.0, scaler.scale(18));
-    final quiet = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+    final quiet = Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
 
     Widget name(String text, String label, Iterable<(DayOfWeek, int)> slots, Alignment at) =>
         Semantics(

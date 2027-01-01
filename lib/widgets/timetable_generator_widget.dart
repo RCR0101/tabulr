@@ -269,10 +269,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
           ].join(' · '),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 13,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
     );
   }
 
@@ -587,7 +584,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
         _buildCourseSearchField(),
         const SizedBox(height: 8),
         Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text('Add as', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          Text('Add as', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           for (final must in [true, false])
             ChoiceChip(
               label: Text(must ? 'Must take' : 'Optional'),
@@ -622,7 +619,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
 
   Widget _noCourses(String text) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 12),
-    child: Text(text, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+    child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
   );
 
   /// What one course is worth on the basis this run counts in, e.g. "10 credit
@@ -886,7 +883,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
   Widget _courseRow(String code, {required bool mandatory, int? dragIndex}) {
     final scheme = Theme.of(context).colorScheme;
     final course = widget.availableCourses.where((c) => c.courseCode == code).firstOrNull;
-    final quiet = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+    final quiet = Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return Container(
       key: ValueKey(code),
       decoration: BoxDecoration(
@@ -907,9 +904,9 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(code, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: scheme.primary)),
+                Text(code, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.primary)),
                 Text(course?.courseTitle ?? 'Not running now',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium),
                 if (course != null)
                   Text([_amountLabel(course), _sectionsOf(course)].where((s) => s.isNotEmpty).join(' · '), style: quiet),
               ],
@@ -1011,7 +1008,7 @@ class _TimetableGeneratorWidgetState extends State<TimetableGeneratorWidget>
               Expanded(
                 child: Text(
                   'These can clash. Drag the one you want most to the top',
-                  style: TextStyle(fontSize: 12, color: warning),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: warning),
                 ),
               ),
             ],

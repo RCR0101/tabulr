@@ -49,7 +49,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.title case final title?)
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
         const ConstraintHeading('Days and times'),
         _freeDays(),
         ConstraintRow(
@@ -132,7 +132,6 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
   Widget _wrap(List<Widget> children) => Wrap(
     spacing: 6,
     runSpacing: 6,
-    alignment: WrapAlignment.end,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: children,
   );
