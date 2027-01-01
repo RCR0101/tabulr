@@ -202,10 +202,7 @@ class _RegistrationState extends State<_RegistrationSession> {
   String? get _undoId {
     if (_history.isEmpty) return null;
     final last = _history.last;
-    return session.active.contains(last.id) &&
-            session.status(last.id) == last.after
-        ? last.id
-        : null;
+    return session.status(last.id) == last.after ? last.id : null;
   }
 
   /// A swap made after the last mark, so it is what Undo takes back first.
@@ -548,7 +545,7 @@ class _RegistrationState extends State<_RegistrationSession> {
       if (_writing) return;
       final before = session.status(id);
       if (before == state) return;
-      if (record && session.active.contains(id)) {
+      if (record) {
         _history.add((id: id, before: before, after: state, edits: widget.editor.undoRedo.undoDepth));
       }
       if (state == 'full') session.simulate.clear();
