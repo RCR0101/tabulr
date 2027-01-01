@@ -211,7 +211,7 @@ class TutorialOverlayState extends State<TutorialOverlay>
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final step = widget.steps[_index];
 
-    return Focus(
+    return BlockSemantics(child: Focus(
       focusNode: _keyboardFocus,
       autofocus: true,
       onKeyEvent: (_, event) {
@@ -308,7 +308,7 @@ class TutorialOverlayState extends State<TutorialOverlay>
           },
         ),
       ),
-    );
+    ));
   }
 }
 

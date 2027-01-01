@@ -1,3 +1,4 @@
+import '../utils/app_routes.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 import 'app_destinations.dart';
@@ -451,7 +452,8 @@ class TutorialService {
         spotlight?.call(context);
         return;
       }
-      start(context);
+      // Not over a question or page opened meanwhile: it would cover its buttons.
+      if (ModalRoute.of(context)?.isCurrent ?? true) start(context);
       if (_isShowing || remaining <= 1) return; // started, or gave up
       // Not shown yet — auth still restoring or targets not laid out. Retry.
       Future.delayed(
@@ -608,11 +610,17 @@ class TutorialService {
     }
 
     _removeOverlay();
+    final page = ModalRoute.of(context);
     final key = GlobalKey<TutorialOverlayState>();
     late final OverlayEntry entry;
     entry = OverlayEntry(
+      // Anything opened over the page goes under this, so it steps aside.
       builder:
-          (_) => TutorialOverlay(
+          (_) => ValueListenableBuilder(
+            valueListenable: AppRoutes.history.moves,
+            builder: (_, _, tour) =>
+                Offstage(offstage: !(page?.isCurrent ?? true), child: tour),
+            child: TutorialOverlay(
             key: key,
             steps: targets,
             onFinish: () {
@@ -631,6 +639,7 @@ class TutorialService {
               }
               _skipTutorial();
             },
+          ),
           ),
     );
     _overlayKey = key;

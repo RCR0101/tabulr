@@ -434,7 +434,14 @@ class AppRouteHistory extends NavigatorObserver {
   /// else, such as a timetable, may carry a `PopScope` guard.
   bool get isShowingPage => _isPlainPage(topRouteName);
 
-  void _changed() => AppRoutes.refresh();
+  /// Goes up when a page or pop-up opens or closes.
+  final moves = ValueNotifier(0);
+
+  void _changed() {
+    AppRoutes.refresh();
+    // Told after the frame's work: this can run while widgets are being built.
+    scheduleMicrotask(() => moves.value++);
+  }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
