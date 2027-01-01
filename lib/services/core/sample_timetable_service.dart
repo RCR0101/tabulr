@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../ui/secure_logger.dart';
 import '../../constants/app_constants.dart';
 import '../../models/cdc_slot.dart';
 import '../../models/course.dart';
@@ -190,12 +191,22 @@ abstract final class SampleTimetableService {
     final tt = await service.createNewTimetable(
         name.trim().isEmpty ? 'Generated timetable' : name.trim(),
         creditBasis: basis);
-    for (final section in sections) {
-      service.addSectionWithoutSaving(
-          section.courseCode, section.sectionId, tt);
+    try {
+      for (final section in sections) {
+        service.addSectionWithoutSaving(
+            section.courseCode, section.sectionId, tt);
+      }
+      _keepColours(sections, tt);
+      await service.saveTimetable(tt);
+    } catch (_) {
+      // Or an empty timetable is left in the list each time it is tried.
+      await service.deleteTimetable(tt.id).catchError((Object e) {
+        SecureLogger.warning('TIMETABLE_SVC', 'Empty timetable left behind', {
+          'error': e.toString(),
+        });
+      });
+      rethrow;
     }
-    _keepColours(sections, tt);
-    await service.saveTimetable(tt);
     return tt;
   }
 

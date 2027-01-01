@@ -448,7 +448,13 @@ class TimetableGeneratorController extends ChangeNotifier {
   void setInstructorRankings(Map<String, InstructorRankings> rankings) {
     _instructorRankings
       ..clear()
-      ..addAll(rankings);
+      ..addAll({
+        for (final MapEntry(key: code, value: r) in rankings.entries)
+          if (r.lectureInstructors.isNotEmpty ||
+              r.practicalInstructors.isNotEmpty ||
+              r.tutorialInstructors.isNotEmpty)
+            code: r,
+      });
     _changed([constraints]);
   }
 

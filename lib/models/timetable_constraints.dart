@@ -71,6 +71,22 @@ class TimetableConstraints {
     this.preferredMidsemSlot,
     this.preferredCompreSlot,
   });
+
+  /// Whether anyone teaching [section] is on the avoid list. Names there are
+  /// one person each, while a section may list several, in any capitals.
+  bool avoids(Section section) =>
+      avoidedInstructors.isNotEmpty && avoidedIn(section).isNotEmpty;
+
+  Iterable<String> avoidedIn(Section section) {
+    final names = {
+      for (final n in section.instructor.split(',')) n.trim().toLowerCase(),
+    };
+    return avoidedInstructors.where(
+      (a) =>
+          names.contains(a.trim().toLowerCase()) ||
+          a.trim().toLowerCase() == section.instructor.trim().toLowerCase(),
+    );
+  }
 }
 
 /// A day + hour range the user wants to keep free from classes.

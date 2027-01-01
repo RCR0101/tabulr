@@ -418,6 +418,7 @@ class TimetableRanker {
     var s = 0.0;
     for (final sec in tt.sections) {
       if (c.preferredInstructors.contains(sec.section.instructor)) s += 1;
+      if (c.avoids(sec.section)) s -= 1;
       final rankings = c.instructorRankings[sec.courseCode];
       if (rankings != null) {
         s += rankings.getInstructorRank(sec.section.instructor, sec.section.type) * 0.5;

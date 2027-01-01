@@ -55,7 +55,7 @@ class _Twins {
     for (final s in sections) {
       final who = c.preferredInstructors.contains(s.instructor)
           ? s.instructor // the "isn't available" diagnosis names each one
-          : '${c.avoidedInstructors.contains(s.instructor)}'
+          : '${c.avoids(s)}'
               '${rankings?.getInstructorRank(s.instructor, s.type) ?? 0}';
       final when = s.schedule.map((e) => '${e.days.map((d) => d.index)}${e.hours}').join();
       (groups['$when|$who'] ??= []).add(s);
@@ -206,11 +206,19 @@ class TimetableGenerator {
       if (tt.optionalCourseCodes.isNotEmpty) {
         pros.insert(0, 'Includes optionals: ${tt.optionalCourseCodes.join(', ')}');
       }
+      final cons = analysis['cons'] as List<String>;
+      if (tt.optionalCourseCodes.length <
+          (constraints.optionalTarget ?? constraints.optionalCourses.length)) {
+        cons.insert(0, 'Without ${[
+          for (final code in constraints.optionalCourses)
+            if (!tt.optionalCourseCodes.contains(code)) code,
+        ].join(', ')}');
+      }
       results[i] = GeneratedTimetable(
         id: names[i],
         sections: tt.sections,
         pros: pros,
-        cons: analysis['cons'] as List<String>,
+        cons: cons,
         hoursPerDay: tt.hoursPerDay,
         totalCredits: tt.totalCredits,
         creditBasis: tt.creditBasis,
@@ -777,7 +785,7 @@ class TimetableGenerator {
           }
         }
       }
-      if (c.avoidedInstructors.contains(s.section.instructor)) penalty += 15;
+      if (c.avoids(s.section)) penalty += 15;
     }
     for (final avoid in c.avoidTimes) {
       for (final s in sections) {
@@ -853,6 +861,11 @@ class TimetableGenerator {
     if (preferredCount > 0) {
       pros.add('$preferredCount preferred instructor(s)');
     }
+
+    final avoided = {
+      for (final s in sections) ...constraints.avoidedIn(s.section),
+    };
+    if (avoided.isNotEmpty) cons.add('Taught by ${avoided.join(', ')}');
 
     final inTheWay = <String>{};
     for (final avoidTime in constraints.avoidTimes) {
