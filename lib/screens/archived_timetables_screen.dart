@@ -43,35 +43,6 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
     }
   }
 
-  List<TimetableSlot> _buildSlots(Timetable timetable) {
-    final slots = <TimetableSlot>[];
-    for (final ss in timetable.selectedSections) {
-      final baseTitle = timetable.availableCourses
-              .where((c) => c.courseCode == ss.courseCode)
-              .firstOrNull
-              ?.courseTitle ??
-          ss.courseCode;
-
-      for (final entry in ss.section.schedule) {
-        for (final day in entry.days) {
-          final title = ss.section.type == SectionType.L
-              ? baseTitle
-              : '$baseTitle (${ss.section.type.name})';
-          slots.add(TimetableSlot(
-            day: day,
-            hours: entry.hours,
-            courseCode: ss.courseCode,
-            courseTitle: title,
-            sectionId: ss.sectionId,
-            instructor: ss.section.instructor,
-            room: ss.section.room,
-          ));
-        }
-      }
-    }
-    return slots;
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -121,11 +92,7 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
                             onTap: () => Navigator.push(
                               context,
                               FadeSlidePageRoute(
-                                page: _ArchivedTimetableDetailScreen(
-                                  timetable: tt,
-                                  semesterLabel: widget.semester.label,
-                                  slots: _buildSlots(tt),
-                                ),
+                                page: PastTimetableScreen(timetable: tt),
                               ),
                             ),
                             padding: const EdgeInsets.symmetric(
@@ -203,19 +170,44 @@ class _ArchivedTimetablesScreenState extends State<ArchivedTimetablesScreen> {
   }
 }
 
-class _ArchivedTimetableDetailScreen extends StatelessWidget {
+/// A timetable from a past semester, to look at only.
+class PastTimetableScreen extends StatelessWidget {
   final Timetable timetable;
-  final String semesterLabel;
-  final List<TimetableSlot> slots;
 
-  const _ArchivedTimetableDetailScreen({
-    required this.timetable,
-    required this.semesterLabel,
-    required this.slots,
-  });
+  const PastTimetableScreen({super.key, required this.timetable});
+
+  List<TimetableSlot> _buildSlots(Timetable timetable) {
+    final slots = <TimetableSlot>[];
+    for (final ss in timetable.selectedSections) {
+      final baseTitle = timetable.availableCourses
+              .where((c) => c.courseCode == ss.courseCode)
+              .firstOrNull
+              ?.courseTitle ??
+          ss.courseCode;
+
+      for (final entry in ss.section.schedule) {
+        for (final day in entry.days) {
+          final title = ss.section.type == SectionType.L
+              ? baseTitle
+              : '$baseTitle (${ss.section.type.name})';
+          slots.add(TimetableSlot(
+            day: day,
+            hours: entry.hours,
+            courseCode: ss.courseCode,
+            courseTitle: title,
+            sectionId: ss.sectionId,
+            instructor: ss.section.instructor,
+            room: ss.section.room,
+          ));
+        }
+      }
+    }
+    return slots;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final slots = _buildSlots(timetable);
     return Scaffold(
       appBar: AppDesign.appBar(context, title: timetable.name),
       body: slots.isEmpty

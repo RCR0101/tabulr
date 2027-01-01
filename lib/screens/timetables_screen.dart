@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import '../services/ui/secure_logger.dart';
+import '../models/admin_todo.dart' show countOf;
 import '../models/timetable.dart';
 import '../models/credit_mix.dart';
 import '../models/timetable_stats.dart';
@@ -107,7 +108,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
   /// Timetables hidden because they belong to a past term; drives the pointer
   /// to Archived Timetables so they never look deleted.
-  int _pastTermCount = 0;
+  /// From a past semester and still in the account or on this device: a guest's
+  /// are never moved to the archive.
+  List<Timetable> _pastTimetables = const [];
   List<Timetable> _sortedTimetables = [];
   bool _isLoading = true;
   bool _loadFailed = false;
@@ -239,10 +242,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       // Timetables.
       final config = ConfigService();
       final live = timetables.where((t) => !config.isPastTerm(t.term)).toList();
-      final archivedCount = timetables.length - live.length;
       setState(() {
         _timetables = live;
-        _pastTermCount = archivedCount;
+        _pastTimetables = [for (final t in timetables) if (config.isPastTerm(t.term)) t];
         _isLoading = false;
         _loadFailed = false;
       });
@@ -754,21 +756,30 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
   Widget _buildArchivedSection() {
     final scheme = Theme.of(context).colorScheme;
+    Widget row(IconData icon, String title, String about, Widget page) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        elevation: 0,
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadiusMd),
+        child: ListTile(
+          leading: Icon(icon, color: scheme.primary),
+          title: Text(title),
+          subtitle: Text(
+            about,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, FadeSlidePageRoute(page: page)),
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: 1),
-        if (_pastTermCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              '$_pastTermCount timetable${_pastTermCount == 1 ? '' : 's'} from a '
-              'previous semester ${_pastTermCount == 1 ? 'is' : 'are'} kept here.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-          ),
         AppActionRow(
           onTap: () => setState(() => _archivesExpanded = !_archivesExpanded),
           expanded: _archivesExpanded,
@@ -796,37 +807,23 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
             ],
           ),
         ),
-        if (_archivesExpanded)
-          ..._archivedSemesters.map(
-            (archive) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                elevation: 0,
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppDesign.borderRadiusMd,
-                ),
-                child: ListTile(
-                  leading: Icon(Icons.folder_outlined, color: scheme.primary),
-                  title: Text(archive.label),
-                  subtitle: Text(
-                    '${archive.timetableCount} timetable${archive.timetableCount != 1 ? 's' : ''}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap:
-                      () => Navigator.push(
-                        context,
-                        FadeSlidePageRoute(
-                          page: ArchivedTimetablesScreen(semester: archive),
-                        ),
-                      ),
-                ),
-              ),
+        if (_archivesExpanded) ...[
+          for (final t in _pastTimetables)
+            row(
+              Icons.calendar_view_week_rounded,
+              t.name,
+              '${t.term!.replaceFirst('_sem', ' Sem ')} · '
+              '${countOf(t.selectedSections.map((s) => s.courseCode).toSet().length, 'course')}',
+              PastTimetableScreen(timetable: t),
             ),
-          ),
+          for (final archive in _archivedSemesters)
+            row(
+              Icons.folder_outlined,
+              archive.label,
+              countOf(archive.timetableCount, 'timetable'),
+              ArchivedTimetablesScreen(semester: archive),
+            ),
+        ],
         const SizedBox(height: 8),
       ],
     );
@@ -1133,7 +1130,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                     onAction: _createNewTimetable,
                   ),
                 ),
-              if (_archivedSemesters.isNotEmpty || _pastTermCount > 0) ...[
+              if (_archivedSemesters.isNotEmpty || _pastTimetables.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 _buildArchivedSection(),
               ],
