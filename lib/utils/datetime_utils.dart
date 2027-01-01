@@ -89,6 +89,21 @@ DateTime? parseExamDate(String raw) {
   return DateTime(fullYear(year), month, day, upper.contains('AN') ? 14 : 9);
 }
 
+/// "today at 4:12 PM", "yesterday at 9:05 AM", "12 Mar at 4:12 PM", and the year
+/// too in another one.
+String formatWhen(DateTime when, {DateTime? now}) {
+  final at = when.toLocal(), today = now ?? DateTime.now();
+  final days = DateTime(today.year, today.month, today.day)
+      .difference(DateTime(at.year, at.month, at.day))
+      .inDays;
+  final day = switch (days) {
+    0 => 'today',
+    1 => 'yesterday',
+    _ => at.year == today.year ? formatDayMonth(at) : formatDayMonthYear(at),
+  };
+  return '$day at ${(at.hour + 11) % 12 + 1}:${'${at.minute}'.padLeft(2, '0')} ${at.hour < 12 ? 'AM' : 'PM'}';
+}
+
 /// Relative for the last week ("just now", "5m ago", "3d ago"), an absolute
 /// date beyond that. Shared by the bug reporter and announcement lists.
 String formatRelativeDate(DateTime d) {

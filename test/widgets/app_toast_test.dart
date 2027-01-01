@@ -129,4 +129,27 @@ void main() {
       }
     });
   }
+
+  testWidgets('one that would come back can be turned off for good', (tester) async {
+    usePreviewSurface(tester, const Size(780, 700));
+    const key = ValueKey('never');
+    await page(tester, key: key);
+    var never = 0, reviewed = 0;
+    void say() => ToastService.showWarning(
+      'This timetable has changes that weren’t saved, from today at 4:12 PM.',
+      actionLabel: 'Review', onAction: () => reviewed++, onNever: () => never++);
+    say();
+    await tester.pumpAndSettle();
+    await capturePreview(tester, 'toast_never', boundaryFinder: find.byKey(key));
+    await tester.tap(find.text('Don’t show again'));
+    await tester.pumpAndSettle();
+    expect((never, reviewed), (1, 0));
+    expect(find.textContaining('weren’t saved'), findsNothing);
+    say();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect((never, reviewed), (1, 1));
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -125,11 +125,18 @@ extension _EditorPalette on HomeScreenState {
     if (week == null) return;
     final draft = (await editor.journal.entries('draft')).where(
         (d) => PlanJournal.snapshot(d.week) != PlanJournal.snapshot(week)).firstOrNull;
-    if (draft == null || !mounted || currentTimetable?.id != week.id || hasUnsavedChanges ||
+    if (draft == null || !await editor.journal.tellsOfDrafts()) return;
+    if (!mounted || currentTimetable?.id != week.id || hasUnsavedChanges ||
         PlanJournal.snapshot(draft.week) == PlanJournal.snapshot(week)) { return; }
-    ToastService.showWarning('An unsaved draft is available in Versions & changes.',actionLabel:'Review', onAction: () {
-      if (mounted) _history();
-    });
+    ToastService.showWarning(
+      'This timetable has changes that weren’t saved, from ${formatWhen(draft.at)}.',
+      actionLabel: 'Review',
+      onAction: () {
+        if (mounted) _history();
+      },
+      // Versions & changes turns it back on.
+      onNever: () => editor.journal.tellOfDrafts(false),
+    );
   }
 
   void _showCommandPalette({String initialQuery = ''}) {

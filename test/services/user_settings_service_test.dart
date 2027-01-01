@@ -104,7 +104,7 @@ service cloud.firestore {
     service.firestoreForTest = refusing('read');
     final said = <String>[];
     ToastService.presenter =
-        ({required message, required type, actionLabel, onAction}) => said.add(message);
+        ({required message, required type, actionLabel, onAction, onNever}) => said.add(message);
     await service.toggleAcadDriveBookmark('f1');
     expect(service.isAcadDriveBookmarked('f1'), isFalse);
     expect(said, hasLength(1));

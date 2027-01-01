@@ -57,7 +57,7 @@ void main() {
     // Keeps the tour from opening over the page.
     await UserSettingsService().markTutorialCompleted('onboarding_skipped');
     toasts = [];
-    ToastService.presenter = ({required message, required type, actionLabel, onAction}) =>
+    ToastService.presenter = ({required message, required type, actionLabel, onAction, onNever}) =>
         toasts.add((message: message, type: type, action: onAction));
   });
   tearDown(() {
@@ -811,7 +811,7 @@ void main() {
   testWidgets('clearing can be undone from its message', (tester) async {
     final e = await open(tester);
     VoidCallback? undo;
-    ToastService.presenter = ({required message, required type, actionLabel, onAction}) => undo = onAction;
+    ToastService.presenter = ({required message, required type, actionLabel, onAction, onNever}) => undo = onAction;
     addTearDown(() => ToastService.presenter = null);
     e.editor.addSection('A F111', 'L1');
     e.editor.clearTimetable();

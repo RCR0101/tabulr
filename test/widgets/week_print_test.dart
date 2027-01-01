@@ -70,4 +70,18 @@ void main() {
       12,
     );
   });
+
+  testWidgets('shrinks to fit a list row, and is full size elsewhere', (tester) async {
+    // To 8 PM: twelve hours, each six high.
+    final late = WeekPrint(
+      sections: [pick('A', 'L1', [DayOfWeek.M], [12])],
+      tile: const Size(9, 6),
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: ListTile(dense: true, leading: late, title: const Text('View sections')),
+    )));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: late))));
+    expect(tester.getSize(find.byType(WeekPrint)), const Size(54, 72));
+  });
 }

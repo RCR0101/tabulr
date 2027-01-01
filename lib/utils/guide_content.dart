@@ -270,7 +270,7 @@ final List<GuideSection> guideSections = [
         pageInfo: PageInfoHelper.versions,
         icon: Icons.history_rounded,
         lead:
-            'Open Versions & changes in the editor menu before you try a different schedule. Save a checkpoint with a name you will recognise, then expand it later to compare sections with the open week. Recover as copy keeps the original intact.',
+            'Open Versions & changes in the editor menu before you try a different schedule. Save a checkpoint with a name you will recognise. Each version says what it would change, and View shows its whole week. Save as a new timetable keeps the original intact.',
         keywords: ['checkpoints', 'drafts', 'restore', 'backup', 'sync', 'history'],
       ),
       const GuideTopic(

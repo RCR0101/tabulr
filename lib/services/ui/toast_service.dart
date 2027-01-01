@@ -7,6 +7,7 @@ typedef ToastPresenter = void Function({
   required ToastType type,
   String? actionLabel,
   VoidCallback? onAction,
+  VoidCallback? onNever,
 });
 
 /// Says something to the user from anywhere. What draws it is AppToast, which
@@ -37,8 +38,9 @@ abstract final class ToastService {
   static void showInfo(String message, {String? actionLabel, VoidCallback? onAction}) =>
       presenter?.call(message: message, type: ToastType.info, actionLabel: actionLabel, onAction: onAction);
 
-  static void showWarning(String message, {String? actionLabel, VoidCallback? onAction}) =>
-      presenter?.call(message: message, type: ToastType.warning, actionLabel: actionLabel, onAction: onAction);
+  /// [onNever] adds "Don't show again", for a message that would come back.
+  static void showWarning(String message, {String? actionLabel, VoidCallback? onAction, VoidCallback? onNever}) =>
+      presenter?.call(message: message, type: ToastType.warning, actionLabel: actionLabel, onAction: onAction, onNever: onNever);
 
   static void cancel() => dismisser?.call();
 }

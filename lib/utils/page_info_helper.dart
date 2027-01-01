@@ -896,12 +896,13 @@ class PageInfoHelper {
   static final announcements = PageInfo(
     title: 'Updates',
     purpose:
-        'News about your courses, posted by students: extra classes, changes and exam updates.',
+        'News about your courses, posted by students, in date order with your exams.',
     features: [
-      FeatureInfo(Icons.add, 'Post', 'share news about a course'),
+      FeatureInfo(Icons.add, 'Post an update', 'share news about a course'),
+      FeatureInfo(Icons.filter_list_rounded, 'Course buttons', 'show one course, or what is past'),
       FeatureInfo(
-        Icons.arrow_upward_rounded,
-        'Vote',
+        Icons.thumb_up_outlined,
+        'Helpful',
         'vote useful posts up',
       ),
       FeatureInfo(Icons.flag_outlined, 'Flag', 'report something that is wrong'),
@@ -942,13 +943,13 @@ class PageInfoHelper {
     features: [
       FeatureInfo(Icons.bookmark_add_outlined, 'Save checkpoint',
           'Name a version you want to revisit. Your eight most recent named checkpoints sync when signed in.'),
-      FeatureInfo(Icons.cloud_done_outlined, 'Drafts',
-          'Wait for Synced before switching devices. Compare drafts with the open week. Removing a synced draft removes it across your account.'),
+      FeatureInfo(Icons.cloud_done_outlined, 'Not saved',
+          'Changes you left without saving. Wait for Synced before switching devices. Removing one removes it across your account.'),
       FeatureInfo(Icons.history, 'Automatic backups',
           'Copies from earlier saves and conflicting edits stay on this device.'),
-      FeatureInfo(Icons.restore, 'Restore in editor',
-          'Check the preview first. Tabulr uses current class times and lets you review the week before saving.'),
-      FeatureInfo(Icons.copy_rounded, 'Recover as copy',
+      FeatureInfo(Icons.restore, 'Restore',
+          'puts that version in the editor, with current class times. View shows its whole week first. Save to keep it, or Undo.'),
+      FeatureInfo(Icons.copy_rounded, 'Save as a new timetable',
           'Create a separate timetable to keep both versions. Use this if a section has disappeared.'),
     ],
   );

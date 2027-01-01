@@ -443,7 +443,7 @@ class _TimetableGridState extends State<TimetableGrid>
     // resize again on the way down its list.
     final source = _ghostSource(blocks);
     final drawn = [
-      for (final s in widget.roomFor) ([s.day], s.hours),
+      for (final s in [...widget.roomFor, ...?widget.formerly?.$2]) ([s.day], s.hours),
       for (final s in [
         ...?_preview?.course.sections,
         if (source != null) ..._alternativesFor(source),

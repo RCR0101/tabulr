@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../constants/app_constants.dart';
 import '../../utils/design_constants.dart';
 
-/// "Created by Aryan Dalmia", the name opening their LinkedIn.
+/// "Created by Aryan", the name opening their LinkedIn.
 class CreatorCredit extends StatelessWidget {
   const CreatorCredit({super.key});
 
@@ -29,7 +29,7 @@ class CreatorCredit extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: Text(
-                  'Aryan Dalmia',
+                  'Aryan',
                   style: style.copyWith(
                     color: scheme.primary,
                     fontWeight: FontWeight.w600,

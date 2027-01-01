@@ -127,11 +127,35 @@ test('a checkpoint is kept, and brings the old week back', async ({ page, user, 
   await seen(page, /^My Plan 1$/);
   await tap(page, /^Editor menu$/);
   await tap(page, /^Versions/);
-  await tap(page, /^Before registration/);
-  await tap(page, /^Restore in editor$/);
-  await seen(page, /^Cancel$/); // are you sure
-  await tap(page, /^Restore in editor$/);
+  await seen(page, /Adds CS F212 L1$/);
+  await tap(page, /^Restore$/);
   await seen(page, /^My Plan 2$/);
+  await tap(page, /^Undo$/); // the message's own
+  await seen(page, /^My Plan 1$/);
+});
+
+test('a change never saved is offered once more, until told not to', async ({ page, browser, user, isMobile }) => {
+  test.skip(isMobile, 'same code as on a computer');
+  await editor(page, user);
+  await page.mouse.move(...await middle(page, /^CS F212 L1, /));
+  await tap(page, /^Remove CS F212 L1$/);
+  await seen(page, /^My Plan 1$/);
+  await page.waitForTimeout(2500); // the draft is kept a moment later
+  const later = await laterVisit(page, browser);
+  await open(later, '/timetables/t1', user);
+  await tap(later, /^Review$/);
+  await seen(later, /^Not saved \(1\)$/);
+  await seen(later, /Removes CS F212 L1$/);
+  await tap(later, /^Back$/);
+  const again = await laterVisit(later, browser);
+  await open(again, '/timetables/t1', user);
+  await tap(again, /^Don’t show again$/);
+  await again.waitForTimeout(1000);
+  const quiet = await laterVisit(again, browser);
+  await open(quiet, '/timetables/t1', user);
+  await seen(quiet, /^Registration$/);
+  await quiet.waitForTimeout(5000);
+  expect((await labels(quiet)).filter((l) => /^Don’t show again$/.test(l))).toEqual([]);
 });
 
 test('the calendar can be synced from its own page', async ({ page, user, isMobile }, info) => {
@@ -334,7 +358,7 @@ test('minors show what counts', async ({ page, user }) => {
 test('an update posted by one student reaches another on the course', async ({ page, browser, user }) => {
   const title = `Quiz ${user}`;
   await visit(page, '/announcements', user);
-  await tap(page, /^Post announcement$/);
+  await tap(page, /^Post an update$/);
   await tap(page, /^Course \*$/);
   await tap(page, /^CS F211/);
   await type(page, /^Title \*$/, title);

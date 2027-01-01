@@ -51,6 +51,7 @@ import '../services/core/week_options.dart';
 import '../utils/course_filters.dart';
 import '../widgets/course_filters_panel.dart';
 import '../utils/course_utils.dart';
+import '../utils/datetime_utils.dart' show formatWhen;
 import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
 import '../utils/page_transitions.dart';

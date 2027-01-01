@@ -80,7 +80,7 @@ void main() {
         (snapshot) => access.apply(snapshot.data()),
       );
       ToastService.presenter =
-          ({required message, required type, actionLabel, onAction}) {};
+          ({required message, required type, actionLabel, onAction, onNever}) {};
       addTearDown(() async {
         await sub.cancel();
         config.firestoreForTest = null;

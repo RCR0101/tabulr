@@ -197,7 +197,7 @@ void main() {
       AuthService().authForTest = auth;
       AcadDrivesService().firestoreForTest = db;
       ToastService.presenter =
-          ({required message, required type, actionLabel, onAction}) => said.add(message);
+          ({required message, required type, actionLabel, onAction, onNever}) => said.add(message);
       addTearDown(() {
         tester.view.reset();
         AuthService().authForTest = null;

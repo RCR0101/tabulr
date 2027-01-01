@@ -145,7 +145,7 @@ void main() {
     final old = ToastService.presenter;
     addTearDown(() => ToastService.presenter = old);
     ToastService.presenter =
-        ({required message, required type, actionLabel, onAction}) =>
+        ({required message, required type, actionLabel, onAction, onNever}) =>
             undo = onAction;
     String query = 'thermo';
     final before = CourseFilters(closedHours: {(DayOfWeek.F, 3)}, units: {4});

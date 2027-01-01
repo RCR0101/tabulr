@@ -152,7 +152,10 @@ class WeekPrint extends StatelessWidget {
       excludeSemantics: true,
       image: label.isNotEmpty,
       label: label,
-      child: Column(
+      // A list row gives it less height than a full day needs.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           CustomPaint(
@@ -201,6 +204,7 @@ class WeekPrint extends StatelessWidget {
               ),
             ),
         ],
+        ),
       ),
     );
   }

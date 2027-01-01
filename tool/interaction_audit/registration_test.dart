@@ -88,7 +88,7 @@ void main() {
     addTearDown(() => Directory(root).deleteSync(recursive: true));
     SharedPreferences.setMockInitialValues({});
     ToastService.presenter =
-        ({required message, required type, actionLabel, onAction}) {};
+        ({required message, required type, actionLabel, onAction, onNever}) {};
     db = FakeFirebaseFirestore();
     for (final c in Campus.values) {
       await CampusService.metadataDocRef(

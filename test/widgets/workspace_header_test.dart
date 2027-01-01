@@ -94,10 +94,10 @@ void main() {
     );
     await show(tester, AppWorkspace.timetables, 1440);
     expect(find.text('Created by'), findsOneWidget);
-    await tester.tap(find.text('Aryan Dalmia'));
+    await tester.tap(find.text('Aryan'));
     expect(opened, ['https://linkedin.com/in/aryan-dalmia']);
 
     await show(tester, AppWorkspace.timetables, 1440, collapsed: true);
-    expect(find.text('Aryan Dalmia').hitTestable(), findsNothing);
+    expect(find.text('Aryan').hitTestable(), findsNothing);
   });
 }

@@ -407,7 +407,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '3.0.80';
+  static const String version = '3.0.81';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =

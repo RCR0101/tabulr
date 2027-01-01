@@ -133,6 +133,15 @@ class PlanJournal {
   Future<bool> removeDraft(PlanVersion draft) =>
       syncedDraft?.replaceDraft(draft.source, null) ?? store.put('draft.$id', []);
 
+  /// Puts back one that was just removed.
+  Future<bool> keepDraft(PlanVersion draft) =>
+      syncedDraft?.replaceDraft(null, draft.source) ?? store.put('draft.$id', [if (draft.source case final source?) source]);
+
+  /// Whether opening a timetable says that it has a draft. Kept on this device.
+  Future<bool> tellsOfDrafts() async => (await store.list(_quiet)).isEmpty;
+  Future<bool> tellOfDrafts(bool on) => store.put(_quiet, [if (!on) 'off']);
+  static const _quiet = 'draftNotice';
+
   Future<bool> draft(Timetable? tt) {
     final next = tt == null ? null : encode(tt, 'Recovered draft');
     final previous = _ownDraft;

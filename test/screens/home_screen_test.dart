@@ -78,7 +78,7 @@ void main() {
   setUp(() async {
     installFakePathProvider('home_screen');
     SharedPreferences.setMockInitialValues({});
-    ToastService.presenter = ({required message, required type, actionLabel, onAction}) {};
+    ToastService.presenter = ({required message, required type, actionLabel, onAction, onNever}) {};
     db = FakeFirebaseFirestore();
     for (final c in Campus.values) {
       await CampusService.metadataDocRef(db, c.code).set({'version': 'v1', 'lastUpdated': '2026-01-01T00:00:00Z'});
@@ -225,7 +225,7 @@ void main() {
     desktop(tester);
     final said = <String>[];
     ToastService.presenter =
-        ({required message, required type, actionLabel, onAction}) => said.add(message);
+        ({required message, required type, actionLabel, onAction, onNever}) => said.add(message);
     await AuthService().signInAsGuest();
     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
     await settle(tester);
@@ -756,9 +756,46 @@ void main() {
       await tester.tap(find.text('Keep'));
       await tester.pumpAndSettle();
       expect(find.text('Checkpoints (1)'), findsOneWidget);
-      await tester.tap(find.text('Before registration'));
+      expect(find.text('Same as the open week'), findsOneWidget);
+      // Left without saving, a class short and one switched.
+      final open = DemoData.timetable;
+      final before = [...open.selectedSections];
+      await editor.journal.draft(open.copyWith(selectedSections: before.skip(1).toList()));
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeService().getDarkThemeData(AppTheme.tabulr),
+        home: PlanHistoryScreen(key: const ValueKey('again'), editor: editor),
+      )));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Restore uses current class times'), findsOneWidget);
+      expect(find.text('Not saved (1)'), findsOneWidget);
+      expect(find.text('Removes ${before.first.courseCode} ${before.first.sectionId}'), findsOneWidget);
+      await capturePreview(tester, '${name}_rows', boundaryFinder: find.byKey(key));
+      await tester.tap(find.text('View').first);
+      await tester.pumpAndSettle();
+      await capturePreview(tester, '${name}_view', boundaryFinder: find.byKey(key));
+      expect(find.textContaining('here in the open week'), findsWidgets);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Gone at once, and back with Undo.
+      VoidCallback? undo;
+      ToastService.presenter = ({required message, required type, actionLabel, onAction, onNever}) => undo = onAction;
+      await tester.tap(find.byTooltip('More for this version').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove draft'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not saved (1)'), findsNothing);
+      undo!();
+      await tester.pumpAndSettle();
+      expect(find.text('Not saved (1)'), findsOneWidget);
+
+      final tells = find.text('Tell me about changes I didn’t save');
+      await tester.ensureVisible(tells);
+      await tester.tap(tells);
+      await tester.pumpAndSettle();
+      expect(await editor.journal.tellsOfDrafts(), isFalse);
+      await editor.journal.tellOfDrafts(true);
+      expect(tester.takeException(), isNull);
       await capturePreview(tester, name, boundaryFinder: find.byKey(key));
       await tester.tap(find.byTooltip('Page info'));
       await tester.pumpAndSettle();

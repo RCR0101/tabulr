@@ -11,6 +11,7 @@ typedef _Toast = ({
   ToastType type,
   String? actionLabel,
   VoidCallback? onAction,
+  VoidCallback? onNever,
 });
 
 /// Short messages over the page, one at a time. Each leaves by itself, when it
@@ -54,6 +55,7 @@ class AppToast {
     required ToastType type,
     String? actionLabel,
     VoidCallback? onAction,
+    VoidCallback? onNever,
   }) {
     final overlay = _overlay;
     if (overlay == null || !overlay.mounted) return;
@@ -73,6 +75,7 @@ class AppToast {
       type: type,
       actionLabel: actionLabel,
       onAction: onAction,
+      onNever: onNever,
     );
     _leaveAfter(durationFor(message, type, hasAction: onAction != null));
   }
@@ -175,26 +178,36 @@ class _ToastCard extends StatelessWidget {
     };
     final radius = AppDesign.cardBorderRadius(context);
     final action = toast.onAction;
+    Widget press(String label, VoidCallback then) => TextButton(
+      onPressed: () {
+        // First, so the action's own message isn't dismissed.
+        AppToast.dismiss();
+        then();
+      },
+      style: TextButton.styleFrom(
+        foregroundColor: ink,
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+          decoration: TextDecoration.underline,
+          decorationColor: ink,
+        ),
+      ),
+      child: Text(label),
+    );
+    final never = toast.onNever;
     final button = action == null
         ? null
-        : TextButton(
-            onPressed: () {
-              // First, so the action's own message isn't dismissed.
-              AppToast.dismiss();
-              action();
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: ink,
-              textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                decoration: TextDecoration.underline,
-                decorationColor: ink,
-              ),
-            ),
-            child: Text(toast.actionLabel ?? 'Open'),
+        : never == null
+        ? press(toast.actionLabel ?? 'Open', action)
+        : Wrap(
+            alignment: WrapAlignment.end,
+            children: [
+              press('Don’t show again', never),
+              press(toast.actionLabel ?? 'Open', action),
+            ],
           );
     // A sentence keeps the whole width, with its button under it.
-    final below = button != null && toast.message.length > 42;
+    final below = button != null && (never != null || toast.message.length > 42);
 
     return Semantics(
       liveRegion: true,

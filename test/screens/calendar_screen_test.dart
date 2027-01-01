@@ -88,7 +88,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final toasts = <String>[];
-    ToastService.presenter = ({required message, required type, actionLabel, onAction}) => toasts.add(message);
+    ToastService.presenter = ({required message, required type, actionLabel, onAction, onNever}) => toasts.add(message);
     addTearDown(() => ToastService.presenter = null);
 
     final source = _Source();

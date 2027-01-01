@@ -107,7 +107,7 @@ void main() {
         await capturePreview(tester, 'updates_flag_${kind}_$name');
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Post announcement'));
+        await tester.tap(find.widgetWithIcon(FilledButton, Icons.add_rounded));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byType(AppDialogFrame), findsOneWidget);

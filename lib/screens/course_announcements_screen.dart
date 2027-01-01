@@ -29,8 +29,13 @@ import '../widgets/app_destinations.dart';
 import '../widgets/command_palette.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/tutorial_service.dart';
-import '../widgets/common/app_dropdown.dart';
+import '../models/course.dart';
+import '../widgets/common/app_menu_choice.dart';
+import '../widgets/common/sideways_row.dart';
+import '../widgets/exam_dates_widget.dart' show shortExamTime;
 import '../widgets/common/app_tappable.dart';
+
+typedef _Exam = ({String code, String name, ExamSchedule exam});
 
 class CourseAnnouncementsScreen extends StatefulWidget {
   const CourseAnnouncementsScreen({super.key});
@@ -68,11 +73,13 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
   List<Timetable> _timetables = [];
   Timetable? _selectedTimetable;
   List<CourseAnnouncement> _allAnnouncements = [];
-  List<CourseAnnouncement> _announcements = [];
   bool _isLoading = true;
   bool _loadFailed = false;
   bool _updatesFailed = false;
-  bool _showExpired = false;
+  bool _showPast = false;
+
+  /// The only course shown, or null for all of them.
+  String? _course;
   StreamSubscription? _announcementsSub;
   StreamSubscription? _repSub;
   UserReputation? _currentUserRep;
@@ -88,23 +95,20 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
       () => [
         if (_participating && _selectedTimetable != null)
           CommandPaletteEntry(
-            label: 'Post announcement',
+            label: 'Post an update',
             subtitle: 'Share a class update or quiz change',
             icon: Icons.campaign_outlined,
             category: CommandCategory.context,
             onSelect: _showPostDialog,
           ),
         CommandPaletteEntry(
-          label: _showExpired ? 'Hide Past Events' : 'Show Past Events',
-          subtitle: 'Toggle past announcement visibility',
+          label: _showPast ? 'Show what is coming up' : 'Show past updates',
+          subtitle: 'For the courses on your timetable',
           icon: Icons.history_rounded,
           category: CommandCategory.context,
           onSelect: () {
             if (!mounted) return;
-            setState(() {
-              _showExpired = !_showExpired;
-              _applyFilter();
-            });
+            setState(() => _showPast = !_showPast);
           },
         ),
       ],
@@ -184,7 +188,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
     final timetable = _selectedTimetable;
     if (timetable == null) {
       setState(() {
-        _announcements = [];
+        _allAnnouncements = [];
         _isLoading = false;
       });
       return;
@@ -195,7 +199,7 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
 
     if (courseCodes.isEmpty) {
       setState(() {
-        _announcements = [];
+        _allAnnouncements = [];
         _isLoading = false;
       });
       return;
@@ -215,7 +219,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
           (announcements) {
             setState(() {
               _allAnnouncements = announcements;
-              _applyFilter();
               _isLoading = false;
               _updatesFailed = false;
             });
@@ -243,20 +246,44 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
     });
   }
 
-  void _applyFilter() {
-    if (_showExpired) {
-      _announcements = List.of(_allAnnouncements);
-    } else {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      _announcements =
-          _allAnnouncements.where((a) => !a.eventDate.isBefore(today)).toList();
+  static DateTime _dayOf(DateTime at) => DateTime(at.year, at.month, at.day);
+
+  /// Posts and exams by day: what is next first, or for the past, what was last.
+  List<(DateTime, List<CourseAnnouncement>, List<_Exam>)> _days() {
+    final today = _dayOf(DateTime.now());
+    bool shown(String code, DateTime at) =>
+        (_course == null || code == _course) && _dayOf(at).isBefore(today) == _showPast;
+    final codes = _getCourseCodes().toSet();
+    final posts = <DateTime, List<CourseAnnouncement>>{};
+    final exams = <DateTime, List<_Exam>>{};
+    for (final a in _allAnnouncements) {
+      if (shown(a.courseCode, a.eventDate)) (posts[_dayOf(a.eventDate)] ??= []).add(a);
     }
+    for (final c in _selectedTimetable?.availableCourses ?? const <Course>[]) {
+      if (!codes.contains(c.courseCode)) continue;
+      for (final (name, exam) in [('Midsem', c.midSemExam), ('Compre', c.endSemExam)]) {
+        if (exam != null && shown(c.courseCode, exam.date)) {
+          (exams[_dayOf(exam.date)] ??= []).add((code: c.courseCode, name: name, exam: exam));
+        }
+      }
+    }
+    int minutes(CourseAnnouncement a) =>
+        a.startTime == null ? -1 : a.startTime!.hour * 60 + a.startTime!.minute;
+    final days = {...posts.keys, ...exams.keys}.toList()..sort();
+    return [
+      for (final day in _showPast ? days.reversed : days)
+        (
+          day,
+          [...?posts[day]]..sort((a, b) => minutes(a).compareTo(minutes(b))),
+          [...?exams[day]]..sort((a, b) => a.exam.timeSlot.index.compareTo(b.exam.timeSlot.index)),
+        ),
+    ];
   }
 
   void _onTimetableChanged(Timetable? timetable) {
     setState(() {
       _selectedTimetable = timetable;
+      _course = null;
       _isLoading = true;
     });
     _subscribeToAnnouncements();
@@ -452,9 +479,22 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
     return formatDayMonthYear(dt);
   }
 
-  String _formatEventDate(DateTime dt) =>
-      '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][dt.weekday - 1]} '
-      '${dt.day} ${monthAbbrev(dt.month)}';
+  /// What a day is called, and how far off it is.
+  static (String, String) _dayNames(DateTime day) {
+    final away = day.difference(_dayOf(DateTime.now())).inHours / 24;
+    final days = away.round();
+    final weekday = const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][day.weekday - 1];
+    final date = formatDayMonth(day);
+    return switch (days) {
+      0 => ('Today', '$weekday $date'),
+      1 => ('Tomorrow', '$weekday $date'),
+      > 1 && < 7 => (weekday, date),
+      >= 7 && < 14 => ('$weekday $date', 'in $days days'),
+      >= 14 => ('$weekday $date', 'in ${days ~/ 7} weeks'),
+      -1 => ('Yesterday', '$weekday $date'),
+      _ => ('$weekday $date', ''),
+    };
+  }
 
   String _formatTimeRange(TimeOfDay start, TimeOfDay? end) {
     final s = _formatTime(start);
@@ -488,22 +528,16 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
           const SizedBox(width: 8),
         ],
       ),
-      floatingActionButton:
-          _participating && _selectedTimetable != null
-              ? FloatingActionButton(
-                onPressed: _showPostDialog,
-                heroTag: 'announcements_post',
-                tooltip: 'Post announcement',
-                child: const Icon(Icons.add),
-              )
-              : null,
       body: Column(
         children: [
           if (!_participating)
             const Padding(padding: EdgeInsets.all(12), child: Text('Posts and reactions are paused for your campus. You can still report an update.'))
           else if (_currentUserRep?.isSuspended == true)
             _buildSuspensionBanner(theme),
-          _feedControls(_buildTimetablePicker(theme)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: _centred(_buildControls(theme)),
+          ),
           Expanded(child: _buildBody(theme)),
         ],
       ),
@@ -580,143 +614,99 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
 
   static const _feedWidth = 760.0;
 
-  Widget _feedControls(Widget controls) => Center(
+  Widget _centred(Widget child) => Center(
     child: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: _feedWidth + ResponsiveService.getAdaptivePadding(
-          context, const EdgeInsets.all(16),
-        ).horizontal,
-      ),
-      child: controls,
+      constraints: const BoxConstraints(maxWidth: _feedWidth),
+      child: child,
     ),
   );
 
-  Widget _buildTimetablePicker(ThemeData theme) {
+  /// Whose courses, the way to post, and one button per course.
+  Widget _buildControls(ThemeData theme) {
     final selected = _selectedTimetable;
-    if (ResponsiveService.isMobile(context) && selected != null) {
-      return Container(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          border: Border(
-            bottom: BorderSide(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-            ),
-          ),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Row(
-            children: [
-              Icon(
-                Icons.calendar_view_week_outlined,
-                size: 18,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  selected.name.isNotEmpty ? selected.name : 'Selected timetable',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              PopupMenuButton<String>(
-                clipBehavior: Clip.antiAlias,
-                tooltip: 'Switch timetable',
-                icon: const Icon(Icons.unfold_more_rounded),
-                onSelected: (id) {
-                  final timetable = _timetables.firstWhere((t) => t.id == id);
-                  _onTimetableChanged(timetable);
-                },
-                itemBuilder:
-                    (context) => [
-                      for (final timetable in _timetables)
-                        PopupMenuItem(
-                          value: timetable.id,
-                          child: Text(
-                            timetable.name.isNotEmpty
-                                ? timetable.name
-                                : 'Timetable ${timetable.id}',
-                          ),
-                        ),
-                    ],
-              ),
-            ],
-          ),
-        ),
-      );
+    if (selected == null) return const SizedBox.shrink();
+    String named(Timetable t) => t.name.isNotEmpty ? t.name : 'Timetable ${t.id}';
+    final today = _dayOf(DateTime.now());
+    final counts = <String, int>{};
+    for (final a in _allAnnouncements) {
+      if (_dayOf(a.eventDate).isBefore(today) == _showPast) {
+        counts[a.courseCode] = (counts[a.courseCode] ?? 0) + 1;
+      }
     }
-    return Container(
-      padding: ResponsiveService.getAdaptivePadding(
-        context,
-        const EdgeInsets.all(16),
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-        ),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: AppDropdown<String>(
-          isExpanded: true,
-          value: _selectedTimetable?.id,
-          decoration: AppDesign.inputDecoration(
-            context,
-            label: 'Select timetable',
-          ),
-          items:
-              _timetables
-                  .map(
-                    (t) => DropdownMenuItem(
-                      value: t.id,
-                      child: Text(
-                        t.name.isNotEmpty ? t.name : 'Timetable ${t.id}',
-                        overflow: TextOverflow.ellipsis,
+    Widget chip(String label, bool on, VoidCallback onTap, {IconData? icon}) => FilterChip(
+      label: Text(label),
+      avatar: icon == null
+          ? null
+          : Icon(icon, size: 16, color: on ? theme.colorScheme.onPrimary : null),
+      showCheckmark: false,
+      selected: on,
+      onSelected: (_) => setState(onTap),
+    );
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: PopupMenuButton<String>(
+                    clipBehavior: Clip.antiAlias,
+                    tooltip: 'Switch timetable',
+                    borderRadius: AppDesign.buttonBorderRadius(context),
+                    onSelected: (id) => _onTimetableChanged(_timetables.firstWhere((t) => t.id == id)),
+                    itemBuilder: (context) => [
+                      for (final t in _timetables)
+                        AppMenuChoice(value: t.id, label: named(t), selected: t.id == selected.id),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              named(selected),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          const Icon(Icons.arrow_drop_down_rounded),
+                        ],
                       ),
                     ),
-                  )
-                  .toList(),
-          onChanged: (id) {
-            final timetable = _timetables.firstWhere((t) => t.id == id);
-            _onTimetableChanged(timetable);
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildShowOlderToggle(ThemeData theme) {
-    return Padding(
-      padding: ResponsiveService.getAdaptivePadding(context, const EdgeInsets.symmetric(horizontal: 16, vertical: 4)),
-      child: Row(
-        children: [
-          FilterChip(
-            label: const Text('Show past events'),
-            selected: _showExpired,
-            showCheckmark: false,
-            onSelected: (value) {
-              setState(() {
-                _showExpired = value;
-                _applyFilter();
-              });
-            },
-            avatar: Icon(
-              Icons.history_outlined,
-              size: 18,
-              color:
-                  _showExpired
-                      ? Theme.of(context).colorScheme.onPrimary
-                      : null,
-            ),
+                  ),
+                ),
+              ),
+              if (_participating)
+                FilledButton.icon(
+                  onPressed: _showPostDialog,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(
+                    MediaQuery.sizeOf(context).width < 360 * MediaQuery.textScalerOf(context).scale(1)
+                        ? 'Post'
+                        : 'Post an update',
+                  ),
+                ),
+            ],
           ),
+          if (_getCourseCodes().isNotEmpty)
+            Row(spacing: 6, children: [
+              Expanded(child: SidewaysRow.of(spacing: 6, [
+              chip('All', _course == null, () => _course = null),
+              for (final code in _getCourseCodes())
+                chip(
+                  counts[code] == null ? code : '$code · ${counts[code]}',
+                  _course == code,
+                  () => _course = _course == code ? null : code,
+                ),
+              ])),
+              // Not among the ones that scroll: it is for any of them.
+              chip('Past', _showPast, () => _showPast = !_showPast, icon: Icons.history_rounded),
+            ]),
         ],
-      ),
     );
   }
 
@@ -747,58 +737,158 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
         subtitle: 'Add courses to it to see their updates.',
       );
     }
-    if (_announcements.isEmpty && _updatesFailed) {
+    final days = _days();
+    final posted = days.any((d) => d.$2.isNotEmpty);
+    if (days.isEmpty && !_updatesFailed) {
       return EmptyStateWidget(
-        icon: Icons.cloud_off_outlined,
-        title: "Couldn't load the updates",
-        subtitle: 'Check your connection and try again.',
-        actionLabel: 'Try again',
-        onAction: _loadTimetables,
+        icon: _showPast ? Icons.history_rounded : Icons.campaign_outlined,
+        title: _showPast ? 'Nothing in the past' : 'Nothing coming up',
+        subtitle: 'No updates or exams for ${_course ?? 'your courses'}.',
       );
     }
-    if (_announcements.isEmpty) {
-      return Column(
+    final quiet = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final palette = CoursePalette.forSections(
+      context,
+      _selectedTimetable?.selectedSections ?? const [],
+    );
+    return RefreshIndicator(
+      onRefresh: _loadTimetables,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
-          _feedControls(_buildShowOlderToggle(theme)),
-          Expanded(
-            child: EmptyStateWidget(
-              icon: Icons.campaign_outlined,
-              title:
-                  _showExpired
-                      ? 'No updates for your courses yet'
-                      : 'Nothing coming up for your courses',
-              subtitle: _participating ? 'Heard about a quiz or a room change? Post it with +.' : 'No updates for your courses.',
-            ),
-          ),
-        ],
-      );
-    }
-    return Column(
-      children: [
-        _feedControls(_buildShowOlderToggle(theme)),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _loadTimetables,
-            child: ListView.builder(
-              padding: ResponsiveService.getAdaptivePadding(
-                context,
-                const EdgeInsets.all(16),
+          if (_updatesFailed)
+            _centred(
+              Row(
+                children: [
+                  Icon(Icons.cloud_off_outlined, size: 18, color: theme.colorScheme.error),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text("Couldn't load the updates")),
+                  TextButton(onPressed: _loadTimetables, child: const Text('Try again')),
+                ],
               ),
-              itemCount: _announcements.length,
-              itemBuilder:
-                  (context, index) =>
-                      _buildAnnouncementCard(_announcements[index], theme),
+            )
+          else if (!posted)
+            _centred(
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: SizedBox(width: double.infinity, child: Text('Nobody has posted for ${_course ?? 'your courses'} yet', style: quiet)),
+              ),
             ),
-          ),
-        ),
-      ],
+          for (final day in days) _centred(_buildDay(day, palette, theme)),
+        ],
+      ),
     );
   }
+
+  Widget _buildDay(
+    (DateTime, List<CourseAnnouncement>, List<_Exam>) day,
+    CoursePalette palette,
+    ThemeData theme,
+  ) {
+    final (at, posts, exams) = day;
+    final (name, away) = _dayNames(at);
+    final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final title = Text(name, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700));
+    final items = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final post in posts) _buildAnnouncementCard(post, palette.colorFor(post.courseCode), theme),
+        for (final exam in exams) _buildExam(exam, palette.colorFor(exam.code), theme),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          if (box.maxWidth < 560 * scale) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Row(spacing: 8, children: [title, Expanded(child: Text(away, style: quiet))]),
+                ),
+                items,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 104 * scale,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 9),
+                  child: Semantics(
+                    header: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [title, if (away.isNotEmpty) Text(away, style: quiet)],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: items),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// A card with the course's colour down its side.
+  Widget _card({required Color color, required Widget child, bool quiet = false}) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: TabulrSurface(
+      level: quiet ? TabulrSurfaceLevel.canvas : TabulrSurfaceLevel.panel,
+      borderColor: quiet ? Theme.of(context).colorScheme.outlineVariant : null,
+      child: Stack(
+        children: [
+          Positioned(left: 0, top: 0, bottom: 0, width: 4, child: ColoredBox(color: color)),
+          child,
+        ],
+      ),
+    ),
+  );
+
+  Widget _buildExam(_Exam exam, Color color, ThemeData theme) => _card(
+    color: color,
+    quiet: true,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 11, 14, 11),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(exam.code, style: theme.textTheme.labelLarge?.copyWith(color: color)),
+                Text(exam.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  shortExamTime(TimeSlotInfo.getTimeSlotName(
+                    exam.exam.timeSlot,
+                    campus: _selectedTimetable!.campus.code,
+                  )),
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.assignment_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
+        ],
+      ),
+    ),
+  );
 
   // ── Announcement card ─────────────────────────────────────────────────
 
   Widget _buildAnnouncementCard(
     CourseAnnouncement announcement,
+    Color color,
     ThemeData theme,
   ) {
     final isAuthor =
@@ -809,31 +899,37 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
     );
     final corrected = announcement.isCorrectionAccepted;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _feedWidth),
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: TabulrSurface(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+    return _card(
+          color: color,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 6, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        [
-                          announcement.courseCode,
-                          if (announcement.isSectionSpecific)
-                            announcement.sectionId,
-                        ].join(' · '),
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: CoursePalette.forSections(
-                            context,
-                            _selectedTimetable?.selectedSections ?? const [],
-                          ).colorFor(announcement.courseCode),
-                        ),
+                      child: Wrap(
+                        spacing: 10,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            [
+                              announcement.courseCode,
+                              if (announcement.isSectionSpecific)
+                                announcement.sectionId,
+                            ].join(' · '),
+                            style: theme.textTheme.labelLarge?.copyWith(color: color),
+                          ),
+                          if (announcement.hasTime)
+                            Text(
+                              _formatTimeRange(
+                                announcement.startTime!,
+                                announcement.endTime,
+                              ),
+                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                        ],
                       ),
                     ),
                     _buildCardMenu(announcement, isAuthor),
@@ -854,20 +950,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
                               corrected
                                   ? theme.colorScheme.onSurfaceVariant
                                   : null,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          _formatEventDate(announcement.eventDate),
-                          if (announcement.hasTime)
-                            _formatTimeRange(
-                              announcement.startTime!,
-                              announcement.endTime,
-                            ),
-                        ].join(', '),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       if (corrected && announcement.correctionText != null) ...[
@@ -905,8 +987,6 @@ class _CourseAnnouncementsScreenState extends State<CourseAnnouncementsScreen> w
               ],
             ),
           ),
-        ),
-      ),
     );
   }
 

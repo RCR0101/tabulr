@@ -1,4 +1,3 @@
-import '../widgets/timetable/course_tags.dart';
 import '../widgets/common/app_button_styles.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -11,10 +10,14 @@ import '../services/core/timetable_service.dart';
 import '../services/core/clash_detector.dart';
 import '../services/data/student_plan_sync.dart';
 import '../services/ui/toast_service.dart';
+import '../utils/datetime_utils.dart';
 import '../utils/design_constants.dart';
 import '../utils/page_info_helper.dart';
 import '../widgets/plan_sync_status.dart';
 import '../widgets/common/app_dialog.dart';
+import '../widgets/common/app_button.dart';
+import '../widgets/common/app_menu_choice.dart';
+import '../widgets/timetable_widget.dart';
 import '../widgets/week_print.dart';
 
 class PlanHistoryScreen extends StatefulWidget {
@@ -29,6 +32,7 @@ class _History extends State<PlanHistoryScreen> {
   late final journal = widget.editor?.journal ?? PlanJournal(StudentStore.current(),'');
   List<PlanVersion>? versions;
   List<List> changes = [];
+  bool _tells = true;
   bool busy = false;
   Timetable? get week => widget.editor?.currentTimetable;
 
@@ -71,11 +75,13 @@ class _History extends State<PlanHistoryScreen> {
     bool automatic(PlanVersion v) => journal.store.sync != null ||
         v.name == 'Before save' || v.name == 'Conflicting edits';
     final updates = await journal.store.list('changes.${journal.id}');
+    final tells = await journal.tellsOfDrafts();
     if (mounted && turn == _load) { setState(() {
       _drafts = drafts;
       _named = [...named, ...history.where((v) => !automatic(v))];
       _automatic = history.where(automatic).toList();
       versions = rows;
+      _tells = tells;
       changes = updates.map((s)=>jsonDecode(s) as List).toList();
     }); }
   }
@@ -128,39 +134,91 @@ class _History extends State<PlanHistoryScreen> {
       selected.add(SelectedSection(courseCode:item.courseCode, sectionId:item.sectionId, section:s, comCode:item.comCode));
     }
     final draft = _drafts.contains(row);
-    if (editor.hasUnsavedChanges || draft && _drafts.length > 1) {
-      final confirmed = await AppDialog.confirm(context: context, title: 'Replace editor contents?',
-        message: 'This changes the open week. Recover as copy keeps both versions separate.',
-        confirmLabel: 'Restore in editor');
-      if (!mounted || !confirmed || !identical(week, tt)) return;
-      if (draft && !_drafts.any((v) => v.source == row.source)) {
-        ToastService.showInfo('This draft changed. Review the latest version first.');
-        return;
-      }
-    }
     if (draft) journal.resumeDraft(row);
-    editor.edit('Restore checkpoint',(t) {
+    editor.edit('Restore version',(t) {
       t.creditBasis=saved.creditBasis;
       t.selectedSections..clear()..addAll(selected);
       t.clashWarnings..clear()..addAll(ClashDetector.detectClashes(selected,t.availableCourses));
     });
     Navigator.pop(context);
+    ToastService.showSuccess('Restored with today’s class times. Save to keep it.',
+        actionLabel: 'Undo', onAction: editor.undoFrom(editor.selectionRevision.value));
   }
 
   Future<void> _remove(PlanVersion row) async {
-    final confirmed = await AppDialog.confirm(
-      context: context,
-      title: 'Remove draft?',
-      message: journal.syncedDraft == null
-          ? 'Remove this draft on this device?'
-          : 'Remove this draft from your account on all devices? Your saved timetable stays unchanged.',
-      confirmLabel: 'Remove',
-    );
-    if (!mounted || !confirmed) return;
     if (!await journal.removeDraft(row)) {
       ToastService.showError('Couldn’t remove the draft from this device.');
+    } else {
+      ToastService.showInfo('Draft removed', actionLabel: 'Undo', onAction: () async {
+        await journal.keepDraft(row);
+        if (mounted) await load();
+      });
     }
     if (mounted) await load();
+  }
+
+  /// [row]'s whole week, what it changes outlined. Closes with what to do.
+  Future<void> _view(PlanVersion row, String name) async {
+    final now = week;
+    final service = TimetableService();
+    List<TimetableSlot> slots(Timetable tt) =>
+        service.generateTimetableSlots(tt.selectedSections, tt.availableCourses);
+    Set<String> keys(Timetable tt) => {
+      for (final s in tt.selectedSections) '${s.courseCode}-${s.sectionId}',
+    };
+    final there = keys(row.week);
+    final here = now == null ? there : keys(now);
+    final take = await AppDialog.sheet<bool>(
+      context: context,
+      constraints: const BoxConstraints(maxWidth: 860),
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: .88,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(name, style: Theme.of(sheet).textTheme.titleMedium),
+                  if (now != null) _differences(row),
+                ],
+              ),
+            ),
+            Expanded(
+              child: TimetableWidget(
+                timetableSlots: slots(row.week),
+                selectedSections: row.week.selectedSections,
+                availableCourses: row.week.availableCourses,
+                campusCode: row.week.campus.code,
+                size: TimetableSize.fit,
+                readOnly: true,
+                changed: there.difference(here),
+                formerly: now == null ? null : ('the open week', [
+                  for (final s in slots(now))
+                    if (!there.contains('${s.courseCode}-${s.sectionId}')) s,
+                ]),
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: AppButton(
+                  label: now == null ? 'Recover' : 'Restore',
+                  expand: true,
+                  onTap: () => Navigator.pop(sheet, true),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (take != true || !mounted) return;
+    now == null ? await copy(row.week) : await restore(row);
   }
 
   @override
@@ -209,14 +267,21 @@ class _History extends State<PlanHistoryScreen> {
                 ],
                 if (rows.isEmpty) _empty(recovery),
                 if (recovery && rows.isNotEmpty)
-                  ..._group('Recent copies', rows, Icons.restore_from_trash_outlined),
+                  ..._group('Recent copies', rows),
                 if (!recovery) ...[
-                  if (_drafts.length > 1) const Padding(
-                    padding: EdgeInsets.only(top: 14),
-                    child: Text('Several drafts exist. Compare each with the open week or recover a separate copy.')),
-                  ..._group('Drafts', _drafts, Icons.edit_note_rounded, draft: true),
-                  ..._group('Checkpoints', _named, Icons.bookmark_outline_rounded),
-                  ..._group('Automatic backups', _automatic, Icons.history_rounded),
+                  ..._group('Not saved', _drafts, draft: true),
+                  ..._group('Checkpoints', _named),
+                  ..._group('Automatic backups', _automatic),
+                  const SizedBox(height: 22),
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    title: const Text('Tell me about changes I didn’t save'),
+                    value: _tells,
+                    onChanged: (on) async {
+                      setState(() => _tells = on);
+                      await journal.tellOfDrafts(on);
+                    },
+                  ),
                 ],
               ],
             ),
@@ -337,84 +402,110 @@ class _History extends State<PlanHistoryScreen> {
     ]),
   );
 
-  Iterable<Widget> _group(String title, List<PlanVersion> items, IconData icon, {bool draft = false}) sync* {
+  Iterable<Widget> _group(String title, List<PlanVersion> items, {bool draft = false}) sync* {
     if (items.isEmpty) return;
     yield _heading(title, items.length);
-    yield _panel([for (final row in items) _version(row, icon, draft)]);
+    yield _panel([for (final row in items) _version(row, draft)]);
   }
 
-  Widget _version(PlanVersion row, IconData icon, bool draft) {
-    final locale = MaterialLocalizations.of(context);
-    final at = row.at.toLocal();
+  /// What [row] would change in the open week, a line each.
+  Widget _differences(PlanVersion row) {
+    final scheme = Theme.of(context).colorScheme;
+    final lines = [
+      for (final change in row.changesFrom(week!))
+        (
+          change.before == null ? Icons.add_rounded
+              : change.after == null ? Icons.remove_rounded : Icons.swap_horiz_rounded,
+          change.before == null ? 'Adds ${change.code} ${change.after}'
+              : change.after == null ? 'Removes ${change.code} ${change.before}'
+              : '${change.code}: ${change.before} to ${change.after}',
+        ),
+      for (final setting in row.settingsChangesFrom(week!)) (Icons.tune_rounded, setting),
+    ];
+    if (lines.isEmpty) {
+      return Text('Same as the open week', style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant));
+    }
+    return Wrap(spacing: 14, runSpacing: 3, children: [
+      for (final (icon, line) in lines)
+        Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+          Icon(icon, size: 15, color: scheme.primary),
+          Flexible(child: Text(line, style: const TextStyle(fontSize: 13))),
+        ]),
+    ]);
+  }
+
+  /// One version: its week, when it is from and what it changes.
+  Widget _version(PlanVersion row, bool draft) {
+    final theme = Theme.of(context);
+    final quiet = TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant);
     final picks = row.week.selectedSections;
-    final stamp = '${locale.formatShortDate(at)} · ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(at))}';
+    final when = formatWhen(row.at);
+    final stamp = when[0].toUpperCase() + when.substring(1);
+    final name = week == null ? row.week.name : draft ? stamp : row.name;
     final record = draft ? journal.syncedDraft : _named.contains(row)
         ? journal.store.synced('checkpoints.${journal.id}') : null;
-    final diff = week == null ? null : row.changesFrom(week!);
-    final settings = week == null ? const <String>[] : row.settingsChangesFrom(week!);
-    return ExpansionTile(
+    final sections = '${picks.length} ${picks.length == 1 ? "section" : "sections"}';
+    Widget facts(String? kept) => Text(
+      [if (week == null) row.name, if (!draft || week == null) stamp, sections, if (kept != null) kept].join(' · '),
+      style: quiet,
+    );
+    final current = {for (final s in week?.selectedSections ?? picks) '${s.courseCode} ${s.sectionId}'};
+    return Padding(
       key: ValueKey(row.source),
-      shape: const Border(),
-      leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-      title: Text(week == null ? row.week.name : row.name),
-      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('$stamp\n${picks.length} ${picks.length == 1 ? "section" : "sections"}'),
-        if (record == null) Text('${week == null ? "${row.name} · " : ""}This device only')
-        else ValueListenableBuilder(valueListenable: record.state, builder: (_, state, _) =>
-          Text(record.isPendingRow(row.source) ? 'On this device · sync pending' :
-              state == PlanSyncState.synced ? 'Synced' : 'Account copy · last known state')),
-      ]),
-      childrenPadding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (diff != null)
-          if (diff.isEmpty && settings.isEmpty)
-            const Text('Same sections and credit basis as the open week')
-          else ...[
-            Text('Compared with the open week', style: Theme.of(context).textTheme.titleSmall),
-            for (final change in diff)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    Text(change.code, style: Theme.of(context).textTheme.labelLarge),
-                    Text(change.before == null
-                        ? 'Add ${change.after}'
-                        : change.after == null
-                            ? 'Remove ${change.before}'
-                            : '${change.before} → ${change.after}'),
-                  ],
-                ),
-              ),
-            for (final setting in settings) Text(setting),
-          ],
-        if (picks.isNotEmpty) ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 10),
-          leading: WeekPrint(sections: picks, tile: const Size(9, 5)),
-          title: const Text('View sections'),
-          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CourseTags([for (final pick in picks) '${pick.courseCode} ${pick.sectionId}']),
-            const SizedBox(height: 12),
-          ],
-        ),
-        if (week != null) const Text('Restore uses current class times. Review the week before saving.'),
-        const SizedBox(height: 12),
-        Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 6, children: [
-          if (draft) TextButton(
-            onPressed: busy ? null : () => _remove(row),
-            style: AppButtonStyles.danger(context),
-            child: const Text('Remove draft'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+      child: LayoutBuilder(builder: (_, box) {
+        final wide = box.maxWidth >= 560 * MediaQuery.textScalerOf(context).scale(1);
+        final actions = Row(mainAxisSize: MainAxisSize.min, children: [
+          TextButton(
+            onPressed: busy ? null : () => _view(row, name),
+            child: const Text('View'),
           ),
-          OutlinedButton(onPressed: busy ? null : () => copy(row.week),
-              child: const Text('Recover as copy')),
-          if (week != null) FilledButton(onPressed: busy ? null : () => restore(row),
-              child: const Text('Restore in editor')),
-        ]),
-      ],
+          FilledButton.tonal(
+            onPressed: busy ? null : () => week == null ? copy(row.week) : restore(row),
+            child: Text(week == null ? 'Recover' : 'Restore'),
+          ),
+          if (week != null) PopupMenuButton<VoidCallback>(
+            clipBehavior: Clip.antiAlias,
+            enabled: !busy,
+            tooltip: 'More for this version',
+            onSelected: (act) => act(),
+            itemBuilder: (_) => [
+              AppMenuChoice(
+                value: () => copy(row.week),
+                label: 'Save as a new timetable',
+                icon: Icons.copy_rounded,
+                selected: false,
+              ),
+              if (draft) AppMenuChoice(
+                value: () => _remove(row),
+                label: 'Remove draft',
+                icon: Icons.delete_outline_rounded,
+                selected: false,
+              ),
+            ],
+          ),
+        ]);
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 14, children: [
+          WeekPrint(
+            sections: picks,
+            tile: const Size(10, 6),
+            outlined: [
+              for (final s in picks)
+                if (!current.contains('${s.courseCode} ${s.sectionId}')) s.section,
+            ],
+          ),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 3, children: [
+            Text(name, style: theme.textTheme.titleSmall),
+            if (record == null) facts('this device only')
+            else ValueListenableBuilder(valueListenable: record.state, builder: (_, state, _) => facts(
+              record.isPendingRow(row.source) ? 'not synced yet'
+                  : state == PlanSyncState.synced ? null : 'last copy from your account')),
+            if (week != null) _differences(row),
+            if (!wide) Align(alignment: Alignment.centerRight, child: actions),
+          ])),
+          if (wide) actions,
+        ]);
+      }),
     );
   }
 }

@@ -16,7 +16,7 @@ void main() {
       sectionId: 'L$hour', instructor: '', room: '',
     );
     Future<double> gap(WidgetTester tester, TimetableLayout layout,
-        {bool all = false, List<TimetableSlot> roomFor = const []}) async {
+        {bool all = false, List<TimetableSlot> roomFor = const [], List<TimetableSlot>? was}) async {
       tester.view
         ..physicalSize = const Size(1440, 900)
         ..devicePixelRatio = 1;
@@ -24,7 +24,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
         builder: (context) => TimetableGrid(
           slots: [at(2), at(4)], layout: layout, size: TimetableSize.medium,
-          showAllHours: all, roomFor: roomFor, now: () => DateTime(2027, 1, 3),
+          showAllHours: all, roomFor: roomFor, formerly: was == null ? null : ('Option 1', was), now: () => DateTime(2027, 1, 3),
           palette: CoursePalette.forCourses(context, const ['CS F111']),
         ),
       ))));
@@ -40,6 +40,7 @@ void main() {
         final asked = await gap(tester, layout, all: true);
         expect(asked, greaterThan(60));
         expect(await gap(tester, layout, roomFor: [at(3)]), greaterThan(60));
+        expect(await gap(tester, layout, was: [at(3)]), greaterThan(60), reason: 'where a class was is readable');
       });
     }
   });

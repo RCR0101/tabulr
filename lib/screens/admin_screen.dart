@@ -535,7 +535,11 @@ class _AdminScreenState extends State<AdminScreen> {
       children: [
         for (final (i, item) in _sections.indexed)
           ChoiceChip(
-            avatar: Icon(item.$2, size: 16),
+            avatar: Icon(
+              item.$2,
+              size: 16,
+              color: index == i ? Theme.of(context).colorScheme.onPrimary : null,
+            ),
             label: Text(item.$1),
             showCheckmark: false,
             selected: index == i,

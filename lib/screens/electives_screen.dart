@@ -1001,7 +1001,11 @@ class _ElectivesScreenState extends State<ElectivesScreen>
                       child: Tooltip(
                         message: 'Only my shortlist',
                         child: FilterChip(
-                          avatar: const Icon(Icons.star_rounded, size: 16),
+                          avatar: Icon(
+                            Icons.star_rounded,
+                            size: 16,
+                            color: _onlyShortlist ? Theme.of(context).colorScheme.onPrimary : null,
+                          ),
                           label: Text('${_shortlist.length}'),
                           showCheckmark: false,
                           selected: _onlyShortlist,

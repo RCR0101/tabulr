@@ -22,7 +22,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     said = [];
-    ToastService.presenter = ({required message, required type, actionLabel, onAction}) =>
+    ToastService.presenter = ({required message, required type, actionLabel, onAction, onNever}) =>
         said.add((message: message, undo: actionLabel == 'Undo' ? onAction : null));
     addTearDown(() => ToastService.presenter = null);
     AuthService().authForTest = _Auth();
