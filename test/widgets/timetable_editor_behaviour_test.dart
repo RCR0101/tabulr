@@ -658,6 +658,24 @@ void main() {
     });
   }
 
+  testWidgets('a search or a filter does not draw the week again', (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(seconds: 12)); // its own loads have ended
+    await tester.pumpAndSettle();
+    final week = tester.widget(find.byType(TimetableGrid));
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
+    expect(tester.widget(find.byType(TimetableGrid)), same(week), reason: 'opening them');
+    final list = tester.widget(find.byType(CourseListWidget, skipOffstage: false));
+    await tester.tap(find.text('No 8 AM'));
+    await tester.pumpAndSettle();
+    expect(tester.widget(find.byType(TimetableGrid)), same(week), reason: 'a filter');
+    expect(tester.widget(find.byType(CourseListWidget, skipOffstage: false)), same(list), reason: 'it is covered');
+    await tester.tap(find.textContaining(RegExp(r'^(Show \d+ courses?|No courses match)$')));
+    await tester.pumpAndSettle();
+    expect(tester.widget(find.byType(TimetableGrid)), same(week));
+  });
+
   testWidgets('Fits my week follows the week as it changes', (tester) async {
     final e = await open(tester);
     List<String> shown() => [for (final c in e.editor.coursesInBasis) c.courseCode];

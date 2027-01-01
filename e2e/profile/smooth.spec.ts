@@ -49,6 +49,7 @@ test('smooth', async ({ page, user }) => {
   await moving(page, 'back to timetables', /^Timetables$/);
   await moving(page, 'open the editor', /^Plan A/);
   await seen(page, /class clash/);
+  await seen(page, /class clash/);
   for (const n of [1, 2]) {
     await moving(page, `clashes open ${n}`, /class clash/);
     await moving(page, `clashes close ${n}`, /This timetable has/);
@@ -58,5 +59,27 @@ test('smooth', async ({ page, user }) => {
     await moving(page, `Catalog tab ${n}`, /^Catalog/);
     await moving(page, `course browser close ${n}`, /^Collapse course browser$/);
     await moving(page, `course browser open ${n}`, /^Expand courses panel$/);
+    await moving(page, `class details open ${n}`, /^EEE F201 L1, /);
+    await moving(page, `class details close ${n}`, /^Close details$/);
+    await tap(page, /^Filters/);
+    for (const chip of [/^No 8 AM$/, /^No Saturday$/, /^Mornings only$/]) await moving(page, `filter ${chip.source.slice(1, -1)} ${n}`, chip);
+    await tap(page, /^Turn all on$/);
+    await tap(page, /^Filters/);
   }
+});
+
+test('options', async ({ page, user }) => {
+  await student(user);
+  await planner(user);
+  await open(page, '/timetables/t1', user);
+  await tap(page, /^Generate$/);
+  await tap(page, /^Show all options$/);
+  await tap(page, /^Use my timetable.s courses/);
+  await tap(page, /^Generate Timetables$/);
+  await seen(page, /^Next option$/);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: slower });
+  for (const n of [1, 2, 3]) await moving(page, `next option ${n}`, /^Next option$/);
+  await moving(page, 'set up tab', /^Set up$/);
+  await moving(page, 'options tab', /^Options/);
 });
