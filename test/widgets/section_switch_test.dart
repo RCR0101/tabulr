@@ -9,6 +9,7 @@ import 'package:timetable_maker/screens/home_screen.dart';
 import 'package:timetable_maker/services/core/registration.dart';
 import 'package:timetable_maker/services/data/auth_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
+import 'package:timetable_maker/services/data/user_settings_service.dart';
 
 import '../helpers/test_data.dart';
 
@@ -28,6 +29,8 @@ void main() {
     AuthService().authForTest = _Auth();
     addTearDown(() => AuthService().authForTest = null);
     await AuthService().signInAsGuest();
+    // Or the welcome tour opens over the question, when this runs first.
+    await UserSettingsService().markTutorialCompleted('onboarding_skipped');
   });
 
   Section at(String id, DayOfWeek day, int hour) => makeSection(sectionId: id, days: [day], hours: [hour]);
@@ -91,8 +94,6 @@ void main() {
     final asked = e.editor.weekTools.currentState!.swap('A F111', 'L1', 'L3');
     await tester.pumpAndSettle();
     expect(find.text('Move another class too?'), findsOneWidget);
-    // Words are wider on Linux, and it ends up below the fold.
-    await tester.ensureVisible(find.text('Switch'));
     await tester.tap(find.text('Switch'));
     await tester.pumpAndSettle();
     await asked;

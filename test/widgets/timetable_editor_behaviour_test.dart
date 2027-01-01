@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:timetable_maker/utils/course_filters.dart';
+import 'package:timetable_maker/widgets/course_list_widget.dart';
 import 'package:timetable_maker/widgets/command_palette.dart';
-import 'package:timetable_maker/widgets/courses_tab_widget.dart';
 import 'package:timetable_maker/widgets/quick_replace_view.dart';
 import 'package:timetable_maker/widgets/search_filter_widget.dart';
 import 'package:timetable_maker/widgets/tutorial_service.dart';
@@ -640,6 +640,9 @@ void main() {
         await tester.tap(find.text('Courses').last);
         await tester.pumpAndSettle();
       }
+      await tester.ensureVisible(find.textContaining('My Plan'));
+      await tester.tap(find.textContaining('My Plan'));
+      await tester.pumpAndSettle();
       final toggle = find.descendant(of: find.byType(SearchFilterWidget), matching: find.textContaining('ilters')).first;
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
@@ -650,7 +653,8 @@ void main() {
       expect(tester.getSize(find.byType(SingleChildScrollView).last).height, greaterThan(60));
       await tester.tap(done);
       await tester.pumpAndSettle();
-      expect(find.byType(CoursesTabWidget), findsOneWidget);
+      expect(tester.widget<CourseListWidget>(find.byType(CourseListWidget).hitTestable()).showOnlySelected, isFalse,
+          reason: 'the courses found, not My Plan');
     });
   }
 

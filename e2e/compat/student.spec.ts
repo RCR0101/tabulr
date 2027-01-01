@@ -113,6 +113,33 @@ test('a guest timetable is still there after a reload', async ({ page }) => {
   expect(await stored()).toEqual(before);
 });
 
+test('Back closes what a guest opened, and stays on the site', async ({ page }) => {
+  await open(page, '/');
+  await tap(page, /^Continue as Guest$/);
+  await tap(page, /^Skip/);
+  for (let i = 0; i < 2; i++) {
+    await tap(page, /^Pick courses myself/);
+    await page.waitForTimeout(1500);
+    await page.goBack();
+    await seen(page, /^Start your timetable/);
+  }
+});
+
+test('a guest who left without saving is offered the week back', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  await open(page, '/');
+  await tap(page, /^Continue as Guest$/);
+  await tap(page, /^Skip/);
+  await tap(page, /^Pick courses myself/);
+  await tap(page, /^CS F211 /);
+  await tap(page, /^Add$/);
+  await seen(page, /^Remove$/);
+  await page.goto('about:blank');
+  await open(page, '/');
+  await tap(page, /^Continue as Guest$/);
+  await seen(page, /changes that weren.t saved/);
+});
+
 test('search, then Back', async ({ page, user }) => {
   await student(user);
   await open(page, '/catalog', user);

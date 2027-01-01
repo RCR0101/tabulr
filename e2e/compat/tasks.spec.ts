@@ -180,8 +180,13 @@ test('a calendar event is kept, and can be deleted', async ({ page, browser, use
   await type(page, /^Event title$/, 'Football');
   await tap(page, /^Add$/);
   await seen(page, /Football/);
+  await tap(page, /Football/);
+  await tap(page, /^Edit this event$/);
+  await type(page, /^Event title$/, 'Football practice');
+  await tap(page, /^Save$/);
+  await seen(page, /Football practice/);
   const later = await next(page, browser, '/calendar', user);
-  await tap(later, /Football/);
+  await tap(later, /Football practice/);
   await tap(later, /^Delete this event$/);
   await expect.poll(async () => (await labels(later)).filter((l) => /Football/.test(l)).length).toBe(0);
   const last = await next(later, browser, '/calendar', user);
