@@ -298,7 +298,9 @@ async function picturePdf(browser: Browser) {
   await page.setContent(`<body style="margin:20px;font:7.5px Arial"><h3 align=center>Performance Sheet</h3><p style="font-size:9px">Name: TEST STUDENT &emsp; CGPA: 8.33</p>
     <table border=1 style="border-collapse:collapse;font-size:7.5px;width:290px"><tr><th colspan=5>FIRST SEMESTER 2024-2025</tr>
     ${row('CS F211', 'DATA STRUCTURES', '3.0', 'A-')}${row('CS F212', 'DATABASE SYSTEMS', '3.0', 'B')}${row('CS F241', 'MICROPROC & INTERFACING', '3.0', 'B')}</table>`);
-  const jpeg = await page.screenshot({ type: 'jpeg', quality: 92 });
+  // Chrome on CI sometimes can't take one just then.
+  let jpeg!: Buffer;
+  await expect(async () => { jpeg = await page.screenshot({ type: 'jpeg', quality: 92 }); }).toPass({ timeout: 20_000 });
   await page.close();
   const draw = 'q 612 0 0 792 0 0 cm /I Do Q';
   const parts: (string | Buffer)[][] = [

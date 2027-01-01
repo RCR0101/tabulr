@@ -1,26 +1,34 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { asAdmin, type Button, buttons, expect, FAILED, labels, open, seen, tap, test } from '../compat/app';
-import { put, student } from '../compat/seed';
-import { planner } from '../profile/seed';
+import { put } from '../compat/seed';
+import { courses } from '../profile/seed';
+import { echoGrades, fill, type Level } from '../profile/students';
 
 const PAGES = [
   'editor', 'timetables', 'calendar', 'free-slots', 'cgpa', 'exam-seating', 'professors', 'announcements', 'minors', 'faq',
   'bug-report', 'sample-timetables', 'course-guide', 'catalog', 'course', 'degree-audit', 'electives', 'compare', 'profile', 'guide', 'acad-drives',
   'registration', 'semester-plan', 'status', 'credits', 'admin',
 ];
+/** How much the student has: empty, normal or heavy. */
+const LEVEL = (process.env.LEVEL ?? 'normal') as Level;
+const week = (from: number) => courses.slice(from, from + 6).flatMap((c) => ['L1', 'T1', 'P1'].flatMap((id) => {
+  const s = c.sections.find((x) => x.sectionId === id);
+  return s ? [{ courseCode: c.course_code, sectionId: id, section: s }] : [];
+}));
 const BUDGET = Number(process.env.BUDGET ?? 200_000);
-const SHARED = /^(Search( anything.*)?|Timetables|Degree|Week & Exams|Past papers|Courses & faculty|Papers|Help & support|Appearance|(Collapse|Expand) sidebar|More|Menu|Open navigation menu)$/;
+const SHARED = /^(Search( anything.*)?|Timetables|Degree|Week & Exams|Past papers|Courses & faculty|Papers|Help & support|Appearance|(Collapse|Expand) sidebar|More|Menu|Open navigation menu|My timetables|Sample Timetables|CGPA Calculator|Curriculum|Electives|Minors|Semester planner|Degree Audit|Calendar|Exam Seating|Free Time|Updates|Course Catalog(ue)?|Faculty|Page info)$/;
 const key = (l: string[]) => [...new Set(l)].sort().join('|');
 
 for (const path of PAGES) {
   test(`crawl ${path}`, async ({ page, user, crashes }, info) => {
+    test.skip(LEVEL === 'empty' && /^(editor|registration)$/.test(path), 'there is no timetable to open');
     mkdirSync('test-results/crawl-shots', { recursive: true });
     const note = (kind: string, trail: string, extra = '') =>
-      appendFileSync('test-results/crawl.jsonl', JSON.stringify({ device: info.project.name, path, kind, trail, extra }) + '\n');
+      appendFileSync('test-results/crawl.jsonl', JSON.stringify({ level: LEVEL, device: info.project.name, path, kind, trail, extra }) + '\n');
     let shots = 0;
-    const shot = (trail: string) => page.screenshot({ path: `test-results/crawl-shots/${info.project.name}-${path}-${++shots}-${trail.replace(/[^\w]+/g, '_').slice(0, 60)}.png` });
-    await student(user);
-    await planner(user);
+    const shot = (trail: string) => page.screenshot({ path: `test-results/crawl-shots/${LEVEL}-${info.project.name}-${path}-${++shots}-${trail.replace(/[^\w]+/g, '_').slice(0, 60)}.png` });
+    await fill(user, LEVEL, [week(0), week(6), week(12), week(18)], courses.map((c) => c.course_code));
+    await page.context().route(/workers\.dev/, echoGrades);
     if (path === 'admin') {
       await put(`admin_emails/${user}@hyderabad.bits-pilani.ac.in`, { role: 'admin' });
       await asAdmin(page);
@@ -54,7 +62,19 @@ for (const path of PAGES) {
         await page.setViewportSize(size);
       }
       else await open(page, `/${path}`, user);
-      await page.waitForTimeout(1500);
+      // Loaded: the same twice. A debug build with a full account takes several seconds.
+      let before = '';
+      for (let i = 0, still = 0; i < 24 && still < 3; i++) {
+        await page.waitForTimeout(1500);
+        const all = await labels(page);
+        if (all.some((l) => /^Couldn.t load/.test(l))) { // it gave up before this slow build was done
+          note('slow start', '', all.find((l) => /^Couldn.t load/.test(l)));
+          await tap(page, /^Try again$/);
+        }
+        const now = key(all);
+        still = now === before && i > 3 ? still + 1 : 0;
+        before = now;
+      }
       if ((await labels(page)).some((l) => /^Got it$/.test(l))) { await tap(page, /^Got it$/); await page.waitForTimeout(800); }
     };
     await start();

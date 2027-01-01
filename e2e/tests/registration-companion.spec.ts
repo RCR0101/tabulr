@@ -84,7 +84,7 @@ for (const mode of ['popup', 'floating', 'blocked']) {
       await expect(win.locator('body')).toHaveAttribute('data-copied', '1234');
       await win.setViewportSize({width: 320, height: 150});
       await expect(win.getByRole('button', {name:'Full'})).toBeInViewport();
-      await win.getByRole('button', {name: '✓ Selected'}).click();
+      await win.getByRole('button', {name: '✓ Got it'}).click();
       await expect(page).toHaveTitle('MATH F112 P1 registered');
       await expect(win.getByRole('combobox')).toHaveValue('CS F213 L2');
       const undo = win.getByRole('button', {name:'Undo mark for MATH F112 P1'});
@@ -120,7 +120,7 @@ for (const mode of ['popup', 'floating', 'blocked']) {
       expect(await win.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
       await expect(win.getByRole('button', {name:'Full'})).toBeInViewport();
       await win.getByRole('button', {name:'Previous section'}).click();
-      await win.getByText('Undo selected').click();
+      await win.getByRole('button', {name:'Undo', exact:true}).click();
       await expect(page).toHaveTitle('MATH F112 P1 open');
       await expect(win.locator('.undo-mark')).toBeVisible();
       await page.evaluate(() => (window as any).sync(true));

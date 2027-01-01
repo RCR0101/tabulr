@@ -1012,6 +1012,8 @@ void main() {
     await apply(TimetableSaveOutcome.synced);
     expect(toasts.single.message, 'Timetable applied');
     await tester.pumpAndSettle(const Duration(seconds: 5));
+    // The generator was closed while it still waited for course names.
+    await tester.pump(const Duration(seconds: 12));
   });
 
   testWidgets('Ctrl+Z in a text box is left to the text box', (tester) async {

@@ -1,8 +1,11 @@
 /** Fake campus data for the local Firestore emulator. Nothing here is real. */
-const BASE = 'http://127.0.0.1:8181/v1/projects/demo-tabulr/databases/(default)/documents';
+/** Another pair of emulators can run beside the tests', on ports of its own. */
+export const FIRESTORE = process.env.E2E_FIRESTORE ?? 'http://127.0.0.1:8181', AUTH = process.env.E2E_AUTH ?? 'http://127.0.0.1:9199';
+const BASE = FIRESTORE + '/v1/projects/demo-tabulr/databases/(default)/documents';
 
 const value = (v: unknown): object => {
   if (v === null) return { nullValue: null };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
   if (typeof v === 'string') return { stringValue: v };
   if (typeof v === 'boolean') return { booleanValue: v };
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
@@ -30,7 +33,7 @@ const DAYS = [['M', 'W', 'F'], ['T', 'Th', 'S']];
 
 export default async function seed() {
   // Playwright only waits for Firestore; sign-in starts a moment later.
-  for (let i = 0; !(await fetch('http://127.0.0.1:9199').catch(() => null)); i++) {
+  for (let i = 0; !(await fetch(AUTH).catch(() => null)); i++) {
     if (i > 60) throw new Error('the sign-in emulator never started');
     await new Promise((r) => setTimeout(r, 500));
   }

@@ -91,6 +91,8 @@ void main() {
     final asked = e.editor.weekTools.currentState!.swap('A F111', 'L1', 'L3');
     await tester.pumpAndSettle();
     expect(find.text('Move another class too?'), findsOneWidget);
+    // Words are wider on Linux, and it ends up below the fold.
+    await tester.ensureVisible(find.text('Switch'));
     await tester.tap(find.text('Switch'));
     await tester.pumpAndSettle();
     await asked;
