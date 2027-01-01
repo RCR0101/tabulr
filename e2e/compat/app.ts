@@ -15,7 +15,10 @@ export const seen = (page: Page, what: RegExp) =>
 /** The middle of [what], once it has stopped moving: pop-ups slide in. */
 export async function middle(page: Page, what: RegExp): Promise<[number, number]> {
   await seen(page, what);
-  const where = () => page.evaluate<number[]>(`(() => {
+  // Two drawn frames between looks: a stalled machine holds a sliding button still
+  // for longer than any fixed wait. A page in the background draws none.
+  const where = () => page.evaluate<number[]>(`(async () => {
+    await Promise.race([new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), new Promise((ok) => setTimeout(ok, 3000))]);
     const r = ${NODES}.filter((x) => ${what}.test(x[1])).at(-1)?.[0].getBoundingClientRect();
     return r ? [r.x + r.width / 2, r.y + r.height / 2] : [];
   })()`);
