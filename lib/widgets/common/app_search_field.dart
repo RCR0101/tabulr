@@ -35,6 +35,9 @@ class AppSearchField extends StatefulWidget {
 }
 
 class _AppSearchFieldState extends State<AppSearchField> {
+  late final _own = FocusNode();
+  FocusNode get _focus => widget.focusNode ?? _own;
+
   TextEditingController? _local;
   TextEditingController get controller =>
       widget.controller ?? (_local ??= TextEditingController());
@@ -50,10 +53,13 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   void dispose() {
     _local?.dispose();
+    _own.dispose();
     super.dispose();
   }
 
   void _clear() {
+    // Or a phone's keyboard closes just as the next search is typed.
+    _focus.requestFocus();
     if (widget.onClear != null) {
       widget.onClear!();
     } else {
@@ -70,7 +76,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
         return TextField(
           controller: controller,
           autofocus: widget.autofocus,
-          focusNode: widget.focusNode,
+          focusNode: _focus,
           onChanged: widget.onChanged,
           onSubmitted: widget.onSubmitted,
           style: AppDesign.fieldText(context, size: widget.dense ? 13 : 14),

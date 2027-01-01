@@ -50,12 +50,10 @@ class _SearchFilterWidgetState extends State<SearchFilterWidget> {
       widget.onSearchChanged(_search.text, filters ?? widget.filters);
 
   void _clear() {
-    final query = _search.text, filters = widget.filters;
-    setState(_search.clear);
+    final filters = widget.filters;
     _send(const CourseFilters());
     ToastService.showInfo('Filters cleared', actionLabel: 'Undo', onAction: () {
-      if (!mounted || _search.text.isNotEmpty || widget.filters.count > 0) return;
-      setState(() => _search.text = query);
+      if (!mounted || widget.filters.count > 0) return;
       _send(filters);
     });
   }

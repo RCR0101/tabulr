@@ -138,7 +138,7 @@ void main() {
     },
   );
 
-  testWidgets('undo restores the original query, days and hours', (
+  testWidgets('clearing the filters keeps the search, and Undo brings them back', (
     tester,
   ) async {
     VoidCallback? undo;
@@ -165,7 +165,7 @@ void main() {
     );
     await tester.tap(find.text('Clear'));
     await tester.pump();
-    expect(query, '');
+    expect(query, 'thermo');
     expect(filters.count, 0);
     undo!();
     await tester.pump();

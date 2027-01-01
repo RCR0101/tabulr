@@ -43,7 +43,7 @@ void main() {
     expect(found(const CourseFilters(), query: 'asha'), ['CS F211']);
     expect(found(CourseFilters(units: {2.0})), ['ECON F211']);
     expect(found(CourseFilters(units: {2.0, 4.0})), hasLength(3));
-    expect(found(const CourseFilters(closedHours: {(DayOfWeek.M, 2)})), ['ECON F211']);
+    expect(found(const CourseFilters(closedHours: {(DayOfWeek.M, 2)})), unorderedEquals(['ECON F211', 'CS F320']), reason: 'one has no class times');
     expect(found(const CourseFilters(fitsWeek: true)), hasLength(3), reason: 'nothing to fit yet');
     expect(found(CourseFilters(midSemDate: DateTime(2027, 3, 10))), ['ECON F211']);
     expect(found(CourseFilters(endSemDate: DateTime(2027, 5, 9))), ['CS F211']);
@@ -52,7 +52,7 @@ void main() {
   });
 
   test('filters add up', () {
-    expect(found(CourseFilters(units: {4.0}, closedHours: {(DayOfWeek.T, 5)}), query: 'data'), ['CS F211']);
+    expect(found(CourseFilters(units: {4.0}, closedHours: {(DayOfWeek.T, 5)}), query: 'data'), unorderedEquals(['CS F211', 'CS F320']));
     expect(found(CourseFilters(units: {2.0}, closedHours: {(DayOfWeek.T, 5)})), isEmpty);
   });
 

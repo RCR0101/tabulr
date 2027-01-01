@@ -293,6 +293,7 @@ class _AddSwapScreenState extends State<AddSwapScreen> {
                   ? _noCourses()
                   : CourseListWidget(
                     courses: visible,
+                    query: _search.text,
                     compactRail: true,
                     catalog: _tt.availableCourses,
                     selectedSections: _tt.selectedSections,

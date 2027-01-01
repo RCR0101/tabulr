@@ -131,16 +131,20 @@ extension _EditorCourses on HomeScreenState {
               ]),
             ),
           ),
-          if (_filtersOpen)
-            Expanded(child: _buildFilters(onPanelChanged))
-          else
           Expanded(
-            child: ValueListenableBuilder(
+            child: Stack(fit: StackFit.expand, children: [
+            // Kept while hidden: made again, its page and its tab disagreed.
+            Visibility(
+              visible: !_filtersOpen,
+              maintainState: true,
+              child: ValueListenableBuilder(
               valueListenable: editor.avoidHours,
               builder: (context, avoid, _) => CoursesTabWidget(
               avoid: avoid,
               courses: coursesInBasis,
               whenEmpty: _whyNoCourses(onPanelChanged),
+              query: _lastSearch,
+              isHidden: _filtersOpen,
               allCourses: tt.availableCourses,
               selectedSections: tt.selectedSections,
               record: _academicRecord,
@@ -173,7 +177,9 @@ extension _EditorCourses on HomeScreenState {
                 }
                 onPanelChanged?.call();
               },
-            )),
+            ))),
+            if (_filtersOpen) _buildFilters(onPanelChanged),
+            ]),
           ),
           if (!_filtersOpen && ResponsiveService.isDesktop(context)) BuildActionsBar(onAddSwap: openAddSwap, onGenerate: openGenerator),
         ],

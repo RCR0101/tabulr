@@ -48,7 +48,8 @@ class CourseFiltersPanel extends StatelessWidget {
         if (test(h)) (day, h),
   };
 
-  /// Hours turned off in one tap. The two halves of a day replace each other.
+  /// Hours turned off in one tap. The two halves of a day replace each other,
+  /// but leave hours turned off one by one.
   static final _shortcuts = <(String, Set<(DayOfWeek, int)>, Set<(DayOfWeek, int)>)>[
     ('No 8 AM', _hours((h) => h == 1), const {}),
     ('No Saturday', _hours((_) => true, [DayOfWeek.S]), const {}),
@@ -168,7 +169,7 @@ class CourseFiltersPanel extends StatelessWidget {
                   for (final (name, hours, instead) in _shortcuts)
                     chip(name, closed.containsAll(hours), (on) => onChanged(filters.copyWith(
                       closedHours: on
-                          ? closed.difference(instead).union(hours)
+                          ? (closed.containsAll(instead) ? closed.difference(instead) : closed).union(hours)
                           : closed.difference(hours),
                     ))),
                 ]),
@@ -183,7 +184,7 @@ class CourseFiltersPanel extends StatelessWidget {
                 if (!hasBranch)
                   Row(
                     children: [
-                      Expanded(child: Text('Depends on your branch', style: quiet)),
+                      Expanded(child: Text(onAddBranch == null ? 'Sign in and add your branch to use these' : 'Depends on your branch', style: quiet)),
                       if (onAddBranch case final add?)
                         TextButton(onPressed: add, child: const Text('Add it in Profile')),
                     ],

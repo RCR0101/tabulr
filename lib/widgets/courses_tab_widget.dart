@@ -60,7 +60,15 @@ class CoursesTabWidget extends StatefulWidget {
     this.onClear,
     this.onTrimToFit,
     this.whenEmpty,
+    this.query = '',
+    this.isHidden = false,
   }) : allCourses = allCourses ?? courses;
+
+  /// Behind the filters, whose button then shows what they found.
+  final bool isHidden;
+
+  /// As [CourseListWidget.query], for the Catalog tab.
+  final String query;
 
   /// As [CourseListWidget.whenEmpty], for the Catalog tab.
   final ({String title, String detail, String? action, VoidCallback? onAction})? whenEmpty;
@@ -78,6 +86,12 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void didUpdateWidget(CoursesTabWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isHidden && !widget.isHidden) _tabController.index = 0;
   }
 
   @override
@@ -419,6 +433,7 @@ class _CoursesTabWidgetState extends State<CoursesTabWidget>
             controller: _tabController,
             children: [
               CourseListWidget(
+                query: widget.query,
                 courses: widget.courses,
                 catalog: widget.allCourses,
                 whenEmpty: widget.whenEmpty,

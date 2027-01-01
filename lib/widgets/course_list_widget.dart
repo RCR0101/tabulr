@@ -76,7 +76,11 @@ class CourseListWidget extends StatelessWidget {
     this.avoid = const {},
     this.creditBasis,
     this.whenEmpty,
+    this.query = '',
   });
+
+  /// What was searched for to get [courses].
+  final String query;
 
   /// What to say when [courses] is empty, and a button that helps.
   final ({String title, String detail, String? action, VoidCallback? onAction})? whenEmpty;
@@ -166,11 +170,13 @@ class CourseListWidget extends StatelessWidget {
         final daySlots = _occupiedSlots[day];
         if (daySlots == null) continue;
         for (final hour in entry.hours) {
-          final hits = daySlots[hour];
-          if (hits == null) continue;
-          for (final s in hits) {
+          for (final s in daySlots[hour] ?? const <SelectedSection>[]) {
             if (s.courseCode != courseCode || s.section.type != section.type) {
-              return 'Clashes with ${s.courseCode} ${s.sectionId} (${TimeSlotInfo.getHourSlotName(hour)})';
+              final shared = [
+                for (final h in entry.hours)
+                  if (daySlots[h]?.contains(s) ?? false) h,
+              ];
+              return 'Clashes with ${s.courseCode} ${s.sectionId} (${TimeSlotInfo.getHourRangeName(shared)})';
             }
           }
         }
@@ -376,7 +382,8 @@ class CourseListWidget extends StatelessWidget {
     }
 
     return ListView.builder(
-      key: PageStorageKey(showOnlySelected ? 'plan-courses' : 'catalog-courses'),
+      // A new search starts at its first result.
+      key: PageStorageKey(showOnlySelected ? 'plan-courses' : 'catalog-courses $query'),
       // Pre-build extra rows off-screen so fast wheel/trackpad scrolling
       // doesn't reveal blank gaps before items paint.
       scrollCacheExtent: ScrollCacheExtent.pixels(800),

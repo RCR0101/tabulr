@@ -288,8 +288,8 @@ class _AuthScreenState extends State<AuthScreen> {
           Row(
             children: [
               Expanded(child: Divider(color: scheme.outlineVariant)),
-              Flexible(
-                flex: 6,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 200),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Text(

@@ -64,9 +64,8 @@ class CourseFilters {
 
   /// Whether [course] can be taken without a class in [closedHours]: a lecture,
   /// a tutorial and a lab, where it has them, each with a section clear of them.
-  /// One with no class times at all can't be told, so it isn't.
+  /// One with no class times at all has none there.
   bool isClearOfClosed(Course course) {
-    if (course.isUnscheduled) return false;
     bool clear(Section s) => !WeekShape.slotsOf(s).any(closedHours.contains);
     return {for (final s in course.sections) s.type}.every(
       (type) => course.sections.any((s) => s.type == type && clear(s)),
