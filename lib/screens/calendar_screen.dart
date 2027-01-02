@@ -78,7 +78,6 @@ class _CalendarScreenState extends State<CalendarScreen> with WatchStudentFeatur
   void initState() {
     super.initState();
     unawaited(_calendar.load());
-    unawaited(_professorService.loadProfessors());
     CommandPaletteActions.register(
       DrawerScreen.calendar,
       () => [

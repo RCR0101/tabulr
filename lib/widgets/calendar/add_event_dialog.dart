@@ -59,15 +59,43 @@ class _AddEventDialogState extends State<AddEventDialog> {
     return [for (var h = 2; h <= 12; h++) h].where((h) => !taken.contains(h)).firstOrNull ?? 2;
   }
 
-  late Professor? _selectedProfessor = widget.editing?.professorId == null
-      ? null
-      : widget.professorService.cachedProfessors
-          .where((p) => p.id == widget.editing!.professorId)
-          .firstOrNull;
+  Professor? _selectedProfessor;
   List<Professor> _profResults = [];
 
   @override
+  void initState() {
+    super.initState();
+    // Only this dialog's search needs the directory, so it loads here.
+    widget.professorService.addListener(_directoryChanged);
+    if (_eventType == 'prof_meeting') {
+      _pickEdited();
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => widget.professorService.loadProfessors(),
+      );
+    }
+  }
+
+  void _pickEdited() {
+    final id = widget.editing?.professorId;
+    if (id == null) return;
+    _selectedProfessor ??= widget.professorService.cachedProfessors
+        .where((p) => p.id == id)
+        .firstOrNull;
+  }
+
+  void _directoryChanged() {
+    if (!mounted) return;
+    _pickEdited();
+    // A name typed while it was loading gets its answer now. One that was
+    // picked is left alone.
+    final typed = _profSearchController.text;
+    if (_selectedProfessor?.name != typed) _searchProfs(typed);
+    setState(() {});
+  }
+
+  @override
   void dispose() {
+    widget.professorService.removeListener(_directoryChanged);
     _titleController.dispose();
     _descController.dispose();
     _profSearchController.dispose();
@@ -170,6 +198,9 @@ class _AddEventDialogState extends State<AddEventDialog> {
                 ],
                 selected: {_eventType},
                 onSelectionChanged: (val) {
+                  if (val.first == 'prof_meeting') {
+                    widget.professorService.loadProfessors();
+                  }
                   setState(() {
                     _eventType = val.first;
                     if (_eventType == 'prof_meeting') {
@@ -192,6 +223,18 @@ class _AddEventDialogState extends State<AddEventDialog> {
                   ),
                   onChanged: _searchProfs,
                 ),
+                if (widget.professorService.cachedProfessors.isEmpty &&
+                    (widget.professorService.isLoading ||
+                        widget.professorService.error != null))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      widget.professorService.isLoading
+                          ? 'Loading faculty…'
+                          : widget.professorService.error!,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
                 if (_profResults.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
