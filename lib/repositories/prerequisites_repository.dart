@@ -71,11 +71,13 @@ class PrerequisitesRepository {
       return keep(cached);
     }
 
-    final readAt = DateTime.now();
-    final snapshot = await _prereqsRef.read();
-    final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
-    await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
-    return keep(rawDocs);
+    return keep(await _localCache.readShared(
+      _cacheKey,
+      firestore: _firestore,
+      bundle: 'prerequisites',
+      scan: () async =>
+          [for (final doc in (await _prereqsRef.read()).docs) doc.data()],
+    ));
   }
 
   void clearCache() {

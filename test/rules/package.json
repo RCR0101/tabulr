@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore,storage --project tabulr-rules-test 'node rules.test.mjs && node --test ../../functions/test/availability.test.js'"
+    "test": "firebase emulators:exec --only firestore,storage --project tabulr-rules-test 'node rules.test.mjs && node --test --test-concurrency=1 ../../functions/test/availability.test.js ../../functions/test/bundles.test.js ../../scripts/acad-drives/records.test.js'"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

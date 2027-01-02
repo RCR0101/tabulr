@@ -141,6 +141,16 @@ service cloud.firestore {
       allow write: if isAdmin() && writesAllowed();
     }
 
+    // The same lists as one document each, written only by functions/bundles.js.
+    // Each opens to exactly those who may read its rows.
+    match /bundles/{name} {
+      allow get: if name in ['prerequisites', 'branches']
+        || (isSignedIn() && (name == 'minors'
+          || name.matches('professors_(hyderabad|pilani|goa)')
+          || (name.matches('exam_seating_(hyderabad|pilani|goa)')
+            && enabled('seating_' + name.split('_')[2] + '_off'))));
+    }
+
     // User data — owner only. Reads are owner-scoped already, so the kill
     // switch would add only cost; writes still freeze during maintenance.
     match /users/{userId}/{sub=**} {

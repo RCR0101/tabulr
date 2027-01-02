@@ -113,37 +113,34 @@ class BranchStructureService {
     final generation = _generation;
 
     final sw = Stopwatch()..start();
-    var cacheHit = false;
+    void log({required bool cacheHit}) => SecureLogger.performance(
+      'fetch_branch_structures',
+      sw.elapsed,
+      {'cache_hit': cacheHit},
+    );
     final cached = await _localCache.readIfFresh(
       _cacheKey,
       metadataRef: _metadataRef,
     );
     if (generation != _generation) return _ensureLoaded();
     if (cached != null) {
-      cacheHit = true;
       _populateFromRawDocs(cached);
-      sw.stop();
-      SecureLogger.performance('fetch_branch_structures', sw.elapsed, {
-        'cache_hit': cacheHit,
-      });
+      log(cacheHit: true);
       return;
     }
 
-    final readAt = DateTime.now();
-    final snapshot = await _branchesRef.read();
-    final rawDocs = <Map<String, dynamic>>[];
-    for (final doc in snapshot.docs) {
-      final data = Map<String, dynamic>.from(doc.data());
-      data['_docId'] = doc.id;
-      rawDocs.add(data);
-    }
-    await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
+    final rawDocs = await _localCache.readShared(
+      _cacheKey,
+      firestore: _firestore,
+      bundle: 'branches',
+      scan: () async => [
+        for (final doc in (await _branchesRef.read()).docs)
+          {...doc.data(), '_docId': doc.id},
+      ],
+    );
     if (generation != _generation) return _ensureLoaded();
     _populateFromRawDocs(rawDocs);
-    sw.stop();
-    SecureLogger.performance('fetch_branch_structures', sw.elapsed, {
-      'cache_hit': cacheHit,
-    });
+    log(cacheHit: false);
   }
 
   void _populateFromRawDocs(List<Map<String, dynamic>> rawDocs) {
@@ -373,8 +370,8 @@ class BranchStructureService {
       // Whole fields, not a deep merge: a semester handed back to the shared
       // chart has to leave by_batch.
     }, SetOptions(mergeFields: ['branch_code', 'cdcs', 'dels', 'huels', 'by_batch']));
-    // Without this, clients keep serving cached branch data for up to 72
-    // hours.
+    // Without this, clients keep serving cached branch data for up to 60
+    // days.
     batch.set(_metadataRef, {
       'lastUpdated': DateTime.now().toIso8601String(),
     }, SetOptions(merge: true));

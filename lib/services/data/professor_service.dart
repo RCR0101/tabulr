@@ -277,34 +277,30 @@ class ProfessorService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      if (!forceRefresh) {
-        final cached = await _localCache.readIfFresh(
-          cacheKey,
-          metadataRef: _firestore.doc('admin_metadata/$cacheKey'),
-        );
-        if (!current()) return;
-        if (cached != null) {
-          _professors = cached.map((m) => Professor.fromJson(m)).toList();
-          _loadedCampusId = campusId;
-          _error = null;
-          SecureLogger.info('ProfessorService', 'Loaded ${_professors.length} professors from cache');
-          _isLoading = false;
-          notifyListeners();
-          return;
-        }
-      }
-
-      final readAt = DateTime.now();
-      final snapshot = await _firestore
-          .collection(FirestoreCollections.reference).doc(FirestoreCollections.professors).collection('$campusId-entries')
-          .orderBy('name')
-          .read();
-
+      // A refresh asks the marker too: a copy it vouches for is what the
+      // server would send.
+      final rows =
+          await _localCache.readIfFresh(
+            cacheKey,
+            metadataRef: _firestore.doc('admin_metadata/$cacheKey'),
+          ) ??
+          await _localCache.readShared(
+            cacheKey,
+            firestore: _firestore,
+            bundle: cacheKey,
+            scan: () async {
+              final entries = await _firestore
+                  .collection(FirestoreCollections.reference)
+                  .doc(FirestoreCollections.professors)
+                  .collection('$campusId-entries')
+                  .orderBy('name')
+                  .read();
+              return [for (final doc in entries.docs) doc.data()];
+            },
+            keep: current,
+          );
       if (!current()) return;
-      final rawDocs = snapshot.docs.map((doc) => doc.data()).toList();
-      await _localCache.write(cacheKey, rawDocs, readAt: readAt);
-      if (!current()) return;
-      _professors = rawDocs.map((m) => Professor.fromJson(m)).toList();
+      _professors = rows.map(Professor.fromJson).toList();
       _loadedCampusId = campusId;
       _error = null; // a failed load for another campus may have set it
 

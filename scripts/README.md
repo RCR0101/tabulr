@@ -29,6 +29,7 @@ cd scripts && npm ci
 | `extract-bulletin-descriptions.py` | A new Bulletin. Writes what each course is about to `assets/course_descriptions.json`, which the app and the MCP Worker both ship. |
 | `extract-bulletin-prereqs.py` → `apply-bulletin-prereqs.mjs` | A new Bulletin. Fills prerequisite gaps from its course descriptions. Details below. |
 | `fetch-prerequisites.mjs` | Read-only dump of the live prerequisite collection. |
+| `publish-bundles.mjs` | Once after `functions/bundles.js` is first deployed, or when a one-document list is behind. Needs `GOOGLE_APPLICATION_CREDENTIALS`. Dry run unless `--apply`. |
 | `generate-static-pages.js` | Runs in CI. Builds the crawlable course pages. |
 | `predeploy-python.sh` | Runs before every `functions-python` deploy. Stamps the parser version. |
 | `upload_calendar_preview.py` | Local preview of the academic-calendar parse. |

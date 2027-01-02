@@ -769,6 +769,9 @@ exports.getAdmins = adminFunctions.getAdmins;
 exports.rebuildProfessorSchedules = adminFunctions.rebuildProfessorSchedules;
 exports.onTimetableChanged = adminFunctions.onTimetableChanged;
 
+const { bundlePrerequisites, bundleBranches, bundleLists } = require("./bundles");
+Object.assign(exports, { bundlePrerequisites, bundleBranches, bundleLists });
+
 const calendarFunctions = require("./calendar");
 exports.exportIcs = calendarFunctions.exportIcs;
 exports.calendarFeed = calendarFunctions.calendarFeed;

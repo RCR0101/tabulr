@@ -200,19 +200,17 @@ class ExamSeatingService {
         return _remember(campusId, generation, _parseRawDocs(localData));
       }
 
-      final readAt = DateTime.now();
-      final querySnapshot =
-          await CampusService.examSeatingRef(_firestore, campusId).read();
-
-      final rawDocs = querySnapshot.docs.map((doc) {
-        final data = Map<String, dynamic>.from(doc.data());
-        data['_docId'] = doc.id;
-        return data;
-      }).toList();
-
-      if (generation == _generation) {
-        await _localCache.write(cacheKey, rawDocs, readAt: readAt);
-      }
+      final rawDocs = await _localCache.readShared(
+        cacheKey,
+        firestore: _firestore,
+        bundle: cacheKey,
+        scan: () async => [
+          for (final doc
+              in (await CampusService.examSeatingRef(_firestore, campusId).read()).docs)
+            {...doc.data(), '_docId': doc.id},
+        ],
+        keep: () => generation == _generation,
+      );
       return _remember(campusId, generation, _parseRawDocs(rawDocs));
     } catch (e) {
       SecureLogger.error('EXAM_SEATING', 'Error fetching exam seating', e);

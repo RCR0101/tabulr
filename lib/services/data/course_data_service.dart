@@ -112,6 +112,8 @@ class CourseDataService {
     final perfSw = Stopwatch()..start();
     bool cacheHit = false;
     String? missReason;
+    String? source;
+    var docs = 0;
     try {
       final currentCampus = CampusService.currentCampus;
       final batch = clampedStudentBatch();
@@ -228,6 +230,8 @@ class CourseDataService {
         final version = metadata?['version'] as String?;
         final bundled = await _readBundle(campusId, version);
         if (bundled != null) {
+          source = 'bundle';
+          docs = 1;
           final courses = await _coursesFromCachedChunked(bundled);
           await _localCache.write(cacheKey, bundled, readAt: readAt);
           return finish(courses, version);
@@ -274,6 +278,8 @@ class CourseDataService {
           }
         }
 
+        source = 'scan';
+        docs = rawDocs.length;
         // Persist so the next page load costs 1 read instead of a full scan.
         await _localCache.write(cacheKey, rawDocs, readAt: readAt);
         // Everyone reads the bundle, so never one with courses missing.
@@ -301,6 +307,7 @@ class CourseDataService {
       SecureLogger.performance('fetch_courses', perfSw.elapsed, {
         'cache_hit': cacheHit,
         if (missReason != null) 'miss_reason': missReason,
+        if (source != null) ...{'source': source, 'docs': docs},
       });
     }
   }

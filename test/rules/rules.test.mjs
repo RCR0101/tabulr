@@ -750,6 +750,38 @@ await test('a guest reads what building a timetable needs', async () => {
   }
 });
 
+await test('a list kept as one document opens to whoever may read its rows, and nobody writes it', async () => {
+  const open = ['prerequisites', 'branches'];
+  const signedIn = ['minors', 'professors_hyderabad', 'professors_pilani', 'exam_seating_goa'];
+  const closed = ['internal', 'professors_data_hyderabad', 'professors_pending_hyderabad', 'exam_seating_dubai', 'courses_goa'];
+  await seed(async db => {
+    for (const name of [...open, ...signedIn, ...closed]) await setDoc(doc(db, `bundles/${name}`), { stamp: 'a', json: '[]' });
+  });
+  const guest = env.unauthenticatedContext().firestore();
+  const anon = env.authenticatedContext('anon1', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+  for (const db of [guest, anon]) {
+    for (const name of open) await assertSucceeds(getDoc(doc(db, `bundles/${name}`)));
+    for (const name of [...signedIn, ...closed]) await assertFails(getDoc(doc(db, `bundles/${name}`)));
+  }
+  for (const db of [user(HYD), user(GMAIL), user(ADMIN)]) {
+    for (const name of [...open, ...signedIn]) {
+      await assertSucceeds(getDoc(doc(db, `bundles/${name}`)));
+      await assertFails(setDoc(doc(db, `bundles/${name}`), { stamp: 'b', json: '[]' }));
+      await assertFails(deleteDoc(doc(db, `bundles/${name}`)));
+    }
+    for (const name of closed) await assertFails(getDoc(doc(db, `bundles/${name}`)));
+    await assertFails(getDocs(query(collection(db, 'bundles'), limit(1))));
+  }
+  // Not published yet: the app must hear "nothing there", not "refused".
+  await seed(async db => deleteDoc(doc(db, 'bundles/prerequisites')));
+  await assertSucceeds(getDoc(doc(guest, 'bundles/prerequisites')));
+  // Seating switched off for one campus closes its copy as well.
+  await seed(async db => setDoc(doc(db, 'reference/app_config'), { seating_goa_off: true }, { merge: true }));
+  await assertFails(getDoc(doc(user(HYD), 'bundles/exam_seating_goa')));
+  await assertSucceeds(getDoc(doc(user(HYD), 'bundles/exam_seating_hyderabad')));
+  await seed(async db => setDoc(doc(db, 'reference/app_config'), { seating_goa_off: false }, { merge: true }));
+});
+
 await test('new campus, reference and admin data stays private by default', async () => {
   const internal = [
     'campuses/hyderabad/catalog/internal',

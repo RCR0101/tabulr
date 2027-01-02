@@ -20,6 +20,8 @@ abstract final class FirestoreCollections {
   static const String verifications = 'verifications';
   static const String votes = 'votes';
   static const String data = 'data';
+  /// Whole lists as one document each, kept by functions/bundles.js.
+  static const String bundles = 'bundles';
   static const String branches = 'branches';
   static const String professors = 'professors';
   static const String timetable = 'timetable';
@@ -362,7 +364,8 @@ abstract final class AppLimits {
 abstract final class AppDurations {
   static const Duration cacheTimeout = Duration(hours: 24);
   static const Duration versionCheckInterval = Duration(minutes: 5);
-  static const Duration perfFlushInterval = Duration(seconds: 30);
+  static const Duration perfFirstFlush = Duration(seconds: 30);
+  static const Duration perfFlushInterval = Duration(minutes: 5);
   static const Duration logFlushInterval = Duration(seconds: 30);
   static const Duration uploadTimetableTimeout = Duration(minutes: 8);
   static const Duration uploadExamSeatingTimeout = Duration(minutes: 5);
@@ -407,7 +410,7 @@ abstract final class AppMeta {
   static const String logTag = 'TimetableMaker';
 
   /// Written by .githooks/bump-version.sh, in step with pubspec.yaml.
-  static const String version = '3.0.113';
+  static const String version = '3.0.114';
 
   /// The commit CI built. Names the source maps that decode a crash.
   static const String commit =

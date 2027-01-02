@@ -107,6 +107,9 @@ class LocalCacheService {
   /// saves it with the copy.
   final Map<String, ({String stamp, DateTime at})> _seen = {};
 
+  /// Why [readIfFresh] last missed, for [readShared]'s log line.
+  final Map<String, String> _missed = {};
+
   static String _stampOf(Object? value) => switch (value) {
     null => '',
     final Timestamp t => '${t.seconds}.${t.nanoseconds}',
@@ -176,6 +179,7 @@ class LocalCacheService {
       miss ??= 'error';
     }
     if (miss == null) return saved!.data;
+    _missed[cacheKey] = miss;
     onMiss?.call(miss);
     if (reached || onUnverified == null) return null;
     try {
@@ -185,6 +189,57 @@ class LocalCacheService {
       onUnverified();
       return old.data;
     } catch (_) {
+      return null;
+    }
+  }
+
+  /// Every row of a shared list, after [readIfFresh] missed for [cacheKey], and
+  /// saves them unless [keep] says no. They come from the one-document copy in
+  /// `bundles/` (functions/bundles.js) when it was made from the marker just
+  /// read, and otherwise from [scan], which costs a read a row.
+  Future<List<Map<String, dynamic>>> readShared(
+    String cacheKey, {
+    required FirebaseFirestore firestore,
+    required String bundle,
+    required Future<List<Map<String, dynamic>>> Function() scan,
+    bool Function()? keep,
+  }) async {
+    final sw = Stopwatch()..start();
+    final readAt = DateTime.now();
+    final bundled =
+        await _readBundle(firestore, bundle, _seen[cacheKey]?.stamp);
+    final rows = bundled ?? await scan();
+    SecureLogger.performance('load_shared', sw.elapsed, {
+      'list': bundle,
+      'source': bundled == null ? 'scan' : 'bundle',
+      'docs': bundled == null ? rows.length : 1,
+      'miss_reason': _missed[cacheKey] ?? 'none',
+    });
+    if (keep?.call() ?? true) await write(cacheKey, rows, readAt: readAt);
+    return rows;
+  }
+
+  Future<List<Map<String, dynamic>>?> _readBundle(
+    FirebaseFirestore firestore,
+    String name,
+    String? stamp,
+  ) async {
+    if (stamp == null || stamp.isEmpty) return null;
+    try {
+      final data =
+          (await firestore.collection(FirestoreCollections.bundles).doc(name).read()).data();
+      if (data == null || _stampOf(data['stamp']) != stamp) return null;
+      return [
+        for (final row in jsonDecode(data['json'] as String) as List)
+          Map<String, dynamic>.from(row as Map),
+      ];
+    } catch (e) {
+      SecureLogger.warning('LOCAL_CACHE', 'Bundle unusable', {
+        'bundle': name,
+        'error': e.toString(),
+      });
+      // Reading the rows would only fail too, hundreds of reads later.
+      if (isConnectionFailure(e)) rethrow;
       return null;
     }
   }
@@ -240,6 +295,45 @@ class LocalCacheService {
       SecureLogger.warning('LOCAL_CACHE', 'Cache write failed', {'cacheKey': cacheKey, 'error': e.toString()});
     }
   }
+
+  /// Drops the oldest copies whose key starts with [prefix] until what is left
+  /// weighs at most [most]. Browsers give a site about 5 million characters in
+  /// all, and the student's own weeks are kept there too.
+  Future<void> trim(String prefix, {required int most}) async {
+    if (!kIsWeb) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final drop = oldestOver(most, {
+        for (final key in prefs.getKeys())
+          if (key.startsWith('$_webKeyPrefix$prefix')) key: prefs.getString(key) ?? '',
+      });
+      for (final key in drop) {
+        await prefs.remove(key);
+      }
+    } catch (e) {
+      SecureLogger.warning('LOCAL_CACHE', 'Could not make room', {'error': e.toString()});
+    }
+  }
+
+  @visibleForTesting
+  static List<String> oldestOver(int most, Map<String, String> saved) {
+    String savedAt(String content) => content.length < 32 ? '' : content.substring(13, 32);
+    final oldestFirst = saved.keys.toList()
+      ..sort((a, b) => savedAt(saved[a]!).compareTo(savedAt(saved[b]!)));
+    var total = saved.values.fold(0, (n, content) => n + weight(content));
+    return [
+      for (final key in oldestFirst.takeWhile((_) => total > most))
+        () {
+          total -= weight(saved[key]!);
+          return key;
+        }(),
+    ];
+  }
+
+  /// What [text] takes up in the browser. Safari counts text with one letter
+  /// outside Latin-1 (a dash, a Hindi name) twice over.
+  static int weight(String text) =>
+      text.codeUnits.any((c) => c > 255) ? 2 * text.length : text.length;
 
   Future<void> invalidate(String cacheKey) async {
     try {

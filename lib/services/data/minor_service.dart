@@ -66,29 +66,27 @@ class MinorService {
     }
 
     try {
-      if (!forceRefresh) {
-        final cached = await _localCache.readIfFresh(
-          _cacheKey,
-          metadataRef: _metadataRef,
-        );
-        if (cached != null) {
-          final minors = [
-            for (final raw in cached)
-              MinorProgramme.fromMap(raw, id: (raw['_id'] ?? '').toString()),
-          ];
-          return await keep(minors);
-        }
-      }
-      final readAt = DateTime.now();
-      final snap = await _col.orderBy('name').read();
-      final minors = readEach('MINORS', snap.docs, MinorProgramme.fromFirestore);
-      final rawDocs = [
-        for (final m in minors) {'_id': m.id, ...m.toMap()},
-      ];
-      if (generation == _generation) {
-        await _localCache.write(_cacheKey, rawDocs, readAt: readAt);
-      }
-      return await keep(minors);
+      // A refresh asks the marker too: a copy it vouches for is what the
+      // server would send.
+      final rows =
+          await _localCache.readIfFresh(_cacheKey, metadataRef: _metadataRef) ??
+          await _localCache.readShared(
+            _cacheKey,
+            firestore: _firestore,
+            bundle: 'minors',
+            scan: () async => [
+              for (final doc in (await _col.orderBy('name').read()).docs)
+                {...doc.data(), '_id': doc.id},
+            ],
+            keep: () => generation == _generation,
+          );
+      return await keep(
+        readEach(
+          'MINORS',
+          rows,
+          (raw) => MinorProgramme.fromMap(raw, id: '${raw['_id'] ?? ''}'),
+        ),
+      );
     } catch (e) {
       SecureLogger.error('MINORS', 'Failed to load minors', e);
       if (_cache case final cached?) return cached;

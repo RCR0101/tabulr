@@ -195,11 +195,6 @@ class MinorProgramme {
             titleMatches(c.title, q)));
   }
 
-  factory MinorProgramme.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>? ?? {};
-    return MinorProgramme.fromMap(data, id: doc.id);
-  }
-
   factory MinorProgramme.fromMap(Map<String, dynamic> data, {required String id}) {
     final rawUpdated = data['updatedAt'];
     return MinorProgramme(
