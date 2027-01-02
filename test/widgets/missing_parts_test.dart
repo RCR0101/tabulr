@@ -69,15 +69,20 @@ void main() {
     expect(find.text('Still to pick: 1 lab and 1 tutorial'), findsOneWidget);
     await tester.tap(find.text('Pick'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('T1 · '));
+    expect(find.text('0 of 2 picked'), findsOneWidget);
+    await tester.tap(find.text('T1'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Clashes with PHY U101 T1'), findsOneWidget);
-    await tester.tap(find.text('Pick them for me'));
+    // On to the lab, which now has nowhere to go.
+    expect(find.text('1 of 2 picked'), findsOneWidget);
+    expect(find.text('Clashes with PHY U101 T1'), findsOneWidget);
+    expect(find.text('Nothing fits'), findsOneWidget);
+    await tester.tap(find.text('Pick the others for me'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No set fits around'), findsOneWidget);
-    await tester.tap(find.textContaining('T1 · '));
+    await tester.tap(find.text('PHY U101 tutorial'));
     await tester.pumpAndSettle();
-    await capturePreview(tester, 'missing_parts');
+    await tester.tap(find.text('T1'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pick them for me'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
