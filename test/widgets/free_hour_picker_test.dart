@@ -69,8 +69,8 @@ void main() {
       expect(find.text('CS F211'), findsNothing);
       await t.tap(find.text('All').first);
       await t.pumpAndSettle();
-      final gap = t.getRect(find.byTooltip('Add weekly event')).left - t.getRect(find.byTooltip('Prefer this hour free')).right;
-      expect(gap, greaterThanOrEqualTo(8));
+      // Both in words, on one line.
+      expect(t.getCenter(find.text('Add weekly event')).dy, t.getCenter(find.text('Prefer this hour free')).dy);
       await t.enterText(find.byType(TextField), 'CS F211 Kavya L2');
       await t.pumpAndSettle();
       expect(find.text('L1'), findsNothing);
@@ -89,7 +89,7 @@ void main() {
       loadGroups: (codes, _) async => codes.single == 'A1' ? groups(null) : throw StateError('offline'),
       onPick: (_) {}, onPreference: () {},
     ))));
-    expect(find.byTooltip('Remove time preference'), findsOneWidget);
+    expect(find.text('Don’t keep it free'), findsOneWidget);
     expect(find.text('OPEL'), findsNothing);
     await t.tap(find.byTooltip('Filter by branch'));
     await t.pumpAndSettle();

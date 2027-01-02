@@ -120,31 +120,35 @@ class _FreeHourPickerState extends State<FreeHourPicker> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final time = TimeSlotInfo.getHourSlotName(widget.hour).replaceAll('-', '–');
-    return Row(children: [
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(getDayName(widget.day), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-        Text(time, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.primary)),
-      ])),
-      IconButton.filledTonal(
-        isSelected: widget.avoided,
-        style: IconButton.styleFrom(
-          backgroundColor: widget.avoided ? scheme.primary : scheme.secondaryContainer,
-          foregroundColor: widget.avoided ? scheme.onPrimary : scheme.onSecondaryContainer,
-        ),
-        tooltip: widget.avoided ? 'Remove time preference' : 'Prefer this hour free',
-        icon: const Icon(Icons.block_outlined, size: 20),
-        selectedIcon: const Icon(Icons.block_rounded, size: 20),
-        onPressed: widget.onPreference,
-      ),
-      if (widget.onEvent != null) ...[
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(getDayName(widget.day), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          Text(time, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.primary)),
+        ])),
         const SizedBox(width: 12),
-        IconButton.filledTonal(
-          tooltip: 'Add weekly event', icon: const Icon(Icons.event_available_outlined, size: 20),
-          onPressed: widget.onEvent,
-        ),
-      ],
-      const SizedBox(width: 12),
-      const CloseButton(),
+        const CloseButton(),
+      ]),
+      const SizedBox(height: 10),
+      LayoutBuilder(builder: (context, box) {
+        // Side by side on a phone, the words fit but not the icons.
+        final icons = box.maxWidth >= 380 * MediaQuery.textScalerOf(context).scale(1);
+        Widget action(IconData icon, String label, VoidCallback onTap, {bool on = false}) => OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            backgroundColor: on ? scheme.primary : null,
+            foregroundColor: on ? scheme.onPrimary : scheme.primary,
+          ),
+          onPressed: onTap,
+          icon: icons ? Icon(icon, size: 18) : null,
+          label: Text(label),
+        );
+        return Wrap(spacing: 8, runSpacing: 8, children: [
+          action(Icons.block_rounded, widget.avoided ? 'Don’t keep it free' : 'Prefer this hour free',
+              widget.onPreference, on: widget.avoided),
+          if (widget.onEvent case final add?) action(Icons.event_available_outlined, 'Add weekly event', add),
+        ]);
+      }),
     ]);
   }
 

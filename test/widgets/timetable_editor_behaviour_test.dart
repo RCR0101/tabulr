@@ -460,7 +460,7 @@ void main() {
       await tester.tap(find.text('Free after 9AM'));
       await tester.pumpAndSettle();
       expect(find.text('Monday'), findsOneWidget);
-      expect(find.byTooltip('Prefer this hour free'), findsOneWidget);
+      expect(find.text('Prefer this hour free'), findsOneWidget);
       await tester.tap(find.byTooltip('Close').last);
       await tester.pumpAndSettle();
       await tester.tap(dayTab(DayOfWeek.S));
@@ -469,7 +469,7 @@ void main() {
       await tester.tap(find.text('10AM'));
       await tester.pumpAndSettle();
       expect(find.text('Saturday'), findsOneWidget);
-      expect(find.byTooltip('Prefer this hour free'), findsOneWidget);
+      expect(find.text('Prefer this hour free'), findsOneWidget);
     });
 
     testWidgets('removing a class says so, and Undo brings it back', (tester) async {
@@ -894,7 +894,7 @@ void main() {
 
     final picker = e.editor.weekTools.currentState!.slot(DayOfWeek.T, 4);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Prefer this hour free'));
+    await tester.tap(find.text('Prefer this hour free'));
     await tester.pumpAndSettle();
     await picker;
     expect(find.text(warning), findsOneWidget, reason: 'only C F111 meets then');
