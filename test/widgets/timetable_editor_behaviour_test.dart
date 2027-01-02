@@ -38,6 +38,7 @@ import 'package:timetable_maker/services/data/server_reads.dart';
 import 'package:timetable_maker/services/data/user_settings_service.dart';
 import 'package:timetable_maker/services/ui/toast_service.dart';
 
+import '../helpers/day_tab.dart';
 import '../helpers/test_data.dart';
 
 /// What editing and saving a timetable does, whatever the page around it.
@@ -416,7 +417,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: tt, timetableService: _Service())));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Mon'));
+      await tester.tap(dayTab(DayOfWeek.M));
       await tester.pumpAndSettle();
       return tt;
     }
@@ -447,7 +448,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(home: HomeScreen(timetable: tt, timetableService: _Service())));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Mon'));
+      await tester.tap(dayTab(DayOfWeek.M));
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel(RegExp('A F111 L2, ')));
       await tester.pumpAndSettle();
@@ -462,7 +463,7 @@ void main() {
       expect(find.byTooltip('Prefer this hour free'), findsOneWidget);
       await tester.tap(find.byTooltip('Close').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sat'));
+      await tester.tap(dayTab(DayOfWeek.S));
       await tester.pumpAndSettle();
       expect(find.text('No classes on Saturday'), findsOneWidget);
       await tester.tap(find.text('10AM'));

@@ -12,6 +12,6 @@ export default defineConfig({
   outputDir: './test-results/profile-tmp',
   globalSetup: './profile/seed.ts',
   use: { ...compat.use, trace: 'off', screenshot: 'off' },
-  webServer: (compat.webServer as any[]).map((s) => (s.env ? { ...s, env: { WEB_ROOT: '../build/web-profile' } } : s)),
+  webServer: (compat.webServer as any[]).map((s) => (s.env ? { ...s, env: { WEB_ROOT: process.env.WEB_ROOT ?? '../build/web-profile' } } : s)),
   projects: [{ name: 'Chrome', use: { ...devices['Desktop Chrome'], channel: 'chromium', launchOptions: { args: ['--enable-gpu', '--use-angle=metal'] } } }],
 });

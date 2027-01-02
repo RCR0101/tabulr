@@ -139,9 +139,10 @@ phone, look at what rebuilds as the tab strip hides.
 
 `profile/firebase.spec.ts` opens every page twice, then edits and saves a
 timetable, counting the documents Firestore sends and receives. `report.mjs`
-draws them in `test-results/firebase/report.html`. The made-up data is the size
-of a real campus only where `profile/seed.ts` makes it so. For real use by day,
-run `node scripts/firebase-usage.mjs`.
+draws them in `test-results/firebase/report.html`. It fails when a visit reads more
+than `BUDGET` in the spec. The made-up lists are as long as the real ones were in
+January 2027; one that isn't there reads as free, which hid 1,100 reads once. For
+real use by day, run `node scripts/firebase-usage.mjs`.
 
 ### Phone checks and install pictures
 

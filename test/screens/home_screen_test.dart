@@ -44,6 +44,7 @@ import 'package:timetable_maker/widgets/campus_selector_widget.dart';
 import 'package:timetable_maker/widgets/export_options_dialog.dart';
 import 'package:timetable_maker/widgets/timetable_generator_widget.dart';
 
+import '../helpers/day_tab.dart';
 import '../helpers/fake_path_provider.dart';
 import 'package:timetable_maker/utils/app_routes.dart';
 import '../helpers/test_data.dart';
@@ -773,6 +774,11 @@ void main() {
       await tester.tap(find.text('View').first);
       await tester.pumpAndSettle();
       await capturePreview(tester, '${name}_view', boundaryFinder: find.byKey(key));
+      if (narrow) {
+        // It opens on today, which may not be a day the missing class is on.
+        await tester.tap(dayTab(before.first.section.schedule.first.days.first));
+        await tester.pumpAndSettle();
+      }
       expect(find.textContaining('here in the open week'), findsWidgets);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
