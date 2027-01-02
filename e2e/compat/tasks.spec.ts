@@ -29,10 +29,13 @@ async function next(page: Page, browser: Browser, path: string, user: string) {
   await visit(later, path, user);
   return later;
 }
-async function editor(page: Page, user: string) {
+async function openPlan(page: Page, user: string) {
   await visit(page, '/timetables', user);
   await tap(page, /^Plan A/);
   await seen(page, /^Registration$|^Register$/);
+}
+async function editor(page: Page, user: string) {
+  await openPlan(page, user);
   await seen(page, /^Course data was updated|Course data was updated/); // its notice has shown
   await page.waitForTimeout(6000); // and gone
 }
@@ -471,13 +474,22 @@ test('free time is found, shared with a group and kept', async ({ page, browser,
   await seen(page, /^Mon 8:00, free$/);
 });
 
-test('the week shows its tip once, without getting any smaller', async ({ page, browser, user, isMobile }) => {
-  await put(`users/${user}H/settings/preferences`, { userId: `${user}H`, completedTutorials: ['onboarding_skipped'], lastUpdated: '2026-12-24T00:00:00.000Z' });
-  await editor(page, user);
-  if (!isMobile) {
-    await hover(page, /^CS F212 L1, /);
-    await seen(page, /^Remove CS F212 L1$/); // only on classes with the room for it
-  }
+/** Someone who has not seen the week's tip yet. It leaves by itself after 10 seconds. */
+const beforeTip = (user: string) =>
+  put(`users/${user}H/settings/preferences`, { userId: `${user}H`, completedTutorials: ['onboarding_skipped'], lastUpdated: '2026-12-24T00:00:00.000Z' });
+
+test('the tip does not make the week smaller', async ({ page, user, isMobile }) => {
+  test.skip(isMobile, 'nothing to hover with');
+  await beforeTip(user);
+  await openPlan(page, user);
+  await seen(page, /^Hide tip$/);
+  await hover(page, /^CS F212 L1, /);
+  await seen(page, /^Remove CS F212 L1$/); // only on classes with the room for it
+});
+
+test('the week shows its tip once', async ({ page, browser, user }) => {
+  await beforeTip(user);
+  await openPlan(page, user);
   await tap(page, /^Hide tip$/);
   await expect.poll(async () => (await labels(page)).some((l) => /^Hide tip$/.test(l))).toBe(false);
   await page.waitForTimeout(1500);
