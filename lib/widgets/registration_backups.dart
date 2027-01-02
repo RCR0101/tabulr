@@ -8,6 +8,7 @@ import 'common/app_button.dart';
 import 'common/app_dialog.dart';
 import 'common/guided_steps.dart';
 import 'common/tabulr_mark.dart';
+import 'missing_parts.dart' show partName;
 import 'registration_tools.dart';
 import 'week_print.dart';
 
@@ -178,15 +179,16 @@ class _BackupPlannerState extends State<BackupPlanner> {
           Registration.id(item),
           over: 'If this fills up, what next?',
           under: [
-            _title(item),
-            TimeSlotInfo.compactSchedule(item.section.schedule),
+            [_title(item), partName(item.section.type)].where((t) => t.isNotEmpty).join(' · '),
+            TimeSlotInfo.compactSchedule(item.section.schedule, longDays: true),
+            [item.section.instructor, roomOf(item.section.room)].where((t) => t.isNotEmpty).join(' · '),
           ].where((t) => t.isNotEmpty).join('\n'),
         ),
         const SizedBox(height: 16),
         for (final swap in fits.take(_shown))
           ChoiceCard(
             title: swap.section!,
-            detail: swap.detail,
+            detail: swap.lines,
             selected: _picked.contains(swap.section),
             strong: _picked.contains(swap.section),
             onTap: () => setState(() {
@@ -205,7 +207,8 @@ class _BackupPlannerState extends State<BackupPlanner> {
             trailing: WeekPrint(
               sections: swap.plan!.newSections,
               compareWith: widget.session.week.selectedSections,
-              tile: const Size(11, 6),
+              tile: const Size(13, 7),
+              dayLetters: true,
               semanticLabel: '',
             ),
           ),

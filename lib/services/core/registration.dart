@@ -1,13 +1,17 @@
 import '../../models/course.dart';
 import '../../models/timetable.dart';
+import '../../models/timetable_constraints.dart';
+import '../../utils/datetime_utils.dart';
+import '../../utils/name_utils.dart';
 import 'elective_fit.dart';
 import 'plan_journal.dart';
 import 'schedule_clashes.dart';
 import 'timetable_repair_service.dart';
+import 'week_options.dart';
 
 /// One of the student's own backups for a section, and whether it works now.
 class HotSwap {
-  const HotSwap(this.code, {this.section, this.plan, this.why});
+  const HotSwap(this.code, {this.section, this.plan, this.why, this.avoiding});
 
   /// The course to end up in, which is the same one when [section] is set.
   final String code;
@@ -17,6 +21,9 @@ class HotSwap {
   final TimetableRepairPlan? plan;
   final String? why;
 
+  /// Why it comes last, from [Registration.avoiding].
+  final String? avoiding;
+
   String get label => section ?? code;
 
   /// The new sections of [code] in [plan], lecture first.
@@ -25,15 +32,32 @@ class HotSwap {
       if (s.courseCode == code && (section == null || s.sectionId == section)) s,
   ];
 
-  String get detail => why ?? [
+  List<String> get _when => [
     for (final s in taken)
       [
         if (section == null) s.sectionId,
-        TimeSlotInfo.compactSchedule(s.section.schedule),
+        TimeSlotInfo.compactSchedule(s.section.schedule, longDays: true),
       ].where((t) => t.isNotEmpty).join(' '),
+  ];
+
+  List<String> get _cost => [
     if (plan!.collateralChanges.isNotEmpty)
       'also moves ${plan!.collateralChanges.map((c) => '${c.courseCode} to ${c.toSectionId}').join(', ')}',
-  ].where((t) => t.isNotEmpty).join(' · ');
+    if (avoiding != null) avoiding!,
+  ];
+
+  /// On one line, where there is little room.
+  String get detail =>
+      why ?? [..._when, ..._cost].where((t) => t.isNotEmpty).join(' · ');
+
+  /// When it meets, who teaches it and where, and what it costs: a line each.
+  String get lines => why ?? [
+    for (final (i, s) in taken.indexed) ...[
+      _when[i],
+      [s.section.instructor, roomOf(s.section.room)].where((t) => t.isNotEmpty).join(' · '),
+    ],
+    for (final cost in _cost) '${cost[0].toUpperCase()}${cost.substring(1)}',
+  ].where((t) => t.isNotEmpty).join('\n');
 }
 
 class Registration {
@@ -43,8 +67,44 @@ class Registration {
   final fallbacks = <String, List<String>>{};
   String get setupKey => 'registrationSetup.${week.term}.${week.id}';
 
+  /// Whom and when to keep as a last resort. Instructors belong to this
+  /// timetable; the hours are the account's own, set in Week preferences too.
+  final avoidInstructors = <String>{};
+  final avoidHours = <String>{};
+  bool get avoidsAny => avoidInstructors.isNotEmpty || avoidHours.isNotEmpty;
+
+  /// "Avoiding Rahul Nigam, Fri 4 PM", or null when [s] is fine.
+  String? avoiding(Section s) {
+    if (!avoidsAny) return null;
+    final found = [
+      for (final name in TimetableConstraints(avoidedInstructors: [...avoidInstructors]).avoidedIn(s))
+        titleCaseName(name),
+      for (final (day, hour) in WeekShape.slotsOf(s))
+        if (avoidHours.contains('${day.name} $hour'))
+          '${getDayName(day, abbreviated: true)} ${WeekShape.clock(hour)}',
+    ];
+    return found.isEmpty ? null : 'Avoiding ${found.join(', ')}';
+  }
+
+  bool _avoids(Section s) => avoiding(s) != null;
+
+  Future<bool> saveAvoided({required Set<String> instructors, required Set<String> hours}) async {
+    final setup = setupRows, before = {...avoidHours};
+    avoidInstructors..clear()..addAll(instructors);
+    avoidHours..clear()..addAll(hours);
+    final saved = await Future.wait([
+      store.patch(setupKey, setup, setupRows),
+      if (before.length != hours.length || !before.containsAll(hours))
+        store.patch('avoid', before, hours),
+    ]);
+    return !saved.contains(false);
+  }
+
+  void applyAvoidHours(List<String> rows) => avoidHours..clear()..addAll(rows);
+
   void applySetup(List<String> rows) {
     fallbacks.clear();
+    avoidInstructors.clear();
     _hasBaseline = false;
     for (final row in rows) {
       final parts = row.split('|');
@@ -54,6 +114,8 @@ class Registration {
         original
           ..clear()
           ..addAll(parts.skip(1));
+      } else if (parts.first == 'avoid') {
+        avoidInstructors.addAll(parts.skip(1));
       } else {
         fallbacks[parts.first] = parts.skip(1).toSet().toList();
       }
@@ -63,6 +125,7 @@ class Registration {
   List<String> get setupRows => [
     if (_hasBaseline && original.isNotEmpty)
       ['baseline', ...original].join('|'),
+    if (avoidInstructors.isNotEmpty) ['avoid', ...avoidInstructors].join('|'),
     for (final e in fallbacks.entries)
       if (e.value.isNotEmpty) [e.key, ...e.value].join('|'),
   ];
@@ -103,13 +166,20 @@ class Registration {
         [];
   }
 
+  /// The sections ranked for [item], in order but with avoided ones last.
   List<String> chain(SelectedSection item) {
-    final valid = backups(item).map((s) => s.sectionId).toSet();
-    return (fallbacks[TimetableRepairPreferences.component(item)] ??
-            const <String>[])
-        .where(valid.contains)
+    final order = fallbacks[TimetableRepairPreferences.component(item)];
+    if (order == null) return [];
+    final valid = {for (final s in backups(item)) s.sectionId: s};
+    return avoidedLast([for (final id in order) if (valid[id] case final s?) s])
+        .map((s) => s.sectionId)
         .toList();
   }
+
+  List<Section> avoidedLast(List<Section> sections) => [
+    for (final s in sections) if (!_avoids(s)) s,
+    for (final s in sections) if (_avoids(s)) s,
+  ];
 
   /// What to take instead of a course, by its code, first choice first. The
   /// same list as in Add / Replace, kept with the student's settings.
@@ -120,7 +190,7 @@ class Registration {
     final item = week.selectedSections.where((s) => id(s) == key).firstOrNull;
     if (item == null) return const [];
     return [
-      for (final to in chain(item)) _sectionSwap(item, to),
+      for (final to in chain(item)) sectionSwap(item, to),
       for (final code in courseBackups[item.courseCode] ?? const <String>[])
         courseSwap(item.courseCode, code),
     ];
@@ -129,15 +199,18 @@ class Registration {
   /// Every other section [item] could become, least upheaval first.
   List<HotSwap> sectionSwaps(SelectedSection item) =>
       [
-        for (final s in backups(item)) _sectionSwap(item, s.sectionId),
+        for (final s in backups(item)) sectionSwap(item, s.sectionId),
       ].where((s) => s.plan != null).toList()
         ..sort((a, b) {
           int moves(HotSwap s) => s.plan!.collateralChanges.length;
+          final avoided = a.plan!.avoided.compareTo(b.plan!.avoided);
+          if (avoided != 0) return avoided;
           final d = moves(a).compareTo(moves(b));
           return d != 0 ? d : a.plan!.disruptionScore.compareTo(b.plan!.disruptionScore);
         });
 
-  HotSwap _sectionSwap(SelectedSection item, String to) {
+  /// [item] moved to section [to] of the same course.
+  HotSwap sectionSwap(SelectedSection item, String to) {
     if (closed.contains('${item.courseCode} $to')) {
       return HotSwap(item.courseCode, section: to, why: 'Full');
     }
@@ -153,7 +226,19 @@ class Registration {
       section: to,
       plan: plan,
       why: plan == null ? 'Clashes with your week' : null,
+      avoiding: _avoidingIn(plan),
     );
+  }
+
+  String? _avoidingIn(TimetableRepairPlan? plan) {
+    if (plan == null || plan.avoided == 0) return null;
+    final now = active;
+    return plan.newSections
+        .where((s) => !now.contains(id(s)))
+        .map((s) => avoiding(s.section))
+        .nonNulls
+        .toSet()
+        .join(' · ');
   }
 
   /// Other sections that are full stay where they are: each gets its own swap.
@@ -162,6 +247,7 @@ class Registration {
         registered: locked,
         closed: {...closed.difference(active), ...full},
         fallbacks: fallbacks,
+        avoids: _avoids,
       );
 
   /// Course [from] dropped, and [to] taken in its place.
@@ -212,7 +298,7 @@ class Registration {
           preferences: _oneAtATime(const {}),
           maxPlans: 5,
         ).firstOrNull;
-    if (plan != null) return HotSwap(to, plan: plan);
+    if (plan != null) return HotSwap(to, plan: plan, avoiding: _avoidingIn(plan));
     return no(
       ElectiveFit(core: const [], selected: rest, catalog: courses).blockedBy(target) ??
           'Clashes with your week',
@@ -265,6 +351,8 @@ class Registration {
       ),
     );
     copy.fallbacks.addAll(fallbacks);
+    copy.avoidInstructors.addAll(avoidInstructors);
+    copy.avoidHours.addAll(avoidHours);
     copy.courseBackups = courseBackups;
     copy.registered.addAll(locked);
     copy.closed.addAll(closed);
@@ -326,7 +414,11 @@ class Registration {
   Future<void> loadMarks() => store.list(key).then(apply);
 
   Future<void> load() async {
-    await Future.wait([loadMarks(), store.list(setupKey).then(applySetup)]);
+    await Future.wait([
+      loadMarks(),
+      store.list(setupKey).then(applySetup),
+      store.list('avoid').then(applyAvoidHours),
+    ]);
   }
 
   void apply(List<String> rows) {
@@ -472,6 +564,7 @@ class Registration {
     registered: locked,
     closed: {...closed, ...simulate},
     fallbacks: fallbacks,
+    avoids: _avoids,
   );
 
   /// [key] moved to section [to], whatever is marked on those two: the student
@@ -487,6 +580,7 @@ class Registration {
           key,
         },
         fallbacks: fallbacks,
+        avoids: _avoids,
       ),
       targets: {key: to},
       maxPlans: 1,

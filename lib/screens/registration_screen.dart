@@ -29,12 +29,15 @@ import '../services/core/timetable_repair_service.dart';
 import '../services/core/clash_detector.dart';
 import '../services/ui/toast_service.dart';
 import '../widgets/week_print.dart';
+import '../widgets/common/app_tappable.dart';
+import '../widgets/registration_avoid.dart';
 import '../widgets/registration_backups.dart';
 import '../widgets/registration_practice.dart';
 import '../widgets/registration_tools.dart';
 import '../widgets/common/app_dialog.dart';
 
 part 'registration_checklist.dart';
+part 'registration_weeks.dart';
 
 class RegistrationScreen extends StatelessWidget {
   const RegistrationScreen({
@@ -82,7 +85,7 @@ class _RegistrationState extends State<_RegistrationSession> {
   Timetable get tt => session.week;
   final _counts = <String, int>{};
   bool _priority = false;
-  StreamSubscription<List<String>>? _setupUpdates;
+  StreamSubscription<List<String>>? _setupUpdates, _avoidUpdates;
   Map<String, List<SelectedSection>> get _groups =>
       session.courseGroups(priority: _priority ? _counts : null);
   List<SelectedSection> get _ordered =>
@@ -398,6 +401,7 @@ class _RegistrationState extends State<_RegistrationSession> {
     if (_showing) companion.closeWindow();
     _list.dispose();
     _setupUpdates?.cancel();
+    _avoidUpdates?.cancel();
     _updates?.cancel();
     super.dispose();
   }
@@ -413,6 +417,11 @@ class _RegistrationState extends State<_RegistrationSession> {
     _setupUpdates = session.store.synced(session.setupKey)?.watch((rows) {
       if (!mounted) return;
       session.applySetup(rows);
+      if (ready) refresh();
+    });
+    _avoidUpdates = session.store.synced('avoid')?.watch((rows) {
+      if (!mounted) return;
+      session.applyAvoidHours(rows);
       if (ready) refresh();
     });
     _updates = _marks?.watch((rows) {
@@ -451,6 +460,7 @@ class _RegistrationState extends State<_RegistrationSession> {
     setState(() {
       plans = [];
       limited = false;
+      _allPlans = false;
       flexibility.clear();
       _swaps.clear();
       session.courseBackups = _settings.electiveBackups;
@@ -983,6 +993,8 @@ class _RegistrationState extends State<_RegistrationSession> {
                                             ),
                                             if (sections.isNotEmpty) ...[
                                               const SizedBox(height: 14),
+                                              _avoidRow(),
+                                              const SizedBox(height: 10),
                                               actions(),
                                               const SizedBox(height: 12),
                                             ],
@@ -1181,6 +1193,7 @@ class _RegistrationState extends State<_RegistrationSession> {
               RegistrationPrepare(
                 session,
                 onBackups: ready && !_noCourses ? _planBackups : null,
+                onAvoid: wide || _noCourses ? null : _avoid,
               ),
             if (wide) ...[
               Divider(
@@ -1245,155 +1258,8 @@ class _RegistrationState extends State<_RegistrationSession> {
     child: AppNotice.inline(message, tone: NoticeTone.warning),
   );
 
-  Widget _alternatives(bool canApply) {
-    final theme = Theme.of(context);
-    final practice = session.simulate.isNotEmpty;
-    final color =
-        practice ? theme.colorScheme.primary : AppDesign.warning(context);
-    return Container(
-      margin: const EdgeInsets.only(top: 14, bottom: 16),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withAlpha(16),
-        border: Border.all(color: color.withAlpha(80)),
-        borderRadius: AppDesign.cardBorderRadius(context),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    practice ? Icons.science_outlined : Icons.alt_route,
-                    color: color,
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      practice
-                          ? 'Rehearsal'
-                          : _swaps.values.any((s) => s.isNotEmpty)
-                          ? 'Swap it out'
-                          : 'Weeks that still fit',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-              if (practice)
-                TextButton(
-                  onPressed: () {
-                    session.simulate.clear();
-                    refresh();
-                  },
-                  child: const Text('End rehearsal'),
-                ),
-            ],
-          ),
-          if (practice) ...[
-            Text('What if ${session.simulate.join(" and ")} filled up?'),
-            const SizedBox(height: 4),
-            Text(
-              'This is only a try-out. Your timetable hasn’t changed.',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-          if (_swaps.values.any((s) => s.isNotEmpty)) ...[
-            HotSwapList(
-              _swaps,
-              availability: _labels,
-              onSwap: practice || !canApply ? null : _swap,
-            ),
-            const SizedBox(height: 8),
-            Text('Other weeks that fit', style: theme.textTheme.titleMedium),
-          ],
-          if (!working && plans.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Recommended · ${plans.first.isDirect ? "Direct swap" : "${plans.first.collateralChanges.length} other move${plans.first.collateralChanges.length == 1 ? '' : 's'}"}'
-                '${session.fallbacks.values.any((v) => v.isNotEmpty) ? " · Backup order considered" : ""}',
-                style: theme.textTheme.labelLarge?.copyWith(color: color),
-              ),
-            ),
-          if (_noCourses) const Text('Waiting for the course list…'),
-          if (!practice && !canApply)
-            _notice(
-              'Unlock the missing sections above to use one of these weeks.',
-            ),
-          if (!working && plans.isEmpty)
-            _notice(
-              session.explainFailure() ??
-                  'No other week fits, even after moving two more classes. Undo a mark or swap a course.',
-            ),
-          if (limited)
-            _notice('Search limit reached. More combinations may exist.'),
-          for (final (index, plan) in plans.indexed)
-            Card(
-              child: ExpansionTile(
-                key: ValueKey(plan),
-                initiallyExpanded: index == 0,
-                title: Text(plan.changes.map((c) => c.summary).join('\n')),
-                subtitle: Text(
-                  '${plan.instructorChangeCount} instructor change${plan.instructorChangeCount == 1 ? '' : 's'} · ${plan.lostFreeDays.length} free day${plan.lostFreeDays.length == 1 ? '' : 's'} lost',
-                ),
-                children: [
-                  if (!practice)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          FilledButton(
-                            onPressed:
-                                !canApply
-                                    ? null
-                                    : () {
-                                      if (!identical(
-                                            widget.editor.currentTimetable,
-                                            tt,
-                                          ) ||
-                                          !session.allows(plan.newSections)) {
-                                        return;
-                                      }
-                                      if (widget.editor.sectionShuffle(
-                                        plan.newSections,
-                                      )) {
-                                        refresh();
-                                      }
-                                    },
-                            child: const Text('Use this week'),
-                          ),
-                          for (final c in plan.changes)
-                            if (c.toSectionId != null)
-                              TextButton(
-                                onPressed:
-                                    () => update(
-                                      '${c.courseCode} ${c.toSectionId}',
-                                      'full',
-                                    ),
-                                child: Text(
-                                  '${c.courseCode} ${c.toSectionId} full too',
-                                ),
-                              ),
-                        ],
-                      ),
-                    ),
-                  WeekPrint(
-                    sections: plan.newSections,
-                    compareWith: tt.selectedSections,
-                    dayLetters: true,
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  bool _allPlans = false;
+  TimetableRepairPlan? _chosenPlan;
+  void _choosePlan(TimetableRepairPlan plan) => setState(() => _chosenPlan = plan);
+  void _showAllPlans() => setState(() => _allPlans = true);
 }

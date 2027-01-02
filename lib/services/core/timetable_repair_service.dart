@@ -11,6 +11,7 @@ class TimetableRepairPreferences {
     this.closed = const {},
     this.fallbacks = const {},
     this.maxAdditionalChanges = 2,
+    this.avoids,
   });
 
   final bool preserveFreeDays;
@@ -20,6 +21,9 @@ class TimetableRepairPreferences {
   final Set<String> registered;
   final Set<String> closed;
   final Map<String,List<String>> fallbacks;
+
+  /// Sections to move to only when nothing else works: weeks with one come last.
+  final bool Function(Section)? avoids;
   static String component(SelectedSection item) => '${item.courseCode} ${item.section.type.name}';
 
   int rank(String component, String? section) {
@@ -85,6 +89,7 @@ class TimetableRepairPlan {
     required this.disruptionScore,
     required this.lostFreeDays,
     required this.instructorChangeCount,
+    this.avoided = 0,
   });
 
   final List<SelectedSection> newSections;
@@ -92,6 +97,9 @@ class TimetableRepairPlan {
   final int disruptionScore;
   final Set<DayOfWeek> lostFreeDays;
   final int instructorChangeCount;
+
+  /// How many of the sections moved to are ones the student avoids.
+  final int avoided;
 
   List<TimetableRepairChange> get collateralChanges =>
       changes.where((change) => !change.requested).toList();
@@ -127,6 +135,11 @@ abstract final class TimetableRepairService {
           final order=prefs.rank(key,a.sectionId).compareTo(prefs.rank(key,b.sectionId));
           return order!=0?order:a.sectionId.compareTo(b.sectionId);
         });
+      }
+      // The search stops at a limit, so these must not use it up.
+      if (prefs.avoids case final avoids?) {
+        final last = choices.where(avoids).toList();
+        choices..removeWhere(avoids)..addAll(last);
       }
       options.add(choices);
     }
@@ -400,6 +413,8 @@ abstract final class TimetableRepairService {
     if (cursor < queue.length) onLimit?.call();
     final plans =
         plansByState.values.toList()..sort((a, b) {
+          final avoided = a.avoided.compareTo(b.avoided);
+          if (avoided != 0) return avoided;
           if(preferences.fallbacks.isNotEmpty){
             final other=a.collateralChanges.length.compareTo(b.collateralChanges.length);
             if(other!=0)return other;
@@ -410,7 +425,11 @@ abstract final class TimetableRepairService {
           if (byDisruption != 0) return byDisruption;
           return _stateKey(a.newSections).compareTo(_stateKey(b.newSections));
         });
-    return plans.take(maxPlans).toList();
+    if (plans.length <= maxPlans || maxPlans < 6) return plans.take(maxPlans).toList();
+    // Last is not left out: a few places stay for the ones they avoid.
+    final avoided = plans.where((p) => p.avoided > 0).take(3).toList();
+    final others = plans.where((p) => p.avoided == 0).take(maxPlans - avoided.length);
+    return [...others, ...avoided, ...plans.where((p) => p.avoided > 0).skip(3)].take(maxPlans).toList();
   }
 
   static TimetableRepairPlan _buildPlan({
@@ -427,12 +446,14 @@ abstract final class TimetableRepairService {
     };
     final keys = {...before.keys, ...after.keys}.toList()..sort();
     final changes = <TimetableRepairChange>[];
+    var avoided = 0;
 
     for (final key in keys) {
       final oldSelection = before[key];
       final newSelection = after[key];
       if (oldSelection?.sectionId == newSelection?.sectionId) continue;
       final exemplar = newSelection ?? oldSelection!;
+      if (newSelection != null && (preferences.avoids?.call(newSelection.section) ?? false)) avoided++;
       changes.add(
         TimetableRepairChange(
           courseCode: exemplar.courseCode,
@@ -472,6 +493,7 @@ abstract final class TimetableRepairService {
       disruptionScore: score,
       lostFreeDays: Set.unmodifiable(lostFreeDays),
       instructorChangeCount: instructorChanges,
+      avoided: avoided,
     );
   }
 

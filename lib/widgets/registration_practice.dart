@@ -30,8 +30,11 @@ Future<bool> practiseRegistration(
 
 /// Keep preparation tools in place throughout registration.
 class RegistrationPrepare extends StatelessWidget {
-  const RegistrationPrepare(this.session, {super.key, required this.onBackups});
+  const RegistrationPrepare(this.session, {super.key, required this.onBackups, this.onAvoid});
   final Registration session;
+
+  /// On a phone. Laptops have it in the open, above Save.
+  final VoidCallback? onAvoid;
 
   /// Null until the course list is here.
   final Future<void> Function()? onBackups;
@@ -61,7 +64,7 @@ class RegistrationPrepare extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final icons =
-          box.maxWidth >= 305 * MediaQuery.textScalerOf(context).scale(1);
+          box.maxWidth >= (onAvoid == null ? 305 : 400) * MediaQuery.textScalerOf(context).scale(1);
       Widget tool(
         IconData icon,
         String label,
@@ -93,6 +96,16 @@ class RegistrationPrepare extends StatelessWidget {
             onBackups == null ? null : _backups,
             'Choose what to take if a section fills up.',
           ),
+          if (onAvoid != null)
+            tool(
+              Icons.person_off_outlined,
+              switch (session.avoidInstructors.length + session.avoidHours.length) {
+                0 => 'Avoid',
+                final n => 'Avoid · $n',
+              },
+              onAvoid,
+              'Instructors and times to keep for last',
+            ),
           tool(
             Icons.fact_check_outlined,
             'Review',
@@ -167,7 +180,7 @@ class _PracticeState extends State<RegistrationPractice> {
       for (final s in own)
         (
           title: s.section == null ? 'Take ${s.code}' : 'Take ${s.section}',
-          detail: s.detail,
+          detail: s.lines,
           yours: true,
           week: s.plan!.newSections,
         ),

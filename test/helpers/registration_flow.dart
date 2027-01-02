@@ -180,7 +180,7 @@ Future<void> registrationFlow(WidgetTester t, Measure measure) async {
     await t.ensureVisible(simulate);
     await t.tap(simulate);
     await t.pumpAndSettle();
-    expect(find.textContaining('What if CS F212 P1'), findsOneWidget);
+    expect(find.textContaining('If CS F212 P1 filled up'), findsOneWidget);
     expect(find.text('Use this week'), findsNothing);
     expect(picks(), original);
     await t.pageBack();

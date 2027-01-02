@@ -6,6 +6,7 @@ import '../services/core/registration.dart';
 import 'common/app_dialog.dart';
 import '../utils/course_search.dart';
 import 'common/app_search_field.dart';
+import 'missing_parts.dart' show partName;
 
 export 'registration_review.dart' show reviewRegistration;
 
@@ -51,6 +52,33 @@ class _BackupEditorState extends State<_BackupEditor> {
   final _fits = <String, HotSwap>{};
   String _query = '';
 
+  /// What taking each section would do. Filled in one by one: a course with
+  /// many takes a moment, and the list shouldn't wait for it.
+  final _sections = <String, HotSwap>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _look();
+  }
+
+  Future<void> _look() async {
+    for (final s in all) {
+      await Future<void>.delayed(const Duration(milliseconds: 4));
+      if (!mounted) return;
+      setState(() => _sections[s.sectionId] = session.sectionSwap(item, s.sectionId));
+    }
+  }
+
+  /// Its own line from the start, so nothing moves when the answer comes.
+  String _outcome(Section s) => switch (_sections[s.sectionId]) {
+    null => 'Checking…',
+    HotSwap(plan: null, :final why) => why!,
+    HotSwap(:final plan?) when plan.isDirect => 'Fits your week',
+    HotSwap(:final plan?) =>
+      'Fits if ${plan.collateralChanges.map((c) => '${c.courseCode} moves to ${c.toSectionId}').join(' and ')}',
+  };
+
   HotSwap _fit(String code) =>
       _fits[code] ??= session.courseSwap(item.courseCode, code);
 
@@ -79,6 +107,10 @@ class _BackupEditorState extends State<_BackupEditor> {
     required String subtitle,
   }) {
     final rank = ranked.indexOf(id);
+    // An avoided section can't go above one that isn't.
+    final up = rank > 0 && (!identical(ranked, order) ||
+        session.avoidedLast([for (final i in [rank, rank - 1]) all.firstWhere((s) => s.sectionId == order[i])])
+            .first.sectionId == id);
     return ListTile(
       key: ValueKey(id),
       leading:
@@ -88,7 +120,7 @@ class _BackupEditorState extends State<_BackupEditor> {
       title: Text(title),
       subtitle: subtitle.isEmpty ? null : Text(subtitle),
       trailing:
-          rank <= 0
+          !up
               ? null
               : IconButton(
                 tooltip: 'Move $id up',
@@ -102,6 +134,10 @@ class _BackupEditorState extends State<_BackupEditor> {
       onTap:
           () => setState(() {
             if (!ranked.remove(id)) ranked.add(id);
+            if (identical(ranked, order)) {
+              final last = session.avoidedLast([for (final id in order) ...all.where((s) => s.sectionId == id)]);
+              order..clear()..addAll(last.map((s) => s.sectionId));
+            }
           }),
     );
   }
@@ -126,7 +162,7 @@ class _BackupEditorState extends State<_BackupEditor> {
     final sorted = [
       // A backup can leave the timetable after it was chosen.
       for (final id in order) ...all.where((s) => s.sectionId == id),
-      ...all.where((s) => !order.contains(s.sectionId)),
+      ...session.avoidedLast([...all.where((s) => !order.contains(s.sectionId))]),
     ];
     final offered = _offered;
     Widget heading(String text) => Padding(
@@ -135,16 +171,21 @@ class _BackupEditorState extends State<_BackupEditor> {
     );
     return Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            'Tap in the order you want them. If this section fills up, they are waiting in Registration, one tap each.',
-          ),
-        ),
         Expanded(
           child: ListView(
             children: [
-              heading('Other sections'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: Text(
+                [
+                  if (_byCode[item.courseCode] case final c?) '${c.courseTitle} · ${partName(item.section.type)}',
+                  TimeSlotInfo.compactSchedule(item.section.schedule, longDays: true),
+                  [item.section.instructor, roomOf(item.section.room)].where((t) => t.isNotEmpty).join(' · '),
+                ].where((t) => t.isNotEmpty).join('\n'),
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
+              heading('Other sections, in the order you want them'),
               if (sorted.isEmpty)
                 const ListTile(title: Text('This is the only section with a time.')),
               for (final section in sorted)
@@ -152,12 +193,13 @@ class _BackupEditorState extends State<_BackupEditor> {
                   order,
                   section.sectionId,
                   title:
-                      '${section.sectionId}${session.closed.contains('${item.courseCode} ${section.sectionId}') ? " · Full" : ""}',
+                      '${section.sectionId} · ${TimeSlotInfo.compactSchedule(section.schedule, longDays: true)}${session.closed.contains('${item.courseCode} ${section.sectionId}') ? " · Full" : ""}',
                   subtitle: [
-                    TimeSlotInfo.compactSchedule(section.schedule),
-                    section.instructor,
+                    [section.instructor, roomOf(section.room)].where((t) => t.isNotEmpty).join(' · '),
+                    session.avoiding(section) ?? '',
+                    _outcome(section),
                     if (widget.availability['${item.courseCode} ${section.sectionId}'] case final label?) label,
-                  ].where((s) => s.isNotEmpty).join(' · '),
+                  ].where((s) => s.isNotEmpty).join('\n'),
                 ),
               heading('Other courses, if no section is left'),
               for (final code in courses) _course(code),
@@ -243,9 +285,9 @@ class HotSwapList extends StatelessWidget {
                           for (final s in swap.taken)
                             if (availability[Registration.id(s)] case final label?)
                               Text('${s.sectionId} · $label', style: theme.textTheme.labelMedium),
-                          if (swap.detail.isNotEmpty)
+                          if (swap.lines.isNotEmpty)
                             Text(
-                              swap.detail,
+                              swap.lines,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),

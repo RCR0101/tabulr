@@ -8,12 +8,11 @@ import '../../services/core/timetable_generator_controller.dart';
 import '../../services/core/week_options.dart';
 import '../../services/data/campus_service.dart';
 import '../../utils/datetime_utils.dart';
+import '../avoid_dialog.dart';
 import '../common/app_dropdown.dart';
 import 'constraint_controls.dart';
-import 'instructor_avoidance_dialog.dart';
 import 'instructor_ranking_dialog.dart';
 import '../common/app_dialog.dart';
-import 'slot_picker_dialog.dart';
 
 /// Every preference the generator understands, shared with the trim screen.
 class ConstraintsPanel extends StatefulWidget {
@@ -89,14 +88,14 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
             onMore: _c.maxHoursPerDay >= 12 ? null : () => _c.maxHoursPerDay++,
           ),
         ),
-        _list('Times to avoid', _addTimeAvoidance, [
+        _list('Times to avoid', () => _pickTimes(labs: false), action: _c.avoidTimes.isEmpty ? 'Add' : 'Change', [
           for (final (index, a) in _c.avoidTimes.indexed)
             RemovableChip(
               label: '${getDayName(a.day, abbreviated: true)} ${_formatAvoidTimeHours(a.hours)}',
               onRemove: () => _c.removeTimeAvoidance(index),
             ),
         ]),
-        _list('Times to avoid labs', _addLabAvoidance, [
+        _list('Times to avoid labs', () => _pickTimes(labs: true), action: _c.avoidLabs.isEmpty ? 'Add' : 'Change', [
           for (final (index, a) in _c.avoidLabs.indexed)
             RemovableChip(
               label: '${getDayName(a.day, abbreviated: true)} ${_formatAvoidTimeHours(a.hours)}',
@@ -105,10 +104,10 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
         ]),
         if (widget.showInstructors) ...[
           const ConstraintHeading('Instructors'),
-          _list('Avoid', noCourses ? null : _addInstructorAvoidance, [
+          _list('Avoid', noCourses ? null : _pickInstructors, action: _c.avoidedInstructors.isEmpty ? 'Add' : 'Change', [
             for (final (index, name) in _c.avoidedInstructors.indexed)
               RemovableChip(
-                label: name,
+                label: titleCaseName(name),
                 onRemove: () => _c.removeAvoidedInstructor(index),
               ),
           ], hint: noCourses ? 'Choose courses first' : null),
@@ -158,7 +157,7 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
       ...chips,
       TextButton.icon(
         onPressed: onAdd,
-        icon: Icon(action == 'Add' ? Icons.add : Icons.sort, size: 18),
+        icon: Icon(switch (action) { 'Add' => Icons.add, 'Rank' => Icons.sort, _ => Icons.edit_outlined }, size: 18),
         label: Text(action),
         style: AppButtonStyles.compact,
       ),
@@ -279,147 +278,35 @@ class _ConstraintsPanelState extends State<ConstraintsPanel> {
         .join(', ');
   }
 
-  Future<void> _addTimeAvoidance() async {
-    // Existing avoided hours per day → the dialog locks them, and we merge into
-    // the same-day entry so there's one clean chip per day.
-    final existing = <DayOfWeek, Set<int>>{};
-    for (final a in widget.controller.avoidTimes) {
-      existing.putIfAbsent(a.day, () => <int>{}).addAll(a.hours);
-    }
-
-    final result = await AppDialog.open<({DayOfWeek day, List<int> hours})>(
-      context: context,
-      builder:
-          (_) => SlotPickerDialog(
-            title: 'Times to avoid',
-            subtitle: 'Keep these hours free of classes',
-            icon: Icons.event_busy_outlined,
-            taken: existing,
-          ),
+  Future<void> _pickTimes({required bool labs}) async {
+    final now = labs
+        ? {for (final a in _c.avoidLabs) for (final h in a.hours) (a.day, h)}
+        : {for (final a in _c.avoidTimes) for (final h in a.hours) (a.day, h)};
+    final picked = await pickAvoided(
+      context,
+      title: labs ? 'Lab times to avoid' : 'Times to avoid',
+      subtitle: labs ? 'Keep these hours free of labs only' : 'Keep these hours free of classes',
+      icon: labs ? Icons.science_outlined : Icons.event_busy_outlined,
+      hours: now,
     );
-
-    // Merging into the same-day entry lives in the controller.
-    if (result != null && mounted) {
-      widget.controller.addTimeAvoidance(
-        TimeAvoidance(day: result.day, hours: result.hours),
-      );
-    }
+    if (picked == null || !mounted) return;
+    labs ? _c.setAvoidLabs(picked.hours) : _c.setAvoidTimes(picked.hours);
   }
 
-  Future<void> _addLabAvoidance() async {
-    // Existing avoided lab hours per day → the dialog locks them, and we merge
-    // into the same-day entry so there's one clean chip per day.
-    final existing = <DayOfWeek, Set<int>>{};
-    for (final a in widget.controller.avoidLabs) {
-      existing.putIfAbsent(a.day, () => <int>{}).addAll(a.hours);
-    }
-
-    final result = await AppDialog.open<({DayOfWeek day, List<int> hours})>(
-      context: context,
-      builder:
-          (_) => SlotPickerDialog(
-            title: 'Lab times to avoid',
-            subtitle: 'Keep these hours free of labs only',
-            icon: Icons.science_outlined,
-            taken: existing,
-          ),
+  Future<void> _pickInstructors() async {
+    final byCode = {for (final c in widget.availableCourses) c.courseCode: c};
+    final picked = await pickAvoided(
+      context,
+      title: 'Instructors to avoid',
+      subtitle: 'Weeks with them are ranked lower or left out',
+      icon: Icons.person_off_outlined,
+      instructors: _c.avoidedInstructors,
+      people: teachersOf([
+        for (final code in {..._c.mandatoryCourses, ..._c.optionalCourses})
+          if (byCode[code] case final course?) (code, course.sections),
+      ]),
     );
-
-    if (result != null && mounted) {
-      widget.controller.addLabAvoidance(
-        LabAvoidance(day: result.day, hours: result.hours),
-      );
-    }
-  }
-
-  Future<void> _addInstructorAvoidance() async {
-    // Get instructors organized by course and section type to avoid duplicates
-    final Map<String, Map<String, List<String>>> courseSectionInstructors = {};
-    final Set<String> seenInstructorsLower = <String>{};
-
-    for (final courseCode in [...widget.controller.mandatoryCourses, ...widget.controller.optionalCourses]) {
-      final course = widget.availableCourses.firstWhere(
-        (c) => c.courseCode == courseCode,
-        orElse: () => Course(
-          courseCode: courseCode,
-          courseTitle: 'Unknown',
-          lectureCredits: 0,
-          practicalCredits: 0,
-          totalCredits: 0,
-          sections: [],
-        ),
-      );
-
-      final sectionTypeInstructors = <String, Set<String>>{
-        'Lecture': <String>{},
-        'Tutorial': <String>{},
-        'Practical': <String>{},
-      };
-
-      // Track seen instructors per section type to avoid duplicates within each section type
-      final sectionTypeSeenLower = <String, Set<String>>{
-        'Lecture': <String>{},
-        'Tutorial': <String>{},
-        'Practical': <String>{},
-      };
-
-      for (final section in course.sections) {
-        if (section.instructor.isNotEmpty) {
-          String sectionType = 'Lecture'; // default
-          if (section.type.toString().contains('SectionType.L')) {
-            sectionType = 'Lecture';
-          } else if (section.type.toString().contains('SectionType.T')) {
-            sectionType = 'Tutorial';
-          } else if (section.type.toString().contains('SectionType.P')) {
-            sectionType = 'Practical';
-          }
-
-          // Split comma-separated instructors into individual instructors
-          final instructorList = section.instructor.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty && !isPlaceholderName(s));
-          for (final instructor in instructorList) {
-            final instructorLower = instructor.toLowerCase();
-
-            // Only add if we haven't seen this instructor in this section type before
-            if (!sectionTypeSeenLower[sectionType]!.contains(instructorLower)) {
-              sectionTypeSeenLower[sectionType]!.add(instructorLower);
-              sectionTypeInstructors[sectionType]!.add(instructor);
-
-              // Also track globally to avoid duplicates across courses
-              seenInstructorsLower.add(instructorLower);
-            }
-          }
-        }
-      }
-
-      // Convert sets to sorted lists and filter out empty section types
-      final filteredSectionInstructors = <String, List<String>>{};
-      for (final entry in sectionTypeInstructors.entries) {
-        if (entry.value.isNotEmpty) {
-          filteredSectionInstructors[entry.key] = entry.value.toList()..sort();
-        }
-      }
-
-      if (filteredSectionInstructors.isNotEmpty) {
-        courseSectionInstructors[courseCode] = filteredSectionInstructors;
-      }
-    }
-
-    final result = await AppDialog.open<List<String>>(
-      context: context,
-      builder: (context) => InstructorAvoidanceDialog(
-        courseSectionInstructors: courseSectionInstructors,
-        currentlyAvoided: widget.controller.avoidedInstructors,
-      ),
-    );
-
-    if (result != null && mounted) {
-      // Keys are "courseCode-sectionType-instructorName"; the name is rejoined
-      // in case it contained hyphens of its own.
-      widget.controller.addAvoidedInstructors(result
-          .map((key) => key.split('-'))
-          .where((parts) => parts.length >= 3)
-          .map((parts) => parts.sublist(2).join('-')));
-    }
+    if (picked != null && mounted) _c.setAvoidedInstructors(picked.instructors);
   }
 
   Future<void> _showInstructorRankingDialog() async {

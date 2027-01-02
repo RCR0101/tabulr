@@ -90,7 +90,8 @@ void main() {
       expect(find.text('CS F303'), findsOneWidget);
       expect(find.text('CS F364'), findsOneWidget);
       expect(find.text('T4'), findsOneWidget);
-      expect(t.getCenter(find.text('T1')).dy, t.getCenter(find.text('P1')).dy);
+      // What each section is, to check against ERP.
+      expect(find.textContaining('F101'), findsNWidgets(9));
       expect(
         t.getTopLeft(find.text('CS F364')).dy,
         lessThan(t.getTopLeft(find.text('CS F303')).dy),

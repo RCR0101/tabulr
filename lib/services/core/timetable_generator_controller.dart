@@ -412,14 +412,23 @@ class TimetableGeneratorController extends ChangeNotifier {
     _changed([constraints]);
   }
 
-  void addLabAvoidance(LabAvoidance avoidance) {
-    final idx = _avoidLabs.indexWhere((a) => a.day == avoidance.day);
-    if (idx >= 0) {
-      final merged = {..._avoidLabs[idx].hours, ...avoidance.hours}.toList()..sort();
-      _avoidLabs[idx] = LabAvoidance(day: avoidance.day, hours: merged);
-    } else {
-      _avoidLabs.add(avoidance);
-    }
+  static List<(DayOfWeek, List<int>)> _byDay(Set<WeekHour> hours) => [
+    for (final d in DayOfWeek.values)
+      if ([for (var h = 1; h <= 12; h++) if (hours.contains((d, h))) h] case final list when list.isNotEmpty)
+        (d, list),
+  ];
+
+  void setAvoidTimes(Set<WeekHour> hours) {
+    _avoidTimes
+      ..clear()
+      ..addAll([for (final (day, list) in _byDay(hours)) TimeAvoidance(day: day, hours: list)]);
+    _changed([constraints]);
+  }
+
+  void setAvoidLabs(Set<WeekHour> hours) {
+    _avoidLabs
+      ..clear()
+      ..addAll([for (final (day, list) in _byDay(hours)) LabAvoidance(day: day, hours: list)]);
     _changed([constraints]);
   }
 
@@ -429,15 +438,11 @@ class TimetableGeneratorController extends ChangeNotifier {
     _changed([constraints]);
   }
 
-  void addAvoidedInstructors(Iterable<String> instructors) {
-    var changed = false;
-    for (final instructor in instructors) {
-      if (!_avoidedInstructors.contains(instructor)) {
-        _avoidedInstructors.add(instructor);
-        changed = true;
-      }
-    }
-    if (changed) _changed([constraints]);
+  void setAvoidedInstructors(Iterable<String> instructors) {
+    _avoidedInstructors
+      ..clear()
+      ..addAll(instructors.toSet());
+    _changed([constraints]);
   }
 
   void removeAvoidedInstructor(int index) {

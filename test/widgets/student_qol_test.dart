@@ -49,7 +49,7 @@ void main() {
             ..toggleFreeDayPreference(DayOfWeek.F)
             ..requireFreeDays = true
             ..minimizeGaps = true
-            ..addLabAvoidance(LabAvoidance(day: DayOfWeek.M, hours: [4, 5]))
+            ..setAvoidLabs({(DayOfWeek.M, 4), (DayOfWeek.M, 5)})
             ..setAxisImportance(RankAxis.timeFit, AxisImportance.high)
             ..setInstructorRankings({
               'A': InstructorRankings(lectureInstructors: ['Jane']),

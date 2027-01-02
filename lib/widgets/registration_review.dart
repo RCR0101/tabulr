@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/course.dart';
 import '../services/core/registration.dart';
 import '../services/ui/toast_service.dart';
 import '../utils/design_constants.dart';
@@ -43,7 +44,7 @@ Future<void> reviewRegistration(BuildContext context, Registration session) {
                 for (final course in courses.entries) ...[
                   if (course.key != courses.keys.first)
                     const Divider(height: 1),
-                  _CourseRow(course.key, course.value),
+                  _CourseRow(session, course.key, course.value),
                 ],
                 if (courses.isNotEmpty)
                   Padding(
@@ -85,7 +86,7 @@ Future<void> reviewRegistration(BuildContext context, Registration session) {
   );
 }
 
-typedef _Sections = Map<String, List<String>>;
+typedef _Sections = Map<String, List<({String label, Section? section})>>;
 
 // Insertion order puts courses needing attention first. A course with several
 // statuses stays together, and a swap replaces its separate removal row.
@@ -126,7 +127,16 @@ Map<String, _Sections> _byCourse(
         () => [],
       );
       if (section.isNotEmpty) {
-        sections.add(from == null ? section : '$from → $section');
+        sections.add((
+          label: from == null ? section : '$from → $section',
+          // One that is off the timetable may still be in the course list.
+          section: item?.section ??
+              session.week.availableCourses
+                  .where((c) => c.courseCode == course)
+                  .expand((c) => c.sections)
+                  .where((s) => s.sectionId == section)
+                  .firstOrNull,
+        ));
       }
     }
   }
@@ -134,72 +144,64 @@ Map<String, _Sections> _byCourse(
 }
 
 class _CourseRow extends StatelessWidget {
-  const _CourseRow(this.code, this.sections);
+  const _CourseRow(this.session, this.code, this.sections);
+  final Registration session;
   final String code;
   final _Sections sections;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final name = Text(
-      code,
-      style: AppDesign.tabular(theme.textTheme.titleSmall!),
-    );
-    final rows = Column(
-      spacing: 6,
-      children: [
-        for (final group in sections.entries)
+    final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final course = session.week.availableCourses.where((c) => c.courseCode == code).firstOrNull;
+    final item = session.week.selectedSections.where((s) => s.courseCode == code).firstOrNull;
+    final com = item == null ? null : session.comCode(item, course);
+    final title = course?.courseTitle ?? '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 5,
-                  runSpacing: 4,
+              Expanded(child: Text(code, style: AppDesign.tabular(theme.textTheme.titleSmall!))),
+              // ERP lists courses by this number.
+              if (com != null) Text('COM $com', style: AppDesign.tabular(theme.textTheme.labelMedium!)),
+            ],
+          ),
+          if (title.isNotEmpty && title != code) Text(title, style: quiet),
+          for (final MapEntry(key: status, value: rows) in sections.entries)
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final id in group.value)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
+                    Row(
+                      children: [
+                        Text(row.label, style: AppDesign.tabular(theme.textTheme.titleSmall!)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Align(alignment: Alignment.centerRight, child: _Status(status)),
                         ),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest,
-                          borderRadius: AppDesign.chipBorderRadius(context),
+                      ],
+                    ),
+                    if (row.section case final s?) ...[
+                      if (s.schedule.isNotEmpty)
+                        Text(
+                          TimeSlotInfo.compactSchedule(s.schedule, longDays: true),
+                          style: theme.textTheme.bodyMedium,
                         ),
-                        child: Text(
-                          id,
-                          style: AppDesign.tabular(theme.textTheme.labelLarge!),
-                        ),
-                      ),
+                      if ([s.instructor, roomOf(s.room)].where((t) => t.isNotEmpty).join(' · ')
+                          case final who when who.isNotEmpty)
+                        Text(who, style: quiet),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(child: _Status(group.key)),
-            ],
-          ),
-      ],
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: LayoutBuilder(
-        builder: (_, box) {
-          if (box.maxWidth < 305 * scale) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6,
-              children: [name, rows],
-            );
-          }
-          return Row(
-            children: [
-              SizedBox(width: 96 * scale, child: name),
-              Expanded(child: rows),
-            ],
-          );
-        },
+        ],
       ),
     );
   }
@@ -238,6 +240,7 @@ class _Status extends StatelessWidget {
       _ => (Icons.add_circle_outline_rounded, scheme.primary, status),
     };
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 5),

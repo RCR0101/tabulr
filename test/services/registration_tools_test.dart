@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable_maker/models/course.dart';
 import 'package:timetable_maker/services/core/registration.dart';
+import 'package:timetable_maker/services/core/timetable_repair_service.dart';
 import 'package:timetable_maker/services/data/student_plan_sync.dart';
 import 'package:timetable_maker/widgets/registration_practice.dart';
 import 'package:timetable_maker/widgets/registration_tools.dart';
@@ -53,6 +54,32 @@ Registration hot() => Registration(
   };
 
 void main() {
+  group('avoiding', () {
+    test('an instructor or hour to avoid comes last everywhere, and is kept', () {
+      final s = example();
+      final item = s.week.selectedSections.first;
+      expect(s.chain(item), ['L4', 'L3', 'L2']);
+      s.avoidInstructors.add('OTHER TEACHER');
+      expect(s.chain(item), ['L4', 'L2', 'L3']);
+      s.avoidHours.add('${item.section.schedule.first.days.first.name} 2');
+      expect(s.chain(item), ['L4', 'L3', 'L2'], reason: 'both avoided: their own order stays');
+      s.mark('CS F111 L1', 'full');
+      // L4 meets when maths does, so only the avoided two are left: still offered.
+      expect([for (final p in s.options()) p.avoided], everyElement(1));
+      s.avoidHours.clear();
+      String to(TimetableRepairPlan p) => p.changes.firstWhere((c) => c.requested).toSectionId!;
+      expect([for (final p in s.options()) to(p)], ['L2', 'L3']);
+      expect([for (final w in s.sectionSwaps(item)) w.section], ['L2', 'L3']);
+      expect(s.sectionSwaps(item).last.detail, contains('Avoiding Other Teacher'));
+      expect(s.hotSwaps('CS F111 L1').last.section, 'L3');
+      expect(s.sectionSwaps(item).last.lines, contains('Other teacher'));
+      final copy = Registration(s.week)..applySetup(s.setupRows);
+      expect(copy.avoidInstructors, {'OTHER TEACHER'});
+      expect(copy.fallbacks, s.fallbacks, reason: 'the saved order is left alone');
+      expect(s.practice().chain(item), ['L4', 'L2', 'L3']);
+    });
+  });
+
   group('hot swaps', () {
     test('sections come first, then courses, each with a week or a reason', () {
       final s = hot()..mark('CS F111 L1', 'full');
@@ -134,16 +161,17 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('From your shortlist'), findsOneWidget);
         expect(find.textContaining('MATH F111 ·'), findsNothing, reason: 'it is on the week');
-        await t.tap(find.textContaining('GS F211 ·'));
-        await t.pumpAndSettle();
-        await t.enterText(find.byType(TextField), 'art');
-        await t.pumpAndSettle();
-        final list = find.descendant(of: find.byType(Dialog), matching: find.byType(Scrollable)).first;
+        final list = find.ancestor(of: find.textContaining('Other sections'), matching: find.byType(Scrollable)).first;
         Future<void> show(Finder what, double by) async {
           await t.dragUntilVisible(what, list, Offset(0, by));
           await t.pumpAndSettle();
         }
 
+        await show(find.textContaining('GS F211 ·'), -60);
+        await t.tap(find.textContaining('GS F211 ·'));
+        await t.pumpAndSettle();
+        await t.enterText(find.byType(TextField), 'art');
+        await t.pumpAndSettle();
         await show(find.textContaining('HSS F330 ·'), -60);
         await t.tap(find.textContaining('HSS F330 ·'));
         await t.pumpAndSettle();
@@ -315,7 +343,7 @@ void main() {
     await t.tap(find.text('Clear order'));
     await t.pumpAndSettle();
     for (final label in ['L2', 'L3']) {
-      await t.tap(find.text(label));
+      await t.tap(find.textContaining('$label · '));
       await t.pumpAndSettle();
     }
     await t.tap(find.byTooltip('Move L3 up'));

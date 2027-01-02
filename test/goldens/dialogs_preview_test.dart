@@ -11,14 +11,14 @@ import 'package:timetable_maker/widgets/cgpa/performance_sheet_preview_dialog.da
 import 'package:timetable_maker/widgets/error_dialog.dart';
 import 'package:timetable_maker/widgets/share_timetable_dialog.dart';
 import 'package:timetable_maker/widgets/auto_load_cdc_dialog.dart';
+import 'package:timetable_maker/widgets/avoid_dialog.dart';
 import 'package:timetable_maker/widgets/common/app_dialog.dart';
 import 'package:timetable_maker/widgets/common/course_picker.dart';
 import 'package:timetable_maker/widgets/export_options_dialog.dart';
-import 'package:timetable_maker/widgets/generator/instructor_avoidance_dialog.dart';
 import 'package:timetable_maker/widgets/generator/instructor_ranking_dialog.dart';
-import 'package:timetable_maker/widgets/generator/slot_picker_dialog.dart';
 
 import '../helpers/preview_harness.dart';
+import '../helpers/test_data.dart';
 
 Map<String, Map<String, List<String>>> _instructors(String l, String p) => {
   'CS F211': {
@@ -41,26 +41,28 @@ final _popups = <String, void Function(BuildContext)>{
       ),
   'export': (c) => ExportOptionsDialog.show(c),
   'slots':
-      (c) => AppDialog.open<void>(
-        context: c,
-        builder:
-            (_) => const SlotPickerDialog(
-              title: 'Times to avoid',
-              subtitle: 'Keep these hours free of classes',
-              icon: Icons.event_busy_outlined,
-              taken: {
-                DayOfWeek.M: {1, 2},
-              },
-            ),
+      (c) => pickAvoided(
+        c,
+        title: 'Times to avoid',
+        subtitle: 'Keep these hours free of classes',
+        icon: Icons.event_busy_outlined,
+        hours: {for (final d in DayOfWeek.values) (d, 1), (DayOfWeek.M, 2)},
       ),
   'avoid':
-      (c) => AppDialog.open<void>(
-        context: c,
-        builder:
-            (_) => InstructorAvoidanceDialog(
-              courseSectionInstructors: _instructors('Lecture', 'Practical'),
-              currentlyAvoided: const ['A Rao'],
-            ),
+      (c) => pickAvoided(
+        c,
+        title: 'Instructors to avoid',
+        subtitle: 'Weeks with them are ranked lower or left out',
+        icon: Icons.person_off_outlined,
+        instructors: const ['A Rao'],
+        people: teachersOf([
+          for (final MapEntry(key: code, value: kinds) in _instructors('L', 'P').entries)
+            (code, [
+              for (final MapEntry(key: kind, value: names) in kinds.entries)
+                for (final (i, name) in names.indexed)
+                  makeSection(sectionId: '$kind${i + 1}', instructor: name),
+            ]),
+        ]),
       ),
   'ranking':
       (c) => AppDialog.open<void>(

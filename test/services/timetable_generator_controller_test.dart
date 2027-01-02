@@ -217,12 +217,15 @@ void main() {
       expect(ctrl.avoidTimes.single.hours, [1, 2, 3]);
     });
 
-    test('different days stay separate', () {
+    test('painted hours replace what was there, one sorted entry a day', () {
       final ctrl = TimetableGeneratorController();
-      ctrl.addLabAvoidance(LabAvoidance(day: DayOfWeek.M, hours: [1]));
-      ctrl.addLabAvoidance(LabAvoidance(day: DayOfWeek.T, hours: [1]));
-
+      ctrl.addTimeAvoidance(TimeAvoidance(day: DayOfWeek.F, hours: [9]));
+      ctrl.setAvoidTimes({(DayOfWeek.T, 1), (DayOfWeek.M, 3), (DayOfWeek.M, 1)});
+      expect([for (final a in ctrl.avoidTimes) (a.day, a.hours.join())], [(DayOfWeek.M, '13'), (DayOfWeek.T, '1')]);
+      ctrl.setAvoidLabs({(DayOfWeek.M, 1), (DayOfWeek.T, 1)});
       expect(ctrl.avoidLabs.length, 2);
+      ctrl.setAvoidLabs({});
+      expect(ctrl.avoidLabs, isEmpty);
     });
 
     test('setInstructorRankings({}) clears, and does not throw', () {
@@ -241,10 +244,8 @@ void main() {
 
     test('avoided instructors are deduplicated', () {
       final ctrl = TimetableGeneratorController();
-      ctrl.addAvoidedInstructors(['Prof A', 'Prof B']);
-      ctrl.addAvoidedInstructors(['Prof B', 'Prof C']);
-
-      expect(ctrl.avoidedInstructors, ['Prof A', 'Prof B', 'Prof C']);
+      ctrl.setAvoidedInstructors(['Prof A', 'Prof B', 'Prof B']);
+      expect(ctrl.avoidedInstructors, ['Prof A', 'Prof B']);
     });
   });
 
