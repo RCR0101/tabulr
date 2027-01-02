@@ -160,6 +160,12 @@ async function fetchCatalogue(key, campusId) {
 
 /** This semester's offerings for one campus: section counts and exam dates. */
 async function fetchOfferings(key, campusId) {
+  const [live, bundle] = await Promise.all(
+    ['metadata/current', 'catalog/timetable'].map((d) => getDoc(key, `campuses/${campusId}/${d}`)));
+  // The app keeps the whole list in one document; behind, it may miss courses.
+  if (bundle?.version && bundle.version === live?.version) {
+    return JSON.parse(bundle.coursesJson).map((c) => ({ ...c, courseCode: c.__code }));
+  }
   const docs = await listDocs(key, `campuses/${campusId}/timetable`);
   return docs.map((doc) => ({ ...doc, courseCode: doc.id.replace(/_/g, ' ') }));
 }
