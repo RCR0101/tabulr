@@ -41,7 +41,7 @@ const storage = new Proxy(stored, { get: (t, k) => ({
         deleteDatabase: (name) => { deleted.push(name); const r = {}; setTimeout(() => r.onsuccess()); return r; },
       },
       fetch: async () => ({ json: async () => ({ version: '1' }) }),
-      document: { createElement: () => ({}), body: { appendChild() {} } },
+      document: { createElement: () => ({}), querySelector: () => null, body: { appendChild() {} } },
     });
     await new Promise((r) => setTimeout(r, 30));
     if ($error) fire('error', { message: 'boom' });
@@ -109,5 +109,80 @@ const storage = new Proxy(stored, { get: (t, k) => ({
   test('the page is stamped with the version it ships in', () {
     final version = jsonDecode(File('web/version.json').readAsStringSync())['version'];
     expect(html, contains('<meta name="app-version" content="$version">'));
+  });
+
+  /// What happens, in order, when a browser that last ran [ran] opens a page of
+  /// release [page] while [live] is out. `start` is the app, `reload` the page.
+  List<dynamic> order({String? ran, required String page, required String live, bool repaired = true}) {
+    final result = Process.runSync('node', ['-e', '''
+const vm = require('vm'), log = [];
+const t = { ...(${jsonEncode(ran)} && { app_version: ${jsonEncode(ran)} }), ...($repaired && { asset_cache_bust_v1: '1' }) };
+const window = { addEventListener() {}, location: { reload: () => log.push('reload') } };
+vm.runInNewContext(${jsonEncode(script)}, {
+  window, navigator: {}, location: { origin: 'https://tabulr.net' }, performance: { now: () => 0 }, setTimeout, clearTimeout, AbortController, console,
+  localStorage: { getItem: (k) => k in t ? t[k] : null, setItem: (k, v) => { t[k] = String(v); }, removeItem: (k) => { delete t[k]; } },
+  caches: { keys: async () => [] }, indexedDB: {},
+  fetch: async (url) => {
+    const what = url.startsWith('version.json') ? 'version' : 'repair';
+    log.push(what);
+    await new Promise((r) => setTimeout(r, 20));
+    log.push(what + ' answered');
+    return { json: async () => ({ version: ${jsonEncode(live)} }) };
+  },
+  document: { createElement: () => ({}), querySelector: () => ({ content: ${jsonEncode(page)} }), body: { appendChild: (e) => log.push('start ' + e.src) } },
+});
+setTimeout(() => console.log(JSON.stringify([...log, 'app_version ' + t.app_version, 'repaired ' + t.asset_cache_bust_v1])), 120);
+''']);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    return jsonDecode('${result.stdout}'.trim()) as List;
+  }
+
+  group('the order of a start', () {
+    test('the release it ran last starts without waiting for the version', () {
+      expect(order(ran: '1', page: '1', live: '1'), [
+        'version', 'start flutter_bootstrap.js?v=1', 'version answered', 'app_version 1', 'repaired 1',
+      ]);
+    });
+
+    test('an old page brought back after a release is loaded again', () {
+      final log = order(ran: '1', page: '1', live: '2');
+      expect(log.last, 'repaired 1');
+      expect(log, containsAllInOrder(['version answered', 'reload', 'app_version 2']));
+    });
+
+    test('the first visit after a release starts the new one, in one go', () {
+      expect(order(ran: '1', page: '2', live: '2'), [
+        'version', 'version answered', 'start flutter_bootstrap.js?v=2', 'app_version 2', 'repaired 1',
+      ]);
+    });
+
+    test('a page and a browser both behind load again and start nothing', () {
+      final log = order(ran: '1', page: '2', live: '3');
+      expect(log, contains('reload'));
+      expect(log.where((e) => '$e'.startsWith('start')), isEmpty);
+    });
+
+    test('a new browser skips the repair, and one from before it does not', () {
+      expect(order(page: '1', live: '1', repaired: false), [
+        'version', 'version answered', 'start flutter_bootstrap.js?v=1', 'app_version 1', 'repaired 1',
+      ]);
+      final old = order(ran: '1', page: '1', live: '1', repaired: false);
+      expect(old.where((e) => e == 'repair'), hasLength(5));
+      expect(old.indexOf('repair answered'), lessThan(old.indexOf('start flutter_bootstrap.js?v=1')));
+    });
+  });
+
+  test('every font asked for early is one the app has', () {
+    // A name that no longer exists would fetch index.html at every start.
+    final early = RegExp(r"if \(!oldFiles\) \[(.*?)\]", dotAll: true).firstMatch(html)!.group(1)!;
+    final files = RegExp("'([^']+)'").allMatches(early).map((m) => m.group(1)!).toList();
+    expect(files, hasLength(5));
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    for (final file in files.where((f) => f.startsWith('assets/assets/'))) {
+      final source = file.replaceFirst('assets/', '');
+      expect(File(source).existsSync(), isTrue, reason: file);
+      expect(pubspec, contains('asset: $source'));
+    }
+    expect(RegExp(r'asset: assets/fonts/\S+').allMatches(pubspec).map((m) => m.group(0)).toSet(), hasLength(2));
   });
 }

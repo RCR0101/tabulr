@@ -39,6 +39,11 @@
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, s-maxage=86400, must-revalidate" }]
       },
       {
+        "//": "The text fonts are the files in assets/fonts, the same in every release, unlike the icon font above. Inter is fetched twice at each start (it is also registered as Roboto), and the second fetch was a round trip the first screen waited for. Give a changed font a new name.",
+        "source": "assets/assets/fonts/**",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+      },
+      {
         "source": "icons/**",
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }]
       },
