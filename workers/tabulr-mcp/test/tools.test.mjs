@@ -393,6 +393,8 @@ test('a compulsory course left out of a list made from memory is pointed out', (
   const two = { branches: { A1: { cdcs: { '2-1': ['A', 'B', 'C', 'X'] } }, A2: { cdcs: { '2-1': ['A', 'B', 'C', 'Y'] } } } };
   assert.deepEqual(forgottenCore(snap, two, ['A', 'B', 'C']), {});
   assert.match(forgottenCore(snap, two, ['A', 'B', 'C'], 'A2').compulsory_missing, /include Y\./);
+  // Listed with no sections, as Sports & Creative Arts is: nothing to add.
+  assert.deepEqual(forgottenCore({ ...snap, courses: { ...snap.courses, Y: { sections: [] } } }, two, ['A', 'B', 'C'], 'A2'), {});
 });
 
 test('a whole semester is built from its compulsory courses', () => {

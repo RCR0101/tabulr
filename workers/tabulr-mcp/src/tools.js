@@ -729,7 +729,9 @@ export function forgottenCore(snap, ref, codes, branch, batch) {
   for (const b of branch ? [branch] : Object.keys(ref.branches).filter((x) => /^[A-Z][A-Z\d]$/.test(x))) {
     let chart;
     try { chart = coreChart(ref, b, batch, snap); } catch { continue; } // no chart for this branch
-    for (const [sem, slots] of Object.entries(chart)) {
+    for (const [sem, all] of Object.entries(chart)) {
+      // One the booklet prints with no sections, like SW E102, can't be added.
+      const slots = all.filter((s) => s.some((c) => snap.courses[c]?.sections?.length !== 0));
       const missing = slots.filter((s) => !s.some((c) => codes.includes(c)));
       const have = slots.length - missing.length;
       if (have < 3 || have / slots.length < 0.6) continue;
