@@ -78,7 +78,8 @@ test('a day\'s use is counted per person and for everyone', async () => {
   meter = new Meter(ctx, {}); // evicted and started again
   assert.equal(await meter.take('a', 'file'), 'you');
   assert.deepEqual((await meter.left('b')).files, { left: DAILY.file - 1, of: DAILY.file });
-  assert.equal((await meter.left('b')).everyone.left, DAILY.everyone - DAILY.file - 2);
+  const counted = DAILY.everyone - (await meter.left('b')).everyone.left; // may trail by nine after a restart
+  assert.ok(counted <= DAILY.file + 2 && counted > DAILY.file + 2 - 10, `${counted}`);
   store.set('total', DAILY.everyone);
   assert.equal(await new Meter(ctx, {}).take('c', 'file'), 'everyone');
   store.set('day', '2020-01-01');
@@ -111,7 +112,8 @@ async function site(objects, list, project = 'switch-fixture') {
     } },
   };
   const t = encodeURIComponent(await signFileToken('f20230001H', S));
-  return async (path, init) => (await worker.fetch(new Request(`https://x/${path}?t=${t}`, init), env, { waitUntil() {} })).status;
+  const call = async (path, init) => (await worker.fetch(new Request(`https://x/${path}?t=${t}`, init), env, { waitUntil() {} })).status;
+  return Object.assign(call, { env });
 }
 const hashOf = async (p) => (await import('node:crypto')).createHash('sha256').update(p.normalize('NFC')).digest('hex').slice(0, 16);
 
@@ -198,4 +200,47 @@ test('emergency stop blocks an already signed link, including HEAD requests', as
   const get = await site({ 'tabulr_drives/notes.pdf': 'NOTES' }, () => null, 'switch-fixture-paused');
   assert.equal(await get('tabulr_drives/notes.pdf'), 503);
   assert.equal(await get('tabulr_drives/notes.pdf', { method: 'HEAD' }), 503);
+});
+
+test('everything a file waits for starts at once, and a refusal still gives nothing away', async () => {
+  const get = await site({ 'tabulr_drives/a.pdf': 'A' }, async () => ({ json: async () => [] }));
+  const { env } = get;
+  await get('tabulr_drives/a.pdf'); // the lists are in memory now
+  let open, cancelled = 0;
+  const started = [];
+  env.METER.get = () => ({ take: () => { started.push('count'); return new Promise((r) => { open = r; }); } });
+  const read = env.BUCKET.get;
+  env.BUCKET.get = async (k) => {
+    started.push('file');
+    const o = await read(k);
+    return o && { ...o, body: { cancel: async () => { cancelled++; } } };
+  };
+  const waiting = get('tabulr_drives/a.pdf');
+  while (started.length < 2) await new Promise((r) => setTimeout(r));
+  assert.deepEqual(started.sort(), ['count', 'file']); // neither waited for the other
+  open('you');
+  assert.equal(await waiting, 429);
+  await new Promise((r) => setTimeout(r));
+  assert.equal(cancelled, 1);
+});
+
+test('the day counter is asked for near India, by a name not yet placed elsewhere', async () => {
+  const asked = [];
+  const METER = { idFromName: (n) => n, get: (id, options) => { asked.push([id, options]); return { take: async () => null }; } };
+  await overDaily({ METER }, 'someone new', 'file');
+  assert.deepEqual(asked, [['all-apac', { locationHint: 'apac' }]]);
+});
+
+test('the total is saved every tenth request, and survives a restart but for the last few', async () => {
+  const rows = new Map();
+  let writes = 0;
+  const storage = { get: async (k) => rows.get(k), put: async (k, v) => { writes++; rows.set(k, structuredClone(v)); }, list: async () => new Map(), delete: async () => {} };
+  const first = new Meter({ storage });
+  await first.take('a', 'file');
+  writes = 0;
+  for (let i = 0; i < 24; i++) await first.take(i % 2 ? 'a' : 'b', 'file');
+  assert.equal(writes, 26); // 24 people rows, 2 totals
+  const again = new Meter({ storage });
+  assert.equal((await again.left('a')).everyone.left, DAILY.everyone - 20); // 25 counted, 20 saved
+  assert.equal((await again.left('a')).files.left, DAILY.file - 13); // a person's own count is exact
 });

@@ -1,3 +1,5 @@
+const MAX_BODY = 1_000_000;
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
@@ -32,12 +34,6 @@ export default {
     if (!env.API_KEY) {
       return Response.json({ error: 'Logger API key not configured' }, { status: 503, headers: corsHeaders });
     }
-    const authHeader = request.headers.get('Authorization') || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    if (!sameSecret(token, env.API_KEY)) {
-      return Response.json({ error: 'Unauthorized' }, { status: 401, headers: corsHeaders });
-    }
-
     // The key ships in the app, so anyone can read it. High, because a whole
     // campus can share one address; past it only logs are lost.
     const ip = request.headers.get('CF-Connecting-IP') || '';
@@ -45,28 +41,42 @@ export default {
       return Response.json({ error: 'Too many requests' }, { status: 429, headers: corsHeaders });
     }
 
+    if (Number(request.headers.get('Content-Length') || 0) > MAX_BODY) {
+      return Response.json({ error: 'Payload too large' }, { status: 413, headers: corsHeaders });
+    }
+    let body;
+    try { body = await request.json(); } catch {
+      return Response.json({ error: 'Not JSON' }, { status: 400, headers: corsHeaders });
+    }
+    // The app sends the key in the body, as plain text: a header would make the
+    // browser ask permission first, a second request for every batch. Tabs still
+    // on an older version send the header.
+    const authHeader = request.headers.get('Authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : body?.key;
+    if (!sameSecret(token, env.API_KEY)) {
+      return Response.json({ error: 'Unauthorized' }, { status: 401, headers: corsHeaders });
+    }
+
     if (path === '/perf') {
-      return handlePerf(request, env, corsHeaders);
+      return handlePerf(body, env, corsHeaders);
     }
 
     if (path === '/log') {
-      return handleLog(request, env, corsHeaders);
+      return handleLog(body, env, corsHeaders);
     }
 
     return Response.json({ error: 'Not found' }, { status: 404, headers: corsHeaders });
   },
 };
 
-async function handlePerf(request, env, corsHeaders) {
+async function handlePerf(body, env, corsHeaders) {
   try {
-    const body = await request.json();
-
     if (!body.metrics || !Array.isArray(body.metrics)) {
       return Response.json({ error: 'Missing or invalid metrics array' }, { status: 400, headers: corsHeaders });
     }
 
     const raw = JSON.stringify(body);
-    if (raw.length > 1_000_000) {
+    if (raw.length > MAX_BODY) {
       return Response.json({ error: 'Payload too large' }, { status: 413, headers: corsHeaders });
     }
 
@@ -89,16 +99,14 @@ async function handlePerf(request, env, corsHeaders) {
   }
 }
 
-async function handleLog(request, env, corsHeaders) {
+async function handleLog(body, env, corsHeaders) {
   try {
-    const body = await request.json();
-
     if (!body.entries || !Array.isArray(body.entries)) {
       return Response.json({ error: 'Missing or invalid entries array' }, { status: 400, headers: corsHeaders });
     }
 
     const raw = JSON.stringify(body);
-    if (raw.length > 1_000_000) {
+    if (raw.length > MAX_BODY) {
       return Response.json({ error: 'Payload too large' }, { status: 413, headers: corsHeaders });
     }
 

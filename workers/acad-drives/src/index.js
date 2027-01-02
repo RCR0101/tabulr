@@ -16,6 +16,7 @@
 import { featureFlags } from '../../student-features.mjs';
 import { Meter } from './meter.js';
 import { pathHash, publicationCheck } from '../../publication.mjs';
+import { driveMeter } from '../../drive-meter.mjs';
 
 export { Meter };
 
@@ -74,8 +75,19 @@ export default {
       return json({ error: 'Too many requests. Wait a minute and try again.' }, 429, cors);
     }
 
-    const spent = await overDaily(env, userId, isMeta ? 'meta' : 'file');
+    // Everything a request waits for, started together. Nothing read here goes
+    // out until each check has said yes, in the same order as ever.
+    const meter = overDaily(env, userId, isMeta ? 'meta' : 'file');
+    const isToken = key === 'tabulr_meta/token';
+    const refusal = isToken ? null : refused(env, key, isMeta);
+    const reading = isToken ? null : env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
+    refusal?.catch(() => {});
+    reading?.catch(() => {});
+    const drop = () => reading?.then((o) => o?.body?.cancel()).catch(() => {});
+
+    const spent = await meter;
     if (spent) {
+      drop();
       ctx.waitUntil(logOverLimit(env, spent === 'you' ? userId : 'everyone', 'day', key, request));
       return json({
         error: `${spent === 'you' ? 'You have' : 'Everyone together has'} used up Acad Drives for today. It opens again at 05:30 IST.`,
@@ -83,7 +95,7 @@ export default {
     }
 
     // Lightweight token-only endpoint so bookmarks don't have to refetch the whole course index.
-    if (key === 'tabulr_meta/token') {
+    if (isToken) {
       const headers = new Headers(cors);
       headers.set('Cache-Control', 'no-store');
       headers.set('X-File-Token', await signFileToken(userId, env.FILE_SECRET));
@@ -91,21 +103,18 @@ export default {
     }
 
     try {
-      // Keep file listings and reporting available. File links and the
-      // full-text search index both require the delivery switch.
-      if ((!isMeta || key.startsWith('tabulr_meta/acad-drives/words/')) &&
-          (await featureFlags(env.FIREBASE_PROJECT_ID)).drive_files_off) {
+      const why = await refusal;
+      if (why) drop();
+      if (why === 'paused') {
         return json({ error: 'File delivery is paused.' }, 503, { ...cors, 'Cache-Control': 'no-store' });
       }
-      if (key !== 'tabulr_meta/acad-drives-index.json' &&
-          ((!isMeta && await isBlocked(env, key)) || !await isPublished(env.BUCKET, key))) {
-        return json({ error: 'Not found' }, 404, cors);
-      }
+      if (why) return json({ error: 'Not found' }, 404, cors);
     } catch {
+      drop();
       return json({ error: 'Acad Drives is having trouble. Try again in a minute.' }, 503, cors);
     }
 
-    const object = await env.BUCKET.get(key, { range: request.headers, onlyIf: request.headers });
+    const object = await reading;
     if (!object) return json({ error: 'Not found' }, 404, cors);
 
     const headers = new Headers(cors);
@@ -126,6 +135,21 @@ export default {
     return new Response(request.method === 'HEAD' ? null : object.body, { status, headers });
   },
 };
+
+/** Why [key] may not be served: 'paused', 'hidden' or null. Throws when a check can't be made. */
+async function refused(env, key, isMeta) {
+  const checks = [
+    // Keep file listings and reporting available. File links and the
+    // full-text search index both require the delivery switch.
+    !isMeta || key.startsWith('tabulr_meta/acad-drives/words/') ? featureFlags(env.FIREBASE_PROJECT_ID) : null,
+    !isMeta && isBlocked(env, key),
+    key === 'tabulr_meta/acad-drives-index.json' || isPublished(env.BUCKET, key),
+  ].map((check) => Promise.resolve(check));
+  for (const check of checks) check.catch(() => {}); // answered in turn below
+  const [flags, blocked, published] = checks;
+  if ((await flags)?.drive_files_off) return 'paused';
+  return await blocked || !await published ? 'hidden' : null;
+}
 
 export const isPublished = publicationCheck('tabulr_private/published.json');
 
@@ -155,7 +179,7 @@ export async function overDaily(env, userId, kind) {
   if (spentToday.get('everyone') === day) return 'everyone';
   if (spentToday.get(`${userId} ${kind}`) === day) return 'you';
   try {
-    const spent = await env.METER.get(env.METER.idFromName('all')).take(userId, kind);
+    const spent = await driveMeter(env.METER).take(userId, kind);
     if (spent) spentToday.set(spent === 'you' ? `${userId} ${kind}` : 'everyone', day);
     return spent;
   } catch (e) {

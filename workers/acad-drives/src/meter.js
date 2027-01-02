@@ -68,9 +68,12 @@ export class Meter extends DurableObject {
     if (this.#total >= DAILY.everyone) return 'everyone';
     mine[kind]++;
     this.#total++;
+    // The free plan writes 100,000 rows a day for the whole account; two a
+    // request would have spent them all at this counter's own limit. Every tenth
+    // total is enough: a restart forgets nine requests at most.
     await Promise.all([
       this.ctx.storage.put(`u:${epoch}:${userId}`, mine),
-      this.ctx.storage.put('total', this.#total),
+      this.#total % 10 === 0 && this.ctx.storage.put('total', this.#total),
     ]);
     return null;
   }

@@ -63,6 +63,7 @@ jobs:
         run: |
           node --test workers/acad-drives/test/*.test.mjs
           node workers/cgpa-encryption/test/crypto.test.mjs
+          node --test workers/test-logger/test/*.test.mjs
 
       - name: Test the crash reader
         run: node --test scripts/crashes.test.mjs
@@ -71,7 +72,7 @@ jobs:
         working-directory: scripts/acad-drives
         run: |
           npm ci --silent
-          node --test learn.test.js library.test.js privacy.test.js match.test.js review.test.js enrich.test.js verify-duplicates.test.js build-index.test.js
+          node --test learn.test.js library.test.js privacy.test.js match.test.js review.test.js enrich.test.js verify-duplicates.test.js build-index.test.js records.test.js
 
       - name: Check Python syntax & self-checks
         run: |

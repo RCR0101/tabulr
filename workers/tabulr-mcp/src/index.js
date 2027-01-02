@@ -11,6 +11,7 @@
 // snapshots and never Firestore, and the daily ceilings are low.
 
 import { publicationCheck } from '../../publication.mjs';
+import { driveMeter } from '../../drive-meter.mjs';
 import { OAuthProvider, authorizationErrorRedirect } from '@cloudflare/workers-oauth-provider';
 import { DurableObject } from 'cloudflare:workers';
 import './generator.js';
@@ -852,7 +853,7 @@ export class Engine extends DurableObject {
     const used = saved?.day === day ? saved : { gen: 0, call: 0 };
     // Acad Drives knows a personal Google account by another id.
     const drives = email && userFromEmail(email)
-      ? await env.DRIVES_METER.get(env.DRIVES_METER.idFromName('all')).left(userId).catch((e) => console.error('drives meter', e)) : null;
+      ? await driveMeter(env.DRIVES_METER).left(userId).catch((e) => console.error('drives meter', e)) : null;
     const out = {
       resets_at: `${RESETS} every day`,
       ...Object.fromEntries(Object.keys(STUDENT).map((k) => [NAMES[k].replace(' ', '_'), { left: STUDENT[k] - used[k], of: STUDENT[k], at_most: `${PER_MINUTE[k]} a minute` }])),
