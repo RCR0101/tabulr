@@ -63,22 +63,22 @@ void main() {
       expect(sink.bufferLength, 0);
     });
 
-    test('attaches a bearer token when an api key is set', () async {
+    test('sends the key in the body, so the browser need not ask first', () async {
       sink.initialize(enabled: true, apiKey: 'secret123');
       sink.enqueue({'message': 'a'}, levelIndex: 1);
       await sink.flush();
 
-      final headers = posted.first['headers'] as Map<String, String>;
-      expect(headers['Authorization'], 'Bearer secret123');
+      // The only content type that carries text without a preflight.
+      expect(posted.first['headers'], {'Content-Type': 'text/plain'});
+      expect((posted.first['body'] as Map)['key'], 'secret123');
     });
 
-    test('omits the auth header when no api key is set', () async {
+    test('sends no key when none is set', () async {
       sink.initialize(enabled: true);
       sink.enqueue({'message': 'a'}, levelIndex: 1);
       await sink.flush();
 
-      final headers = posted.first['headers'] as Map<String, String>;
-      expect(headers.containsKey('Authorization'), isFalse);
+      expect((posted.first['body'] as Map).containsKey('key'), isFalse);
     });
 
     test('auto-flushes when the threshold is reached', () {

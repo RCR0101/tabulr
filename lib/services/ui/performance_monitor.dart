@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:http/http.dart' as http;
 import '../../constants/app_constants.dart';
 import 'remote_log_sink.dart';
@@ -11,6 +12,7 @@ class PerformanceMonitor {
 
   final List<Map<String, dynamic>> _buffer = [];
   Timer? _flushTimer;
+  AppLifecycleListener? _lifecycle;
   bool _initialized = false;
   bool _enabled = false;
   String _workerUrl = AppUrls.perfLoggerWorker;
@@ -26,7 +28,13 @@ class PerformanceMonitor {
 
     if (workerUrl != null) _workerUrl = workerUrl;
     _apiKey = apiKey;
-    _flushTimer = Timer.periodic(AppDurations.perfFlushInterval, (_) => flush());
+    // Most visits are short, so the start goes out early. After that a batch
+    // can wait: it also leaves when the page is hidden or closed.
+    _flushTimer = Timer(AppDurations.perfFirstFlush, () {
+      flush();
+      _flushTimer = Timer.periodic(AppDurations.perfFlushInterval, (_) => flush());
+    });
+    _lifecycle = AppLifecycleListener(onHide: flush);
   }
 
   bool get isEnabled => _enabled;
@@ -54,15 +62,11 @@ class PerformanceMonitor {
     _buffer.clear();
 
     try {
-      final headers = <String, String>{
-        'Content-Type': 'application/json',
-        if (_apiKey != null) 'Authorization': 'Bearer $_apiKey',
-      };
-
       await http.post(
         Uri.parse('$_workerUrl/perf'),
-        headers: headers,
+        headers: RemoteLogSink.plainText,
         body: jsonEncode({
+          if (_apiKey != null) 'key': _apiKey,
           'type': 'performance',
           'timestamp': DateTime.now().toUtc().toIso8601String(),
           'metrics': batch,
@@ -76,6 +80,7 @@ class PerformanceMonitor {
 
   void dispose() {
     _flushTimer?.cancel();
+    _lifecycle?.dispose();
     if (_enabled) flush();
   }
 }

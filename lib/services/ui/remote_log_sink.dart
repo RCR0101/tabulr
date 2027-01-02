@@ -50,6 +50,11 @@ class RemoteLogSink {
   /// debug spam never reaches R2.
   int minLevelIndex = 1; // LogLevel.info
 
+  /// With this alone the browser sends a batch straight away. JSON, or the key
+  /// in a header, makes it ask the Worker first: two requests for a batch, of
+  /// the 100,000 a day that every Worker shares.
+  static const plainText = {'Content-Type': 'text/plain'};
+
   /// Overridable network sender. Defaults to a real HTTP POST.
   @visibleForTesting
   LogPoster poster = _defaultPoster;
@@ -105,15 +110,11 @@ class RemoteLogSink {
     _buffer.clear();
 
     try {
-      final headers = <String, String>{
-        'Content-Type': 'application/json',
-        if (_apiKey != null) 'Authorization': 'Bearer $_apiKey',
-      };
-
       await poster(
         Uri.parse('$_workerUrl/log'),
-        headers,
+        plainText,
         jsonEncode({
+          if (_apiKey != null) 'key': _apiKey,
           'timestamp': DateTime.now().toUtc().toIso8601String(),
           'entries': batch,
           'metadata': metadata,
