@@ -61,7 +61,7 @@ Future<void> _start() async {
   final totalStopwatch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Logger worker requires Authorization: Bearer <API_KEY> on POSTs. Supplied at
+  // The logger Worker wants this key with every batch. Supplied at
   // build time via --dart-define=LOGGER_API_KEY=... so it stays out of source.
   const loggerApiKey = String.fromEnvironment('LOGGER_API_KEY');
   final loggerKey = loggerApiKey.isEmpty ? null : loggerApiKey;
@@ -171,6 +171,7 @@ Future<void> _start() async {
   SecureLogger.performance('total_startup', totalStopwatch.elapsed);
 
   runApp(const TimetableMakerApp());
+  unawaited(AcadDrivesService().trimSavedFiles());
 }
 
 /// Crashes in release builds only reach the browser console otherwise.

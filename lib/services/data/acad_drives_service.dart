@@ -107,9 +107,9 @@ class AcadDrivesService {
   Future<List<AcadCourse>> _fetchIndex(bool refresh, int session) async {
     try {
       final response = await authedGet(
-        Uri.parse(
-          '${AppUrls.acadDrivesIndexUrl}?at=${clock().millisecondsSinceEpoch}',
-        ),
+        // The Worker says no-store, so a fixed address is never answered from
+        // the browser, and permission to ask is granted once a day.
+        Uri.parse(AppUrls.acadDrivesIndexUrl),
         const Duration(seconds: 20),
       );
       _checkSession(session);
@@ -139,6 +139,15 @@ class AcadDrivesService {
       return _allCoursesCache = saved.map(AcadCourse.fromJson).toList();
     }
   }
+
+  /// The biggest course is 1.3 million characters. Nothing ever removed these,
+  /// so a few big courses filled the browser and nothing else could be saved.
+  static const _savedFilesMost = 1500000;
+
+  /// Makes room for [coming] characters more. Run at startup too, for browsers
+  /// that filled up before there was a limit.
+  Future<void> trimSavedFiles({int coming = 0}) =>
+      _localCache.trim('acad_shard_', most: _savedFilesMost - coming);
 
   void forgetAccount() {
     _session++;
@@ -207,10 +216,14 @@ class AcadDrivesService {
       throw Exception('Course files unavailable (${response.statusCode})');
     }
     final body = jsonDecode(response.body) as Map<String, dynamic>;
-    await _localCache.write(cacheKey, [
-      {...body, '_version': version},
-    ]);
-    _checkSession(session);
+    final size = LocalCacheService.weight(response.body);
+    if (size <= _savedFilesMost) {
+      await trimSavedFiles(coming: size);
+      await _localCache.write(cacheKey, [
+        {...body, '_version': version},
+      ]);
+      _checkSession(session);
+    }
     final files = _parseShardBody(body);
     // The index may have been rebuilt while this was loading.
     if (version == _version) _filesCache[courseCode] = files;
