@@ -123,6 +123,21 @@
           "queryScope": "COLLECTION_GROUP"
         }
       ]
+    },
+    {
+      "collectionGroup": "timetables",
+      "fieldPath": "timetableData",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "archivedTimetables",
+      "fieldPath": "timetables",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "bundles",
+      "fieldPath": "json",
+      "indexes": []
     }
   ]
 }
