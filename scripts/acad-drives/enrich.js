@@ -32,6 +32,7 @@ const { loadTopics, teaches } = require('./enrich/topics');
 const { ENRICH_VERSION, READ_TYPES, needsRead, changes } = require('./enrich/decide');
 const { openStore, reviewer } = require('./enrich/store');
 const { reader, suggest, keyOf, isUnsorted } = require('./enrich/run');
+const { stamped } = require('./records');
 
 const DOC = /\.(pdf|docx?|pptx?|jpe?g|png)$/i;
 const AHEAD = 12;
@@ -48,7 +49,7 @@ async function undo(file) {
   const lines = fs.readFileSync(file, 'utf8').trim().split('\n').map(JSON.parse).reverse();
   for (const { id, before, content_meta } of lines) {
     const back = Object.fromEntries(Object.entries(before).map(([k, v]) => [k, v ?? del]));
-    await db.collection('acad_drives_files').doc(id).update({ ...back, content_meta: content_meta ?? del });
+    await db.collection('acad_drives_files').doc(id).update(stamped({ ...back, content_meta: content_meta ?? del }));
   }
   console.error(`Restored ${lines.length} files from ${file}. Run build-index to publish.`);
   process.exit(0);
@@ -192,14 +193,16 @@ async function main() {
     await master.initialize();
     ({ db, matcher } = master);
     const col = db.collection('acad_drives_files');
-    const unsorted = col.where('course_codes', 'array-contains', 'unclassified');
-    const queries = has('--handouts') ? [col.where('resource_type', '==', 'handout')]
-      : has('--papers') ? [col.select('name', 'path', 'driveName', 'size', 'storagePath', 'resource_type', 'contentMd5', 'duplicateOf')]
-      : has('--unsorted') ? [unsorted]
-      : has('--all') ? [col.where('resource_type', 'in', READ_TYPES), unsorted]
-      : [col.where('course_codes', 'array-contains', shard.replace(/_/g, ' '))];
-    const snaps = await Promise.all(queries.map((q) => q.get()));
-    found = [...new Map(snaps.flatMap((s) => s.docs).map((d) => [d.id, { id: d.id, ...d.data() }])).values()];
+    const unsorted = (f) => !!f.course_codes?.includes('unclassified');
+    const wanted = has('--handouts') ? (f) => f.resource_type === 'handout'
+      : has('--papers') ? () => true
+      : has('--unsorted') ? unsorted
+      : has('--all') ? (f) => READ_TYPES.includes(f.resource_type) || unsorted(f)
+      : null;
+    // One course is a small query; anything wider comes from the saved records.
+    const { docs: rows } = wanted ? await master.fileRecords()
+      : await col.where('course_codes', 'array-contains', shard.replace(/_/g, ' ')).get();
+    found = rows.map((d) => ({ id: d.id, ...d.data() })).filter(wanted ?? (() => true));
     if (!has('--redo') && !learning) found = found.filter((f) => needsRead(f.content_meta));
   } else {
     found = JSON.parse(await r2Get(`tabulr_meta/acad-drives/files/${shard}.json`)).files
@@ -247,14 +250,14 @@ async function main() {
     const update = changes(f, row.proposed, row.collection);
     const before = Object.fromEntries(Object.keys(update).map((k) => [k, f[k] ?? null]));
     fs.appendFileSync(undoLog, JSON.stringify({ id: f.id, before, content_meta: f.content_meta ?? null }) + '\n');
-    writer.update(db.collection('acad_drives_files').doc(f.id), {
+    writer.update(db.collection('acad_drives_files').doc(f.id), stamped({
       ...Object.fromEntries(Object.entries(update).map(([k, v]) => [k, v ?? del])),
       content_meta: {
         v: ENRICH_VERSION, source: row.proposed.source, model: row.model ? model : null, kind: row.model?.kind ?? null,
         has_solutions: row.model?.has_solutions ?? null, page_course: row.course?.says ?? null,
         other_course: row.course?.verdict === 'differs' ? row.course.says : null, collection: row.collection, at: new Date().toISOString(),
       },
-    }).catch((e) => { written.failed++; written.files--; console.error(`  write failed on ${f.id}: ${e.message}`); });
+    })).catch((e) => { written.failed++; written.files--; console.error(`  write failed on ${f.id}: ${e.message}`); });
     written.files++;
     if (update.resource_type) written.type++;
     if (update.exam) written.exam++;

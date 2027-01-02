@@ -222,6 +222,10 @@ with a code ("SnS", "EIIT", "KRD"). Add it to `nicknames.json`, or pin the folde
 is listed, so you can pin its folder. It doesn't move R2 objects either: the app builds URLs
 from `storagePath`, so the key doesn't need to name the course.
 
+The file records are read from a copy in R2 plus what changed since, so a command costs a few
+hundred Firestore reads, not 122,000 (`records.js`). `--full` reads them all again. Writes to a
+record go through `stamped()`; a test fails on one that doesn't.
+
 Every command that writes (`upload`, `purge-junk`, `rescore`, `pin`, `reclassify`, `dedup`)
 rebuilds the index and shards when run with `--apply`. Only shards whose content changed are
 rewritten, so a quiet week writes almost nothing.

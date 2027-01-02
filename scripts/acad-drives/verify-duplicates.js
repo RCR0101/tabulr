@@ -10,7 +10,6 @@
 // - Bulletin titles (bulletin-titles.json) for current codes.
 // - courses_master titles, last: they hold known errors (PHA F212 is listed as
 //   Microbiology; the Bulletin and the CMS say Dispensing Pharmacy).
-const admin = require('firebase-admin');
 const fs = require('fs');
 const path = require('path');
 const { abbreviates } = require('./match');
@@ -49,14 +48,16 @@ function splitDepartments(glued, number, codes) {
 }
 
 async function main() {
-  admin.initializeApp({ credential: admin.credential.cert(require(process.env.SERVICE_ACCOUNT_PATH || './serviceAccountKey.json')) });
-  const db = admin.firestore();
+  const { AcadDriveMaster } = require('./acad-drive-master');
+  const drives = new AcadDriveMaster();
+  await drives.initializeFirebase();
+  const { db } = drives;
   const map = (await db.doc('reference/duplicate_courses').get()).data().codeMap;
 
   const master = {};
   for (const campus of ['hyderabad', 'pilani', 'goa']) {
-    for (const d of (await db.collection(`campuses/${campus}/courses_master`).get()).docs) {
-      const { course_code: c, title } = d.data();
+    const { entriesJson } = (await db.doc(`campuses/${campus}/catalog/courses_master`).get()).data();
+    for (const { course_code: c, title } of JSON.parse(entriesJson)) {
       if (c && title) master[c.trim()] ??= title.trim();
     }
   }
@@ -71,7 +72,7 @@ async function main() {
   const cms = {}; // code -> title
   const crossListed = []; // sets of codes sharing one CMS course
   const seen = new Set();
-  const files = await db.collection('acad_drives_files').select('driveName', 'path').get();
+  const files = await drives.fileRecords();
   for (const doc of files.docs) {
     const { driveName = '', path: p = '' } = doc.data();
     if (!/\b(CMS|LMS)\b/i.test(`${driveName} ${p}`)) continue;

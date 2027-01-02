@@ -16,10 +16,9 @@ function fakeMaster(existingShards, duplicates = {}, overrides = {}) {
   const sent = [];
   m.matcher = new CourseMatcher({ courses: [], duplicates });
   m.credits = { D1: { properties: { drive_link: 'https://drive/D1' } } };
-  m.db = { collection: (name) => ({ get: async () => {
-    const rows = name === 'acad_drives_overrides' ? Object.entries(overrides).map(([id, data]) => ({ id, data })) : docs;
-    return { size: rows.length, docs: rows.map(d => ({ id: d.id, data: () => d.data })) };
-  } }) };
+  const rows = (list) => ({ size: list.length, docs: list.map(d => ({ id: d.id, data: () => d.data })) });
+  m.db = { collection: () => ({ get: async () => rows(Object.entries(overrides).map(([id, data]) => ({ id, data }))) }) };
+  m.fileRecords = async () => rows(docs); // records.js has its own tests
   m.s3 = { send: async (cmd) => {
     sent.push(cmd);
     if (cmd.constructor.name === 'ListObjectsV2Command') {

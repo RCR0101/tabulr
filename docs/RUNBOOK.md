@@ -129,6 +129,11 @@ Students connect it themselves with **Connect AI** on My timetables.
   every course. An admin's app writes it after any timetable change, the first time an admin opens
   the app on that campus. Until then students read every course, which works but costs more reads:
   after an upload, open the app once on each campus.
+- **Prerequisites, faculty, branches, minors and exam seating** are each kept as one document too, in
+  `bundles/`. `functions/bundles.js` rebuilds one whenever that list's "last changed" marker moves, so
+  nothing needs doing after an edit, an upload or a script. If one is missing or behind, students read
+  the list row by row: right, but hundreds of reads (`load_shared` with `source: scan` in the logs).
+  `node scripts/publish-bundles.mjs` says which are behind; `--apply` publishes them.
 - **Repeat visits** depend on the cache headers in `firebase.json`. Files marked `public` are
   re-checked and answered with a short "not changed"; `no-cache` made Firebase send them whole.
 - **Backups.** Firestore is backed up daily and each backup is kept 7 days (set 25 Dec 2026; no restore
@@ -137,7 +142,12 @@ Students connect it themselves with **Connect AI** on My timetables.
 - **Downtime alerts.** Google Cloud Monitoring checks the site and both Workers every 5 minutes and emails
   the "Tabulr owner" channel when one stays down. Change that address when you hand over.
 - **Firestore reads.** `node scripts/firebase-usage.mjs` shows each day's use. Students stay under the free
-  50,000 a day; a script that reads every Acad Drives file costs about 122,000 a run.
+  50,000 a day. The Acad Drives scripts keep a copy of their 122,000 file records in R2
+  (`tabulr_private/files.ndjson.gz`, `scripts/acad-drives/records.js`) and read only what changed. They
+  read everything about once a month, when the copy doesn't add up, and with `--full`. Anything else that
+  writes to `acad_drives_files` must set `updatedAt`, or the scripts won't see it until then.
+- **Indexes.** `deploy-backend.sh` leaves them out. After editing `firestore.indexes.json`:
+  `firebase deploy --only firestore:indexes`.
 - **Drives sync.** GitHub sometimes stops the weekly run; `retry-drives-sync.yml` starts it again once.
 - **Test browsers.** The image version in `ci.yml` (twice) and `deploy-production.yml` (twice) must match
   `@playwright/test` in `e2e/package.json`.

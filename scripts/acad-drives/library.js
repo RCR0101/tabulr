@@ -16,6 +16,7 @@ const readline = require('readline');
 const { r2Get, fullText, scanText } = require('./enrich/files');
 const { privacy } = require('./privacy');
 const { reviewer } = require('./enrich/store');
+const { stamped } = require('./records');
 
 const LIB = path.join(__dirname, 'enrich-library.jsonl');
 const READABLE = /\.(pdf|docx?|rtf|odt|pptx?|ppsx?|xls[xm]?|csv|tsv|txt|md|html?)$/i;
@@ -34,8 +35,7 @@ async function read(maxMb) {
   const { AcadDriveMaster } = require('./acad-drive-master');
   const master = new AcadDriveMaster();
   await master.initialize();
-  const snap = await master.db.collection('acad_drives_files')
-    .select('name', 'path', 'driveName', 'size', 'storagePath', 'course_codes', 'resource_type', 'duplicateOf').get();
+  const snap = await master.fileRecords();
   const done = new Set();
   await eachEntry((e) => { done.add(e.id); });
   const all = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((f) => !f.duplicateOf && !done.has(f.id));
@@ -78,7 +78,7 @@ async function readScans(limit = Infinity) {
     if (e.scan) done.add(e.id);
     else if (e.text.length < 200 && /\.(pdf|jpe?g|png)$/i.test(e.name) && e.size > 8000 && e.size <= 25e6) empty.set(e.id, { ...e, text: undefined });
   });
-  const live = new Map((await master.db.collection('acad_drives_files').select('storagePath', 'duplicateOf').get()).docs
+  const live = new Map((await master.fileRecords()).docs
     .filter((d) => !d.data().duplicateOf).map((d) => [d.id, d.data().storagePath]));
   // Files with no course first: they gain the most.
   const unsorted = (e) => !e.codes?.length || e.codes.every((c) => /^un(classified|categorized)$/i.test(c));
@@ -121,7 +121,7 @@ function wordList(entries) {
 }
 
 /** Ids of the files students can see: not hidden, not a copy. */
-const liveIds = async (master) => new Set((await master.db.collection('acad_drives_files').select('duplicateOf').get()).docs.filter((d) => !d.data().duplicateOf).map((d) => d.id));
+const liveIds = async (master) => new Set((await master.fileRecords()).docs.filter((d) => !d.data().duplicateOf).map((d) => d.id));
 
 async function buildWords() {
   const { AcadDriveMaster } = require('./acad-drive-master');
@@ -214,15 +214,14 @@ async function hide(apply, undo) {
   const { AcadDriveMaster } = require('./acad-drive-master');
   const master = new AcadDriveMaster();
   await master.initializeFirebase();
-  const col = master.db.collection('acad_drives_files');
   const { FieldValue } = require('firebase-admin').firestore;
   const found = new Set();
   if (!undo) await eachEntry((e) => { if (['marks', 'name', 'students', 'private'].includes(privacy(e.name, e.text)?.why)) found.add(e.id); });
-  const docs = (await col.select('duplicateOf').get()).docs
+  const docs = (await master.fileRecords()).docs
     .filter((d) => (undo ? d.data().duplicateOf === 'private' : found.has(d.id) && !d.data().duplicateOf));
   for (let i = 0; apply && i < docs.length; i += 450) {
     const batch = master.db.batch();
-    for (const d of docs.slice(i, i + 450)) batch.update(d.ref, { duplicateOf: undo ? FieldValue.delete() : 'private' });
+    for (const d of docs.slice(i, i + 450)) batch.update(d.ref, stamped({ duplicateOf: undo ? FieldValue.delete() : 'private' }));
     await batch.commit();
   }
   console.log(`${apply ? '' : 'Would have '}${undo ? 'put back' : 'hidden'} ${docs.length} files. Then: node acad-drive-master.js build-index --apply`);

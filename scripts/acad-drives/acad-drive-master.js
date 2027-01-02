@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const admin = require('firebase-admin');
-const { S3Client, ListObjectsV2Command, DeleteObjectsCommand, PutObjectCommand, DeleteObjectCommand, CopyObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, ListObjectsV2Command, DeleteObjectsCommand, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, CopyObjectCommand } = require('@aws-sdk/client-s3');
 const { google } = require('googleapis');
 const fs = require('fs').promises;
 const fsSync = require('fs');
@@ -15,6 +15,7 @@ const { classifyResource } = require('./classify');
 const { CourseMatcher, crossValidate } = require('./match');
 const { review } = require('./review');
 const { reviewer } = require('./enrich/store');
+const { FileRecords, stamped } = require('./records');
 
 const execFileAsync = promisify(execFile);
 
@@ -154,6 +155,18 @@ class AcadDriveMaster {
     console.log('✅ R2 initialized');
   }
 
+  /** Every file record, from the saved copy plus what changed since. See records.js. */
+  async fileRecords(options) {
+    await this.initializeR2();
+    const Bucket = this.config.r2.bucketName;
+    this.records ??= new FileRecords(this.db, {
+      get: (Key) => this.s3.send(new GetObjectCommand({ Bucket, Key }))
+        .then(async (r) => Buffer.from(await r.Body.transformToByteArray()), (e) => { if (e.name === 'NoSuchKey') return null; throw e; }),
+      put: (Key, Body) => this.s3.send(new PutObjectCommand({ Bucket, Key, Body, ContentType: 'application/gzip' })),
+    }, { full: process.argv.includes('--full') });
+    return this.records.load(options);
+  }
+
   async initializeGoogleDrive() {
     if (this.drive) return;
     const credentials = this.loadGDriveCredentials();
@@ -205,10 +218,13 @@ class AcadDriveMaster {
   }
 
   async loadCourseNumbers() {
-    const snapshot = await this.db.collection('campuses/hyderabad/courses_master').get();
-    for (const doc of snapshot.docs) {
-      const code = (doc.data().course_code || '').trim();
-      const name = (doc.data().title || '').trim();
+    // The published list is the same 2,900 courses in one document. Sorted as
+    // their records are: where two courses tie, the matcher names the first.
+    const { entriesJson } = (await this.db.doc('campuses/hyderabad/catalog/courses_master').get()).data();
+    const id = (row) => (row.course_code || '').replace(/ /g, '_');
+    for (const row of JSON.parse(entriesJson).sort((a, b) => (id(a) < id(b) ? -1 : 1))) {
+      const code = (row.course_code || '').trim();
+      const name = (row.title || '').trim();
       if (code && name) this.courses.push({ code, name });
     }
   }
@@ -417,7 +433,7 @@ class AcadDriveMaster {
     await this.initializeR2();
     console.log(`\n🗑️  ${dryRun ? '[DRY RUN] ' : ''}Purging junk files (build artifacts, bytecode, etc.)...`);
 
-    const snapshot = await this.db.collection('acad_drives_files').get();
+    const snapshot = await this.fileRecords();
     console.log(`📊 Scanning ${snapshot.size} files...`);
 
     const junkDocs = [];
@@ -478,6 +494,7 @@ class AcadDriveMaster {
           r2Deleted++;
         }
         await doc.ref.delete();
+        this.records.forget(doc.id);
         deleted++;
         if (deleted % 100 === 0) console.log(`  ${deleted}/${junkDocs.length} deleted`);
       } catch (e) {
@@ -494,7 +511,7 @@ class AcadDriveMaster {
   async purgeOrphans(dryRun) {
     await this.initializeFirebase();
     await this.initializeR2();
-    const docs = await this.db.collection('acad_drives_files').select('storagePath').get();
+    const docs = await this.fileRecords();
     const used = new Set(docs.docs.map(d => d.data().storagePath));
     const orphans = [];
     let ContinuationToken;
@@ -521,7 +538,7 @@ class AcadDriveMaster {
   async uploadFromDrives(dryRun = false) {
     await this.initializeFirebase();
     await this.initializeR2();
-    await this.loadExisting();
+    await this.loadExisting(dryRun);
     this.dryRun = dryRun;
 
     let hasGoogleDrive = false;
@@ -1146,7 +1163,7 @@ class AcadDriveMaster {
       entry.folderMetadata = { source: 'local' };
     }
 
-    await this.db.collection('acad_drives_files').doc(fileId).set(entry, { merge: true });
+    await this.db.collection('acad_drives_files').doc(fileId).set(stamped(entry), { merge: true });
     const key = data.driveFileId || data.localFileId;
     if (this.existing && key) this.existing.set(key, [{ id: fileId, data: entry }]);
   }
@@ -1154,10 +1171,9 @@ class AcadDriveMaster {
   // Existence used to cost a Firestore query and an R2 HEAD per file, so a
   // weekly sync of ~50k unchanged files made ~100k round trips. One scan of
   // each store up front makes every check a map lookup.
-  async loadExisting() {
+  async loadExisting(dryRun) {
     if (this.existing) return;
-    const snapshot = await this.db.collection('acad_drives_files')
-      .select('driveFileId', 'localFileId', 'storagePath', 'driveName', 'path', 'duplicateOf').get();
+    const snapshot = await this.fileRecords({ save: !dryRun });
     this.matcher.learn(snapshot.docs.map(d => d.data()));
     this.existing = new Map();
     for (const doc of snapshot.docs) {
@@ -1196,6 +1212,7 @@ class AcadDriveMaster {
     if (inFirebase) {
       for (const doc of firebaseDocs) {
         await this.db.collection('acad_drives_files').doc(doc.id).delete();
+        this.records.forget(doc.id);
         console.log(`    🗑️  Deleted Firebase entry: ${doc.id}`);
       }
     }
@@ -1282,7 +1299,7 @@ class AcadDriveMaster {
   // scope { driveName, prefix } limits the changes to one folder (pin uses it).
   async rescore(dryRun, scope = null) {
     await this.initializeFirebase();
-    const snapshot = await this.db.collection('acad_drives_files').get();
+    const snapshot = await this.fileRecords();
     const docs = snapshot.docs.map(doc => ({ doc, d: doc.data() }));
     this.matcher.learn(docs.map(x => x.d));
     const inScope = d => !scope || (d.driveName === scope.driveName && `${d.path}/`.startsWith(`${scope.prefix}/`));
@@ -1333,12 +1350,12 @@ class AcadDriveMaster {
     let batch = this.db.batch();
     let n = 0;
     for (const { doc, stored, r } of changes) {
-      batch.update(doc.ref, {
+      batch.update(doc.ref, stamped({
         course_codes: r.codes,
         courseName: this.matcher.titles.get(r.codes[0]) || r.codes[0],
         previousCourseCode: stored[0] || 'unclassified',
         rescoredAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
+      }));
       if (++n % 450 === 0) { await batch.commit(); batch = this.db.batch(); }
     }
     await batch.commit();
@@ -1367,7 +1384,7 @@ class AcadDriveMaster {
 
   // The accuracy check for any change to match.js, read-only. See crossValidate.
   async evalMatcher() {
-    const snapshot = await this.db.collection('acad_drives_files').select('driveName', 'path').get();
+    const snapshot = await this.fileRecords();
     const res = crossValidate(snapshot.docs.map(d => d.data()), () => this.newMatcher());
     const n = res.right + res.wrong + res.unclassified;
     const pct = k => `${res[k]} (${(100 * res[k] / n).toFixed(1)}%)`;
@@ -1383,8 +1400,7 @@ class AcadDriveMaster {
 
   // Lists files whose course looks doubtful, from the records alone. Read-only. See review.js.
   async reviewCourses(file) {
-    const snapshot = await this.db.collection('acad_drives_files')
-      .select('name', 'size', 'driveName', 'path', 'course_codes', 'duplicateOf').get();
+    const snapshot = await this.fileRecords();
     const files = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
     this.matcher.learn(files);
     const rows = review(files, this.matcher, f => this.assign(f.driveName || '', f.path || f.name || ''));
@@ -1496,7 +1512,9 @@ class AcadDriveMaster {
 
     const driveLinkMap = this._loadDriveLinkMap();
     const [snapshot, fixes] = await Promise.all([
-      this.db.collection('acad_drives_files').get(),
+      // Asked for now, however recently it was loaded: a file hidden during a
+      // sync must not be published by it.
+      this.fileRecords({ save: !dryRun }),
       this.db.collection('acad_drives_overrides').get(),
     ]);
     const overrides = new Map(fixes.docs.map(d => [d.id, d.data()]));
@@ -1630,7 +1648,7 @@ class AcadDriveMaster {
 
   async reclassify(dryRun) {
     await this.initializeFirebase();
-    const snapshot = await this.db.collection('acad_drives_files').get();
+    const snapshot = await this.fileRecords();
     console.log(`\n🏷️  ${dryRun ? '[DRY RUN] ' : ''}Reclassifying ${snapshot.size} files`);
     const counts = {};
     const changes = [];
@@ -1649,19 +1667,19 @@ class AcadDriveMaster {
       console.log(`  ${(d.resource_type || '—').padEnd(11)} → ${tag.padEnd(26)} ${d.driveName}/${d.path}`);
     }
     console.log(`\n${changes.length} of ${snapshot.size} would change. Totals after: ${JSON.stringify(counts)}`);
-    if (dryRun) { console.log('Re-run with --apply to write, then build-index.'); return; }
+    if (dryRun) { console.log('Re-run with --apply to write.'); return; }
 
     const del = admin.firestore.FieldValue.delete();
     let batch = this.db.batch();
     let n = 0;
     for (const { doc, next } of changes) {
-      batch.update(doc.ref, {
+      batch.update(doc.ref, stamped({
         resource_type: next.resource_type,
         exam: next.exam ?? del,
         acad_year: next.acad_year ?? del,
         semester: next.semester ?? del,
         year: next.year ?? del,
-      });
+      }));
       if (++n % 450 === 0) { await batch.commit(); batch = this.db.batch(); }
     }
     await batch.commit();
@@ -1741,9 +1759,9 @@ class AcadDriveMaster {
     }
 
     // 3. Load all Firebase file docs for path remapping
-    const allDocs = await this.db.collection('acad_drives_files').get();
+    const allDocs = await this.fileRecords();
     const docsByStoragePath = {};
-    allDocs.forEach(doc => {
+    allDocs.docs.forEach(doc => {
       const sp = doc.data().storagePath;
       if (sp) {
         if (!docsByStoragePath[sp]) docsByStoragePath[sp] = [];
@@ -1767,10 +1785,10 @@ class AcadDriveMaster {
         const docsToUpdate = docsByStoragePath[dup.Key] || [];
         for (const doc of docsToUpdate) {
           try {
-            await doc.ref.update({
+            await doc.ref.update(stamped({
               storagePath: canonical.Key,
               url: canonicalUrl,
-            });
+            }));
             fbUpdated++;
           } catch (err) {
             console.error(`  ❌ Failed to update Firebase doc ${doc.id}: ${err.message}`);
@@ -1909,11 +1927,12 @@ Commands:
 Flags:
   --apply           Actually write. Without it every command is a dry run.
   --verbose         Show per-file detail (skips, uploads, match reasoning)
+  --full            Read every file record from Firestore (122,000 reads), not just what changed
 
 Examples:
   node acad-drive-master.js upload                 # dry run
   node acad-drive-master.js upload --apply
-  node acad-drive-master.js reclassify --apply && node acad-drive-master.js build-index --apply
+  node acad-drive-master.js reclassify --apply     # rebuilds the index itself
   node acad-drive-master.js pin "Mech Drive" "HUELS/Mass Comm" "GS F223" --apply
 
 Path Structure:
