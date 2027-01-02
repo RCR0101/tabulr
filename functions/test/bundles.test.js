@@ -71,6 +71,19 @@ test("branches and minors keep their ids, the marker row included", { skip }, as
   assert.deepEqual(JSON.parse((await copy("branches")).json).map((b) => b._docId).sort(), ["A7", "_metadata"]);
 });
 
+test("a new booklet's course list is published where the app looks, under its own names", { skip }, async () => {
+  const at = "campuses/goa/catalog/timetable", live = "campuses/goa/metadata/current";
+  for (const d of await db().collection("campuses/goa/timetable").listDocuments()) await d.delete();
+  await db().doc(at).set({ version: "1", count: 9, coursesJson: "[]" }); // last term's
+  await db().doc("campuses/goa/timetable/CS_F211").set({ sections: [{ sectionId: "L1" }] });
+  await db().doc(live).set({ version: "2", lastUpdated: "x" });
+  assert.equal((await publishBundle(db(), "timetable_goa")).state, "published");
+  assert.deepEqual((await db().doc(at).get()).data(), { version: "2", count: 1, coursesJson: '[{"sections":[{"sectionId":"L1"}],"__code":"CS F211"}]' });
+  // A change that leaves the version alone is not a new list.
+  await db().doc(live).update({ lastUpdated: "y" });
+  assert.equal((await publishBundle(db(), "timetable_goa")).state, "current");
+});
+
 test("a list with no marker, or too big for one document, is left to the rows", { skip }, async () => {
   await seed();
   assert.equal((await publishBundle(db(), "professors_goa")).state, "no marker");
@@ -81,5 +94,5 @@ test("a list with no marker, or too big for one document, is left to the rows", 
 });
 
 test("each list has a place the app reads", () => {
-  assert.equal(Object.keys(LISTS).length, 9);
+  assert.equal(Object.keys(LISTS).length, 12);
 });

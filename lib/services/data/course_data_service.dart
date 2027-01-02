@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../constants/app_constants.dart';
+import '../../models/data_freshness.dart' show parseUploadStamp;
 import '../../models/course.dart';
-import 'admin_service.dart';
 import 'campus_service.dart';
 import 'config_service.dart';
 import 'student_batch.dart';
@@ -13,6 +13,10 @@ import 'local_cache_service.dart';
 import '../ui/secure_logger.dart';
 import '../../utils/course_code.dart';
 import 'server_reads.dart';
+
+/// The booklet a campus's courses came from. [file] is null for one uploaded
+/// before names were kept.
+typedef TimetableSource = ({String? file, DateTime uploadedAt});
 
 class CourseDataService {
   static final CourseDataService _instance = CourseDataService._internal();
@@ -184,7 +188,10 @@ class CourseDataService {
           // Every writer of the timetable moves this stamp, so a copy it says
           // is current stays good however old it is.
           maxAgeHours: 24 * 60,
-          onMetadata: (m) => freshMetadata = m,
+          onMetadata: (m) {
+            freshMetadata = m;
+            _noteSource(currentCampus, m);
+          },
           onMiss: (r) => missReason = r,
           onUnverified: () => verified = false,
         );
@@ -239,7 +246,6 @@ class CourseDataService {
 
         final allCourses = <Course>[];
         final rawDocs = <Map<String, dynamic>>[];
-        var unreadable = 0;
         DocumentSnapshot? lastDocument;
         bool hasMore = true;
 
@@ -265,7 +271,6 @@ class CourseDataService {
                 allCourses.add(course);
                 rawDocs.add({...data, _codeKey: code});
               } catch (e) {
-                unreadable++;
                 SecureLogger.error('COURSES', 'Skipped ${doc.id}: could not be read', e);
               }
             }
@@ -282,8 +287,6 @@ class CourseDataService {
         docs = rawDocs.length;
         // Persist so the next page load costs 1 read instead of a full scan.
         await _localCache.write(cacheKey, rawDocs, readAt: readAt);
-        // Everyone reads the bundle, so never one with courses missing.
-        if (unreadable == 0) unawaited(_publishBundle(currentCampus, version, rawDocs));
 
         return finish(allCourses, version);
       } catch (e, stack) {
@@ -310,6 +313,23 @@ class CourseDataService {
         if (source != null) ...{'source': source, 'docs': docs},
       });
     }
+  }
+
+  ({Campus campus, TimetableSource? source})? _source;
+
+  /// Where [campus]'s courses came from, once they have loaded.
+  TimetableSource? sourceFor(Campus campus) =>
+      _source?.campus == campus ? _source?.source : null;
+
+  void _noteSource(Campus campus, Map<String, dynamic>? metadata) {
+    final at = parseUploadStamp(metadata?['uploadedAt']);
+    final file = metadata?['sourceFile'];
+    _source = (
+      campus: campus,
+      source: at == null
+          ? null
+          : (file: file is String && file.isNotEmpty ? file : null, uploadedAt: at),
+    );
   }
 
   static String? _curriculumStampOf(Map<String, dynamic>? metadata, int? batch) =>
@@ -353,11 +373,8 @@ class CourseDataService {
     return rows;
   }
 
-  @visibleForTesting
-  bool? isAdminForTest;
-
   /// The campus's courses from one document, or null when it is missing or from
-  /// another [version].
+  /// another [version]. functions/bundles.js rebuilds it after every change.
   Future<List<Map<String, dynamic>>?> _readBundle(
     String campusId,
     String? version,
@@ -382,39 +399,6 @@ class CourseDataService {
       return null;
     }
   }
-
-  /// Saves the scan an admin just paid for, so nobody else repeats it. Readers
-  /// ignore a bundle whose version isn't the live one.
-  Future<void> _publishBundle(
-    Campus campus,
-    String? version,
-    List<Map<String, dynamic>> docs,
-  ) async {
-    if (version == null || docs.isEmpty) return;
-    try {
-      if (!(isAdminForTest ?? AdminService().isAdmin)) return;
-      // An upload that landed during the scan leaves [docs] a mix of the two.
-      if ((await _getCurrentMetadata(campus))?['version'] != version) return;
-      final json = jsonEncode(LocalCacheService.sanitize(docs));
-      // Firestore's limit is 1 MiB a document; today's largest is ~374 KB.
-      if (utf8.encode(json).length > 1000000) {
-        SecureLogger.warning('COURSES', 'Timetable too big to bundle', {
-          'campus': campus.code,
-        });
-        return;
-      }
-      await CampusService.timetableBundleRef(_firestore, campus.code).set({
-        'version': version,
-        'count': docs.length,
-        'coursesJson': json,
-      });
-    } catch (e) {
-      SecureLogger.warning('COURSES', 'Could not publish timetable bundle', {
-        'error': e.toString(),
-      });
-    }
-  }
-
 
   Future<bool> _isCacheValid(Campus currentCampus, int? batch) async {
     try {

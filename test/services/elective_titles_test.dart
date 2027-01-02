@@ -40,7 +40,6 @@ void main() {
   tearDown(() {
     data.clearCache();
     data.firestoreForTest = null;
-    data.isAdminForTest = null;
     master.loaderForTest = null;
     master.resetForTest();
   });
@@ -51,7 +50,6 @@ void main() {
       await LocalCacheService().invalidateAll();
       final db = FakeFirebaseFirestore();
       data.firestoreForTest = db;
-      data.isAdminForTest = false;
       final campus = CampusService.campusId;
       await CampusService.metadataDocRef(
         db,
@@ -123,7 +121,6 @@ void main() {
     await LocalCacheService().invalidateAll();
     final db = FakeFirebaseFirestore();
     data.firestoreForTest = db;
-    data.isAdminForTest = false;
     final campus = CampusService.campusId;
     await CampusService.metadataDocRef(db, campus).set({'version': 'v1', 'lastUpdated': '2026-01-01T00:00:00Z'});
     await CampusService.timetableRef(db, campus).doc('CS_F320').set({'sections': [makeSection().toJson()]});

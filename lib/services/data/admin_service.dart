@@ -294,6 +294,8 @@ class AdminService extends ChangeNotifier {
         'campusCode': campusCode,
         'storagePath': storagePath,
         'excludeHeaders': excludeHeaders,
+        // Shown to students as where the courses came from.
+        'fileName': fileName,
       };
       if (pageRange != null && pageRange.length == 2) {
         payload['pageRange'] = pageRange;

@@ -128,7 +128,6 @@ void main() {
     when(() => user.uid).thenReturn('account');
     when(() => auth.currentUser).thenReturn(user);
     AuthService().authForTest = auth;
-    courses.isAdminForTest = false;
     await CampusService.setCampus(Campus.hyderabad);
     await catalogue('v1', ['L1', 'L2']);
     reload(db);
@@ -136,9 +135,7 @@ void main() {
   tearDown(() {
     ConnectionWatch.resetForTest();
     storage.firestoreForTest = null;
-    courses
-      ..firestoreForTest = null
-      ..isAdminForTest = null;
+    courses.firestoreForTest = null;
     titles.firestoreForTest = null;
     AuthService().authForTest = null;
   });

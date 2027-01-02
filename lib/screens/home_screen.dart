@@ -1,4 +1,5 @@
 import '../services/data/student_features.dart';
+import '../widgets/timetable_source_line.dart';
 import '../widgets/common/app_button_styles.dart';
 import '../widgets/availability_dialog.dart';
 import '../widgets/timetable/week_tip.dart';
@@ -764,13 +765,20 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
                   color: scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 9),
-                Text(
-                  'Course browser',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Course browser',
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      _sourceLine(),
+                    ],
+                  ),
                 ),
-                const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.chevron_left_rounded),
                   tooltip: 'Collapse course browser',
@@ -785,6 +793,10 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
       ),
     );
   }
+
+  Widget _sourceLine() => TimetableSourceLine(
+    source: CourseDataService().sourceFor(currentTimetable!.campus),
+  );
 
   final weekTools = GlobalKey<WeekToolsState>();
   Widget buildTimetablePanel() {
@@ -1053,14 +1065,22 @@ class HomeScreenState extends State<HomeScreen> with WatchStudentFeatures {
                               ),
                               child: Row(
                                 children: [
-                                  Text(
-                                    'Course browser',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Course browser',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(fontWeight: FontWeight.w600),
+                                        ),
+                                        _sourceLine(),
+                                      ],
+                                    ),
                                   ),
-                                  const Spacer(),
                                   IconButton(
                                     onPressed:
                                         () => Navigator.pop(sheetContext),

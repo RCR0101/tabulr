@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,8 +11,8 @@ import 'package:timetable_maker/services/data/student_batch.dart';
 
 import '../helpers/fake_path_provider.dart';
 
-/// The one-document copy of the timetable: published by an admin's full read,
-/// used only while it matches the live version.
+/// The one-document copy of the timetable (functions/bundles.js writes it), used
+/// only while it matches the live version.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
@@ -30,8 +32,15 @@ void main() {
         'course_title': title,
         'sections': <Object>[],
       });
-  Future<Map<String, dynamic>?> bundle() async =>
-      (await CampusService.timetableBundleRef(db, campus).get()).data();
+  /// What the server makes of the courses at version [v].
+  Future<void> publish(String v, List<String> codes) =>
+      CampusService.timetableBundleRef(db, campus).set({
+        'version': v,
+        'count': codes.length,
+        'coursesJson': jsonEncode([
+          for (final code in codes) {'__code': code, 'sections': <Object>[]},
+        ]),
+      });
   Future<void> forget() async {
     service.clearCache();
     await LocalCacheService().invalidateAll();
@@ -46,52 +55,33 @@ void main() {
   });
   tearDown(() {
     service.firestoreForTest = null;
-    service.isAdminForTest = null;
     studentBatchForTest = null;
     AdminDataService().firestoreForTest = null;
   });
 
-  test('a student reads every course and publishes nothing', () async {
-    service.isAdminForTest = false;
-    expect((await service.fetchCourses()).single.courseCode, 'CS F211');
-    await pumpEventQueue();
-    expect(await bundle(), isNull);
+  test('one document answers while it matches the live version', () async {
+    await publish('v1', ['CS F211', 'CS F212']);
+    expect(await service.fetchCourses(), hasLength(2)); // the rows hold one
   });
 
-  test("an admin's full read serves the next student from one document",
-      () async {
-    service.isAdminForTest = true;
-    await service.fetchCourses();
-    await pumpEventQueue();
-    expect((await bundle())?['version'], 'v1');
-
-    // With the collection gone, only the bundle can answer.
-    await CampusService.timetableRef(db, campus).doc('CS_F211').delete();
-    service.isAdminForTest = false;
-    await forget();
-    expect((await service.fetchCourses()).single.courseCode, 'CS F211');
-  });
-
-  test('a bundle from before an upload is ignored, then replaced', () async {
-    service.isAdminForTest = true;
-    await service.fetchCourses();
-    await pumpEventQueue();
-
-    await CampusService.timetableRef(db, campus).doc('EEE_F111').set({
-      'course_title': 'Electrical Sciences',
-      'sections': <Object>[],
-    });
+  test('a copy from before an upload is ignored', () async {
+    await publish('v1', ['CS F211', 'CS F212']);
     await setVersion('v2');
+    expect((await service.fetchCourses()).single.courseCode, 'CS F211');
+    await publish('v2', ['EEE F111']);
     await forget();
-    expect(await service.fetchCourses(), hasLength(2));
+    expect((await service.fetchCourses()).single.courseCode, 'EEE F111');
+  });
+
+  test('without a copy the courses are read one by one, and none is written', () async {
+    expect((await service.fetchCourses()).single.courseCode, 'CS F211');
     await pumpEventQueue();
-    expect((await bundle())?['version'], 'v2');
+    expect((await CampusService.timetableBundleRef(db, campus).get()).exists, isFalse);
   });
 
   group('a timetable for one curriculum', () {
     final admin = AdminDataService();
     setUp(() {
-      service.isAdminForTest = false;
       admin.firestoreForTest = db;
       admin.invalidateAll();
     });

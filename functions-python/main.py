@@ -2579,6 +2579,9 @@ def upload_timetable(req: https_fn.CallableRequest):
         "lastUpdated": now.isoformat() + "Z",
         "totalCourses": len(courses),
         "uploadedAt": now.isoformat() + "Z",
+        # Shown to students. An app open since before this was sent leaves the
+        # name only in the path, behind the upload's timestamp.
+        "sourceFile": sanitize(str(req.data.get("fileName") or re.sub(r"^\d+_", "", storage_path.split("/")[-1])))[:120],
         "version": str(int(now.timestamp() * 1000)),
         "lastChangeKind": "timetable",
         "campus": CAMPUS_NAMES.get(campus_code.lower(), "Hyderabad"),

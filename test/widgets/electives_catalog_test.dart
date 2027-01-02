@@ -35,8 +35,7 @@ void main() {
       final branches = BranchStructureService()..firestoreForTest = db;
       final data =
           CourseDataService()
-            ..firestoreForTest = db
-            ..isAdminForTest = false;
+            ..firestoreForTest = db;
       final master = CoursesMasterService();
       final profile = ProfileService()..firestoreForTest = db;
       addTearDown(() {
@@ -44,7 +43,6 @@ void main() {
         branches.firestoreForTest = null;
         data.clearCache();
         data.firestoreForTest = null;
-        data.isAdminForTest = null;
         master.resetForTest();
         profile.invalidateCache();
         profile.firestoreForTest = null;

@@ -102,7 +102,6 @@ void main() {
     }
     CourseDataService()
       ..firestoreForTest = db
-      ..isAdminForTest = false
       ..clearCache();
     CoursesMasterService().firestoreForTest = db;
     AuthService().authForTest = _Auth();
@@ -113,9 +112,7 @@ void main() {
   });
   tearDown(() {
     ToastService.presenter = null;
-    CourseDataService()
-      ..firestoreForTest = null
-      ..isAdminForTest = null;
+    CourseDataService().firestoreForTest = null;
     CoursesMasterService().firestoreForTest = null;
     AuthService().authForTest = null;
   });

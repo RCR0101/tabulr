@@ -150,7 +150,6 @@ void main() {
     CourseDataService().firestoreForTest = db;
     BranchStructureService().firestoreForTest = db;
     CoursesMasterService().seedForTest([]);
-    CourseDataService().isAdminForTest = false;
     for (final c in week().availableCourses) {
       await CampusService.timetableRef(
         db,

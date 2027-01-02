@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, listEquals;
 import '../utils/datetime_utils.dart';
+import '../services/data/course_data_service.dart';
 import '../services/data/data_freshness_service.dart';
 import '../services/data/student_plan_sync.dart';
 import '../services/data/user_settings_service.dart';
@@ -1223,7 +1224,11 @@ class _RegistrationState extends State<_RegistrationSession> {
                     : date == null
                     ? 'Catalogue date unavailable'
                     : 'Latest upload ${formatDayMonthYear(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
-            return Text('${tt.campus.displayName} · $status', style: caption);
+            final file = CourseDataService().sourceFor(tt.campus)?.file;
+            return Text(
+              [tt.campus.displayName, if (file != null) file, status].join(' · '),
+              style: caption,
+            );
           },
         ),
         const SizedBox(height: 6),

@@ -210,7 +210,8 @@ class LocalCacheService {
         await _readBundle(firestore, bundle, _seen[cacheKey]?.stamp);
     final rows = bundled ?? await scan();
     SecureLogger.performance('load_shared', sw.elapsed, {
-      'list': bundle,
+      // Without the campus: the log hides any word of 20 letters as an id.
+      'list': bundle.split('_').first,
       'source': bundled == null ? 'scan' : 'bundle',
       'docs': bundled == null ? rows.length : 1,
       'miss_reason': _missed[cacheKey] ?? 'none',

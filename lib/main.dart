@@ -30,6 +30,7 @@ import 'services/data/config_service.dart';
 import 'services/data/user_settings_service.dart';
 import 'models/user_settings.dart' as user_settings;
 import 'services/data/acad_drives_service.dart';
+import 'services/data/course_data_service.dart';
 import 'services/data/academic_calendar_service.dart';
 import 'services/data/course_history_service.dart';
 import 'services/data/exam_seating_service.dart';
@@ -172,6 +173,12 @@ Future<void> _start() async {
 
   runApp(const TimetableMakerApp());
   unawaited(AcadDrivesService().trimSavedFiles());
+  // Nearly every visit needs the course list, and one without a saved copy waits
+  // a second for it. Asked for now, it is there when a page wants it. That page
+  // reports a failure.
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => unawaited(CourseDataService().fetchCourses().then((_) {}, onError: (_) {})),
+  );
 }
 
 /// Crashes in release builds only reach the browser console otherwise.

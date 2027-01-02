@@ -51,6 +51,7 @@ import '../helpers/test_data.dart';
 import '../helpers/preview_harness.dart';
 import 'package:timetable_maker/screens/timetables_screen.dart';
 import 'package:timetable_maker/services/ui/theme_service.dart';
+import 'package:timetable_maker/widgets/timetable/editor_parts.dart';
 import 'package:timetable_maker/utils/demo_data.dart';
 
 class _HistoryEditor extends Mock implements TimetableEditorController {}
@@ -90,7 +91,6 @@ void main() {
     }
     CourseDataService()
       ..firestoreForTest = db
-      ..isAdminForTest = false
       ..clearCache();
     CoursesMasterService().firestoreForTest = db;
     AuthService().authForTest = _Auth();
@@ -101,9 +101,7 @@ void main() {
   });
   tearDown(() {
     ToastService.presenter = null;
-    CourseDataService()
-      ..firestoreForTest = null
-      ..isAdminForTest = null;
+    CourseDataService().firestoreForTest = null;
     CoursesMasterService().firestoreForTest = null;
     AuthService().authForTest = null;
   });
@@ -221,6 +219,38 @@ void main() {
     await settle(tester);
     expect(editor(tester).currentTimetable!.id, now.id);
   });
+
+  for (final phone in [false, true]) {
+    testWidgets('the course browser names the booklet its courses came from, phone $phone', (tester) async {
+      usePreviewSurface(tester, phone ? const Size(780, 1688) : const Size(2560, 1600));
+      await tester.runAsync(loadPreviewFont);
+      await CampusService.metadataDocRef(db, 'hyderabad').set({
+        'version': 'v1', 'lastUpdated': '2027-01-02T10:21:56Z', 'uploadedAt': '2027-01-02T10:21:56Z',
+        'sourceFile': 'TIMETABLE II SEMESTER 2026 - 27.pdf',
+      });
+      // From before names were kept.
+      await CampusService.metadataDocRef(db, 'pilani').set({'version': 'v1', 'lastUpdated': '2026-12-18T17:13:13Z', 'uploadedAt': '2026-12-18T17:13:13Z'});
+      await AuthService().signInAsGuest();
+      const frame = ValueKey('booklet');
+      await tester.pumpWidget(RepaintBoundary(key: frame, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeService().getDarkThemeData(AppTheme.tabulr),
+        home: const HomeScreen(),
+      )));
+      await settle(tester);
+      if (phone) {
+        tester.widget<MobileEditorDock>(find.byType(MobileEditorDock)).onCourses();
+        await settle(tester);
+      }
+      expect(find.text('TIMETABLE II SEMESTER 2026 - 27.pdf'), findsOneWidget);
+      expect(find.text(' · 2 Jan'), findsOneWidget);
+      await capturePreview(tester, 'booklet_${phone ? 'phone' : 'desktop'}', boundaryFinder: find.byKey(frame));
+      if (phone) return;
+      await switchTo(tester, Campus.pilani);
+      expect(find.textContaining('.pdf'), findsNothing);
+      expect(find.text('Uploaded 18 Dec'), findsOneWidget);
+    });
+  }
 
   testWidgets('exports ask before they start, and stop when told to', (tester) async {
     desktop(tester);
