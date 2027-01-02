@@ -677,7 +677,8 @@ export function coreChart(ref, b, batch, snap) {
   const msc = parts.find((p) => p.startsWith('B')), be = parts.find((p) => p.startsWith('A'));
   const chart = {};
   const add = (sem, list) => { if (list?.length) chart[sem] = [...new Set([...(chart[sem] ?? []), ...list])]; };
-  const own = (part) => Object.entries({ ...ref.branches[part].cdcs, ...(batch ? ref.branches[part].by_batch?.[batchKey(batch)] : {}) });
+  // BranchStructure.forStudent in the app: the campus's own semesters, then the batch's.
+  const own = (part) => Object.entries({ ...ref.branches[part].cdcs, ...ref.branches[part].by_campus?.[snap?.campus], ...(batch ? ref.branches[part].by_batch?.[batchKey(batch)] : {}) });
   const combined = msc && be && ref.branches[`${msc}_${be}`] ? own(`${msc}_${be}`) : [];
   if (combined.length) for (const [sem, list] of combined) add(sem, list);
   else if (msc && be) {
@@ -801,7 +802,7 @@ function electivesThatFit(snap, ref, codes, sections, answers) {
 
 /** Courses running now that [b]'s own programme doesn't list: OpenElectivesService in the app. */
 function openElectives(snap, ref, b) {
-  const everyBatch = b.split('+').flatMap((part) => Object.values(ref.branches[part].by_batch ?? {}).flatMap((x) => Object.values(x).flat()));
+  const everyBatch = b.split('+').flatMap((part) => [ref.branches[part].by_batch, ref.branches[part].by_campus].flatMap((o) => Object.values(o ?? {})).flatMap((x) => Object.values(x).flat()));
   const own = new Set([...Object.values(coreChart(ref, b)).flat(2), ...everyBatch.flatMap((x) => x.split('|')).map(normCode),
     ...b.split('+').flatMap((part) => [...(ref.branches[part].dels ?? []), ...(ref.branches[part].huels ?? [])]).map(normCode)]);
   // Departments list one course under their own codes, so go by title too.

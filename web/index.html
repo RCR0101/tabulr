@@ -21,7 +21,7 @@
   <meta name="description" content="Free timetable maker for BITS Pilani, Goa and Hyderabad. Generate clash-free schedules from the course booklet, calculate your CGPA, and browse past papers and notes in the academic drives.">
   <meta name="author" content="Tabulr">
   <!-- Written by .githooks/bump-version.sh, the same as version.json. -->
-  <meta name="app-version" content="3.0.122+418">
+  <meta name="app-version" content="3.0.123+419">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="canonical" href="https://tabulr.net/">
 
@@ -45,6 +45,38 @@
         entry.type = 'application/wasm';
       }
       document.head.appendChild(entry);
+
+      function early(rel, href, as) {
+        var link = document.createElement('link');
+        link.rel = rel;
+        link.href = href;
+        if (as) link.as = as;
+        link.crossOrigin = 'anonymous';
+        document.head.appendChild(link);
+      }
+      // What Flutter asks for after that, each only when the one before is in:
+      // its loader, the list of fonts, the fonts. Asked for now, they are here
+      // by the time it wants them. A name it doesn't use is only a wasted
+      // request; test/web/boot_watchdog_test.dart checks them.
+      if (useWasm) early('modulepreload', 'main.dart.mjs');
+      var signedIn = false, oldFiles = true;
+      try {
+        signedIn = localStorage.getItem('flutter.is_authenticated') === 'true';
+        // Until the repair below has run, this browser may hold stale ones.
+        oldFiles = !!localStorage.getItem('app_version') && localStorage.getItem('asset_cache_bust_v1') !== '1';
+      } catch (e) {}
+      if (!oldFiles) [
+        'assets/FontManifest.json',
+        'assets/fonts/MaterialIcons-Regular.otf',
+        'assets/assets/fonts/Inter.ttf',
+        'assets/assets/fonts/SpaceGrotesk.ttf',
+        'assets/packages/cupertino_icons/assets/CupertinoIcons.ttf'
+      ].forEach(function (file) { early('preload', file, 'fetch'); });
+      // Restoring a sign-in asks these two before anything shows.
+      if (signedIn) [
+        'https://securetoken.googleapis.com',
+        'https://identitytoolkit.googleapis.com'
+      ].forEach(function (host) { early('preconnect', host); });
     })();
   </script>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -415,8 +447,10 @@
     // visit that works (_logCrashes in lib/main.dart).
     var booted = false;
     var bootBroke = false;
+    // What breaks because the page is going away is not a failed start.
+    var leaving = false;
     function noteBootError(what, stack) {
-      if (booted) return;
+      if (booted || leaving) return;
       bootBroke = true;
       try {
         localStorage.setItem('boot_error', JSON.stringify({
@@ -489,9 +523,10 @@
       'assets/AssetManifest.bin.json'
     ];
 
-    async function refreshStaleAssets() {
+    async function refreshStaleAssets(newBrowser) {
       try {
         if (localStorage.getItem(CACHE_BUST_KEY) === '1') return;
+        if (newBrowser) return localStorage.setItem(CACHE_BUST_KEY, '1');
       } catch (e) { return; }
 
       // ~45 KB total, and it blocks the bootstrap because the point is to win
@@ -534,11 +569,14 @@
       }
       // Closed or reloaded while still loading: the student left, nothing broke.
       window.addEventListener('pagehide', function () {
+        leaving = true;
         if (booted || bootBroke || performance.now() > BOOT_STUCK_MS) return;
         try { localStorage.setItem(BOOT_FAIL_KEY, String(bootFails)); } catch (e) {}
       });
 
-      var version = '';
+      var page = document.querySelector('meta[name=app-version]');
+      var version = '', prev = null, going = false;
+      try { prev = localStorage.getItem('app_version'); } catch (e) {}
       try {
         // Every worker but offline.js is a leftover that serves an old release.
         if ('serviceWorker' in navigator) {
@@ -548,50 +586,63 @@
             if (!worker || new URL(worker.scriptURL).pathname !== '/offline.js') await r.unregister();
           }
         }
+      } catch (e) {}
 
-        // Some browsers/extensions (observed on Brave) silently stall this
-        // request instead of failing it. Without a cap the bootstrap script
-        // below is never injected and the page hangs on the spinner. Abort
-        // after a few seconds and fall through to the cached-version path,
-        // which reuses the preloaded engine bytes warmed above.
-        var controller = new AbortController();
-        var timer = setTimeout(function() { controller.abort(); }, 4000);
-        var data;
+      async function checkVersion() {
         try {
-          var resp = await fetch('version.json?t=' + Date.now(), {
-            signal: controller.signal,
-            cache: 'no-store'
-          });
-          data = await resp.json();
-        } finally {
-          clearTimeout(timer);
-        }
-        version = data.version || '';
-        var prev = localStorage.getItem('app_version');
-
-        if (prev && prev !== version) {
-          var keys = await caches.keys();
-          for (var k of keys) await caches.delete(k);
-          localStorage.setItem('app_version', version);
-          // This page usually came with the new release already. A reopened tab
-          // can bring an old one back, and only that has to be loaded again.
-          var page = document.querySelector('meta[name=app-version]');
-          if (!page || page.content !== version) {
-            // Intentional reload — don't let the watchdog blame it as a stuck boot.
-            bootFails = 0;
-            try { localStorage.setItem(BOOT_FAIL_KEY, '0'); } catch (e) {}
-            window.location.reload();
-            return;
+          // Some browsers/extensions (observed on Brave) silently stall this
+          // request instead of failing it. Without a cap the bootstrap script
+          // below is never injected and the page hangs on the spinner. Abort
+          // after a few seconds and fall through to the cached-version path,
+          // which reuses the preloaded engine bytes warmed above.
+          var controller = new AbortController();
+          var timer = setTimeout(function() { controller.abort(); }, 4000);
+          var data;
+          try {
+            var resp = await fetch('version.json?t=' + Date.now(), {
+              signal: controller.signal,
+              cache: 'no-store'
+            });
+            data = await resp.json();
+          } finally {
+            clearTimeout(timer);
           }
+          version = data.version || '';
+          if (prev && prev !== version) {
+            var keys = await caches.keys();
+            for (var k of keys) await caches.delete(k);
+            localStorage.setItem('app_version', version);
+            // This page usually came with the new release already. A reopened tab
+            // can bring an old one back, and only that has to be loaded again.
+            if (!page || page.content !== version) {
+              going = leaving = true;
+              // Intentional reload — don't let the watchdog blame it as a stuck boot.
+              bootFails = 0;
+              try { localStorage.setItem(BOOT_FAIL_KEY, '0'); } catch (e) {}
+              window.location.reload();
+              return;
+            }
+          }
+          localStorage.setItem('app_version', version);
+        } catch(e) {
+          // Version check failed or timed out: proceed with the last known
+          // version so the engine still boots (and reuses the preloaded bytes).
+          version = prev || '';
         }
-        localStorage.setItem('app_version', version);
-      } catch(e) {
-        // Version check failed or timed out: proceed with the last known
-        // version so the engine still boots (and reuses the preloaded bytes).
-        try { version = localStorage.getItem('app_version') || ''; } catch(_) {}
+      }
+      // The page says which release it is, and is asked for afresh on every
+      // visit. When that is the one this browser ran last, the app starts at
+      // once and the check runs beside it: only an old page brought back by the
+      // browser is loaded again. Otherwise the start waits for the answer.
+      if (prev && page && page.content === prev) {
+        checkVersion();
+        version = prev;
+      } else {
+        await checkVersion();
+        if (going) return;
       }
 
-      await refreshStaleAssets();
+      await refreshStaleAssets(!prev);
 
       // Load Flutter bootstrap with version query param for cache busting
       var s = document.createElement('script');

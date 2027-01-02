@@ -102,7 +102,9 @@ In this order:
   Those edit the chart's `cdcs`: first year for 2026 onwards, later years for 2025 and earlier.
   Where a batch differs, pick **Joined …** at the top of Course Guide: its semesters replace the
   shared ones (`by_batch`: `2024` = that and earlier, `2025`, `2026` = that and later). The 2026
-  batch's years 2 to 4 are empty there until departments publish them. `scripts/upload-branch-structure.js` **replaces every branch chart**: use it
+  batch's years 2 to 4 are empty there until departments publish them. Where a campus runs a
+  semester differently, pick **Hyderabad only** and so on (`by_campus`); a batch's own semester
+  still wins over it. `scripts/upload-branch-structure.js` **replaces every branch chart**: use it
   only to rebuild them all from scratch, and read its dry run first.
 
 ## The AI assistant server
@@ -126,9 +128,7 @@ Students connect it themselves with **Connect AI** on My timetables.
 ## Costs and upkeep
 
 - **Loading the timetable** reads one document, `campuses/<campus>/catalog/timetable`, instead of
-  every course. An admin's app writes it after any timetable change, the first time an admin opens
-  the app on that campus. Until then students read every course, which works but costs more reads:
-  after an upload, open the app once on each campus.
+  every course. `functions/bundles.js` rebuilds it within seconds of an upload or an edit.
 - **Prerequisites, faculty, branches, minors and exam seating** are each kept as one document too, in
   `bundles/`. `functions/bundles.js` rebuilds one whenever that list's "last changed" marker moves, so
   nothing needs doing after an edit, an upload or a script. If one is missing or behind, students read

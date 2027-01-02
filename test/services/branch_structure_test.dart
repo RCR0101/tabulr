@@ -48,7 +48,7 @@ void main() {
 
     test('with only the semesters that differ replaced', () {
       List<String> at(int? batch, String semester) =>
-          branch.forBatch(batch).cdcsForSemester(semester);
+          branch.forStudent(batch: batch).cdcsForSemester(semester);
       expect([at(2019, '1-1'), at(2024, '1-1'), at(2019, '2-1')],
           [['MATH F111'], ['MATH F111'], ['CS F213']]);
       expect(at(2025, '1-1'), ['MATH F101', 'BITS F113']);
@@ -69,6 +69,30 @@ void main() {
       for (final other in [null, '', 'ext_2023abc', 'someone@gmail.com']) {
         expect(batchFromId(other), isNull);
       }
+    });
+  });
+
+  group('a campus can run a semester its own way', () {
+    final branch = BranchStructure.fromMap({
+      'branch_code': 'A5',
+      'cdcs': {'2-1': ['PHA F242'], '2-2': ['PHA F215']},
+      'by_batch': {'2026': {'2-2': []}},
+      'by_campus': {'hyderabad': {'2-1': ['PHA F215'], '2-2': ['PHA F242|PHA F999']}},
+    });
+    List<String> at(String? campus, String semester, {int? batch}) =>
+        branch.forStudent(batch: batch, campus: campus).cdcsForSemester(semester);
+
+    test('without changing the others', () {
+      expect([at('hyderabad', '2-1'), at('pilani', '2-1'), at(null, '2-1')],
+          [['PHA F215'], ['PHA F242'], ['PHA F242']]);
+      expect(at('hyderabad', '2-2', batch: 2025), ['PHA F242', 'PHA F999']);
+    });
+    test('but not before a batch has the semester at all', () {
+      expect(at('hyderabad', '2-2', batch: 2026), isEmpty);
+      expect(at('hyderabad', '2-1', batch: 2026), ['PHA F215']);
+    });
+    test('and its courses still count as core for the branch', () {
+      expect(branch.everyCdc, contains('PHA F999'));
     });
   });
 

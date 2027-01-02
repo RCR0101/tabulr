@@ -7,6 +7,7 @@ import '../../utils/branch_constants.dart' as constants;
 import '../../utils/course_code.dart';
 import '../../constants/app_constants.dart';
 import '../ui/secure_logger.dart';
+import 'campus_service.dart';
 import 'local_cache_service.dart';
 import 'student_batch.dart';
 import 'server_reads.dart';
@@ -25,12 +26,17 @@ class BranchStructure {
   /// semester is one that batch's chart hasn't been published for.
   final Map<String, Map<String, List<String>>> byBatch;
 
+  /// Semesters a campus runs differently, keyed by campus id: Hyderabad gives
+  /// second-year Pharmacy the courses Pilani gives a semester earlier.
+  final Map<String, Map<String, List<String>>> byCampus;
+
   BranchStructure({
     required this.branchCode,
     required this.cdcs,
     required this.dels,
     required this.huels,
     this.byBatch = const {},
+    this.byCampus = const {},
   });
 
   factory BranchStructure.fromMap(Map<String, dynamic> data) {
@@ -48,31 +54,39 @@ class BranchStructure {
         for (final e in (data['by_batch'] as Map? ?? const {}).entries)
           e.key as String: semesters(e.value),
       },
+      byCampus: {
+        for (final e in (data['by_campus'] as Map? ?? const {}).entries)
+          e.key as String: semesters(e.value),
+      },
     );
   }
 
   /// '2024' covers every batch up to 2024, and '2026' every one from 2026.
   static String batchKey(int batch) => '${batch.clamp(2024, 2026)}';
 
-  /// This branch as the [batch] that joined that year takes it. Unchanged when
-  /// the year isn't known.
-  BranchStructure forBatch(int? batch) {
+  /// This branch as the [batch] that joined that year takes it at [campus].
+  /// The batch has the last word: a semester not yet published for it is
+  /// unpublished everywhere. Unchanged when neither has its own.
+  BranchStructure forStudent({int? batch, String? campus}) {
+    final here = byCampus[campus];
     final own = batch == null ? null : byBatch[batchKey(batch)];
-    if (own == null) return this;
+    if (here == null && own == null) return this;
     return BranchStructure(
       branchCode: branchCode,
-      cdcs: {...cdcs, ...own},
+      cdcs: {...cdcs, ...?here, ...?own},
       dels: dels,
       huels: huels,
       byBatch: byBatch,
+      byCampus: byCampus,
     );
   }
 
-  /// Every batch's core courses, choices flattened. For the branch as stored:
-  /// [forBatch] drops the semesters a batch replaces.
+  /// Every batch's and campus's core courses, choices flattened. For the branch
+  /// as stored: [forStudent] drops the semesters they replace.
   List<String> get everyCdc => CdcSlot.expandAll([
     ...cdcs.values.expand((v) => v),
-    for (final semesters in byBatch.values) ...semesters.values.expand((v) => v),
+    for (final semesters in [...byBatch.values, ...byCampus.values])
+      ...semesters.values.expand((v) => v),
   ]);
 
   /// Every core course at [semester], including all alternatives of a choice.
@@ -171,7 +185,10 @@ class BranchStructureService {
   /// one is given.
   Future<BranchStructure> getBranchData(String branchCode, {int? batch}) async {
     await _ensureLoaded();
-    return _cache[branchCode]?.forBatch(batch ?? currentStudentBatch()) ?? BranchStructure(
+    return _cache[branchCode]?.forStudent(
+      batch: batch ?? currentStudentBatch(),
+      campus: CampusService.campusId,
+    ) ?? BranchStructure(
       branchCode: branchCode,
       cdcs: {},
       dels: [],
@@ -367,9 +384,13 @@ class BranchStructureService {
         for (final e in branch.byBatch.entries)
           if (e.value.isNotEmpty) e.key: e.value,
       },
+      'by_campus': {
+        for (final e in branch.byCampus.entries)
+          if (e.value.isNotEmpty) e.key: e.value,
+      },
       // Whole fields, not a deep merge: a semester handed back to the shared
-      // chart has to leave by_batch.
-    }, SetOptions(mergeFields: ['branch_code', 'cdcs', 'dels', 'huels', 'by_batch']));
+      // chart has to leave these.
+    }, SetOptions(mergeFields: ['branch_code', 'cdcs', 'dels', 'huels', 'by_batch', 'by_campus']));
     // Without this, clients keep serving cached branch data for up to 60
     // days.
     batch.set(_metadataRef, {

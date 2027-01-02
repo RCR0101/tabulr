@@ -4,6 +4,7 @@ import '../../services/ui/secure_logger.dart';
 import 'package:flutter/material.dart';
 import '../../constants/app_constants.dart';
 import '../../models/cdc_slot.dart';
+import '../../services/data/campus_service.dart';
 import '../../services/data/admin_service.dart';
 import '../../services/data/branch_structure_service.dart';
 import '../../services/data/courses_master_service.dart';
@@ -51,15 +52,25 @@ class _CourseGuideManagementScreenState
   /// `by_batch`: semesters that replace the shared ones for one batch.
   Map<String, Map<String, List<String>>> _byBatch = {};
 
-  /// Which chart is being edited; null is the shared one.
-  String? _batch;
+  /// `by_campus`: the same for one campus.
+  Map<String, Map<String, List<String>>> _byCampus = {};
 
-  String get _editScope => _batch == null
-      ? '$_selectedBranch · Shared chart'
-      : '$_selectedBranch · Joined ${curriculumBatchLabels[int.parse(_batch!)]}';
+  /// Every chart there is to edit: the shared one (null), a batch's, a campus's.
+  static final Map<String?, String> _charts = {
+    null: 'Shared chart',
+    for (final e in curriculumBatchLabels.entries) '${e.key}': 'Joined ${e.value}',
+    for (final c in Campus.values) c.code: '${c.displayName} only',
+  };
+
+  /// Which of [_charts] is being edited.
+  String? _chart;
+
+  String get _editScope => '$_selectedBranch · ${_charts[_chart]}';
+
+  bool get _forBatch => int.tryParse(_chart ?? '') != null;
 
   Map<String, List<String>> get _cdcs =>
-      _batch == null ? _shared : _byBatch[_batch!] ??= {};
+      _chart == null ? _shared : (_forBatch ? _byBatch : _byCampus)[_chart!] ??= {};
 
   List<String> _dels = [];
   List<String> _huels = [];
@@ -117,6 +128,7 @@ class _CourseGuideManagementScreenState
       if (!_edits.current(seq)) return;
       _shared = branch.cdcs;
       _byBatch = branch.byBatch;
+      _byCampus = branch.byCampus;
       _dels = branch.dels;
       _huels = branch.huels;
     } catch (e) {
@@ -126,6 +138,7 @@ class _CourseGuideManagementScreenState
       _selectedBranch = null;
       _shared = {};
       _byBatch = {};
+      _byCampus = {};
       _dels = [];
       _huels = [];
       ToastService.showError('Failed to load branch data');
@@ -136,7 +149,8 @@ class _CourseGuideManagementScreenState
   Future<String> _save() async {
     final code = _selectedBranch!;
     await _branches.save(BranchStructure(
-      branchCode: code, cdcs: _shared, dels: _dels, huels: _huels, byBatch: _byBatch,
+      branchCode: code, cdcs: _shared, dels: _dels, huels: _huels,
+      byBatch: _byBatch, byCampus: _byCampus,
     ));
     return 'Saved ${constants.branchCodeToName[code] ?? code}';
   }
@@ -446,16 +460,13 @@ value: be,
                               spacing: 8,
                               runSpacing: 8,
                               children: [
-                                for (final (key, label) in [
-                                  (null, 'Shared chart'),
-                                  for (final e in curriculumBatchLabels.entries)
-                                    ('${e.key}', 'Joined ${e.value}'),
-                                ])
+                                for (final MapEntry(:key, value: label)
+                                    in _charts.entries)
                                   ChoiceChip(
                                     label: Text(label),
-                                    selected: _batch == key,
+                                    selected: _chart == key,
                                     onSelected:
-                                        (_) => setState(() => _batch = key),
+                                        (_) => setState(() => _chart = key),
                                   ),
                               ],
                             ),
@@ -511,10 +522,11 @@ value: be,
       semester == '1-1' || semester == '1-2';
 
   Widget _semesterSection(String semester, ColorScheme scheme) {
-    // A batch follows the shared chart until it is given its own semester.
-    final inherited = _batch != null && !_cdcs.containsKey(semester);
+    // A batch or campus follows the shared chart until it is given its own
+    // semester.
+    final inherited = _chart != null && !_cdcs.containsKey(semester);
     final courses = (inherited ? _shared : _cdcs)[semester] ?? [];
-    final groupOwned = _batch == null && _isFirstYear(semester);
+    final groupOwned = _chart == null && _isFirstYear(semester);
     final locked = groupOwned || inherited;
 
     return Padding(
@@ -536,7 +548,7 @@ value: be,
                       setState(() => _cdcs[semester] = [...courses]);
                       _edits.changed();
                     },
-                    child: const Text('Change for this batch'),
+                    child: Text(_forBatch ? 'Change for this batch' : 'Change for this campus'),
                   )
                 else if (groupOwned)
                   AppInlineAction(
@@ -545,7 +557,7 @@ value: be,
                     onPressed: _openBranchGroups,
                   )
                 else ...[
-                  if (_batch != null)
+                  if (_chart != null)
                     TextButton(
                       onPressed: () {
                         setState(() => _cdcs.remove(semester));

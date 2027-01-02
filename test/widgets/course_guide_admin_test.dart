@@ -78,6 +78,10 @@ void main() {
     // 1-1, 1-2, 2-1: the third semester down.
     await tester.tap(find.text('Change for this batch').at(2));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Hyderabad only'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change for this campus').at(2));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -87,6 +91,11 @@ void main() {
     });
     expect(saved['by_batch'], {
       '2025': {
+        '2-1': ['CS F211'],
+      },
+    });
+    expect(saved['by_campus'], {
+      'hyderabad': {
         '2-1': ['CS F211'],
       },
     });

@@ -374,6 +374,10 @@ test('compulsory courses keep their choices, and shift for a dual degree', () =>
   dual.branches.B4_A7 = { cdcs: { '3-1': ['MATH F311'] }, by_batch: { 2025: { '3-1': ['MATH F312'] } } };
   assert.deepEqual(coreChart(dual, 'A7+B4', 2025)['3-1'], [['MATH F312']]);
   assert.deepEqual(coreChart(dual, 'A7+B4', 2024)['3-1'], [['MATH F311']]);
+  // A campus that runs a semester its own way, as by_campus in the app.
+  const here = { ...ref, branches: { ...ref.branches, A7: { ...ref.branches.A7, cdcs: { '2-1': ['CS F213'] }, by_batch: { 2026: { '2-1': [] } }, by_campus: { goa: { '2-1': ['CS F222'] } } } } };
+  const at = (campus, batch) => coreChart(here, 'A7', batch, { campus, courses: {} })['2-1'];
+  assert.deepEqual([at('goa', 2025), at('pilani', 2025), at('goa', 2026)], [[['CS F222']], [['CS F213']], undefined]);
   err(() => coreCourses(snap, ref, { branch: 'A7', year_semester: '5-1' }), /Semesters it has: 1-1, .*3-2/);
   assert.throws(() => coreCourses(snap, ref, {}), (e) => e instanceof Ask && !!e.fields.branch);
 });
